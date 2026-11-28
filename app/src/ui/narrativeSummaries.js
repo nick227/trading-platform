@@ -119,7 +119,7 @@ export function buildStocksNarrativeSummary(discovery) {
 }
 
 /**
- * Primary Surface 4 — My Bots (`/bots`)
+ * Primary Surface 4 — Strategies (`/bots`)
  * Answers: "What automated systems have I configured, and what are they doing?"
  */
 export function buildBotsNarrativeSummary(bots = []) {

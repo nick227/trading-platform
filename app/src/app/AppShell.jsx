@@ -62,7 +62,7 @@ function AppLayout() {
       '/': 'Portfolio',
       '/portfolio': 'Portfolio',
       '/assets': 'Stocks',
-      '/bots': 'My Bots',
+      '/bots': 'Strategies',
       '/bots/new': 'New bot',
       '/strategies': 'Strategies',
       '/ai-stock-trader': 'AI Stock Trader',

@@ -184,7 +184,7 @@ export default function BotsPage() {
     <main className="tl-page tl-bots-page" aria-busy={state.loading}>
       <EmergencyBanner stop={stop} onClear={clear} />
       <div className="tl-bots-page__header">
-        <h1>My Bots</h1>
+        <h1>Strategies</h1>
         <Link to={createBotHref} className="tl-btn tl-btn--primary">Add bot</Link>
       </div>
       {state.loading ? (

@@ -40,7 +40,7 @@ describe('deterministic narrative summaries (zero LLM calls)', () => {
     expect(activeWithProposal).toContain('1 simulated trade proposal needs your review')
   })
 
-  it('summarizes Stocks, Strategies leaderboard, My Bots, and Flagship AI deterministically', () => {
+  it('summarizes Stocks, Strategies leaderboard, Strategies, and Flagship AI deterministically', () => {
     const stocksText = buildStocksNarrativeSummary({
       eligibleCompaniesCount: 42,
       sectorsCount: 10,
