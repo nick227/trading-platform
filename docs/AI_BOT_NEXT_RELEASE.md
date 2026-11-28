@@ -277,6 +277,8 @@ Deliver:
 
 Done when a round-trip simulated trade can be read back without reconstructing the thesis from a later performance job.
 
+Status: implemented. The record is built from the stored decision and fills. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 09 — Comparative evaluation and performance attribution (P1)
 
 The evaluation lab already replays frozen decisions against a passive arm and a technical arm. It is not what the product pages show.

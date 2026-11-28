@@ -46,6 +46,19 @@ describe('AI Trader public showcase', () => {
     expect(screen.getByTestId('trader-decision-journal')).toHaveTextContent('AAPL')
   })
 
+  it('shows why a position is open and why it was closed', async () => {
+    get.mockResolvedValue({
+      status: 'paused', capitalAllocated: 10000, performance: null, orders: [], research: [],
+      positions: [{ symbol: 'AAPL', quantity: 2, lastPrice: 101, marketValue: 202, unrealizedPnl: 2, whyOpen: 'Filing supported the entry' }],
+      positionTheses: [{ id: 'MSFT:fill-1', symbol: 'MSFT', status: 'closed', whyClosed: 'The case no longer held' }]
+    })
+    render(<StockTraderDashboard />)
+    await screen.findByTestId('trader-story-overview')
+    fireEvent.click(screen.getByRole('button', { name: 'Trades & holdings' }))
+    expect(screen.getByTestId('position-thesis')).toHaveTextContent('Why this position is open: AAPL. Filing supported the entry')
+    expect(screen.getByTestId('position-thesis')).toHaveTextContent('Why it was closed: MSFT. The case no longer held')
+  })
+
   it('shows an error rather than stale or invented data', async () => {
     get.mockRejectedValue(new Error('unavailable'))
     render(<StockTraderDashboard />)

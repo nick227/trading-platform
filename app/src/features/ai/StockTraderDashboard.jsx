@@ -11,6 +11,7 @@ import TraderDecisionJournal from './TraderDecisionJournal'
 import PortfolioIntelligencePanel from './PortfolioIntelligencePanel'
 import PerformanceIntelligencePanel from './PerformanceIntelligencePanel'
 import { buildFlagshipNarrativeSummary } from '../../ui/narrativeSummaries'
+import { PositionThesisNotes } from './PositionThesisNotes'
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -117,6 +118,7 @@ function FlagshipDetails({ data, state, refresh }) {
               </tr>)}</tbody>
             </table>
           </details>}
+        <PositionThesisNotes positions={data.positions} theses={data.positionTheses} />
       </section>
       <section className="tl-section" aria-label="Recent paper orders">
         <div className="tl-section-head"><h2 className="tl-section-title">Order history</h2></div>

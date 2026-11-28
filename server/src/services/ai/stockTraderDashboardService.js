@@ -7,6 +7,7 @@ import { engineClient } from '../../clients/engine.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID, AI_STOCK_TRADER_STRATEGY_ID } from './strategies/aiStockTraderStrategy.js'
 import { storedDecision } from './researchBundle.js'
+import { buildPositionTheses } from './positionThesis.js'
 
 const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null
 
@@ -44,6 +45,12 @@ export async function readPublicStockTraderDashboard({
     }
   }
   const accounting = accountant(fills, { currentPrices })
+  const positionTheses = buildPositionTheses({
+    researchEvents: events,
+    fills,
+    paused: bot.enabled !== true
+  })
+  const openThesis = new Map(positionTheses.filter(row => row.status === 'open').map(row => [row.symbol, row]))
   const positions = Object.values(accounting.openPositions || {}).map(p => ({
     symbol: p.ticker,
     quantity: finite(p.quantity),
@@ -51,7 +58,8 @@ export async function readPublicStockTraderDashboard({
     lastPrice: finite(p.currentPrice),
     asOfSession: priceDates[p.ticker] || null,
     marketValue: finite(p.currentPrice) === null ? null : Number((p.quantity * p.currentPrice).toFixed(2)),
-    unrealizedPnl: finite(p.unrealizedPnl)
+    unrealizedPnl: finite(p.unrealizedPnl),
+    whyOpen: openThesis.get(p.ticker)?.whyOpen ?? null
   })).sort((a,b) => a.symbol.localeCompare(b.symbol))
   const capital = finite(bot.config?.allocatedAmount)
   const performance = accounting.hasFills ? {
@@ -114,6 +122,7 @@ export async function readPublicStockTraderDashboard({
     },
     research,
     positions,
+    positionTheses,
     performance,
     orders: executions.map(e => ({
       id: e.id, symbol: e.ticker, direction: e.direction, quantity: finite(e.quantity),
