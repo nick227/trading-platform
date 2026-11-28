@@ -112,39 +112,33 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     })
   })
 
-  it('renders 5-workspace left rail, operational Overview, scope badges, and persistent safety indicator without Emergency Stop in header', async () => {
+  it('renders Today with four jobs and a paper-bot halt control, without a subsystem tab', async () => {
     renderAdmin('/admin')
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Overview' })).toBeInTheDocument()
-      expect(screen.getByText('Platform operations and customer activity')).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument()
+      expect(screen.getByText('Nothing needs you.')).toBeInTheDocument()
     })
 
-    const workspaceNav = screen.getByRole('navigation', { name: 'Admin workspaces' })
-    expect(within(workspaceNav).getByRole('link', { name: /Overview/i })).toBeInTheDocument()
-    expect(within(workspaceNav).getByRole('link', { name: /Users/i })).toBeInTheDocument()
-    expect(within(workspaceNav).getByRole('link', { name: /Trading/i })).toBeInTheDocument()
-    expect(within(workspaceNav).getByRole('link', { name: /AI & Data/i })).toBeInTheDocument()
-    expect(within(workspaceNav).getByRole('link', { name: /System/i })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Admin' })
+    expect(within(nav).getByRole('link', { name: /Today/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /Customers/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /Orders/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /Paper bot/i })).toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /System/i })).not.toBeInTheDocument()
+    expect(within(nav).queryByRole('link', { name: /AI & Data/i })).not.toBeInTheDocument()
 
     const safetyBox = screen.getByTestId('admin-safety-indicator')
-    expect(within(safetyBox).getByText('Operating Normally')).toBeInTheDocument()
-    expect(within(safetyBox).getByRole('link', { name: /Safety controls/i })).toHaveAttribute(
+    expect(within(safetyBox).getByText('Running')).toBeInTheDocument()
+    expect(within(safetyBox).getByRole('link', { name: 'Halt' })).toHaveAttribute(
       'href',
       '/admin/system#emergency-stop'
     )
 
-    expect(screen.queryByRole('button', { name: /Emergency Stop/i })).not.toBeInTheDocument()
-
-    expect(screen.getByText('Customers')).toBeInTheDocument()
-    expect(screen.getByText('Running bots')).toBeInTheDocument()
-    expect(screen.getByText('Pending orders')).toBeInTheDocument()
-    expect(screen.getByText('Workers')).toBeInTheDocument()
-    expect(screen.getByText("Today's trading operations")).toBeInTheDocument()
+    expect(screen.getByText('Paper bot today')).toBeInTheDocument()
     expect(screen.getByText('Market data received')).toBeInTheDocument()
-
-    expect(screen.getAllByText(/Internal Trading/i).length).toBeGreaterThan(0)
-    expect(screen.getAllByText(/System Infrastructure/i).length).toBeGreaterThan(0)
+    expect(screen.queryByText(/Internal Trading/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/System Infrastructure/i)).not.toBeInTheDocument()
   })
 
   it('displays workspace-wide active emergency banner with timestamp and scope when emergency stop is active', async () => {
@@ -163,7 +157,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       const banner = screen.getByTestId('admin-emergency-banner')
       expect(banner).toBeInTheDocument()
       expect(within(banner).getByText(/Feed anomaly investigation/i)).toBeInTheDocument()
-      expect(within(banner).getByText(/usr_platform_canonical/i)).toBeInTheDocument()
+      expect(within(banner).getByText(/Customer bots are not affected/i)).toBeInTheDocument()
     })
   })
 
@@ -178,12 +172,12 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     renderAdmin('/admin/system')
 
     await waitFor(() => {
-      expect(screen.getByText(/Read-only operator view:/i)).toBeInTheDocument()
-      expect(screen.getByRole('heading', { name: 'System' })).toBeInTheDocument()
+      expect(screen.getByText(/View only/i)).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Halt' })).toBeInTheDocument()
     })
 
-    expect(screen.queryByRole('button', { name: /Activate Emergency Stop/i })).not.toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: /Prune Stale Workers/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Halt paper bot/i })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Clear quiet workers/i })).not.toBeInTheDocument()
   })
 
   it('navigates to System, opens standardized confirmation Sheet for Emergency Stop, and records reason', async () => {
@@ -200,22 +194,20 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     renderAdmin('/admin/system')
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'System' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Halt' })).toBeInTheDocument()
       expect(screen.getByText('120 KB')).toBeInTheDocument()
     })
 
-    const activateBtn = screen.getByRole('button', { name: /Activate Emergency Stop/i })
+    const activateBtn = screen.getByRole('button', { name: /Halt paper bot/i })
     fireEvent.click(activateBtn)
 
     await waitFor(() => {
-      expect(
-        screen.getByRole('dialog', { name: 'Activate Internal Trading Emergency Stop' })
-      ).toBeInTheDocument()
-      expect(screen.getAllByText(/usr_platform_canonical/i).length).toBeGreaterThan(0)
+      expect(screen.getByRole('dialog', { name: 'Halt the paper bot' })).toBeInTheDocument()
+      expect(screen.getByText(/Customer bots are not affected/i)).toBeInTheDocument()
     })
 
-    const dialog = screen.getByRole('dialog', { name: 'Activate Internal Trading Emergency Stop' })
-    const confirmBtn = within(dialog).getByRole('button', { name: 'Activate Emergency Stop' })
+    const dialog = screen.getByRole('dialog', { name: 'Halt the paper bot' })
+    const confirmBtn = within(dialog).getByRole('button', { name: 'Halt paper bot' })
     fireEvent.click(confirmBtn)
 
     await waitFor(() => {
@@ -250,7 +242,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
 
     await waitFor(() => {
       expect(screen.getByText('Alice Trader')).toBeInTheDocument()
-      expect(screen.getByText('Internal System')).toBeInTheDocument()
+      expect(screen.getByText(/Paper account/i)).toBeInTheDocument()
       expect(screen.getByText(/Showing 1–20 of 42 users/i)).toBeInTheDocument()
     })
 
@@ -322,24 +314,26 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     renderAdmin('/admin/trading')
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'Trading' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Orders' })).toBeInTheDocument()
       expect(screen.getByText('trader@example.com')).toBeInTheDocument()
       expect(screen.getByText('Target: $230.50')).toBeInTheDocument()
       expect(screen.getByText('Executed: $231.10')).toBeInTheDocument()
-      expect(screen.getByText('Momentum Bot')).toBeInTheDocument()
     })
 
-    const reconcileBtn = screen.getByRole('button', { name: /Reconcile Broker Accounts/i })
+    fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
+    expect(screen.getByText('Momentum Bot')).toBeInTheDocument()
+
+    const reconcileBtn = screen.getByRole('button', { name: /Check accounts/i })
     fireEvent.click(reconcileBtn)
 
     await waitFor(() => {
       expect(
-        screen.getByRole('dialog', { name: 'Trigger Fleet Broker Reconciliation' })
+        screen.getByRole('dialog', { name: 'Check broker accounts' })
       ).toBeInTheDocument()
     })
 
-    const confirmBtn = screen.getByRole('button', { name: 'Run Fleet Reconciliation' })
-    fireEvent.click(confirmBtn)
+    const dialog = screen.getByRole('dialog', { name: 'Check broker accounts' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Check accounts' }))
 
     await waitFor(() => {
       expect(mockReconcile).toHaveBeenCalled()
@@ -456,13 +450,13 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     renderAdmin('/admin/ai')
 
     await waitFor(() => {
-      expect(screen.getByRole('heading', { name: 'AI & Data' })).toBeInTheDocument()
+      expect(screen.getByRole('heading', { name: 'Paper bot' })).toBeInTheDocument()
       expect(screen.getByText('Healthy (10/10)')).toBeInTheDocument()
       expect(screen.getByText('trend_momentum_v1')).toBeInTheDocument()
       expect(screen.getByText('Risk-on regime with tech leadership')).toBeInTheDocument()
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Verify Market Feeds' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Check prices' }))
     await waitFor(() => {
       expect(mockRevalidate).toHaveBeenCalledWith({ session: '2026-11-25' })
     })

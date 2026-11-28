@@ -20,11 +20,10 @@ export function useAdminShell() {
 }
 
 const WORKSPACES = [
-  { to: '/admin', label: 'Overview', end: true, key: 'overview' },
-  { to: '/admin/users', label: 'Users', end: false, key: 'users' },
-  { to: '/admin/trading', label: 'Trading', end: false, key: 'trading' },
-  { to: '/admin/ai', label: 'AI & Data', end: false, key: 'ai' },
-  { to: '/admin/system', label: 'System', end: false, key: 'system' },
+  { to: '/admin', label: 'Today', end: true, key: 'overview' },
+  { to: '/admin/users', label: 'Customers', end: false, key: 'users' },
+  { to: '/admin/trading', label: 'Orders', end: false, key: 'trading' },
+  { to: '/admin/ai', label: 'Paper bot', end: false, key: 'ai' },
 ]
 
 export default function AdminLayout() {
@@ -145,14 +144,7 @@ export default function AdminLayout() {
     <AdminShellContext.Provider value={contextValue}>
       <div className="tl-admin-shell" data-testid="admin-shell">
         <aside className="tl-admin-rail" aria-label="Administration sections">
-          <div className="tl-admin-rail-brand">
-            <span className="tl-admin-rail-eyebrow">Admin Workspace</span>
-            <span className="tl-admin-rail-role">
-              Role: <strong>{isAdmin ? 'Administrator' : 'Operator (Read-only)'}</strong>
-            </span>
-          </div>
-
-          <nav className="tl-admin-nav" aria-label="Admin workspaces">
+          <nav className="tl-admin-nav" aria-label="Admin">
             {WORKSPACES.map((ws) => {
               const count = navCounts[ws.key] || 0
               const isDangerBadge = ws.key === 'system' && stopActive
@@ -184,16 +176,16 @@ export default function AdminLayout() {
             className={`tl-admin-safety-box ${stopActive ? 'tl-admin-safety-box--active' : ''}`.trim()}
             data-testid="admin-safety-indicator"
           >
-            <span className="tl-admin-safety-label">Trading Safety</span>
+            <span className="tl-admin-safety-label">Paper bot</span>
             <div className="tl-admin-safety-state">
               <span
                 className={`tl-admin-safety-dot ${stopActive ? 'tl-admin-safety-dot--danger' : ''}`.trim()}
                 aria-hidden="true"
               />
-              <span>{stopActive ? 'Emergency Stop Active' : 'Operating Normally'}</span>
+              <span>{stopActive ? 'Halted' : 'Running'}</span>
             </div>
             <Link to="/admin/system#emergency-stop" className="tl-admin-safety-link">
-              {stopActive ? 'Review emergency stop →' : 'Safety controls →'}
+              {stopActive ? 'Resume' : 'Halt'}
             </Link>
           </div>
         </aside>
@@ -203,15 +195,15 @@ export default function AdminLayout() {
           {stopActive && (
             <div className="tl-admin-stop-banner" role="alert" data-testid="admin-emergency-banner">
               <div>
-                <h2>Emergency Stop Active — Internal AI Trading Halted</h2>
+                <h2>Paper bot is halted</h2>
                 <p>
-                  Activated {emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}
-                  {emergencyStop.reason ? ` · Reason: "${emergencyStop.reason}"` : ''}. Affects{' '}
-                  <strong>TradeLoom Internal Trading (usr_platform_canonical)</strong>: internal showcase bots are paused and new internal paper order submissions are refused until cleared.
+                  Halted {emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}
+                  {emergencyStop.reason ? ` · "${emergencyStop.reason}"` : ''}. TradeLoom&apos;s own paper bots are paused
+                  and will not place new paper orders. Customer bots are not affected.
                 </p>
               </div>
               <Link to="/admin/system#emergency-stop" className="tl-btn tl-btn--secondary tl-btn--sm">
-                Manage in System →
+                Resume
               </Link>
             </div>
           )}
@@ -220,7 +212,7 @@ export default function AdminLayout() {
           {isOperator && (
             <Notice tone="info">
               <span>
-                <strong>Read-only operator view:</strong> You can inspect platform health, customer accounts, bots, orders, and logs. State-changing controls require an Administrator account.
+                <strong>View only.</strong> You can look through accounts, orders, and the paper bot. Changing them requires an administrator.
               </span>
             </Notice>
           )}

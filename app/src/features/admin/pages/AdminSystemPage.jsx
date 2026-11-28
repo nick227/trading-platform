@@ -9,7 +9,7 @@ import {
 } from '../../../api/adminClient'
 import { Button, Disclosure, Select } from '../../../components/ui'
 import { useAdminShell } from '../AdminLayout'
-import { AdminPagination, AdminPill, formatDateTime, ScopeBadge } from '../adminShared'
+import { AdminPagination, AdminPill, formatDateTime } from '../adminShared'
 
 export default function AdminSystemPage() {
   const {
@@ -98,21 +98,21 @@ export default function AdminSystemPage() {
   const handleEmergencyStop = () => {
     openConfirmDialog(
       {
-        title: stopActive ? 'Clear Internal Trading Emergency Stop' : 'Activate Internal Trading Emergency Stop',
+        title: stopActive ? 'Resume the paper bot' : 'Halt the paper bot',
         message: stopActive
-          ? 'Clear the emergency stop on TradeLoom’s internal trading account (usr_platform_canonical)? New automated internal paper orders will be permitted again, but any bots paused during the stop remain paused until explicitly resumed in Trading.'
-          : 'Immediately pause all enabled bots owned by TradeLoom’s internal trading account (usr_platform_canonical), request cancellation of active internal paper orders, and block new internal worker submissions. Note: customer-owned bots are managed per customer account under Trading or Users.',
+          ? 'Allow TradeLoom’s paper account to place orders again. Bots that were paused stay paused until you resume each one.'
+          : 'Pause TradeLoom’s own paper bots and stop new paper orders for that account. Customer bots are not affected.',
         scope: 'internal',
-        scopeLabel: 'TradeLoom Internal Trading (usr_platform_canonical)',
+        scopeLabel: 'TradeLoom paper account',
         consequence: stopActive
-          ? 'Removes order block; paused bots stay paused (0 auto-resumed).'
-          : 'Pauses internal showcase bots and cancels active internal orders.',
+          ? 'New paper orders are allowed again. Paused bots stay paused.'
+          : 'Paper bots pause and open paper orders are cancelled.',
         showInput: true,
-        inputLabel: stopActive ? 'Clearance note (recorded in audit log)' : 'Activation reason (required for audit log)',
+        inputLabel: stopActive ? 'Note' : 'Why are you halting it?',
         inputPlaceholder: stopActive
           ? 'Reason for clearing emergency stop…'
           : 'Reason for activating emergency stop…',
-        confirmLabel: stopActive ? 'Clear Emergency Stop' : 'Activate Emergency Stop',
+        confirmLabel: stopActive ? 'Resume' : 'Halt paper bot',
         confirmVariant: stopActive ? 'primary' : 'danger',
         onConfirm: async (reasonText) => {
           setActionLoading(true)
@@ -121,13 +121,13 @@ export default function AdminSystemPage() {
               active: !stopActive,
               reason:
                 reasonText?.trim() ||
-                (stopActive ? 'Admin cleared stop via System workspace' : 'Admin activated stop via System workspace'),
+                (stopActive ? 'Resumed the paper bot' : 'Halted the paper bot'),
             })
             showFeedback(
               'success',
               stopActive
                 ? 'Emergency stop cleared. Paused bots remain paused until resumed.'
-                : 'Emergency stop activated for TradeLoom Internal Trading.'
+                : 'Paper bot halted. Customer bots were not changed.'
             )
             await Promise.all([refreshShell(), loadAudit(0)])
             closeConfirmDialog()
@@ -144,13 +144,13 @@ export default function AdminSystemPage() {
 
   const handlePruneWorkers = () => {
     openConfirmDialog({
-      title: 'Prune Stale Worker Heartbeats',
+      title: 'Clear quiet workers',
       message:
         'Delete WorkerStatus heartbeat records that have not checked in within the last 10 minutes. Live running worker processes are not affected.',
       scope: 'infra',
-      scopeLabel: 'System Infrastructure (WorkerStatus table)',
+      scopeLabel: 'Worker records',
       consequence: 'Removes stale heartbeat rows from worker counts.',
-      confirmLabel: 'Prune Stale Workers',
+      confirmLabel: 'Clear quiet workers',
       confirmVariant: 'primary',
       onConfirm: async () => {
         setActionLoading(true)
@@ -171,11 +171,11 @@ export default function AdminSystemPage() {
 
   const handleCompactEvidence = () => {
     openConfirmDialog({
-      title: 'Compact Superseded Strategy Evidence',
+      title: 'Shrink old charts',
       message:
         'Prunes bulky historical equity-curve arrays from older superseded StrategyEvidence snapshots while preserving latest curves and all scalar return, drawdown, and trade counts.',
       scope: 'infra',
-      scopeLabel: 'System Infrastructure (StrategyEvidence storage)',
+      scopeLabel: 'Stored research charts',
       consequence: 'Reduces JSON storage size in database; preserves scalar audit metrics.',
       confirmLabel: 'Compact Historical Curves',
       confirmVariant: 'primary',
@@ -202,10 +202,8 @@ export default function AdminSystemPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>System</h1>
-          <p className="tl-admin-page-sub">
-            Emergency safety controls, worker infrastructure, storage maintenance, and audit history
-          </p>
+          <h1>Halt</h1>
+          <p className="tl-admin-page-sub">Stops TradeLoom&apos;s paper bot. Customer bots keep running.</p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={refreshSystem} disabled={loading}>
@@ -220,37 +218,28 @@ export default function AdminSystemPage() {
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="safety-heading">
-                Emergency trading controls
+                Paper bot
               </h2>
-              <ScopeBadge scope="internal" />
               <AdminPill tone={stopActive ? 'neg' : 'pos'}>
-                {stopActive ? 'Emergency Stop Active' : 'Normal Operation'}
+                {stopActive ? 'Halted' : 'Running'}
               </AdminPill>
             </div>
             <p className="tl-admin-section-desc">
-              Explicitly authorized halt switch for TradeLoom&apos;s internal trading account (<code className="tl-admin-code">usr_platform_canonical</code>).
+              This switch belongs to TradeLoom&apos;s paper account only.
             </p>
           </div>
         </div>
 
         <div className={`tl-admin-action-card ${!stopActive ? 'tl-admin-action-card--danger' : ''}`.trim()}>
           <div>
-            <h3>
-              {stopActive
-                ? 'Internal Trading Emergency Stop is Currently Active'
-                : 'Internal Trading Emergency Stop'}
-            </h3>
+            <h3>{stopActive ? 'Halted' : 'Running'}</h3>
             <p>
               {stopActive
-                ? `Activated ${emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}${
-                    emergencyStop.reason ? ` — Reason: "${emergencyStop.reason}"` : ''
-                  }. Internal showcase AI bots are paused and new internal paper executions are refused. Clearing this stop removes the submission block without automatically resuming paused bots.`
-                : 'Pauses all enabled bots owned by TradeLoom’s internal platform account (usr_platform_canonical), requests cancellation of active internal paper orders, and refuses new internal submissions until cleared. Customer-owned bots are paused individually in Trading.'}
+                ? `Halted ${emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}${
+                    emergencyStop.reason ? ` — "${emergencyStop.reason}"` : ''
+                  }. Paper orders stay blocked until you resume. Bots that were paused stay paused.`
+                : 'Halting pauses TradeLoom’s paper bots and cancels their open paper orders. Customer bots are unchanged.'}
             </p>
-            <div className="tl-admin-kv-inline">
-              <span>Target scope: <strong>TradeLoom Internal Trading (usr_platform_canonical)</strong></span>
-              <span>Authorization: <strong>Administrator (logged in Audit History)</strong></span>
-            </div>
           </div>
           <div>
             {isAdmin ? (
@@ -259,10 +248,10 @@ export default function AdminSystemPage() {
                 onClick={handleEmergencyStop}
                 disabled={actionLoading}
               >
-                {stopActive ? 'Clear Emergency Stop…' : 'Activate Emergency Stop…'}
+                {stopActive ? 'Resume…' : 'Halt paper bot…'}
               </Button>
             ) : (
-              <span className="tl-small tl-muted">Administrator role required to change emergency stop state.</span>
+              <span className="tl-small tl-muted">Only an administrator can halt or resume.</span>
             )}
           </div>
         </div>
@@ -274,12 +263,11 @@ export default function AdminSystemPage() {
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="infra-heading">
-                Infrastructure &amp; database maintenance
+                Workers and stored charts
               </h2>
-              <ScopeBadge scope="infra" />
             </div>
             <p className="tl-admin-section-desc">
-              Worker node heartbeat monitoring and historical strategy evidence storage housekeeping.
+              Clear workers that stopped reporting, or shrink old research charts.
             </p>
           </div>
         </div>
@@ -287,9 +275,9 @@ export default function AdminSystemPage() {
         <div className="tl-admin-cards-2">
           <div className="tl-admin-action-card">
             <div>
-              <h3>Worker Heartbeat Cleanup</h3>
+              <h3>Workers that stopped reporting</h3>
               <p>
-                Removes dead worker heartbeat rows that have not checked in within the last 10 minutes. Does not interrupt active workers.
+                Removes records that have been quiet for 10 minutes. Running workers stay up.
               </p>
               <div className="tl-admin-kv-inline">
                 <span>Active workers: <strong>{overview?.workers?.activeCount ?? 0}</strong></span>
@@ -300,7 +288,7 @@ export default function AdminSystemPage() {
             {isAdmin && (
               <div>
                 <Button variant="secondary" size="sm" onClick={handlePruneWorkers} disabled={actionLoading}>
-                  Prune Stale Workers
+                  Clear quiet workers
                 </Button>
               </div>
             )}
@@ -308,9 +296,9 @@ export default function AdminSystemPage() {
 
           <div className="tl-admin-action-card">
             <div>
-              <h3>Strategy Evidence Compaction</h3>
+              <h3>Old research charts</h3>
               <p>
-                Strips superseded time-series curves from older StrategyEvidence rows while retaining all scalar return, drawdown, and trade audit facts.
+                Drops old chart series and keeps the return, drawdown, and trade numbers.
               </p>
               {evidenceStorage && (
                 <div className="tl-admin-kv-inline">
@@ -324,7 +312,7 @@ export default function AdminSystemPage() {
             {isAdmin && (
               <div>
                 <Button variant="secondary" size="sm" onClick={handleCompactEvidence} disabled={actionLoading}>
-                  Compact Superseded Evidence
+                  Shrink old charts
                 </Button>
               </div>
             )}
@@ -333,7 +321,7 @@ export default function AdminSystemPage() {
 
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
-            <strong style={{ fontSize: '13.5px' }}>Registered worker nodes</strong>
+            <strong style={{ fontSize: '13.5px' }}>Workers</strong>
           </div>
           <div className="tl-admin-table-scroll">
             <table className="tl-admin-table">
@@ -382,19 +370,18 @@ export default function AdminSystemPage() {
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="audit-heading">
-                Audit history &amp; system events
+                Change log
               </h2>
-              <ScopeBadge scope="infra" />
             </div>
             <p className="tl-admin-section-desc">
-              Immutable record of administrative actions alongside automated bot and order execution events.
+              What administrators changed, and what the paper bot did.
             </p>
           </div>
         </div>
 
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
-            <strong style={{ fontSize: '13.5px' }}>Administrative audit log</strong>
+            <strong style={{ fontSize: '13.5px' }}>Changes</strong>
           </div>
           <div className="tl-admin-table-scroll">
             <table className="tl-admin-table">
@@ -465,7 +452,7 @@ export default function AdminSystemPage() {
 
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
-            <strong style={{ fontSize: '13.5px' }}>Automated engine &amp; order event stream</strong>
+            <strong style={{ fontSize: '13.5px' }}>Bot and order events</strong>
             <div className="tl-admin-toolbar-filters" style={{ flex: '0 1 auto' }}>
               <Select
                 aria-label="Filter system events by source"

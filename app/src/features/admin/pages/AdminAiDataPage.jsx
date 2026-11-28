@@ -12,7 +12,7 @@ import {
 } from '../../../api/adminClient'
 import { Button, Disclosure, Input, Notice, Select, Sheet } from '../../../components/ui'
 import { useAdminShell } from '../AdminLayout'
-import { AdminPagination, AdminPill, formatDateTime, ScopeBadge } from '../adminShared'
+import { AdminPagination, AdminPill, formatDateTime } from '../adminShared'
 
 export default function AdminAiDataPage() {
   const {
@@ -143,7 +143,7 @@ export default function AdminAiDataPage() {
       message:
         'Processes queued next-open paper orders for TradeLoom’s showcase AI bot (bot_canonical_ai_catalyst_momentum) using opening bars from Alpha Engine. Automatically skips weekends and exchange holidays.',
       scope: 'internal',
-      scopeLabel: 'Internal Trading (bot_canonical_ai_catalyst_momentum)',
+      scopeLabel: 'TradeLoom paper account',
       consequence: 'Fills eligible queued internal paper orders; does not touch customer bots.',
       confirmLabel: 'Run Market-Open Fills',
       confirmVariant: 'primary',
@@ -174,7 +174,7 @@ export default function AdminAiDataPage() {
       message:
         'Runs the full post-close workflow for TradeLoom’s showcase AI bot: processes eligible pending paper fills, validates 10-symbol bars, requests structured evaluations from OpenAI (gpt-4o-mini), queues next-open paper orders, and updates public strategy evidence.',
       scope: 'internal',
-      scopeLabel: 'Internal Trading (bot_canonical_ai_catalyst_momentum)',
+      scopeLabel: 'TradeLoom paper account',
       consequence: 'Incurs LLM token usage (unless cached) and queues internal next-open paper orders.',
       confirmLabel: 'Run Research Cycle',
       confirmVariant: 'primary',
@@ -200,7 +200,7 @@ export default function AdminAiDataPage() {
       message:
         'Recomputes and publishes standardized 5-year, 1-year, holdout, and forward simulation results across platform strategy templates.',
       scope: 'internal',
-      scopeLabel: 'Internal Trading & Public Strategy Catalog',
+      scopeLabel: 'Public strategy pages',
       consequence: 'Upserts StrategyEvidence snapshots; does not affect customer accounts.',
       confirmLabel: 'Synchronize Evidence',
       confirmVariant: 'primary',
@@ -238,10 +238,8 @@ export default function AdminAiDataPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>AI &amp; Data</h1>
-          <p className="tl-admin-page-sub">
-            Market data feeds, strategy signal safety gates, and internal AI research cycles
-          </p>
+          <h1>Paper bot</h1>
+          <p className="tl-admin-page-sub">TradeLoom&apos;s own paper account. Customer bots are not changed here.</p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={refreshAll} disabled={loading}>
@@ -250,15 +248,240 @@ export default function AdminAiDataPage() {
         </div>
       </header>
 
+      {/* 3. Internal AI Research Cycles & Contextual Controls */}
+      <section className="tl-admin-section" id="pipeline" aria-labelledby="cycles-heading">
+        <div className="tl-admin-section-head">
+          <div>
+            <div className="tl-admin-section-title-row">
+              <h2 className="tl-admin-section-title" id="cycles-heading">
+                Research runs
+              </h2>
+            </div>
+            <p className="tl-admin-section-desc">
+              Each run reads prices, writes a decision, and can queue the next paper order.
+            </p>
+          </div>
+        </div>
+
+        {isAdmin && (
+          <div className="tl-admin-cards-2">
+            <div className="tl-admin-action-card">
+              <div>
+                <h3>Run today&apos;s research</h3>
+                <p>
+                  Manual recovery if the scheduled 4:30 PM ET post-close job missed. Evaluates all 10 symbols via{' '}
+                  <code className="tl-admin-code">{cyclesMetrics?.latestModel || 'gpt-4o-mini'}</code>, processes eligible fills, and queues next-open paper orders.
+                </p>
+                <div className="tl-admin-kv-inline">
+                  <span>Completed cycles: <strong>{cyclesTotal}</strong></span>
+                  <span>
+                    Total token spend: <strong>${Number(cyclesMetrics?.totalCostUsd || 0).toFixed(4)}</strong> (
+                    {Number(cyclesMetrics?.totalTokens || 0).toLocaleString()} tokens)
+                  </span>
+                </div>
+              </div>
+              <div>
+                <Button variant="primary" size="sm" onClick={handleRunAiResearch} disabled={actionLoading}>
+                  Run Research Cycle
+                </Button>
+              </div>
+            </div>
+
+            <div className="tl-admin-action-card">
+              <div>
+                <h3>Fill queued orders</h3>
+                <p>
+                  Process queued next-open paper orders against opening bars (if the 9:45 AM ET job missed) or recompute standardized public strategy evidence snapshots.
+                </p>
+              </div>
+              <div className="tl-admin-row-actions">
+                <Button variant="secondary" size="sm" onClick={handleRunMarketOpen} disabled={actionLoading}>
+                  Fill queued orders
+                </Button>
+                <Button variant="secondary" size="sm" onClick={handleSyncEvidence} disabled={actionLoading}>
+                  Update public pages
+                </Button>
+              </div>
+            </div>
+          </div>
+        )}
+
+        <div className="tl-admin-table-card">
+          <div className="tl-admin-toolbar">
+            <strong style={{ fontSize: '13.5px' }}>Past runs</strong>
+            <Button variant="secondary" size="sm" onClick={() => loadCycles(cyclesPage)}>
+              Refresh runs
+            </Button>
+          </div>
+          <div className="tl-admin-table-scroll">
+            <table className="tl-admin-table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th>Target Fill Session</th>
+                  <th>Mode</th>
+                  <th>Market Summary</th>
+                  <th>Decisions</th>
+                  <th>Model / Spend</th>
+                  <th>Actions</th>
+                </tr>
+              </thead>
+              <tbody>
+                {cycles.length > 0 ? (
+                  cycles.map((c) => (
+                    <tr key={c.id}>
+                      <td className="tl-num tl-nowrap">
+                        <span className="tl-admin-cell-primary">{c.session || '—'}</span>
+                        <span className="tl-admin-cell-sub">
+                          {c.createdAt ? new Date(c.createdAt).toLocaleTimeString() : ''}
+                        </span>
+                      </td>
+                      <td className="tl-num tl-nowrap">{c.intendedSession || 'Next open'}</td>
+                      <td>
+                        <AdminPill tone={c.isReplay ? 'warn' : 'pos'}>
+                          {c.isReplay ? 'Replay' : 'Forward Live'}
+                        </AdminPill>
+                      </td>
+                      <td style={{ maxWidth: '280px' }}>{c.marketSummary || '—'}</td>
+                      <td>
+                        <div className="tl-admin-row-actions">
+                          <AdminPill tone="pos">{c.decisionCounts?.buy ?? 0} BUY</AdminPill>
+                          <AdminPill tone="neutral">{c.decisionCounts?.hold ?? 0} HOLD</AdminPill>
+                          <AdminPill tone="neg">{c.decisionCounts?.sell ?? 0} SELL</AdminPill>
+                        </div>
+                      </td>
+                      <td className="tl-num">
+                        <div>{c.model}</div>
+                        <span className="tl-admin-cell-sub">
+                          ${Number(c.estimatedCostUsd || 0).toFixed(5)} ({c.usage?.total_tokens || 0} tok)
+                        </span>
+                      </td>
+                      <td>
+                        <Button
+                          variant="secondary"
+                          size="sm"
+                          onClick={() => handleInspectCycle(c.id)}
+                          disabled={cycleDetailLoading}
+                        >
+                          Inspect Cycle
+                        </Button>
+                      </td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={7} className="tl-admin-empty">
+                      No AI research cycles recorded yet.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <AdminPagination
+            page={cyclesPage}
+            pageSize={20}
+            total={cyclesTotal}
+            itemLabel="cycles"
+            onPageChange={(nextPage) => loadCycles(nextPage)}
+          />
+        </div>
+
+        {/* Symbol-Level Decision Search */}
+        <div className="tl-admin-table-card">
+          <div className="tl-admin-toolbar">
+            <div className="tl-admin-toolbar-filters">
+              <Input
+                placeholder="Filter decisions by symbol (e.g. AAPL)…"
+                aria-label="Filter AI decisions by symbol"
+                value={symbolFilter}
+                onChange={(e) => setSymbolFilter(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') loadDecisions(symbolFilter, actionFilter, 0)
+                }}
+              />
+              <Select
+                aria-label="Filter AI decisions by action"
+                value={actionFilter}
+                onChange={(e) => {
+                  setActionFilter(e.target.value)
+                  loadDecisions(symbolFilter, e.target.value, 0)
+                }}
+              >
+                <option value="">All actions</option>
+                <option value="BUY">BUY</option>
+                <option value="HOLD">HOLD</option>
+                <option value="SELL">SELL</option>
+              </Select>
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={() => loadDecisions(symbolFilter, actionFilter, 0)}
+              >
+                Search
+              </Button>
+            </div>
+          </div>
+          <div className="tl-admin-table-scroll">
+            <table className="tl-admin-table">
+              <thead>
+                <tr>
+                  <th>Session</th>
+                  <th>Symbol</th>
+                  <th>Action</th>
+                  <th>Confidence</th>
+                  <th>Protective Exit Rules</th>
+                  <th>Analytical Thesis</th>
+                </tr>
+              </thead>
+              <tbody>
+                {decisions.length > 0 ? (
+                  decisions.map((d, idx) => (
+                    <tr key={`${d.cycleId}-${d.symbol}-${idx}`}>
+                      <td className="tl-num tl-nowrap">{d.session}</td>
+                      <td className="tl-admin-cell-primary">{d.symbol}</td>
+                      <td>
+                        <AdminPill tone={d.action === 'BUY' ? 'pos' : d.action === 'SELL' ? 'neg' : 'neutral'}>
+                          {d.action}
+                        </AdminPill>
+                      </td>
+                      <td className="tl-num">{Math.round((d.confidence || 0) * 100)}%</td>
+                      <td className="tl-num tl-nowrap">
+                        {d.exitRule?.stopLossPct
+                          ? `SL -${d.exitRule.stopLossPct}% · TP +${d.exitRule.takeProfitPct}% · ${d.exitRule.timeStopDays}d`
+                          : '—'}
+                      </td>
+                      <td>{d.thesis}</td>
+                    </tr>
+                  ))
+                ) : (
+                  <tr>
+                    <td colSpan={6} className="tl-admin-empty">
+                      No symbol decisions match the current filter.
+                    </td>
+                  </tr>
+                )}
+              </tbody>
+            </table>
+          </div>
+          <AdminPagination
+            page={decisionsPage}
+            pageSize={20}
+            total={decisionsTotal}
+            itemLabel="decisions"
+            onPageChange={(nextPage) => loadDecisions(symbolFilter, actionFilter, nextPage)}
+          />
+        </div>
+      </section>
+
       {/* 1. 10-Symbol Market Data Feeds */}
       <section className="tl-admin-section" id="market-feeds" aria-labelledby="feeds-heading">
         <div className="tl-admin-section-head">
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="feeds-heading">
-                Market data feeds (10-symbol universe)
+                Prices
               </h2>
-              <ScopeBadge scope="infra" />
               {marketData?.status && (
                 <AdminPill tone={marketData.status === 'healthy' ? 'pos' : 'warn'}>
                   {marketData.status === 'healthy'
@@ -268,7 +491,7 @@ export default function AdminAiDataPage() {
               )}
             </div>
             <p className="tl-admin-section-desc">
-              Target session: <strong>{marketData?.session || 'Latest completed session'}</strong> · Point-in-time daily bars from Alpha Engine.
+              Session <strong>{marketData?.session || 'latest'}</strong>. Daily prices used by the paper bot.
             </p>
           </div>
           {isAdmin && (
@@ -278,7 +501,7 @@ export default function AdminAiDataPage() {
               onClick={handleRevalidateFeeds}
               disabled={revalidating || actionLoading}
             >
-              {revalidating ? 'Verifying…' : 'Verify Market Feeds'}
+              {revalidating ? 'Checking…' : 'Check prices'}
             </Button>
           )}
         </div>
@@ -289,7 +512,7 @@ export default function AdminAiDataPage() {
               <thead>
                 <tr>
                   <th>Symbol</th>
-                  <th>Feed Health</th>
+                  <th>Status</th>
                   <th>Latest Session</th>
                   <th>Open / Close</th>
                   <th>Low – High</th>
@@ -340,16 +563,14 @@ export default function AdminAiDataPage() {
           </div>
         </div>
       </section>
-
       {/* 2. Strategy Signal Safety Gate */}
       <section className="tl-admin-section" id="signals" aria-labelledby="signals-heading">
         <div className="tl-admin-section-head">
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="signals-heading">
-                Strategy signal safety gate
+                Research check
               </h2>
-              <ScopeBadge scope="internal" />
               <AdminPill
                 tone={
                   researchDiag?.status === 'healthy'
@@ -360,18 +581,18 @@ export default function AdminAiDataPage() {
                 }
               >
                 {researchDiag?.status === 'healthy'
-                  ? 'Publication Healthy'
+                  ? 'Usable'
                   : researchDiag?.status === 'degraded'
-                  ? 'Publication Degraded'
-                  : 'Dormant'}
+                  ? 'Needs review'
+                  : 'Not running'}
               </AdminPill>
             </div>
             <p className="tl-admin-section-desc">
-              Checks whether Alpha Engine&apos;s published research model passed out-of-sample holdout checks before allowing automated signal trading.
+              Whether today&apos;s published research is allowed to place paper orders.
             </p>
           </div>
           <Button variant="secondary" size="sm" onClick={loadSignalGate} disabled={researchLoading}>
-            {researchLoading ? 'Checking…' : 'Refresh Signal Gate'}
+            {researchLoading ? 'Checking…' : 'Check research'}
           </Button>
         </div>
 
@@ -498,233 +719,6 @@ export default function AdminAiDataPage() {
         </div>
       </section>
 
-      {/* 3. Internal AI Research Cycles & Contextual Controls */}
-      <section className="tl-admin-section" id="pipeline" aria-labelledby="cycles-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="cycles-heading">
-                Showcase AI research cycles &amp; manual recovery
-              </h2>
-              <ScopeBadge scope="internal" />
-            </div>
-            <p className="tl-admin-section-desc">
-              Daily LLM evaluations, token usage, and manual recovery jobs for TradeLoom&apos;s internal showcase strategy (<code className="tl-admin-code">bot_canonical_ai_catalyst_momentum</code>).
-            </p>
-          </div>
-        </div>
-
-        {isAdmin && (
-          <div className="tl-admin-cards-2">
-            <div className="tl-admin-action-card">
-              <div>
-                <h3>Run Daily AI Research Cycle</h3>
-                <p>
-                  Manual recovery if the scheduled 4:30 PM ET post-close job missed. Evaluates all 10 symbols via{' '}
-                  <code className="tl-admin-code">{cyclesMetrics?.latestModel || 'gpt-4o-mini'}</code>, processes eligible fills, and queues next-open paper orders.
-                </p>
-                <div className="tl-admin-kv-inline">
-                  <span>Completed cycles: <strong>{cyclesTotal}</strong></span>
-                  <span>
-                    Total token spend: <strong>${Number(cyclesMetrics?.totalCostUsd || 0).toFixed(4)}</strong> (
-                    {Number(cyclesMetrics?.totalTokens || 0).toLocaleString()} tokens)
-                  </span>
-                </div>
-              </div>
-              <div>
-                <Button variant="primary" size="sm" onClick={handleRunAiResearch} disabled={actionLoading}>
-                  Run Research Cycle
-                </Button>
-              </div>
-            </div>
-
-            <div className="tl-admin-action-card">
-              <div>
-                <h3>Market-Open Paper Fills &amp; Public Evidence</h3>
-                <p>
-                  Process queued next-open paper orders against opening bars (if the 9:45 AM ET job missed) or recompute standardized public strategy evidence snapshots.
-                </p>
-              </div>
-              <div className="tl-admin-row-actions">
-                <Button variant="secondary" size="sm" onClick={handleRunMarketOpen} disabled={actionLoading}>
-                  Run Market-Open Fills
-                </Button>
-                <Button variant="secondary" size="sm" onClick={handleSyncEvidence} disabled={actionLoading}>
-                  Sync Public Evidence
-                </Button>
-              </div>
-            </div>
-          </div>
-        )}
-
-        <div className="tl-admin-table-card">
-          <div className="tl-admin-toolbar">
-            <strong style={{ fontSize: '13.5px' }}>Autonomous AI research cycles</strong>
-            <Button variant="secondary" size="sm" onClick={() => loadCycles(cyclesPage)}>
-              Refresh Cycles
-            </Button>
-          </div>
-          <div className="tl-admin-table-scroll">
-            <table className="tl-admin-table">
-              <thead>
-                <tr>
-                  <th>Session</th>
-                  <th>Target Fill Session</th>
-                  <th>Mode</th>
-                  <th>Market Summary</th>
-                  <th>Decisions</th>
-                  <th>Model / Spend</th>
-                  <th>Actions</th>
-                </tr>
-              </thead>
-              <tbody>
-                {cycles.length > 0 ? (
-                  cycles.map((c) => (
-                    <tr key={c.id}>
-                      <td className="tl-num tl-nowrap">
-                        <span className="tl-admin-cell-primary">{c.session || '—'}</span>
-                        <span className="tl-admin-cell-sub">
-                          {c.createdAt ? new Date(c.createdAt).toLocaleTimeString() : ''}
-                        </span>
-                      </td>
-                      <td className="tl-num tl-nowrap">{c.intendedSession || 'Next open'}</td>
-                      <td>
-                        <AdminPill tone={c.isReplay ? 'warn' : 'pos'}>
-                          {c.isReplay ? 'Replay' : 'Forward Live'}
-                        </AdminPill>
-                      </td>
-                      <td style={{ maxWidth: '280px' }}>{c.marketSummary || '—'}</td>
-                      <td>
-                        <div className="tl-admin-row-actions">
-                          <AdminPill tone="pos">{c.decisionCounts?.buy ?? 0} BUY</AdminPill>
-                          <AdminPill tone="neutral">{c.decisionCounts?.hold ?? 0} HOLD</AdminPill>
-                          <AdminPill tone="neg">{c.decisionCounts?.sell ?? 0} SELL</AdminPill>
-                        </div>
-                      </td>
-                      <td className="tl-num">
-                        <div>{c.model}</div>
-                        <span className="tl-admin-cell-sub">
-                          ${Number(c.estimatedCostUsd || 0).toFixed(5)} ({c.usage?.total_tokens || 0} tok)
-                        </span>
-                      </td>
-                      <td>
-                        <Button
-                          variant="secondary"
-                          size="sm"
-                          onClick={() => handleInspectCycle(c.id)}
-                          disabled={cycleDetailLoading}
-                        >
-                          Inspect Cycle
-                        </Button>
-                      </td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={7} className="tl-admin-empty">
-                      No AI research cycles recorded yet.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <AdminPagination
-            page={cyclesPage}
-            pageSize={20}
-            total={cyclesTotal}
-            itemLabel="cycles"
-            onPageChange={(nextPage) => loadCycles(nextPage)}
-          />
-        </div>
-
-        {/* Symbol-Level Decision Search */}
-        <div className="tl-admin-table-card">
-          <div className="tl-admin-toolbar">
-            <div className="tl-admin-toolbar-filters">
-              <Input
-                placeholder="Filter decisions by symbol (e.g. AAPL)…"
-                aria-label="Filter AI decisions by symbol"
-                value={symbolFilter}
-                onChange={(e) => setSymbolFilter(e.target.value)}
-                onKeyDown={(e) => {
-                  if (e.key === 'Enter') loadDecisions(symbolFilter, actionFilter, 0)
-                }}
-              />
-              <Select
-                aria-label="Filter AI decisions by action"
-                value={actionFilter}
-                onChange={(e) => {
-                  setActionFilter(e.target.value)
-                  loadDecisions(symbolFilter, e.target.value, 0)
-                }}
-              >
-                <option value="">All actions</option>
-                <option value="BUY">BUY</option>
-                <option value="HOLD">HOLD</option>
-                <option value="SELL">SELL</option>
-              </Select>
-              <Button
-                variant="secondary"
-                size="sm"
-                onClick={() => loadDecisions(symbolFilter, actionFilter, 0)}
-              >
-                Search Decisions
-              </Button>
-            </div>
-          </div>
-          <div className="tl-admin-table-scroll">
-            <table className="tl-admin-table">
-              <thead>
-                <tr>
-                  <th>Session</th>
-                  <th>Symbol</th>
-                  <th>Action</th>
-                  <th>Confidence</th>
-                  <th>Protective Exit Rules</th>
-                  <th>Analytical Thesis</th>
-                </tr>
-              </thead>
-              <tbody>
-                {decisions.length > 0 ? (
-                  decisions.map((d, idx) => (
-                    <tr key={`${d.cycleId}-${d.symbol}-${idx}`}>
-                      <td className="tl-num tl-nowrap">{d.session}</td>
-                      <td className="tl-admin-cell-primary">{d.symbol}</td>
-                      <td>
-                        <AdminPill tone={d.action === 'BUY' ? 'pos' : d.action === 'SELL' ? 'neg' : 'neutral'}>
-                          {d.action}
-                        </AdminPill>
-                      </td>
-                      <td className="tl-num">{Math.round((d.confidence || 0) * 100)}%</td>
-                      <td className="tl-num tl-nowrap">
-                        {d.exitRule?.stopLossPct
-                          ? `SL -${d.exitRule.stopLossPct}% · TP +${d.exitRule.takeProfitPct}% · ${d.exitRule.timeStopDays}d`
-                          : '—'}
-                      </td>
-                      <td>{d.thesis}</td>
-                    </tr>
-                  ))
-                ) : (
-                  <tr>
-                    <td colSpan={6} className="tl-admin-empty">
-                      No symbol decisions match the current filter.
-                    </td>
-                  </tr>
-                )}
-              </tbody>
-            </table>
-          </div>
-          <AdminPagination
-            page={decisionsPage}
-            pageSize={20}
-            total={decisionsTotal}
-            itemLabel="decisions"
-            onPageChange={(nextPage) => loadDecisions(symbolFilter, actionFilter, nextPage)}
-          />
-        </div>
-      </section>
-
       {/* Pattern 3: AI Cycle Detail Drawer */}
       {selectedCycle && (
         <Sheet
@@ -733,7 +727,6 @@ export default function AdminAiDataPage() {
           onClose={() => setSelectedCycle(null)}
         >
           <div className="tl-admin-drawer-meta">
-            <ScopeBadge scope="internal" />
             <span>Model: <strong>{selectedCycle.model}</strong></span>
             <span>Provider: <strong>{selectedCycle.provider}</strong></span>
             <span>Mode: <strong>{selectedCycle.isReplay ? 'Replay' : 'Forward Live'}</strong></span>

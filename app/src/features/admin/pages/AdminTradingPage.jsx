@@ -16,7 +16,6 @@ import {
   formatDateTime,
   formatMoney,
   isPlatformAccount,
-  ScopeBadge,
 } from '../adminShared'
 
 export default function AdminTradingPage() {
@@ -133,14 +132,14 @@ export default function AdminTradingPage() {
 
   const handleReconcileFleet = () => {
     openConfirmDialog({
-      title: 'Trigger Fleet Broker Reconciliation',
+      title: 'Check broker accounts',
       message: brokerFleet?.simulatedMode
-        ? 'Platform is currently in Simulated Broker mode. Running reconciliation will refresh simulated sync checkpoints without calling external Alpaca endpoints.'
-        : 'Import recent Alpaca orders and compare recorded TradeLoom positions against broker actuals across all active connected customer accounts.',
+        ? 'Brokerage is simulated right now. This refreshes the saved check and does not call Alpaca.'
+        : 'Compare recorded share counts with the connected Alpaca accounts.',
       scope: 'customer',
-      scopeLabel: 'Customer Connected Broker Accounts',
-      consequence: 'Updates local execution records and position sync checkpoints.',
-      confirmLabel: 'Run Fleet Reconciliation',
+      scopeLabel: 'Customer brokerage accounts',
+      consequence: 'Updates the saved position check.',
+      confirmLabel: 'Check accounts',
       confirmVariant: 'primary',
       onConfirm: async () => {
         setReconciling(true)
@@ -150,7 +149,7 @@ export default function AdminTradingPage() {
           const data = res?.data ?? res
           showFeedback(
             'success',
-            `Fleet reconciliation complete: ${data?.succeeded ?? 0} accounts synchronized, ${data?.failed ?? 0} failed.`
+            `Checked ${data?.succeeded ?? 0} accounts. ${data?.failed ?? 0} could not be checked.`
           )
           await Promise.all([loadBroker(), refreshShell()])
           closeConfirmDialog()
@@ -168,14 +167,12 @@ export default function AdminTradingPage() {
     const internal = isPlatformAccount(ex.userId, ex.user?.email)
     openConfirmDialog(
       {
-        title: `Cancel Order: ${ex.ticker} (${ex.id})`,
+        title: `Cancel ${ex.ticker}`,
         message:
-          'Marks this unfilled order cancelled in the TradeLoom database. Note: if an order has already been submitted to an external live broker, verify cancellation directly with the broker to avoid position drift.',
+          'Marks this unfilled order cancelled here. If it was already sent to a live broker, cancel it there too.',
         scope: internal ? 'internal' : 'customer',
-        scopeLabel: internal
-          ? 'Internal Trading Order'
-          : `Customer Order (${ex.user?.email || ex.userId})`,
-        consequence: 'Sets local execution status to cancelled and records an audit entry.',
+        scopeLabel: internal ? 'TradeLoom paper account' : (ex.user?.email || 'This customer'),
+        consequence: 'The order is marked cancelled.',
         showInput: true,
         inputLabel: 'Cancellation reason',
         inputPlaceholder: 'Reason for administrative cancellation…',
@@ -210,9 +207,7 @@ export default function AdminTradingPage() {
         ? `Pause '${bot.name}'? Automated signal evaluations and new order submissions for this bot will stop until resumed.`
         : `Resume automated trading evaluations for '${bot.name}'?`,
       scope: internal ? 'internal' : 'customer',
-      scopeLabel: internal
-        ? `Internal Trading Bot (${bot.name})`
-        : `Customer Bot (${bot.user?.email || bot.userId})`,
+      scopeLabel: internal ? `Paper account · ${bot.name}` : (bot.user?.email || bot.name),
       consequence: bot.enabled
         ? 'Sets bot to Paused; does not cancel orders already in flight.'
         : 'Re-enables scheduled evaluations for this bot.',
@@ -259,10 +254,8 @@ export default function AdminTradingPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>Trading</h1>
-          <p className="tl-admin-page-sub">
-            Customer and internal bots, orders, broker connections, and position reconciliation
-          </p>
+          <h1>Orders</h1>
+          <p className="tl-admin-page-sub">Every order, including the paper bot. Open a customer to see only theirs.</p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={refreshTrading} disabled={loading}>
@@ -271,122 +264,16 @@ export default function AdminTradingPage() {
         </div>
       </header>
 
-      {/* 1. Broker Connections & Position Sync */}
-      <section className="tl-admin-section" id="broker-sync" aria-labelledby="broker-sync-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="broker-sync-heading">
-                Broker connections &amp; position sync
-              </h2>
-              <ScopeBadge scope="customer" />
-            </div>
-            <p className="tl-admin-section-desc">
-              Verifies that recorded TradeLoom share quantities match connected customer Alpaca accounts.
-            </p>
-          </div>
-          {isAdmin && (
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleReconcileFleet}
-              disabled={reconciling || actionLoading}
-            >
-              {reconciling ? 'Reconciling…' : 'Reconcile Broker Accounts'}
-            </Button>
-          )}
-        </div>
-
-        <div className="tl-admin-kpi-grid">
-          <div className="tl-admin-kpi">
-            <span className="tl-admin-kpi-label">Connected accounts</span>
-            <div className="tl-admin-kpi-value">{brokerFleet?.fleet?.totalAccounts ?? 0}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>{brokerFleet?.fleet?.paperAccounts ?? 0} paper</span>
-              <span>{brokerFleet?.fleet?.liveAccounts ?? 0} live</span>
-            </div>
-          </div>
-          <div className="tl-admin-kpi">
-            <span className="tl-admin-kpi-label">In sync</span>
-            <div className="tl-admin-kpi-value">{brokerFleet?.fleet?.inSyncAccounts ?? 0}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>Positions match recorded fills</span>
-            </div>
-          </div>
-          <div className="tl-admin-kpi">
-            <span className="tl-admin-kpi-label">Out of sync (drifted)</span>
-            <div className="tl-admin-kpi-value">{driftedCount}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>{driftedCount > 0 ? 'Requires reconciliation' : 'Zero position drift'}</span>
-            </div>
-          </div>
-          <div className="tl-admin-kpi">
-            <span className="tl-admin-kpi-label">Execution mode</span>
-            <div className="tl-admin-kpi-value" style={{ fontSize: '20px' }}>
-              {brokerFleet?.simulatedMode ? 'Simulated' : 'External Broker'}
-            </div>
-            <div className="tl-admin-kpi-meta">
-              <span>
-                {brokerFleet?.simulatedMode
-                  ? 'Fills settle against daily Alpha Engine bars'
-                  : 'Syncs against Alpaca REST positions'}
-              </span>
-            </div>
-          </div>
-        </div>
-
-        {brokerFleet?.driftedAccounts?.length > 0 && (
-          <div className="tl-admin-table-card">
-            <div className="tl-admin-toolbar">
-              <strong style={{ fontSize: '13.5px', color: 'var(--tl-neg)' }}>
-                Position drift detected in {brokerFleet.driftedAccounts.length} customer{' '}
-                {brokerFleet.driftedAccounts.length === 1 ? 'account' : 'accounts'}
-              </strong>
-            </div>
-            <div className="tl-admin-table-scroll">
-              <table className="tl-admin-table">
-                <thead>
-                  <tr>
-                    <th>Customer</th>
-                    <th>Account Mode</th>
-                    <th>Mismatches</th>
-                    <th>Symbol Discrepancies (Recorded vs. Broker)</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {brokerFleet.driftedAccounts.map((d, idx) => (
-                    <tr key={`${d.userId}-${idx}`}>
-                      <td className="tl-admin-cell-primary">{d.userEmail}</td>
-                      <td>{d.paper ? 'Paper' : 'Live'}</td>
-                      <td className="tl-num">
-                        <AdminPill tone="neg">{d.mismatchCount}</AdminPill>
-                      </td>
-                      <td>
-                        {d.mismatchDetails
-                          ?.map((m) => `${m.symbol}: recorded ${m.localQty}, broker ${m.brokerQty}`)
-                          .join(' · ') || '—'}
-                      </td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        )}
-      </section>
-
-      {/* 2. Orders & Fills */}
       <section className="tl-admin-section" id="orders" aria-labelledby="orders-heading">
         <div className="tl-admin-section-head">
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="orders-heading">
-                Orders &amp; fills
+                All orders
               </h2>
-              <ScopeBadge scope="customer" label="Customer & Internal" />
             </div>
             <p className="tl-admin-section-desc">
-              Target Price reflects the reference price when the decision was made; Executed Price is the actual fill price at market open.
+              Target is the price when the decision was made. Executed is the fill.
             </p>
           </div>
         </div>
@@ -435,7 +322,7 @@ export default function AdminTradingPage() {
                 <tr>
                   <th>Created</th>
                   <th>Order</th>
-                  <th>Scope &amp; Owner</th>
+                  <th>Owner</th>
                   <th>Target Price vs. Executed Price</th>
                   <th>Status</th>
                   <th>Reason / Notes</th>
@@ -464,16 +351,13 @@ export default function AdminTradingPage() {
                           <span className="tl-admin-cell-sub">{ex.id}</span>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <ScopeBadge
-                              scope={internal ? 'internal' : 'customer'}
-                              label={internal ? 'Internal' : 'Customer'}
-                            />
-                            <span className="tl-admin-cell-primary">
-                              {ex.bot?.name || ex.botId || 'Manual order'}
-                            </span>
-                          </div>
-                          <span className="tl-admin-cell-sub">{ex.user?.email || ex.userId}</span>
+                          <span className="tl-admin-cell-primary">
+                            {ex.bot?.name || ex.botId || 'Manual order'}
+                          </span>
+                          <span className="tl-admin-cell-sub">
+                            {ex.user?.email || ex.userId}
+                            {internal ? ' · Paper account' : ''}
+                          </span>
                         </td>
                         <td className="tl-num">
                           <div>Target: {ex.price ? formatMoney(ex.price) : 'Market'}</div>
@@ -523,22 +407,77 @@ export default function AdminTradingPage() {
         </div>
       </section>
 
-      {/* 3. Trading Bots */}
-      <section className="tl-admin-section" id="bots" aria-labelledby="bots-heading">
+      <section className="tl-admin-section" id="broker-sync" aria-labelledby="broker-sync-heading">
         <div className="tl-admin-section-head">
           <div>
             <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="bots-heading">
-                Trading bots
+              <h2 className="tl-admin-section-title" id="broker-sync-heading">
+                Brokerage accounts
               </h2>
-              <ScopeBadge scope="customer" label="Customer & Internal" />
             </div>
             <p className="tl-admin-section-desc">
-              Inspect configuration, portfolio equity, and event history across customer bots and TradeLoom&apos;s internal showcase bots.
+              {driftedCount > 0
+                ? `${driftedCount} ${driftedCount === 1 ? 'account does' : 'accounts do'} not match recorded shares.`
+                : brokerFleet?.simulatedMode
+                  ? 'Simulated. Recorded shares are not checked against Alpaca.'
+                  : 'Recorded shares match connected accounts.'}
             </p>
           </div>
+          {isAdmin && (
+            <Button
+              variant="secondary"
+              size="sm"
+              onClick={handleReconcileFleet}
+              disabled={reconciling || actionLoading}
+            >
+              {reconciling ? 'Checking…' : 'Check accounts'}
+            </Button>
+          )}
         </div>
 
+        {brokerFleet?.driftedAccounts?.length > 0 && (
+          <div className="tl-admin-table-card">
+            <div className="tl-admin-toolbar">
+              <strong style={{ fontSize: '13.5px', color: 'var(--tl-neg)' }}>
+                Shares do not match for {brokerFleet.driftedAccounts.length} customer{' '}
+                {brokerFleet.driftedAccounts.length === 1 ? 'account' : 'accounts'}
+              </strong>
+            </div>
+            <div className="tl-admin-table-scroll">
+              <table className="tl-admin-table">
+                <thead>
+                  <tr>
+                    <th>Customer</th>
+                    <th>Account Mode</th>
+                    <th>Mismatches</th>
+                    <th>Symbol Discrepancies (Recorded vs. Broker)</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {brokerFleet.driftedAccounts.map((d, idx) => (
+                    <tr key={`${d.userId}-${idx}`}>
+                      <td className="tl-admin-cell-primary">{d.userEmail}</td>
+                      <td>{d.paper ? 'Paper' : 'Live'}</td>
+                      <td className="tl-num">
+                        <AdminPill tone="neg">{d.mismatchCount}</AdminPill>
+                      </td>
+                      <td>
+                        {d.mismatchDetails
+                          ?.map((m) => `${m.symbol}: recorded ${m.localQty}, broker ${m.brokerQty}`)
+                          .join(' · ') || '—'}
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        )}
+      </section>
+
+      {/* 3. Trading Bots */}
+      <section className="tl-admin-section" id="bots" aria-label="Bots">
+        <Disclosure label="Bots">
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
             <div className="tl-admin-toolbar-filters">
@@ -590,7 +529,7 @@ export default function AdminTradingPage() {
               <thead>
                 <tr>
                   <th>Bot</th>
-                  <th>Scope &amp; Owner</th>
+                  <th>Owner</th>
                   <th>Type</th>
                   <th>Status</th>
                   <th>Portfolio Equity</th>
@@ -613,13 +552,10 @@ export default function AdminTradingPage() {
                           </span>
                         </td>
                         <td>
-                          <div style={{ display: 'flex', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
-                            <ScopeBadge
-                              scope={internal ? 'internal' : 'customer'}
-                              label={internal ? 'Internal' : 'Customer'}
-                            />
-                            <span>{b.user?.fullName || b.user?.email || b.userId}</span>
-                          </div>
+                          <span>
+                            {b.user?.fullName || b.user?.email || b.userId}
+                            {internal ? ' · Paper account' : ''}
+                          </span>
                           {b.user?.email && <span className="tl-admin-cell-sub">{b.user.email}</span>}
                         </td>
                         <td>
@@ -703,19 +639,18 @@ export default function AdminTradingPage() {
             onPageChange={(nextPage) => loadBots(botSearch, botStatus, botType, nextPage)}
           />
         </div>
+        </Disclosure>
       </section>
 
       {/* Pattern 3: Bot Detail Drawer */}
       {selectedBot && (
         <Sheet
-          title={`Bot Inspector: ${selectedBot.bot?.name || selectedBot.bot?.id}`}
+          title={selectedBot.bot?.name || 'Bot'}
           className="sheet--admin-drawer"
           onClose={() => setSelectedBot(null)}
         >
           <div className="tl-admin-drawer-meta">
-            <ScopeBadge
-              scope={isPlatformAccount(selectedBot.bot?.userId, selectedBot.user?.email) ? 'internal' : 'customer'}
-            />
+            {isPlatformAccount(selectedBot.bot?.userId, selectedBot.user?.email) && <span>Paper account</span>}
             <span>Owner: <strong>{selectedBot.user?.email || selectedBot.bot?.userId}</strong></span>
             <span>ID: <code className="tl-admin-code">{selectedBot.bot?.id}</code></span>
             <span>Template: <strong>{selectedBot.bot?.templateId || 'Custom'}</strong></span>

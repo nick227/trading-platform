@@ -14,7 +14,6 @@ import {
   formatDateTime,
   formatMoney,
   isPlatformAccount,
-  ScopeBadge,
 } from '../adminShared'
 
 export default function AdminUsersPage() {
@@ -151,10 +150,8 @@ export default function AdminUsersPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>Users</h1>
-          <p className="tl-admin-page-sub">
-            Customer accounts, support inspection, and role permissions
-          </p>
+          <h1>Customers</h1>
+          <p className="tl-admin-page-sub">Find a person, then open their account.</p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={() => loadUsers(search, page)} disabled={loading}>
@@ -163,21 +160,7 @@ export default function AdminUsersPage() {
         </div>
       </header>
 
-      <section className="tl-admin-section" aria-labelledby="users-directory-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="users-directory-heading">
-                Account directory
-              </h2>
-              <ScopeBadge scope="customer" />
-            </div>
-            <p className="tl-admin-section-desc">
-              Inspect customer portfolios, bots, and recent orders, or manage administrative roles. TradeLoom&apos;s internal system account is explicitly badged and protected.
-            </p>
-          </div>
-        </div>
-
+      <section className="tl-admin-section" aria-label="Customers">
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
             <div className="tl-admin-toolbar-filters">
@@ -202,7 +185,6 @@ export default function AdminUsersPage() {
               <thead>
                 <tr>
                   <th>Account</th>
-                  <th>Scope</th>
                   <th>Role</th>
                   <th>Status</th>
                   <th>Plan</th>
@@ -223,14 +205,10 @@ export default function AdminUsersPage() {
                       <tr key={u.id}>
                         <td>
                           <span className="tl-admin-cell-primary">{u.fullName || '—'}</span>
-                          <span className="tl-admin-cell-sub">{u.email}</span>
-                        </td>
-                        <td>
-                          {isSystem ? (
-                            <ScopeBadge scope="internal" label="Internal System" />
-                          ) : (
-                            <ScopeBadge scope="customer" label="Customer" />
-                          )}
+                          <span className="tl-admin-cell-sub">
+                            {u.email}
+                            {isSystem ? ' · Paper account' : ''}
+                          </span>
                         </td>
                         <td>
                           <AdminPill tone={roleTone}>{u.role || 'user'}</AdminPill>
@@ -290,7 +268,7 @@ export default function AdminUsersPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={7} className="tl-admin-empty">
+                    <td colSpan={6} className="tl-admin-empty">
                       {loading ? 'Loading accounts…' : 'No accounts match your search.'}
                     </td>
                   </tr>
@@ -312,14 +290,14 @@ export default function AdminUsersPage() {
       {/* Pattern 3: Customer Support Detail Drawer */}
       {selectedUser && (
         <Sheet
-          title={`Account Support: ${selectedUser.user?.fullName || selectedUser.user?.email || 'User'}`}
+          title={selectedUser.user?.fullName || selectedUser.user?.email || 'Account'}
           className="sheet--admin-drawer"
           onClose={closeDrawer}
         >
           <div className="tl-admin-drawer-meta">
-            <ScopeBadge
-              scope={isPlatformAccount(selectedUser.user?.id, selectedUser.user?.email) ? 'internal' : 'customer'}
-            />
+            {isPlatformAccount(selectedUser.user?.id, selectedUser.user?.email) && (
+              <span>Paper account</span>
+            )}
             <span>Email: <strong>{selectedUser.user?.email}</strong></span>
             <span>ID: <code className="tl-admin-code">{selectedUser.user?.id}</code></span>
             <span>Role: <strong>{selectedUser.user?.role || 'user'}</strong></span>
