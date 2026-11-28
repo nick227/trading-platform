@@ -6,6 +6,8 @@
  */
 
 export const STRATEGY_ID = 'tmpl_ai_catalyst_momentum'
+export const MOMENTUM_DEFINITION_VERSION = '1.0.0'
+export const MOMENTUM_PROMPT_VERSION = '1.0.0'
 export const STRATEGY_NAME = 'AI Momentum & Technical Breakout'
 export const STRATEGY_FAMILY = 'ai'
 

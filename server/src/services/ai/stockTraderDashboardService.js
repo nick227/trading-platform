@@ -6,6 +6,7 @@ import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID, AI_STOCK_TRADER_STRATEGY_ID } from './strategies/aiStockTraderStrategy.js'
+import { storedDecision } from './researchBundle.js'
 
 const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null
 
@@ -63,29 +64,35 @@ export async function readPublicStockTraderDashboard({
     totalEquity: capital !== null && finite(accounting.performance?.totalPnl) !== null
       ? Number((capital + accounting.performance.totalPnl - (accounting.performance.fees || 0)).toFixed(2)) : null
   } : null
-  const research = events.filter(e => e.metadata?.status === 'completed' && e.metadata?.decision?.decisions)
+  const research = events.filter(e => e.metadata?.status === 'completed' && storedDecision(e)?.decisions)
     .slice(0, 10)
-    .map(e => ({
+    .map(e => {
+      const decision = storedDecision(e)
+      const bundle = e.metadata.researchBundle
+      return {
       id: e.id,
       createdAt: e.createdAt,
-      asOfSession: e.metadata.decision.asOfSession,
-      marketSummary: e.metadata.decision.marketSummary,
-      model: e.metadata.model || null,
+      asOfSession: decision.asOfSession,
+      marketSummary: decision.marketSummary,
+      model: bundle?.returnedModel || e.metadata.model || null,
+      definitionVersion: bundle?.definitionVersion || e.metadata.definitionVersion || null,
+      promptVersion: bundle?.promptVersion || e.metadata.promptVersion || null,
+      evidenceReferences: Array.isArray(bundle?.evidenceReferences) ? bundle.evidenceReferences : [],
       investigation: e.metadata.investigation ? {
         focus: String(e.metadata.investigation.plan?.focus || '').slice(0, 300),
         toolsUsed: [...new Set((e.metadata.investigation.toolTrace || [])
           .map(item => item.toolId).filter(id => typeof id === 'string'))].slice(0, 10),
         toolCalls: Number(e.metadata.investigation.toolUsage?.calls) || 0,
         modelCalls: Number(e.metadata.investigation.providerCalls) || 0,
-        priorResearchCycles: Array.isArray(e.metadata.snapshot?.memory?.history)
-          ? e.metadata.snapshot.memory.history.length : 0
+        priorResearchCycles: Array.isArray((bundle?.snapshot || e.metadata.snapshot)?.memory?.history)
+          ? (bundle?.snapshot || e.metadata.snapshot).memory.history.length : 0
       } : null,
-      decisions: e.metadata.decision.decisions.map(d => ({
+      decisions: decision.decisions.map(d => ({
         symbol: d.symbol, action: d.action, confidence: finite(d.confidence),
         thesis: d.thesis, evidence: Array.isArray(d.evidence) ? d.evidence : [],
         risks: Array.isArray(d.risks) ? d.risks : []
       }))
-    }))
+    }})
 
   const dynCfg = bot.config?.universe?.dynamicDiscovery
   const dynamicDiscoveryEnabled = env?.AI_STOCK_TRADER_DYNAMIC_DISCOVERY === 'true'

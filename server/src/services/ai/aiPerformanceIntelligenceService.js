@@ -13,6 +13,7 @@ import { engineClient } from '../../clients/engine.js'
 import { getExpectedCompletedExchangeSession } from '../../utils/marketCalendar.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { buildPaperEquityHistory } from './paperEquityHistory.js'
+import { storedDecision } from './researchBundle.js'
 import { screenAiStockUniverse } from './stockScreener.js'
 import { describeUniverseSymbol } from './stockUniverseCatalog.js'
 import { createBroadBarsEngine } from './stockDiscoveryService.js'
@@ -158,13 +159,13 @@ export async function evaluateAiPerformanceIntelligence({
   ])
 
   const completedCycles = decisionEvents.filter(
-    e => e.metadata?.status === 'completed' && Array.isArray(e.metadata?.decision?.decisions)
+    e => e.metadata?.status === 'completed' && Array.isArray(storedDecision(e)?.decisions)
   )
 
   // Determine earliest and latest observed sessions
   const sessionCandidates = []
   for (const c of completedCycles) {
-    if (c.metadata?.decision?.asOfSession) sessionCandidates.push(c.metadata.decision.asOfSession)
+    if (storedDecision(c)?.asOfSession) sessionCandidates.push(storedDecision(c).asOfSession)
   }
   for (const f of fills) {
     if (f.simSession) sessionCandidates.push(f.simSession)
@@ -179,7 +180,7 @@ export async function evaluateAiPerformanceIntelligence({
   const referencedSymbols = new Set(['SPY'])
   for (const f of fills) if (f.ticker) referencedSymbols.add(f.ticker)
   for (const c of completedCycles) {
-    for (const d of c.metadata.decision.decisions) {
+    for (const d of storedDecision(c).decisions) {
       if (d?.symbol) referencedSymbols.add(d.symbol)
     }
   }
@@ -241,7 +242,7 @@ export async function evaluateAiPerformanceIntelligence({
     }
   }
   for (const c of [...completedCycles].reverse()) {
-    for (const d of c.metadata.decision.decisions) {
+    for (const d of storedDecision(c).decisions) {
       if (d?.symbol && d?.thesis && !thesisBySymbol.has(d.symbol)) {
         thesisBySymbol.set(d.symbol, d.thesis)
       }
@@ -302,12 +303,13 @@ export async function evaluateAiPerformanceIntelligence({
   const hypothesisLedger = []
 
   for (const cycle of completedCycles) {
-    const decSession = cycle.metadata.decision.asOfSession
-    const toolsUsed = cycle.metadata?.investigation?.toolTrace?.map(t => t.toolId) || []
+    const decSession = storedDecision(cycle).asOfSession
+    const toolRows = cycle.metadata?.researchBundle?.toolExchanges || cycle.metadata?.investigation?.toolTrace || []
+    const toolsUsed = toolRows.map(t => t.toolId)
     const usedQualitative = toolsUsed.includes('get_research_evidence')
     if (usedQualitative) qualitativeCyclesCount += 1
 
-    for (const d of cycle.metadata.decision.decisions) {
+    for (const d of storedDecision(cycle).decisions) {
       const bars = barsBySymbol.get(d.symbol)
       if (!bars || decSession >= latestSession) continue
       const entryRef = findCloseOnOrAfter(bars, decSession)

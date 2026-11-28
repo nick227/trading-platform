@@ -216,6 +216,8 @@ Deliver:
 
 Done when a completed cycle can be replayed from stored records after the registry version has moved, and the replay does not call the provider.
 
+Status: implemented. Replay reads the stored bundle. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 05 — Execution venue boundary (P0)
 
 Architecture and gates only. No live order, and no AI order on `alpaca_paper`.

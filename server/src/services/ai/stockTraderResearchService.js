@@ -13,6 +13,7 @@ import { createProductionExternalEvidenceRegistry } from './evidence/productionE
 import { STOCK_TRADER_PROMPT_VERSION, buildStockTraderPrompts, validateStockTraderDecision } from './strategies/stockTraderDecision.js'
 import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
 import { spySessionIsFresh } from './aiMarketFreshness.js'
+import { buildResearchBundle, storedDecision, storedSnapshot, toolExchangesFromInvestigation } from './researchBundle.js'
 
 export async function runStockTraderResearch({
   bot,
@@ -82,7 +83,11 @@ export async function runStockTraderResearch({
       if (cached.metadata?.fingerprint !== fingerprint) {
         return { ok: false, skipped: true, reason: 'session_already_researched', eventId }
       }
-      return { ok: true, cached: true, eventId, snapshot, decision: cached.metadata.decision }
+      return {
+        ok: true, cached: true, eventId,
+        snapshot: storedSnapshot(cached),
+        decision: storedDecision(cached)
+      }
     }
     return { ok: false, skipped: true, reason: 'research_claim_exists', eventId }
   }
@@ -113,6 +118,7 @@ export async function runStockTraderResearch({
     return { ok: false, skipped: true, reason: 'concurrent_claim', eventId }
   }
 
+  let investigation = null
   try {
     const client = provider || getProvider(providerName)
     const usageCalls = []
@@ -138,7 +144,6 @@ export async function runStockTraderResearch({
     }
 
     let response
-    let investigation = null
     if (definition.researchMode === 'tool_guided') {
       const guided = await runToolGuidedStockResearch({
         snapshot, definition, engine,
@@ -154,6 +159,17 @@ export async function runStockTraderResearch({
       })
     }
     const decision = validateStockTraderDecision(response.structured, snapshot)
+    const researchBundle = buildResearchBundle({
+      definitionId: definition.id,
+      definitionVersion: definition.version,
+      promptVersion: STOCK_TRADER_PROMPT_VERSION,
+      provider: providerName,
+      requestedModel: model,
+      returnedModel: response.model || model,
+      snapshot,
+      toolExchanges: toolExchangesFromInvestigation(investigation),
+      decision
+    })
     const publish = await prismaClient.botEvent.updateMany({
       where: { id: eventId, ruleId: token },
       data: {
@@ -172,6 +188,7 @@ export async function runStockTraderResearch({
           snapshot,
           decision,
           usageCalls,
+          researchBundle,
           ...(investigation ? { investigation } : {})
         }
       }
@@ -189,7 +206,22 @@ export async function runStockTraderResearch({
       data: {
         type: 'strategy_error',
         detail: `AI Stock Trader research failed: ${String(error.message).slice(0, 140)}`,
-        metadata: { status: 'failed', fingerprint, failure: String(error.message).slice(0, 500) }
+        metadata: {
+          status: 'failed', fingerprint,
+          failure: String(error.message).slice(0, 500),
+          researchBundle: buildResearchBundle({
+            definitionId: definition.id,
+            definitionVersion: definition.version,
+            promptVersion: STOCK_TRADER_PROMPT_VERSION,
+            provider: providerName,
+            requestedModel: model,
+            returnedModel: null,
+            snapshot,
+            toolExchanges: toolExchangesFromInvestigation(investigation),
+            decision: null,
+            failure: error.message
+          })
+        }
       }
     })
     throw error

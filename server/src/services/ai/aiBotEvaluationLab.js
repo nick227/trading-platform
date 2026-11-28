@@ -4,6 +4,7 @@
  * than the next supplied session's OPEN. This is not a profitability claim.
  */
 import { createHash } from 'node:crypto'
+import { storedDecision, storedSnapshot } from './researchBundle.js'
 
 export const AI_EVALUATION_VERSION = '1.0.0'
 const DATE_RE = /^\d{4}-\d{2}-\d{2}$/
@@ -327,15 +328,16 @@ export function buildRecordedAiEvaluationArm({ id, botId, events, sessions }) {
   })
   for (const event of events) {
     const metadata = event?.metadata
-    const decision = metadata?.decision
-    const snapshot = metadata?.snapshot
+    const bundle = metadata?.researchBundle
+    const decision = storedDecision(event)
+    const snapshot = storedSnapshot(event)
     if (event?.botId !== botId || event?.type !== 'decision_made' ||
         metadata?.status !== 'completed' || !isDate(decision?.asOfSession) ||
         snapshot?.asOfSession !== decision.asOfSession ||
         snapshot?.context?.market?.asOf !== decision.asOfSession ||
         snapshot?.context?.portfolio?.asOf !== decision.asOfSession ||
         !/^[a-f0-9]{64}$/.test(snapshot?.fingerprint || '') ||
-        !/^[a-f0-9]{64}$/.test(metadata?.fingerprint || '') ||
+        !/^[a-f0-9]{64}$/.test(bundle?.snapshotFingerprint || metadata?.fingerprint || '') ||
         !Array.isArray(decision?.actionable) || decision.actionable.length > 2 ||
         !event?.id) {
       throw new EvaluationError('AI BotEvent is incomplete, foreign or not point-in-time verifiable')
@@ -362,7 +364,9 @@ export function buildRecordedAiEvaluationArm({ id, botId, events, sessions }) {
         action: item.action,
         ...(item.action === 'BUY' ? { targetAllocationPct: item.targetAllocationPct } : {}),
         researchEventId: event.id,
-        snapshotFingerprint: snapshot.fingerprint
+        snapshotFingerprint: snapshot.fingerprint,
+        definitionVersion: bundle?.definitionVersion || metadata?.definitionVersion || null,
+        promptVersion: bundle?.promptVersion || metadata?.promptVersion || null
       })
     }
   }

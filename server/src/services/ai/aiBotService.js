@@ -3,7 +3,8 @@ import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import { getProvider } from './providers/providerRegistry.js'
 import { assembleAiResearchContext } from './researchContext.js'
-import { buildSystemPrompt, buildUserPrompt, validateAiDecisionOutput, STRATEGY_ID } from './strategies/catalystMomentumStrategy.js'
+import { buildSystemPrompt, buildUserPrompt, validateAiDecisionOutput, STRATEGY_ID, MOMENTUM_DEFINITION_VERSION, MOMENTUM_PROMPT_VERSION } from './strategies/catalystMomentumStrategy.js'
+import { buildResearchBundle } from './researchBundle.js'
 import { DEFAULT_TRADABLE_SYMBOLS, currentSimSession, simulationConfig } from '../simulationService.js'
 import { calculateFillPnl, loadBotFills, calculateFifoAccounting } from '../botAccountingService.js'
 import { SimulatedBroker } from '../../../../worker/src/broker/simulatedBroker.js'
@@ -430,7 +431,18 @@ export async function executeAiStrategyCycle({
               status: failure === 'uncertain' ? 'uncertain' : 'failed',
               failure: String(error.message).slice(0, 500),
               providerFailure: failure,
-              workerToken: activeWorkerToken
+              workerToken: activeWorkerToken,
+              researchBundle: buildResearchBundle({
+                definitionId: STRATEGY_ID,
+                definitionVersion: MOMENTUM_DEFINITION_VERSION,
+                promptVersion: MOMENTUM_PROMPT_VERSION,
+                provider: providerName,
+                requestedModel: bot?.config?.model || 'gpt-4o-mini',
+                snapshot: { asOfSession, fingerprint: inputFingerprint },
+                evidenceReferences: [],
+                decision: null,
+                failure: error.message
+              })
             }
           }
         })
@@ -487,7 +499,27 @@ export async function executeAiStrategyCycle({
           symbolEvaluations: sanitized.symbolEvaluations,
           selectedDecisions: sanitized.selectedDecisions,
           portfolioAtDecision: context.portfolio,
-          publishedBy: activeWorkerToken
+          publishedBy: activeWorkerToken,
+          researchBundle: buildResearchBundle({
+            definitionId: STRATEGY_ID,
+            definitionVersion: MOMENTUM_DEFINITION_VERSION,
+            promptVersion: MOMENTUM_PROMPT_VERSION,
+            provider: providerName,
+            requestedModel: bot?.config?.model || 'gpt-4o-mini',
+            returnedModel: llmResponse.model || bot?.config?.model || 'gpt-4o-mini',
+            snapshot: {
+              asOfSession,
+              symbols: context.symbols,
+              portfolio: context.portfolio,
+              fingerprint: inputFingerprint
+            },
+            evidenceReferences: (context.symbols || []).flatMap(symbol => (symbol.catalysts || []).map(catalyst => ({
+              source: 'catalyst',
+              sourceItemId: `${symbol.symbol}:${catalyst.date || asOfSession}:${String(catalyst.headline || '').slice(0, 80)}`,
+              asOf: catalyst.date || asOfSession
+            }))),
+            decision: sanitized
+          })
         }
       }
     })

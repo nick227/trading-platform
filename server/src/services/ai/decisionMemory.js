@@ -4,6 +4,7 @@
  * dated quotes and must never be confused with realized trading P&L.
  */
 import { createHash } from 'node:crypto'
+import { storedDecision } from './researchBundle.js'
 
 const SESSION = /^\d{4}-\d{2}-\d{2}$/
 const round = n => Math.round((n + Number.EPSILON) * 100) / 100
@@ -52,11 +53,11 @@ export async function loadAiDecisionMemory({
   if (!Array.isArray(events)) throw new DecisionMemoryError('Decision history unavailable')
 
   const eligible = events.filter(event => {
-    const date = event.metadata?.decision?.asOfSession
+    const date = storedDecision(event)?.asOfSession
     return event.botId === bot.id && event.metadata?.status === 'completed' &&
       SESSION.test(date || '') && date < asOfSession &&
-      Array.isArray(event.metadata?.decision?.decisions)
-  }).sort((a, b) => b.metadata.decision.asOfSession.localeCompare(a.metadata.decision.asOfSession) ||
+      Array.isArray(storedDecision(event)?.decisions)
+  }).sort((a, b) => storedDecision(b).asOfSession.localeCompare(storedDecision(a).asOfSession) ||
     String(b.id).localeCompare(String(a.id))).slice(0, maxCycles)
 
   const priceCache = new Map()
@@ -79,7 +80,7 @@ export async function loadAiDecisionMemory({
 
   const history = []
   for (const event of eligible) {
-    const original = event.metadata.decision
+    const original = storedDecision(event)
     const selected = original.decisions.map(compactDecision).filter(Boolean)
       .filter(d => d.action !== 'HOLD').slice(0, 4)
     const decisions = []
