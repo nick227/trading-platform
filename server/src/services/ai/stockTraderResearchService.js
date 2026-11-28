@@ -11,6 +11,8 @@ import { loadAiDecisionMemory } from './decisionMemory.js'
 import { createDefaultStockTraderContextRegistry } from './stockTraderContext.js'
 import { createProductionExternalEvidenceRegistry } from './evidence/productionEvidenceFetchers.js'
 import { STOCK_TRADER_PROMPT_VERSION, buildStockTraderPrompts, validateStockTraderDecision } from './strategies/stockTraderDecision.js'
+import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
+import { spySessionIsFresh } from './aiMarketFreshness.js'
 
 export async function runStockTraderResearch({
   bot,
@@ -34,6 +36,12 @@ export async function runStockTraderResearch({
     throw new Error('AI stock trader must be an enabled paper bot')
   }
   if (!screening?.asOfSession) throw new Error('Screening session missing')
+  if (engine?.getDailyBars) {
+    const fresh = await spySessionIsFresh(engine, screening.asOfSession)
+    if (!fresh.fresh) {
+      return { ok: false, skipped: true, reason: 'market_data_not_fresh', lastSession: fresh.lastSession }
+    }
+  }
   const config = bot.config
   const definition = defaultAiBotDefinitionRegistry.resolveInstance(bot)
   if (providerName !== definition.provider) throw new Error('AI research provider differs from pinned bot definition')
@@ -79,6 +87,15 @@ export async function runStockTraderResearch({
     return { ok: false, skipped: true, reason: 'research_claim_exists', eventId }
   }
 
+  if (!usageGovernor) throw new Error('AI usage governor is required before external research')
+  if (typeof usageGovernor.assertReady === 'function') {
+    try {
+      usageGovernor.assertReady()
+    } catch (error) {
+      return { ok: false, skipped: true, reason: 'ai_spend_not_ready', detail: error.message }
+    }
+  }
+
   const token = randomUUID()
   try {
     await prismaClient.botEvent.create({
@@ -97,7 +114,6 @@ export async function runStockTraderResearch({
   }
 
   try {
-    if (!usageGovernor) throw new Error('AI usage governor is required before external research')
     const client = provider || getProvider(providerName)
     const usageCalls = []
     const invokeModel = async ({ phase, systemPrompt: phaseSystemPrompt,
@@ -105,24 +121,20 @@ export async function runStockTraderResearch({
       const jobKey = definition.researchMode === 'tool_guided'
         ? `${fingerprint}:${phase}`
         : fingerprint
-      const reservation = await usageGovernor.reserve({
-        botId: bot.id, jobKey, model
-      })
-      let settled = false
-      try {
-        const result = await client.completeStructured({
+      const result = await guardedModelCall({
+        governor: usageGovernor,
+        botId: bot.id,
+        userId: bot.userId,
+        cycleId: eventId,
+        jobKey,
+        model,
+        run: () => client.completeStructured({
           systemPrompt: phaseSystemPrompt, userPrompt: phaseUserPrompt,
           model, temperature: 0.2, maxTokens
         })
-        const receipt = await usageGovernor.settle(reservation, { usage: result.usage })
-        if (receipt?.settled !== true) throw new Error('AI usage settlement was not committed')
-        settled = true
-        usageCalls.push({ phase, model: result.model || model, usage: result.usage || null })
-        return result
-      } catch (error) {
-        if (!settled) await usageGovernor.settle(reservation, { uncertain: true }).catch(() => {})
-        throw error
-      }
+      })
+      usageCalls.push({ phase, model: result.model || model, usage: result.usage || null })
+      return result
     }
 
     let response
@@ -168,6 +180,10 @@ export async function runStockTraderResearch({
     return { ok: true, cached: false, eventId, snapshot, decision,
       ...(investigation ? { investigation } : {}) }
   } catch (error) {
+    if (isSpendBlock(error)) {
+      await prismaClient.botEvent.deleteMany({ where: { id: eventId, ruleId: token } })
+      return { ok: false, skipped: true, reason: 'ai_spend_not_ready', detail: error.message }
+    }
     await prismaClient.botEvent.updateMany({
       where: { id: eventId, ruleId: token },
       data: {

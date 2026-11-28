@@ -8,6 +8,7 @@
     "dev": "nodemon --watch src src/server.js --ignore data --ignore logs --ignore dist --ignore node_modules",
     "start": "npm run db:generate && node src/server.js",
     "test": "vitest run",
+    "test:paper-acceptance": "node scripts/paperModeAcceptance.mjs",
     "db:generate": "prisma generate",
     "db:push": "prisma db push",
     "db:seed": "node prisma/seed.js",

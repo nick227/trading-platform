@@ -1,8 +1,5 @@
 import { runRegimeSnapshot } from './regimeSnapshotJob.js'
-import { runAiStrategyDailyJob } from './aiStrategyDailyJob.js'
-import { runAiStrategyMarketOpenJob } from './aiStrategyMarketOpenJob.js'
-import { runStockTraderDailyJob } from './aiStockTraderDailyJob.js'
-import { runStockTraderMarketOpenJob } from './aiStockTraderMarketOpenJob.js'
+import { runAiPaperFleet } from './aiPaperFleetJob.js'
 import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
 
 const DEFAULT_SYMBOLS = ['SPY']
@@ -22,9 +19,9 @@ async function runBackfillReconciler() {
  *
  * Primary behavior (preferred):
  * - If `node-cron` is available, schedule:
- *   - 9:45 AM ET Mon–Fri → `runAiStrategyMarketOpenJob()` (Market Open execution of pending next_open orders)
+ *   - 9:50 AM ET Mon–Fri → fleet open pass (settle queued simulated orders)
  *   - 4:15 PM ET Mon–Fri → `runRegimeSnapshot(['SPY'])`
- *   - 4:30 PM ET Mon–Fri → `runAiStrategyDailyJob()` (Autonomous AI post-close cycle)
+ *   - 4:45 PM ET Mon–Fri → fleet close pass (research enabled simulated AI bots)
  *   - 2:00 AM ET Daily → `runBackfillReconciler()`
  *
  * Authoritative guard:
@@ -47,13 +44,9 @@ export async function startSchedulers() {
 
   if (!started) {
     console.warn('[scheduler] using fallback scheduler (node-cron not available)')
-    startFallbackMarketOpenScheduler()
+    startFallbackFleetScheduler('open', 9, 50)
     startFallbackRegimeScheduler()
-    startFallbackAiStrategyScheduler()
-    if (process.env.ENABLE_FLAGSHIP_STOCK_TRADER === 'true') {
-      startFallbackStockTraderScheduler()
-      startFallbackStockTraderMarketOpenScheduler()
-    }
+    startFallbackFleetScheduler('close', 16, 45)
     if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
       startFallbackResearchPartnerMonitorScheduler()
     }
@@ -68,34 +61,18 @@ async function startCronSchedulers() {
     return false
   }
 
-  // Once daily at 9:45 AM ET, Mon–Fri (Market-Open Order Execution).
-  cron.schedule('45 9 * * 1-5', () => runAiStrategyMarketOpenJob().catch((err) => {
-    console.error('[scheduler] autonomous AI market-open job error:', err?.message ?? err)
-  }), {
-    timezone: 'America/New_York'
-  })
+  cron.schedule('50 9 * * 1-5', () => runAiPaperFleet({ pass: 'open' }).catch(err => {
+    console.error('[scheduler] AI fleet open pass error:', err?.message ?? err)
+  }), { timezone: 'America/New_York' })
 
   // Once daily at 4:15 PM ET, Mon–Fri.
   cron.schedule('15 16 * * 1-5', () => runRegimeSnapshot(DEFAULT_SYMBOLS), {
     timezone: 'America/New_York'
   })
 
-  // Once daily at 4:30 PM ET, Mon–Fri (Autonomous AI Post-Close Cycle).
-  cron.schedule('30 16 * * 1-5', () => runAiStrategyDailyJob().catch((err) => {
-    console.error('[scheduler] autonomous AI strategy job error:', err?.message ?? err)
-  }), {
-    timezone: 'America/New_York'
-  })
-
-  // Flagship is explicitly opt-in, independent of the legacy momentum schedule.
-  if (process.env.ENABLE_FLAGSHIP_STOCK_TRADER === 'true') {
-    cron.schedule('50 9 * * 1-5', () => runStockTraderMarketOpenJob().catch(err => {
-      console.error('[scheduler] flagship paper market-open job error:', err?.message ?? err)
-    }), { timezone: 'America/New_York' })
-    cron.schedule('45 16 * * 1-5', () => runStockTraderDailyJob().catch(err => {
-      console.error('[scheduler] flagship AI Stock Trader job error:', err?.message ?? err)
-    }), { timezone: 'America/New_York' })
-  }
+  cron.schedule('45 16 * * 1-5', () => runAiPaperFleet({ pass: 'close' }).catch(err => {
+    console.error('[scheduler] AI fleet close pass error:', err?.message ?? err)
+  }), { timezone: 'America/New_York' })
 
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
   if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
@@ -123,74 +100,27 @@ async function startCronSchedulers() {
     timezone: 'America/New_York'
   })
 
-  console.log('[scheduler] autonomous AI market-open cron scheduled (9:45 AM ET, Mon–Fri)')
+  console.log('[scheduler] AI fleet open pass scheduled (9:50 AM ET, Mon–Fri)')
   console.log('[scheduler] regime snapshot cron scheduled (4:15 PM ET, Mon–Fri)')
-  console.log('[scheduler] autonomous AI strategy cron scheduled (4:30 PM ET, Mon–Fri)')
+  console.log('[scheduler] AI fleet close pass scheduled (4:45 PM ET, Mon–Fri)')
   console.log('[scheduler] backfill reconciler cron scheduled (2:00 AM ET, daily)')
   return true
 }
 
-function startFallbackMarketOpenScheduler() {
+function startFallbackFleetScheduler(pass, hour, minute) {
   const scheduleNext = () => {
-    const delayMs = msUntilNextEasternWeekdayTime(9, 45)
     setTimeout(async () => {
       try {
-        await runAiStrategyMarketOpenJob()
+        await runAiPaperFleet({ pass })
       } catch (err) {
-        console.error('[scheduler] fallback market open execution error:', err?.message ?? err)
+        console.error(`[scheduler] fallback AI fleet ${pass} failed:`, err?.message ?? err)
       } finally {
         scheduleNext()
       }
-    }, delayMs)
-  }
-
-  scheduleNext()
-  console.log('[scheduler] fallback market open scheduler armed (9:45 AM ET, Mon–Fri)')
-}
-
-function startFallbackAiStrategyScheduler() {
-  const scheduleNext = () => {
-    const delayMs = msUntilNextEasternWeekdayTime(16, 30)
-    setTimeout(async () => {
-      try {
-        await runAiStrategyDailyJob()
-      } catch (err) {
-        console.error('[scheduler] fallback autonomous AI strategy unexpected error:', err?.message ?? err)
-      } finally {
-        scheduleNext()
-      }
-    }, delayMs)
-  }
-
-  scheduleNext()
-  console.log('[scheduler] fallback autonomous AI scheduler armed (4:30 PM ET, Mon–Fri)')
-}
-
-function startFallbackStockTraderMarketOpenScheduler() {
-  const scheduleNext = () => {
-    setTimeout(async () => {
-      try { await runStockTraderMarketOpenJob() }
-      catch (error) { console.error('[scheduler] fallback flagship market open failed:', error) }
-      finally { scheduleNext() }
-    }, msUntilNextEasternWeekdayTime(9, 50))
+    }, msUntilNextEasternWeekdayTime(hour, minute))
   }
   scheduleNext()
-}
-
-function startFallbackStockTraderScheduler() {
-  const scheduleNext = () => {
-    const delayMs = msUntilNextEasternWeekdayTime(16, 45)
-    setTimeout(async () => {
-      try {
-        await runStockTraderDailyJob()
-      } catch (error) {
-        console.error('[scheduler] fallback flagship Stock Trader job failed:', error)
-      } finally {
-        scheduleNext()
-      }
-    }, delayMs)
-  }
-  scheduleNext()
+  console.log(`[scheduler] fallback AI fleet ${pass} armed`)
 }
 
 function startFallbackRegimeScheduler() {

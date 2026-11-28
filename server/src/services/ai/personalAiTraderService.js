@@ -222,11 +222,20 @@ export function resolvePersonalTraderLifecycle({
   }
 
   if (!bot.enabled) {
+    const stillOpen = []
+    if (queuedOrdersCount > 0) {
+      stillOpen.push(`${queuedOrdersCount} order${queuedOrdersCount === 1 ? '' : 's'} already queued still fill at the next NYSE open, 9:50 a.m. ET`)
+    }
+    if (openPositionsCount > 0) {
+      stillOpen.push(`${openPositionsCount} open position${openPositionsCount === 1 ? '' : 's'} stay open`)
+    }
     return {
       state: 'paused_by_user',
       badge: 'Paused',
       headline: 'Your Personal AI Trader is paused.',
-      whatHappensNext: 'No daily AI research or simulated orders will run until you resume it.',
+      whatHappensNext: stillOpen.length
+        ? `Research stays off. ${stillOpen.join('. ')}. Resume it to research again after the close, 4:45 p.m. ET.`
+        : 'Research stays off, and no new orders are created. Resume it to research again after the close, 4:45 p.m. ET.',
       spendingGateActive: !spendingEnabled
     }
   }
@@ -246,7 +255,7 @@ export function resolvePersonalTraderLifecycle({
       state: 'order_queued_next_open',
       badge: `${queuedOrdersCount} paper order${queuedOrdersCount === 1 ? '' : 's'} queued`,
       headline: `${queuedOrdersCount} simulated paper order${queuedOrdersCount === 1 ? ' is' : 's are'} queued for execution.`,
-      whatHappensNext: 'Queued orders fill at the next eligible NYSE session close within your deterministic position and notional limits.',
+      whatHappensNext: 'These orders fill at the next NYSE open, 9:50 a.m. ET. Research runs again after the close, 4:45 p.m. ET.',
       spendingGateActive: !spendingEnabled
     }
   }
@@ -256,7 +265,7 @@ export function resolvePersonalTraderLifecycle({
       state: 'paused_spending_gate',
       badge: 'Saved · Awaiting AI budget activation',
       headline: 'Your Personal AI Trader preferences and $10,000 simulated portfolio are ready.',
-      whatHappensNext: 'Scheduled daily LLM calls remain paused until operator AI spending gates (ENABLE_USER_AI_TRADERS and per-user monthly budget) are enabled.',
+      whatHappensNext: 'Research stays off until AI spending is turned on. The research clock is 4:45 p.m. ET. Orders already queued still fill at 9:50 a.m. ET.',
       spendingGateActive: true
     }
   }
@@ -266,7 +275,7 @@ export function resolvePersonalTraderLifecycle({
       state: 'managing_active_positions',
       badge: 'Active · Managing holdings',
       headline: `Actively monitoring ${openPositionsCount} simulated holding${openPositionsCount === 1 ? '' : 's'} and your selected sectors.`,
-      whatHappensNext: 'After each NYSE market close (4:45 PM ET), your Personal AI Trader re-evaluates open theses, protective exits, and new candidates.',
+      whatHappensNext: 'Open positions stay in the simulated account. After the close, 4:45 p.m. ET, the bot reviews them. A new order fills at the next open, 9:50 a.m. ET.',
       spendingGateActive: false
     }
   }
@@ -275,7 +284,7 @@ export function resolvePersonalTraderLifecycle({
     state: 'awaiting_next_close_research',
     badge: 'Active · Awaiting market close',
     headline: 'Your Personal AI Trader is active and ready for the next market close.',
-    whatHappensNext: 'After the next NYSE session close (4:45 PM ET), it screens your chosen sectors and reviews verified SEC filings and news.',
+    whatHappensNext: 'The next research cycle is 4:45 p.m. ET, after the NYSE close. An order it accepts fills at the next open, 9:50 a.m. ET.',
     spendingGateActive: false
   }
 }
@@ -549,6 +558,23 @@ export async function runPersonalAiTraderCycle(
     return { ok: true, skipped: true, reason: 'personal_ai_spending_not_enabled' }
   }
 
+  const expected = getExpectedCompletedExchangeSession(now)
+  const asOfSession = session || expected
+  if (!isExchangeTradingDay(asOfSession)) {
+    return { ok: true, skipped: true, reason: 'not_exchange_trading_day', asOfSession }
+  }
+  const feedStart = new Date(Date.parse(asOfSession + 'T00:00:00Z') - 7 * 86_400_000).toISOString().slice(0, 10)
+  let lastSession = null
+  try {
+    const benchmark = await engine.getDailyBars('SPY', feedStart, asOfSession)
+    lastSession = benchmark?.bars?.at(-1)?.[0] ?? null
+  } catch {
+    lastSession = null
+  }
+  if (lastSession !== asOfSession) {
+    return { ok: true, skipped: true, reason: 'market_data_not_fresh', expected, asOfSession, lastSession }
+  }
+
   const paperPortfolio = await ensureDefaultPaperPortfolio(uid, { prismaClient })
   if (paperPortfolio.accountKind !== 'default_simulated_paper') {
     throw new Error('Personal AI Trader must bind strictly to the user default simulated paper portfolio')
@@ -557,12 +583,6 @@ export async function runPersonalAiTraderCycle(
   const bot = await prismaClient.bot.findUnique({ where: { id: personalAiBotIdForUser(uid) } })
   if (!bot || bot.deletedAt || !bot.enabled || bot.config?.mode !== 'paper' || bot.portfolioId !== paperPortfolio.id) {
     return { ok: true, skipped: true, reason: 'personal_paper_bot_disabled' }
-  }
-
-  const expected = getExpectedCompletedExchangeSession(now)
-  const asOfSession = session || expected
-  if (!isExchangeTradingDay(asOfSession)) {
-    return { ok: true, skipped: true, reason: 'not_exchange_trading_day', asOfSession }
   }
 
   const settlement = await settlePersonalAiTraderPaperOrders(uid, {
