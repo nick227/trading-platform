@@ -16,6 +16,7 @@ import { nextStockTraderSession } from './stockTraderTradingSession.js'
 import { createAiUsageGovernor } from './aiUsageGovernor.js'
 import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
 import { spySessionIsFresh } from './aiMarketFreshness.js'
+import { assertAiExecutionVenue } from './aiExecutionVenue.js'
 
 export const PLATFORM_USER_ID = 'usr_platform_canonical'
 export const PLATFORM_PORTFOLIO_ID = 'port_platform_canonical'
@@ -584,6 +585,7 @@ export async function executeAiStrategyCycle({
   }
 
   // 5. Submit Eligible Executions (Next-session execution, shared risk policy, order-intent idempotency)
+  assertAiExecutionVenue(portfolio)
   const createdExecutions = []
   const rejectedOrders = []
 

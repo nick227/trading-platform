@@ -367,7 +367,10 @@ async function haltConnectionPortfoliosAndBots(db, userId, brokerConnectionId, r
     where: { userId, brokerConnectionId }
   })
   let botsPaused = 0
+  let portfoliosHalted = 0
   for (const p of portfolios) {
+    if (p.environment === PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) continue
+    portfoliosHalted += 1
     await db.portfolio.update({
       where: { id: p.id },
       data: { status: PORTFOLIO_STATUSES.HALTED_CREDENTIALS }
@@ -397,7 +400,7 @@ async function haltConnectionPortfoliosAndBots(db, userId, brokerConnectionId, r
       }
     }
   }
-  return { portfoliosHalted: portfolios.length, botsPaused }
+  return { portfoliosHalted, botsPaused }
 }
 
 /**

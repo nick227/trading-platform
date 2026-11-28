@@ -233,6 +233,8 @@ Deliver:
 
 Done when tests show an AI decision filling on `internal_sim`, a live portfolio rejecting before any provider call, and a broker-paper portfolio rejecting for AI without touching simulated cash.
 
+Status: implemented. The live-activation gate returns not eligible. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 06 — Expanded research universe and offline discovery evaluation (P1)
 
 Discovery and dynamic promotion already exist. Live promotion defaults off. Leave it off.

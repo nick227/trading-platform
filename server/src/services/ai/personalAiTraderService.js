@@ -16,6 +16,7 @@ import {
   createAiStockTraderAgentConfig
 } from './strategies/aiStockTraderStrategy.js'
 import { createPersonalAiUsageGovernor } from './aiUsageGovernor.js'
+import { assertAiBotCanBind } from './aiExecutionVenue.js'
 import { STOCK_TRADER_ACTIVE_ORDER_STATUSES } from './stockTraderAccounting.js'
 import { engineClient } from '../../clients/engine.js'
 import { getExpectedCompletedExchangeSession, isExchangeTradingDay } from '../../utils/marketCalendar.js'
@@ -445,6 +446,11 @@ export async function configurePersonalAiTrader(
   }
 
   const botId = personalAiBotIdForUser(uid)
+  const existing = await prismaClient.bot.findUnique({ where: { id: botId } })
+  const fromPortfolio = existing?.portfolioId && existing.portfolioId !== paperPortfolio.id
+    ? await prismaClient.portfolio.findUnique({ where: { id: existing.portfolioId } })
+    : null
+  assertAiBotCanBind(paperPortfolio, fromPortfolio)
   await prismaClient.bot.upsert({
     where: { id: botId },
     update: {

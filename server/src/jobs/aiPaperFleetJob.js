@@ -36,7 +36,9 @@ export function isSchedulableAiBot(bot) {
 
 function portfolioBlocked(bot) {
   const status = bot.portfolio?.status
-  return Boolean(status && status !== 'active')
+  if (!status || status === 'active') return null
+  if (status === 'halted_credentials' || status === 'quarantined_drift') return 'halted'
+  return 'portfolio_not_active'
 }
 
 function byResearchOrder(bots) {
@@ -98,8 +100,9 @@ export async function runAiPaperFleet({
   for (const bot of bots) {
     const outcome = { botId: bot.id, kind: researchKind(bot), settled: false, researched: false }
     try {
-      if (portfolioBlocked(bot)) {
-        results.push({ ...outcome, skipped: true, reason: 'portfolio_not_active' })
+      const block = portfolioBlocked(bot)
+      if (block) {
+        results.push({ ...outcome, skipped: true, reason: block })
         continue
       }
       await settle(bot.id, { currentSession: session, prismaClient, engine })
