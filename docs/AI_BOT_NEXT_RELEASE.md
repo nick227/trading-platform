@@ -247,6 +247,8 @@ Deliver:
 
 Done when the replay reports both books on the same sessions and refuses a promotion whose first bar is after the decision session.
 
+Status: implemented. The flagship universe and live promotion flag are unchanged. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 07 — Evidence quality and research reasoning (P1)
 
 News and filings are the production sources. Reddit and search-interest adapters stay unwired. No web browsing.
