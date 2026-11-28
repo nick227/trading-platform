@@ -262,6 +262,8 @@ Deliver:
 
 Done when an evaluation fixture fails a decision that cites evidence from after the session, and passes a decision that cites only snapshot evidence.
 
+Status: implemented. News and filings stay the production sources. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 08 — Persistent investment thesis and decision history (P1)
 
 Today the thesis is a string copied onto the order audit. Closing the position does not store why.
