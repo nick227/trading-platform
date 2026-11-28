@@ -117,7 +117,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Today' })).toBeInTheDocument()
-      expect(screen.getByText('Nothing needs you.')).toBeInTheDocument()
+      expect(screen.getByText('Nothing needs attention.')).toBeInTheDocument()
     })
 
     const nav = screen.getByRole('navigation', { name: 'Admin' })
@@ -136,7 +136,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     )
 
     expect(screen.getByText('Paper bot today')).toBeInTheDocument()
-    expect(screen.getByText('Market data received')).toBeInTheDocument()
+    expect(screen.getByText('Prices received')).toBeInTheDocument()
     expect(screen.queryByText(/Internal Trading/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/System Infrastructure/i)).not.toBeInTheDocument()
   })
@@ -243,7 +243,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     await waitFor(() => {
       expect(screen.getByText('Alice Trader')).toBeInTheDocument()
       expect(screen.getByText(/Paper account/i)).toBeInTheDocument()
-      expect(screen.getByText(/Showing 1–20 of 42 users/i)).toBeInTheDocument()
+      expect(screen.getByText(/Showing 1–20 of 42 accounts/i)).toBeInTheDocument()
     })
 
     const nextBtn = screen.getByRole('button', { name: 'Next' })
@@ -323,17 +323,17 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Bots' }))
     expect(screen.getByText('Momentum Bot')).toBeInTheDocument()
 
-    const reconcileBtn = screen.getByRole('button', { name: /Check accounts/i })
+    const reconcileBtn = screen.getByRole('button', { name: /Compare shares/i })
     fireEvent.click(reconcileBtn)
 
     await waitFor(() => {
       expect(
-        screen.getByRole('dialog', { name: 'Check broker accounts' })
+        screen.getByRole('dialog', { name: 'Compare shares' })
       ).toBeInTheDocument()
     })
 
-    const dialog = screen.getByRole('dialog', { name: 'Check broker accounts' })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Check accounts' }))
+    const dialog = screen.getByRole('dialog', { name: 'Compare shares' })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Compare shares' }))
 
     await waitFor(() => {
       expect(mockReconcile).toHaveBeenCalled()
@@ -451,7 +451,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('heading', { name: 'Paper bot' })).toBeInTheDocument()
-      expect(screen.getByText('Healthy (10/10)')).toBeInTheDocument()
+      expect(screen.getByText('10 of 10 usable')).toBeInTheDocument()
       expect(screen.getByText('trend_momentum_v1')).toBeInTheDocument()
       expect(screen.getByText('Risk-on regime with tech leadership')).toBeInTheDocument()
     })
@@ -461,9 +461,9 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       expect(mockRevalidate).toHaveBeenCalledWith({ session: '2026-11-25' })
     })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Inspect Cycle' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open' }))
     await waitFor(() => {
-      expect(screen.getByRole('dialog', { name: /AI Research Cycle: 2026-11-25/i })).toBeInTheDocument()
+      expect(screen.getByRole('dialog', { name: /Run 2026-11-25/i })).toBeInTheDocument()
       expect(mockCycleDetail).toHaveBeenCalledWith('cycle-1')
     })
   })

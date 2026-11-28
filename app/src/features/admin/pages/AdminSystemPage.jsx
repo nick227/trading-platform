@@ -53,7 +53,7 @@ export default function AdminSystemPage() {
         setAuditTotal(data?.total || 0)
         setAuditPage(page)
       } catch (err) {
-        showFeedback('error', `Failed to load audit history: ${err.serverMessage || err.message}`)
+        showFeedback('error', `Could not load the change log: ${err.serverMessage || err.message}`)
       }
     },
     [showFeedback]
@@ -71,7 +71,7 @@ export default function AdminSystemPage() {
         setActivityTotal(data?.total || 0)
         setActivityPage(page)
       } catch (err) {
-        showFeedback('error', `Failed to load system events: ${err.serverMessage || err.message}`)
+        showFeedback('error', `Could not load bot and order events: ${err.serverMessage || err.message}`)
       }
     },
     [showFeedback]
@@ -109,9 +109,7 @@ export default function AdminSystemPage() {
           : 'Paper bots pause and open paper orders are cancelled.',
         showInput: true,
         inputLabel: stopActive ? 'Note' : 'Why are you halting it?',
-        inputPlaceholder: stopActive
-          ? 'Reason for clearing emergency stop…'
-          : 'Reason for activating emergency stop…',
+        inputPlaceholder: stopActive ? 'Why are you resuming?' : 'Why are you halting it?',
         confirmLabel: stopActive ? 'Resume' : 'Halt paper bot',
         confirmVariant: stopActive ? 'primary' : 'danger',
         onConfirm: async (reasonText) => {
@@ -126,13 +124,13 @@ export default function AdminSystemPage() {
             showFeedback(
               'success',
               stopActive
-                ? 'Emergency stop cleared. Paused bots remain paused until resumed.'
+                ? 'Paper orders are allowed again. Bots that were paused stay paused.'
                 : 'Paper bot halted. Customer bots were not changed.'
             )
             await Promise.all([refreshShell(), loadAudit(0)])
             closeConfirmDialog()
           } catch (err) {
-            showFeedback('error', `Emergency stop update failed: ${err.serverMessage || err.message}`)
+            showFeedback('error', `Could not update the halt: ${err.serverMessage || err.message}`)
           } finally {
             setActionLoading(false)
           }
@@ -146,10 +144,10 @@ export default function AdminSystemPage() {
     openConfirmDialog({
       title: 'Clear quiet workers',
       message:
-        'Delete WorkerStatus heartbeat records that have not checked in within the last 10 minutes. Live running worker processes are not affected.',
+        'Removes records that have not checked in for 10 minutes. Jobs that are running stay up.',
       scope: 'infra',
       scopeLabel: 'Worker records',
-      consequence: 'Removes stale heartbeat rows from worker counts.',
+      consequence: 'The quiet count drops. Running jobs stay up.',
       confirmLabel: 'Clear quiet workers',
       confirmVariant: 'primary',
       onConfirm: async () => {
@@ -157,7 +155,7 @@ export default function AdminSystemPage() {
         try {
           const res = await cleanupAdminWorkers(10)
           const deleted = res?.data?.deleted ?? res?.result?.deleted ?? res?.deleted ?? 0
-          showFeedback('success', `Pruned stale worker records. Removed: ${deleted}.`)
+          showFeedback('success', `Cleared ${deleted} quiet worker records.`)
           await Promise.all([refreshShell(), loadAudit(0)])
           closeConfirmDialog()
         } catch (err) {
@@ -173,18 +171,18 @@ export default function AdminSystemPage() {
     openConfirmDialog({
       title: 'Shrink old charts',
       message:
-        'Prunes bulky historical equity-curve arrays from older superseded StrategyEvidence snapshots while preserving latest curves and all scalar return, drawdown, and trade counts.',
+        'Removes chart lines from older research snapshots. The latest charts stay, along with return, drawdown, and trade counts.',
       scope: 'infra',
       scopeLabel: 'Stored research charts',
-      consequence: 'Reduces JSON storage size in database; preserves scalar audit metrics.',
-      confirmLabel: 'Compact Historical Curves',
+      consequence: 'Old chart lines go away. The numbers stay.',
+      confirmLabel: 'Shrink old charts',
       confirmVariant: 'primary',
       onConfirm: async () => {
         setActionLoading(true)
         try {
           const res = await compactAdminEvidence()
           const count = res?.data?.compactedRows ?? res?.result?.compactedRows ?? res?.compactedRows ?? 0
-          showFeedback('success', `Compacted historical strategy evidence (${count} rows updated).`)
+          showFeedback('success', `Shrunk ${count} old charts.`)
           await Promise.all([loadStorage(), loadAudit(0)])
           closeConfirmDialog()
         } catch (err) {
@@ -203,7 +201,9 @@ export default function AdminSystemPage() {
       <header className="tl-admin-page-head">
         <div>
           <h1>Halt</h1>
-          <p className="tl-admin-page-sub">Stops TradeLoom&apos;s paper bot. Customer bots keep running.</p>
+          <p className="tl-admin-page-sub">
+            Stops new orders from TradeLoom&apos;s paper account. Customer bots keep running. Worker records and the change log are below.
+          </p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={refreshSystem} disabled={loading}>
@@ -232,7 +232,6 @@ export default function AdminSystemPage() {
 
         <div className={`tl-admin-action-card ${!stopActive ? 'tl-admin-action-card--danger' : ''}`.trim()}>
           <div>
-            <h3>{stopActive ? 'Halted' : 'Running'}</h3>
             <p>
               {stopActive
                 ? `Halted ${emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}${
@@ -280,9 +279,9 @@ export default function AdminSystemPage() {
                 Removes records that have been quiet for 10 minutes. Running workers stay up.
               </p>
               <div className="tl-admin-kv-inline">
-                <span>Active workers: <strong>{overview?.workers?.activeCount ?? 0}</strong></span>
-                <span>Stale records: <strong>{overview?.workers?.staleCount ?? 0}</strong></span>
-                <span>Avg lag: <strong>{overview?.workers?.avgQueueLagMs ?? 0} ms</strong></span>
+                <span>Running: <strong>{overview?.workers?.activeCount ?? 0}</strong></span>
+                <span>Quiet: <strong>{overview?.workers?.staleCount ?? 0}</strong></span>
+                <span>Delay: <strong>{overview?.workers?.avgQueueLagMs ?? 0} ms</strong></span>
               </div>
             </div>
             {isAdmin && (
@@ -302,10 +301,10 @@ export default function AdminSystemPage() {
               </p>
               {evidenceStorage && (
                 <div className="tl-admin-kv-inline">
-                  <span>Total rows: <strong>{evidenceStorage.totalRows}</strong></span>
-                  <span>Sessions: <strong>{evidenceStorage.distinctSessions}</strong></span>
-                  <span>Compacted: <strong>{evidenceStorage.compactedRows}</strong></span>
-                  <span>Footprint: <strong>{evidenceStorage.estimatedStorageKb} KB</strong></span>
+                  <span>Saved: <strong>{evidenceStorage.totalRows}</strong></span>
+                  <span>Trading days: <strong>{evidenceStorage.distinctSessions}</strong></span>
+                  <span>Shrunk: <strong>{evidenceStorage.compactedRows}</strong></span>
+                  <span>Size: <strong>{evidenceStorage.estimatedStorageKb} KB</strong></span>
                 </div>
               )}
             </div>
@@ -329,9 +328,9 @@ export default function AdminSystemPage() {
                 <tr>
                   <th>Worker ID</th>
                   <th>Status</th>
-                  <th>Queue Lag</th>
+                  <th>Delay</th>
                   <th>Started</th>
-                  <th>Last Heartbeat</th>
+                  <th>Last check-in</th>
                 </tr>
               </thead>
               <tbody>
@@ -343,7 +342,7 @@ export default function AdminSystemPage() {
                       </td>
                       <td>
                         <AdminPill tone={w.isActive ? 'pos' : 'warn'}>
-                          {w.isActive ? 'Active' : 'Stale'}
+                          {w.isActive ? 'Running' : 'Quiet'}
                         </AdminPill>
                       </td>
                       <td className="tl-num">{w.queueLagMs != null ? `${w.queueLagMs} ms` : '—'}</td>
@@ -354,7 +353,7 @@ export default function AdminSystemPage() {
                 ) : (
                   <tr>
                     <td colSpan={5} className="tl-admin-empty">
-                      No worker nodes currently registered.
+                      No workers are reporting.
                     </td>
                   </tr>
                 )}
@@ -387,8 +386,8 @@ export default function AdminSystemPage() {
             <table className="tl-admin-table">
               <thead>
                 <tr>
-                  <th>Timestamp</th>
-                  <th>Administrator</th>
+                  <th>When</th>
+                  <th>Who</th>
                   <th>Action</th>
                   <th>Target</th>
                   <th>Details</th>
@@ -419,7 +418,7 @@ export default function AdminSystemPage() {
                       </td>
                       <td>
                         {log.payload ? (
-                          <Disclosure label="View parameters">
+                          <Disclosure label="Show details">
                             <pre className="tl-admin-pre">
                               {JSON.stringify(log.payload, null, 2)}
                             </pre>
@@ -434,7 +433,7 @@ export default function AdminSystemPage() {
                 ) : (
                   <tr>
                     <td colSpan={6} className="tl-admin-empty">
-                      No administrative mutations recorded yet.
+                      No changes yet.
                     </td>
                   </tr>
                 )}
@@ -445,7 +444,7 @@ export default function AdminSystemPage() {
             page={auditPage}
             pageSize={20}
             total={auditTotal}
-            itemLabel="audit records"
+            itemLabel="changes"
             onPageChange={(nextPage) => loadAudit(nextPage)}
           />
         </div>
@@ -455,7 +454,7 @@ export default function AdminSystemPage() {
             <strong style={{ fontSize: '13.5px' }}>Bot and order events</strong>
             <div className="tl-admin-toolbar-filters" style={{ flex: '0 1 auto' }}>
               <Select
-                aria-label="Filter system events by source"
+                aria-label="Filter events"
                 value={activityCategory}
                 onChange={(e) => {
                   setActivityCategory(e.target.value)
@@ -464,7 +463,7 @@ export default function AdminSystemPage() {
               >
                 <option value="">All sources</option>
                 <option value="bot_event">Bot events</option>
-                <option value="execution_audit">Order audits</option>
+                <option value="execution_audit">Orders</option>
               </Select>
             </div>
           </div>
@@ -472,9 +471,9 @@ export default function AdminSystemPage() {
             <table className="tl-admin-table">
               <thead>
                 <tr>
-                  <th>Timestamp</th>
+                  <th>When</th>
                   <th>Source</th>
-                  <th>Event Type</th>
+                  <th>What happened</th>
                   <th>Summary</th>
                   <th>Reference</th>
                 </tr>
@@ -486,7 +485,7 @@ export default function AdminSystemPage() {
                       <td className="tl-num tl-nowrap">{formatDateTime(item.timestamp)}</td>
                       <td>
                         <AdminPill tone={item.source === 'bot_event' ? 'neutral' : 'accent'}>
-                          {item.source}
+                          {item.source === 'bot_event' ? 'Bot' : 'Order'}
                         </AdminPill>
                       </td>
                       <td>
@@ -501,7 +500,7 @@ export default function AdminSystemPage() {
                 ) : (
                   <tr>
                     <td colSpan={5} className="tl-admin-empty">
-                      No automated operational events recorded yet.
+                      No bot or order events yet.
                     </td>
                   </tr>
                 )}

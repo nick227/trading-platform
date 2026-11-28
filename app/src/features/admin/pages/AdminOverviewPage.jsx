@@ -5,11 +5,11 @@ import { useAdminShell } from '../AdminLayout'
 import { AdminPill, formatDateTime } from '../adminShared'
 
 const DAILY_OPERATIONS = [
-  { key: 'market_data_ingestion', label: 'Market data received' },
-  { key: 'pending_order_execution', label: 'Orders processed' },
-  { key: 'ai_research_decision', label: 'AI research completed' },
-  { key: 'portfolio_valuation', label: 'Portfolio valuation updated' },
-  { key: 'strategy_evidence_publication', label: 'Public strategy evidence updated' },
+  { key: 'market_data_ingestion', label: 'Prices received' },
+  { key: 'pending_order_execution', label: 'Queued orders filled' },
+  { key: 'ai_research_decision', label: 'Research finished' },
+  { key: 'portfolio_valuation', label: 'Account value updated' },
+  { key: 'strategy_evidence_publication', label: 'Public pages updated' },
 ]
 
 function stagePresentation(stageData) {
@@ -53,9 +53,9 @@ export default function AdminOverviewPage() {
     if (driftedCount > 0) {
       items.push({
         id: 'broker-drift',
-        title: `${driftedCount} customer broker ${driftedCount === 1 ? 'account' : 'accounts'} out of sync`,
-        detail: 'Recorded share counts do not match the connected brokerage account.',
-        actionLabel: 'Review accounts',
+        title: `${driftedCount} customer ${driftedCount === 1 ? 'account has' : 'accounts have'} shares that don’t match`,
+        detail: 'The shares we recorded differ from the brokerage account.',
+        actionLabel: 'Compare shares',
         to: '/admin/trading#broker-sync',
       })
     }
@@ -63,8 +63,8 @@ export default function AdminOverviewPage() {
     if (feedSummary?.status && feedSummary.status !== 'healthy') {
       items.push({
         id: 'market-feed',
-        title: 'Market data needs verification',
-        detail: `${feedSummary?.summary?.healthy ?? 0} of ${feedSummary?.summary?.total ?? 10} symbols have usable prices for ${feedSummary?.session || 'the latest session'}.`,
+        title: 'Prices need a check',
+        detail: `${feedSummary?.summary?.healthy ?? 0} of ${feedSummary?.summary?.total ?? 10} symbols have usable prices for ${feedSummary?.session || 'the latest trading day'}.`,
         actionLabel: 'Check prices',
         to: '/admin/ai#market-feeds',
       })
@@ -74,7 +74,7 @@ export default function AdminOverviewPage() {
     if (failedStage) {
       items.push({
         id: 'pipeline-failed',
-        title: `Daily operation failed: ${failedStage.label}`,
+        title: `Paper bot step failed: ${failedStage.label}`,
         detail: stages[failedStage.key]?.error || 'One step of today’s paper-bot run failed.',
         actionLabel: 'Open paper bot',
         to: '/admin/ai#pipeline',
@@ -86,7 +86,7 @@ export default function AdminOverviewPage() {
       items.push({
         id: 'failed-orders',
         title: `${failedOrders} failed ${failedOrders === 1 ? 'order' : 'orders'} recorded`,
-        detail: 'Open orders and read the failure reason.',
+        detail: 'The reason is on the order.',
         actionLabel: 'Review orders',
         to: '/admin/trading#orders',
       })
@@ -96,9 +96,9 @@ export default function AdminOverviewPage() {
     if (staleWorkers > 0) {
       items.push({
         id: 'stale-workers',
-        title: `${staleWorkers} background ${staleWorkers === 1 ? 'worker has' : 'workers have'} stopped reporting`,
-        detail: 'Old worker records can be cleared from the halt page.',
-        actionLabel: 'Review workers',
+        title: `${staleWorkers} background ${staleWorkers === 1 ? 'job has' : 'jobs have'} stopped checking in`,
+        detail: 'The old records can be cleared on the halt page. Running jobs are left alone.',
+        actionLabel: 'Clear records',
         to: '/admin/system#workers',
       })
     }
@@ -132,7 +132,7 @@ export default function AdminOverviewPage() {
         <div className="tl-admin-section-head">
           <div>
             <h2 className="tl-admin-section-title" id="attention-heading">
-              Needs you
+              Needs attention
             </h2>
           </div>
         </div>
@@ -156,7 +156,7 @@ export default function AdminOverviewPage() {
         ) : (
           <Notice tone="info" className="tl-notice--success">
             <span>
-              <strong>Nothing needs you.</strong>
+              <strong>Nothing needs attention.</strong>
             </span>
           </Notice>
         )}
@@ -183,7 +183,7 @@ export default function AdminOverviewPage() {
         {pipeline?.isTodayTradingDay === false && (
           <Notice tone="info">
             <span>
-              <strong>US equity exchanges closed today (weekend or holiday).</strong> Scheduled ingestion, AI research, and next-open paper fills pause until the next trading session. Last completed session: <strong>{pipeline.expectedCompletedSession || '—'}</strong>.
+              <strong>The market is closed.</strong> The paper bot waits for the next trading day. Last trading day: <strong>{pipeline.expectedCompletedSession || '—'}</strong>.
             </span>
           </Notice>
         )}
@@ -197,7 +197,7 @@ export default function AdminOverviewPage() {
                 <div className="tl-admin-attention-copy">
                   <span className="tl-admin-cell-primary">{step.label}</span>
                   <span className="tl-admin-cell-sub">
-                    {sData?.session ? `Session ${sData.session}` : 'Awaiting scheduled run'}
+                    {sData?.session ? `Trading day ${sData.session}` : 'Not run yet'}
                   </span>
                 </div>
                 <AdminPill tone={pres.tone}>{pres.label}</AdminPill>

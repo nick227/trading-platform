@@ -105,7 +105,7 @@ export function AdminConfirmDialog({
       </div>
 
       {dialog.showInput && (
-        <Field label={dialog.inputLabel || 'Reason (recorded in audit log)'}>
+        <Field label={dialog.inputLabel || 'Reason, saved in the change log'}>
           {({ id }) => (
             <textarea
               id={id}

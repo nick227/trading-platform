@@ -18,6 +18,20 @@ import {
   isPlatformAccount,
 } from '../adminShared'
 
+function orderStatusLabel(status) {
+  const labels = {
+    queued: 'Queued',
+    pending_fill: 'Waiting to fill',
+    processing: 'Working',
+    filled: 'Filled',
+    cancelled: 'Cancelled',
+    failed: 'Failed',
+    refused: 'Refused',
+    partially_filled: 'Partly filled',
+  }
+  return labels[status] || status || '—'
+}
+
 export default function AdminTradingPage() {
   const {
     isAdmin,
@@ -132,14 +146,14 @@ export default function AdminTradingPage() {
 
   const handleReconcileFleet = () => {
     openConfirmDialog({
-      title: 'Check broker accounts',
+      title: 'Compare shares',
       message: brokerFleet?.simulatedMode
-        ? 'Brokerage is simulated right now. This refreshes the saved check and does not call Alpaca.'
-        : 'Compare recorded share counts with the connected Alpaca accounts.',
+        ? 'Brokerage is simulated right now. This refreshes the saved check and does not call the broker.'
+        : 'Compare the shares we recorded with the connected brokerage accounts.',
       scope: 'customer',
       scopeLabel: 'Customer brokerage accounts',
-      consequence: 'Updates the saved position check.',
-      confirmLabel: 'Check accounts',
+      consequence: 'Updates the saved share check.',
+      confirmLabel: 'Compare shares',
       confirmVariant: 'primary',
       onConfirm: async () => {
         setReconciling(true)
@@ -149,12 +163,12 @@ export default function AdminTradingPage() {
           const data = res?.data ?? res
           showFeedback(
             'success',
-            `Checked ${data?.succeeded ?? 0} accounts. ${data?.failed ?? 0} could not be checked.`
+            `Compared ${data?.succeeded ?? 0} accounts. ${data?.failed ?? 0} could not be compared.`
           )
           await Promise.all([loadBroker(), refreshShell()])
           closeConfirmDialog()
         } catch (err) {
-          showFeedback('error', `Fleet reconciliation failed: ${err.serverMessage || err.message}`)
+          showFeedback('error', `Could not compare shares: ${err.serverMessage || err.message}`)
         } finally {
           setReconciling(false)
           setActionLoading(false)
@@ -174,15 +188,15 @@ export default function AdminTradingPage() {
         scopeLabel: internal ? 'TradeLoom paper account' : (ex.user?.email || 'This customer'),
         consequence: 'The order is marked cancelled.',
         showInput: true,
-        inputLabel: 'Cancellation reason',
-        inputPlaceholder: 'Reason for administrative cancellation…',
-        confirmLabel: 'Confirm Order Cancellation',
+        inputLabel: 'Why are you cancelling it?',
+        inputPlaceholder: 'Reason for the change log…',
+        confirmLabel: 'Cancel order',
         confirmVariant: 'danger',
         onConfirm: async (reason) => {
           setActionLoading(true)
           try {
             await cancelAdminExecution(ex.id, reason || 'Admin cancelled order')
-            showFeedback('success', `Order ${ex.id} (${ex.ticker}) marked cancelled.`)
+            showFeedback('success', `${ex.ticker} order cancelled.`)
             await Promise.all([
               loadExecutions(executionStatus, executionTicker, ordersPage),
               refreshShell(),
@@ -195,23 +209,23 @@ export default function AdminTradingPage() {
           }
         },
       },
-      'Admin manual cancellation from Trading workspace'
+      'Cancelled from Orders'
     )
   }
 
   const handleToggleBot = (bot) => {
     const internal = isPlatformAccount(bot.userId, bot.user?.email)
     openConfirmDialog({
-      title: bot.enabled ? `Pause Bot: ${bot.name}` : `Resume Bot: ${bot.name}`,
+      title: bot.enabled ? `Pause ${bot.name}` : `Resume ${bot.name}`,
       message: bot.enabled
-        ? `Pause '${bot.name}'? Automated signal evaluations and new order submissions for this bot will stop until resumed.`
-        : `Resume automated trading evaluations for '${bot.name}'?`,
+        ? `Pause ${bot.name}? It will not place new orders until you resume it. Orders already sent stay as they are.`
+        : `Let ${bot.name} place orders again?`,
       scope: internal ? 'internal' : 'customer',
       scopeLabel: internal ? `Paper account · ${bot.name}` : (bot.user?.email || bot.name),
       consequence: bot.enabled
-        ? 'Sets bot to Paused; does not cancel orders already in flight.'
-        : 'Re-enables scheduled evaluations for this bot.',
-      confirmLabel: bot.enabled ? 'Pause Bot' : 'Resume Bot',
+        ? 'The bot pauses. Orders already sent are not cancelled.'
+        : 'The bot can place orders again.',
+      confirmLabel: bot.enabled ? 'Pause' : 'Resume',
       confirmVariant: bot.enabled ? 'danger' : 'primary',
       onConfirm: async () => {
         setActionLoading(true)
@@ -255,7 +269,9 @@ export default function AdminTradingPage() {
       <header className="tl-admin-page-head">
         <div>
           <h1>Orders</h1>
-          <p className="tl-admin-page-sub">Every order, including the paper bot. Open a customer to see only theirs.</p>
+          <p className="tl-admin-page-sub">
+            Every order, including the paper bot. Target is the price at the decision. Executed is the price it traded at.
+          </p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={refreshTrading} disabled={loading}>
@@ -265,18 +281,7 @@ export default function AdminTradingPage() {
       </header>
 
       <section className="tl-admin-section" id="orders" aria-labelledby="orders-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="orders-heading">
-                All orders
-              </h2>
-            </div>
-            <p className="tl-admin-section-desc">
-              Target is the price when the decision was made. Executed is the fill.
-            </p>
-          </div>
-        </div>
+        <h2 className="tl-visually-hidden" id="orders-heading">All orders</h2>
 
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
@@ -323,9 +328,9 @@ export default function AdminTradingPage() {
                   <th>Created</th>
                   <th>Order</th>
                   <th>Owner</th>
-                  <th>Target Price vs. Executed Price</th>
+                  <th>Price</th>
                   <th>Status</th>
-                  <th>Reason / Notes</th>
+                  <th>Reason</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -364,11 +369,11 @@ export default function AdminTradingPage() {
                           <span className="tl-admin-cell-sub">
                             {ex.filledPrice != null
                               ? `Executed: ${formatMoney(ex.filledPrice)}`
-                              : 'Executed: Pending'}
+                              : 'Not filled yet'}
                           </span>
                         </td>
                         <td>
-                          <AdminPill tone={statusTone}>{ex.status}</AdminPill>
+                          <AdminPill tone={statusTone}>{orderStatusLabel(ex.status)}</AdminPill>
                         </td>
                         <td>{ex.diagnostics || '—'}</td>
                         <td>
@@ -412,15 +417,15 @@ export default function AdminTradingPage() {
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="broker-sync-heading">
-                Brokerage accounts
+                Share check
               </h2>
             </div>
             <p className="tl-admin-section-desc">
               {driftedCount > 0
-                ? `${driftedCount} ${driftedCount === 1 ? 'account does' : 'accounts do'} not match recorded shares.`
+                ? `${driftedCount} ${driftedCount === 1 ? 'account’s shares don’t match' : 'accounts’ shares don’t match'}.`
                 : brokerFleet?.simulatedMode
-                  ? 'Simulated. Recorded shares are not checked against Alpaca.'
-                  : 'Recorded shares match connected accounts.'}
+                  ? 'Simulated. Shares are not compared with a live broker.'
+                  : 'Recorded shares match the brokerage accounts.'}
             </p>
           </div>
           {isAdmin && (
@@ -430,7 +435,7 @@ export default function AdminTradingPage() {
               onClick={handleReconcileFleet}
               disabled={reconciling || actionLoading}
             >
-              {reconciling ? 'Checking…' : 'Check accounts'}
+              {reconciling ? 'Comparing…' : 'Compare shares'}
             </Button>
           )}
         </div>
@@ -439,7 +444,7 @@ export default function AdminTradingPage() {
           <div className="tl-admin-table-card">
             <div className="tl-admin-toolbar">
               <strong style={{ fontSize: '13.5px', color: 'var(--tl-neg)' }}>
-                Shares do not match for {brokerFleet.driftedAccounts.length} customer{' '}
+                Shares differ for {brokerFleet.driftedAccounts.length} customer{' '}
                 {brokerFleet.driftedAccounts.length === 1 ? 'account' : 'accounts'}
               </strong>
             </div>
@@ -448,9 +453,9 @@ export default function AdminTradingPage() {
                 <thead>
                   <tr>
                     <th>Customer</th>
-                    <th>Account Mode</th>
-                    <th>Mismatches</th>
-                    <th>Symbol Discrepancies (Recorded vs. Broker)</th>
+                    <th>Account</th>
+                    <th>Differences</th>
+                    <th>What differs</th>
                   </tr>
                 </thead>
                 <tbody>
@@ -532,9 +537,9 @@ export default function AdminTradingPage() {
                   <th>Owner</th>
                   <th>Type</th>
                   <th>Status</th>
-                  <th>Portfolio Equity</th>
-                  <th>Filled Trades</th>
-                  <th>Latest Event</th>
+                  <th>Value</th>
+                  <th>Filled orders</th>
+                  <th>Last event</th>
                   <th>Actions</th>
                 </tr>
               </thead>
@@ -560,7 +565,7 @@ export default function AdminTradingPage() {
                         </td>
                         <td>
                           <AdminPill tone={isAi ? 'accent' : 'neutral'}>
-                            {isAi ? 'AI Strategy' : 'Rule-based'}
+                            {isAi ? 'AI' : 'Rules'}
                           </AdminPill>
                         </td>
                         <td>
@@ -729,7 +734,7 @@ export default function AdminTradingPage() {
                 </div>
               </div>
             ) : (
-              <Notice tone="info">No executions recorded for this bot.</Notice>
+              <Notice tone="info">No orders for this bot.</Notice>
             )}
           </div>
 
