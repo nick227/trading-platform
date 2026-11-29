@@ -1,9 +1,14 @@
 import { Button, Field, Sheet } from '../../components/ui'
 
 export const SCOPE_META = {
-  customer: { label: 'Customer accounts' },
-  internal: { label: 'TradeLoom paper account' },
-  infra: { label: 'Platform records' },
+  customer: { label: 'Customer accounts', className: 'tl-scope-badge tl-scope-badge--customer' },
+  internal: { label: 'TradeLoom paper account', className: 'tl-scope-badge tl-scope-badge--internal' },
+  infra: { label: 'Platform records', className: 'tl-scope-badge tl-scope-badge--infra' },
+}
+
+export function ScopeBadge({ scope = 'infra', label }) {
+  const meta = SCOPE_META[scope] || SCOPE_META.infra
+  return <span className={meta.className}>{label || meta.label}</span>
 }
 
 /** Semantic status pill aligned with product.css sentiment palette. */
