@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
-import StrategyCard from './StrategyCard'
+import StrategyCard, { AiTraderCatalogCard } from './StrategyCard'
 import { loadPublicStrategies } from './strategiesApi'
 import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { strategyCategoryMeta } from './strategyCatalogCopy'
@@ -77,15 +77,17 @@ export default function StrategiesIndex() {
     loadPublicStrategies()
       .then(rows => {
         if (!active) return
-        const filtered = (Array.isArray(rows) ? rows : []).filter(s => s?.templateId !== 'tmpl_ai_stock_trader')
-        setState({ status: 'done', rows: filtered })
+        // The internal flagship template is not a strategy people can run.
+        const listed = (Array.isArray(rows) ? rows : []).filter(s => s?.templateId !== 'tmpl_ai_stock_trader')
+        setState({ status: 'done', rows: listed })
       })
       .catch(() => { if (active) setState({ status: 'error', rows: [] }) })
     return () => { active = false }
   }, [])
 
-  const aiOrResearchCount = state.rows.filter(s => strategyCategoryMeta(s).isAiOrResearch).length
-  const ruleCount = state.rows.length - aiOrResearchCount
+  // The Personal AI Stock Trader is always listed alongside the published strategies.
+  const ruleCount = state.rows.filter(s => !strategyCategoryMeta(s).isAiOrResearch).length
+  const aiOrResearchCount = state.rows.length - ruleCount + 1
   const fmtCount = n => String(n).padStart(2, '0')
 
   return (
@@ -128,6 +130,7 @@ export default function StrategiesIndex() {
         {state.status === 'done' && state.rows.length > 0 && (
           <ul className="tl-strategy-catalog" aria-label="Published trading strategies">
             {state.rows.map(s => <li key={s.templateId}><StrategyCard strategy={s} symbolContext={focusedSymbol} recorded={recorded ? (recorded.get(s.templateId) ?? null) : undefined} /></li>)}
+            <li key="personal-ai-trader"><AiTraderCatalogCard /></li>
           </ul>
         )}
       </section>

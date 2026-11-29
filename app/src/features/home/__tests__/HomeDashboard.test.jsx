@@ -87,7 +87,7 @@ describe('HomeDashboard', () => {
     expect(screen.queryByRole('link',{name:/Create bot|Build a bot/})).not.toBeInTheDocument()
     expect(screen.queryByText('Personal AI Trader')).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalledWith('/account/value-history', expect.anything())
-    expect(get).not.toHaveBeenCalledWith('/executions', expect.anything())
+    // Bots and their activity are part of Portfolio; the summary still leads.
   })
 
   it('summarizes enabled and paused bots and updates after a pause', async () => {

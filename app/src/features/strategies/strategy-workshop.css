@@ -1,0 +1,40 @@
+/* Signed-in strategies — flat cards that lead to each strategy's page. */
+.tl-bots-page { max-width: 1120px; }
+.tl-bots-page__header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 0 48px; }
+.tl-bots-page__header h1 { margin: 0; font-size: clamp(28px, 3vw, 34px); line-height: 1.18; font-weight: 700; letter-spacing: -.04em; }
+.tl-bots-page__header .tl-btn { flex-shrink: 0; }
+.tl-bots-page__section { margin-top: 0; margin-bottom: 54px; min-width: 0; }
+.tl-bots-page__section > .tl-section-head { margin-bottom: 24px; padding: 0; }
+.tl-bots-page__section .tl-section-title { font-size: 22px; font-weight: 680; letter-spacing: -.03em; }
+.tl-strategy-grid { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 20px; align-items: stretch; }
+.tl-strategy-card { margin: 0; padding: 0; gap: 0; min-width: 0; display: flex; flex-direction: column; border: 1px solid var(--tl-line); border-radius: 18px; background: var(--tl-surface); overflow: hidden; transition: border-color 140ms ease, box-shadow 140ms ease; }
+.tl-strategy-card:focus-within { border-color: var(--tl-accent); }
+.tl-strategy-card:hover { border-color: var(--tl-line-strong); box-shadow: var(--tl-shadow-sm); }
+.tl-strategy-card__body { padding: 24px 24px 0; flex: 1 1 auto; display: flex; flex-direction: column; align-items: flex-start; }
+.tl-strategy-card__icon { width: 48px; height: 48px; border-radius: 13px; display: inline-grid; place-items: center; background: var(--tl-surface-2); color: var(--tl-ink-2); font-size: 23px; line-height: 1; font-weight: 500; margin-bottom: 20px; }
+.tl-strategy-card__icon.is-ai { background: var(--tl-accent-soft); color: var(--tl-accent-ink); }
+.tl-strategy-card__copy { display: grid; gap: 9px; min-width: 0; max-width: 100%; flex: 1 1 auto; }
+.tl-strategy-card__title { margin: 0; font-size: 17px; font-weight: 670; letter-spacing: -.018em; line-height: 1.32; }
+.tl-strategy-card__title a { color: var(--tl-ink); text-decoration: none; }
+.tl-strategy-card__title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tl-strategy-card__title a:focus-visible { outline: 2px solid var(--tl-accent); outline-offset: 2px; border-radius: 4px; }
+.tl-strategy-card__description { margin: 0; font-size: 14px; font-weight: 430; color: var(--tl-ink-2); line-height: 1.52; }
+.tl-strategy-card__meta { display: flex; align-items: center; flex-wrap: wrap; width: 100%; gap: 8px 12px; margin-top: 22px; padding-top: 16px; border-top: 1px solid var(--tl-line); font-size: 12px; }
+.tl-strategy-card__type { color: var(--tl-muted); font-weight: 540; }
+.tl-strategy-card__unavailable { color: var(--tl-warn); font-weight: 540; }
+.tl-strategy-card__actions { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 16px 24px 24px; }
+.tl-strategy-card__more { color: var(--tl-accent-ink); font-size: 14px; font-weight: 650; display: inline-flex; align-items: center; gap: 6px; white-space: nowrap; text-decoration: none; }
+.tl-strategy-card__more:hover { text-decoration: underline; text-underline-offset: 3px; }
+.tl-strategy-card__actions .tl-btn { min-width: 128px; }
+@media (max-width: 760px) {
+  .tl-bots-page__header { margin-bottom: 32px; }
+  .tl-bots-page__section { margin-bottom: 40px; }
+  .tl-strategy-grid { grid-template-columns: minmax(0, 1fr); gap: 14px; }
+  .tl-strategy-card__body { padding: 22px 22px 0; }
+  .tl-strategy-card__actions { padding: 14px 22px 22px; }
+}
+@media (max-width: 420px) {
+  .tl-bots-page__header { gap: 12px; }
+  .tl-bots-page__header h1 { font-size: 26px; }
+  .tl-bots-page__header .tl-btn { min-width: 112px; }
+}
