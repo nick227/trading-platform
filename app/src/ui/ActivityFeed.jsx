@@ -232,7 +232,7 @@ function RowDetails({ item }) {
   return null
 }
 
-export function FeedRow({ item, showBot = true, narrative = false }) {
+export function FeedRow({ item, showBot = true, narrative = false, details = true }) {
   const routine = ROUTINE.has(item.category)
   return (
     <li className={`tl-feed-item ${routine ? 'tl-feed-item--routine' : ''}`} title={routine ? item.explanation : undefined} data-kind={item.kind ?? item.category}>
@@ -248,7 +248,7 @@ export function FeedRow({ item, showBot = true, narrative = false }) {
         </div>
         {item.explanation && (!routine || narrative) && <p className="tl-feed-text">{item.explanation}</p>}
         {item.kind !== 'trade' && <ResearchLine research={item.research} />}
-        <RowDetails item={item} />
+        {details && <RowDetails item={item} />}
       </div>
       <time className="tl-feed-time" dateTime={item.at ?? undefined} title={dateTime(item.at)}>{ago(item.at)}</time>
     </li>
@@ -266,6 +266,7 @@ export default function ActivityFeed({
   routine = 'inline', // 'inline' | 'summary' — summary folds routine checks into one line
   footer = null,
   narrative = false,
+  details = true, // false: flat rows, no expandable step trail
 }) {
   const [lens, setLens] = useState(initialLens)
   const [shown, setShown] = useState(limit)
@@ -290,7 +291,7 @@ export default function ActivityFeed({
         <p className="tl-feed-empty">{lens === 'all' ? empty : lens === 'trades' ? 'No orders or fills yet.' : 'No decisions recorded yet.'}</p>
       ) : (
         <ol className="tl-feed" data-testid={testId}>
-          {visible.slice(0, shown).map((item) => <FeedRow key={`${item.botId ?? ''}:${item.id}`} item={item} showBot={showBot} narrative={narrative} />)}
+          {visible.slice(0, shown).map((item) => <FeedRow key={`${item.botId ?? ''}:${item.id}`} item={item} showBot={showBot} narrative={narrative} details={details} />)}
         </ol>
       )}
       {folding && (

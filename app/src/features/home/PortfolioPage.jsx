@@ -196,19 +196,20 @@ export default function PortfolioPage() {
           : data.bots.length === 0
             ? <div className="tl-portfolio-bots-empty"><p>No bots yet.</p><Link to="/strategies" className="tl-btn tl-btn--secondary tl-btn--sm">Browse strategies</Link></div>
             : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
-        {!data.botsError && data.bots.length > 1 && (
-          <details className="tl-flow-card" style={{ marginTop: 18 }} data-testid="bots-compare-disclosure">
-            <summary><strong>Compare bots</strong></summary>
-            <div style={{ marginTop: 12 }}><CompareBots /></div>
-          </details>
-        )}
       </section>
+
+      {!data.botsError && data.bots.length > 1 && <section className="tl-section" id="compare" aria-labelledby="portfolio-compare-title" data-testid="bots-compare">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-compare-title">Compare bots</h2>
+        </div>
+        <CompareBots inline />
+      </section>}
 
       {data.bots.length > 0 && <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
         <div className="tl-section-head">
           <h2 className="tl-section-title" id="portfolio-activity-title">Activity</h2>
         </div>
-        <ActivityFeed items={data.decisions} limit={12} routine="summary" testId="decision-list" empty="Nothing has happened yet." />
+        <ActivityFeed items={data.decisions} limit={12} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
       </section>}
 
       <p className="tl-portfolio-disclaimer">

@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { get } from '../../../api/client'
 import Disclosure from '../../../ui/Disclosure'
@@ -56,13 +56,24 @@ export function CompareTable({ rows }) {
   )
 }
 
-export default function CompareBots() {
+export default function CompareBots({ inline = false }) {
   const [state, setState] = useState({ status: 'idle', rows: null })
   const load = () => {
     if (state.status !== 'idle') return
     setState({ status: 'loading', rows: null })
     get('/bots/compare').then((rows) => setState({ status: 'done', rows: Array.isArray(rows) ? rows : [] }))
       .catch(() => setState({ status: 'error', rows: null }))
+  }
+  // Inline: shown and loaded immediately, no collapsible panel.
+  useEffect(() => { if (inline) load() }, [inline]) // eslint-disable-line react-hooks/exhaustive-deps
+  if (inline) {
+    return (
+      <div data-testid="compare-bots">
+        {(state.status === 'loading' || state.status === 'idle') && <span className="tl-skel" style={{ height: 120 }} aria-label="Loading comparison" />}
+        {state.status === 'error' && <p className="tl-neg tl-small" role="alert">The comparison couldn’t be loaded.</p>}
+        {state.status === 'done' && <CompareTable rows={state.rows} />}
+      </div>
+    )
   }
   return (
     <Disclosure label="Compare bots" meta="paper results and backtests side by side" onOpen={load} testId="compare-bots">
