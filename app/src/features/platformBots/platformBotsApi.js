@@ -34,3 +34,62 @@ export const ACTIVITY_LABEL = {
   started: 'Started',
   error: 'Check failed',
 }
+
+// Plain reasons a check didn't trade. Matched by prefix: reason codes carry rule-specific suffixes.
+const WHY_NOT = [
+  ['acted_this_session', 'it already traded today'],
+  ['cooldown', 'it’s waiting the set time between trades'],
+  ['price_change', 'the price hasn’t moved enough yet'],
+  ['price_above', 'the price hasn’t reached its buy level'],
+  ['price_below', 'the price hasn’t reached its sell level'],
+  ['trend_filter', 'the market isn’t in an uptrend'],
+  ['position_limit', 'it already holds as many shares as allowed'],
+  ['daily_loss', 'it hit its daily loss limit'],
+  ['relative_volume', 'trading volume is too low'],
+  ['no_research_prediction', 'there’s no research signal for this stock'],
+  ['research', 'there’s no usable research signal'],
+  ['no_position', 'it has no shares to sell'],
+  ['stop_loss_not_hit', 'the price hasn’t fallen to its stop level'],
+  ['market_closed', 'the market was closed'],
+  ['time_window', 'it’s outside its trading hours'],
+  ['inflight', 'an earlier order is still being filled'],
+  ['refused_recently', 'its last order was turned down, so it’s waiting before trying again'],
+]
+
+function whyNot(a) {
+  const code = String(a.reason ?? '')
+  const hit = WHY_NOT.find(([prefix]) => code.startsWith(prefix))
+  if (hit) return hit[1]
+  if (/no ranked alpha prediction/i.test(a.summary ?? '')) return 'there’s no research signal for this stock'
+  return 'its conditions weren’t met'
+}
+
+const SIDE_WORD = { buy: 'Bought', sell: 'Sold' }
+
+/** One plain sentence: did the latest check trade, and why or why not. */
+export function explainLatest(a) {
+  if (!a) return null
+  const text = String(a.summary ?? '')
+  switch (a.kind) {
+    case 'order': {
+      const side = text.match(/\b(buy|sell)\b/i)?.[1]?.toLowerCase()
+      const symbol = text.match(/\b[A-Z]{1,5}\b/)?.[0]
+      return side && symbol ? `${SIDE_WORD[side]} ${symbol} — its conditions were met.` : 'Placed a trade — its conditions were met.'
+    }
+    case 'decision': {
+      const m = text.match(/\b(BUY|SELL|buy|sell)\b[^A-Z]*\b([A-Z]{1,5})\b/)
+      return m ? `Decided to ${m[1].toLowerCase()} ${m[2]}.` : 'Made a trading decision.'
+    }
+    case 'held_by_risk':
+      return a.reason === 'execution_moderate' || /liquid|volume/i.test(String(a.reason))
+        ? 'No trade — trading volume was too low to trade safely.'
+        : 'No trade — the safety check didn’t allow it.'
+    case 'waiting':
+    case 'rule':
+      return `No trade — ${whyNot(a)}.`
+    case 'error': return 'The check couldn’t be completed.'
+    case 'paused': return 'Paused.'
+    case 'started': return 'Started; no checks yet.'
+    default: return null
+  }
+}
