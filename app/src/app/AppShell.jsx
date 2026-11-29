@@ -76,6 +76,7 @@ function AppLayout() {
       '/admin': 'Admin — Overview',
       '/admin/users': 'Admin — Users',
       '/admin/trading': 'Admin — Trading',
+      '/admin/fleet': 'Admin — Fleet',
       '/admin/ai': 'Admin — AI & Data',
       '/admin/system': 'Admin — System',
       '/auth': 'Authentication',

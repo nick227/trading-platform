@@ -6,7 +6,7 @@
  * Guarded by requireAdmin (for read/monitoring) and requireRole(['admin']) (for mutations).
  */
 import { requireAdmin, requireRole } from '../middleware/requireAdmin.js'
-import { getPlatformFleetHealth } from '../services/platformFleetService.js'
+import { getPlatformFleetOverview, setPlatformFleetEnabled } from '../services/platformFleetService.js'
 import {
   getAdminOverview,
   getAdminActivity,
@@ -34,7 +34,8 @@ import {
   triggerEvidenceCompaction,
   getEvidenceStorageMetrics,
   getAdminBrokerFleetStatus,
-  triggerAdminBrokerReconcileAll
+  triggerAdminBrokerReconcileAll,
+  logAdminAction
 } from '../services/adminService.js'
 
 export default async function adminRoutes(app) {
@@ -397,15 +398,33 @@ export default async function adminRoutes(app) {
     }
   })
 
-  // GET /api/admin/platform-fleet — Health of TradeLoom's own paper bots
+  // GET /api/admin/platform-fleet — TradeLoom's own paper bots: state, stop, AI spend
   app.get('/platform-fleet', { preHandler: [requireAdmin] }, async (request, reply) => {
     try {
-      return reply.send({ success: true, data: await getPlatformFleetHealth() })
+      return reply.send({ success: true, data: await getPlatformFleetOverview() })
     } catch (err) {
       app.log.error(err, 'Failed to read platform fleet health')
       return reply.code(500).send({ success: false, error: { code: 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message } })
     }
   })
+
+  // POST /api/admin/platform-fleet/pause-all | resume-all — every platform bot at once
+  for (const [path, enabled] of [['pause-all', false], ['resume-all', true]]) {
+    app.post(`/platform-fleet/${path}`, { preHandler: [adminOnly] }, async (request, reply) => {
+      try {
+        const result = await setPlatformFleetEnabled(enabled, { actorUserId: request.user.id })
+        await logAdminAction({
+          adminId: request.user.id, action: enabled ? 'platform_fleet_resumed' : 'platform_fleet_paused',
+          targetType: 'system', targetId: 'platform', payload: result, ipAddress: getIp(request)
+        })
+        return reply.send({ success: true, data: result })
+      } catch (err) {
+        return reply.code(err.code === 'EMERGENCY_STOP_ACTIVE' ? 409 : 500).send({
+          success: false, error: { code: err.code ?? 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message }
+        })
+      }
+    })
+  }
 
   // GET /api/admin/ai/cycles — List autonomous AI research cycles with telemetry
   app.get('/ai/cycles', { preHandler: [requireAdmin] }, async (request, reply) => {
