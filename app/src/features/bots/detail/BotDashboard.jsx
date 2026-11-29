@@ -9,7 +9,6 @@ import {
   loadBotActivity,
   loadBotDashboard,
   loadBotPerformanceHistory,
-  loadBotRules,
   pauseBot,
   resumeBot,
   STATUS_LABELS,
@@ -19,11 +18,10 @@ import {
 import ActivityFeed from '../../../ui/ActivityFeed'
 import { PositionThesisNotes } from '../../ai/PositionThesisNotes'
 import ValueChart from '../../../ui/ValueChart'
-import Disclosure from '../../../ui/Disclosure'
 import ResearchCard from '../../../ui/ResearchCard'
 import { EmergencyBanner, useEmergencyStop } from '../../../ui/Safety'
 import { describeAction, describeGuards, isResearchBot } from '../../../ui/describeBot'
-import { ago, dateTime, money, moneyWhole, plural, sessionDate, shares, signedMoney, tone } from '../../../ui/format'
+import { ago, dateTime, money, plural, sessionDate, shares, signedMoney, tone } from '../../../ui/format'
 
 export const REFRESH_MS = 30_000
 export const fmtMoney = money
@@ -33,25 +31,25 @@ const MAX_WATCHED = 6
 
 // ── 1. What does this bot do? ───────────────────────────────────────────────
 
-function WhatItDoes({ bot }) {
+function Settings({ bot }) {
+  const facts = [
+    ['Symbols', bot.tickers.length ? bot.tickers.join(', ') : '—'],
+    ['Capital limit', bot.allocation !== null && bot.allocation !== undefined ? money(bot.allocation) : 'Not set'],
+    ['Per order', bot.maxPerOrder !== null && bot.maxPerOrder !== undefined ? `Up to ${money(bot.maxPerOrder)}` : 'Not set'],
+    ['Starting point', bot.strategyName ?? bot.templateName ?? (bot.templateId ? bot.templateId.replace(/^tmpl_/, '').replace(/_/g, ' ') : 'Custom')],
+    ['Created', fmtWhen(bot.createdAt) || '—'],
+  ]
   return (
     <section className="tl-section" id="behavior" aria-labelledby="behavior-title">
       <div className="tl-section-head">
-        <h2 className="tl-section-title" id="behavior-title">Strategy</h2>
-        {!bot.stopped && <Link to={`/bots/${bot.id}/edit`} className="tl-link-btn">Edit</Link>}
+        <h2 className="tl-section-title" id="behavior-title">Settings</h2>
       </div>
       <p className="tl-lead-sentence">{describeAction(bot)}</p>
-      <ul className="tl-rule-list" data-testid="rule-summary">{describeGuards(bot).map((g) => <li key={g}>{g}</li>)}</ul>
-      <div style={{ marginTop: 14 }}>
-        <Disclosure label="Risk limits" testId="risk-guardrails">
-          <ul className="tl-backtest-notes">
-            <li><strong>Volume &amp; liquidity:</strong> Orders are held when symbol trading volume is thin or below average.</li>
-            <li><strong>Allocation limit:</strong> Total open holdings are strictly capped by this bot’s capital allocation ({bot.allocation ? money(bot.allocation) : 'unlimited'}).</li>
-            <li><strong>Order pacing:</strong> The bot evaluates once per daily close; cooldown periods prevent repeat orders after fills.</li>
-            <li><strong>Concentration &amp; risk:</strong> Automated pre-trade risk policy blocks orders that exceed concentration or stress thresholds.</li>
-          </ul>
-        </Disclosure>
-      </div>
+      <dl className="tl-stats tl-stats--5 tl-stat-grid--flush" data-testid="bot-settings">
+        {facts.map(([k, v]) => <div className="tl-stat" key={k}><dt>{k}</dt><dd className="tl-bot-setting">{v}</dd></div>)}
+      </dl>
+      <h3 className="tl-content-subheading" style={{ marginTop: 16 }}>When it trades</h3>
+      <ul className="tl-rule-list" data-testid="rule-summary">{describeGuards({ ...bot, config: { ...bot.config, allocatedAmount: null, maxOrderNotional: null }, allocation: null, maxPerOrder: null }).map((g) => <li key={g}>{g}</li>)}</ul>
     </section>
   )
 }
@@ -113,7 +111,7 @@ function WhyItActed({ activity, status, onRetry }) {
   return (
     <section className="tl-section" aria-labelledby="activity-title">
       <div className="tl-section-head">
-        <h2 className="tl-section-title" id="activity-title">Decisions</h2>
+        <h2 className="tl-section-title" id="activity-title">Latest activity</h2>
         <button type="button" className="tl-link-btn" onClick={onRetry}>Refresh</button>
       </div>
       {!eventsAvailable && !executionsAvailable ? (
@@ -129,7 +127,7 @@ function WhyItActed({ activity, status, onRetry }) {
               No activity yet. {status === 'paused' ? 'Resume the bot to start it.' : status === 'stopped' ? '' : 'Its checks, decisions and trades appear here as it runs.'}
             </p>
           ) : (
-            <ActivityFeed items={timeline.map((i) => ({ ...i, researchBot: activity.researchBot }))} limit={15} routine="summary" showBot={false} testId="timeline" />
+            <ActivityFeed items={timeline.map((i) => ({ ...i, researchBot: activity.researchBot }))} limit={15} routine="summary" showBot={false} details={false} testId="timeline" />
           )}
         </>
       )}
@@ -194,7 +192,7 @@ export function DuplicateButton({ botId }) {
   }
   return (
     <>
-      <button type="button" className="tl-btn" onClick={duplicate} disabled={state.busy} data-testid="duplicate-bot-btn" title="A paused copy to experiment with">
+      <button type="button" className="tl-btn tl-btn--secondary tl-bot-action" onClick={duplicate} disabled={state.busy} data-testid="duplicate-bot-btn" title="A paused copy to experiment with">
         {state.busy ? 'Duplicating…' : 'Duplicate'}
       </button>
       {state.error && <span className="tl-small tl-neg" role="alert">{state.error}</span>}
@@ -268,50 +266,62 @@ export function PerformanceHistory({ botId, winRate, closedTrades }) {
   )
 }
 
-function WhatHappened({ bot, fills, activity, onCancelled }) {
+function holdingsValue(positions) {
+  const priced = positions.filter((x) => x.currentPrice !== null && x.currentPrice !== undefined)
+  return priced.length === positions.length ? priced.reduce((n, x) => n + x.quantity * x.currentPrice, 0) : null
+}
+
+function Performance({ bot, fills }) {
   const p = bot.performance
   const positions = Object.values(bot.openPositions ?? {})
+  const value = holdingsValue(positions)
   return (
     <section className="tl-section" id="impact" aria-labelledby="perf-title">
       <div className="tl-section-head"><h2 className="tl-section-title" id="perf-title">Performance</h2></div>
-      {p ? (
-        <dl className="tl-stats tl-stats--3 tl-stat-grid--flush" data-testid="performance">
-          <div className="tl-stat">
-            <dt>P&amp;L</dt>
-            <dd className={tone(p.total)}>{p.total !== null ? signedMoney(p.total) : '—'}<small>{p.total === null ? 'Waiting for a price' : `${signedMoney(p.realized)} realized`}</small></dd>
-          </div>
-          <div className="tl-stat">
-            <dt>Capital in use</dt>
-            <dd data-testid="capital-in-use">{bot.capitalInUse !== null ? money(bot.capitalInUse) : '—'}<small>of <span data-testid="capital-allocation">{bot.allocation !== null ? money(bot.allocation) : 'no set capital'}</span></small></dd>
-          </div>
-          <div className="tl-stat">
-            <dt>Filled orders</dt>
-            <dd data-testid="fill-summary">{fills ? plural(fills.filledOrders, 'fill') : '—'}<small>{fills?.costs > 0 ? `${money(fills.costs)} in fees` : 'no fees'}</small></dd>
-          </div>
-        </dl>
-      ) : (
-        <p className="tl-section-note" data-testid="performance-unavailable" style={{ fontSize: 14.5 }}>
-          No simulated trades have been recorded yet. Capital limit: <span data-testid="capital-allocation">{bot.allocation !== null && bot.allocation !== undefined ? money(bot.allocation) : 'no set capital'}</span>.
-          <span data-testid="fill-summary" className="tl-visually-hidden">{fills ? plural(fills.filledOrders, 'fill') : ''}</span>
-        </p>
-      )}
+      <dl className="tl-stats tl-stats--4 tl-stat-grid--flush" data-testid="performance">
+        <div className="tl-stat">
+          <dt>Holdings value</dt>
+          <dd data-testid="holdings-value">{positions.length === 0 ? money(0) : value !== null ? money(value) : '—'}<small>{positions.length ? plural(positions.length, 'holding') : 'All cash'}</small></dd>
+        </div>
+        <div className="tl-stat">
+          <dt>P&amp;L</dt>
+          <dd className={tone(p?.total)}>{p && p.total !== null ? signedMoney(p.total) : '—'}<small>{!p ? 'No trades yet' : p.total === null ? 'Waiting for a price' : `${signedMoney(p.realized)} realized`}</small></dd>
+        </div>
+        <div className="tl-stat">
+          <dt>Capital in use</dt>
+          <dd data-testid="capital-in-use">{bot.capitalInUse !== null ? money(bot.capitalInUse) : '—'}<small>of <span data-testid="capital-allocation">{bot.allocation !== null && bot.allocation !== undefined ? money(bot.allocation) : 'no set capital'}</span></small></dd>
+        </div>
+        <div className="tl-stat">
+          <dt>Filled orders</dt>
+          <dd data-testid="fill-summary">{fills ? plural(fills.filledOrders, 'fill') : '—'}<small>{fills?.costs > 0 ? `${money(fills.costs)} in fees` : 'no fees'}</small></dd>
+        </div>
+      </dl>
       {p && <PerformanceHistory botId={bot.id} winRate={p.winRate} closedTrades={p.closedTrades} />}
       {!isResearchBot(bot.config) && <LatestBacktest botId={bot.id} />}
       {p?.valuation?.simulated && (
         <p className="tl-section-note" data-testid="performance-valuation">
-          Holdings valued at the {[...new Set(Object.values(p.valuation.sessions ?? {}))].map((s) => sessionDate(s)).join(', ')} close · simulated fills. Capital isn’t set aside — it caps what this bot may spend.
+          Valued at the {[...new Set(Object.values(p.valuation.sessions ?? {}))].map((s) => sessionDate(s)).join(', ')} close · simulated fills.
         </p>
       )}
-      {positions.length > 0 && (
+    </section>
+  )
+}
+
+function Holdings({ bot }) {
+  const positions = Object.values(bot.openPositions ?? {})
+  return (
+    <section className="tl-section" id="holdings" aria-labelledby="holdings-title">
+      <div className="tl-section-head"><h2 className="tl-section-title" id="holdings-title">Holdings{positions.length > 0 && <span className="tl-count">{positions.length}</span>}</h2></div>
+      {positions.length === 0 ? <p className="tl-feed-empty" data-testid="bot-holdings-empty">No holdings. This bot’s capital is unused.</p> : (
         <table className="tl-table tl-flow-metrics" data-testid="bot-holdings-table">
-          <thead><tr><th>Holding</th><th className="r">Shares</th><th className="r tl-hide-sm">Avg cost</th><th className="r">Last close</th><th className="r">Value</th><th className="r">Return</th></tr></thead>
+          <thead><tr><th>Holding</th><th className="r">Shares</th><th className="r tl-hide-sm">Avg cost</th><th className="r tl-hide-sm">Last close</th><th className="r">Value</th><th className="r">Return</th></tr></thead>
           <tbody>
             {positions.map((x) => (
               <tr key={x.ticker}>
-                <td><Link className="tl-sym" to={`/?holding=${encodeURIComponent(x.ticker)}`}>{x.ticker}</Link></td>
+                <td><Link className="tl-sym" to={`/portfolio?holding=${encodeURIComponent(x.ticker)}`}>{x.ticker}</Link></td>
                 <td className="r">{shares(x.quantity)}</td>
                 <td className="r tl-hide-sm">{money(x.avgPrice)}</td>
-                <td className="r">{money(x.currentPrice)}</td>
+                <td className="r tl-hide-sm">{money(x.currentPrice)}</td>
                 <td className="r">{x.currentPrice !== null && x.currentPrice !== undefined ? money(x.quantity * x.currentPrice) : '—'}</td>
                 <td className={`r ${tone(x.unrealizedPnl)}`}>{signedMoney(x.unrealizedPnl)}</td>
               </tr>
@@ -328,33 +338,35 @@ function WhatHappened({ bot, fills, activity, onCancelled }) {
           theses={bot.positionTheses}
         />
       )}
-      <PendingOrders executions={activity.executions} onCancelled={onCancelled} />
     </section>
   )
 }
 
-function AdvancedDetails({ bot }) {
-  const [rules, setRules] = useState(undefined) // undefined = not loaded, null = unavailable
+function Transactions({ activity, onCancelled }) {
+  const filled = (activity.executions ?? []).filter((x) => x.filledQuantity > 0)
+    .sort((a, b) => new Date(b.filledAt ?? b.createdAt ?? 0) - new Date(a.filledAt ?? a.createdAt ?? 0))
   return (
-    <div className="tl-section">
-      <Disclosure label="Details" onOpen={() => loadBotRules(bot.id).then(setRules)} testId="technical-details">
-        <div className="tl-evidence-body">
-          <dl>
-            <dt>Starting point</dt><dd>{bot.strategyName ?? bot.templateId ?? 'Custom'}</dd>
-            <dt>Bot ID</dt><dd>{bot.id}</dd>
-            <dt>Created</dt><dd>{fmtWhen(bot.createdAt) || '—'}</dd>
-            <dt>Rules</dt><dd>
-              {rules === undefined ? 'Loading…' : rules === null ? 'Unavailable right now.' : rules.length === 0 ? 'None saved.' : (
-                <ul className="tl-small m0" style={{ paddingLeft: 16 }} data-testid="rules-list">
-                  {rules.map((r) => <li key={r.id}>{r.name ?? r.type}{r.enabled === false ? ' (off)' : ''}</li>)}
-                </ul>
-              )}
-            </dd>
-          </dl>
-          <pre className="bot-config" style={{ fontSize: 12, overflowX: 'auto', margin: '10px 0 0' }}>{JSON.stringify(bot.config, null, 2)}</pre>
-        </div>
-      </Disclosure>
-    </div>
+    <section className="tl-section" id="transactions" aria-labelledby="transactions-title">
+      <div className="tl-section-head"><h2 className="tl-section-title" id="transactions-title">Transactions{filled.length > 0 && <span className="tl-count">{filled.length}</span>}</h2></div>
+      <PendingOrders executions={activity.executions} onCancelled={onCancelled} />
+      {!activity.executionsAvailable ? <p className="tl-section-note" data-testid="transactions-unavailable">Transaction history is unavailable right now.</p>
+        : filled.length === 0 ? <p className="tl-feed-empty" data-testid="bot-transactions-empty">No trades yet.</p> : (
+          <table className="tl-table" data-testid="bot-transactions-table">
+            <thead><tr><th>Date</th><th>Trade</th><th className="r">Shares</th><th className="r">Price</th><th className="r">Value</th></tr></thead>
+            <tbody>
+              {filled.map((x) => (
+                <tr key={x.id}>
+                  <td>{x.replaySession ? sessionDate(x.replaySession, { year: true }) : fmtWhen(x.filledAt ?? x.createdAt)}</td>
+                  <td><span className={x.side === 'sell' ? 'tl-neg' : 'tl-pos'}>{x.side === 'sell' ? 'Sell' : 'Buy'}</span> {x.symbol}</td>
+                  <td className="r">{shares(x.filledQuantity)}</td>
+                  <td className="r">{money(x.filledPrice)}</td>
+                  <td className="r">{money(x.filledQuantity * x.filledPrice)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        )}
+    </section>
   )
 }
 
@@ -502,16 +514,16 @@ export default function BotDashboard() {
 
       <PageIdentity
         title={bot.name}
-        description={`Watches ${bot.tickers.length ? bot.tickers.join(', ') : 'its configured symbols'}. ${research ? 'Uses published research signals.' : 'Uses its configured trading rules.'} ${bot.allocation !== null ? `Simulated capital limit: ${moneyWhole(bot.allocation)}.` : ''}`}
+        description={`${research ? 'Follows research signals' : 'Rule-based'} · ${bot.tickers.length ? bot.tickers.join(', ') : 'no symbols set'}`}
         tags={<span className={`tl-status tl-status--${status}`} data-testid="bot-status">{STATUS_LABELS[status] ?? status}</span>}
         action={!bot.stopped ? (
           <div className="tl-action-row tl-bot-actions">
-            <button type="button" className={`tl-btn ${bot.enabled ? 'tl-btn--warning' : 'tl-btn--positive'}`} onClick={toggle} disabled={busy}>
+            <Link to={`/bots/${bot.id}/edit`} className="tl-btn tl-btn--secondary tl-bot-action" data-testid="edit-bot-btn">Edit</Link>
+            <button type="button" className="tl-btn tl-btn--secondary tl-bot-action" onClick={toggle} disabled={busy}>
               {busy ? 'Saving…' : bot.enabled ? 'Pause' : 'Resume'}
             </button>
-            <Link to={`/bots/${bot.id}/edit`} className="tl-btn" data-testid="edit-bot-btn">Edit bot</Link>
             <DuplicateButton botId={bot.id} />
-            <button type="button" className="tl-btn tl-btn--danger-solid" onClick={() => setSheet('stop')} disabled={busy}>Stop</button>
+            <button type="button" className="tl-btn tl-btn--danger tl-bot-action" onClick={() => setSheet('stop')} disabled={busy}>Stop</button>
           </div>
         ) : null}
       />
@@ -525,12 +537,12 @@ export default function BotDashboard() {
         </div>
       )}
 
-      <WhatItDoes bot={bot} />
-      <WhatItSees bot={bot} timeline={activity.timeline} />
+      <Performance bot={bot} fills={fills} />
+      <Holdings bot={bot} />
+      <Transactions activity={activity} onCancelled={(msg) => { setNotice(msg); refreshActivity() }} />
+      <Settings bot={bot} />
       <WhyItActed activity={{ ...activity, researchBot: research }} status={status} onRetry={refreshActivity} />
-      <WhatHappened bot={bot} fills={fills} activity={activity} onCancelled={(msg) => { setNotice(msg); refreshActivity() }} />
-
-      <AdvancedDetails bot={bot} />
+      <WhatItSees bot={bot} timeline={activity.timeline} />
 
       {sheet === 'stop' && (
         <StopSheet

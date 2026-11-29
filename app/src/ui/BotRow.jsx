@@ -39,12 +39,12 @@ export default function BotRow({ bot, busy, error, onToggle, from = 'home' }) {
           <span>{pnl !== null ? 'P&L' : bot.performance ? 'P&L pending prices' : 'P&L unavailable'}</span>
         </div>
         <div className="tl-bot-actions">
-          <Link to={`/bots/${bot.id}/edit`} state={{ from }} className="tl-btn tl-btn--quiet tl-btn--sm" aria-label={`Edit ${bot.name} settings`}>Edit</Link>
-          {control && (
-            <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" onClick={() => onToggle(bot)} disabled={busy} aria-label={`${control} ${bot.name}`} style={{ minWidth: 76 }}>
-              {busy ? 'Saving…' : control}
-            </button>
-          )}
+          {!bot.stopped && <Link to={`/bots/${bot.id}/edit`} state={{ from }} className="tl-btn tl-btn--secondary tl-btn--sm tl-bot-action" aria-label={`Edit ${bot.name} settings`}>Edit</Link>}
+          {control
+            ? <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm tl-bot-action" onClick={() => onToggle(bot)} disabled={busy} aria-label={`${control} ${bot.name}`}>
+                {busy ? 'Saving…' : control}
+              </button>
+            : <span className="tl-bot-action tl-bot-action--note">Stopped</span>}
         </div>
       </div>
       {error && <div className="tl-bot-error" role="alert">{error}</div>}
