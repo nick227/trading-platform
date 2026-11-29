@@ -44,11 +44,13 @@ export default function AlphaEnginePage() {
   const set = (key) => (next) => setQueries((current) => ({ ...current, [key]: next }))
 
   return (
-    <main className="page ae-page" data-testid="alpha-engine-console">
-      <h1>Alpha Engine</h1>
-      <nav className="ae-contents" aria-label="Alpha Engine sections">
-        {LINKS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
-      </nav>
+    <main className="tl-page ae-page" data-testid="alpha-engine-console">
+      <header className="ae-header">
+        <h1 className="tl-title">Alpha Engine</h1>
+        <nav className="ae-contents" aria-label="Alpha Engine sections">
+          {LINKS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        </nav>
+      </header>
       <FoundationSection state={foundation} />
       <MarketSection state={market} query={queries.market} setQuery={set('market')} />
       <DiscoverySection state={discovery} query={queries.discovery} setQuery={set('discovery')} />

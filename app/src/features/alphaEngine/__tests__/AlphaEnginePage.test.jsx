@@ -74,7 +74,10 @@ describe('AlphaEnginePage', () => {
     for (const name of STRATEGIES) expect(screen.getByText(name)).toBeInTheDocument()
     expect(screen.queryByText('/secret/alpha.db')).not.toBeInTheDocument()
 
+    expect(screen.getAllByText('No rows').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('No row selected').length).toBeGreaterThan(0)
     fireEvent.click(screen.getByText('AAPL'))
     expect(screen.getByText(/"ticker": "AAPL"/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Selected row · price_bars · latest per ticker' })).toBeInTheDocument()
   })
 })
