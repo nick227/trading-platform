@@ -22,6 +22,7 @@
 .ae-pager-actions { display: flex; align-items: center; gap: var(--tl-gap-inline); }
 .ae-json pre { margin: 0; max-height: 280px; overflow: auto; padding: var(--tl-gap-related); background: var(--tl-surface-2); border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); font-size: var(--tl-text-xs); }
 .ae-health { margin: 0; font-size: var(--tl-text-sm); }
+.ae-results { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 @media (max-width: 760px) {
   .ae-section.tl-card-shell { padding: var(--tl-card-padding-compact); }
   .ae-section .tl-table { display: table; }

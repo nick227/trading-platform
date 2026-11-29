@@ -25,6 +25,8 @@ const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'
 const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
+const TasksPage = lazy(() => import('../features/tasks/TasksPage'))
+const TaskHistory = lazy(() => import('../features/tasks/TaskHistory'))
 
 /** Redirects logged-in users away from auth pages. */
 function AuthScreen() {
@@ -82,6 +84,7 @@ function AppLayout() {
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
       '/alpha-engine': 'Alpha Engine',
+      '/tasks': 'Tasks',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
       '/admin/trading': 'Admin — Orders',
@@ -100,7 +103,8 @@ function AppLayout() {
       .join(' ')
 
     const pageName = routeNameMap[location.pathname] ||
-      (location.pathname.startsWith('/strategies/') ? 'Strategy Evidence' :
+      (location.pathname.startsWith('/tasks/') ? 'Task history' :
+       location.pathname.startsWith('/strategies/') ? 'Strategy Evidence' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :
        location.pathname.startsWith('/bots/') ? 'Bot Details' : fallbackPage) || 'Portfolio'
     pageTitleService.setTitle(pageName)
@@ -122,6 +126,8 @@ export function AppShell() {
         {/* Former Landing dashboard; secondary research surface (see TRADELOOM_CONSUMER_UX_PLAN.md M6). */}
         <Route path="/research" element={<Protected><Landing /></Protected>} />
         <Route path="/alpha-engine" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
+        <Route path="/tasks" element={<Protected><Suspense fallback={<PageSkeleton />}><TasksPage /></Suspense></Protected>} />
+        <Route path="/tasks/:taskId" element={<Protected><Suspense fallback={<PageSkeleton />}><TaskHistory /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />

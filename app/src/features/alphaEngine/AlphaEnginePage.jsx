@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { Link, useLocation } from 'react-router-dom'
 import { useConsoleSection } from './useConsoleSection'
 import FoundationSection from './FoundationSection'
 import MarketSection from './MarketSection'
@@ -32,6 +33,7 @@ const INITIAL = {
 }
 
 export default function AlphaEnginePage() {
+  const location = useLocation()
   const [queries, setQueries] = useState(INITIAL)
   const foundation = useConsoleSection('foundation', {})
   const market = useConsoleSection('market', queries.market)
@@ -43,12 +45,18 @@ export default function AlphaEnginePage() {
   const ml = useConsoleSection('ml', queries.ml)
   const set = (key) => (next) => setQueries((current) => ({ ...current, [key]: next }))
 
+  useEffect(() => {
+    const id = location.hash.replace('#', '')
+    if (id) document.getElementById(id)?.scrollIntoView()
+  }, [location.hash])
+
   return (
     <main className="tl-page ae-page" data-testid="alpha-engine-console">
       <header className="ae-header">
         <h1 className="tl-title">Alpha Engine</h1>
         <nav className="ae-contents" aria-label="Alpha Engine sections">
           {LINKS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+          <Link to="/tasks">Tasks</Link>
         </nav>
       </header>
       <FoundationSection state={foundation} />

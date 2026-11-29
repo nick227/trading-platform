@@ -1,6 +1,9 @@
 import { describe, expect, it, vi } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
 import AlphaEnginePage from '../AlphaEnginePage'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 
 vi.mock('../../../api/client', () => ({ get: vi.fn() }))
 
@@ -63,7 +66,7 @@ function payload(path) {
 describe('AlphaEnginePage', () => {
   it('shows native datasets, including stale, empty, and inactive', async () => {
     get.mockImplementation((path) => Promise.resolve(payload(path)))
-    render(<AlphaEnginePage />)
+    render(<MemoryRouter><AlphaEnginePage /></MemoryRouter>)
 
     expect(await screen.findByRole('heading', { name: 'Alpha Engine' })).toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Alpha Engine sections' })).toBeInTheDocument()

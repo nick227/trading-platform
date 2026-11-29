@@ -313,6 +313,15 @@ export const engineClient = {
     return engineFetch(`/api/console/${encodeURIComponent(section)}${query ? `?${query}` : ''}`)
   },
 
+  async getResearchTask(taskId, params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/console/tasks/${encodeURIComponent(taskId)}${query ? `?${query}` : ''}`)
+  },
+
   // Uncached, tenant-specific original Alpha Engine research evidence.
   async getPredictionTrace(predictionId, tenantId = 'default') {
     if (!predictionId || typeof predictionId !== 'string') throw new Error('predictionId is required')

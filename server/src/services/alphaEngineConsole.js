@@ -9,10 +9,14 @@ export const CONSOLE_SECTIONS = [
   'strategies',
   'consensus',
   'ml',
+  'tasks',
 ]
 
 const ALWAYS_STRIP = new Set(['scaler_json', 'clip_params_json'])
-const ADMIN_ONLY = new Set(['infrastructure', 'pipeline_sentinel', 'database_path', 'profile_directory', 'notes'])
+const ADMIN_ONLY = new Set([
+  'infrastructure', 'pipeline_sentinel', 'database_path', 'profile_directory', 'notes',
+  'host', 'pid', 'db_path', 'free_mb', 'db_mb', 'min_free_mb',
+])
 
 export function consoleQuery(query = {}, { admin }) {
   const next = { ...query }

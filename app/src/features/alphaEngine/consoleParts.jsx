@@ -13,7 +13,10 @@ const NUMERIC = new Set([
   'horizon_days', 'n', 'lift', 'backtest_accuracy', 'live_accuracy',
 ])
 
-const BADGE = { current: 'running', stale: 'paused', unavailable: 'error', empty: 'stopped', inactive: 'stopped' }
+const BADGE = {
+  current: 'running', stale: 'paused', unavailable: 'error', empty: 'stopped', inactive: 'stopped',
+  succeeded: 'running', running: 'running', failed: 'error', blocked: 'paused', skipped: 'paused', partial: 'paused',
+}
 
 export function cellText(value) {
   if (value == null) return 'null'

@@ -8,7 +8,8 @@ const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
   { path: '/strategies', label: 'Strategies', match: p => p.startsWith('/strategies') },
-  { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') }
+  { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
+  { path: '/tasks', label: 'Tasks', match: p => p.startsWith('/tasks') }
 ]
 
 function Mark() {

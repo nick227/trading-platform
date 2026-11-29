@@ -9,7 +9,7 @@ vi.mock('../../src/middleware/authenticate.js', () => ({
 }))
 
 vi.mock('../../src/clients/engine.js', () => ({
-  engineClient: { getResearchConsole: vi.fn() }
+  engineClient: { getResearchConsole: vi.fn(), getResearchTask: vi.fn() }
 }))
 
 import { engineClient } from '../../src/clients/engine.js'
@@ -58,6 +58,35 @@ describe('alpha engine console route', () => {
 
     expect(engineClient.getResearchConsole).toHaveBeenCalledWith('ml', { admin: '1' })
     expect(response.body.data.infrastructure.database_path).toBe('/secret/alpha.db')
+  })
+
+  it('gives members task history without host or storage fields', async () => {
+    engineClient.getResearchTask.mockResolvedValue({
+      task: { id: 'daily_pipeline', task: 'daily_pipeline', host: 'secret-host', free_mb: 10 },
+      runs: { rows: [{ state: 'succeeded', host: 'secret-host', db_path: '/secret/alpha.db' }] }
+    })
+
+    const response = await request(app.server).get('/api/alpha-engine/console/tasks/daily_pipeline?admin=1').expect(200)
+
+    expect(engineClient.getResearchTask).toHaveBeenCalledWith('daily_pipeline', { admin: '0' })
+    expect(response.body.data.task.host).toBeUndefined()
+    expect(response.body.data.task.free_mb).toBeUndefined()
+    expect(response.body.data.runs.rows[0].state).toBe('succeeded')
+    expect(response.body.data.runs.rows[0].db_path).toBeUndefined()
+  })
+
+  it('keeps scheduler host for an admin task history request', async () => {
+    engineClient.getResearchTask.mockResolvedValue({
+      runs: { rows: [{ state: 'failed', host: 'secret-host' }] }
+    })
+
+    const response = await request(app.server)
+      .get('/api/alpha-engine/console/tasks/daily_pipeline')
+      .set('x-test-role', 'admin')
+      .expect(200)
+
+    expect(engineClient.getResearchTask).toHaveBeenCalledWith('daily_pipeline', { admin: '1' })
+    expect(response.body.data.runs.rows[0].host).toBe('secret-host')
   })
 
   it('rejects an unknown section', async () => {
