@@ -1,28 +1,32 @@
+import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ratioPct } from '../../ui/format'
 import { DataCard } from './consoleParts'
 import ForecastTable from './ForecastTable'
-import ResultChart from './ResultChart'
-import { withRanges } from './forecastRows'
+import RangeChart from './RangeChart'
+import { discoveryRows, forecastStockCount, rangeRows } from './forecastView'
 import { useConsoleSection } from './useConsoleSection'
-import { edgeText, evidenceLabel, experimentalResults, headlineFigures, resultName } from './summaryText'
+import { evidenceLabel, experimentalResults, headlineFigures, resultName } from './summaryText'
 
-const FORECASTS = ['ticker', 'prediction', 'horizon', 'entry_price', 'strategy_id']
+const RANGES = ['ticker', 'horizon_sessions', 'reference_price', 'lower80', 'median', 'upper80', 'median_move_pct', 'feature_session']
 const STRATEGIES = ['label', 'evidence', 'hit_rate', 'baseline_always_up', 'edge_vs_baseline', 'n']
-const DISCOVERIES = ['symbol', 'strategy_type', 'reason', 'as_of_date']
+const DISCOVERIES = ['symbol', 'strategy_type', 'reason', 'session']
+const HORIZONS = [5, 21]
 
-function Headlines({ summary }) {
-  const figures = headlineFigures(summary)
+function Headlines({ summary, stockCount }) {
+  const figures = headlineFigures(summary, stockCount)
   if (!figures.length) return null
   return (
-    <section className="ae-headlines" aria-label="Headline results">
-      {figures.map((figure) => (
-        <div key={figure.key}>
-          <b className={figure.kind === 'edge' && Math.abs(figure.value) >= 0.005 ? (figure.value < 0 ? 'tl-neg' : 'tl-pos') : undefined}>{figure.kind === 'edge' ? edgeText(figure.value) : ratioPct(figure.value)}</b>
-          <span>{figure.label}</span>
-          <span>{figure.detail}</span>
-        </div>
-      ))}
+    <section className="ae-panel" aria-label="Headline results">
+      <div className="ae-headlines">
+        {figures.map((figure) => (
+          <div key={figure.key}>
+            <b>{figure.kind === 'count' ? Number(figure.value).toLocaleString('en-US') : ratioPct(figure.value)}</b>
+            <span className="ae-figure-label">{figure.label}</span>
+            <span className="ae-figure-detail">{figure.detail}</span>
+          </div>
+        ))}
+      </div>
     </section>
   )
 }
@@ -42,9 +46,11 @@ function strategyRows(summary) {
 
 function Activity({ summary, discovery }) {
   const screens = (discovery?.strategies?.rows ?? []).filter((row) => row.candidate_count > 0 && row.dataset_status === 'current')
+  const scored = (summary.price_range_forecasts?.historical_simulation ?? []).reduce((sum, row) => sum + (Number(row.forecasts) || 0), 0)
   const items = [
-    [summary.prediction_accuracy?.forward_pending, 'Open forecasts'],
+    [summary.prediction_accuracy?.forward_pending, 'Open directional forecasts'],
     [screens.length || null, 'Screens with new candidates'],
+    [scored || null, 'Range forecasts scored'],
   ].filter((item) => item[0] != null)
   if (!items.length) return null
   return (
@@ -58,27 +64,44 @@ function Activity({ summary, discovery }) {
 }
 
 export default function Dashboard({ summary }) {
-  const predictions = useConsoleSection('predictions', { limit: 8 })
-  const forecasts = useConsoleSection('forecasts', { limit: 100 })
+  const [ticker, setTicker] = useState('')
+  const [horizon, setHorizon] = useState(5)
+  const forecasts = useConsoleSection('forecasts', { limit: 8 })
   const discovery = useConsoleSection('discovery', { limit: 8 })
-  const forecastRows = withRanges(predictions.data?.records?.rows, forecasts.data?.latest?.rows)
+  const listed = forecasts.data?.latest?.rows ?? []
+  const symbols = [...new Set(listed.map((row) => row.ticker).filter(Boolean))]
+  const focus = ticker || symbols[0] || ''
+  const detail = useConsoleSection('forecasts', { ticker: focus, horizon, limit: 1 })
   return (
     <div className="ae-board">
-      <Headlines summary={summary} />
+      <Headlines summary={summary} stockCount={forecastStockCount(summary, forecasts.data?.latest)} />
       <section className="ae-panel">
-        <ForecastTable title="Latest stock forecasts" columns={FORECASTS} rows={forecastRows} filename="latest-forecasts.csv" />
-        <Link to="/alpha-engine/predictions">All forecasts</Link>
+        {forecasts.data ? <ForecastTable title="Latest stock forecasts" columns={RANGES} rows={rangeRows(listed)} filename="latest-forecasts.csv" empty="No price range is stored." /> : <p className="ae-note">Loading…</p>}
+        <p className="ae-note">Median price is the historical drift over the forecast period. It is not a price target.</p>
+        <Link to="/alpha-engine/performance">Range coverage</Link>
       </section>
       <section className="ae-panel">
-        <div className="ae-block-head"><h2>Forecast results</h2><Link to="/alpha-engine/performance">Performance</Link></div>
-        {predictions.data ? <ResultChart predictions={predictions.data} /> : <p className="ae-note">Loading…</p>}
+        <div className="ae-block-head">
+          <h2>Forecast results</h2>
+          <div className="ae-symbol-row">
+            {HORIZONS.map((value) => (
+              <button key={value} type="button" aria-pressed={horizon === value} onClick={() => setHorizon(value)}>{value} sessions</button>
+            ))}
+            {symbols.map((symbol) => (
+              <button key={symbol} type="button" aria-pressed={symbol === focus} onClick={() => setTicker(symbol)}>{symbol}</button>
+            ))}
+          </div>
+        </div>
+        {focus && detail.data ? <RangeChart ticker={focus} history={detail.data.history} horizon={horizon} /> : <p className="ae-note">Loading…</p>}
       </section>
       <section className="ae-panel">
         <DataCard title="Strategy effectiveness" hideStatus dataset={{ rows: strategyRows(summary) }} columns={STRATEGIES} />
+        <p className="ae-note">Accuracy is the share of evaluated predictions that matched the later direction. Above baseline is that share minus always buying.</p>
         <Link to="/alpha-engine/performance">All comparisons</Link>
       </section>
       <section className="ae-panel">
-        <DataCard title="Latest discoveries" hideStatus dataset={discovery.data?.candidates} columns={DISCOVERIES} />
+        {discovery.data ? <DataCard title="Latest discoveries" hideStatus dataset={{ rows: discoveryRows(discovery.data?.candidates?.rows) }} columns={DISCOVERIES} /> : <p className="ae-note">Loading…</p>}
+        <p className="ae-note">Each screen is dated for the next trading session after the last close.</p>
         <Link to="/alpha-engine/research">Research</Link>
       </section>
       <Activity summary={summary} discovery={discovery.data} />

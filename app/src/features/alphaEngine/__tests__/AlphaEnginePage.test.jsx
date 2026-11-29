@@ -27,7 +27,10 @@ function payload(path) {
         forward_pending: 100,
       },
       forecast_error: { forward: null, historical_simulation: [{ strategy_id: 'consensus-v1', n: 154, direction_hit_rate: 0.15, mean_abs_total_return_error: 0.018, evidence: 'historical_simulation' }] },
-      price_range_forecasts: { historical_simulation: [{ horizon_sessions: 5, evidence: 'historical_simulation', coverage80: 0.81, coverage50: 0.52, mean_width80_pct: 0.12, status: 'calibrated', forecasts: 1000 }], forward: [] },
+      price_range_forecasts: { historical_simulation: [
+        { horizon_sessions: 5, evidence: 'historical_simulation', coverage80: 0.81, coverage50: 0.52, mean_width80_pct: 0.12, status: 'calibrated', forecasts: 1000 },
+        { horizon_sessions: 21, evidence: 'historical_simulation', coverage80: 0.773, coverage50: 0.48, mean_width80_pct: 0.2, status: 'calibrated', forecasts: 900 },
+      ], forward: [] },
       strategy_effectiveness: {
         forward: [],
         predictions: [],
@@ -60,11 +63,21 @@ function payload(path) {
   if (path.endsWith('/forecasts')) {
     return {
       method: { not_forecast: { direction: 'no validated directional skill' } },
-      latest: { rows: [{ ticker: 'NVDA', horizon_sessions: 30, lower80: 120, median: 141, upper80: 170, close: 140.2 }] },
+      latest: {
+        total: 278,
+        rows: [
+          { ticker: 'NVDA', horizon_sessions: 5, feature_session: '2026-11-27', close: 140.2, lower80: 128, lower50: 134, median: 141, upper50: 148, upper80: 156, median_move_pct: 0.006 },
+          { ticker: 'NVDA', horizon_sessions: 30, feature_session: '2026-11-27', close: 140.2, lower80: 120, median: 150, upper80: 170, median_move_pct: 0.006 },
+        ],
+      },
+      history: [
+        { ticker: 'NVDA', horizon_sessions: 5, feature_session: '2026-11-20', close: 130 },
+        { ticker: 'NVDA', horizon_sessions: 5, feature_session: '2026-11-27', close: 140.2, lower80: 128, lower50: 134, median: 141, upper50: 148, upper80: 156 },
+      ],
     }
   }
   if (path.endsWith('/discovery')) {
-    return { candidates: { rows: [{ symbol: 'COST', strategy_type: 'silent_compounder', score: 0.91, reason: 'quiet accumulation', as_of_date: '2026-11-30' }] } }
+    return { candidates: { rows: [{ symbol: 'COST', strategy_type: 'silent_compounder', score: 0.91, reason: 'optimal vol (0.020) + positive drift', as_of_date: '2026-11-30' }] } }
   }
   if (path.endsWith('/brief')) {
     return {
@@ -92,20 +105,28 @@ describe('AlphaEnginePage', () => {
   it('opens as a research dashboard and keeps the forecast table short', async () => {
     renderAt('/alpha-engine')
     expect(await screen.findByText('81.0%')).toBeInTheDocument()
+    expect(screen.getByText('77.3%')).toBeInTheDocument()
+    expect(await screen.findByText('139')).toBeInTheDocument()
+    expect(screen.getByText(/Later prices inside the 5 sessions range/)).toBeInTheDocument()
     expect(screen.queryByText('No verified result')).not.toBeInTheDocument()
-    expect(screen.getByText('−1.0 points')).toBeInTheDocument()
-    expect(screen.getByText(/47.7% vs 48.7%/)).toBeInTheDocument()
+    expect(screen.queryByText('−1.0 points')).not.toBeInTheDocument()
+    expect(screen.queryByText(/47.7% vs 48.7%/)).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Latest stock forecasts' })).toBeInTheDocument()
-    expect(screen.getByText('NVDA')).toBeInTheDocument()
-    expect(screen.getByText('$120.00')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Median price' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Expected move' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Forecast period' })).toBeInTheDocument()
+    expect(screen.getByText('$141.00')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confidence' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Forecast results' })).toBeInTheDocument()
-    expect(screen.getByText('Apr 9, 2026')).toBeInTheDocument()
-    expect(screen.getByText('MSFT')).toBeInTheDocument()
+    expect(await screen.findByText(/NVDA · 5 sessions · reference/)).toBeInTheDocument()
     expect(screen.queryByText('+480.0%')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Strategy effectiveness' })).toBeInTheDocument()
+    expect(screen.getByText('Above baseline')).toBeInTheDocument()
+    expect(screen.getByText('Trend Momentum')).toBeInTheDocument()
+    expect(screen.getByText(/matched the later direction/)).toBeInTheDocument()
     expect(await screen.findByText('COST')).toBeInTheDocument()
-    expect(screen.getByText('quiet accumulation')).toBeInTheDocument()
+    expect(screen.getByText('Low volatility and rising prices')).toBeInTheDocument()
+    expect(screen.getByText(/next trading session after the last close/)).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Research activity' })).toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/alpha-engine/console/summary', {})
   })

@@ -41,7 +41,7 @@ export default function PerformancePage({ summary }) {
       {ranges ? (
         <section className="ae-panel">
           <div className="ae-block-head"><h2>Price-range coverage</h2></div>
-          <p className="ae-read">Share of later closes that landed inside the 80% and 50% ranges. Width is the range as a fraction of the entry close.</p>
+          <p className="ae-read">Share of later closes that landed inside the 80% and 50% ranges. Width is the range as a fraction of the reference price.</p>
           {rangeRows.length === 0 ? <p className="ae-read">No price-range coverage is stored.</p> : rangeRows.map((row) => (
             <p key={`${row.evidence}-${row.horizon_sessions}`} className="ae-read">{horizonText(row.horizon_sessions)} · {evidenceLabel(row.evidence)} · 80% {ratioPct(row.coverage80)} · 50% {ratioPct(row.coverage50)} · {validationLabel(row.status)}</p>
           ))}

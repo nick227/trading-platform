@@ -1,5 +1,6 @@
-import { DASH, ratioPct } from '../../ui/format'
-import { horizonLabel, plainName } from './display'
+import { DASH } from '../../ui/format'
+import { horizonLabel } from './display'
+import { methodName } from './names'
 
 export function evidenceLabel(value) {
   const labels = {
@@ -53,8 +54,8 @@ export function experimentalResults(summary) {
 
 export function resultName(row) {
   const raw = row?.label || row?.strategy || row?.strategy_id
-  if (!raw) return `All methods · ${horizonText(row?.horizon || row?.horizon_sessions)}`
-  return plainName(String(raw).replaceAll('-', '_'))
+  if (!raw) return `All methods, ${horizonText(row?.horizon || row?.horizon_sessions)}`
+  return methodName(raw)
 }
 
 export function verifiedFigures(summary) {
@@ -73,30 +74,22 @@ export function figureCount(item) {
   return item?.n ?? item?.holdout_signals
 }
 
-export function headlineFigures(summary) {
-  const ranges = (summary?.price_range_forecasts?.historical_simulation ?? []).slice(0, 2).map((row) => ({
+export function headlineFigures(summary, stockCount) {
+  const ranges = (summary?.price_range_forecasts?.historical_simulation ?? []).slice(0, 2)
+  const periods = ranges.map((row) => horizonText(row.horizon_sessions))
+  const coverage = ranges.map((row) => ({
     key: `range-${row.horizon_sessions}`,
     value: row.coverage80,
     kind: 'rate',
-    label: `${horizonText(row.horizon_sessions)} range`,
-    detail: `80% band · ${validationLabel(row.status)}`,
+    label: `Later prices inside the ${horizonText(row.horizon_sessions)} range`,
+    detail: `Built to cover 80% of outcomes. ${validationLabel(row.status)}.`,
   }))
-  const top = experimentalResults(summary)[0]
-  const edge = top?.edge_vs_baseline == null ? [] : [{
-    key: `edge-${top.label}`,
-    value: top.edge_vs_baseline,
-    kind: 'edge',
-    label: resultName(top),
-    detail: [evidenceLabel(top.evidence), top.hit_rate == null ? null : `${ratioPct(top.hit_rate)} vs ${ratioPct(top.baseline_always_up)}`].filter(Boolean).join(' · '),
-  }]
-  const publication = summary?.research_publication
-  const sameAsTop = publication?.strategy && top?.label && String(top.label).includes(publication.strategy)
-  const published = !publication?.holdout_hit_rate || sameAsTop ? [] : [{
-    key: `pub-${publication.strategy}`,
-    value: publication.holdout_hit_rate,
-    kind: 'rate',
-    label: resultName({ label: publication.strategy }),
-    detail: `vs ${ratioPct(publication.baseline_always_up)} always buy · ${evidenceLabel(publication.evidence)}`,
-  }]
-  return [...ranges, ...edge, ...published].slice(0, 4)
+  const stocks = Number.isFinite(stockCount) && stockCount > 0 ? [{
+    key: 'stocks',
+    value: stockCount,
+    kind: 'count',
+    label: 'Stocks with a price range',
+    detail: periods.length > 1 ? `${periods.join(' and ')} from the latest close.` : 'From the latest close.',
+  }] : []
+  return [...coverage, ...stocks]
 }

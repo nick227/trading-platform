@@ -1,6 +1,6 @@
 import { DASH, dateTime, money, ratioPct, sessionDate } from '../../ui/format'
 
-const PRICE = new Set(['open', 'high', 'low', 'close', 'entry_price', 'entry_close', 'exit_close', 'range_low', 'range_median', 'range_high'])
+const PRICE = new Set(['open', 'high', 'low', 'close', 'entry_price', 'entry_close', 'exit_close', 'range_low', 'range_median', 'range_high', 'reference_price', 'lower80', 'lower50', 'median', 'upper50', 'upper80'])
 const RATE = new Set([
   'confidence', 'accuracy', 'win_rate', 'direction_hit_rate', 'model_accuracy', 'baseline_accuracy',
   'p_final', 'stability_score', 'efficiency_rating', 'score', 'conviction', 'backtest_accuracy',
@@ -11,13 +11,13 @@ const RATE = new Set([
 const RETURN = new Set([
   'return_pct', 'avg_return', 'avg_residual_alpha', 'total_return_pred', 'total_return_actual',
   'total_return_error', 'mean_signed_return', 'mean_excess_vs_spy', 'mean_abs_total_return_error',
-  'return_1h', 'momentum', 'predicted_return', 'edge_vs_baseline',
+  'return_1h', 'momentum', 'predicted_return', 'edge_vs_baseline', 'median_move_pct',
 ])
 const COUNT = new Set(['volume', 'row_count', 'n', 'prediction_count', 'candidate_count', 'signals', 'samples'])
 const WHEN = new Set([
   'timestamp', 'as_of', 'as_of_date', 'created_at', 'updated_at', 'train_start', 'train_end',
   'coverage_start', 'coverage_end', 'received_at', 'month', 'prediction_start', 'prediction_end',
-  'entry_date', 'exit_date', 'computed_at',
+  'entry_date', 'exit_date', 'computed_at', 'feature_session', 'session',
 ])
 const NAMED = new Set(['strategy_type', 'strategy_id', 'strategy', 'group_value'])
 
@@ -30,12 +30,13 @@ const LABELS = {
   group_value: 'Strategy',
   as_of_date: 'As of',
   as_of: 'As of',
-  entry_price: 'Entry',
-  entry_close: 'Entry',
+  entry_price: 'Reference price',
+  entry_close: 'Reference price',
   exit_close: 'Exit',
   confidence: 'Confidence',
-  horizon: 'Horizon',
-  horizon_days: 'Horizon',
+  horizon: 'Forecast period',
+  horizon_days: 'Forecast period',
+  horizon_sessions: 'Forecast period',
   prediction: 'Direction',
   direction: 'Direction',
   direction_hit_rate: 'Hit rate',
@@ -56,7 +57,7 @@ const LABELS = {
   operational_status: 'Status',
   feature_importance: 'Importance',
   p_final: 'Consensus',
-  n: 'Samples',
+  n: 'Evaluated predictions',
   open: 'Open',
   high: 'High',
   low: 'Low',
@@ -76,10 +77,17 @@ const LABELS = {
   updated_at: 'Updated',
   hit_rate: 'Accuracy',
   baseline_always_up: 'Baseline',
-  edge_vs_baseline: 'Edge',
-  range_low: '80% low',
-  range_median: 'Range median',
-  range_high: '80% high',
+  edge_vs_baseline: 'Above baseline',
+  range_low: 'Lower price',
+  range_median: 'Median price',
+  range_high: 'Upper price',
+  reference_price: 'Reference price',
+  lower80: 'Lower price',
+  median: 'Median price',
+  upper80: 'Upper price',
+  median_move_pct: 'Expected move',
+  feature_session: 'Forecast date',
+  session: 'Session',
   coverage80: '80% coverage',
   coverage50: '50% coverage',
   mean_width80_pct: '80% width',
@@ -87,7 +95,7 @@ const LABELS = {
   quality: 'Quality',
   label: 'Method',
   evidence: 'Evidence',
-  reason: 'Why',
+  reason: 'Research finding',
 }
 
 const finite = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))

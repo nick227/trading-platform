@@ -6,9 +6,9 @@ import { ExportLink, Pager } from './consoleParts'
 const BASE = ['ticker', 'strategy_id', 'prediction', 'horizon', 'entry_price', 'confidence', 'timestamp']
 const RANGE = ['range_low', 'range_median', 'range_high']
 
-const TEXT = new Set(['ticker', 'strategy_id', 'prediction', 'symbol', 'strategy_type', 'reason'])
+const TEXT = new Set(['ticker', 'strategy_id', 'prediction', 'symbol', 'strategy_type', 'reason', 'horizon', 'horizon_sessions', 'feature_session', 'session'])
 
-export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions', columns: chosen }) {
+export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions', columns: chosen, empty = 'No prediction is stored.' }) {
   const [sort, setSort] = useState({ key: 'ticker', dir: 'asc' })
   const ranged = (rows ?? []).some((row) => row.range_low != null)
   const base = chosen ?? BASE
@@ -34,9 +34,9 @@ export default function ForecastTable({ rows, dataset, onPage, filename = 'predi
           </thead>
           <tbody>
             {ordered.length === 0 ? (
-              <tr><td colSpan={columns.length}>No prediction is stored.</td></tr>
-            ) : ordered.map((row) => (
-              <tr key={`${row.ticker}-${row.strategy_id}-${row.horizon}-${row.timestamp || ''}`}>
+              <tr><td colSpan={columns.length}>{empty}</td></tr>
+            ) : ordered.map((row, index) => (
+              <tr key={`${row.ticker}-${row.horizon ?? row.horizon_sessions}-${row.feature_session || row.timestamp || index}`}>
                 {columns.map((column) => (
                   <td key={column} className={TEXT.has(column) ? undefined : 'r'}>{displayValue(column, row[column])}</td>
                 ))}
