@@ -53,6 +53,10 @@ describe('platform bot results components', () => {
     expect(within(screen.getByTestId('transactions-table')).getByText('Buy')).toBeInTheDocument()
     expect(within(screen.getByTestId('activity-list')).getByText('Held by risk check')).toBeInTheDocument()
     expect(screen.getByTestId('recorded-history-note')).toHaveTextContent('Early record')
+    const latest = screen.getByTestId('recorded-latest-check')
+    expect(latest).toHaveTextContent('Latest check')
+    expect(latest).toHaveTextContent('Held by risk check — Risk check held the trade (execution moderate)')
+    expect(latest).toHaveTextContent('Currently running.')
   })
 
   it('renders empty states for a bot with nothing recorded yet', () => {
@@ -61,6 +65,7 @@ describe('platform bot results components', () => {
     expect(screen.getByTestId('holdings-empty')).toBeInTheDocument()
     expect(screen.getByTestId('transactions-empty')).toBeInTheDocument()
     expect(screen.getByTestId('activity-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Checked — no trade or other outcome recorded yet.')
   })
 })
 
