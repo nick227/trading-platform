@@ -10,7 +10,7 @@ const VERDICT = {
 }
 
 function callColumns(calls) {
-  const columns = ['ticker', 'direction', 'horizon', 'confidence', 'entry_price', 'momentum']
+  const columns = ['ticker', 'entry_price', 'momentum']
   if (calls.some((call) => call.predicted_return != null)) columns.push('predicted_return')
   return columns
 }
@@ -32,6 +32,7 @@ export default function ResearchHero({ publication }) {
             {plainName(publication.strategy)}
             {publication.call_count != null ? ` · ${plural(publication.call_count, 'symbol')}` : ''}
           </p>
+          <p className={VERDICT[publication.verdict] || VERDICT.not_evaluated}>{verdictLabel(publication.verdict)}</p>
         </div>
         <div className="ae-figures">
           <figure>
@@ -43,13 +44,13 @@ export default function ResearchHero({ publication }) {
             <figcaption>Always up</figcaption>
           </figure>
           <figure>
-            <b className={VERDICT[publication.verdict] || VERDICT.not_evaluated}>{verdictLabel(publication.verdict)}</b>
-            <figcaption>{holdout?.signals != null ? plural(holdout.signals, 'signal') : 'Holdout'}</figcaption>
+            <b className="tl-num">{holdout?.signals != null ? holdout.signals.toLocaleString() : DASH}</b>
+            <figcaption>Signals checked</figcaption>
           </figure>
         </div>
       </div>
       <DataCard
-        title="Latest signals"
+        title="Symbols in this call"
         hideStatus
         note={publication.call_count > calls.length ? `${calls.length} of ${publication.call_count}` : null}
         dataset={{ rows: calls }}

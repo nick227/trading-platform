@@ -84,8 +84,6 @@ function AppLayout() {
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
       '/alpha-engine': 'Alpha Engine',
-      '/alpha-engine/results': 'Alpha Engine — Results',
-      '/alpha-engine/prices': 'Alpha Engine — Prices',
       '/tasks': 'Tasks',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
