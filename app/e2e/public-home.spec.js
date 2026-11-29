@@ -6,6 +6,9 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await page.route('**/api/public/strategies',route=>route.fulfill({
       status:200,contentType:'application/json',body:JSON.stringify({data:[]})
     }))
+    await page.route('**/api/public/platform-bots',route=>route.fulfill({
+      status:200,contentType:'application/json',body:JSON.stringify({data:{bots:[]}})
+    }))
     await page.goto('/')
     const home=page.getByTestId('public-home')
     await expect(home).toBeVisible()
@@ -20,7 +23,7 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await expect(home.locator('input[name="password"]')).toHaveAttribute('type','password')
     await expect(home.getByRole('button',{name:'Create beta account'})).toBeVisible()
     await expect(home.getByRole('heading',{name:'All accounts are free during beta'})).toBeVisible()
-    await expect(home.getByRole('heading',{name:'Review our performance'})).toBeVisible()
+    await expect(home.getByRole('heading',{name:'TradeLoom bot performance'})).toBeVisible()
     await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1)
     await home.getByRole('button',{name:'Sign in'}).click()
     await expect(home.getByRole('heading',{name:'Welcome back'})).toBeVisible()
@@ -33,19 +36,21 @@ for (const width of [320, 375, 768, 1024, 1440]) {
   })
 }
 
-test('public evidence cards preserve source results and missing evidence states', async ({ page }) => {
-  await page.route('**/api/public/strategies', route => route.fulfill({
-    status: 200, contentType:'application/json', body:JSON.stringify({data:[
-      {templateId:'test-historical',name:'Historical sample',windows:{'1Y':{status:'ok',medianReturnPct:-3.5,medianBuyAndHoldPct:2.25,symbolsTested:5,trades:4}}},
-      {templateId:'tmpl_ai_catalyst_momentum',name:'AI session pending',tags:['ai'],windows:{forward:{status:'awaiting_sessions'}}}
-    ]})
+test('public bot cards show recorded results, including bots with no trades yet', async ({ page }) => {
+  const bot = (o) => ({ templateId:'tmpl_x', kind:'rules', status:'running', historyState:'no_trades', startSession:'2026-11-30', sessionsTracked:3,
+    equity:10000, returnPct:0, transactionCount:0, benchmark:{symbol:'SPY',returnPct:1.1}, ...o })
+  await page.route('**/api/public/platform-bots', route => route.fulfill({
+    status: 200, contentType:'application/json', body:JSON.stringify({data:{bots:[
+      bot({templateId:'tmpl_momentum_buy',name:'Momentum Buy',historyState:'limited',returnPct:-3.5,equity:4825,transactionCount:4}),
+      bot({templateId:'tmpl_ai_catalyst_momentum',name:'AI Momentum',kind:'ai'}),
+    ]}})
   }))
   await page.goto('/')
   await page.locator('#public-live-evidence').scrollIntoViewIfNeeded()
   await expect(page.getByText('−3.50%')).toBeVisible()
-  await expect(page.getByText('+2.25%')).toBeVisible()
-  await expect(page.getByText('Awaiting forward paper sessions')).toBeVisible()
-  await expect(page.getByText('Historical sample')).toBeVisible()
+  await expect(page.getByText('No trades yet', { exact: true })).toBeVisible()
+  await expect(page.getByText('Momentum Buy')).toBeVisible()
+  await expect(page.getByText('AI · PAPER TRADING')).toBeVisible()
 })
 
 test('stock research shows actual published ranking fields and no made-up data date', async ({ page }) => {

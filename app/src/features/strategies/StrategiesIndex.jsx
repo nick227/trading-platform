@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
 import StrategyCard from './StrategyCard'
 import { loadPublicStrategies } from './strategiesApi'
+import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { strategyCategoryMeta } from './strategyCatalogCopy'
 import { ContentState } from '../../components/content/ContentBlocks'
 import './strategy-catalog.css'
@@ -62,6 +63,15 @@ export default function StrategiesIndex() {
   const focusedSymbol = (searchParams.get('symbol') || searchParams.get('ticker') || '').trim().toUpperCase() || null
 
   const [state, setState] = useState({ status: 'loading', rows: [] })
+  // Recorded results are optional on the cards: without them the catalog still renders.
+  const [recorded, setRecorded] = useState(null)
+  useEffect(() => {
+    let active = true
+    loadPlatformBots()
+      .then((data) => { if (active) setRecorded(new Map((data?.bots ?? []).map((b) => [b.templateId, b]))) })
+      .catch(() => {})
+    return () => { active = false }
+  }, [])
   useEffect(() => {
     let active = true
     loadPublicStrategies()
@@ -117,7 +127,7 @@ export default function StrategiesIndex() {
         {state.status === 'done' && state.rows.length === 0 && <ContentState title="No strategies have been published." description="Published strategies and their available test results will appear here." />}
         {state.status === 'done' && state.rows.length > 0 && (
           <ul className="tl-strategy-catalog" aria-label="Published trading strategies">
-            {state.rows.map(s => <li key={s.templateId}><StrategyCard strategy={s} symbolContext={focusedSymbol} /></li>)}
+            {state.rows.map(s => <li key={s.templateId}><StrategyCard strategy={s} symbolContext={focusedSymbol} recorded={recorded ? (recorded.get(s.templateId) ?? null) : undefined} /></li>)}
           </ul>
         )}
       </section>

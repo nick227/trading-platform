@@ -1,0 +1,137 @@
+import './platform-bots.css'
+import ValueChart from '../../ui/ValueChart'
+import { money, moneyWhole, sessionDate, shares, signedMoney, tone } from '../../ui/format'
+import { pctText } from '../strategies/strategiesApi'
+import { ContentState } from '../../components/content/ContentBlocks'
+import { ACTIVITY_LABEL, RECORDED_DISCLOSURE, STATUS_LABEL, historyNote } from './platformBotsApi'
+
+function Kpi({ label, value, className = '', note = null, testId }) {
+  return (
+    <div className="tl-stat" data-testid={testId}>
+      <dt>{label}</dt>
+      <dd className={className}>{value}{note && <small>{note}</small>}</dd>
+    </div>
+  )
+}
+
+export function PerformanceKpis({ bot }) {
+  const traded = bot.historyState !== 'no_trades'
+  return (
+    <dl className="tl-stats tl-stats--4 tl-stat-grid--flush" data-testid="recorded-kpis">
+      <Kpi label="Starting capital" value={moneyWhole(bot.startingCapital)} />
+      <Kpi label="Current value" value={money(bot.equity)} note={`Cash ${money(bot.cash)}`} />
+      <Kpi label="Total return" value={pctText(bot.returnPct)} className={traded ? tone(bot.returnPct) : ''} testId="recorded-return" />
+      <Kpi label={`${bot.benchmark?.symbol ?? 'SPY'} over the same sessions`} value={pctText(bot.benchmark?.returnPct)} className={tone(bot.benchmark?.returnPct)} />
+      <Kpi label="Realized profit/loss" value={signedMoney(bot.realizedPnl)} className={tone(bot.realizedPnl)} note={bot.closedTrades ? `${bot.closedTrades} closed${bot.winRate !== null && bot.winRate !== undefined ? ` · ${Math.round(bot.winRate * 100)}% won` : ''}` : 'No closed trades'} />
+      <Kpi label="Unrealized profit/loss" value={signedMoney(bot.unrealizedPnl)} className={tone(bot.unrealizedPnl)} note={`${bot.openPositions ?? bot.positions?.length ?? 0} open`} />
+      <Kpi label="Largest decline" value={`${Number(bot.maxDrawdownPct ?? 0).toFixed(2)}%`} />
+      <Kpi label="Transactions" value={bot.transactionCount ?? 0} note={bot.lastTransactionAt ? `Last ${sessionDate(String(bot.lastTransactionAt).slice(0, 10), { year: true })}` : 'None yet'} />
+    </dl>
+  )
+}
+
+export function PerformanceChart({ bot }) {
+  const points = (bot.curve ?? []).map((p) => ({ t: p.date, v: p.equity }))
+  if (points.length < 2) {
+    return <p className="tl-chart-caption" data-testid="recorded-chart-empty">The value chart appears after the bot has recorded two sessions.</p>
+  }
+  const markers = (bot.transactions ?? []).map((t) => ({ t: t.session, kind: t.side, label: `${t.side === 'buy' ? 'Bought' : 'Sold'} ${shares(t.quantity)} ${t.symbol} at ${money(t.price)}` }))
+  return (
+    <div data-testid="recorded-chart">
+      <ValueChart
+        points={points}
+        secondaryPoints={(bot.benchmark?.curve ?? []).map((p) => ({ t: p.date, v: p.equity }))}
+        secondaryLabel={`${bot.benchmark?.symbol ?? 'SPY'} buy and hold`}
+        markers={markers}
+        baseline={bot.startingCapital}
+        baselineLabel={`Start ${moneyWhole(bot.startingCapital)}`}
+        height={200}
+        label={`${bot.name} recorded paper portfolio value`}
+        minSpan={bot.startingCapital * 0.01}
+      />
+      <p className="tl-chart-caption">Portfolio value at each session’s close, compared with putting the same starting capital in {bot.benchmark?.symbol ?? 'SPY'} on the bot’s first session.</p>
+    </div>
+  )
+}
+
+export function HoldingsTable({ positions = [] }) {
+  if (!positions.length) return <ContentState title="No open positions" description="The bot holds only cash right now." testId="holdings-empty" />
+  return (
+    <div className="tl-internal-scroll">
+      <table className="tl-table" data-testid="holdings-table">
+        <thead><tr><th>Stock</th><th className="r">Shares</th><th className="r">Average cost</th><th className="r">Last close</th><th className="r">Market value</th><th className="r">Unrealized</th></tr></thead>
+        <tbody>
+          {positions.map((p) => (
+            <tr key={p.symbol}>
+              <td><strong>{p.symbol}</strong></td>
+              <td className="r">{shares(p.quantity)}</td>
+              <td className="r">{money(p.avgCost)}</td>
+              <td className="r">{money(p.mark)}</td>
+              <td className="r">{money(p.marketValue)}</td>
+              <td className={`r ${tone(p.unrealizedPnl)}`}>{signedMoney(p.unrealizedPnl)}{p.unrealizedPct !== null && p.unrealizedPct !== undefined ? ` (${pctText(p.unrealizedPct)})` : ''}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function TransactionsTable({ transactions = [] }) {
+  if (!transactions.length) return <ContentState title="No transactions yet" description="Every simulated buy and sell this bot records will be listed here." testId="transactions-empty" />
+  return (
+    <div className="tl-internal-scroll">
+      <table className="tl-table" data-testid="transactions-table">
+        <thead><tr><th>Session</th><th>Action</th><th className="r">Shares</th><th className="r">Price</th><th className="r">Value</th><th className="r">Realized</th></tr></thead>
+        <tbody>
+          {transactions.map((t) => (
+            <tr key={t.id}>
+              <td>{sessionDate(t.session, { year: true })}</td>
+              <td><span className={t.side === 'buy' ? 'tl-pos' : 'tl-neg'}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span> {t.symbol}</td>
+              <td className="r">{shares(t.quantity)}</td>
+              <td className="r">{money(t.price)}</td>
+              <td className="r">{money(t.value)}</td>
+              <td className={`r ${tone(t.realizedPnl)}`}>{t.realizedPnl === null || t.realizedPnl === undefined ? '—' : signedMoney(t.realizedPnl)}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
+export function ActivityList({ activity = [] }) {
+  if (!activity.length) return <ContentState title="No activity recorded yet" description="Each check the bot makes, and why it did or didn’t trade, appears here." testId="activity-empty" />
+  return (
+    <ul className="tl-platform-activity" data-testid="activity-list">
+      {activity.map((a, i) => (
+        <li key={`${a.at}-${i}`} className={`tl-platform-activity__item tl-platform-activity__item--${a.kind}`}>
+          <span className="tl-platform-activity__when">{new Date(a.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })}</span>
+          <span className="tl-platform-activity__kind">{ACTIVITY_LABEL[a.kind] ?? a.kind}</span>
+          <span className="tl-platform-activity__text">{a.summary}{a.reason ? <span className="tl-muted"> · {String(a.reason).replace(/_/g, ' ')}</span> : null}</span>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Full recorded-results panel for one platform bot. Works for zero, limited and long histories. */
+export default function RecordedPerformance({ bot }) {
+  return (
+    <div className="tl-recorded" data-testid="recorded-performance" data-history={bot.historyState}>
+      <p className="tl-content-help" data-testid="recorded-history-note">
+        <strong>Paper trading · {STATUS_LABEL[bot.status] ?? bot.status}.</strong> {historyNote(bot)}.
+        {bot.asOf ? ` Values as of the ${sessionDate(bot.asOf, { year: true })} close.` : ''}
+      </p>
+      <PerformanceKpis bot={bot} />
+      <PerformanceChart bot={bot} />
+      <h3 className="tl-content-subheading">Current positions</h3>
+      <HoldingsTable positions={bot.positions} />
+      <h3 className="tl-content-subheading">Transaction history</h3>
+      <TransactionsTable transactions={bot.transactions} />
+      <h3 className="tl-content-subheading">Recent activity</h3>
+      <ActivityList activity={bot.activity} />
+      <p className="tl-public-disclosure tl-small tl-muted">{RECORDED_DISCLOSURE}</p>
+    </div>
+  )
+}
