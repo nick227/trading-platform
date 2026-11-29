@@ -12,6 +12,7 @@ import { nextStockTraderSession } from './stockTraderTradingSession.js'
 import { reconcileStockTraderFills, calculateStockTraderSessionRealizedPnl, STOCK_TRADER_ACTIVE_ORDER_STATUSES } from './stockTraderAccounting.js'
 import { evaluateStockTraderPaperProposal } from './stockTraderRiskPolicy.js'
 import { AI_STOCK_TRADER_STRATEGY_ID } from './strategies/aiStockTraderStrategy.js'
+import { assertAiExecutionVenue } from './aiExecutionVenue.js'
 import {
   AUTHORIZATION_MODES,
   buildAuthorizationEnvelope,
@@ -47,6 +48,7 @@ export async function queueStockTraderPaperOrders({
   const limits = bot.config?.execution
   const maxOrders = Math.min(2, Number(limits?.maxOrdersPerCycle))
   if (!Number.isInteger(maxOrders) || maxOrders < 1) throw new Error('Invalid flagship order limit')
+  assertAiExecutionVenue(portfolio)
 
   const queued = []
   const rejected = []

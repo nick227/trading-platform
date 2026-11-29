@@ -46,6 +46,8 @@ async function providerSmoke(bot) {
   const governor = createAiUsageGovernor({ prismaClient: prisma })
   const reservation = await governor.reserve({
     botId: bot.id,
+    userId: bot.userId,
+    cycleId: 'flagship_beta_provider_smoke',
     jobKey: 'flagship_beta_provider_smoke:' + randomUUID(),
     model: bot.config.model
   })

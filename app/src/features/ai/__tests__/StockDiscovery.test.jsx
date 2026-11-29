@@ -85,7 +85,7 @@ describe('Autonomous Stock Discovery UI', () => {
     expect(screen.getByTestId('discovery-card-LLY')).toBeInTheDocument()
     expect(screen.queryByTestId('discovery-card-NVDA')).not.toBeInTheDocument()
 
-    // Context-preserving links across Stocks -> Strategies / My Bots / AI Research
+    // Context-preserving links across Stocks -> Strategies / Strategies / AI Research
     const actions = screen.getByTestId('discovery-actions-LLY')
     expect(actions.querySelector('a[href="/assets/LLY?from=stocks"]')).toBeTruthy()
     expect(actions.querySelector('a[href="/strategies?symbol=LLY"]')).toBeTruthy()

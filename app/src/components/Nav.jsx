@@ -6,7 +6,7 @@ import ModeBadge from './ModeBadge'
 // Authenticated navigation focuses on account workspaces. Discovery pages stay public by URL.
 const routes = [
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' },
-  { path: '/bots', label: 'My Bots', match: p => p.startsWith('/bots') }
+  { path: '/bots', label: 'Strategies', match: p => p.startsWith('/bots') }
 ]
 
 function Mark() {

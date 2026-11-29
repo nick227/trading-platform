@@ -1,16 +1,15 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { fetchAdminActivity, fetchAdminAuditLogs } from '../../../api/adminClient'
 import { Button, Notice } from '../../../components/ui'
 import { useAdminShell } from '../AdminLayout'
-import { AdminPill, formatDateTime, formatMoney, ScopeBadge } from '../adminShared'
+import { AdminPill, formatDateTime } from '../adminShared'
 
 const DAILY_OPERATIONS = [
-  { key: 'market_data_ingestion', label: 'Market data received' },
-  { key: 'pending_order_execution', label: 'Orders processed' },
-  { key: 'ai_research_decision', label: 'AI research completed' },
-  { key: 'portfolio_valuation', label: 'Portfolio valuation updated' },
-  { key: 'strategy_evidence_publication', label: 'Public strategy evidence updated' },
+  { key: 'market_data_ingestion', label: 'Prices received' },
+  { key: 'pending_order_execution', label: 'Queued orders filled' },
+  { key: 'ai_research_decision', label: 'Research finished' },
+  { key: 'portfolio_valuation', label: 'Account value updated' },
+  { key: 'strategy_evidence_publication', label: 'Public pages updated' },
 ]
 
 function stagePresentation(stageData) {
@@ -23,38 +22,17 @@ function stagePresentation(stageData) {
 }
 
 export default function AdminOverviewPage() {
-  const { overview, brokerSummary, feedSummary, shellLoading, refreshShell, showFeedback } = useAdminShell()
-  const [recentAudit, setRecentAudit] = useState([])
-  const [recentEvents, setRecentEvents] = useState([])
+  const { overview, brokerSummary, feedSummary, shellLoading, refreshShell } = useAdminShell()
   const [refreshing, setRefreshing] = useState(false)
-
-  const loadRecent = useCallback(async () => {
-    try {
-      const [auditRes, activityRes] = await Promise.all([
-        fetchAdminAuditLogs?.({ limit: 5, offset: 0 }).catch(() => null),
-        fetchAdminActivity?.({ limit: 5, offset: 0 }).catch(() => null),
-      ])
-      setRecentAudit(auditRes?.logs || [])
-      setRecentEvents(activityRes?.events || [])
-    } catch (err) {
-      showFeedback('error', `Unable to load recent activity: ${err.serverMessage || err.message}`)
-    }
-  }, [showFeedback])
-
-  useEffect(() => {
-    loadRecent()
-  }, [loadRecent])
 
   const handleRefresh = async () => {
     setRefreshing(true)
-    await Promise.all([refreshShell({ includeHealthChecks: true }), loadRecent()])
+    await refreshShell({ includeHealthChecks: true })
     setRefreshing(false)
   }
 
   const pipeline = overview?.pipeline || {}
   const stages = pipeline?.stages || {}
-  const pendingOrdersCount =
-    Number(overview?.executions?.queued || 0) + Number(overview?.executions?.pending_fill || 0)
 
   const attentionItems = useMemo(() => {
     const items = []
@@ -62,12 +40,11 @@ export default function AdminOverviewPage() {
     if (overview?.emergencyStop?.active) {
       items.push({
         id: 'emergency-stop',
-        title: 'Emergency stop is active',
+        title: 'Paper bot is halted',
         detail:
           overview.emergencyStop.reason ||
-          'Internal AI showcase bots are paused and new internal paper orders are blocked.',
-        scope: 'internal',
-        actionLabel: 'Review safety controls',
+          'TradeLoom’s paper bots are paused and will not place new paper orders.',
+        actionLabel: 'Resume',
         to: '/admin/system#emergency-stop',
       })
     }
@@ -76,10 +53,9 @@ export default function AdminOverviewPage() {
     if (driftedCount > 0) {
       items.push({
         id: 'broker-drift',
-        title: `${driftedCount} customer broker ${driftedCount === 1 ? 'account' : 'accounts'} out of sync`,
-        detail: 'Recorded TradeLoom positions differ from connected Alpaca account positions.',
-        scope: 'customer',
-        actionLabel: 'Inspect & reconcile',
+        title: `${driftedCount} customer ${driftedCount === 1 ? 'account has' : 'accounts have'} shares that don’t match`,
+        detail: 'The shares we recorded differ from the brokerage account.',
+        actionLabel: 'Compare shares',
         to: '/admin/trading#broker-sync',
       })
     }
@@ -87,10 +63,9 @@ export default function AdminOverviewPage() {
     if (feedSummary?.status && feedSummary.status !== 'healthy') {
       items.push({
         id: 'market-feed',
-        title: 'Market data needs verification',
-        detail: `${feedSummary?.summary?.healthy ?? 0} of ${feedSummary?.summary?.total ?? 10} universe symbols reported healthy bars for ${feedSummary?.session || 'the latest session'}.`,
-        scope: 'infra',
-        actionLabel: 'Check market feeds',
+        title: 'Prices need a check',
+        detail: `${feedSummary?.summary?.healthy ?? 0} of ${feedSummary?.summary?.total ?? 10} symbols have usable prices for ${feedSummary?.session || 'the latest trading day'}.`,
+        actionLabel: 'Check prices',
         to: '/admin/ai#market-feeds',
       })
     }
@@ -99,10 +74,9 @@ export default function AdminOverviewPage() {
     if (failedStage) {
       items.push({
         id: 'pipeline-failed',
-        title: `Daily operation failed: ${failedStage.label}`,
-        detail: stages[failedStage.key]?.error || 'One of today’s internal AI trading stages reported an error.',
-        scope: 'internal',
-        actionLabel: 'Inspect AI & Data',
+        title: `Paper bot step failed: ${failedStage.label}`,
+        detail: stages[failedStage.key]?.error || 'One step of today’s paper-bot run failed.',
+        actionLabel: 'Open paper bot',
         to: '/admin/ai#pipeline',
       })
     }
@@ -112,8 +86,7 @@ export default function AdminOverviewPage() {
       items.push({
         id: 'failed-orders',
         title: `${failedOrders} failed ${failedOrders === 1 ? 'order' : 'orders'} recorded`,
-        detail: 'Inspect order failure reasons and affected bots in Trading.',
-        scope: 'customer',
+        detail: 'The reason is on the order.',
         actionLabel: 'Review orders',
         to: '/admin/trading#orders',
       })
@@ -123,10 +96,9 @@ export default function AdminOverviewPage() {
     if (staleWorkers > 0) {
       items.push({
         id: 'stale-workers',
-        title: `${staleWorkers} stale worker ${staleWorkers === 1 ? 'heartbeat' : 'heartbeats'}`,
-        detail: 'Worker registration records have stopped reporting recent heartbeats.',
-        scope: 'infra',
-        actionLabel: 'Manage workers',
+        title: `${staleWorkers} background ${staleWorkers === 1 ? 'job has' : 'jobs have'} stopped checking in`,
+        detail: 'The old records can be cleared on the halt page. Running jobs are left alone.',
+        actionLabel: 'Clear records',
         to: '/admin/system#workers',
       })
     }
@@ -138,8 +110,8 @@ export default function AdminOverviewPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>Overview</h1>
-          <p className="tl-admin-page-sub">Platform operations and customer activity</p>
+          <h1>Today</h1>
+          <p className="tl-admin-page-sub">What needs you right now.</p>
         </div>
         <div className="tl-admin-head-actions">
           {overview?.timestamp && (
@@ -160,11 +132,8 @@ export default function AdminOverviewPage() {
         <div className="tl-admin-section-head">
           <div>
             <h2 className="tl-admin-section-title" id="attention-heading">
-              Items requiring attention
+              Needs attention
             </h2>
-            <p className="tl-admin-section-desc">
-              Urgent operational alerts across customer accounts, internal trading, and infrastructure.
-            </p>
           </div>
         </div>
 
@@ -175,7 +144,6 @@ export default function AdminOverviewPage() {
                 <div className="tl-admin-attention-copy">
                   <div className="tl-admin-attention-title">
                     <span>{item.title}</span>
-                    <ScopeBadge scope={item.scope} />
                   </div>
                   <span className="tl-admin-attention-detail">{item.detail}</span>
                 </div>
@@ -188,97 +156,34 @@ export default function AdminOverviewPage() {
         ) : (
           <Notice tone="info" className="tl-notice--success">
             <span>
-              <strong>All monitored systems operating normally.</strong> No broker drift, emergency stops, failed pipeline stages, or stale worker alerts require action right now.
+              <strong>Nothing needs attention.</strong>
             </span>
           </Notice>
         )}
       </section>
 
-      {/* 2. Operational Snapshot Cards */}
-      <section className="tl-admin-section" aria-label="Platform operational summary">
-        <div className="tl-admin-kpi-grid">
-          <div className="tl-admin-kpi">
-            <div className="tl-admin-kpi-top">
-              <span className="tl-admin-kpi-label">Customers</span>
-              <ScopeBadge scope="customer" label="Customer" />
-            </div>
-            <div className="tl-admin-kpi-value">{overview?.users?.total ?? '—'}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>{overview?.users?.activeSubscriptions ?? 0} active plans</span>
-              <span>{overview?.users?.byRole?.admin ?? 0} admins · {overview?.users?.byRole?.operator ?? 0} operators</span>
-            </div>
-          </div>
-
-          <div className="tl-admin-kpi">
-            <div className="tl-admin-kpi-top">
-              <span className="tl-admin-kpi-label">Running bots</span>
-              <ScopeBadge scope="customer" label="Customer & Internal" />
-            </div>
-            <div className="tl-admin-kpi-value">
-              {overview?.bots?.enabled ?? '—'}
-              <span className="tl-muted" style={{ fontSize: '15px', fontWeight: 500 }}>
-                {' '}/ {overview?.bots?.total ?? '—'}
-              </span>
-            </div>
-            <div className="tl-admin-kpi-meta">
-              <span>{overview?.bots?.rule ?? 0} rule-based</span>
-              <span>{overview?.bots?.ai ?? 0} AI strategies</span>
-              <span>{overview?.bots?.paused ?? 0} paused</span>
-            </div>
-          </div>
-
-          <div className="tl-admin-kpi">
-            <div className="tl-admin-kpi-top">
-              <span className="tl-admin-kpi-label">Pending orders</span>
-              <ScopeBadge scope="customer" label="Customer & Internal" />
-            </div>
-            <div className="tl-admin-kpi-value">{pendingOrdersCount}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>{overview?.executions?.filled ?? 0} filled</span>
-              <span>{formatMoney(overview?.executions?.filledNotional ?? 0)} filled volume</span>
-            </div>
-          </div>
-
-          <div className="tl-admin-kpi">
-            <div className="tl-admin-kpi-top">
-              <span className="tl-admin-kpi-label">Workers</span>
-              <ScopeBadge scope="infra" label="Infrastructure" />
-            </div>
-            <div className="tl-admin-kpi-value">{overview?.workers?.activeCount ?? 0}</div>
-            <div className="tl-admin-kpi-meta">
-              <span>
-                {(overview?.workers?.activeCount ?? 0) > 0
-                  ? `Reporting normally (${overview?.workers?.avgQueueLagMs ?? 0}ms lag)`
-                  : 'No active workers reporting'}
-              </span>
-            </div>
-          </div>
-        </div>
-      </section>
-
-      {/* 3. Today's Trading Operations */}
+      {/* Paper bot, only because it runs on a clock today */}
       <section className="tl-admin-section" aria-labelledby="daily-ops-heading">
         <div className="tl-admin-section-head">
           <div>
             <div className="tl-admin-section-title-row">
               <h2 className="tl-admin-section-title" id="daily-ops-heading">
-                Today&apos;s trading operations
+                Paper bot today
               </h2>
-              <ScopeBadge scope="internal" />
             </div>
             <p className="tl-admin-section-desc">
-              Daily automated schedule for TradeLoom&apos;s internal showcase AI strategy (does not alter customer-configured bots).
+              TradeLoom&apos;s own paper account. Customer bots are not included.
             </p>
           </div>
           <Link to="/admin/ai" className="tl-btn tl-btn--secondary tl-btn--sm">
-            Open AI &amp; Data →
+            Open paper bot
           </Link>
         </div>
 
         {pipeline?.isTodayTradingDay === false && (
           <Notice tone="info">
             <span>
-              <strong>US equity exchanges closed today (weekend or holiday).</strong> Scheduled ingestion, AI research, and next-open paper fills pause until the next trading session. Last completed session: <strong>{pipeline.expectedCompletedSession || '—'}</strong>.
+              <strong>The market is closed.</strong> The paper bot waits for the next trading day. Last trading day: <strong>{pipeline.expectedCompletedSession || '—'}</strong>.
             </span>
           </Notice>
         )}
@@ -292,7 +197,7 @@ export default function AdminOverviewPage() {
                 <div className="tl-admin-attention-copy">
                   <span className="tl-admin-cell-primary">{step.label}</span>
                   <span className="tl-admin-cell-sub">
-                    {sData?.session ? `Session ${sData.session}` : 'Awaiting scheduled run'}
+                    {sData?.session ? `Trading day ${sData.session}` : 'Not run yet'}
                   </span>
                 </div>
                 <AdminPill tone={pres.tone}>{pres.label}</AdminPill>
@@ -302,99 +207,6 @@ export default function AdminOverviewPage() {
         </ul>
       </section>
 
-      {/* 4. Recent Administrative & Engine Activity */}
-      <section className="tl-admin-section" aria-labelledby="recent-activity-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="recent-activity-heading">
-                Recent activity
-              </h2>
-              <ScopeBadge scope="infra" />
-            </div>
-            <p className="tl-admin-section-desc">
-              Latest administrative actions and automated trading events so you can verify outcomes immediately.
-            </p>
-          </div>
-          <Link to="/admin/system#audit" className="tl-btn tl-btn--secondary tl-btn--sm">
-            View audit history →
-          </Link>
-        </div>
-
-        <div className="tl-admin-cards-2">
-          <div className="tl-admin-table-card">
-            <div className="tl-admin-toolbar">
-              <strong style={{ fontSize: '13.5px' }}>Recent admin actions</strong>
-            </div>
-            <div className="tl-admin-table-scroll">
-              <table className="tl-admin-table">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>Action</th>
-                    <th>Actor</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentAudit.length > 0 ? (
-                    recentAudit.map((log) => (
-                      <tr key={log.id}>
-                        <td className="tl-num tl-nowrap">{formatDateTime(log.createdAt)}</td>
-                        <td>
-                          <AdminPill tone="accent">{log.action}</AdminPill>
-                        </td>
-                        <td>{log.admin?.email || log.adminId}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={3} className="tl-admin-empty">
-                        No administrative actions recorded yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-
-          <div className="tl-admin-table-card">
-            <div className="tl-admin-toolbar">
-              <strong style={{ fontSize: '13.5px' }}>Recent engine events</strong>
-            </div>
-            <div className="tl-admin-table-scroll">
-              <table className="tl-admin-table">
-                <thead>
-                  <tr>
-                    <th>When</th>
-                    <th>Event</th>
-                    <th>Summary</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {recentEvents.length > 0 ? (
-                    recentEvents.map((ev) => (
-                      <tr key={ev.id}>
-                        <td className="tl-num tl-nowrap">{formatDateTime(ev.timestamp)}</td>
-                        <td>
-                          <span className="tl-admin-code">{ev.type}</span>
-                        </td>
-                        <td>{ev.detail || '—'}</td>
-                      </tr>
-                    ))
-                  ) : (
-                    <tr>
-                      <td colSpan={3} className="tl-admin-empty">
-                        No operational events recorded yet.
-                      </td>
-                    </tr>
-                  )}
-                </tbody>
-              </table>
-            </div>
-          </div>
-        </div>
-      </section>
     </>
   )
 }

@@ -35,6 +35,9 @@ export default function TraderStoryOverview({ data }) {
     </dl>
     <p className="tl-section-note">Latest recorded research: {sessionDate(latest?.asOfSession, { year:true })}.
       {' '}These results describe a platform-operated paper account, not your portfolio or realized investment earnings.</p>
+    {data.simulatedValidation && <p className="tl-section-note" data-testid="simulated-validation">
+      Simulated validation. Bot {signedPct(data.simulatedValidation.botReturnPct)}, versus the market {signedPct(data.simulatedValidation.marketReturnPct)}, versus the technical baseline {signedPct(data.simulatedValidation.technicalReturnPct)}.
+    </p>}
     <div className="tl-trader-story-links">
       <a href="#ai-trader-decisions" className="tl-btn tl-btn--secondary">Read the decisions</a>
       <a href="#ai-trader-history" className="tl-btn tl-btn--secondary">Review performance history</a>

@@ -1,21 +1,11 @@
 import { Button, Field, Sheet } from '../../components/ui'
 
 export const SCOPE_META = {
-  customer: {
-    label: 'Customer Activity',
-    className: 'tl-scope-badge tl-scope-badge--customer',
-  },
-  internal: {
-    label: 'Internal Trading',
-    className: 'tl-scope-badge tl-scope-badge--internal',
-  },
-  infra: {
-    label: 'System Infrastructure',
-    className: 'tl-scope-badge tl-scope-badge--infra',
-  },
+  customer: { label: 'Customer accounts', className: 'tl-scope-badge tl-scope-badge--customer' },
+  internal: { label: 'TradeLoom paper account', className: 'tl-scope-badge tl-scope-badge--internal' },
+  infra: { label: 'Platform records', className: 'tl-scope-badge tl-scope-badge--infra' },
 }
 
-/** Explicit operational scope badge required on every Admin section & action dialog. */
 export function ScopeBadge({ scope = 'infra', label }) {
   const meta = SCOPE_META[scope] || SCOPE_META.infra
   return <span className={meta.className}>{label || meta.label}</span>
@@ -104,23 +94,23 @@ export function AdminConfirmDialog({
 
       <div className="tl-admin-dialog-facts">
         <div>
-          <span>Affected scope</span>
+          <span>This changes</span>
           <strong>{dialog.scopeLabel || scopeMeta.label}</strong>
         </div>
         <div>
-          <span>Required permission</span>
-          <strong>{dialog.permissionLabel || 'Administrator (recorded in Audit History)'}</strong>
+          <span>Who can do this</span>
+          <strong>{dialog.permissionLabel || 'An administrator. Written to the change log.'}</strong>
         </div>
         {dialog.consequence && (
           <div>
-            <span>Operational impact</span>
+            <span>What happens</span>
             <strong>{dialog.consequence}</strong>
           </div>
         )}
       </div>
 
       {dialog.showInput && (
-        <Field label={dialog.inputLabel || 'Reason (recorded in audit log)'}>
+        <Field label={dialog.inputLabel || 'Reason, saved in the change log'}>
           {({ id }) => (
             <textarea
               id={id}

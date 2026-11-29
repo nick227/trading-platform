@@ -3,7 +3,8 @@ import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import { getProvider } from './providers/providerRegistry.js'
 import { assembleAiResearchContext } from './researchContext.js'
-import { buildSystemPrompt, buildUserPrompt, validateAiDecisionOutput, STRATEGY_ID } from './strategies/catalystMomentumStrategy.js'
+import { buildSystemPrompt, buildUserPrompt, validateAiDecisionOutput, STRATEGY_ID, MOMENTUM_DEFINITION_VERSION, MOMENTUM_PROMPT_VERSION } from './strategies/catalystMomentumStrategy.js'
+import { buildResearchBundle } from './researchBundle.js'
 import { DEFAULT_TRADABLE_SYMBOLS, currentSimSession, simulationConfig } from '../simulationService.js'
 import { calculateFillPnl, loadBotFills, calculateFifoAccounting } from '../botAccountingService.js'
 import { SimulatedBroker } from '../../../../worker/src/broker/simulatedBroker.js'
@@ -13,6 +14,10 @@ import { claimQueuedAiPaperExecution, completeClaimedAiPaperExecution, quarantin
 import { settleScheduledSimulatedExecution } from '../../execution/executionGateway.js'
 import { nextStockTraderSession } from './stockTraderTradingSession.js'
 import { isExchangeTradingDay } from '../../utils/marketCalendar.js'
+import { createAiUsageGovernor } from './aiUsageGovernor.js'
+import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
+import { spySessionIsFresh } from './aiMarketFreshness.js'
+import { assertAiExecutionVenue } from './aiExecutionVenue.js'
 
 export const PLATFORM_USER_ID = 'usr_platform_canonical'
 export const PLATFORM_PORTFOLIO_ID = 'port_platform_canonical'
@@ -140,7 +145,9 @@ export async function executeAiStrategyCycle({
   isReplay = false,
   mode = 'forward',
   prismaClient = prisma,
-  engine = engineClient
+  engine = engineClient,
+  suppliedProvider = null,
+  usageGovernor = null
 } = {}) {
   const { bot, portfolio } = await getOrCreateCanonicalAiBot({ prismaClient })
   const activeBotId = botId ?? bot.id
@@ -177,6 +184,28 @@ export async function executeAiStrategyCycle({
   const inputFingerprint = createHash('sha256').update(JSON.stringify(fingerprintPayload)).digest('hex')
 
   const claimEventId = `req_ai_${inputFingerprint.slice(0, 32)}`
+  const paidCall = providerName === 'openai' && !suppliedProvider
+  let paidGovernor = null
+  if (paidCall) {
+    const fresh = await spySessionIsFresh(engine, asOfSession)
+    if (!fresh.fresh) {
+      return {
+        ok: true, skipped: true, reason: 'market_data_not_fresh',
+        asOfSession, lastSession: fresh.lastSession, botId: activeBotId,
+        claimEventId, createdExecutions: [], rejectedOrders: []
+      }
+    }
+    paidGovernor = usageGovernor || createAiUsageGovernor({ audience: 'momentum', prismaClient })
+    try {
+      paidGovernor.assertReady()
+    } catch (error) {
+      return {
+        ok: true, skipped: true, reason: 'ai_spend_not_ready',
+        detail: error.message, asOfSession, botId: activeBotId,
+        claimEventId, createdExecutions: [], rejectedOrders: []
+      }
+    }
+  }
   let llmResponse = null
   let wasCached = false
   let avoidedCallsCount = 0
@@ -186,6 +215,14 @@ export async function executeAiStrategyCycle({
   const existingClaim = await prismaClient.botEvent.findUnique({
     where: { id: claimEventId }
   })
+
+  if (existingClaim?.metadata?.status === 'failed' || existingClaim?.metadata?.status === 'uncertain') {
+    return {
+      ok: false, skipped: true, reason: 'research_claim_closed',
+      claimEventId, asOfSession, botId: activeBotId,
+      createdExecutions: [], rejectedOrders: []
+    }
+  }
 
   if (existingClaim && existingClaim.metadata?.symbolEvaluations) {
     llmResponse = {
@@ -366,12 +403,66 @@ export async function executeAiStrategyCycle({
     }
 
     if (wonClaim) {
-      const provider = getProvider(providerName, providerOptions)
-      llmResponse = await provider.completeStructured({
+      const provider = suppliedProvider || getProvider(providerName, providerOptions)
+      const complete = () => provider.completeStructured({
         systemPrompt,
         userPrompt,
         temperature: 0.2
       })
+      try {
+        llmResponse = paidCall
+          ? await guardedModelCall({
+            governor: paidGovernor,
+            botId: activeBotId,
+            userId: bot.userId,
+            cycleId: claimEventId,
+            jobKey: inputFingerprint,
+            model: bot?.config?.model || 'gpt-4o-mini',
+            run: complete
+          })
+          : await complete()
+      } catch (error) {
+        if (isSpendBlock(error)) {
+          await prismaClient.botEvent.deleteMany({ where: { id: claimEventId, ruleId: activeWorkerToken } })
+          return {
+            ok: true, skipped: true, reason: 'ai_spend_not_ready',
+            detail: error.message, claimEventId, asOfSession, botId: activeBotId,
+            createdExecutions: [], rejectedOrders: []
+          }
+        }
+        const failure = error.providerFailure || 'uncertain'
+        await prismaClient.botEvent.updateMany({
+          where: { id: claimEventId, ruleId: activeWorkerToken },
+          data: {
+            type: 'strategy_error',
+            detail: `AI research failed: ${String(error.message).slice(0, 140)}`,
+            metadata: {
+              inputFingerprint,
+              status: failure === 'uncertain' ? 'uncertain' : 'failed',
+              failure: String(error.message).slice(0, 500),
+              providerFailure: failure,
+              workerToken: activeWorkerToken,
+              researchBundle: buildResearchBundle({
+                definitionId: STRATEGY_ID,
+                definitionVersion: MOMENTUM_DEFINITION_VERSION,
+                promptVersion: MOMENTUM_PROMPT_VERSION,
+                provider: providerName,
+                requestedModel: bot?.config?.model || 'gpt-4o-mini',
+                snapshot: { asOfSession, fingerprint: inputFingerprint },
+                evidenceReferences: [],
+                decision: null,
+                failure: error.message
+              })
+            }
+          }
+        })
+        return {
+          ok: false, skipped: true, reason: failure === 'uncertain'
+            ? 'provider_outcome_uncertain' : 'provider_call_failed',
+          claimEventId, asOfSession, botId: activeBotId,
+          createdExecutions: [], rejectedOrders: []
+        }
+      }
     }
   }
 
@@ -418,7 +509,27 @@ export async function executeAiStrategyCycle({
           symbolEvaluations: sanitized.symbolEvaluations,
           selectedDecisions: sanitized.selectedDecisions,
           portfolioAtDecision: context.portfolio,
-          publishedBy: activeWorkerToken
+          publishedBy: activeWorkerToken,
+          researchBundle: buildResearchBundle({
+            definitionId: STRATEGY_ID,
+            definitionVersion: MOMENTUM_DEFINITION_VERSION,
+            promptVersion: MOMENTUM_PROMPT_VERSION,
+            provider: providerName,
+            requestedModel: bot?.config?.model || 'gpt-4o-mini',
+            returnedModel: llmResponse.model || bot?.config?.model || 'gpt-4o-mini',
+            snapshot: {
+              asOfSession,
+              symbols: context.symbols,
+              portfolio: context.portfolio,
+              fingerprint: inputFingerprint
+            },
+            evidenceReferences: (context.symbols || []).flatMap(symbol => (symbol.catalysts || []).map(catalyst => ({
+              source: 'catalyst',
+              sourceItemId: `${symbol.symbol}:${catalyst.date || asOfSession}:${String(catalyst.headline || '').slice(0, 80)}`,
+              asOf: catalyst.date || asOfSession
+            }))),
+            decision: sanitized
+          })
         }
       }
     })
@@ -483,6 +594,7 @@ export async function executeAiStrategyCycle({
   }
 
   // 5. Submit Eligible Executions (Next-session execution, shared risk policy, order-intent idempotency)
+  assertAiExecutionVenue(portfolio)
   const createdExecutions = []
   const rejectedOrders = []
 

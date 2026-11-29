@@ -11,6 +11,8 @@ import TraderDecisionJournal from './TraderDecisionJournal'
 import PortfolioIntelligencePanel from './PortfolioIntelligencePanel'
 import PerformanceIntelligencePanel from './PerformanceIntelligencePanel'
 import { buildFlagshipNarrativeSummary } from '../../ui/narrativeSummaries'
+import { PositionThesisNotes } from './PositionThesisNotes'
+import { AiBotBrief } from './AiBotBrief'
 
 const VIEWS = [
   { id: 'overview', label: 'Overview' },
@@ -37,6 +39,7 @@ function FlagshipDetails({ data, state, refresh }) {
     </div>
     {state.status === 'loading' && <div className="tl-ai-selected__empty" role="status">Loading the latest available paper-trading records…</div>}
     {state.status === 'error' && <div className="tl-ai-selected__empty" role="alert">Paper-trading data is temporarily unavailable. Retry to see verified results.</div>}
+    {state.status === 'ready' && data?.brief && <AiBotBrief brief={data.brief} />}
     {state.status === 'ready' && data?.status === 'not_initialized' && (
       <div className="tl-ai-selected__empty" data-testid="flagship-uninitialized">
         <h4>Awaiting beta initialization</h4>
@@ -117,6 +120,7 @@ function FlagshipDetails({ data, state, refresh }) {
               </tr>)}</tbody>
             </table>
           </details>}
+        <PositionThesisNotes positions={data.positions} theses={data.positionTheses} />
       </section>
       <section className="tl-section" aria-label="Recent paper orders">
         <div className="tl-section-head"><h2 className="tl-section-title">Order history</h2></div>

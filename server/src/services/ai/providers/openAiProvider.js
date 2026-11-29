@@ -29,7 +29,10 @@ export class OpenAIProvider extends BaseLLMProvider {
 
   async completeStructured({ systemPrompt, userPrompt, schema = null, model = this.defaultModel, temperature = 0.2, maxTokens = null }) {
     if (!this.apiKey) {
-      throw new Error('OPENAI_API_KEY is not configured')
+      const missing = new Error('OPENAI_API_KEY is not configured')
+      missing.providerOutcome = 'release'
+      missing.providerFailure = 'not_configured'
+      throw missing
     }
 
     const payload = {
@@ -43,14 +46,26 @@ export class OpenAIProvider extends BaseLLMProvider {
       ...(Number.isInteger(maxTokens) && maxTokens > 0 ? { max_tokens: maxTokens } : {})
     }
 
-    const res = await fetch(`${this.baseUrl}/chat/completions`, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Authorization': `Bearer ${this.apiKey}`
-      },
-      body: JSON.stringify(payload)
-    })
+    let res
+    try {
+      res = await fetch(`${this.baseUrl}/chat/completions`, {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          'Authorization': `Bearer ${this.apiKey}`
+        },
+        body: JSON.stringify(payload),
+        signal: AbortSignal.timeout(30_000)
+      })
+    } catch (error) {
+      const timedOut = error?.name === 'TimeoutError' || error?.name === 'AbortError'
+      const wrapped = new Error(timedOut
+        ? `OpenAI request timed out: ${error.message}`
+        : `OpenAI request failed: ${error.message}`)
+      wrapped.providerOutcome = timedOut ? 'release' : 'uncertain'
+      wrapped.providerFailure = timedOut ? 'timeout' : 'uncertain'
+      throw wrapped
+    }
 
     if (!res.ok) {
       const errBody = await res.text()
@@ -61,20 +76,32 @@ export class OpenAIProvider extends BaseLLMProvider {
       } catch {
         // preserve status error
       }
-      throw new Error(errMsg)
+      const httpError = new Error(errMsg)
+      httpError.status = res.status
+      httpError.providerOutcome = 'release'
+      httpError.providerFailure = res.status === 429
+        ? 'rate_limit'
+        : res.status >= 500 ? 'unavailable' : 'malformed'
+      throw httpError
     }
 
     const data = await res.json()
     const content = data.choices?.[0]?.message?.content
     if (!content) {
-      throw new Error('OpenAI returned empty message content')
+      const empty = new Error('OpenAI returned empty message content')
+      empty.providerOutcome = 'release'
+      empty.providerFailure = 'malformed'
+      throw empty
     }
 
     let structured
     try {
       structured = JSON.parse(content)
     } catch (parseErr) {
-      throw new Error(`Failed to parse OpenAI JSON output: ${parseErr.message}`)
+      const parseError = new Error(`Failed to parse OpenAI JSON output: ${parseErr.message}`)
+      parseError.providerOutcome = 'release'
+      parseError.providerFailure = 'malformed'
+      throw parseError
     }
 
     return {

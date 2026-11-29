@@ -14,8 +14,13 @@ import {
   formatDateTime,
   formatMoney,
   isPlatformAccount,
-  ScopeBadge,
 } from '../adminShared'
+
+function roleLabel(role) {
+  if (role === 'admin') return 'an admin'
+  if (role === 'operator') return 'an operator'
+  return 'a customer'
+}
 
 export default function AdminUsersPage() {
   const { user: currentUser, isAdmin, actionLoading, setActionLoading, showFeedback, openConfirmDialog, closeConfirmDialog, refreshShell } = useAdminShell()
@@ -83,23 +88,23 @@ export default function AdminUsersPage() {
   const handleRoleChange = (targetUser, newRole) => {
     if (newRole === (targetUser.role || 'user')) return
     openConfirmDialog({
-      title: `Change Role: ${targetUser.email}`,
-      message: `Update administrative access for ${targetUser.email} from '${targetUser.role || 'user'}' to '${newRole}'?`,
+      title: `Change role for ${targetUser.email}`,
+      message: `Change ${targetUser.email} from ${roleLabel(targetUser.role)} to ${roleLabel(newRole)}?`,
       scope: 'customer',
-      scopeLabel: `Customer Account (${targetUser.email})`,
+      scopeLabel: targetUser.email,
       consequence:
         newRole === 'admin'
-          ? 'Grants full read and state-changing administrative permissions.'
+          ? 'They can change accounts, orders, and the paper bot.'
           : newRole === 'operator'
-          ? 'Grants read-only access to Admin telemetry and support views.'
-          : 'Removes all Admin workspace access.',
-      confirmLabel: `Set Role to ${newRole}`,
+          ? 'They can look, but not change anything.'
+          : 'They lose admin access.',
+      confirmLabel: `Make ${roleLabel(newRole)}`,
       confirmVariant: 'primary',
       onConfirm: async () => {
         setActionLoading(true)
         try {
           await updateAdminUserRole(targetUser.id, newRole)
-          showFeedback('success', `Updated role for ${targetUser.email} to '${newRole}'.`)
+          showFeedback('success', `${targetUser.email} is now ${roleLabel(newRole)}.`)
           await Promise.all([loadUsers(search, page), refreshShell()])
           closeConfirmDialog()
         } catch (err) {
@@ -115,24 +120,29 @@ export default function AdminUsersPage() {
     const currentStatus = targetUser.status || 'active'
     const newStatus = currentStatus === 'suspended' ? 'active' : 'suspended'
     openConfirmDialog({
-      title: newStatus === 'suspended' ? `Suspend Account: ${targetUser.email}` : `Reactivate Account: ${targetUser.email}`,
+      title: newStatus === 'suspended' ? `Suspend ${targetUser.email}` : `Restore ${targetUser.email}`,
       message:
         newStatus === 'suspended'
-          ? `Suspend ${targetUser.email}? Authenticated API sessions will be rejected immediately with 403 Forbidden. Note: pause any active bots owned by this customer separately under Trading if you also want to halt background bot evaluations.`
-          : `Restore normal sign-in and trading API access for ${targetUser.email}?`,
+          ? `${targetUser.email} will be signed out and cannot sign in. Their bots keep running until you pause them on Orders.`
+          : `${targetUser.email} can sign in again.`,
       scope: 'customer',
-      scopeLabel: `Customer Account (${targetUser.email})`,
+      scopeLabel: targetUser.email,
       consequence:
         newStatus === 'suspended'
-          ? 'Blocks customer API requests immediately; existing bots remain in their current state unless paused.'
-          : 'Restores authenticated platform access.',
-      confirmLabel: newStatus === 'suspended' ? 'Suspend Account' : 'Reactivate Account',
+          ? 'Sign-in stops. Bots are not paused.'
+          : 'They can sign in again.',
+      confirmLabel: newStatus === 'suspended' ? 'Suspend' : 'Restore',
       confirmVariant: newStatus === 'suspended' ? 'danger' : 'primary',
       onConfirm: async () => {
         setActionLoading(true)
         try {
           await updateAdminUserStatus(targetUser.id, newStatus)
-          showFeedback('success', `Account status for ${targetUser.email} updated to '${newStatus}'.`)
+          showFeedback(
+            'success',
+            newStatus === 'suspended'
+              ? `${targetUser.email} is suspended.`
+              : `${targetUser.email} can sign in again.`
+          )
           await Promise.all([loadUsers(search, page), refreshShell()])
           if (selectedUser?.user?.id === targetUser.id) {
             await inspectUser(targetUser.id)
@@ -151,10 +161,8 @@ export default function AdminUsersPage() {
     <>
       <header className="tl-admin-page-head">
         <div>
-          <h1>Users</h1>
-          <p className="tl-admin-page-sub">
-            Customer accounts, support inspection, and role permissions
-          </p>
+          <h1>Customers</h1>
+          <p className="tl-admin-page-sub">Find a person, then open their account.</p>
         </div>
         <div className="tl-admin-head-actions">
           <Button variant="secondary" onClick={() => loadUsers(search, page)} disabled={loading}>
@@ -163,21 +171,7 @@ export default function AdminUsersPage() {
         </div>
       </header>
 
-      <section className="tl-admin-section" aria-labelledby="users-directory-heading">
-        <div className="tl-admin-section-head">
-          <div>
-            <div className="tl-admin-section-title-row">
-              <h2 className="tl-admin-section-title" id="users-directory-heading">
-                Account directory
-              </h2>
-              <ScopeBadge scope="customer" />
-            </div>
-            <p className="tl-admin-section-desc">
-              Inspect customer portfolios, bots, and recent orders, or manage administrative roles. TradeLoom&apos;s internal system account is explicitly badged and protected.
-            </p>
-          </div>
-        </div>
-
+      <section className="tl-admin-section" aria-label="Customers">
         <div className="tl-admin-table-card">
           <div className="tl-admin-toolbar">
             <div className="tl-admin-toolbar-filters">
@@ -193,7 +187,7 @@ export default function AdminUsersPage() {
               />
             </div>
             <span className="tl-small tl-muted tl-num">
-              Total accounts: <strong>{usersTotal}</strong>
+              <strong>{usersTotal}</strong> accounts
             </span>
           </div>
 
@@ -202,7 +196,6 @@ export default function AdminUsersPage() {
               <thead>
                 <tr>
                   <th>Account</th>
-                  <th>Scope</th>
                   <th>Role</th>
                   <th>Status</th>
                   <th>Plan</th>
@@ -223,17 +216,15 @@ export default function AdminUsersPage() {
                       <tr key={u.id}>
                         <td>
                           <span className="tl-admin-cell-primary">{u.fullName || '—'}</span>
-                          <span className="tl-admin-cell-sub">{u.email}</span>
+                          <span className="tl-admin-cell-sub">
+                            {u.email}
+                            {isSystem ? ' · Paper account' : ''}
+                          </span>
                         </td>
                         <td>
-                          {isSystem ? (
-                            <ScopeBadge scope="internal" label="Internal System" />
-                          ) : (
-                            <ScopeBadge scope="customer" label="Customer" />
-                          )}
-                        </td>
-                        <td>
-                          <AdminPill tone={roleTone}>{u.role || 'user'}</AdminPill>
+                          <AdminPill tone={roleTone}>
+                            {u.role === 'admin' ? 'Admin' : u.role === 'operator' ? 'Operator' : 'Customer'}
+                          </AdminPill>
                         </td>
                         <td>
                           <AdminPill tone={isSuspended ? 'neg' : 'pos'}>
@@ -257,7 +248,7 @@ export default function AdminUsersPage() {
                               onClick={() => inspectUser(u.id)}
                               disabled={drilldownLoading}
                             >
-                              Inspect
+                              Open
                             </Button>
                             {isAdmin && !isSystem && !isSelf && (
                               <>
@@ -267,7 +258,7 @@ export default function AdminUsersPage() {
                                   onClick={() => handleToggleStatus(u)}
                                   disabled={actionLoading}
                                 >
-                                  {isSuspended ? 'Reactivate' : 'Suspend'}
+                                  {isSuspended ? 'Restore' : 'Suspend'}
                                 </Button>
                                 <Select
                                   aria-label={`Change role for ${u.email}`}
@@ -275,7 +266,7 @@ export default function AdminUsersPage() {
                                   value={u.role || 'user'}
                                   onChange={(e) => handleRoleChange(u, e.target.value)}
                                 >
-                                  <option value="user">User</option>
+                                  <option value="user">Customer</option>
                                   <option value="operator">Operator</option>
                                   <option value="admin">Admin</option>
                                 </Select>
@@ -290,7 +281,7 @@ export default function AdminUsersPage() {
                   })
                 ) : (
                   <tr>
-                    <td colSpan={7} className="tl-admin-empty">
+                    <td colSpan={6} className="tl-admin-empty">
                       {loading ? 'Loading accounts…' : 'No accounts match your search.'}
                     </td>
                   </tr>
@@ -303,7 +294,7 @@ export default function AdminUsersPage() {
             page={page}
             pageSize={20}
             total={usersTotal}
-            itemLabel="users"
+            itemLabel="accounts"
             onPageChange={(nextPage) => loadUsers(search, nextPage)}
           />
         </div>
@@ -312,14 +303,14 @@ export default function AdminUsersPage() {
       {/* Pattern 3: Customer Support Detail Drawer */}
       {selectedUser && (
         <Sheet
-          title={`Account Support: ${selectedUser.user?.fullName || selectedUser.user?.email || 'User'}`}
+          title={selectedUser.user?.fullName || selectedUser.user?.email || 'Account'}
           className="sheet--admin-drawer"
           onClose={closeDrawer}
         >
           <div className="tl-admin-drawer-meta">
-            <ScopeBadge
-              scope={isPlatformAccount(selectedUser.user?.id, selectedUser.user?.email) ? 'internal' : 'customer'}
-            />
+            {isPlatformAccount(selectedUser.user?.id, selectedUser.user?.email) && (
+              <span>Paper account</span>
+            )}
             <span>Email: <strong>{selectedUser.user?.email}</strong></span>
             <span>ID: <code className="tl-admin-code">{selectedUser.user?.id}</code></span>
             <span>Role: <strong>{selectedUser.user?.role || 'user'}</strong></span>
@@ -389,7 +380,7 @@ export default function AdminUsersPage() {
           </div>
 
           <div className="tl-admin-drawer-section">
-            <h3>Trading bots</h3>
+            <h3>Bots</h3>
             {selectedUser.bots?.length > 0 ? (
               <div className="tl-admin-table-card">
                 <div className="tl-admin-table-scroll">

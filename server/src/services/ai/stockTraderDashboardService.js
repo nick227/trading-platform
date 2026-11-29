@@ -6,6 +6,10 @@ import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID, AI_STOCK_TRADER_STRATEGY_ID } from './strategies/aiStockTraderStrategy.js'
+import { storedDecision } from './researchBundle.js'
+import { buildPositionTheses } from './positionThesis.js'
+import { publicSimulatedValidation, publishSimulatedComparison } from './simulatedComparison.js'
+import { readAiBotBrief } from './aiBotBrief.js'
 
 const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null
 
@@ -14,11 +18,16 @@ export async function readPublicStockTraderDashboard({
   engine = engineClient,
   fillLoader = loadBotFills,
   accountant = calculateFifoAccounting,
-  env = process.env
+  env = process.env,
+  comparisonInput = null
 } = {}) {
   const bot = await prismaClient.bot.findUnique({ where: { id: AI_STOCK_TRADER_PLATFORM_BOT_ID } })
   if (!bot || bot.templateId !== AI_STOCK_TRADER_STRATEGY_ID || bot.deletedAt) {
-    return { status: 'not_initialized', simulated: true, name: 'AI Stock Trader', research: [], orders: [], positions: [], performance: null }
+    return {
+      status: 'not_initialized', simulated: true, name: 'AI Stock Trader',
+      research: [], orders: [], positions: [], performance: null,
+      brief: readAiBotBrief({ bot: null, env, accountKind: 'simulated' })
+    }
   }
   const [fills, executions, events] = await Promise.all([
     fillLoader(bot.id, { prismaClient }),
@@ -43,6 +52,12 @@ export async function readPublicStockTraderDashboard({
     }
   }
   const accounting = accountant(fills, { currentPrices })
+  const positionTheses = buildPositionTheses({
+    researchEvents: events,
+    fills,
+    paused: bot.enabled !== true
+  })
+  const openThesis = new Map(positionTheses.filter(row => row.status === 'open').map(row => [row.symbol, row]))
   const positions = Object.values(accounting.openPositions || {}).map(p => ({
     symbol: p.ticker,
     quantity: finite(p.quantity),
@@ -50,7 +65,8 @@ export async function readPublicStockTraderDashboard({
     lastPrice: finite(p.currentPrice),
     asOfSession: priceDates[p.ticker] || null,
     marketValue: finite(p.currentPrice) === null ? null : Number((p.quantity * p.currentPrice).toFixed(2)),
-    unrealizedPnl: finite(p.unrealizedPnl)
+    unrealizedPnl: finite(p.unrealizedPnl),
+    whyOpen: openThesis.get(p.ticker)?.whyOpen ?? null
   })).sort((a,b) => a.symbol.localeCompare(b.symbol))
   const capital = finite(bot.config?.allocatedAmount)
   const performance = accounting.hasFills ? {
@@ -63,29 +79,35 @@ export async function readPublicStockTraderDashboard({
     totalEquity: capital !== null && finite(accounting.performance?.totalPnl) !== null
       ? Number((capital + accounting.performance.totalPnl - (accounting.performance.fees || 0)).toFixed(2)) : null
   } : null
-  const research = events.filter(e => e.metadata?.status === 'completed' && e.metadata?.decision?.decisions)
+  const research = events.filter(e => e.metadata?.status === 'completed' && storedDecision(e)?.decisions)
     .slice(0, 10)
-    .map(e => ({
+    .map(e => {
+      const decision = storedDecision(e)
+      const bundle = e.metadata.researchBundle
+      return {
       id: e.id,
       createdAt: e.createdAt,
-      asOfSession: e.metadata.decision.asOfSession,
-      marketSummary: e.metadata.decision.marketSummary,
-      model: e.metadata.model || null,
+      asOfSession: decision.asOfSession,
+      marketSummary: decision.marketSummary,
+      model: bundle?.returnedModel || e.metadata.model || null,
+      definitionVersion: bundle?.definitionVersion || e.metadata.definitionVersion || null,
+      promptVersion: bundle?.promptVersion || e.metadata.promptVersion || null,
+      evidenceReferences: Array.isArray(bundle?.evidenceReferences) ? bundle.evidenceReferences : [],
       investigation: e.metadata.investigation ? {
         focus: String(e.metadata.investigation.plan?.focus || '').slice(0, 300),
         toolsUsed: [...new Set((e.metadata.investigation.toolTrace || [])
           .map(item => item.toolId).filter(id => typeof id === 'string'))].slice(0, 10),
         toolCalls: Number(e.metadata.investigation.toolUsage?.calls) || 0,
         modelCalls: Number(e.metadata.investigation.providerCalls) || 0,
-        priorResearchCycles: Array.isArray(e.metadata.snapshot?.memory?.history)
-          ? e.metadata.snapshot.memory.history.length : 0
+        priorResearchCycles: Array.isArray((bundle?.snapshot || e.metadata.snapshot)?.memory?.history)
+          ? (bundle?.snapshot || e.metadata.snapshot).memory.history.length : 0
       } : null,
-      decisions: e.metadata.decision.decisions.map(d => ({
+      decisions: decision.decisions.map(d => ({
         symbol: d.symbol, action: d.action, confidence: finite(d.confidence),
         thesis: d.thesis, evidence: Array.isArray(d.evidence) ? d.evidence : [],
         risks: Array.isArray(d.risks) ? d.risks : []
       }))
-    }))
+    }})
 
   const dynCfg = bot.config?.universe?.dynamicDiscovery
   const dynamicDiscoveryEnabled = env?.AI_STOCK_TRADER_DYNAMIC_DISCOVERY === 'true'
@@ -93,6 +115,28 @@ export async function readPublicStockTraderDashboard({
     : env?.AI_STOCK_TRADER_DYNAMIC_DISCOVERY === 'false'
       ? false
       : Boolean(dynCfg?.enabled)
+
+  const simulatedValidation = comparisonInput
+    ? publicSimulatedValidation(publishSimulatedComparison({ audience: 'flagship', events, ...comparisonInput }))
+    : null
+  const orders = executions.map(e => ({
+    id: e.id, symbol: e.ticker, direction: e.direction, quantity: finite(e.quantity),
+    status: e.status, intentSession: e.simSession,
+    filledPrice: finite(e.filledPrice), filledQuantity: finite(e.filledQuantity),
+    filledAt: e.filledAt, createdAt: e.createdAt
+  }))
+  const latestDecision = research.flatMap(cycle => cycle.decisions || []).find(row => row.thesis)
+  const brief = readAiBotBrief({
+    bot,
+    queuedOrdersCount: orders.filter(order => ['queued', 'submitted', 'processing'].includes(order.status)).length,
+    openPositionsCount: positions.length,
+    researchedSymbols: [...new Set(research.flatMap(cycle => (cycle.decisions || []).map(row => row.symbol)))],
+    decision: latestDecision ? { symbol: latestDecision.symbol, action: latestDecision.action, why: latestDecision.thesis } : null,
+    positions: positions.filter(position => position.whyOpen).map(position => ({ symbol: position.symbol, whyOpen: position.whyOpen })),
+    benchmark: simulatedValidation,
+    accountKind: 'simulated',
+    env
+  })
 
   return {
     status: bot.enabled ? 'enabled' : 'paused',
@@ -107,12 +151,10 @@ export async function readPublicStockTraderDashboard({
     },
     research,
     positions,
+    positionTheses,
+    simulatedValidation,
+    brief,
     performance,
-    orders: executions.map(e => ({
-      id: e.id, symbol: e.ticker, direction: e.direction, quantity: finite(e.quantity),
-      status: e.status, intentSession: e.simSession,
-      filledPrice: finite(e.filledPrice), filledQuantity: finite(e.filledQuantity),
-      filledAt: e.filledAt, createdAt: e.createdAt
-    }))
+    orders
   }
 }

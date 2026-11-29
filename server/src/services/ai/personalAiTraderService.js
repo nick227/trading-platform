@@ -16,6 +16,7 @@ import {
   createAiStockTraderAgentConfig
 } from './strategies/aiStockTraderStrategy.js'
 import { createPersonalAiUsageGovernor } from './aiUsageGovernor.js'
+import { assertAiBotCanBind } from './aiExecutionVenue.js'
 import { STOCK_TRADER_ACTIVE_ORDER_STATUSES } from './stockTraderAccounting.js'
 import { engineClient } from '../../clients/engine.js'
 import { getExpectedCompletedExchangeSession, isExchangeTradingDay } from '../../utils/marketCalendar.js'
@@ -26,6 +27,8 @@ import { queueStockTraderPaperOrders } from './stockTraderExecutionService.js'
 import { processPendingAiExecutions } from './aiBotService.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { createCopilotProposal, reconcileDueCopilotProposals } from './copilotProposalService.js'
+import { nextOpenLabel, nextResearchCycleSentence, researchClockOff } from './aiFleetClock.js'
+import { readAiBotBrief } from './aiBotBrief.js'
 
 export const PERSONAL_TRADER_RISK_PROFILES = Object.freeze({
   conservative: Object.freeze({
@@ -211,22 +214,30 @@ export function resolvePersonalTraderLifecycle({
     Number(env.AI_USER_TRADER_MONTHLY_BUDGET_CENTS) > 0 &&
     Number(env.AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS) > 0
 
+  const briefFor = () => readAiBotBrief({
+    bot, queuedOrdersCount, openPositionsCount, env, spendingEnabled, accountKind: 'simulated'
+  })
+
   if (!bot || bot.deletedAt) {
+    const brief = briefFor()
     return {
       state: 'not_configured',
       badge: 'Not configured',
       headline: 'Your Personal AI Trader is not set up yet.',
       whatHappensNext: 'Complete the 3-step structured setup (risk comfort, sectors, and approval style) to run autonomous paper research on your $10,000 simulated portfolio.',
+      brief,
       spendingGateActive: !spendingEnabled
     }
   }
 
   if (!bot.enabled) {
+    const brief = briefFor()
     return {
       state: 'paused_by_user',
       badge: 'Paused',
-      headline: 'Your Personal AI Trader is paused.',
-      whatHappensNext: 'No daily AI research or simulated orders will run until you resume it.',
+      headline: brief.sentences.doing,
+      whatHappensNext: brief.sentences.ifPaused,
+      brief,
       spendingGateActive: !spendingEnabled
     }
   }
@@ -237,6 +248,7 @@ export function resolvePersonalTraderLifecycle({
       badge: `${pendingProposalsCount} proposal${pendingProposalsCount === 1 ? '' : 's'} to review`,
       headline: `You have ${pendingProposalsCount} simulated AI trade proposal${pendingProposalsCount === 1 ? '' : 's'} awaiting review.`,
       whatHappensNext: 'Review the plain-English thesis, risk checks, and NYSE exchange deadline on your Portfolio page to approve or cancel.',
+      brief: briefFor(),
       spendingGateActive: !spendingEnabled
     }
   }
@@ -246,7 +258,8 @@ export function resolvePersonalTraderLifecycle({
       state: 'order_queued_next_open',
       badge: `${queuedOrdersCount} paper order${queuedOrdersCount === 1 ? '' : 's'} queued`,
       headline: `${queuedOrdersCount} simulated paper order${queuedOrdersCount === 1 ? ' is' : 's are'} queued for execution.`,
-      whatHappensNext: 'Queued orders fill at the next eligible NYSE session close within your deterministic position and notional limits.',
+      whatHappensNext: `These orders fill at the next open, ${nextOpenLabel()}. ${nextResearchCycleSentence(env)}`,
+      brief: briefFor(),
       spendingGateActive: !spendingEnabled
     }
   }
@@ -256,7 +269,10 @@ export function resolvePersonalTraderLifecycle({
       state: 'paused_spending_gate',
       badge: 'Saved · Awaiting AI budget activation',
       headline: 'Your Personal AI Trader preferences and $10,000 simulated portfolio are ready.',
-      whatHappensNext: 'Scheduled daily LLM calls remain paused until operator AI spending gates (ENABLE_USER_AI_TRADERS and per-user monthly budget) are enabled.',
+      whatHappensNext: researchClockOff(env)
+        ? 'Research stays off until AI spending is turned on. The research clock is off, so the next research cycle is not scheduled.'
+        : `Research stays off until AI spending is turned on. ${nextResearchCycleSentence(env)} Orders already queued still fill at the next open, ${nextOpenLabel()}.`,
+      brief: briefFor(),
       spendingGateActive: true
     }
   }
@@ -266,7 +282,8 @@ export function resolvePersonalTraderLifecycle({
       state: 'managing_active_positions',
       badge: 'Active · Managing holdings',
       headline: `Actively monitoring ${openPositionsCount} simulated holding${openPositionsCount === 1 ? '' : 's'} and your selected sectors.`,
-      whatHappensNext: 'After each NYSE market close (4:45 PM ET), your Personal AI Trader re-evaluates open theses, protective exits, and new candidates.',
+      whatHappensNext: `Open positions stay in the simulated account. ${nextResearchCycleSentence(env)} A new order fills at the next open, ${nextOpenLabel()}.`,
+      brief: briefFor(),
       spendingGateActive: false
     }
   }
@@ -275,7 +292,10 @@ export function resolvePersonalTraderLifecycle({
     state: 'awaiting_next_close_research',
     badge: 'Active · Awaiting market close',
     headline: 'Your Personal AI Trader is active and ready for the next market close.',
-    whatHappensNext: 'After the next NYSE session close (4:45 PM ET), it screens your chosen sectors and reviews verified SEC filings and news.',
+    whatHappensNext: researchClockOff(env)
+      ? nextResearchCycleSentence(env)
+      : `${nextResearchCycleSentence(env)} An order it accepts fills at the next open, ${nextOpenLabel()}.`,
+    brief: briefFor(),
     spendingGateActive: false
   }
 }
@@ -436,6 +456,11 @@ export async function configurePersonalAiTrader(
   }
 
   const botId = personalAiBotIdForUser(uid)
+  const existing = await prismaClient.bot.findUnique({ where: { id: botId } })
+  const fromPortfolio = existing?.portfolioId && existing.portfolioId !== paperPortfolio.id
+    ? await prismaClient.portfolio.findUnique({ where: { id: existing.portfolioId } })
+    : null
+  assertAiBotCanBind(paperPortfolio, fromPortfolio)
   await prismaClient.bot.upsert({
     where: { id: botId },
     update: {
@@ -549,6 +574,23 @@ export async function runPersonalAiTraderCycle(
     return { ok: true, skipped: true, reason: 'personal_ai_spending_not_enabled' }
   }
 
+  const expected = getExpectedCompletedExchangeSession(now)
+  const asOfSession = session || expected
+  if (!isExchangeTradingDay(asOfSession)) {
+    return { ok: true, skipped: true, reason: 'not_exchange_trading_day', asOfSession }
+  }
+  const feedStart = new Date(Date.parse(asOfSession + 'T00:00:00Z') - 7 * 86_400_000).toISOString().slice(0, 10)
+  let lastSession = null
+  try {
+    const benchmark = await engine.getDailyBars('SPY', feedStart, asOfSession)
+    lastSession = benchmark?.bars?.at(-1)?.[0] ?? null
+  } catch {
+    lastSession = null
+  }
+  if (lastSession !== asOfSession) {
+    return { ok: true, skipped: true, reason: 'market_data_not_fresh', expected, asOfSession, lastSession }
+  }
+
   const paperPortfolio = await ensureDefaultPaperPortfolio(uid, { prismaClient })
   if (paperPortfolio.accountKind !== 'default_simulated_paper') {
     throw new Error('Personal AI Trader must bind strictly to the user default simulated paper portfolio')
@@ -557,12 +599,6 @@ export async function runPersonalAiTraderCycle(
   const bot = await prismaClient.bot.findUnique({ where: { id: personalAiBotIdForUser(uid) } })
   if (!bot || bot.deletedAt || !bot.enabled || bot.config?.mode !== 'paper' || bot.portfolioId !== paperPortfolio.id) {
     return { ok: true, skipped: true, reason: 'personal_paper_bot_disabled' }
-  }
-
-  const expected = getExpectedCompletedExchangeSession(now)
-  const asOfSession = session || expected
-  if (!isExchangeTradingDay(asOfSession)) {
-    return { ok: true, skipped: true, reason: 'not_exchange_trading_day', asOfSession }
   }
 
   const settlement = await settlePersonalAiTraderPaperOrders(uid, {

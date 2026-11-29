@@ -136,7 +136,7 @@ model BrokerConnection {
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
 
-  @@unique([userId, provider, environment, externalAccountId])
+  @@unique([userId, provider, environment, externalAccountId], map: "BrokerConnection_account_key")
   @@index([userId, status])
   @@index([userId, environment])
 }
@@ -759,7 +759,7 @@ model StrategyEvidence {
 }
 
 // Atomic monthly AI spend reservations; deliberately independent of billing.
-// Two budget scopes are supported: platform and bot.
+// Budget scopes are platform, bot, and personal user.
 model AiUsageBucket {
   id             String   @id @db.VarChar(191)
   period         String   @db.VarChar(7)
@@ -775,6 +775,8 @@ model AiUsageBucket {
 model AiUsageCall {
   id             String   @id @db.VarChar(191)
   botId          String   @db.VarChar(191)
+  userId         String?  @db.VarChar(191)
+  cycleId        String?  @db.VarChar(191)
   period         String   @db.VarChar(7)
   jobKey         String   @db.VarChar(191)
   model          String   @db.VarChar(80)
@@ -783,10 +785,13 @@ model AiUsageCall {
   actualCents    Int?
   promptTokens   Int?
   outputTokens   Int?
+  failure        String?  @db.VarChar(191)
   createdAt      DateTime @default(now())
   completedAt    DateTime?
 
   @@index([botId, period])
+  @@index([userId, period])
+  @@index([cycleId])
   @@index([status, createdAt])
 }
 

@@ -1,7 +1,7 @@
 /**
  * Autonomous AI Strategy Market Open Job
  * 
- * Scheduled to run daily on market open (9:45 AM ET, Mon–Fri, 15 minutes post-open).
+ * Fills the momentum bot's queued next-open orders. The shared fleet open pass runs at 9:50 a.m. ET.
  * 
  * Flow:
  * 1. Confirms today is an active US exchange trading day.

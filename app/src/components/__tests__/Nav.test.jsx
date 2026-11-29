@@ -23,7 +23,7 @@ describe('Nav', () => {
   it('keeps authenticated navigation focused on workspaces while discovery remains public', () => {
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'My Bots'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies'])
     expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/profile')
     for (const removed of ['Home', 'Orders', 'Opportunities', 'Templates', 'Profile', 'Research Partner', 'Stocks']) {
       expect(screen.queryByRole('link', { name: removed })).not.toBeInTheDocument()
@@ -34,7 +34,7 @@ describe('Nav', () => {
     authState.user = { fullName: 'Admin User', role: 'admin' }
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'My Bots', 'Admin'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies', 'Admin'])
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
 
     cleanup()
@@ -45,7 +45,7 @@ describe('Nav', () => {
 
   it('marks canonical automation and portfolio destinations', () => {
     renderNav('/bots/bot_1')
-    expect(screen.getByRole('link', { name: 'My Bots' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/portfolio')
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
@@ -54,7 +54,8 @@ describe('Nav', () => {
     expect(screen.queryByRole('link', { name: 'AI Trader' })).not.toBeInTheDocument()
     cleanup()
     renderNav('/strategies/tmpl_spy_trend_filter')
-    expect(screen.queryByRole('link', { name: 'Strategies' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('href', '/bots')
+    expect(screen.getByRole('link', { name: 'Strategies' })).not.toHaveAttribute('aria-current')
     cleanup()
     renderNav('/opportunities')
     expect(screen.queryByRole('link', { name: 'Stocks' })).not.toBeInTheDocument()

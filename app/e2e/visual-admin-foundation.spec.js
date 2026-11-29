@@ -206,11 +206,11 @@ async function mockAdminReadOnlySession(page) {
 }
 
 const adminScreens = [
-  { path: '/admin', heading: 'Overview', label: 'admin-overview' },
-  { path: '/admin/users', heading: 'Users', label: 'admin-users' },
-  { path: '/admin/trading', heading: 'Trading', label: 'admin-trading' },
-  { path: '/admin/ai', heading: 'AI & Data', label: 'admin-ai' },
-  { path: '/admin/system', heading: 'System', label: 'admin-system' },
+  { path: '/admin', heading: 'Today', label: 'admin-overview' },
+  { path: '/admin/users', heading: 'Customers', label: 'admin-users' },
+  { path: '/admin/trading', heading: 'Orders', label: 'admin-trading' },
+  { path: '/admin/ai', heading: 'Paper bot', label: 'admin-ai' },
+  { path: '/admin/system', heading: 'Halt', label: 'admin-system' },
 ]
 
 test.describe.configure({ retries: 0 })

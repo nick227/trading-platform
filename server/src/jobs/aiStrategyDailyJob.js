@@ -1,7 +1,7 @@
 /**
  * Autonomous AI Strategy Daily Job
  * 
- * Scheduled to run daily post-close (4:30 PM ET, Mon–Fri).
+ * Invoked by the shared 6:30 p.m. ET fleet close for an existing momentum bot.
  * 
  * Flow:
  * 1. Checks Alpha Engine for the latest completed trading session and validates all 10 symbols.
@@ -38,12 +38,14 @@ export async function runAiStrategyDailyJob({
   now = new Date(),
   syncEvidence = true,
   prismaClient = prisma,
-  engine = engineClient
+  engine = engineClient,
+  suppliedProvider = null,
+  existingBot = null
 } = {}) {
   const startMs = Date.now()
   console.log(`[ai_daily_job] Starting autonomous AI daily job for ${templateId}...`)
 
-  const { bot } = await getOrCreateCanonicalAiBot({ prismaClient })
+  const bot = existingBot ?? (await getOrCreateCanonicalAiBot({ prismaClient })).bot
 
   // 1. Resolve trading session
   let activeSession = session
@@ -214,14 +216,19 @@ export async function runAiStrategyDailyJob({
         providerOptions,
         dryRun,
         prismaClient,
-        engine
+        engine,
+        suppliedProvider
       })
+      if (cycleResult?.skipped || cycleResult?.ok === false) {
+        researchSkipped = true
+        skipReason = cycleResult.reason || 'research_not_completed'
+      }
       await recordPipelineStage({
         botId: bot.id,
         portfolioId: bot.portfolioId,
         session: activeSession,
         stage: 'ai_research_decision',
-        status: cycleResult.ok ? 'ok' : 'failed',
+        status: cycleResult?.ok === false ? 'failed' : cycleResult?.skipped ? 'skipped' : 'ok',
         details: {
           actionableCount: cycleResult.actionableCount,
           createdExecutionsCount: cycleResult.createdExecutions?.length || 0

@@ -19,4 +19,15 @@ describe('public AI trader story', () => {
       ...data.performanceIntelligence,statisticalConfidence:{meetsThreshold:true}}}}/>)
     expect(screen.getByText('+2.50%')).toBeInTheDocument()
   })
+  it('shows the lab comparison as simulated validation', () => {
+    render(<TraderStoryOverview data={{
+      capitalAllocated: 10000,
+      research: [],
+      simulatedValidation: { botReturnPct: 1, marketReturnPct: 0, technicalReturnPct: 0 }
+    }}/>)
+    expect(screen.getByTestId('simulated-validation')).toHaveTextContent('Simulated validation')
+    expect(screen.getByTestId('simulated-validation')).toHaveTextContent('versus the market')
+    expect(screen.getByTestId('simulated-validation')).toHaveTextContent('versus the technical baseline')
+    expect(screen.getByTestId('simulated-validation')).toHaveTextContent('+1.00%')
+  })
 })

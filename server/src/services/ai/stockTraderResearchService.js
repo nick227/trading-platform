@@ -11,6 +11,9 @@ import { loadAiDecisionMemory } from './decisionMemory.js'
 import { createDefaultStockTraderContextRegistry } from './stockTraderContext.js'
 import { createProductionExternalEvidenceRegistry } from './evidence/productionEvidenceFetchers.js'
 import { STOCK_TRADER_PROMPT_VERSION, buildStockTraderPrompts, validateStockTraderDecision } from './strategies/stockTraderDecision.js'
+import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
+import { spySessionIsFresh } from './aiMarketFreshness.js'
+import { buildResearchBundle, storedDecision, storedSnapshot, toolExchangesFromInvestigation } from './researchBundle.js'
 
 export async function runStockTraderResearch({
   bot,
@@ -34,6 +37,12 @@ export async function runStockTraderResearch({
     throw new Error('AI stock trader must be an enabled paper bot')
   }
   if (!screening?.asOfSession) throw new Error('Screening session missing')
+  if (engine?.getDailyBars) {
+    const fresh = await spySessionIsFresh(engine, screening.asOfSession)
+    if (!fresh.fresh) {
+      return { ok: false, skipped: true, reason: 'market_data_not_fresh', lastSession: fresh.lastSession }
+    }
+  }
   const config = bot.config
   const definition = defaultAiBotDefinitionRegistry.resolveInstance(bot)
   if (providerName !== definition.provider) throw new Error('AI research provider differs from pinned bot definition')
@@ -74,9 +83,22 @@ export async function runStockTraderResearch({
       if (cached.metadata?.fingerprint !== fingerprint) {
         return { ok: false, skipped: true, reason: 'session_already_researched', eventId }
       }
-      return { ok: true, cached: true, eventId, snapshot, decision: cached.metadata.decision }
+      return {
+        ok: true, cached: true, eventId,
+        snapshot: storedSnapshot(cached),
+        decision: storedDecision(cached)
+      }
     }
     return { ok: false, skipped: true, reason: 'research_claim_exists', eventId }
+  }
+
+  if (!usageGovernor) throw new Error('AI usage governor is required before external research')
+  if (typeof usageGovernor.assertReady === 'function') {
+    try {
+      usageGovernor.assertReady()
+    } catch (error) {
+      return { ok: false, skipped: true, reason: 'ai_spend_not_ready', detail: error.message }
+    }
   }
 
   const token = randomUUID()
@@ -96,8 +118,8 @@ export async function runStockTraderResearch({
     return { ok: false, skipped: true, reason: 'concurrent_claim', eventId }
   }
 
+  let investigation = null
   try {
-    if (!usageGovernor) throw new Error('AI usage governor is required before external research')
     const client = provider || getProvider(providerName)
     const usageCalls = []
     const invokeModel = async ({ phase, systemPrompt: phaseSystemPrompt,
@@ -105,28 +127,23 @@ export async function runStockTraderResearch({
       const jobKey = definition.researchMode === 'tool_guided'
         ? `${fingerprint}:${phase}`
         : fingerprint
-      const reservation = await usageGovernor.reserve({
-        botId: bot.id, jobKey, model
-      })
-      let settled = false
-      try {
-        const result = await client.completeStructured({
+      const result = await guardedModelCall({
+        governor: usageGovernor,
+        botId: bot.id,
+        userId: bot.userId,
+        cycleId: eventId,
+        jobKey,
+        model,
+        run: () => client.completeStructured({
           systemPrompt: phaseSystemPrompt, userPrompt: phaseUserPrompt,
           model, temperature: 0.2, maxTokens
         })
-        const receipt = await usageGovernor.settle(reservation, { usage: result.usage })
-        if (receipt?.settled !== true) throw new Error('AI usage settlement was not committed')
-        settled = true
-        usageCalls.push({ phase, model: result.model || model, usage: result.usage || null })
-        return result
-      } catch (error) {
-        if (!settled) await usageGovernor.settle(reservation, { uncertain: true }).catch(() => {})
-        throw error
-      }
+      })
+      usageCalls.push({ phase, model: result.model || model, usage: result.usage || null })
+      return result
     }
 
     let response
-    let investigation = null
     if (definition.researchMode === 'tool_guided') {
       const guided = await runToolGuidedStockResearch({
         snapshot, definition, engine,
@@ -142,6 +159,17 @@ export async function runStockTraderResearch({
       })
     }
     const decision = validateStockTraderDecision(response.structured, snapshot)
+    const researchBundle = buildResearchBundle({
+      definitionId: definition.id,
+      definitionVersion: definition.version,
+      promptVersion: STOCK_TRADER_PROMPT_VERSION,
+      provider: providerName,
+      requestedModel: model,
+      returnedModel: response.model || model,
+      snapshot,
+      toolExchanges: toolExchangesFromInvestigation(investigation),
+      decision
+    })
     const publish = await prismaClient.botEvent.updateMany({
       where: { id: eventId, ruleId: token },
       data: {
@@ -160,6 +188,7 @@ export async function runStockTraderResearch({
           snapshot,
           decision,
           usageCalls,
+          researchBundle,
           ...(investigation ? { investigation } : {})
         }
       }
@@ -168,12 +197,31 @@ export async function runStockTraderResearch({
     return { ok: true, cached: false, eventId, snapshot, decision,
       ...(investigation ? { investigation } : {}) }
   } catch (error) {
+    if (isSpendBlock(error)) {
+      await prismaClient.botEvent.deleteMany({ where: { id: eventId, ruleId: token } })
+      return { ok: false, skipped: true, reason: 'ai_spend_not_ready', detail: error.message }
+    }
     await prismaClient.botEvent.updateMany({
       where: { id: eventId, ruleId: token },
       data: {
         type: 'strategy_error',
         detail: `AI Stock Trader research failed: ${String(error.message).slice(0, 140)}`,
-        metadata: { status: 'failed', fingerprint, failure: String(error.message).slice(0, 500) }
+        metadata: {
+          status: 'failed', fingerprint,
+          failure: String(error.message).slice(0, 500),
+          researchBundle: buildResearchBundle({
+            definitionId: definition.id,
+            definitionVersion: definition.version,
+            promptVersion: STOCK_TRADER_PROMPT_VERSION,
+            provider: providerName,
+            requestedModel: model,
+            returnedModel: null,
+            snapshot,
+            toolExchanges: toolExchangesFromInvestigation(investigation),
+            decision: null,
+            failure: error.message
+          })
+        }
       }
     })
     throw error
