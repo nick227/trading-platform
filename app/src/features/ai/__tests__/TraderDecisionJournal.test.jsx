@@ -3,7 +3,8 @@ import { render, screen, fireEvent } from '@testing-library/react'
 import { buildTraderJournal } from '../traderJournal'
 import TraderDecisionJournal from '../TraderDecisionJournal'
 const data={research:[{id:'r1',createdAt:'2026-11-25T21:00:00Z',asOfSession:'2026-11-25',
-  decisions:[{symbol:'AAPL',action:'HOLD',thesis:'No safe entry',risks:['Volatility']}] }],
+  evidenceReferences:[{source:'filing',sourceItemId:'10q-1',asOf:'2026-11-25'}],
+  decisions:[{symbol:'AAPL',action:'HOLD',thesis:'No safe entry',evidence:['Volume stayed light'],risks:['Volatility']}] }],
   orders:[{id:'o1',symbol:'AAPL',direction:'buy',status:'pending',createdAt:'2026-11-26T21:00:00Z'}]}
 describe('recorded AI journal',()=>{
   it('never fabricates executions or causal links',()=>{
@@ -20,6 +21,8 @@ describe('recorded AI journal',()=>{
     render(<TraderDecisionJournal {...data}/>)
     expect(screen.getByText(/No filled quantity or price was confirmed/)).toBeInTheDocument()
     expect(screen.getByText('No safe entry')).toBeInTheDocument()
+    expect(screen.getByText('Volume stayed light')).toBeInTheDocument()
+    expect(screen.getByText('filing · 10q-1 · 2026-11-25')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button',{name:'AI decisions'}))
     expect(screen.queryByText(/No filled quantity/)).not.toBeInTheDocument()
     expect(screen.getByText(/research proposal does not confirm a trade/i)).toBeInTheDocument()

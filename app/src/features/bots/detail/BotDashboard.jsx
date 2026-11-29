@@ -16,6 +16,7 @@ import {
   summarizeFills,
 } from '../../../api/services/botDashboardService'
 import ActivityFeed from '../../../ui/ActivityFeed'
+import { PositionThesisNotes } from '../../ai/PositionThesisNotes'
 import ValueChart from '../../../ui/ValueChart'
 import ResearchCard from '../../../ui/ResearchCard'
 import { EmergencyBanner, useEmergencyStop } from '../../../ui/Safety'
@@ -327,6 +328,15 @@ function Holdings({ bot }) {
             ))}
           </tbody>
         </table>
+      )}
+      {Array.isArray(bot.positionTheses) && bot.positionTheses.length > 0 && (
+        <PositionThesisNotes
+          positions={positions.map(position => ({
+            symbol: position.ticker,
+            whyOpen: bot.positionTheses.find(row => row.status === 'open' && row.symbol === position.ticker)?.whyOpen
+          }))}
+          theses={bot.positionTheses}
+        />
       )}
     </section>
   )

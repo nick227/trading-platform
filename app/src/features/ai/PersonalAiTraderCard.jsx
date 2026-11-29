@@ -116,6 +116,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
               >
                 {d.bot.enabled ? 'Pause' : 'Resume'}
               </button>
+              <a className="tl-link-btn" href={`/bots/${d.bot.id}`} data-testid="personal-trader-activity">Activity</a>
               <button
                 type="button"
                 className="tl-link-btn"

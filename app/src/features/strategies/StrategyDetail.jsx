@@ -12,6 +12,7 @@ import './strategy-detail.css'
 import { STRATEGY_COPY, decisionCounts, decisionLabel, strategyDisplayName, strategyWindowOptions } from '../../ui/strategyPresentation'
 import { PageIdentity, ContentSection, ContentState, FactGrid } from '../../components/content/ContentBlocks'
 import { strategyOverview, evidenceState, decisionState, uniqueStatements, describeEvaluationTiming } from '../../ui/contentPresentation'
+import { evidenceLines } from '../../ui/evidenceText'
 import { loadPlatformBot, RECORDED_LABEL } from '../platformBots/platformBotsApi'
 import RecordedPerformance from '../platformBots/RecordedPerformance'
 
@@ -274,7 +275,13 @@ export default function StrategyDetail() {
           ) : aiState.decisions.length > 0 ? (
             <div className="tl-ai-feed">
               {aiState.decisions.map((d) => {
-                const evaluations = Array.isArray(d.metadata?.symbolEvaluations) ? d.metadata.symbolEvaluations : []
+                const stored = d.metadata?.researchBundle?.decision
+                const evaluations = Array.isArray(d.metadata?.symbolEvaluations) ? d.metadata.symbolEvaluations
+                  : Array.isArray(stored?.symbolEvaluations) ? stored.symbolEvaluations
+                    : Array.isArray(stored?.decisions) ? stored.decisions
+                      : Array.isArray(d.metadata?.decision?.decisions) ? d.metadata.decision.decisions
+                        : []
+                const references = evidenceLines(d.metadata?.researchBundle?.evidenceReferences)
                 const counts = decisionCounts(evaluations)
                 const proposedOrders = Array.isArray(d.metadata?.selectedDecisions) ? d.metadata.selectedDecisions.length : 0
                 return (
@@ -306,6 +313,9 @@ export default function StrategyDetail() {
                         {proposedOrders > 0 && d.metadata?.intendedExecutionSession && <><dt>Proposed for</dt><dd>{sessionDate(d.metadata.intendedExecutionSession, { year: true })}</dd></>}
                       </dl>
                       {d.metadata?.marketSummary && <p className="tl-small">{d.metadata.marketSummary}</p>}
+                      {references.length > 0 && (
+                        <ul className="tl-backtest-notes">{references.map(line => <li key={line}>{line}</li>)}</ul>
+                      )}
                     </Disclosure>
                   </div>
                 )

@@ -22,7 +22,9 @@ export function buildTraderJournal({ research = [], orders = [], hypotheses = []
       const match=outcomes.get([decision.symbol,cycle.asOfSession,decision.action].join(':')) || null
       rows.push({id:'decision:'+cycle.id+':'+decision.symbol,kind:'decision',at,
         session:cycle.asOfSession,symbol:decision.symbol,action:decision.action,
-        thesis:decision.thesis || null,evidence:decision.evidence || [],risks:decision.risks || [],
+        thesis:decision.thesis || null,evidence:decision.evidence || [],
+        evidenceReferences:Array.isArray(cycle.evidenceReferences)?cycle.evidenceReferences:[],
+        risks:decision.risks || [],
         outcome:match && Number.isFinite(match.forwardMovePct) ? match : null})
     }
   }

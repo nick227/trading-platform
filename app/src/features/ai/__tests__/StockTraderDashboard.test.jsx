@@ -50,13 +50,18 @@ describe('AI Trader public showcase', () => {
     get.mockResolvedValue({
       status: 'paused', capitalAllocated: 10000, performance: null, orders: [], research: [],
       positions: [{ symbol: 'AAPL', quantity: 2, lastPrice: 101, marketValue: 202, unrealizedPnl: 2, whyOpen: 'Filing supported the entry' }],
-      positionTheses: [{ id: 'MSFT:fill-1', symbol: 'MSFT', status: 'closed', whyClosed: 'The case no longer held' }]
+      positionTheses: [
+        { id: 'AAPL:fill-1', symbol: 'AAPL', status: 'open', evidenceReferences: [{ source: 'filing', sourceItemId: '10q-aapl', asOf: '2026-11-20' }] },
+        { id: 'MSFT:fill-1', symbol: 'MSFT', status: 'closed', whyClosed: 'The case no longer held', evidenceReferences: [{ source: 'news', sourceItemId: 'msft-close', asOf: '2026-11-21' }] }
+      ]
     })
     render(<StockTraderDashboard />)
     await screen.findByTestId('trader-story-overview')
     fireEvent.click(screen.getByRole('button', { name: 'Trades & holdings' }))
     expect(screen.getByTestId('position-thesis')).toHaveTextContent('Why this position is open: AAPL. Filing supported the entry')
     expect(screen.getByTestId('position-thesis')).toHaveTextContent('Why it was closed: MSFT. The case no longer held')
+    expect(screen.getByTestId('position-thesis')).toHaveTextContent('filing · 10q-aapl · 2026-11-20')
+    expect(screen.getByTestId('position-thesis')).toHaveTextContent('news · msft-close · 2026-11-21')
   })
 
   it('shows the same paused status as the personal bot', async () => {

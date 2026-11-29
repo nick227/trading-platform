@@ -1,6 +1,13 @@
 import { useMemo, useState } from 'react'
 import { buildTraderJournal } from './traderJournal'
 import { money, sessionDate, signedPct, tone } from '../../ui/format'
+import { evidenceLines } from '../../ui/evidenceText'
+
+function DecisionEvidence({ item }) {
+  const lines = evidenceLines([...(item.evidence || []), ...(item.evidenceReferences || [])])
+  if (!lines.length) return null
+  return <ul className="tl-backtest-notes">{lines.map(line => <li key={line}>{line}</li>)}</ul>
+}
 
 export default function TraderDecisionJournal({ research, orders, intelligence }) {
   const [mode,setMode]=useState('all')
@@ -31,6 +38,7 @@ export default function TraderDecisionJournal({ research, orders, intelligence }
         </div>
         {item.kind==='decision' ? <>
           {item.thesis && <p>{item.thesis}</p>}
+          <DecisionEvidence item={item} />
           {item.outcome && <p className="tl-small">Subsequent stock price movement: <span className={tone(item.outcome.forwardMovePct)}>{signedPct(item.outcome.forwardMovePct)}</span>. This is not the bot's realized return.</p>}
           {item.risks?.length>0 && <details><summary>Recorded risks</summary>
             <ul>{item.risks.map((risk,i)=><li key={i}>{risk}</li>)}</ul></details>}
