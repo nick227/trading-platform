@@ -1,94 +1,68 @@
-import { plural } from '../../ui/format'
-import { DataCard, StatusText } from './consoleParts'
-import { directionLabel, horizonLabel, plainName } from './display'
-import { predictionGroups, statusTally } from './researchBatch'
+import { DataCard } from './consoleParts'
+import { plainName } from './display'
+import { evidenceLabel, explainForecast, horizonText, validationLabel } from './summaryText'
+import { ratioPct } from '../../ui/format'
 
-function methodName(value) {
-  return plainName(String(value ?? '').replaceAll('-', ' '))
+function forecastRows(records, publication) {
+  const fromRecords = (records ?? []).map((row) => ({
+    ticker: row.ticker,
+    direction: row.prediction || row.direction,
+    horizon: row.horizon,
+    entry_price: row.entry_price,
+    strategy: row.strategy_id || publication?.strategy,
+  }))
+  const seen = new Set(fromRecords.map((row) => `${row.ticker}|${row.strategy}|${row.horizon}`))
+  const extra = (publication?.calls ?? []).flatMap((call) => {
+    const row = { ticker: call.ticker, direction: call.direction, horizon: call.horizon, entry_price: call.entry_price, strategy: publication.strategy }
+    const key = `${row.ticker}|${row.strategy}|${row.horizon}`
+    if (seen.has(key)) return []
+    seen.add(key)
+    return [row]
+  })
+  return [...fromRecords, ...extra]
 }
 
-function says(group) {
-  const parts = Object.entries(group.directions).sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  if (!parts.length) return `${plural(group.count, 'forecast')}, direction not stored`
-  return parts.map(([direction, count]) => `${count} ${directionLabel(direction).toLowerCase()}`).join(', ')
+function groups(rows) {
+  const grouped = new Map()
+  for (const row of rows) {
+    const key = `${row.strategy}|${row.horizon}`
+    const group = grouped.get(key) || { strategy: row.strategy, horizon: row.horizon, rows: [] }
+    group.rows.push(row)
+    grouped.set(key, group)
+  }
+  return [...grouped.values()].sort((a, b) => b.rows.length - a.rows.length || String(a.strategy).localeCompare(String(b.strategy)))
 }
 
-function tallyLine(rows) {
-  const tally = statusTally(rows)
-  const labels = { current: 'current', stale: 'stale', empty: 'with no candidates', inactive: 'inactive', unavailable: 'unavailable' }
-  return Object.entries(tally).map(([status, count]) => `${count} ${labels[status] || status}`).join(', ')
-}
-
-function callColumns(calls) {
-  const columns = ['ticker', 'entry_price', 'momentum']
-  if (calls.some((call) => call.predicted_return != null)) columns.push('predicted_return')
-  return columns
-}
-
-export function PredictionMethods({ rows }) {
-  const groups = predictionGroups(rows)
-  if (!groups.length) return null
+function Explanation({ summary, strategy, horizon }) {
+  const result = explainForecast(summary, strategy, horizon)
+  if (!result || result.hit_rate == null) return <p className="ae-read">No scored result for this method yet.</p>
   return (
-    <section className="ae-panel">
-      <div className="ae-block-head">
-        <h2>Latest Stock Forecasts</h2>
-        <span className="ae-note">{plural(rows.length, 'forecast')}</span>
-      </div>
-      <p className="ae-read">Each line is what that method forecast, not how many rows it wrote.</p>
-      <div className="ae-statements">
-        {groups.map((group) => (
-          <p key={group.strategy}><b>{methodName(group.strategy)}</b><span>{says(group)}</span></p>
-        ))}
-      </div>
-    </section>
+    <p className="ae-read">
+      {evidenceLabel(result.evidence)}. Accuracy {ratioPct(result.hit_rate)}, baseline {ratioPct(result.baseline_always_up)}. {validationLabel(result.validation)}.
+    </p>
   )
 }
 
-export function DiscoveryMethods({ rows }) {
-  if (!rows?.length) return null
+export function StockForecasts({ records, publication, summary, pending }) {
+  const grouped = groups(forecastRows(records, publication))
   return (
     <section className="ae-panel">
       <div className="ae-block-head">
-        <h2>Market Discovery</h2>
+        <h2>Stock forecasts</h2>
+        {pending != null ? <span className="ae-note">{pending} still open</span> : null}
       </div>
-      <p className="ae-read">{tallyLine(rows)}. Stored candidate totals are history, separate from the new discoveries above.</p>
-      <details className="ae-details">
-        <summary>Stored candidate counts</summary>
-        <div className="ae-methods">
-          {rows.map((row) => (
-            <div key={row.strategy_type} className="ae-method">
-              <span>{plainName(row.strategy_type)}</span>
-              <StatusText status={row.dataset_status} asOf={row.as_of} />
-              <b className="tl-num">{Number(row.candidate_count || 0).toLocaleString('en-US')}</b>
-            </div>
-          ))}
+      {grouped.length === 0 ? <p className="ae-read">No stock forecast is stored.</p> : grouped.map((group) => (
+        <div key={`${group.strategy}|${group.horizon}`} className="ae-forecast-group">
+          <h3>{plainName(String(group.strategy || '').replaceAll('-', '_'))} · {horizonText(group.horizon)}</h3>
+          <Explanation summary={summary} strategy={group.strategy} horizon={group.horizon} />
+          <DataCard
+            title={`${plainName(group.strategy)} symbols`}
+            hideStatus
+            dataset={{ rows: group.rows }}
+            columns={['ticker', 'direction', 'horizon', 'entry_price']}
+          />
         </div>
-      </details>
-    </section>
-  )
-}
-
-export function PublishedMethod({ publication }) {
-  const calls = publication?.calls ?? []
-  if (!publication || publication.dataset_status === 'empty' || publication.dataset_status === 'unavailable') return null
-  const signal = [directionLabel(publication.direction), horizonLabel(publication.horizon), publication.call_count != null ? plural(publication.call_count, 'symbol') : null].filter(Boolean).join(' · ')
-  return (
-    <section className="ae-panel">
-      <div className="ae-block-head">
-        <h2>Published Research Signals</h2>
-        <span className="ae-note">{plainName(publication.strategy)}</span>
-      </div>
-      <p className="ae-read">{signal}. This is one method’s signal, not a recommendation.</p>
-      <details className="ae-details">
-        <summary>Symbols in this signal</summary>
-        <DataCard
-          title="Symbols"
-          hideStatus
-          note={publication.call_count > calls.length ? `${calls.length} of ${publication.call_count}` : null}
-          dataset={{ rows: calls }}
-          columns={callColumns(calls)}
-        />
-      </details>
+      ))}
     </section>
   )
 }

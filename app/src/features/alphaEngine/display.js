@@ -9,7 +9,8 @@ const RATE = new Set([
 ])
 const RETURN = new Set([
   'return_pct', 'avg_return', 'avg_residual_alpha', 'total_return_pred', 'total_return_actual',
-  'total_return_error', 'return_1h', 'momentum', 'predicted_return',
+  'total_return_error', 'mean_signed_return', 'mean_excess_vs_spy', 'mean_abs_total_return_error',
+  'return_1h', 'momentum', 'predicted_return',
 ])
 const COUNT = new Set(['volume', 'row_count', 'n', 'prediction_count', 'candidate_count', 'signals', 'samples'])
 const WHEN = new Set([
@@ -119,8 +120,8 @@ export function verdictLabel(verdict) {
 export function displayValue(column, value) {
   if (value == null || value === '') return DASH
   if (typeof value === 'object') return JSON.stringify(value)
-  if (column === 'horizon' || column === 'horizon_days') {
-    return column === 'horizon_days' ? horizonLabel(`${value}d`) : horizonLabel(value)
+  if (column === 'horizon' || column === 'horizon_days' || column === 'horizon_sessions') {
+    return column === 'horizon' ? horizonLabel(value) : horizonLabel(`${value}d`)
   }
   if (column === 'prediction' || column === 'direction' || column === 'action') return directionLabel(value)
   if (NAMED.has(column)) return plainName(value)

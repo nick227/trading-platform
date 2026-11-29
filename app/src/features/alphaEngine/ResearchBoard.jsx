@@ -1,38 +1,26 @@
 import EngineView from './EngineView'
 import ResearchHero from './ResearchHero'
-import { DiscoveryMethods, PredictionMethods, PublishedMethod } from './ResearchMethods'
-import ResearchPerformance from './ResearchPerformance'
-import { latestBatch } from './researchBatch'
+import { StockForecasts } from './ResearchMethods'
+import { HistoricalResearch, ResearchGaps } from './ResearchPerformance'
 import { useConsoleSection } from './useConsoleSection'
 
 export default function ResearchBoard() {
-  const brief = useConsoleSection('brief', {})
-  const foundation = useConsoleSection('foundation', {})
-  const discovery = useConsoleSection('discovery', { limit: 1 })
+  const summary = useConsoleSection('summary', {})
   const predictions = useConsoleSection('predictions', { limit: 100 })
-  const following = useConsoleSection('predictions', { limit: 1, offset: 100 })
-  const failure = [brief, foundation, discovery, predictions].find((state) => state.error)
-  const waiting = !brief.data && !foundation.data && (brief.loading || foundation.loading)
-  const batch = latestBatch(
-    predictions.data?.records?.rows,
-    following.data?.records?.rows?.[0],
-    following.loading && !following.data,
-  )
-  if (waiting) return <p className="ae-note">Loading…</p>
+  const brief = useConsoleSection('brief', {})
+  if (summary.loading && !summary.data) return <p className="ae-note">Loading…</p>
+  if (summary.error) return <EngineView state={summary} />
   return (
     <>
-      {failure ? <EngineView state={failure} /> : null}
-      <ResearchHero
-        health={foundation.data?.health}
+      <StockForecasts
+        records={predictions.data?.records?.rows}
         publication={brief.data?.publication}
-        publicationPending={brief.loading && !brief.data}
-        asOf={discovery.data?.candidates?.as_of ?? null}
-        predictionCount={batch?.length}
+        summary={summary.data}
+        pending={summary.data?.prediction_accuracy?.forward_pending}
       />
-      <PredictionMethods rows={batch} />
-      <DiscoveryMethods rows={discovery.data?.strategies?.rows} />
-      <ResearchPerformance data={brief.data} />
-      <PublishedMethod publication={brief.data?.publication} />
+      <ResearchHero summary={summary.data} />
+      <HistoricalResearch summary={summary.data} />
+      <ResearchGaps summary={summary.data} />
     </>
   )
 }

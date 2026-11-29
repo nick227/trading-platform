@@ -2,6 +2,7 @@
 
 export const CONSOLE_SECTIONS = [
   'brief',
+  'summary',
   'foundation',
   'market',
   'discovery',

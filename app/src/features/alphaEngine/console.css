@@ -26,6 +26,12 @@ main.ae-page[data-testid='alpha-engine-console'] { max-width: 1440px; gap: 20px;
 .ae-health { margin: 0; font-size: var(--tl-text-sm); }
 .ae-results { display: flex; flex-wrap: wrap; gap: 4px 12px; }
 .ae-panel { display: flex; flex-direction: column; gap: 16px; padding: 24px 28px; background: var(--tl-surface); border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); box-shadow: var(--tl-shadow-sm); }
+.ae-panel--history { background: var(--tl-surface-2); }
+.ae-hero--single { display: block; }
+.ae-flag { color: var(--tl-warn); margin: 0; }
+.ae-results-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 20px; }
+.ae-result-rate { margin: 0; font-family: 'Space Grotesk', var(--tl-font); font-size: 36px; font-weight: 500; letter-spacing: -0.04em; line-height: 1; }
+.ae-forecast-group h3 { margin: 8px 0 0; font-size: 16px; font-weight: 640; }
 .ae-panel h2 { margin: 0; font-family: 'Space Grotesk', var(--tl-font); font-size: 22px; font-weight: 500; letter-spacing: -0.03em; }
 .ae-kicker { margin: 0; font-size: 12px; font-weight: 640; letter-spacing: 0.06em; text-transform: uppercase; color: var(--tl-muted); }
 .ae-read { margin: 0; max-width: 68ch; color: var(--tl-ink-2); line-height: 1.5; }
