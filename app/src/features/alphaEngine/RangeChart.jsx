@@ -57,8 +57,7 @@ export default function RangeChart({ ticker, bars, forecast, horizon }) {
         {inner ? <rect x={bandX - 4} y={inner.y} width="8" height={inner.height} rx="3" fill="var(--tl-ink-2)" /> : null}
         {finite(forecast.median) ? <line x1={bandX - 14} x2={bandX + 14} y1={y(forecast.median)} y2={y(forecast.median)} stroke="var(--tl-ink)" strokeWidth="2" /> : null}
         {series.length > 1 ? <text x={PAD.l} y={HEIGHT - 8} fill="var(--tl-muted)" fontSize="12">{sessionDate(series[0].date, { year: true })}</text> : null}
-        <text x={lastX} y={HEIGHT - 8} textAnchor="middle" fill="var(--tl-muted)" fontSize="12">{sessionDate(series[series.length - 1].date, { year: true })}</text>
-        <text x={bandX} y={HEIGHT - 8} textAnchor="middle" fill="var(--tl-muted)" fontSize="12">{horizon} sessions</text>
+        <text x={WIDTH - PAD.r - 8} y={HEIGHT - 8} textAnchor="end" fill="var(--tl-muted)" fontSize="12">{sessionDate(series[series.length - 1].date, { year: true })}</text>
       </svg>
       <p className="ae-range-key"><span>Price</span><span>80% range</span><span>50% range</span><span>Median</span></p>
     </figure>
