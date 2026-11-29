@@ -3,7 +3,7 @@ import ValueChart from '../../ui/ValueChart'
 import { dateTime, money, moneyWhole, sessionDate, shares, signedMoney, tone } from '../../ui/format'
 import { pctText } from '../strategies/strategiesApi'
 import { ContentState } from '../../components/content/ContentBlocks'
-import { ACTIVITY_LABEL, RECORDED_DISCLOSURE, STATUS_LABEL, historyNote } from './platformBotsApi'
+import { ACTIVITY_LABEL, RECORDED_DISCLOSURE, STATUS_LABEL, explainLatest, historyNote } from './platformBotsApi'
 
 function Kpi({ label, value, className = '', note = null, testId }) {
   return (
@@ -119,13 +119,11 @@ export function ActivityList({ activity = [] }) {
 export function LatestCheck({ bot }) {
   const latest = bot.activity?.[0] ?? null
   const at = bot.lastEvaluationAt ?? latest?.at ?? null
+  const message = explainLatest(latest) ?? (at ? 'Checked — nothing to report yet.' : 'Not checked yet.')
   return (
     <div className="tl-notice" data-testid="recorded-latest-check">
-      <strong>Latest check{at ? ` · ${dateTime(at)}` : ''}:</strong>{' '}
-      {latest
-        ? <>{ACTIVITY_LABEL[latest.kind] ?? latest.kind} — {latest.summary}{latest.reason ? <span className="tl-muted"> ({String(latest.reason).replace(/_/g, ' ')})</span> : null}</>
-        : at ? 'Checked — no trade or other outcome recorded yet.' : 'The bot hasn’t been evaluated yet.'}
-      {' '}<span className="tl-muted">Currently {String(STATUS_LABEL[bot.status] ?? bot.status).toLowerCase()}.</span>
+      <strong>Latest check{at ? `, ${dateTime(at)}` : ''}:</strong> {message}
+      {bot.status !== 'running' && <span className="tl-muted"> The bot is {String(STATUS_LABEL[bot.status] ?? bot.status).toLowerCase()}.</span>}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { get } from '../../../api/client'
 import PlatformBotSummary from '../PlatformBotSummary'
 import RecordedPerformance from '../RecordedPerformance'
-import { historyNote } from '../platformBotsApi'
+import { explainLatest, historyNote } from '../platformBotsApi'
 import LiveBotsSection, { featuredBots } from '../../home/public/LiveBotsSection'
 import StrategyDetail from '../../strategies/StrategyDetail'
 import StrategiesIndex from '../../strategies/StrategiesIndex'
@@ -55,8 +55,21 @@ describe('platform bot results components', () => {
     expect(screen.getByTestId('recorded-history-note')).toHaveTextContent('Early record')
     const latest = screen.getByTestId('recorded-latest-check')
     expect(latest).toHaveTextContent('Latest check')
-    expect(latest).toHaveTextContent('Held by risk check — Risk check held the trade (execution moderate)')
-    expect(latest).toHaveTextContent('Currently running.')
+    expect(latest).toHaveTextContent('No trade — trading volume was too low to trade safely.')
+    expect(latest).not.toHaveTextContent(/execution|moderate|risk/i)
+  })
+
+  it('explains each latest outcome in plain words', () => {
+    const say = (kind, summary, reason = null) => explainLatest({ kind, summary, reason })
+    expect(say('order', 'Created buy execution for SPY')).toBe('Bought SPY — its conditions were met.')
+    expect(say('decision', '[SELL] NVDA (70%): breakdown below trend')).toBe('Decided to sell NVDA.')
+    expect(say('waiting', 'Rule "SPY uptrend" blocked: trend_filter_regime_mismatch', 'trend_filter_regime_mismatch')).toBe('No trade — the market isn’t in an uptrend.')
+    expect(say('waiting', 'Rule "Momentum" blocked: price_change_rise_not_met', 'price_change_rise_not_met')).toBe('No trade — the price hasn’t moved enough yet.')
+    expect(say('waiting', 'No ranked Alpha prediction for SPY')).toBe('No trade — there’s no research signal for this stock.')
+    expect(say('waiting', 'Once per session', 'acted_this_session')).toBe('No trade — it already traded today.')
+    expect(say('waiting', 'Rule "X" blocked: something_new', 'something_new')).toBe('No trade — its conditions weren’t met.')
+    expect(say('held_by_risk', 'Risk check held the trade', 'exposure_high')).toBe('No trade — the safety check didn’t allow it.')
+    expect(say('error', 'whatever')).toBe('The check couldn’t be completed.')
   })
 
   it('renders empty states for a bot with nothing recorded yet', () => {
@@ -65,7 +78,7 @@ describe('platform bot results components', () => {
     expect(screen.getByTestId('holdings-empty')).toBeInTheDocument()
     expect(screen.getByTestId('transactions-empty')).toBeInTheDocument()
     expect(screen.getByTestId('activity-empty')).toBeInTheDocument()
-    expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Checked — no trade or other outcome recorded yet.')
+    expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Checked — nothing to report yet.')
   })
 })
 
