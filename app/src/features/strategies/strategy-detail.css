@@ -1,0 +1,44 @@
+/* Strategy page — one vertical rhythm: generous gaps between sections, consistent steps inside them. */
+.tl-strategy-detail { --tl-strategy-section: 64px; --tl-strategy-step: 24px; }
+.tl-strategy-detail .tl-content-identity { margin-bottom: 48px; }
+.tl-strategy-detail .tl-content-intro { margin-top: 12px; max-width: 64ch; }
+
+.tl-strategy-detail :is(.tl-section, .tl-content-section) { margin-top: var(--tl-strategy-section); }
+.tl-strategy-detail .tl-content-identity + :is(.tl-section, .tl-content-section),
+.tl-strategy-detail .tl-notice + :is(.tl-section, .tl-content-section) { margin-top: 0; }
+.tl-strategy-detail .tl-notice { margin-bottom: 32px; }
+
+/* Heading, then a short note, then the content: each separated, never touching. */
+.tl-strategy-detail .tl-section-head + .tl-content-help { margin-top: 14px; }
+.tl-strategy-detail .tl-section > .tl-content-help + * { margin-top: var(--tl-strategy-step); }
+.tl-strategy-detail .tl-content-section__body { padding-top: var(--tl-strategy-step); }
+
+.tl-strategy-detail__verdict { margin: 0; font-size: 17px; line-height: 1.5; font-weight: 560; color: var(--tl-ink); max-width: 62ch; text-wrap: pretty; }
+.tl-strategy-detail .tl-section > .tl-strategy-detail__verdict + * { margin-top: var(--tl-strategy-step); }
+
+.tl-strategy-detail__chart { margin-top: 40px; }
+.tl-strategy-detail__chart-label { margin: 0 0 12px; font-size: 13px; color: var(--tl-muted); }
+.tl-strategy-detail__chart-label strong { color: var(--tl-ink); font-weight: 650; }
+.tl-vs-hold { font-weight: 560; white-space: nowrap; }
+.tl-vs-hold.is-ahead { color: var(--tl-pos, #1f7a4d); }
+.tl-vs-hold.is-behind { color: var(--tl-neg, #b42318); }
+.tl-strategy-detail__chart .tl-chart-caption { margin-top: 12px; }
+.tl-strategy-detail__table { margin-top: 32px; }
+
+.tl-strategy-detail .tl-content-rule-group { margin-top: var(--tl-strategy-step); }
+.tl-strategy-detail .tl-content-section__body > .tl-content-rule-group:first-child { margin-top: 0; }
+.tl-strategy-detail .tl-content-subheading { margin-bottom: 12px; }
+.tl-strategy-detail .tl-rule-list li { padding: 9px 0; }
+
+/* Methodology: flat blocks, side by side when there is room. */
+.tl-strategy-method .tl-content-section__body { display: grid; grid-template-columns: repeat(auto-fit, minmax(280px, 1fr)); gap: 32px 48px; align-items: start; }
+.tl-strategy-method .tl-facts { grid-template-columns: 1fr; gap: 4px; }
+.tl-strategy-method .tl-facts dd { text-align: left; font-weight: 450; margin-bottom: 10px; color: var(--tl-ink-2); }
+.tl-strategy-method .tl-backtest-notes { font-size: 13.5px; line-height: 1.5; gap: 8px; }
+.tl-strategy-method .tl-small { margin-top: 12px; }
+
+@media (max-width: 760px) {
+  .tl-strategy-detail { --tl-strategy-section: 48px; --tl-strategy-step: 20px; }
+  .tl-strategy-detail .tl-content-identity { margin-bottom: 36px; }
+  .tl-strategy-detail__chart { margin-top: 28px; }
+}

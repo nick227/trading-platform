@@ -1,0 +1,98 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { cleanup, render, screen, within } from '@testing-library/react'
+import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
+import { get } from '../../../api/client'
+import PortfolioPage from '../PortfolioPage'
+import LegacyBotsRedirect from '../../../app/LegacyBotsRedirect'
+import PlatformResults from '../../strategies/PlatformResults'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
+
+const catalog = { ruleBased: [{ id: 'tmpl_dca', name: 'DCA Accumulator', botType: 'rule_based', config: {}, rules: [{ type: 'cooldown', config: { windowMs: 86_400_000 } }] }], strategyBased: [] }
+const spyBot = { id: 'bot_1', name: 'SPY Accumulator', enabled: true, templateId: 'tmpl_dca', rules: [{ type: 'cooldown', config: { windowMs: 86_400_000 } }], config: { direction: 'buy', tickers: ['SPY'], allocatedAmount: 5000 }, performance: { realizedPnl: 0, unrealizedPnl: -52.12, totalPnl: -52.12 } }
+
+function mockApi({ bots = [], platform = [] } = {}) {
+  get.mockImplementation(async (path) => {
+    if (path === '/account/valuation') throw new Error('HTTP 503')
+    if (path === '/risk/kill-switch') return { active: false }
+    if (path === '/bots/catalog') return catalog
+    if (path === '/bots') return bots
+    if (path === '/strategies/platform') { if (platform instanceof Error) throw platform; return platform }
+    if (path === '/executions') return []
+    if (/^\/bots\/[^/]+\/events$/.test(path)) return []
+    throw new Error(`unexpected GET ${path}`)
+  })
+}
+
+beforeEach(() => vi.clearAllMocks())
+
+describe('Portfolio holds a person’s bots', () => {
+  it('lists bots with Pause/Resume, one Add bot action, and their activity', async () => {
+    mockApi({ bots: [spyBot] })
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
+    const section = await screen.findByTestId('portfolio-bots')
+    const row = within(section).getByTestId('bot-card')
+    expect(row).toHaveTextContent('Buys SPY on a fixed schedule')
+    expect(row).toHaveTextContent('−$52.12')
+    expect(within(row).getByRole('link', { name: /SPY Accumulator/ })).toHaveAttribute('href', '/bots/bot_1')
+    expect(within(row).getByRole('button', { name: 'Pause SPY Accumulator' })).toBeInTheDocument()
+    expect(screen.getAllByRole('link', { name: 'Add bot' })).toHaveLength(1)
+    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument()
+  })
+
+  it('points a new account at the public strategies and hides Activity', async () => {
+    mockApi()
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
+    const section = await screen.findByTestId('portfolio-bots')
+    expect(within(section).getByRole('link', { name: 'Browse strategies' })).toHaveAttribute('href', '/strategies')
+    expect(screen.queryByRole('heading', { name: 'Activity' })).not.toBeInTheDocument()
+  })
+})
+
+function Where() {
+  const l = useLocation()
+  return <p data-testid="where">{l.pathname}{l.search}{l.hash}</p>
+}
+const landAt = (path) => {
+  render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/bots" element={<LegacyBotsRedirect />} /><Route path="*" element={<Where />} /></Routes></MemoryRouter>)
+  const where = screen.getByTestId('where').textContent
+  cleanup()
+  return where
+}
+
+describe('old /bots links', () => {
+  it('send bots to Portfolio and strategies to the strategy list', () => {
+    expect(landAt('/bots')).toBe('/portfolio#bots')
+    expect(landAt('/bots#activity')).toBe('/portfolio#activity')
+    expect(landAt('/bots?featured=tmpl_dca')).toBe('/strategies/tmpl_dca')
+    expect(landAt('/bots?template=tmpl_dca&ticker=nvda')).toBe('/strategies/tmpl_dca?symbol=NVDA')
+    expect(landAt('/bots?symbol=NVDA')).toBe('/strategies?symbol=NVDA')
+  })
+})
+
+describe('strategy page: site-wide simulated results', () => {
+  const results = { bots: 1, runningBots: 1, users: 1, fills: 2, closedTrades: 0, wins: 0, winRate: null, realizedPnl: 0, unrealizedPnl: -52.12, totalPnl: -52.12, capitalInUse: 1431.74, symbols: ['SPY'], firstSession: '2026-11-19', lastSession: '2026-11-19', fillSource: 'simulator', pricesAsOf: '2026-11-20' }
+  const research = { model: 'trend_momentum_v1', horizon: '5d', observedAt: '2026-11-19T00:00:00Z', mode: 'historical_replay', edgeOverBaseline: false, genuineOutOfSample: false, verified: true, holdout: { hitRate: 0.487, baselineRate: 0.503, samples: 1260, start: '2026-05-15', end: '2026-11-12' } }
+
+  it('labels a small sample as too early to judge', async () => {
+    mockApi({ platform: [{ id: 'tmpl_dca', results, research: null }] })
+    render(<PlatformResults templateId="tmpl_dca" />)
+    expect(await screen.findByTestId('platform-results')).toHaveTextContent('Too early to judge. 2 simulated fills from 1 bot on Nov 19, 0 closed trades (−$52.12 at the Nov 20 close). At least 5 closed trades across 5 sessions required.')
+  })
+
+  it('shows research as historical replay and never as a recommendation', async () => {
+    mockApi({ platform: [{ id: 'tmpl_research', results: { ...results, fills: 0, runningBots: 0 }, research }] })
+    render(<PlatformResults templateId="tmpl_research" />)
+    const r = await screen.findByTestId('platform-research')
+    expect(r).toHaveTextContent('Correct predictions in a later test 48.7% vs 50.3% always-predict-up comparison (−1.6 pts)')
+    expect(r).toHaveTextContent('Did not beat baseline')
+    expect(r).toHaveTextContent('Historical replay research, separate from the results above.')
+    expect(r).toHaveTextContent('Research is an input you can test, not a recommendation.')
+  })
+
+  it('says results are unavailable when the request fails', async () => {
+    mockApi({ platform: new Error('HTTP 500') })
+    render(<PlatformResults templateId="tmpl_dca" />)
+    expect(await screen.findByText('Results are unavailable right now.')).toBeInTheDocument()
+  })
+})
