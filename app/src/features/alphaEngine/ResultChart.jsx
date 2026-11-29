@@ -1,4 +1,5 @@
 import ValueChart from '../../ui/ValueChart'
+import { sessionDate } from '../../ui/format'
 import { signedRatio } from './display'
 
 function finite(value) {
@@ -44,7 +45,15 @@ function PairChart({ pairs }) {
 
 export default function ResultChart({ predictions }) {
   const pairs = resultPairs(predictions)
-  if (pairs.length) return <PairChart pairs={pairs} />
+  const dated = (predictions?.scores?.rows ?? []).map((row) => row.created_at).filter(Boolean).sort()
+  if (pairs.length) {
+    return (
+      <>
+        {dated.length ? <p className="ae-note">{sessionDate(dated[dated.length - 1], { year: true })}</p> : null}
+        <PairChart pairs={pairs} />
+      </>
+    )
+  }
   const predicted = predictions?.series?.predicted ?? []
   const actual = predictions?.series?.actual ?? []
   if (predicted.length && actual.length) {

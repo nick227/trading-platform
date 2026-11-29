@@ -100,6 +100,7 @@ describe('AlphaEnginePage', () => {
     expect(screen.getByText('$120.00')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confidence' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Forecast results' })).toBeInTheDocument()
+    expect(screen.getByText('Apr 9, 2026')).toBeInTheDocument()
     expect(screen.getByText('MSFT')).toBeInTheDocument()
     expect(screen.queryByText('+480.0%')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Strategy effectiveness' })).toBeInTheDocument()
