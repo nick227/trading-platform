@@ -13,6 +13,7 @@ import {
   SESSION, NEXT_SESSION, POST_CLOSE, NEXT_OPEN,
   acceptanceEnv, acceptanceProvider, emptyEvidenceRegistry, sessionEngine
 } from './paperAcceptanceFixtures.js'
+import { rejectLiveVenueForAcceptance } from './liveVenueAcceptance.js'
 
 const STALE_END = '2026-11-23'
 
@@ -121,6 +122,7 @@ export async function runPaperModeAcceptance() {
   const readiness = await readFlagshipAiBetaReadiness({
     prismaClient: prisma, engine: freshEngine, env, now: POST_CLOSE
   })
+  const liveVenue = rejectLiveVenueForAcceptance()
   const personalBotId = personalAiBotIdForUser(userId)
   const inFlight = await prisma.execution.count({
     where: {
@@ -181,12 +183,16 @@ export async function runPaperModeAcceptance() {
     await prisma.user.deleteMany({ where: { id: userId } }).catch(() => {})
   }
 
-  const failures = bots.flatMap(bot => bot.failures.map(failure => `${bot.name}: ${failure}`))
+  const failures = [
+    ...liveVenue.failures.map(failure => `live venue: ${failure}`),
+    ...bots.flatMap(bot => bot.failures.map(failure => `${bot.name}: ${failure}`))
+  ]
   return {
     ok: failures.length === 0,
     attestationForced: false,
     session: SESSION,
     nextSession: NEXT_SESSION,
+    liveVenue,
     readiness: {
       status: readiness.status,
       readyToEnable: readiness.readyToEnable,

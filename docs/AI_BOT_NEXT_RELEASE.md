@@ -172,6 +172,8 @@ AI_PAPER_ACCEPTANCE_DATABASE_URL="$DATABASE_URL" npm run test:paper-acceptance
 
 The run refuses to start when that variable is missing or differs from `DATABASE_URL`. It does not set `AI_STOCK_TRADER_DB_INTEGRATION_ATTESTED`. The printed report lists flagship readiness blockers. Default `npm test` does not run the walk.
 
+Status: the walk now also rejects a live venue and places no order. The real-database run has not been executed in this session because the opt-in URL was not set. The checklist stays open.
+
 Done when the run is repeatable and its skips are explicit. Done does not mean production is enabled, and it does not mean a broker path exists.
 
 ### MR 02 — Shared scheduling and bot lifecycle (P0)
@@ -324,6 +326,8 @@ Status: implemented. Both screens read one status. The checklist below stays ope
 ### MR 11 — End-to-end release acceptance and regression (P0)
 
 Re-run MR 01 against the real database after MR 02–10. The checklist below is the exit. Default CI stays on mocks and must still pass. The real-database run stays opt-in and is required before anyone marks the release accepted. Acceptance includes the live-venue rejection. It does not include a live order.
+
+Status: live-venue rejection is part of the opt-in walk. The walk was refused here because `AI_PAPER_ACCEPTANCE_DATABASE_URL` was not set. No checklist box is marked.
 
 ## 5. Acceptance checklist
 
