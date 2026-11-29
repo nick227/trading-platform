@@ -1,8 +1,13 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
-import { normalizeValuation, normalizeBot } from './homeApi'
+import { normalizeValuation } from './homeApi'
+import { loadMyBots } from '../bots/botsApi'
 import { useBotControls } from '../../ui/useBotControls'
+import BotRow from '../../ui/BotRow'
+import ActivityFeed from '../../ui/ActivityFeed'
+import CompareBots from '../bots/compare/CompareBots'
+import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
@@ -15,19 +20,18 @@ const COLUMNS = [
   { id: 'unrealizedPnl', label: 'Gain / loss', numeric: true },
 ]
 
-/** An intentionally small portfolio request; bot activity belongs to its own workspace. */
+/** The account workspace: investments, the bots that trade them, and what those bots have done. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult] = await Promise.allSettled([
-    get('/account/valuation'), get('/bots'),
-  ])
+  const [valuationResult, botsResult] = await Promise.allSettled([get('/account/valuation'), loadMyBots()])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
-  const raw = botsResult.status === 'fulfilled'
-    ? (Array.isArray(botsResult.value) ? botsResult.value : botsResult.value?.data ?? []) : []
+  const mine = botsResult.status === 'fulfilled' ? botsResult.value : null
   return {
     valuation,
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
-    bots: Array.isArray(raw) ? raw.map(bot => normalizeBot(bot)) : [],
+    bots: mine?.myBots ?? [],
+    botsError: mine ? mine.myBotsError : 'Your bots couldn’t be loaded.',
+    decisions: mine?.decisions ?? [],
   }
 }
 
@@ -54,6 +58,8 @@ function Metric({ title, value }) {
 
 export default function PortfolioPage() {
   const [params] = useSearchParams()
+  const location = useLocation()
+  const { stop, clear } = useEmergencyStop()
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
   const [sort, setSort] = useState({ column: 'marketValue', direction: 'desc' })
   const [open, setOpen] = useState(null)
@@ -73,6 +79,12 @@ export default function PortfolioPage() {
     if (holding) setOpen(holding.toUpperCase())
   }, [params])
 
+  // Old /bots and /history links land on these sections.
+  useEffect(() => {
+    if (state.status !== 'ready' || !location.hash) return
+    document.getElementById(location.hash.slice(1))?.scrollIntoView?.({ block: 'start' })
+  }, [state.status, location.hash])
+
   const controls = useBotControls(fn => setState(current => current.data
     ? { ...current, data: { ...current.data, bots: fn(current.data.bots) } } : current))
 
@@ -86,6 +98,7 @@ export default function PortfolioPage() {
   }))
 
   return <main className="tl-page tl-portfolio-page" data-testid="portfolio-page">
+    <EmergencyBanner stop={stop} onClear={clear} />
     <header className="tl-portfolio-header">
       <div>
         <h1>Portfolio</h1>
@@ -178,6 +191,31 @@ export default function PortfolioPage() {
           </table>
         </div>
       </section>}
+      <section className="tl-section" id="bots" aria-labelledby="portfolio-bots-title" data-testid="portfolio-bots">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-bots-title">Bots{data.bots.length > 0 && <span className="tl-count">{data.bots.length}</span>}</h2>
+          <Link to="/bots/new" className="tl-btn tl-btn--primary">Add bot</Link>
+        </div>
+        {data.botsError
+          ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
+          : data.bots.length === 0
+            ? <p className="tl-small tl-muted">No bots yet. <Link to="/strategies">Browse strategies</Link> to start from a tested approach, or add a bot with your own rules.</p>
+            : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
+        {!data.botsError && data.bots.length > 1 && (
+          <details className="tl-flow-card" style={{ marginTop: 18 }} data-testid="bots-compare-disclosure">
+            <summary><strong>Inspect details · Side-by-side bot comparison</strong></summary>
+            <div style={{ marginTop: 12 }}><CompareBots /></div>
+          </details>
+        )}
+      </section>
+
+      {data.bots.length > 0 && <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-activity-title">Activity</h2>
+        </div>
+        <ActivityFeed items={data.decisions} limit={12} routine="summary" testId="decision-list" empty="Nothing has happened yet." />
+      </section>}
+
       <p className="tl-portfolio-disclaimer">
         {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :
           'Balances and prices are provided by your connected account.'}

@@ -4,9 +4,9 @@ import { get, post } from '../../../api/client'
 import { useAuth } from '../../../app/AuthProvider'
 import ModeBadge, { getTradingMode, isSimulated } from '../../../components/ModeBadge'
 import { Field, Input, Select } from '../../../components/ui/Field'
+import { strategyDisplayName } from '../../../ui/strategyPresentation'
 import { createBotConfiguration, formatDesiredRules, initCreateDraft, mapServerValidationError, validateBuilderDraft } from './builderModel'
 import { loadWizardData } from './builderData'
-import { strategyPresentation } from '../strategyPresentation'
 import './simple-create-bot.css'
 
 const amount = value => '$' + Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -207,7 +207,7 @@ export default function SimpleCreateBot() {
     }
   }
 
-  if (loadError) return <main className="tl-page tl-simple-builder"><Link to="/bots" className="tl-back">← My Bots</Link><div role="alert">{loadError}</div></main>
+  if (loadError) return <main className="tl-page tl-simple-builder"><Link to="/portfolio#bots" className="tl-back">← Portfolio</Link><div role="alert">{loadError}</div></main>
   if (!data || !draft || !template) return <main className="tl-page tl-simple-builder" role="status">Loading strategies…</main>
 
   const hasKnownUniverse = eligibleSymbols.length > 0
@@ -277,7 +277,7 @@ export default function SimpleCreateBot() {
   })
 
   return <main className="tl-page tl-simple-builder" data-testid="algorithm-builder">
-    <Link to="/bots" className="tl-back">← My Bots</Link>
+    <Link to="/portfolio#bots" className="tl-back">← Portfolio</Link>
     <header className="tl-simple-builder__heading">
       <h1>Add Bot</h1>
       <ModeBadge brokerStatus={brokerStatus} loading={brokerStatusLoading} error={brokerStatusError} />
@@ -296,7 +296,7 @@ export default function SimpleCreateBot() {
         <Field label="Choose a strategy">{({ id }) =>
           <Select id={id} data-testid="template-select" value={template.id} onChange={e => switchTemplate(e.target.value)}>
             {data.templates.map(item => <option key={item.id} value={item.id} disabled={!item.available}>
-              {strategyPresentation(item).name}{!item.available ? ' (not available yet)' : ''}
+              {strategyDisplayName({ templateId: item.id, name: item.name })}{!item.available ? ' (not available yet)' : ''}
             </option>)}
           </Select>}
         </Field>
@@ -386,7 +386,7 @@ export default function SimpleCreateBot() {
         mode === 'live-disabled' ? 'Real-money activation unavailable' : 'Account not verified'}</p>
       {submitError && <div role="alert" className="tl-notice tl-notice--error" data-testid="submit-error">{submitError}</div>}
       <footer className="tl-simple-builder__actions">
-        <Link to="/bots" className="tl-btn tl-btn--secondary">Cancel</Link>
+        <Link to="/portfolio#bots" className="tl-btn tl-btn--secondary">Cancel</Link>
         <button type="submit" className="tl-btn tl-btn--primary" data-testid="submit-builder-btn"
           disabled={saving || blocked || (marketLinkedPrice && hasPrice && !validPrice(draft.trigger?.price)) || (mode === 'paper' && !simulated && !draft.confirmed)}>
           {saving ? 'Adding…' : 'Add bot'}

@@ -7,8 +7,10 @@ import { describeGuards } from '../../ui/describeBot'
 import { money, moneyWhole, plural, sessionDate, tone } from '../../ui/format'
 import pageTitleService from '../../services/pageTitleService'
 import { WINDOW_LABELS, loadPublicStrategy, pctText } from './strategiesApi'
+import PlatformResults from './PlatformResults'
+import './strategy-detail.css'
 import { STRATEGY_COPY, decisionCounts, decisionLabel, strategyDisplayName, strategyWindowOptions } from '../../ui/strategyPresentation'
-import { PageIdentity, ContentSection, ContentState, FactGrid, TechnicalDetail } from '../../components/content/ContentBlocks'
+import { PageIdentity, ContentSection, ContentState, FactGrid } from '../../components/content/ContentBlocks'
 import { strategyOverview, evidenceState, decisionState, uniqueStatements, describeEvaluationTiming } from '../../ui/contentPresentation'
 import { loadPlatformBot, RECORDED_LABEL } from '../platformBots/platformBotsApi'
 import RecordedPerformance from '../platformBots/RecordedPerformance'
@@ -50,9 +52,34 @@ const SKIP_TEXT = {
   price_below_threshold_not_met: 'the stock price did not reach the sale threshold', time_window_outside: 'the evaluation fell outside the configured trading window',
   position_limit_reached: 'the configured position limit was reached', relative_volume_below: 'trading volume was below the required level', invalid_quantity: 'the proposed order did not meet the minimum size',
 }
+function vsHold(r) {
+  const a = r.results?.metrics?.returnPct
+  const b = r.results?.buyAndHold?.returnPct
+  if (a == null || b == null) return '—'
+  const d = a - b
+  return <span className={`tl-vs-hold ${d >= 0 ? 'is-ahead' : 'is-behind'}`}>{d >= 0 ? 'Ahead' : 'Behind'} {Math.abs(d).toFixed(1)} pts</span>
+}
+
 function whyNot(r) {
   const top = Object.entries(r.results?.skips ?? {}).sort((a, b) => b[1] - a[1])[0]
   return top ? (SKIP_TEXT[top[0]] ?? top[0].replace(/_/g, ' ')) : null
+}
+
+const VERDICT_PERIOD = { '5Y': 'Over 5 years', '1Y': 'Over the last year', forward: 'Since publication', development: 'In the initial historical test', holdout: 'In the later historical test' }
+
+/** One sentence restating the figures below. A description of the record, never advice. */
+export function bottomLine(s, win) {
+  if (s?.status !== 'ok' || s.medianReturnPct == null || s.medianBuyAndHoldPct == null) return null
+  const gap = s.medianReturnPct - s.medianBuyAndHoldPct
+  const returns = Math.abs(gap) < 0.005 ? 'level with buy and hold on returns' : gap > 0 ? 'ahead of buy and hold on returns' : 'behind buy and hold on returns'
+  let declines = ''
+  if (s.medianDrawdownPct != null && s.symbolsTested > 0) {
+    const smaller = s.lowerDrawdownThanBuyAndHold ?? 0
+    declines = smaller * 2 >= s.symbolsTested
+      ? `, with smaller declines on ${smaller} of ${s.symbolsTested} stocks`
+      : `, with larger declines on ${s.symbolsTested - smaller} of ${s.symbolsTested} stocks`
+  }
+  return `${VERDICT_PERIOD[win] ?? 'In this test'}: a typical ${pctText(s.medianReturnPct)} vs ${pctText(s.medianBuyAndHoldPct)} buying and holding — ${returns}${declines}.`
 }
 
 function Summary({ s }) {
@@ -63,14 +90,14 @@ function Summary({ s }) {
   return (
     <dl className="tl-stats tl-stats--4 tl-stat-grid--flush" data-testid="window-summary">
       <div className="tl-stat"><dt>Typical strategy return</dt><dd className={tone(s.medianReturnPct)}>{pctText(s.medianReturnPct)}<small>across {plural(s.symbolsTested, 'stock')} tested</small></dd></div>
-      <div className="tl-stat"><dt>Typical buy-and-hold return</dt><dd className={tone(s.medianBuyAndHoldPct)}>{pctText(s.medianBuyAndHoldPct)}<small>The strategy returned more on {s.beatBuyAndHold} of {s.symbolsTested} tested stocks.</small></dd></div>
-      <div className="tl-stat"><dt>Largest recorded decline</dt><dd>{s.worstDrawdownPct ? `${s.worstDrawdownPct.toFixed(2)}%` : '—'}<small>The largest decline recorded for an individual stock in this test.</small></dd></div>
-      <div className="tl-stat"><dt>Recorded trades</dt><dd>{s.trades}<small>The strategy traded {s.symbolsTraded} of {s.symbolsTested} tested stocks.{s.exits ? ` It recorded ${s.exits} sales that closed positions.` : ''}</small></dd></div>
+      <div className="tl-stat"><dt>Typical buy-and-hold return</dt><dd className={tone(s.medianBuyAndHoldPct)}>{pctText(s.medianBuyAndHoldPct)}<small>Strategy did better on {s.beatBuyAndHold} of {s.symbolsTested}</small></dd></div>
+      <div className="tl-stat"><dt>Largest recorded decline</dt><dd>{s.worstDrawdownPct ? `${s.worstDrawdownPct.toFixed(2)}%` : '—'}<small>Worst single-stock decline</small></dd></div>
+      <div className="tl-stat"><dt>Recorded trades</dt><dd>{s.trades}<small>{s.symbolsTraded} of {s.symbolsTested} stocks traded{s.exits ? ` · ${s.exits} positions closed` : ''}</small></dd></div>
       {s.medianDrawdownPct !== undefined && s.medianDrawdownPct !== null && (
-        <div className="tl-stat" data-testid="drawdown-benchmark"><dt>Typical decline during the test</dt><dd>{s.medianDrawdownPct.toFixed(2)}%<small>Buying and holding declined {s.medianBuyAndHoldDrawdownPct?.toFixed(2)}%. The strategy had smaller declines for {s.lowerDrawdownThanBuyAndHold} of {s.symbolsTested} stocks.</small></dd></div>
+        <div className="tl-stat" data-testid="drawdown-benchmark"><dt>Typical decline during the test</dt><dd>{s.medianDrawdownPct.toFixed(2)}%<small>Buy and hold {s.medianBuyAndHoldDrawdownPct?.toFixed(2)}% · smaller on {s.lowerDrawdownThanBuyAndHold} of {s.symbolsTested}</small></dd></div>
       )}
       {s.medianTimeInMarketPct !== undefined && s.medianTimeInMarketPct !== null && (
-        <div className="tl-stat"><dt>Time invested</dt><dd>{s.medianTimeInMarketPct.toFixed(0)}%<small>The typical percentage of test sessions with an open position.</small></dd></div>
+        <div className="tl-stat"><dt>Time invested</dt><dd>{s.medianTimeInMarketPct.toFixed(0)}%<small>Share of sessions holding a position</small></dd></div>
       )}
     </dl>
   )
@@ -136,26 +163,44 @@ export default function StrategyDetail() {
   const customizeHref = `/bots/new?template=${encodeURIComponent(s.templateId)}${activeTickerForCustomize ? `&ticker=${encodeURIComponent(activeTickerForCustomize)}` : ''}${win !== '5Y' ? `&window=${encodeURIComponent(win)}` : ''}`
   const backToStrategiesHref = symbolParam ? `/strategies?symbol=${encodeURIComponent(symbolParam)}` : '/strategies'
   return (
-    <main className="tl-page" data-testid="strategy-detail">
+    <main className="tl-page tl-strategy-detail" data-testid="strategy-detail">
       <p className="tl-small" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
         <Link to={backToStrategiesHref}>← Strategies</Link>
-        {chosen?.symbol && (
-          <Link to={`/opportunities?symbol=${encodeURIComponent(chosen.symbol)}&strategy=${encodeURIComponent(s.templateId)}`} data-testid="strategy-view-stock-link">
-            View {chosen.symbol} in Stocks →
-          </Link>
-        )}
       </p>
       <PageIdentity
         title={strategyDisplayName(s)}
         description={strategyOverview(s)}
-        tags={<>{isAi && <span className="tl-tag tl-tag--sim">AI-assisted strategy</span>}<span className="tl-tag">Historical or simulated evidence</span></>}
-        action={s.workshopAvailable === true ? <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Customize</Link> : null}
+        tags={isAi ? <span className="tl-tag tl-tag--sim">AI-assisted strategy</span> : null}
+        action={s.workshopAvailable === true ? <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Add this bot</Link> : null}
       />
       {!s.version.current && (
         <div className="tl-notice" data-testid="earlier-version">An earlier version of this strategy, kept with its results for the record. <Link to={`/strategies/${encodeURIComponent(s.templateId)}`}>See the current version</Link></div>
       )}
       {!s.version.backtestable && !isAi && <div className="tl-notice" data-testid="not-backtestable">{s.version.reason || 'Not backtestable'}</div>}
 
+      <ContentSection title="How it trades" testId="tested-definition" className="tl-strategy-detail__first">
+        {isAi && <FactGrid label="AI trading limits" items={[
+          { key: 'capital', label: 'Starting simulated capital', value: moneyWhole(def.config.allocatedAmount ?? 10000) },
+          { key: 'order', label: 'Maximum per order', value: moneyWhole(def.config.maxOrderNotional ?? 2000) },
+          { key: 'frequency', label: 'Evaluation timing', value: describeEvaluationTiming(def.config, { isAi: true }) },
+        ]} />}
+        {uniqueStatements(describeGuards({
+          config: isAi ? { ...def.config, allocatedAmount: null, maxOrderNotional: null } : def.config,
+          rules: def.rules,
+        })).length > 0 && (
+          <div className="tl-content-rule-group">
+            {isAi && <h3 className="tl-content-subheading">Rules and limits</h3>}
+            <ul className="tl-rule-list">
+              {!isAi && <li>{def.config.direction === 'sell' ? 'Sells shares it already holds of' : 'Buys'} each symbol it’s tested on</li>}
+              {uniqueStatements(describeGuards({
+                config: isAi ? { ...def.config, allocatedAmount: null, maxOrderNotional: null } : def.config,
+                rules: def.rules,
+              })).map((g) => <li key={g}>{g}</li>)}
+              {def.parameters?.triggerPrice === 'close_before_window' && <li>Historical trigger: the last closing price before the selected test period</li>}
+            </ul>
+          </div>
+        )}
+      </ContentSection>
 
       <RecordedSection templateId={s.templateId} />
 
@@ -171,12 +216,11 @@ export default function StrategyDetail() {
         <p className="tl-content-help">{isAi
           ? 'Published strategy returns are compared with the result of buying and holding the same investments during the selected period. These figures are simulated, not returns earned by investors.'
           : 'A standardized historical test: the published rules replayed over past prices on each stock, compared with buying and holding it. It is not the trading record of the paper bot above, and not returns earned by investors.'}</p>
+        {bottomLine(s.summary?.[win], win) && <p className="tl-strategy-detail__verdict" data-testid="strategy-bottom-line">{bottomLine(s.summary[win], win)}</p>}
         <Summary s={s.summary?.[win] ? { ...s.summary[win], window: win } : { window: win, status: win === 'forward' ? 'awaiting_sessions' : 'unavailable' }} />
-
-
-
         {chosen && chosen.results?.curve && (
-          <div style={{ marginTop: 14 }}>
+          <div className="tl-strategy-detail__chart">
+            <p className="tl-strategy-detail__chart-label" data-testid="chart-symbol">Showing <strong>{chosen.symbol}</strong>{rows.filter((r) => r.status === 'ok').length > 1 ? ' · choose a stock in the table to compare' : ''}</p>
             <ValueChart
               points={chosen.results.curve.map((p) => ({ t: p.date, v: p.equity }))}
               secondaryPoints={chosen.results.buyAndHold?.curve?.map((p) => ({ t: p.date, v: p.equity }))}
@@ -191,9 +235,9 @@ export default function StrategyDetail() {
           </div>
         )}
         {rows.length > 0 && (
-          <div className="tl-internal-scroll">
+          <div className="tl-internal-scroll tl-strategy-detail__table">
             <table className="tl-table" data-testid="symbol-results">
-              <thead><tr><th>Stock</th><th className="r">Strategy return</th><th className="r">Buy-and-hold return</th><th className="r tl-hide-sm">Largest decline</th><th className="r">Trades</th><th className="r tl-hide-sm">Winning trades</th></tr></thead>
+              <thead><tr><th>Stock</th><th className="r">Strategy return</th><th className="r">Buy-and-hold return</th><th className="r">vs buy and hold</th><th className="r tl-hide-sm">Largest decline</th><th className="r">Trades</th><th className="r tl-hide-sm">Winning trades</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.symbol} data-testid="symbol-row" onClick={() => r.status === 'ok' && setSym(r.symbol)} style={{ cursor: r.status === 'ok' ? 'pointer' : 'default' }} aria-selected={chosen?.symbol === r.symbol}>
@@ -202,11 +246,12 @@ export default function StrategyDetail() {
                       <>
                         <td className={`r ${tone(r.results.metrics.returnPct)}`}>{pctText(r.results.metrics.returnPct)}</td>
                         <td className={`r ${tone(r.results.buyAndHold?.returnPct)}`}>{pctText(r.results.buyAndHold?.returnPct)}</td>
+                        <td className="r" data-testid="symbol-vs-hold">{vsHold(r)}</td>
                         <td className="r tl-hide-sm">{r.results.metrics.maxDrawdown ? `${r.results.metrics.maxDrawdown.pct.toFixed(2)}%` : '—'}</td>
                         <td className="r">{r.results.metrics.trades === 0 ? <span className="tl-muted" title={whyNot(r) ?? ''}>0{whyNot(r) ? ` · ${whyNot(r)}` : ''}</span> : r.results.metrics.trades}</td>
                         <td className="r tl-hide-sm">{r.results.metrics.winRate !== null ? `${Math.round(r.results.metrics.winRate * 100)}%` : '—'}</td>
                       </>
-                    ) : <td colSpan={5} className="tl-muted">{r.status === 'awaiting_sessions' ? 'The strategy has not completed enough trading sessions yet.' : r.status === 'not_backtestable' ? 'This strategy cannot be evaluated with the available historical test.' : r.reason ?? 'No completed result has been published.'}</td>}
+                    ) : <td colSpan={6} className="tl-muted">{r.status === 'awaiting_sessions' ? 'The strategy has not completed enough trading sessions yet.' : r.status === 'not_backtestable' ? 'This strategy cannot be evaluated with the available historical test.' : r.reason ?? 'No completed result has been published.'}</td>}
                   </tr>
                 ))}
               </tbody>
@@ -220,7 +265,7 @@ export default function StrategyDetail() {
           <div className="tl-section-head">
             <h2 className="tl-section-title" id="ai-feed-title">{STRATEGY_COPY.decisions}</h2>
           </div>
-          <p className="tl-content-help">These entries show recorded stock evaluations and any proposed orders. They are not a complete transcript of the AI system's reasoning or evidence that a trade was executed.</p>
+          <p className="tl-content-help">Recorded evaluations and any proposed orders. Not the AI's full reasoning, and not proof a trade executed.</p>
           {aiState.status === 'loading' ? (
             <span className="tl-skel" style={{ height: 48 }} aria-label={STRATEGY_COPY.loadingDecisions} />
           ) : aiState.status === 'error' ? (
@@ -269,63 +314,44 @@ export default function StrategyDetail() {
         </section>
       )}
 
-      <ContentSection title="How this strategy is configured" description="These are the trading limits and evaluation settings published for this strategy." testId="tested-definition">
-        {isAi && <FactGrid label="AI trading limits" items={[
-          { key: 'capital', label: 'Starting simulated capital', value: moneyWhole(def.config.allocatedAmount ?? 10000) },
-          { key: 'order', label: 'Maximum per order', value: moneyWhole(def.config.maxOrderNotional ?? 2000) },
-          { key: 'frequency', label: 'Evaluation timing', value: describeEvaluationTiming(def.config, { isAi: true }) },
-        ]} />}
-        {uniqueStatements(describeGuards({
-          config: isAi ? { ...def.config, allocatedAmount: null, maxOrderNotional: null } : def.config,
-          rules: def.rules,
-        })).length > 0 && (
-          <div className="tl-content-rule-group">
-            <h3 className="tl-content-subheading">Conditions that determine when the strategy can place an order</h3>
-            <ul className="tl-rule-list">
-              {!isAi && <li>{def.config.direction === 'sell' ? 'Sells shares it already holds of' : 'Buys'} each symbol it’s tested on</li>}
-              {uniqueStatements(describeGuards({
-                config: isAi ? { ...def.config, allocatedAmount: null, maxOrderNotional: null } : def.config,
-                rules: def.rules,
-              })).map((g) => <li key={g}>{g}</li>)}
-              {def.parameters?.triggerPrice === 'close_before_window' && <li>Historical trigger: the last closing price before the selected test period</li>}
-            </ul>
+      {s.version.current && <PlatformResults templateId={s.templateId} />}
+
+
+      <ContentSection title="Methodology" className="tl-strategy-method">
+        {s.design && (
+          <div data-testid="strategy-design">
+            <h3 className="tl-content-subheading">Design</h3>
+            <dl className="tl-facts">
+              <dt>Goal</dt><dd>{s.design.objective}</dd>
+              <dt>Compared against</dt><dd>{s.design.benchmark}</dd>
+              <dt>Decision method</dt><dd>{s.design.parameterBasis}</dd>
+              {s.design.developmentEnd && <><dt>Later historical test begins</dt><dd>After {sessionDate(s.design.developmentEnd, { year: true })}</dd></>}
+            </dl>
           </div>
         )}
+        <div data-testid="evidence-method">
+          <h3 className="tl-content-subheading">How results were tested</h3>
+          <ul className="tl-backtest-notes">
+            {uniqueStatements(s.assumptions).map((a) => <li key={a}>{a}</li>)}
+            {rows[0]?.riskPolicyVersion && <li>Risk policy: {rows[0].riskPolicyVersion}.</li>}
+            <li>Real orders may fill at different prices or times.</li>
+          </ul>
+          {rows.some((r) => r.parameters?.triggerPrice) && (
+            <p className="tl-small tl-muted">Test-specific trigger prices: {rows.filter((r) => r.parameters?.triggerPrice).map((r) => `${r.symbol} ${money(r.parameters.triggerPrice)} (${sessionDate(r.parameters.triggerFrom, { year: true })})`).join(' · ')}</p>
+          )}
+        </div>
+        <div data-testid="version-history">
+          <h3 className="tl-content-subheading">Published versions</h3>
+          <ul className="tl-backtest-notes" data-testid="version-list">
+            {s.versions.map((v) => (
+              <li key={v.id}>
+                {v.selected ? <strong>{v.id.slice(3, 11)}</strong> : <Link to={v.current ? `/strategies/${encodeURIComponent(s.templateId)}` : `/strategies/${encodeURIComponent(s.templateId)}?version=${v.id}`}>{v.id.slice(3, 11)}</Link>}
+                {' '}· published {sessionDate(v.firstSession, { year: true })}{v.current ? ' · current' : ''}
+              </li>
+            ))}
+          </ul>
+        </div>
       </ContentSection>
-
-      {s.design && (
-        <TechnicalDetail label="How this strategy is defined and compared" testId="strategy-design">
-          <p className="tl-content-help">The following information describes the published strategy objective, the comparison used to evaluate it, and the available decision method.</p>
-          <dl className="tl-facts">
-            <dt>What the strategy is designed to do</dt><dd>{s.design.objective}</dd>
-            <dt>How performance is compared</dt><dd>{s.design.benchmark}</dd>
-            <dt>How trading decisions are evaluated</dt><dd>{s.design.parameterBasis}</dd>
-            {s.design.developmentEnd && <><dt>Additional historical testing begins</dt><dd>After {sessionDate(s.design.developmentEnd, { year: true })}</dd></>}
-          </dl>
-        </TechnicalDetail>
-      )}
-
-      <TechnicalDetail label="How the performance results were tested" testId="evidence-method">
-        <p className="tl-content-help">Historical tests and simulated trades do not predict future investment returns. Actual brokerage orders may execute at different prices or times.</p>
-        <ul className="tl-backtest-notes">
-          {uniqueStatements(s.assumptions).map((a) => <li key={a}>{a}</li>)}
-          {rows[0]?.riskPolicyVersion && <li>Risk policy: {rows[0].riskPolicyVersion}.</li>}
-        </ul>
-        {rows.some((r) => r.parameters?.triggerPrice) && (
-          <p className="tl-small tl-muted">Test-specific trigger prices: {rows.filter((r) => r.parameters?.triggerPrice).map((r) => `${r.symbol} ${money(r.parameters.triggerPrice)} (${sessionDate(r.parameters.triggerFrom, { year: true })})`).join(' · ')}</p>
-        )}
-      </TechnicalDetail>
-      <TechnicalDetail label="Previous published versions" testId="version-history">
-        <p className="tl-content-help">Each published version keeps its own strategy definition and results, so earlier tests remain distinguishable from current ones.</p>
-        <ul className="tl-backtest-notes" data-testid="version-list">
-          {s.versions.map((v) => (
-            <li key={v.id}>
-              {v.selected ? <strong>{v.id.slice(3, 11)}</strong> : <Link to={v.current ? `/strategies/${encodeURIComponent(s.templateId)}` : `/strategies/${encodeURIComponent(s.templateId)}?version=${v.id}`}>{v.id.slice(3, 11)}</Link>}
-              {' '}· published {sessionDate(v.firstSession, { year: true })}{v.current ? ' · current' : ''}
-            </li>
-          ))}
-        </ul>
-      </TechnicalDetail>
     </main>
   )
 }

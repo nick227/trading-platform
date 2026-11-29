@@ -13,7 +13,7 @@ export function evidenceLabel(window) {
 /** Distinguishes missing evidence from zero performance. */
 export function evidenceState(summary, window = 'forward') {
   if (summary?.status === 'ok') return null
-  if (summary?.status === 'awaiting_sessions' || (!summary && window === 'forward')) {
+  if (summary?.status === 'awaiting_sessions' || summary?.status === 'pending' || (!summary && window === 'forward')) {
     return {
       title: 'Results pending',
       description: summary?.reason || 'This strategy has not recorded any qualifying forward paper trades. Performance results will become available when sufficient verified trading activity exists.',
