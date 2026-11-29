@@ -1,6 +1,7 @@
 /** research-console-read-v1 proxy helpers. */
 
 export const CONSOLE_SECTIONS = [
+  'brief',
   'foundation',
   'market',
   'discovery',

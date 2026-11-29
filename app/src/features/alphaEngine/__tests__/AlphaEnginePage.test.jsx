@@ -22,6 +22,33 @@ const STRATEGIES = [
 ]
 
 function payload(path) {
+  if (path.endsWith('/brief')) {
+    return {
+      publication: {
+        dataset_status: 'current',
+        as_of: '2026-11-27',
+        strategy: 'trend_momentum_v1',
+        direction: 'BUY',
+        horizon: '5d',
+        confidence: 0.476898,
+        verdict: 'no_proven_edge',
+        holdout: { precision: 0.476898, baseline_rate: 0.487302, signals: 606 },
+        call_count: 2,
+        calls: [
+          { ticker: 'NVDA', direction: 'BUY', horizon: '5d', confidence: 0.476898, entry_price: 100, momentum: 0.08, predicted_return: 0.04 },
+          { ticker: 'MSFT', direction: 'BUY', horizon: '5d', confidence: 0.476898, entry_price: 100, momentum: 0.01, predicted_return: null },
+        ],
+      },
+      discovery: {
+        dataset_status: 'stale',
+        as_of: '2026-11-19',
+        horizon_days: 5,
+        rows: [{ strategy: 'silent_compounder', n: 32, win_rate: 0.21875, avg_return: -0.023 }],
+      },
+      strategies: empty,
+      scores: empty,
+    }
+  }
   if (path.endsWith('/foundation')) {
     return {
       health: { overall: 'WARN' },
@@ -69,12 +96,23 @@ describe('AlphaEnginePage', () => {
     render(<MemoryRouter><AlphaEnginePage /></MemoryRouter>)
 
     expect(await screen.findByRole('heading', { name: 'Alpha Engine' })).toBeInTheDocument()
+    expect(screen.getAllByText('Buy').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('5 sessions').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('47.7%').length).toBeGreaterThan(0)
+    expect(screen.getByText('48.7%')).toBeInTheDocument()
+    expect(screen.getByText('No proven edge')).toBeInTheDocument()
+    expect(screen.getByText('+4.0%')).toBeInTheDocument()
+    expect(screen.getByText('21.9%')).toBeInTheDocument()
+    expect(screen.queryByText('0.476898')).not.toBeInTheDocument()
     expect(screen.getByRole('navigation', { name: 'Alpha Engine sections' })).toBeInTheDocument()
     expect(await screen.findByText('AAPL')).toBeInTheDocument()
     expect(screen.getAllByText('stale').length).toBeGreaterThan(0)
     expect(screen.getAllByText('empty').length).toBeGreaterThan(0)
     expect(screen.getAllByText('inactive').length).toBeGreaterThan(0)
-    for (const name of STRATEGIES) expect(screen.getByText(name)).toBeInTheDocument()
+    for (const name of STRATEGIES) {
+      const label = name.replaceAll('_', ' ')
+      expect(screen.getAllByText(label.charAt(0).toUpperCase() + label.slice(1)).length).toBeGreaterThan(0)
+    }
     expect(screen.queryByText('/secret/alpha.db')).not.toBeInTheDocument()
 
     expect(screen.getAllByText('No rows').length).toBeGreaterThan(0)

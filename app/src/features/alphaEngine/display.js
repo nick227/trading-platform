@@ -1,0 +1,156 @@
+import { DASH, dateTime, money, ratioPct, sessionDate } from '../../ui/format'
+
+const PRICE = new Set(['open', 'high', 'low', 'close', 'entry_price', 'entry_close', 'exit_close'])
+const RATE = new Set([
+  'confidence', 'accuracy', 'win_rate', 'direction_hit_rate', 'model_accuracy', 'baseline_accuracy',
+  'p_final', 'stability_score', 'efficiency_rating', 'score', 'conviction', 'backtest_accuracy',
+  'live_accuracy', 'threshold', 'max_score', 'ws', 'wq', 'agreement_bonus', 'ic_score', 'lift',
+  'feature_importance', 'weight',
+])
+const RETURN = new Set([
+  'return_pct', 'avg_return', 'avg_residual_alpha', 'total_return_pred', 'total_return_actual',
+  'total_return_error', 'return_1h', 'momentum', 'predicted_return',
+])
+const COUNT = new Set(['volume', 'row_count', 'n', 'prediction_count', 'candidate_count', 'signals', 'samples'])
+const WHEN = new Set([
+  'timestamp', 'as_of', 'as_of_date', 'created_at', 'updated_at', 'train_start', 'train_end',
+  'coverage_start', 'coverage_end', 'received_at', 'month', 'prediction_start', 'prediction_end',
+  'entry_date', 'exit_date', 'computed_at',
+])
+const NAMED = new Set(['strategy_type', 'strategy_id', 'strategy', 'group_value'])
+
+const LABELS = {
+  ticker: 'Symbol',
+  symbol: 'Symbol',
+  strategy_type: 'Strategy',
+  strategy_id: 'Strategy',
+  strategy: 'Strategy',
+  group_value: 'Strategy',
+  as_of_date: 'As of',
+  as_of: 'As of',
+  entry_price: 'Entry',
+  entry_close: 'Entry',
+  exit_close: 'Exit',
+  confidence: 'Confidence',
+  horizon: 'Horizon',
+  horizon_days: 'Horizon',
+  prediction: 'Direction',
+  direction: 'Direction',
+  direction_hit_rate: 'Hit rate',
+  total_return_pred: 'Predicted return',
+  total_return_actual: 'Actual return',
+  total_return_error: 'Error',
+  avg_return: 'Average return',
+  return_pct: 'Return',
+  win_rate: 'Win rate',
+  momentum: '20-session momentum',
+  predicted_return: 'Predicted change',
+  dataset_status: 'Status',
+  row_count: 'Rows',
+  candidate_count: 'Candidates',
+  prediction_count: 'Predictions',
+  model_accuracy: 'Accuracy',
+  baseline_accuracy: 'Baseline',
+  operational_status: 'Status',
+  feature_importance: 'Importance',
+  p_final: 'Consensus',
+  n: 'Samples',
+  open: 'Open',
+  high: 'High',
+  low: 'Low',
+  close: 'Close',
+  volume: 'Volume',
+  timeframe: 'Timeframe',
+  timestamp: 'When',
+  name: 'Name',
+  score: 'Score',
+  reason: 'Reason',
+  action: 'Action',
+  risk: 'Risk',
+  regime: 'Regime',
+  accuracy: 'Accuracy',
+  loop_type: 'Loop',
+  status: 'Status',
+  created_at: 'When',
+  updated_at: 'Updated',
+}
+
+const finite = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
+
+export function columnLabel(column) {
+  return LABELS[column] || String(column).replaceAll('_', ' ')
+}
+
+export function plainName(value) {
+  const text = String(value ?? '').replaceAll('_', ' ')
+  return text ? text.charAt(0).toUpperCase() + text.slice(1) : DASH
+}
+
+export function signedRatio(value, digits = 1) {
+  if (!finite(value)) return DASH
+  const pct = Number(value) * 100
+  const body = `${Math.abs(pct).toFixed(digits)}%`
+  if (Math.abs(pct) < 0.05) return body
+  return `${pct > 0 ? '+' : '−'}${body}`
+}
+
+export function horizonLabel(value) {
+  const match = String(value ?? '').match(/^(\d+)d$/)
+  if (!match) return value ? String(value) : DASH
+  const count = Number(match[1])
+  return `${count} ${count === 1 ? 'session' : 'sessions'}`
+}
+
+export function directionLabel(value) {
+  const labels = { buy: 'Buy', sell: 'Sell', up: 'Up', down: 'Down', hold: 'Hold', watch: 'Watch' }
+  return labels[String(value ?? '').toLowerCase()] || (value ? String(value) : DASH)
+}
+
+export function verdictLabel(verdict) {
+  const labels = {
+    no_proven_edge: 'No proven edge',
+    edge_not_out_of_sample: 'Edge not out of sample',
+    beat_baseline: 'Beat its baseline',
+    not_evaluated: 'Edge not evaluated',
+  }
+  return labels[verdict] || labels.not_evaluated
+}
+
+export function displayValue(column, value) {
+  if (value == null || value === '') return DASH
+  if (typeof value === 'object') return JSON.stringify(value)
+  if (column === 'horizon' || column === 'horizon_days') {
+    return column === 'horizon_days' ? horizonLabel(`${value}d`) : horizonLabel(value)
+  }
+  if (column === 'prediction' || column === 'direction' || column === 'action') return directionLabel(value)
+  if (NAMED.has(column)) return plainName(value)
+  if (WHEN.has(column)) {
+    const text = String(value)
+    if (text.length <= 10) return sessionDate(text, { year: true })
+    return dateTime(text) || text
+  }
+  if (!finite(value)) return String(value)
+  if (PRICE.has(column)) return money(value)
+  if (RATE.has(column)) return ratioPct(value)
+  if (RETURN.has(column)) return signedRatio(value)
+  if (COUNT.has(column)) return Number(value).toLocaleString('en-US', { maximumFractionDigits: 0 })
+  return Number(value).toLocaleString('en-US', { maximumFractionDigits: 2 })
+}
+
+function csvCell(value) {
+  const text = value == null ? '' : typeof value === 'object' ? JSON.stringify(value) : String(value)
+  return /[",\n]/.test(text) ? `"${text.replaceAll('"', '""')}"` : text
+}
+
+export function downloadCsv(filename, columns, rows) {
+  const lines = [
+    columns.map(columnLabel).join(','),
+    ...(rows ?? []).map((row) => columns.map((column) => csvCell(row[column])).join(',')),
+  ]
+  const url = URL.createObjectURL(new Blob([lines.join('\n')], { type: 'text/csv' }))
+  const link = document.createElement('a')
+  link.href = url
+  link.download = filename
+  link.click()
+  URL.revokeObjectURL(url)
+}

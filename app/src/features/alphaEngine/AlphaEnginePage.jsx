@@ -9,17 +9,21 @@ import PredictionsSection from './PredictionsSection'
 import StrategiesSection from './StrategiesSection'
 import ConsensusSection from './ConsensusSection'
 import MlSection from './MlSection'
+import ResearchHero from './ResearchHero'
+import ResearchPerformance from './ResearchPerformance'
 import './console.css'
 
 const LINKS = [
-  ['system', 'System status'],
-  ['market', 'Market data'],
+  ['research', 'Research'],
+  ['performance', 'Performance'],
+  ['market', 'Market'],
   ['discovery', 'Discovery'],
-  ['events', 'Events'],
   ['predictions', 'Predictions'],
   ['strategies', 'Strategies'],
   ['consensus', 'Consensus'],
-  ['ml', 'Machine learning'],
+  ['events', 'Events'],
+  ['ml', 'Models'],
+  ['system', 'System'],
 ]
 
 const INITIAL = {
@@ -35,6 +39,7 @@ const INITIAL = {
 export default function AlphaEnginePage() {
   const location = useLocation()
   const [queries, setQueries] = useState(INITIAL)
+  const brief = useConsoleSection('brief', {})
   const foundation = useConsoleSection('foundation', {})
   const market = useConsoleSection('market', queries.market)
   const discovery = useConsoleSection('discovery', queries.discovery)
@@ -59,14 +64,16 @@ export default function AlphaEnginePage() {
           <Link to="/tasks">Tasks</Link>
         </nav>
       </header>
-      <FoundationSection state={foundation} />
+      <ResearchHero state={brief} />
+      <ResearchPerformance state={brief} />
       <MarketSection state={market} query={queries.market} setQuery={set('market')} />
       <DiscoverySection state={discovery} query={queries.discovery} setQuery={set('discovery')} />
-      <EventsSection state={events} query={queries.events} setQuery={set('events')} />
       <PredictionsSection state={predictions} query={queries.predictions} setQuery={set('predictions')} />
       <StrategiesSection state={strategies} query={queries.strategies} setQuery={set('strategies')} />
       <ConsensusSection state={consensus} query={queries.consensus} setQuery={set('consensus')} />
+      <EventsSection state={events} query={queries.events} setQuery={set('events')} />
       <MlSection state={ml} query={queries.ml} setQuery={set('ml')} />
+      <FoundationSection state={foundation} />
     </main>
   )
 }

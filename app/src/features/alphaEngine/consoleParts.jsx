@@ -1,6 +1,7 @@
 import { useState } from 'react'
 import ValueChart from '../../ui/ValueChart'
 import { Button, StatusBadge } from '../../components/ui'
+import { columnLabel, displayValue, downloadCsv } from './display'
 
 const NUMERIC = new Set([
   'open', 'high', 'low', 'close', 'volume', 'score', 'row_count', 'candidate_count', 'max_score',
@@ -10,7 +11,7 @@ const NUMERIC = new Set([
   'conviction', 'accuracy', 'stability_score', 'direction_hit_rate', 'total_return_pred',
   'total_return_actual', 'total_return_error', 'efficiency_rating', 'entry_price', 'prediction_count',
   'backtest_score', 'live_score', 'sentiment_score', 'quant_score', 'entry_close', 'exit_close',
-  'horizon_days', 'n', 'lift', 'backtest_accuracy', 'live_accuracy',
+  'horizon_days', 'n', 'lift', 'backtest_accuracy', 'live_accuracy', 'momentum', 'predicted_return',
 ])
 
 const BADGE = {
@@ -18,13 +19,36 @@ const BADGE = {
   succeeded: 'running', running: 'running', failed: 'error', blocked: 'paused', skipped: 'paused', partial: 'paused',
 }
 
-export function cellText(value) {
-  if (value == null) return 'null'
-  return typeof value === 'object' ? JSON.stringify(value) : String(value)
+export function cellText(column, value) {
+  return displayValue(column, value)
 }
 
 export function headerText(column) {
-  return column.replaceAll('_', ' ')
+  return columnLabel(column)
+}
+
+export function ExportLink({ filename, columns, rows }) {
+  if (!rows?.length || !columns?.length) return null
+  return (
+    <Button type="button" variant="secondary" size="sm" onClick={() => downloadCsv(filename, columns, rows)}>
+      Export
+    </Button>
+  )
+}
+
+export function StoredRecords({ title, dataset, columns, filename, note, hideStatus }) {
+  const rows = dataset?.rows ?? []
+  const total = dataset?.total
+  const loaded = total != null && total > rows.length ? `${rows.length.toLocaleString()} of ${total.toLocaleString()}` : null
+  return (
+    <div className="ae-block-head">
+      <h3>{title}</h3>
+      {note ? <span className="ae-note">{note}</span> : null}
+      {loaded ? <span className="ae-note">{loaded}</span> : null}
+      {hideStatus ? null : <StatusText status={dataset?.dataset_status} asOf={dataset?.as_of} />}
+      <ExportLink filename={filename} columns={columns} rows={rows} />
+    </div>
+  )
 }
 
 export function StatusText({ status, asOf }) {
@@ -70,6 +94,7 @@ export function DataCard({ title, dataset, columns, onPage, selected, onSelect, 
         <h3>{title}</h3>
         {note ? <span className="ae-note">{note}</span> : null}
         {hideStatus ? null : <StatusText status={dataset?.dataset_status} asOf={dataset?.as_of} />}
+        <ExportLink filename={`${title.replaceAll(' ', '-')}.csv`} columns={columns} rows={rows} />
       </div>
       <div className="tl-internal-scroll ae-table-wrap">
         <table className="tl-table">
@@ -81,7 +106,7 @@ export function DataCard({ title, dataset, columns, onPage, selected, onSelect, 
               <tr><td colSpan={columns.length}>No rows</td></tr>
             ) : rows.map((row, index) => (
               <tr key={`${title}-${index}`} className={onSelect ? 'tl-row-click' : undefined} aria-selected={chosen === row || undefined} onClick={() => onSelect?.({ table: title, row })}>
-                {columns.map((column) => <td key={column} className={NUMERIC.has(column) ? 'r' : undefined}>{cellText(row[column])}</td>)}
+                {columns.map((column) => <td key={column} className={NUMERIC.has(column) ? 'r' : undefined}>{cellText(column, row[column])}</td>)}
               </tr>
             ))}
           </tbody>
