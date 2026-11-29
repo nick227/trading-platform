@@ -1,7 +1,6 @@
 import { NavLink, Navigate, Route, Routes } from 'react-router-dom'
 import EngineView from './EngineView'
 import PricesView from './PricesView'
-import RecordsView from './RecordsView'
 import ResearchHero from './ResearchHero'
 import ResearchPerformance from './ResearchPerformance'
 import { useConsoleSection } from './useConsoleSection'
@@ -9,9 +8,8 @@ import './console.css'
 
 const TABS = [
   ['/alpha-engine', 'Research', true],
-  ['/alpha-engine/performance', 'Performance', false],
+  ['/alpha-engine/results', 'Results', false],
   ['/alpha-engine/prices', 'Prices', false],
-  ['/alpha-engine/records', 'Records', false],
 ]
 
 function ResearchRoute() {
@@ -45,9 +43,10 @@ export default function AlphaEnginePage() {
       </header>
       <Routes>
         <Route index element={<ResearchRoute />} />
-        <Route path="performance" element={<PerformanceRoute />} />
+        <Route path="results" element={<PerformanceRoute />} />
+        <Route path="performance" element={<Navigate to="/alpha-engine/results" replace />} />
         <Route path="prices" element={<PricesView />} />
-        <Route path="records" element={<RecordsView />} />
+        <Route path="records" element={<Navigate to="/alpha-engine" replace />} />
         <Route path="*" element={<Navigate to="/alpha-engine" replace />} />
       </Routes>
     </main>

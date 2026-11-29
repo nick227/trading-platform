@@ -1,5 +1,15 @@
 .ae-page { display: flex; flex-direction: column; gap: var(--tl-gap-section); }
-.ae-header { display: flex; flex-direction: column; gap: 4px; }
+.ae-header {
+  position: sticky;
+  top: 60px;
+  z-index: 30;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  background: var(--tl-surface);
+  margin-inline: calc(-1 * var(--tl-gutter));
+  padding: 8px var(--tl-gutter) 0;
+}
 .ae-tabs { display: flex; flex-wrap: wrap; gap: 4px 28px; border-bottom: 1px solid var(--tl-line); }
 .ae-page .ae-tabs a { color: var(--tl-muted); text-decoration: none; padding: 12px 0 10px; font-weight: 600; }
 .ae-page .ae-tabs a:hover { color: var(--tl-ink); text-decoration: none; }
