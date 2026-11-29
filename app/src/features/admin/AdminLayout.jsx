@@ -195,11 +195,11 @@ export default function AdminLayout() {
           {stopActive && (
             <div className="tl-admin-stop-banner" role="alert" data-testid="admin-emergency-banner">
               <div>
-                <h2>Paper bot is halted</h2>
+                <h2>Paper bots are halted</h2>
                 <p>
                   Halted {emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}
-                  {emergencyStop.reason ? ` · "${emergencyStop.reason}"` : ''}. TradeLoom&apos;s own paper bots are paused
-                  and will not place new paper orders. Customer bots are not affected.
+                  {emergencyStop.reason ? ` · "${emergencyStop.reason}"` : ''}. This covers every TradeLoom platform account:
+                  the AI bot and the strategy paper bots are paused and will not place new paper orders. Customer bots are not changed.
                 </p>
               </div>
               <Link to="/admin/system#emergency-stop" className="tl-btn tl-btn--secondary tl-btn--sm">

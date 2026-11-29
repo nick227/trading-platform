@@ -1,17 +1,18 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { post } from '../../../api/client'
+import { get, post } from '../../../api/client'
 import { useAuth } from '../../../app/AuthProvider'
-import { getTradingMode, isSimulated } from '../../../components/ModeBadge'
+import ModeBadge, { getTradingMode, isSimulated } from '../../../components/ModeBadge'
 import { Field, Input, Select } from '../../../components/ui/Field'
-import { describeAction, describeGuards } from '../../../ui/describeBot'
-import { buildBotFromDraft, createBotConfiguration, formatDesiredRules, initCreateDraft, mapServerValidationError, validateBuilderDraft } from './builderModel'
+import { createBotConfiguration, formatDesiredRules, initCreateDraft, mapServerValidationError, validateBuilderDraft } from './builderModel'
 import { loadWizardData } from './builderData'
 import { strategyPresentation } from '../strategyPresentation'
 import './simple-create-bot.css'
 
 const amount = value => '$' + Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
 const numeric = value => String(value ?? '').replace(/[^0-9.]/g, '')
+const needsMarketPrice = template => (template?.rules ?? []).some(rule => rule.type === 'price_threshold' && rule.enabled !== false && !(Number(rule.config?.price) > 0))
+const validPrice = value => Number.isFinite(Number(value)) && Number(value) > 0
 
 /** Account supported tickers take precedence; fall back to the template's actual universe. */
 export function supportedStocks(template, eligibleSymbols) {
@@ -34,11 +35,11 @@ export function initializeTemplateDraft(template, data, eligibleSymbols, request
   return draft
 }
 
-function NumberSetting({ label, value, error, onChange, onBlur, help, field }) {
+function NumberSetting({ label, value, error, onChange, onBlur, help, placeholder, field }) {
   return <div data-error-field={field}>
     <Field label={label} error={error || null} help={help}>
       {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
-        <Input id={id} inputMode="decimal" value={String(value ?? '')}
+        <Input id={id} inputMode="decimal" value={String(value ?? '')} placeholder={placeholder}
           aria-invalid={invalid} aria-describedby={describedby}
           onChange={e => onChange(numeric(e.target.value))} onBlur={onBlur} />}
     </Field>
@@ -62,6 +63,7 @@ export default function SimpleCreateBot() {
   const [saving, setSaving] = useState(false)
   const [serverErrors, setServerErrors] = useState({})
   const [submitError, setSubmitError] = useState(null)
+  const [quoteDefault, setQuoteDefault] = useState({ status: 'idle', ticker: '', price: null, updatedAt: null })
   const formRef = useRef(null)
 
   useEffect(() => {
@@ -79,9 +81,33 @@ export default function SimpleCreateBot() {
   }, []) // Do not discard a user's edits on account-provider re-renders.
 
   const stockOptions = useMemo(() => supportedStocks(template, brokerStatus?.tradableSymbols), [template, brokerStatus?.tradableSymbols])
-  const preview = useMemo(() => draft && template ? buildBotFromDraft(draft, template) : null, [draft, template])
-  const conditions = useMemo(() => preview ? describeGuards(preview).filter(condition =>
-    !condition.includes('simulated capital') && !condition.includes('per order')) : [], [preview])
+  const marketLinkedPrice = needsMarketPrice(template)
+  useEffect(() => {
+    const ticker = draft?.symbolsText?.trim()?.toUpperCase()
+    if (!template || !marketLinkedPrice || !ticker) {
+      setQuoteDefault({ status: 'idle', ticker: '', price: null, updatedAt: null })
+      return undefined
+    }
+    let active = true
+    setQuoteDefault({ status: 'loading', ticker, price: null, updatedAt: null })
+    // Delayed when typing a ticker to avoid one market request per keystroke.
+    const timeout = setTimeout(() => {
+      get('/market/quote/' + encodeURIComponent(ticker)).then(quote => {
+        if (!active) return
+        const price = Number(quote?.price)
+        if (!validPrice(price)) throw new Error('Price is unavailable')
+        // 2–4 decimal places support ordinary stocks and small-price equities.
+        const formatted = String(Number(price.toFixed(price < 1 ? 4 : 2)))
+        setQuoteDefault({ status: 'ready', ticker, price: formatted, updatedAt: quote?.updatedAt ?? null })
+        setDraft(current => current?.templateId === template.id && current.symbolsText === ticker && !validPrice(current.trigger?.price)
+          ? { ...current, trigger: { ...current.trigger, price: formatted } }
+          : current)
+      }).catch(() => {
+        if (active) setQuoteDefault({ status: 'unavailable', ticker, price: null, updatedAt: null })
+      })
+    }, 120)
+    return () => { active = false; clearTimeout(timeout) }
+  }, [template?.id, draft?.symbolsText, marketLinkedPrice])
   const errors = useMemo(() => draft ? validateBuilderDraft(draft, {
     buyingPower: data?.buyingPower ?? null,
     tradableSymbols: eligibleSymbols.length ? eligibleSymbols : null,
@@ -96,8 +122,12 @@ export default function SimpleCreateBot() {
     setDraft(old => ({ ...old, [key]: { ...old[key], [subKey]: value } }))
   }
   const chooseStock = ticker => {
-    setServerErrors(old => ({ ...old, symbols: null, name: null }))
-    setDraft(old => ({ ...old, symbolsText: ticker, name: `${template.name} · ${ticker}` }))
+    setServerErrors(old => ({ ...old, symbols: null, name: null, triggerPrice: null }))
+    setDraft(old => ({
+      ...old, symbolsText: ticker, name: `${template.name} · ${ticker}`,
+      // A previous stock's absolute trigger must never carry over to a new stock.
+      ...(needsMarketPrice(template) ? { trigger: { ...old.trigger, price: '' } } : {}),
+    }))
   }
   const switchTemplate = id => {
     const next = data.templates.find(item => item.id === id && item.available)
@@ -115,20 +145,19 @@ export default function SimpleCreateBot() {
     chooseStock(fallback.symbolsText)
   }
   const onCapitalChange = value => {
-    const originalLimit = Number(template.config?.maxOrderNotional ?? draft.maxPerOrder)
-    setServerErrors(old => ({ ...old, capital: null, maxPerOrder: null }))
-    setDraft(old => ({
-      ...old,
-      capital: numeric(value),
-      // Keep the template's per-order cap; never silently increase risk as allocation grows.
-      maxPerOrder: String(Math.min(Number.isFinite(originalLimit) && originalLimit > 0 ? originalLimit : Number(old.maxPerOrder), Number(value) || 0)),
-    }))
+    setServerErrors(old => ({ ...old, capital: null }))
+    setDraft(old => ({ ...old, capital: numeric(value) }))
   }
 
   const resetEmptyAmount = () => {
     if (draft.capital !== '') return
     const fallback = initializeTemplateDraft(template, data, brokerStatus?.tradableSymbols, draft.symbolsText)
     onCapitalChange(fallback.capital)
+  }
+  const resetEmptyTradeLimit = () => {
+    if (draft.maxPerOrder !== '') return
+    const fallback = initializeTemplateDraft(template, data, brokerStatus?.tradableSymbols, draft.symbolsText)
+    change('maxPerOrder', String(Math.min(Number(fallback.maxPerOrder), Number(draft.capital) || Number(fallback.capital))))
   }
   const resetEmptySetting = (setting) => {
     if (setting.value !== '' && setting.value !== undefined && setting.value !== null) return
@@ -144,8 +173,11 @@ export default function SimpleCreateBot() {
       exitReversal: fallback.exit?.reversal?.pct,
       dailyLoss: fallback.dailyLoss?.maxLoss,
       positionLimit: fallback.positionLimit?.maxShares,
+      cooldown: fallback.cooldown?.hours,
+      trendBars: fallback.trend?.confirmationBars,
     }
-    const defaultValue = defaults[setting.field]
+    const defaultValue = setting.field === 'triggerPrice' && marketLinkedPrice && quoteDefault.ticker === draft.symbolsText && quoteDefault.status === 'ready'
+      ? quoteDefault.price : defaults[setting.field]
     if (defaultValue !== '' && defaultValue !== undefined && defaultValue !== null) setting.update(String(defaultValue))
   }
 
@@ -155,7 +187,7 @@ export default function SimpleCreateBot() {
     setSubmitError(null)
     if (Object.keys(errors).length) {
       const first = ['symbols','triggerPrice','minScore','maxAgeHours','maxDriftPct','capital','maxPerOrder',
-        'relVolume','priceChange','exit','dailyLoss','positionLimit','cooldown','name'].find(key => errors[key])
+        'relVolume','priceChange','exit','dailyLoss','positionLimit','cooldown','trendSymbol','trendBars','name'].find(key => errors[key])
       formRef.current?.querySelector('[data-error-field="' + first + '"] input, [data-error-field="' + first + '"] select')?.focus()
       return
     }
@@ -184,9 +216,20 @@ export default function SimpleCreateBot() {
   const modeBlocked = mode !== 'paper'
   const blocked = modeBlocked || !data.portfolioId
   const settings = []
+  if (draft.triggerType === 'trend_filter') settings.push({
+    field: 'trendBars', label: 'Trend confirmation periods', value: draft.trend?.confirmationBars,
+    update: value => changeNested('trend', 'confirmationBars', value, 'trendBars'),
+  })
   if (hasPrice) settings.push({
     field: 'triggerPrice', label: 'Trigger price ($)', value: draft.trigger?.price,
-    help: null,
+    help: marketLinkedPrice
+      ? quoteDefault.status === 'ready' && quoteDefault.ticker === draft.symbolsText
+        ? 'From latest available market price' + (quoteDefault.updatedAt ? ' · ' + new Date(quoteDefault.updatedAt).toLocaleDateString() : '')
+        : quoteDefault.status === 'unavailable'
+          ? 'Stock price unavailable. Enter a trigger price.'
+          : 'Getting the latest available stock price…'
+      : null,
+    placeholder: marketLinkedPrice && quoteDefault.status === 'loading' ? 'Loading stock price…' : 'Enter a price',
     update: value => changeNested('trigger', 'price', value, 'triggerPrice'),
   })
   if (hasResearch) {
@@ -228,10 +271,17 @@ export default function SimpleCreateBot() {
     field: 'positionLimit', label: 'Maximum shares per stock',
     value: draft.positionLimit.maxShares, update: value => changeNested('positionLimit', 'maxShares', value),
   })
+  if (draft.cooldown?.on) settings.push({
+    field: 'cooldown', label: 'Minimum hours between trades', value: draft.cooldown.hours,
+    update: value => changeNested('cooldown', 'hours', value),
+  })
 
   return <main className="tl-page tl-simple-builder" data-testid="algorithm-builder">
     <Link to="/bots" className="tl-back">← My Bots</Link>
-    <header className="tl-simple-builder__heading"><h1>Add Bot</h1></header>
+    <header className="tl-simple-builder__heading">
+      <h1>Add Bot</h1>
+      <ModeBadge brokerStatus={brokerStatus} loading={brokerStatusLoading} error={brokerStatusError} />
+    </header>
     {modeBlocked && <div className="tl-notice tl-notice--warn" role="status">
       {mode === 'live-disabled' ? 'Real-money bot activation is not enabled yet.' :
         mode === 'checking' ? 'Checking your trading account.' :
@@ -269,47 +319,65 @@ export default function SimpleCreateBot() {
       </section>
 
       <section className="tl-simple-builder__section" aria-labelledby="allocation-heading">
-        <h2 id="allocation-heading">Investment allocation</h2>
-        <div className="tl-simple-builder__amount" data-error-field="capital">
-          <Field label="Amount to allocate ($)" error={fieldError('capital')}
-            help="Your budget for this bot. It can place multiple trades without exceeding this allocation.">
-            {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
-              <Input id={id} value={draft.capital} aria-invalid={invalid} aria-describedby={describedby}
-                inputMode="decimal" onChange={e => onCapitalChange(e.target.value)}
-                onBlur={resetEmptyAmount} />}
-          </Field>
-        </div>
-        <p className="tl-simple-builder__compact">Maximum for one trade: {amount(draft.maxPerOrder)}</p>
-        {fieldError('maxPerOrder') && <p role="alert" className="tl-field-error">{fieldError('maxPerOrder')}</p>}
-      </section>
-
-      <section className="tl-simple-builder__section" aria-labelledby="settings-heading">
-        <div className="tl-simple-builder__section-head">
-          <h2 id="settings-heading">Strategy settings</h2>
-        </div>
-
-        <div className="tl-simple-builder__behavior" data-testid="strategy-behavior">
-          <h3>When it trades</h3>
-          <p data-testid="strategy-action">{describeAction(preview)}</p>
-          {conditions.length > 0 && <ul data-testid="strategy-conditions">
-            {conditions.map(condition => <li key={condition}>{condition}</li>)}
-          </ul>}
-        </div>
-        {settings.length > 0 && <>
-          <h3 className="tl-simple-builder__settings-heading">Settings you can change</h3>
-          <div className="tl-simple-builder__settings">
-            {settings.map(setting => <NumberSetting key={setting.field} field={setting.field}
-              label={setting.label} value={setting.value} onBlur={() => resetEmptySetting(setting)}
-              error={fieldError(setting.field === 'exitReversal' ? 'exit' : setting.field)}
-              help={setting.help} onChange={setting.update} />)}
+        <h2 id="allocation-heading">Bot budget</h2>
+        <p className="tl-simple-builder__balance" data-testid="available-funds" role="status">
+          {Number.isFinite(data.buyingPower) && data.buyingPower >= 0
+            ? <>Available to trade: <strong>{amount(data.buyingPower)}</strong></>
+            : 'Available funds could not be verified.'}
+          {' · '}{simulated ? 'Simulation funds' : mode === 'paper' ? 'Paper trading funds' : mode === 'live-disabled' ? 'Real account · trading disabled' : 'Account status not verified'}
+        </p>
+        <div className="tl-simple-builder__settings">
+          <div data-error-field="capital">
+            <Field label="Bot budget ($)" error={fieldError('capital')}>
+              {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
+                <Input id={id} value={draft.capital} aria-invalid={invalid} aria-describedby={describedby}
+                  inputMode="decimal" onChange={e => onCapitalChange(e.target.value)}
+                  onBlur={resetEmptyAmount} />}
+            </Field>
           </div>
-        </>}
-
+          <div data-error-field="maxPerOrder">
+            <Field label="Maximum per trade ($)" error={fieldError('maxPerOrder')}>
+              {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
+                <Input id={id} value={draft.maxPerOrder} aria-invalid={invalid} aria-describedby={describedby}
+                  inputMode="decimal" onChange={e => change('maxPerOrder', numeric(e.target.value))}
+                  onBlur={resetEmptyTradeLimit} />}
+            </Field>
+          </div>
+        </div>
       </section>
 
-      <p className="tl-simple-builder__compact tl-simple-builder__review-line" data-testid="builder-summary">
-        {draft.symbolsText || 'No stock selected'} · {amount(draft.capital)} allocated
-      </p>
+      <section className="tl-simple-builder__section" aria-labelledby="conditions-heading">
+        <h2 id="conditions-heading">Trading conditions</h2>
+        <div className="tl-simple-builder__settings" data-testid="trading-condition-fields">
+          {draft.triggerType === 'trend_filter' && <div data-error-field="trendSymbol">
+            <Field label="Market trend to follow" error={fieldError('trendSymbol')}>
+              {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
+                <Input id={id} value={draft.trend?.symbol || ''} aria-invalid={invalid}
+                  aria-describedby={describedby}
+                  onChange={e => changeNested('trend', 'symbol', e.target.value.toUpperCase().replace(/[^A-Z0-9.-]/g, ''), 'trendSymbol')} />}
+            </Field>
+          </div>}
+          {settings.map(setting => <NumberSetting key={setting.field} field={setting.field}
+            label={setting.label} value={setting.value} onBlur={() => resetEmptySetting(setting)}
+            placeholder={setting.placeholder}
+            error={fieldError(setting.field === 'exitReversal' ? 'exit' : setting.field)}
+            help={setting.help} onChange={setting.update} />)}
+          {draft.marketHours?.on && <Field label="Trading hours">
+            {({ id }) => <Select id={id} value={draft.marketHours.extended ? 'extended' : 'regular'}
+              onChange={e => changeNested('marketHours', 'extended', e.target.value === 'extended')}>
+              <option value="regular">Regular market hours</option>
+              <option value="extended">Include extended hours</option>
+            </Select>}
+          </Field>}
+          {(template.rules || []).filter(rule => rule.type === 'time_window' && rule.enabled !== false).map((rule, index) =>
+            <div className="tl-simple-builder__fixed" key={rule.id || index}>
+              <span>Trading schedule</span>
+              <strong>{rule.name || 'Template trading window'}</strong>
+              <small>Defined by this strategy</small>
+            </div>)}
+        </div>
+      </section>
+
       {mode === 'paper' && !simulated && <label className="tl-simple-builder__confirm">
         <input type="checkbox" checked={draft.confirmed} onChange={e => change('confirmed', e.target.checked)} />
         I understand this bot will place orders automatically in my paper account.
@@ -320,7 +388,7 @@ export default function SimpleCreateBot() {
       <footer className="tl-simple-builder__actions">
         <Link to="/bots" className="tl-btn tl-btn--secondary">Cancel</Link>
         <button type="submit" className="tl-btn tl-btn--primary" data-testid="submit-builder-btn"
-          disabled={saving || blocked || (mode === 'paper' && !simulated && !draft.confirmed)}>
+          disabled={saving || blocked || (marketLinkedPrice && hasPrice && !validPrice(draft.trigger?.price)) || (mode === 'paper' && !simulated && !draft.confirmed)}>
           {saving ? 'Adding…' : 'Add bot'}
         </button>
       </footer>

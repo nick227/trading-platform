@@ -1,3 +1,4 @@
+import { AsyncLocalStorage } from 'node:async_hooks'
 // Minimal in-memory Prisma stand-in for deterministic runtime tests.
 // Supports the query shapes used by the order worker, eligibility checks, accounting,
 // and the emergency stop: equality/null, in, not, gt/gte/lt/lte, OR, increment,
@@ -199,6 +200,8 @@ function model(store, name) {
 
 export function createMemoryPrisma() {
   const store = {}
+  const txContext = new AsyncLocalStorage()
+  let txQueue = Promise.resolve()
   const client = { _store: store }
   for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog']) {
     client[name] = model(store, name)
@@ -209,14 +212,22 @@ export function createMemoryPrisma() {
       for (const p of arg) out.push(await p)
       return out
     }
-    const snapshot = structuredClone(store)
-    try {
-      return await arg(client)
-    } catch (err) {
-      for (const k of Object.keys(store)) delete store[k]
-      Object.assign(store, snapshot)
-      throw err
-    }
+    // Nested transactions join the outer one (one snapshot, one rollback).
+    if (txContext.getStore()) return arg(client)
+    // Interactive transactions run one at a time, like MySQL row locks. Overlapping
+    // snapshot/restore would let one transaction's rollback erase another's committed writes.
+    const run = txQueue.then(() => txContext.run(true, async () => {
+      const snapshot = structuredClone(store)
+      try {
+        return await arg(client)
+      } catch (err) {
+        for (const k of Object.keys(store)) delete store[k]
+        Object.assign(store, snapshot)
+        throw err
+      }
+    }))
+    txQueue = run.catch(() => {})
+    return run
   }
   client.$disconnect = async () => {}
   client.reset = () => { for (const k of Object.keys(store)) delete store[k] }

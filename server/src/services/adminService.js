@@ -9,8 +9,9 @@ import { getAiPipelineStatus } from './ai/aiPipelineTracker.js'
 import { runAiStrategyDailyJob } from '../jobs/aiStrategyDailyJob.js'
 import { runAiStrategyMarketOpenJob } from '../jobs/aiStrategyMarketOpenJob.js'
 import { generateStrategyEvidence } from './strategyEvidenceService.js'
-import { activateEmergencyStop, clearEmergencyStop, getEmergencyStop } from './emergencyStopService.js'
+import { activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
 import { PLATFORM_USER_ID } from './ai/aiBotService.js'
+import { isPlatformUserId, getPlatformEmergencyStop, setPlatformEmergencyStop } from './platformFleetService.js'
 import { validateAndIngestDailyMarketData, DEFAULT_TRADABLE_SYMBOLS } from './ai/aiMarketDataService.js'
 import { getExpectedCompletedExchangeSession, isExchangeTradingDay } from '../utils/marketCalendar.js'
 import { engineClient } from '../clients/engine.js'
@@ -63,8 +64,8 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
       take: 20
     }).catch(() => []),
 
-    // Canonical emergency stop state
-    getEmergencyStop(PLATFORM_USER_ID, { prismaClient }).catch(() => ({ active: false })),
+    // Platform-wide emergency stop state (AI canonical account + every fleet account)
+    getPlatformEmergencyStop({ prismaClient }).catch(() => ({ active: false })),
 
     // Autonomous AI Pipeline status
     getAiPipelineStatus({ templateId: 'tmpl_ai_catalyst_momentum', prismaClient }).catch((err) => ({
@@ -287,8 +288,8 @@ export async function updateUserRole({
     throw new Error(`Invalid role '${newRole}'. Allowed roles: ${VALID_ROLES.join(', ')}`)
   }
 
-  if (targetUserId === PLATFORM_USER_ID) {
-    throw new Error('Cannot change role of canonical platform system user')
+  if (isPlatformUserId(targetUserId)) {
+    throw new Error('Cannot change role of a platform system user')
   }
 
   if (targetUserId === actorUserId && newRole !== 'admin') {
@@ -338,8 +339,8 @@ export async function updateUserStatus({
     throw new Error(`Invalid status '${newStatus}'. Allowed: 'active', 'suspended'`)
   }
 
-  if (targetUserId === PLATFORM_USER_ID) {
-    throw new Error('Cannot suspend canonical platform system user')
+  if (isPlatformUserId(targetUserId)) {
+    throw new Error('Cannot suspend a platform system user')
   }
 
   if (targetUserId === actorUserId && newStatus === 'suspended') {
@@ -886,7 +887,7 @@ export async function cleanupDeadWorkers({
 }
 
 /**
- * Triggers or clears emergency stop across the canonical platform bots or target user.
+ * Triggers or clears emergency stop across every platform-owned bot, or for one target user.
  */
 export async function triggerAdminEmergencyStop({
   active,
@@ -896,9 +897,13 @@ export async function triggerAdminEmergencyStop({
   ipAddress = null,
   prismaClient = prisma
 }) {
-  const res = active
-    ? await activateEmergencyStop(targetUserId, reason, { prismaClient })
-    : await clearEmergencyStop(targetUserId, { prismaClient })
+  // The platform target covers every platform-owned account (AI bot and the strategy fleet).
+  const platformWide = !targetUserId || targetUserId === PLATFORM_USER_ID
+  const res = platformWide
+    ? await setPlatformEmergencyStop(active, reason, { prismaClient })
+    : active
+      ? await activateEmergencyStop(targetUserId, reason, { prismaClient })
+      : await clearEmergencyStop(targetUserId, { prismaClient })
 
   if (actorUserId) {
     await logAdminAction({
@@ -906,7 +911,7 @@ export async function triggerAdminEmergencyStop({
       action: active ? 'emergency_stop_activated' : 'emergency_stop_cleared',
       targetType: 'system',
       targetId: targetUserId,
-      payload: { active, reason, targetUserId },
+      payload: { active, reason, targetUserId: platformWide ? 'platform' : targetUserId, accounts: res.accounts ?? 1 },
       ipAddress,
       prismaClient
     })

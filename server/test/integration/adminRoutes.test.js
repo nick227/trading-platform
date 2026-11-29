@@ -173,7 +173,7 @@ describe('GET /api/admin/users and PUT /api/admin/users/:id/role', () => {
       .send({ role: 'user' })
 
     expect(res.status).toBe(400)
-    expect(res.body.error.message).toMatch(/canonical/i)
+    expect(res.body.error.message).toMatch(/platform system user/i)
   })
 
   it('prevents admin from demoting their own account', async () => {
@@ -443,7 +443,7 @@ describe('User Account Governance & Support Drilldown (PUT /api/admin/users/:id/
       .send({ status: 'suspended' })
 
     expect(res.status).toBe(400)
-    expect(res.body.error.message).toMatch(/canonical/i)
+    expect(res.body.error.message).toMatch(/platform system user/i)
   })
 
   it('prevents an administrator from suspending their own account', async () => {

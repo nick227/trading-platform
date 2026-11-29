@@ -157,7 +157,8 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       const banner = screen.getByTestId('admin-emergency-banner')
       expect(banner).toBeInTheDocument()
       expect(within(banner).getByText(/Feed anomaly investigation/i)).toBeInTheDocument()
-      expect(within(banner).getByText(/Customer bots are not affected/i)).toBeInTheDocument()
+      expect(within(banner).getByText(/every TradeLoom platform account/i)).toBeInTheDocument()
+      expect(within(banner).getByText(/Customer bots are not changed/i)).toBeInTheDocument()
     })
   })
 
@@ -203,7 +204,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
 
     await waitFor(() => {
       expect(screen.getByRole('dialog', { name: 'Halt the paper bot' })).toBeInTheDocument()
-      expect(screen.getByText(/Customer bots are not affected/i)).toBeInTheDocument()
+      expect(screen.getAllByText(/every TradeLoom platform account/i).length).toBeGreaterThan(0)
     })
 
     const dialog = screen.getByRole('dialog', { name: 'Halt the paper bot' })

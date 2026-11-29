@@ -4,7 +4,8 @@ const now=new Date('2026-11-27T20:00:00.000Z')
 const base={id:'m',partnerId:'p',status:'active',cadence:'daily',symbols:['NVDA'],
   seenHashes:[],nextCheckAt:new Date('2026-11-27T19:00:00.000Z')}
 function fixture(records,seenHashes=[]) {
-  const monitor={...base,seenHashes}
+  // A monitor that has seen evidence has completed a check; the baseline check is the first one.
+  const monitor={...base,seenHashes,lastCheckedAt:seenHashes.length?new Date('2026-11-26T20:00:00.000Z'):null}
   const db={
     researchPartner:{findFirst:vi.fn().mockResolvedValue({id:'p',currentMandateVersion:2})},
     researchMandateVersion:{findUnique:vi.fn().mockResolvedValue({content:{

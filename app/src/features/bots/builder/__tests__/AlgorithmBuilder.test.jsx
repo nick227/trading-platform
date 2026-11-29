@@ -66,8 +66,16 @@ function mockApi({
   portfolio = { id: 'pf_1' },
   bot = null,
   rules = [],
+  quotes = {},
 } = {}) {
   get.mockImplementation(async (path) => {
+    if (path.startsWith('/market/quote/')) {
+      const symbol = decodeURIComponent(path.split('/').pop())
+      const quote = quotes[symbol]
+      if (quote instanceof Error) throw quote
+      if (quote) return quote
+      throw new Error('Quote not found')
+    }
     if (path === '/bots/catalog') return catalog
     if (path === '/account') return account
     if (path === '/portfolios/default') return portfolio
@@ -125,7 +133,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(await screen.findByRole('heading', { name: 'Add Bot' })).toBeInTheDocument()
     expect(screen.getByLabelText('Target stock')).toHaveValue('AAPL')
     expect(screen.getByLabelText('Trigger price ($)')).toHaveValue('200')
-    expect(screen.getByLabelText('Amount to allocate ($)')).toHaveValue('3000')
+    expect(screen.getByLabelText('Bot budget ($)')).toHaveValue('3000')
     expect(screen.queryByLabelText('Bot name')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Stock symbols')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Review' })).not.toBeInTheDocument()
@@ -144,7 +152,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(stock).toHaveValue('AAPL')
     fireEvent.change(stock, { target: { value: 'MSFT' } })
     fireEvent.change(screen.getByLabelText('Trigger price ($)'), { target: { value: '215' } })
-    fireEvent.change(screen.getByLabelText('Amount to allocate ($)'), { target: { value: '4000' } })
+    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '4000' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
       name: 'Price Threshold Buy · MSFT',
@@ -200,7 +208,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     const stock = await screen.findByLabelText('Target stock')
     fireEvent.change(stock, { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Trigger price ($)'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Amount to allocate ($)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '0' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     expect(screen.getByText('Add at least one symbol.')).toBeInTheDocument()
     expect(screen.getByText('Enter the price that should trigger an order.')).toBeInTheDocument()
@@ -216,7 +224,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(await screen.findByLabelText('Minimum research score (0–100)')).toHaveValue('60')
     expect(screen.getByLabelText('Maximum research age (hours)')).toHaveValue('96')
     expect(screen.getByLabelText('Maximum price drift (%)')).toHaveValue('5')
-    expect(screen.getByTestId('strategy-conditions')).toHaveTextContent('Only research that beat its baseline out of sample')
+    expect(screen.queryByText('Must beat baseline in out-of-sample testing')).not.toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Minimum research score (0–100)'), { target: { value: '150' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     expect(screen.getByText('Use a score from 0 to 100.')).toBeInTheDocument()
@@ -232,19 +240,39 @@ describe('Add Bot — simple strategy and stock configuration', () => {
   it('shows prefilled strategy-specific conditions and updates them on every strategy change', async () => {
     mockApi()
     renderBuilder('/bots/new?template=tmpl_price')
-    expect(await screen.findByTestId('strategy-behavior')).toHaveTextContent('Buys AAPL when the price rises above $200')
+    expect(await screen.findByTestId('trading-condition-fields')).toBeInTheDocument()
     expect(screen.getByLabelText('Trigger price ($)')).toHaveValue('200')
+    expect(screen.queryByText('Strategy settings')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('builder-summary')).not.toBeInTheDocument()
+    expect(screen.queryByText('Research validation')).not.toBeInTheDocument()
     fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tmpl_golden_cross' } })
-    expect(screen.getByTestId('strategy-action')).toHaveTextContent('SPY trend is confirmed up')
-    expect(screen.getByTestId('strategy-conditions')).toHaveTextContent('Regular market hours only')
-    expect(screen.getByTestId('strategy-conditions')).toHaveTextContent('At most one trade per symbol per day')
-    expect(screen.queryByText("Uses the template's preset trading conditions.")).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Market trend to follow')).toHaveValue('SPY')
+    expect(screen.getByLabelText('Trend confirmation periods')).toHaveValue('2')
+    expect(screen.getByLabelText('Trading hours')).toHaveValue('regular')
+    expect(screen.getByLabelText('Minimum hours between trades')).toHaveValue('24')
     expect(screen.queryByLabelText('Trigger price ($)')).not.toBeInTheDocument()
     fireEvent.change(screen.getByTestId('template-select'), { target: { value: 'tmpl_alpha_research' } })
-    expect(screen.getByTestId('strategy-action')).toHaveTextContent('Alpha Engine')
     expect(screen.getByLabelText('Minimum research score (0–100)')).toHaveValue('60')
-    expect(screen.getByTestId('strategy-conditions')).toHaveTextContent('score ≥ 60')
-    expect(screen.getByTestId('strategy-conditions')).toHaveTextContent('Only research that beat its baseline out of sample')
+    expect(screen.queryByText('Must beat baseline in out-of-sample testing')).not.toBeInTheDocument()
+  })
+
+  it('persists edits to trend, trading hours, and cooldown rules instead of leaving them as text', async () => {
+    mockApi()
+    post.mockResolvedValue({ id: 'bot_custom' })
+    renderBuilder('/bots/new?template=tmpl_golden_cross')
+    await screen.findByLabelText('Market trend to follow')
+    fireEvent.change(screen.getByLabelText('Market trend to follow'), { target: { value: 'QQQ' } })
+    fireEvent.change(screen.getByLabelText('Trend confirmation periods'), { target: { value: '3' } })
+    fireEvent.change(screen.getByLabelText('Minimum hours between trades'), { target: { value: '6' } })
+    fireEvent.change(screen.getByLabelText('Trading hours'), { target: { value: 'extended' } })
+    fireEvent.click(screen.getByTestId('submit-builder-btn'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
+      rules: expect.arrayContaining([
+        expect.objectContaining({ type: 'trend_filter', config: expect.objectContaining({ symbol: 'QQQ', confirmationBars: 3 }) }),
+        expect.objectContaining({ type: 'cooldown', config: expect.objectContaining({ windowMs: 21600000 }) }),
+        expect.objectContaining({ type: 'market_hours', config: expect.objectContaining({ allowPremarket: true, allowAfterHours: true }) }),
+      ]),
+    })))
   })
 
   it('restores valid template defaults if users clear a populated setting and leave the field', async () => {
@@ -254,7 +282,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     fireEvent.change(trigger, { target: { value: '' } })
     fireEvent.blur(trigger)
     expect(trigger).toHaveValue('200')
-    const capital = screen.getByLabelText('Amount to allocate ($)')
+    const capital = screen.getByLabelText('Bot budget ($)')
     fireEvent.change(capital, { target: { value: '' } })
     fireEvent.blur(capital)
     expect(capital).toHaveValue('3000')
@@ -264,15 +292,127 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(ticker).toHaveValue('AAPL')
   })
 
-  it('explains allocated budget rather than an unexplained investment limit', async () => {
+  it('presents bot budget and per-trade cap as editable values without redundant description', async () => {
     mockApi()
     renderBuilder('/bots/new?template=tmpl_price')
-    await screen.findByTestId('strategy-behavior')
-    expect(screen.getByText(/Your budget for this bot/)).toBeInTheDocument()
-    expect(screen.getByText(/Maximum for one trade: \$500/)).toBeInTheDocument()
+    expect(await screen.findByLabelText('Bot budget ($)')).toHaveValue('3000')
+    expect(screen.getByLabelText('Maximum per trade ($)')).toHaveValue('500')
+    expect(screen.queryByTestId('builder-summary')).not.toBeInTheDocument()
+    expect(screen.queryByText(/amount of your account's available funds assigned to this bot/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Maximum for one trade:/)).not.toBeInTheDocument()
   })
 
-  it('retains account safety restrictions and paper-order confirmation', async () => {
+  it('persists the edited per-trade limit and rejects limits exceeding the bot budget', async () => {
+    mockApi()
+    post.mockResolvedValue({ id: 'bot_budget' })
+    renderBuilder('/bots/new?template=tmpl_price')
+    const limit = await screen.findByLabelText('Maximum per trade ($)')
+    fireEvent.change(limit, { target: { value: '750' } })
+    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '600' } })
+    fireEvent.click(screen.getByTestId('submit-builder-btn'))
+    expect(screen.getByText('Can’t be more than the bot budget.')).toBeInTheDocument()
+    expect(limit).toHaveValue('750')
+    expect(post).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '1200' } })
+    fireEvent.click(screen.getByTestId('submit-builder-btn'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
+      config: expect.objectContaining({ allocatedAmount: 1200, maxOrderNotional: 750 }),
+    })))
+  })
+
+  it('shows account buying power and simulation mode alongside the prefilled allocation', async () => {
+    mockApi({ account: { buying_power: 7500 } })
+    renderBuilder()
+    expect(await screen.findByTestId('available-funds')).toHaveTextContent('Available to trade: $7,500')
+    expect(screen.getByTestId('available-funds')).toHaveTextContent('Simulation funds')
+    expect(screen.getByTestId('mode-badge')).toHaveAttribute('aria-label', expect.stringContaining('Simulated'))
+  })
+
+  it('does not invent available funds when account balance is missing', async () => {
+    mockApi({ account: {} })
+    renderBuilder()
+    expect(await screen.findByTestId('available-funds')).toHaveTextContent('Available funds could not be verified.')
+    expect(screen.getByTestId('available-funds')).not.toHaveTextContent('$0')
+  })
+
+  it('prefills the existing zero-price Momentum Buy trigger from a real market quote while preserving its evidence-backed rules', async () => {
+    const momentum = {
+      id: 'tmpl_momentum_buy', name: 'Momentum Buy', botType: 'rule_based',
+      config: { direction: 'buy', tickers: ['SPY'], allocatedAmount: 5000, maxOrderNotional: 1000 },
+      rules: [
+        { type: 'market_hours', config: { allowPremarket: false, allowAfterHours: false } },
+        { type: 'price_threshold', config: { operator: 'above', price: 0 } },
+        { type: 'position_limit', config: { maxShares: 100 } },
+        { type: 'cooldown', config: { windowMs: 3600000 } },
+      ],
+    }
+    mockApi({ catalog: { ruleBased: [momentum], strategyBased: [] }, quotes: { SPY: {
+      price: 355.12, updatedAt: '2026-11-27T21:00:00Z',
+    } } })
+    post.mockResolvedValue({ id: 'bot_momentum' })
+    renderBuilder('/bots/new?template=tmpl_momentum_buy')
+    const input = await screen.findByLabelText('Trigger price ($)')
+    expect(screen.getByTestId('submit-builder-btn')).toBeDisabled()
+    await waitFor(() => expect(input).toHaveValue('355.12'))
+    expect(input).toHaveValue('355.12')
+    expect(screen.getByText(/From latest available market price/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Trading hours')).toHaveValue('regular')
+    expect(screen.getByLabelText('Minimum hours between trades')).toHaveValue('1')
+    expect(screen.getByLabelText('Maximum shares per stock')).toHaveValue('100')
+    expect(screen.queryByText("Uses the template's preset trading conditions.")).not.toBeInTheDocument()
+    fireEvent.click(screen.getByTestId('submit-builder-btn'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
+      templateId: 'tmpl_momentum_buy',
+      rules: expect.arrayContaining([
+        expect.objectContaining({ type: 'price_threshold', config: expect.objectContaining({ price: 355.12, operator: 'above' }) }),
+      ]),
+    })))
+    expect(post.mock.calls[0][1].rules.some(rule => rule.type === 'price_change')).toBe(false)
+  })
+
+  it('loads a different quote when the user changes the target stock without carrying over its absolute price', async () => {
+    const momentum = {
+      id: 'tmpl_momentum_buy', name: 'Momentum Buy', botType: 'rule_based',
+      config: { direction: 'buy', tickers: ['SPY'], allocatedAmount: 5000, maxOrderNotional: 1000 },
+      rules: [{ type: 'price_threshold', config: { operator: 'above', price: 0 } }],
+    }
+    authState.brokerStatus = { ...SIM, tradableSymbols: ['SPY', 'AAPL'] }
+    mockApi({ catalog: { ruleBased: [momentum], strategyBased: [] },
+      quotes: { SPY: { price: 355.12 }, AAPL: { price: 401.23 } } })
+    post.mockResolvedValue({ id: 'bot_new' })
+    renderBuilder('/bots/new?template=tmpl_momentum_buy')
+    const input = await screen.findByLabelText('Trigger price ($)')
+    await waitFor(() => expect(input).toHaveValue('355.12'))
+    fireEvent.change(screen.getByLabelText('Target stock'), { target: { value: 'AAPL' } })
+    await waitFor(() => expect(input).toHaveValue('401.23'))
+    expect(screen.getByLabelText('Target stock')).toHaveValue('AAPL')
+    fireEvent.change(input, { target: { value: '410' } })
+    expect(input).toHaveValue('410')
+    fireEvent.click(screen.getByTestId('submit-builder-btn'))
+    await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
+      config: expect.objectContaining({ tickers: ['AAPL'] }),
+      rules: expect.arrayContaining([
+        expect.objectContaining({ type: 'price_threshold', config: expect.objectContaining({ price: 410 }) }),
+      ]),
+    })))
+  })
+
+  it('reports unavailable market data and requires a deliberate trigger price rather than inventing one', async () => {
+    const momentum = {
+      id: 'tmpl_momentum_buy', name: 'Momentum Buy', botType: 'rule_based',
+      config: { direction: 'buy', tickers: ['SPY'], allocatedAmount: 5000, maxOrderNotional: 1000 },
+      rules: [{ type: 'price_threshold', config: { operator: 'above', price: 0 } }],
+    }
+    mockApi({ catalog: { ruleBased: [momentum], strategyBased: [] }, quotes: { SPY: new Error('No quote') } })
+    renderBuilder('/bots/new?template=tmpl_momentum_buy')
+    const input = await screen.findByLabelText('Trigger price ($)')
+    expect(await screen.findByText('Stock price unavailable. Enter a trigger price.')).toBeInTheDocument()
+    expect(screen.getByTestId('submit-builder-btn')).toBeDisabled()
+    fireEvent.change(input, { target: { value: '350' } })
+    expect(screen.getByTestId('submit-builder-btn')).toBeEnabled()
+  })
+
+    it('retains account safety restrictions and paper-order confirmation', async () => {
     authState.brokerStatus = { connected: true, paper: true, simulated: false }
     mockApi()
     renderBuilder('/bots/new?template=tmpl_golden_cross')

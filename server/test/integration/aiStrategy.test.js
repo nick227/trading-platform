@@ -1,4 +1,5 @@
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
+import { useFixtureEngine } from '../support/fixtureEngine.js'
 import prisma from '../../src/loaders/prisma.js'
 import { registerCustomProvider } from '../../src/services/ai/providers/providerRegistry.js'
 import { MockLLMProvider } from '../../src/services/ai/providers/mockProvider.js'
@@ -10,6 +11,11 @@ import createFastifyApp from '../../src/loaders/fastify.js'
 import registerRoutes from '../../src/loaders/routes.js'
 
 describe('AI Catalyst & Momentum Strategy Integration', () => {
+  // Recorded Alpha Engine bars, not whatever engine happens to be reachable.
+  let restoreEngine
+  beforeAll(() => { restoreEngine = useFixtureEngine() })
+  afterAll(() => restoreEngine?.())
+
   const origBrokerMode = process.env.BROKER_MODE
   const origSimSession = process.env.SIM_REPLAY_SESSION
 
@@ -37,6 +43,10 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     expect(nextTradingSession('2026-11-20')).toBe('2026-11-23')
     // Monday rolls to Tuesday
     expect(nextTradingSession('2026-11-23')).toBe('2026-11-24')
+    // Thanksgiving is closed: Wednesday rolls to Friday
+    expect(nextTradingSession('2026-11-25')).toBe('2026-11-27')
+    // Christmas Friday: Thursday rolls to Monday
+    expect(nextTradingSession('2026-12-24')).toBe('2026-12-28')
   })
 
   it('validates and sanitizes AI decision schema enforcing universe and rules', () => {

@@ -4,6 +4,8 @@ import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
 import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 
 const DEFAULT_SYMBOLS = ['SPY']
+// [hour, minute] America/New_York. After Alpha Engine's ~22:00 UTC daily-bar refresh in both EST and EDT.
+export const AI_POST_CLOSE_TIMES = [[18, 30], [20, 30]]
 
 // Backfill reconciler function
 async function runBackfillReconciler() {
@@ -22,7 +24,7 @@ async function runBackfillReconciler() {
  * - If `node-cron` is available, schedule:
  *   - 9:50 AM ET Mon–Fri → fleet open pass (settle queued simulated orders)
  *   - 4:15 PM ET Mon–Fri → `runRegimeSnapshot(['SPY'])`
- *   - 4:45 PM ET Mon–Fri → fleet close pass (research enabled simulated AI bots)
+ *   - 6:30 PM and 8:30 PM ET Mon–Fri → fleet close pass (research enabled simulated AI bots)
  *   - 2:00 AM ET Daily → `runBackfillReconciler()`
  *
  * Authoritative guard:
@@ -45,9 +47,9 @@ export async function startSchedulers() {
 
   if (!started) {
     console.warn('[scheduler] using fallback scheduler (node-cron not available)')
-    startFallbackFleetScheduler('open', AI_FLEET_CLOCK.open.hour, AI_FLEET_CLOCK.open.minute)
+    startFallbackFleetScheduler('open', [[AI_FLEET_CLOCK.open.hour, AI_FLEET_CLOCK.open.minute]])
     startFallbackRegimeScheduler()
-    startFallbackFleetScheduler('close', AI_FLEET_CLOCK.close.hour, AI_FLEET_CLOCK.close.minute)
+    startFallbackFleetScheduler('close', AI_POST_CLOSE_TIMES)
     if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
       startFallbackResearchPartnerMonitorScheduler()
     }
@@ -71,9 +73,12 @@ async function startCronSchedulers() {
     timezone: 'America/New_York'
   })
 
-  cron.schedule(AI_FLEET_CLOCK.close.cron, () => runAiPaperFleet({ pass: 'close' }).catch(err => {
-    console.error('[scheduler] AI fleet close pass error:', err?.message ?? err)
-  }), { timezone: AI_FLEET_CLOCK.timezone })
+  // Bars publish around 22:00 UTC. Research then, and retry later. The close pass is idempotent per session.
+  for (const [hour, minute] of AI_POST_CLOSE_TIMES) {
+    cron.schedule(`${minute} ${hour} * * 1-5`, () => runAiPaperFleet({ pass: 'close' }).catch(err => {
+      console.error('[scheduler] AI fleet close pass error:', err?.message ?? err)
+    }), { timezone: AI_FLEET_CLOCK.timezone })
+  }
 
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
   if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
@@ -103,24 +108,26 @@ async function startCronSchedulers() {
 
   console.log('[scheduler] AI fleet open pass scheduled (9:50 AM ET, Mon–Fri)')
   console.log('[scheduler] regime snapshot cron scheduled (4:15 PM ET, Mon–Fri)')
-  console.log('[scheduler] AI fleet close pass scheduled (4:45 PM ET, Mon–Fri)')
+  console.log('[scheduler] AI fleet close pass scheduled (6:30 PM and 8:30 PM ET, Mon–Fri)')
   console.log('[scheduler] backfill reconciler cron scheduled (2:00 AM ET, daily)')
   return true
 }
 
-function startFallbackFleetScheduler(pass, hour, minute) {
-  const scheduleNext = () => {
-    setTimeout(async () => {
-      try {
-        await runAiPaperFleet({ pass })
-      } catch (err) {
-        console.error(`[scheduler] fallback AI fleet ${pass} failed:`, err?.message ?? err)
-      } finally {
-        scheduleNext()
-      }
-    }, msUntilNextEasternWeekdayTime(hour, minute))
+function startFallbackFleetScheduler(pass, times) {
+  for (const [hour, minute] of times) {
+    const scheduleNext = () => {
+      setTimeout(async () => {
+        try {
+          await runAiPaperFleet({ pass })
+        } catch (err) {
+          console.error(`[scheduler] fallback AI fleet ${pass} failed:`, err?.message ?? err)
+        } finally {
+          scheduleNext()
+        }
+      }, msUntilNextEasternWeekdayTime(hour, minute))
+    }
+    scheduleNext()
   }
-  scheduleNext()
   console.log(`[scheduler] fallback AI fleet ${pass} armed`)
 }
 

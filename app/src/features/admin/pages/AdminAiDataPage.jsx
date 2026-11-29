@@ -172,7 +172,7 @@ export default function AdminAiDataPage() {
     openConfirmDialog({
       title: 'Run today’s research',
       message:
-        'Runs the momentum bot’s 4:45 p.m. ET research if it missed. It reads 10 symbols, can spend on the model, and may queue paper orders for the next open. Customer bots are not changed.',
+        'Runs the momentum bot’s 6:30 p.m. ET research if it missed. It reads 10 symbols, can spend on the model, and may queue paper orders for the next open. Customer bots are not changed.',
       scope: 'internal',
       scopeLabel: 'TradeLoom paper account',
       consequence: 'Can spend on the model and queue paper orders.',
@@ -269,7 +269,7 @@ export default function AdminAiDataPage() {
               <div>
                 <h3>Run today&apos;s research</h3>
                 <p>
-                  Use this if the momentum bot’s 4:45 p.m. ET run did not finish. It reads 10 symbols, can spend on the model, and may queue paper orders for the next open.
+                  Use this if the momentum bot’s 6:30 p.m. ET run did not finish. It reads 10 symbols, can spend on the model, and may queue paper orders for the next open.
                 </p>
                 <div className="tl-admin-kv-inline">
                   <span>Runs: <strong>{cyclesTotal}</strong></span>

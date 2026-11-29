@@ -100,10 +100,10 @@ export default function AdminSystemPage() {
       {
         title: stopActive ? 'Resume the paper bot' : 'Halt the paper bot',
         message: stopActive
-          ? 'Allow TradeLoom’s paper account to place orders again. Bots that were paused stay paused until you resume each one.'
-          : 'Pause TradeLoom’s own paper bots and stop new paper orders for that account. Customer bots are not affected.',
+          ? 'Allow paper orders again on every TradeLoom platform account. Bots that were paused stay paused until you resume each one.'
+          : 'Pause the AI bot and the strategy paper bots on every TradeLoom platform account, and stop their new paper orders. Customer bots are not changed.',
         scope: 'internal',
-        scopeLabel: 'TradeLoom paper account',
+        scopeLabel: 'Every TradeLoom platform account',
         consequence: stopActive
           ? 'New paper orders are allowed again. Paused bots stay paused.'
           : 'Paper bots pause and open paper orders are cancelled.',
@@ -225,7 +225,7 @@ export default function AdminSystemPage() {
               </AdminPill>
             </div>
             <p className="tl-admin-section-desc">
-              This switch belongs to TradeLoom&apos;s paper account only.
+              This switch covers every TradeLoom platform account: the AI bot and the strategy paper bots. Customer bots are not changed.
             </p>
           </div>
         </div>
@@ -236,9 +236,13 @@ export default function AdminSystemPage() {
               {stopActive
                 ? `Halted ${emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}${
                     emergencyStop.reason ? ` — "${emergencyStop.reason}"` : ''
-                  }. Paper orders stay blocked until you resume. Bots that were paused stay paused.`
-                : 'Halting pauses TradeLoom’s paper bots and cancels their open paper orders. Customer bots are unchanged.'}
+                  }. Paper orders stay blocked on every TradeLoom platform account until you resume. Bots that were paused stay paused.`
+                : 'Halting pauses the AI bot and the strategy paper bots on every TradeLoom platform account and cancels their open paper orders. Customer bots are not changed.'}
             </p>
+            <div className="tl-admin-kv-inline">
+              <span>Target scope: <strong>Every TradeLoom platform account</strong></span>
+              <span>Authorization: <strong>Administrator (logged in Audit History)</strong></span>
+            </div>
           </div>
           <div>
             {isAdmin ? (

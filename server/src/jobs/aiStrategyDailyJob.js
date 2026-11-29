@@ -1,7 +1,7 @@
 /**
  * Autonomous AI Strategy Daily Job
  * 
- * Invoked by the shared 4:45 p.m. ET fleet close for an existing momentum bot.
+ * Invoked by the shared 6:30 p.m. ET fleet close for an existing momentum bot.
  * 
  * Flow:
  * 1. Checks Alpha Engine for the latest completed trading session and validates all 10 symbols.

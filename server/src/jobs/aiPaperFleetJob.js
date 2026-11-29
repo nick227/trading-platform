@@ -1,6 +1,6 @@
 /**
  * One weekday clock for every internal simulated AI bot.
- * 9:50 a.m. ET settles orders already accepted. 4:45 p.m. ET researches enabled bots.
+ * 9:50 a.m. ET settles orders already accepted. 6:30 p.m. ET researches enabled bots, with a retry at 8:30 p.m. ET.
  * A failure on one bot is recorded there and does not stop the next bot.
  */
 import prisma from '../loaders/prisma.js'
