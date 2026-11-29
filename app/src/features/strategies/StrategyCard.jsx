@@ -8,6 +8,8 @@ import {
 } from './strategyCatalogCopy'
 import StrategyResultSummary from './StrategyResultSummary'
 import StrategyThumbnail from './StrategyThumbnail'
+import PlatformBotSummary from '../platformBots/PlatformBotSummary'
+import { RECORDED_LABEL } from '../platformBots/platformBotsApi'
 
 export function mainEvidenceWindow(strategy) {
   const windows = strategy?.windows || {}
@@ -22,7 +24,7 @@ export function mainEvidenceWindow(strategy) {
 }
 
 /** Semantic card content is static; only its explicit footer action navigates. */
-export default function StrategyCard({ strategy, symbolContext = null }) {
+export default function StrategyCard({ strategy, symbolContext = null, recorded = undefined }) {
   const window = mainEvidenceWindow(strategy)
   const summary = strategy.windows?.[window]
   const category = strategyCategoryMeta(strategy)
@@ -54,6 +56,14 @@ export default function StrategyCard({ strategy, symbolContext = null }) {
           </div>
           <StrategyResultSummary summary={summary} window={window} metrics={metrics} />
         </section>
+        {recorded !== undefined && (
+          <section className="tl-strategy-catalog-card__evidence" aria-label={RECORDED_LABEL} data-testid="strategy-card-recorded">
+            <div className="tl-strategy-catalog-card__evidence-head">
+              <h3 className="tl-strategy-catalog-card__period">{RECORDED_LABEL} · TradeLoom bot</h3>
+            </div>
+            <PlatformBotSummary bot={recorded} compact />
+          </section>
+        )}
         <footer className="tl-strategy-catalog-card__footer">
           <Link className="tl-strategy-catalog-card__action" to={detailHref}>
             View strategy <span aria-hidden="true">→</span>

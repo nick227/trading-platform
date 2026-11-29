@@ -1,0 +1,25 @@
+/* Recorded paper trading of TradeLoom's platform bots — shared by cards, detail and home. */
+.tl-platform-bot { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+.tl-platform-bot__metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; margin: 0; }
+.tl-platform-bot__metrics--compact { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+.tl-platform-bot__metrics div { min-width: 0; }
+.tl-platform-bot__metrics dt { color: var(--tl-muted); font-size: 11.5px; line-height: 1.35; }
+.tl-platform-bot__metrics dd { margin: 2px 0 0; font-size: 15px; font-weight: 640; font-variant-numeric: tabular-nums; overflow-wrap: anywhere; }
+.tl-platform-bot__metrics dd.tl-muted { font-size: 13px; font-weight: 560; }
+.tl-platform-bot__note { margin: 0; color: var(--tl-muted); font-size: 12px; line-height: 1.45; }
+.tl-platform-bot__status { font-weight: 620; color: var(--tl-ink-2); }
+.tl-platform-bot__status--stopped { color: var(--tl-neg); }
+@media (max-width: 760px) { .tl-platform-bot__metrics { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+.tl-recorded { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
+.tl-recorded .tl-content-subheading { margin-top: 8px; }
+
+.tl-platform-activity { list-style: none; margin: 0; padding: 0; border-top: 1px solid var(--tl-line); }
+.tl-platform-activity__item { display: grid; grid-template-columns: 96px 130px minmax(0, 1fr); gap: 10px; padding: 9px 0; border-bottom: 1px solid var(--tl-line); font-size: 13px; line-height: 1.45; }
+.tl-platform-activity__when { color: var(--tl-muted); font-variant-numeric: tabular-nums; }
+.tl-platform-activity__kind { font-weight: 600; color: var(--tl-ink-2); }
+.tl-platform-activity__item--order .tl-platform-activity__kind { color: var(--tl-pos); }
+.tl-platform-activity__item--error .tl-platform-activity__kind,
+.tl-platform-activity__item--held_by_risk .tl-platform-activity__kind { color: var(--tl-neg); }
+.tl-platform-activity__text { min-width: 0; overflow-wrap: anywhere; }
+@media (max-width: 760px) { .tl-platform-activity__item { grid-template-columns: 1fr; gap: 2px; } }

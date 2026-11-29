@@ -10,6 +10,40 @@ import { WINDOW_LABELS, loadPublicStrategy, pctText } from './strategiesApi'
 import { STRATEGY_COPY, decisionCounts, decisionLabel, strategyDisplayName, strategyWindowOptions } from '../../ui/strategyPresentation'
 import { PageIdentity, ContentSection, ContentState, FactGrid, TechnicalDetail } from '../../components/content/ContentBlocks'
 import { strategyOverview, evidenceState, decisionState, uniqueStatements, describeEvaluationTiming } from '../../ui/contentPresentation'
+import { loadPlatformBot, RECORDED_LABEL } from '../platformBots/platformBotsApi'
+import RecordedPerformance from '../platformBots/RecordedPerformance'
+
+/** Window labels that say what each result is: a backtest, a post-publication replay, or recorded trading. */
+function windowLabel(w, resultTypes) {
+  if (w === 'forward' && resultTypes?.forward === 'forward_replay') return 'Since published (replay)'
+  return WINDOW_LABELS[w] ?? w
+}
+
+/** TradeLoom's own paper bot for this strategy: recorded trades, not a backtest. */
+function RecordedSection({ templateId }) {
+  const [state, setState] = useState({ status: 'loading', bot: null })
+  useEffect(() => {
+    let active = true
+    setState({ status: 'loading', bot: null })
+    loadPlatformBot(templateId)
+      .then((bot) => { if (active) setState({ status: 'done', bot }) })
+      .catch((e) => { if (active) setState({ status: e?.status === 404 ? 'none' : 'error', bot: null }) })
+    return () => { active = false }
+  }, [templateId])
+  if (state.status === 'none') return null
+  return (
+    <section className="tl-section" id="recorded" aria-labelledby="recorded-title" data-testid="recorded-section">
+      <div className="tl-section-head">
+        <h2 className="tl-section-title" id="recorded-title">TradeLoom paper bot</h2>
+        <span className="tl-tag tl-tag--sim">{RECORDED_LABEL}</span>
+      </div>
+      <p className="tl-content-help">TradeLoom runs this strategy in its own simulated portfolio, with the published settings below. These are the trades it has actually recorded — separate from the historical backtest further down.</p>
+      {state.status === 'loading' && <span className="tl-skel" style={{ height: 160 }} aria-label="Loading recorded results" />}
+      {state.status === 'error' && <ContentState tone="error" title="Recorded results are unavailable." description="They couldn’t be loaded right now. The backtest below is unaffected." />}
+      {state.status === 'done' && state.bot && <RecordedPerformance bot={state.bot} />}
+    </section>
+  )
+}
 
 const SKIP_TEXT = {
   no_position: 'the strategy had no shares to sell', cooldown_active: 'the strategy was waiting between trades', price_above_threshold_not_met: 'the stock price did not reach the purchase threshold',
@@ -123,16 +157,20 @@ export default function StrategyDetail() {
       {!s.version.backtestable && !isAi && <div className="tl-notice" data-testid="not-backtestable">{s.version.reason || 'Not backtestable'}</div>}
 
 
+      <RecordedSection templateId={s.templateId} />
+
       <section className="tl-section" aria-labelledby="results-title">
         <div className="tl-section-head">
-          <h2 className="tl-section-title" id="results-title">{STRATEGY_COPY.results}</h2>
+          <h2 className="tl-section-title" id="results-title">{STRATEGY_COPY.results}{!isAi && <span className="tl-tag" style={{ marginLeft: 8 }} data-testid="backtest-label">Historical backtest</span>}</h2>
           {windows.length > 1 ? (
             <div className="tl-seg" role="group" aria-label="Window">
-              {windows.map((w) => <button key={w} type="button" aria-pressed={win === w} onClick={() => setWin(w)}>{WINDOW_LABELS[w] ?? w}</button>)}
+              {windows.map((w) => <button key={w} type="button" aria-pressed={win === w} onClick={() => setWin(w)}>{windowLabel(w, s.resultTypes)}</button>)}
             </div>
           ) : null}
         </div>
-        <p className="tl-content-help">Published strategy returns are compared with the result of buying and holding the same investments during the selected test period. These figures are historical or simulated, not returns earned by investors.</p>
+        <p className="tl-content-help">{isAi
+          ? 'Published strategy returns are compared with the result of buying and holding the same investments during the selected period. These figures are simulated, not returns earned by investors.'
+          : 'A standardized historical test: the published rules replayed over past prices on each stock, compared with buying and holding it. It is not the trading record of the paper bot above, and not returns earned by investors.'}</p>
         <Summary s={s.summary?.[win] ? { ...s.summary[win], window: win } : { window: win, status: win === 'forward' ? 'awaiting_sessions' : 'unavailable' }} />
 
 
