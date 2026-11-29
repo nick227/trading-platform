@@ -39,60 +39,59 @@ export function normalizeResults(r) {
   }
 }
 
-export function normalizeFeatured(template, platformRow) {
-  const config = template?.config && typeof template.config === 'object' ? template.config : {}
-  return {
-    id: template.id,
-    name: template.name,
-    description: template.description ?? '',
-    botType: template.botType,
-    available: template.botType === 'rule_based',
-    config,
-    rules: Array.isArray(template.rules) ? template.rules : [],
-    results: normalizeResults(platformRow?.results),
-    research: platformRow?.research ?? null,
-  }
-}
-
-export async function loadBotsPage() {
-  const [catalog, platform, bots, evidence] = await Promise.all([
-    settle(get('/bots/catalog')),
-    settle(get('/strategies/platform')),
-    settle(get('/bots')),
-    settle(get('/public/strategies')),
-  ])
-
+/** The strategies a signed-in person can start a bot from. Their results live on each strategy's page. */
+export async function loadStrategyCatalog() {
+  const catalog = await settle(get('/bots/catalog'))
   const templates = catalog.ok
     ? (Array.isArray(catalog.value) ? catalog.value : [...(catalog.value?.ruleBased ?? []), ...(catalog.value?.strategyBased ?? [])])
     : []
-  const platformRows = platform.ok ? asArray(platform.value) : []
-  const byId = new Map(platformRows.map((p) => [p.id, p]))
-  const evidenceById = new Map((evidence.ok ? asArray(evidence.value) : []).map((e) => [e.templateId, e]))
-  const featured = templates.map((t) => ({ ...normalizeFeatured(t, byId.get(t.id)), evidence: evidenceById.get(t.id) ?? null }))
+  return {
+    featured: templates.map((t) => ({
+      id: t.id,
+      name: t.name,
+      description: t.description ?? '',
+      botType: t.botType,
+      available: t.botType === 'rule_based',
+      config: t.config && typeof t.config === 'object' ? t.config : {},
+      rules: Array.isArray(t.rules) ? t.rules : [],
+    })),
+    featuredError: catalog.ok ? null : 'Strategies couldn’t be loaded.',
+  }
+}
+
+/** The signed-in user's bots, with recent activity, for the Portfolio workspace. */
+export async function loadMyBots() {
+  const [catalog, bots] = await Promise.all([settle(get('/bots/catalog')), settle(get('/bots'))])
+  const templates = catalog.ok
+    ? (Array.isArray(catalog.value) ? catalog.value : [...(catalog.value?.ruleBased ?? []), ...(catalog.value?.strategyBased ?? [])])
+    : []
+  const templateById = new Map(templates.map((t) => [t.id, t]))
 
   const rawBots = bots.ok ? asArray(bots.value) : []
   const tracked = rawBots.slice(0, ACTIVITY_BOT_LIMIT)
   const activities = await Promise.all(tracked.map((b) => loadBotActivity(b.id, { limit: 40 })))
   const activityById = new Map(tracked.map((b, i) => [b.id, activities[i]]))
-  const templateRules = new Map(featured.map((f) => [f.id, f.rules]))
-  const myBots = rawBots.map((b) => ({
-    ...normalizeBot(b, activityById.get(b.id) ?? null),
-    rulesAvailable: Array.isArray(b.rules) || templateRules.has(b.templateId),
-    rules: Array.isArray(b.rules) ? b.rules : templateRules.get(b.templateId) ?? [],
-    templateName: featured.find((f) => f.id === b.templateId)?.name ?? null,
-    fillCount: (activityById.get(b.id)?.executions ?? []).filter((x) => x.filledQuantity > 0).length,
-  }))
+  const myBots = rawBots.map((b) => {
+    const template = templateById.get(b.templateId)
+    return {
+      ...normalizeBot(b, activityById.get(b.id) ?? null),
+      rulesAvailable: Array.isArray(b.rules) || Boolean(template),
+      rules: Array.isArray(b.rules) ? b.rules : Array.isArray(template?.rules) ? template.rules : [],
+      templateName: template?.name ?? null,
+      fillCount: (activityById.get(b.id)?.executions ?? []).filter((x) => x.filledQuantity > 0).length,
+    }
+  })
   const names = new Map(myBots.map((b) => [b.id, b.name]))
   const decisions = tracked
     .flatMap((b, i) => activities[i].timeline.map((item) => ({ ...item, botId: b.id, botName: names.get(b.id), researchBot: isResearchBot(b.config) })))
     .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0))
 
-  return {
-    featured,
-    featuredError: catalog.ok ? null : 'Featured bots couldn’t be loaded.',
-    resultsError: platform.ok ? null : 'Site-wide results couldn’t be loaded.',
-    myBots,
-    myBotsError: bots.ok ? null : 'Your bots couldn’t be loaded.',
-    decisions,
-  }
+  return { myBots, myBotsError: bots.ok ? null : 'Your bots couldn’t be loaded.', decisions }
+}
+
+/** Site-wide results from actual bot fills plus research evidence for one template; null when unavailable. */
+export async function loadPlatformResults(templateId) {
+  const rows = asArray(await get('/strategies/platform'))
+  const row = rows.find((p) => p.id === templateId)
+  return row ? { results: normalizeResults(row.results), research: row.research ?? null } : null
 }

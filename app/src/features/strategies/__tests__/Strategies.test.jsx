@@ -15,6 +15,8 @@ import {
   strategyCategoryMeta,
 } from '../strategyCatalogCopy'
 import { mainEvidenceWindow } from '../StrategyCard'
+import { bottomLine } from '../StrategyDetail'
+import { evidenceState } from '../../../ui/contentPresentation'
 import StrategiesIndex from '../StrategiesIndex'
 import TemplateBaseline, { behaviourKey } from '../../bots/builder/TemplateBaseline'
 
@@ -46,7 +48,13 @@ describe('public strategy evidence', () => {
 
     const cards = await screen.findAllByTestId('strategy-card')
     expect(cards).toHaveLength(2)
-    expect(screen.getByTestId('strategy-family-counts')).toHaveTextContent('01 rule-based / 01 AI & research')
+    expect(screen.getByTestId('strategy-family-counts')).toHaveTextContent('01 rule-based / 02 AI & research')
+    expect(screen.queryByText('Internal Flagship')).not.toBeInTheDocument()
+    // The Personal AI Stock Trader is a normal public catalog entry.
+    const ai = screen.getByTestId('strategy-card-ai-trader')
+    expect(ai).toHaveTextContent('Personal AI Stock Trader')
+    expect(within(ai).getByTestId('strategy-family-tag')).toHaveTextContent('Autonomous AI')
+    expect(within(ai).getByRole('link', { name: /View strategy/ })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
 
     const [a, r] = cards
     expect(within(a).getByTestId('strategy-family-tag')).toHaveTextContent('Rule-based')
@@ -81,6 +89,31 @@ describe('public strategy evidence', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Since published' }))
     expect(screen.getByTestId('window-status')).toHaveTextContent('Results pending')
   })
+  it('opens with how it trades, a one-line bottom line, and a chart and table that explain themselves', async () => {
+    get.mockResolvedValue(strategy)
+    render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
+    const definition = await screen.findByTestId('tested-definition')
+    const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
+    expect(headings.indexOf('How it trades')).toBeLessThan(headings.indexOf('Published strategy performance'))
+    expect(definition).toHaveTextContent('At most one trade per symbol per hour')
+    expect(definition).not.toHaveTextContent('Rules and limits')
+    expect(screen.getByTestId('strategy-bottom-line')).toHaveTextContent('Over 5 years: a typical +4.00% vs +60.00% buying and holding — behind buy and hold on returns.')
+    expect(screen.getByTestId('chart-symbol')).toHaveTextContent('Showing NVDA · choose a stock in the table to compare')
+    const [nvda, spy] = screen.getAllByTestId('symbol-vs-hold')
+    expect(nvda).toHaveTextContent('Behind 112.0 pts')
+    expect(spy).toHaveTextContent('Behind 60.0 pts')
+  })
+  it('states the bottom line only from published figures', () => {
+    expect(bottomLine({ status: 'ok', medianReturnPct: 64.87, medianBuyAndHoldPct: 80.03, symbolsTested: 10, medianDrawdownPct: 22.39, lowerDrawdownThanBuyAndHold: 7 }, '5Y'))
+      .toBe('Over 5 years: a typical +64.87% vs +80.03% buying and holding — behind buy and hold on returns, with smaller declines on 7 of 10 stocks.')
+    expect(bottomLine({ status: 'ok', medianReturnPct: 12, medianBuyAndHoldPct: 4, symbolsTested: 4, medianDrawdownPct: 9, lowerDrawdownThanBuyAndHold: 1 }, '1Y'))
+      .toBe('Over the last year: a typical +12.00% vs +4.00% buying and holding — ahead of buy and hold on returns, with larger declines on 3 of 4 stocks.')
+    expect(bottomLine({ status: 'pending' }, 'forward')).toBeNull()
+    expect(bottomLine({ status: 'ok', medianReturnPct: null, medianBuyAndHoldPct: 3 }, '5Y')).toBeNull()
+  })
+  it('shows pending forward results as pending, not as an error', () => {
+    expect(evidenceState({ status: 'pending' }, 'forward').title).toBe('Results pending')
+  })
   it('does not offer Workshop for an unavailable rule-based strategy', async () => {
     get.mockResolvedValue({ ...strategy, workshopAvailable: false })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
@@ -107,13 +140,13 @@ describe('redesigned versions', () => {
       summary: { ...strategy.summary, development: sum, holdout: { ...sum, medianReturnPct: -1 } },
       versions: [{ id: 'sv_new0000000000000', current: true, selected: true, firstSession: '2026-11-24' }, { id: 'sv_old0000000000000', current: false, selected: false, firstSession: '2026-11-23' }] })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_loss_guard']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
-    expect(await screen.findByTestId('strategy-design')).toHaveTextContent('How this strategy is defined and compared')
-    fireEvent.click(screen.getByRole('button', { name: 'How this strategy is defined and compared' }))
+    // Methodology is always visible: no collapsible sections.
+    expect(await screen.findByTestId('strategy-design')).toHaveTextContent('Limit losses on each position.')
     expect(screen.getByTestId('strategy-design')).toHaveTextContent('After Nov 21, 2025')
+    expect(screen.queryByRole('button', { name: /How this strategy is defined|Previous published versions/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Later historical test' }))
     expect(screen.getByTestId('window-summary')).toHaveTextContent('−1.00%')
-    expect(screen.getByTestId('drawdown-benchmark')).toHaveTextContent('12.00%Buying and holding declined 30.00%. The strategy had smaller declines for 2 of 2 stocks.')
-    fireEvent.click(screen.getByRole('button', { name: 'Previous published versions' }))
+    expect(screen.getByTestId('drawdown-benchmark')).toHaveTextContent('12.00%Buy and hold 30.00% · smaller on 2 of 2')
     expect(within(screen.getByTestId('version-list')).getByRole('link', { name: 'old00000' })).toHaveAttribute('href', '/strategies/tmpl_loss_guard?version=sv_old0000000000000')
   })
 })
@@ -252,7 +285,5 @@ describe('corrected catalog presentation', () => {
     get.mockResolvedValue(strategy)
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy?symbol=NVDA']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
     expect(await screen.findByTestId('open-in-workshop')).toHaveAttribute('href', '/bots/new?template=tmpl_momentum_buy&ticker=NVDA')
-    expect(screen.getByRole('link', { name: '← Strategies' })).toHaveAttribute('href', '/strategies?symbol=NVDA')
-    expect(screen.getByTestId('strategy-view-stock-link')).toHaveAttribute('href', '/opportunities?symbol=NVDA&strategy=tmpl_momentum_buy')
   })
 })

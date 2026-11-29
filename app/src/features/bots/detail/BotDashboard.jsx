@@ -465,7 +465,7 @@ export default function BotDashboard() {
     )
   }
 
-  const back = location.state?.from === 'bots' ? { to: '/bots', label: 'Bots' } : location.state?.from === 'home' ? { to: '/', label: 'Home' } : { to: '/bots', label: 'Bots' }
+  const back = { to: '/portfolio#bots', label: 'Portfolio' }
 
   if (!state.bot) {
     return (
@@ -475,7 +475,7 @@ export default function BotDashboard() {
         <p className="tl-lede">{state.notFound ? 'This bot doesn’t exist or isn’t yours.' : state.error}</p>
         <div className="tl-detail-actions">
           {!state.notFound && <button type="button" className="tl-btn tl-btn--primary" onClick={() => { setState({ loading: true }); load() }}>Retry</button>}
-          <Link to="/bots" className="tl-btn">Go to Bots</Link>
+          <Link to="/portfolio#bots" className="tl-btn">Go to Portfolio</Link>
         </div>
       </main>
     )
