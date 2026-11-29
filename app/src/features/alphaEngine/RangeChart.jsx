@@ -8,20 +8,23 @@ function finite(value) {
   return Number.isFinite(Number(value))
 }
 
-export function chartSeries(history, horizon) {
-  return [...(history ?? [])]
-    .filter((row) => finite(row.close) && row.feature_session)
-    .filter((row) => row.horizon_sessions == null || Number(row.horizon_sessions) === Number(horizon))
-    .sort((left, right) => String(left.feature_session).localeCompare(String(right.feature_session)))
+function pointsOf(bars, forecast) {
+  const fromBars = [...(bars ?? [])]
+    .filter((row) => finite(row.close) && row.timestamp)
+    .map((row) => ({ date: String(row.timestamp).slice(0, 10), close: Number(row.close) }))
+    .sort((left, right) => left.date.localeCompare(right.date))
+    .slice(-60)
+  if (fromBars.length) return fromBars
+  if (finite(forecast?.close) && forecast.feature_session) return [{ date: forecast.feature_session, close: Number(forecast.close) }]
+  return []
 }
 
-export default function RangeChart({ ticker, history, horizon }) {
-  const series = chartSeries(history, horizon)
-  const latest = series[series.length - 1]
-  if (!latest || !finite(latest.lower80) || !finite(latest.upper80)) {
+export default function RangeChart({ ticker, bars, forecast, horizon }) {
+  const series = pointsOf(bars, forecast)
+  if (!forecast || !finite(forecast.lower80) || !finite(forecast.upper80) || !series.length) {
     return <p className="ae-read">No price range is stored for this stock.</p>
   }
-  const values = [...series.map((row) => row.close), latest.lower80, latest.upper80]
+  const values = [...series.map((row) => row.close), forecast.lower80, forecast.upper80]
   const lo = Math.min(...values)
   const hi = Math.max(...values)
   const span = hi - lo || 1
@@ -33,12 +36,12 @@ export default function RangeChart({ ticker, history, horizon }) {
   const bandX = WIDTH - PAD.r + 36
   const line = series.map((row, index) => `${index ? 'L' : 'M'}${x(index).toFixed(1)},${y(row.close).toFixed(1)}`).join(' ')
   const band = (low, high) => ({ y: y(high), height: Math.max(2, y(low) - y(high)) })
-  const outer = band(latest.lower80, latest.upper80)
-  const inner = finite(latest.lower50) && finite(latest.upper50) ? band(latest.lower50, latest.upper50) : null
+  const outer = band(forecast.lower80, forecast.upper80)
+  const inner = finite(forecast.lower50) && finite(forecast.upper50) ? band(forecast.lower50, forecast.upper50) : null
   return (
     <figure className="ae-range">
       <figcaption>
-        {ticker} · {horizon} sessions · reference {money(latest.close)} · 80% range {money(latest.lower80)} to {money(latest.upper80)} · median {money(latest.median)}
+        {ticker} · {horizon} sessions · reference {money(forecast.close)} · 80% range {money(forecast.lower80)} to {money(forecast.upper80)} · median {money(forecast.median)}
       </figcaption>
       <svg viewBox={`0 0 ${WIDTH} ${HEIGHT}`} role="img" aria-label={`${ticker} price and ${horizon}-session range`}>
         {[lo, (lo + hi) / 2, hi].map((value) => (
@@ -48,13 +51,13 @@ export default function RangeChart({ ticker, history, horizon }) {
           </g>
         ))}
         <path d={line} fill="none" stroke="var(--tl-ink)" strokeWidth="2" />
-        <line x1={lastX} x2={bandX} y1={y(latest.close)} y2={y(latest.close)} stroke="var(--tl-line-strong)" strokeDasharray="3 3" />
-        <circle cx={lastX} cy={y(latest.close)} r="3.5" fill="var(--tl-ink)" />
+        <line x1={lastX} x2={bandX} y1={y(forecast.close)} y2={y(forecast.close)} stroke="var(--tl-line-strong)" strokeDasharray="3 3" />
+        <circle cx={lastX} cy={y(series[series.length - 1].close)} r="3.5" fill="var(--tl-ink)" />
         <rect x={bandX - 8} y={outer.y} width="16" height={outer.height} rx="4" fill="var(--tl-surface-3)" stroke="var(--tl-ink-2)" />
         {inner ? <rect x={bandX - 4} y={inner.y} width="8" height={inner.height} rx="3" fill="var(--tl-ink-2)" /> : null}
-        {finite(latest.median) ? <line x1={bandX - 14} x2={bandX + 14} y1={y(latest.median)} y2={y(latest.median)} stroke="var(--tl-ink)" strokeWidth="2" /> : null}
-        {series.length > 1 ? <text x={PAD.l} y={HEIGHT - 8} fill="var(--tl-muted)" fontSize="12">{sessionDate(series[0].feature_session, { year: true })}</text> : null}
-        <text x={lastX} y={HEIGHT - 8} textAnchor="middle" fill="var(--tl-muted)" fontSize="12">{sessionDate(latest.feature_session, { year: true })}</text>
+        {finite(forecast.median) ? <line x1={bandX - 14} x2={bandX + 14} y1={y(forecast.median)} y2={y(forecast.median)} stroke="var(--tl-ink)" strokeWidth="2" /> : null}
+        {series.length > 1 ? <text x={PAD.l} y={HEIGHT - 8} fill="var(--tl-muted)" fontSize="12">{sessionDate(series[0].date, { year: true })}</text> : null}
+        <text x={lastX} y={HEIGHT - 8} textAnchor="middle" fill="var(--tl-muted)" fontSize="12">{sessionDate(series[series.length - 1].date, { year: true })}</text>
         <text x={bandX} y={HEIGHT - 8} textAnchor="middle" fill="var(--tl-muted)" fontSize="12">{horizon} sessions</text>
       </svg>
       <p className="ae-range-key"><span>Price</span><span>80% range</span><span>50% range</span><span>Median</span></p>

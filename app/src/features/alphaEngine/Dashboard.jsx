@@ -72,6 +72,10 @@ export default function Dashboard({ summary }) {
   const symbols = [...new Set(listed.map((row) => row.ticker).filter(Boolean))]
   const focus = ticker || symbols[0] || ''
   const detail = useConsoleSection('forecasts', { ticker: focus, horizon, limit: 1 })
+  const market = useConsoleSection('market', { ticker: focus, timeframe: '1d', limit: 1 })
+  const forecast = (detail.data?.latest?.rows ?? []).find((row) => row.ticker === focus && Number(row.horizon_sessions) === horizon)
+  const bars = market.data?.bars?.ticker === focus ? market.data.bars.rows : []
+  const chartReady = Boolean(forecast) && !detail.loading && !(market.loading && !bars.length)
   return (
     <div className="ae-board">
       <Headlines summary={summary} stockCount={forecastStockCount(summary, forecasts.data?.latest)} />
@@ -92,7 +96,7 @@ export default function Dashboard({ summary }) {
             ))}
           </div>
         </div>
-        {focus && detail.data ? <RangeChart ticker={focus} history={detail.data.history} horizon={horizon} /> : <p className="ae-note">Loading…</p>}
+        {chartReady ? <RangeChart ticker={focus} bars={bars} forecast={forecast} horizon={horizon} /> : <p className="ae-note">Loading…</p>}
       </section>
       <section className="ae-panel">
         <DataCard title="Strategy effectiveness" hideStatus dataset={{ rows: strategyRows(summary) }} columns={STRATEGIES} />
