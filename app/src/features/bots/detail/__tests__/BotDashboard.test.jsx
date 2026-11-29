@@ -85,11 +85,11 @@ describe('Statuses', () => {
     expect(button('Pause')).toBeInTheDocument()
     expect(button('Stop')).toBeInTheDocument()
     // Editing happens in one place: the Algorithm Builder.
-    expect(screen.getByRole('link', { name: 'Edit bot' })).toHaveAttribute('href', '/bots/bot_1/edit')
+    expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/bots/bot_1/edit')
     expect(screen.getByRole('link', { name: 'Edit' })).toHaveAttribute('href', '/bots/bot_1/edit')
     expect(screen.queryByRole('button', { name: 'Name & capital' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Edit rules' })).not.toBeInTheDocument()
-    expect(screen.getByText('Watches SPY, QQQ. Uses its configured trading rules. Simulated capital limit: $1,000.')).toBeInTheDocument()
+    expect(screen.getByText('Rule-based · SPY, QQQ')).toBeInTheDocument()
   })
 
   it('Paused: offers Resume', async () => {
@@ -169,11 +169,13 @@ describe('What has happened (capital and performance)', () => {
   it('before any trade: states the limits, never invents usage or P/L', async () => {
     mockApi()
     renderPage()
-    expect(await screen.findByTestId('performance-unavailable')).toHaveTextContent('No simulated trades have been recorded yet.')
+    const perf = await screen.findByTestId('performance')
+    expect(perf).toHaveTextContent('No trades yet')
     expect(screen.getByTestId('capital-allocation')).toHaveTextContent('$1,000.00')
-    expect(screen.queryByTestId('performance')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('capital-in-use')).not.toBeInTheDocument()
-    expect(screen.getByText('Up to $250 per order')).toBeInTheDocument()
+    expect(screen.getByTestId('capital-in-use')).toHaveTextContent('—')
+    expect(screen.getByTestId('bot-holdings-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('bot-transactions-empty')).toBeInTheDocument()
+    expect(screen.getByTestId('bot-settings')).toHaveTextContent('Up to $250.00')
   })
 
   it('shows backend-supplied P/L with its realized part', async () => {
@@ -247,10 +249,10 @@ describe('Activity timeline', () => {
     const items = await rows()
     expect(items.map(titleOf)).toEqual(['Bought 2 SPY', 'Blocked by a limit · QQQ'])
     expect(items[0]).toHaveTextContent('at $501.25')
-    // One disclosure per trade row; the full trail is inside it.
-    expect(items[0]).not.toHaveTextContent('Buy order placed')
-    fireEvent.click(within(items[0]).getByRole('button', { name: /Details/ }))
-    expect(items[0]).toHaveTextContent('Buy order placed — 2 shares of SPY.')
+    // Flat rows: no expandable trail; the fill is listed in Transactions.
+    expect(within(items[0]).queryByRole('button', { name: /Details/ })).toBeNull()
+    expect(within(screen.getByTestId('bot-transactions-table')).getByText('SPY')).toBeInTheDocument()
+    expect(screen.getByTestId('bot-transactions-table')).toHaveTextContent('$1,002.50')
     expect(items[1]).toHaveTextContent('Today’s loss limit was reached')
     expect(items[1].dataset.kind).toBe('risk')
     // The routine skip isn't dropped: it's counted and one click away.
@@ -288,16 +290,12 @@ describe('Activity timeline', () => {
     expect(items[0]).toHaveTextContent('×3')
   })
 
-  it('keeps an error’s raw detail behind an expandable Details control', async () => {
+  it('shows an error as a plain row without hidden detail panels', async () => {
     mockApi({ events: [ev('e1', 'execution_failed', '2026-11-20T15:00:00Z', { ticker: 'SPY' }, 'Failed to create execution: deadlock')] })
     renderPage()
     const [item] = await rows()
-    const toggle = within(item).getByRole('button', { name: 'Details' })
-    expect(toggle).toHaveAttribute('aria-expanded', 'false')
+    expect(within(item).queryByRole('button', { name: 'Details' })).toBeNull()
     expect(item).not.toHaveTextContent('deadlock')
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-expanded', 'true')
-    expect(item).toHaveTextContent('Failed to create execution: deadlock')
   })
 
   it('shows orders and says so when the decision log is unavailable', async () => {
@@ -405,14 +403,15 @@ describe('Controls', () => {
 
 })
 
-describe('Progressive disclosure', () => {
-  it('loads rules only when technical details are opened', async () => {
-    mockApi({ rules: [{ id: 'r1', name: 'Market hours', type: 'market_hours', enabled: true }] })
+describe('Settings', () => {
+  it('shows the bot’s settings directly, with no accordions', async () => {
+    mockApi()
     renderPage()
-    const toggle = await screen.findByRole('button', { name: 'Details' })
-    expect(get.mock.calls.some(([p]) => p === '/bots/bot_1/rules')).toBe(false)
-    fireEvent.click(toggle)
-    expect(await screen.findByTestId('rules-list')).toHaveTextContent('Market hours')
+    const settings = await screen.findByTestId('bot-settings')
+    expect(settings).toHaveTextContent('Capital limit')
+    expect(settings).toHaveTextContent('$1,000.00')
+    expect(screen.queryByRole('button', { name: 'Details' })).toBeNull()
+    expect(screen.queryByRole('button', { name: /Risk limits/ })).toBeNull()
   })
 })
 
