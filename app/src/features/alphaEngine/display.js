@@ -97,7 +97,7 @@ export function columnLabel(column) {
 }
 
 export function plainName(value) {
-  const text = String(value ?? '').replaceAll('_', ' ')
+  const text = String(value ?? '').replaceAll('_', ' ').replaceAll('-', ' ')
   return text ? text.charAt(0).toUpperCase() + text.slice(1) : DASH
 }
 

@@ -9,7 +9,7 @@ import { edgeText, evidenceLabel, experimentalResults, headlineFigures, resultNa
 
 const FORECASTS = ['ticker', 'prediction', 'horizon', 'entry_price', 'strategy_id']
 const STRATEGIES = ['label', 'evidence', 'hit_rate', 'baseline_always_up', 'edge_vs_baseline', 'n']
-const DISCOVERIES = ['symbol', 'strategy_type', 'score', 'reason', 'as_of_date']
+const DISCOVERIES = ['symbol', 'strategy_type', 'reason', 'as_of_date']
 
 function Headlines({ summary }) {
   const figures = headlineFigures(summary)

@@ -8,6 +8,7 @@ function finite(value) {
 export function resultPairs(predictions) {
   return (predictions?.scores?.rows ?? [])
     .filter((row) => finite(row.total_return_pred) && finite(row.total_return_actual))
+    .filter((row) => Math.abs(row.total_return_pred) <= 1 && Math.abs(row.total_return_actual) <= 1)
     .slice(0, 12)
     .map((row) => ({ name: row.ticker, predicted: Number(row.total_return_pred), actual: Number(row.total_return_actual) }))
 }

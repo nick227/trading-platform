@@ -51,7 +51,10 @@ function payload(path) {
           { ticker: 'AAPL', strategy_id: 'trend_momentum_v1', prediction: 'up', horizon: '5d', entry_price: 358.54, timestamp: '2026-11-27T15:00:00Z' },
         ],
       },
-      scores: { rows: [{ ticker: 'MSFT', total_return_pred: 0.026, total_return_actual: 0.065, created_at: '2026-04-09' }] },
+      scores: { rows: [
+        { ticker: 'MSFT', total_return_pred: 0.026, total_return_actual: 0.065, created_at: '2026-04-09' },
+        { ticker: 'TSLA', total_return_pred: 4.8, total_return_actual: 5.2, created_at: '2026-04-08' },
+      ] },
     }
   }
   if (path.endsWith('/forecasts')) {
@@ -98,6 +101,7 @@ describe('AlphaEnginePage', () => {
     expect(screen.queryByRole('button', { name: 'Confidence' })).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Forecast results' })).toBeInTheDocument()
     expect(screen.getByText('MSFT')).toBeInTheDocument()
+    expect(screen.queryByText('+480.0%')).not.toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Strategy effectiveness' })).toBeInTheDocument()
     expect(await screen.findByText('COST')).toBeInTheDocument()
     expect(screen.getByText('quiet accumulation')).toBeInTheDocument()
