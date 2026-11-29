@@ -15,7 +15,7 @@ export function validationLabel(value) {
   if (String(value).startsWith('insufficient_sample')) return String(value).replace('insufficient_sample', 'Too few outcomes')
   const labels = {
     passes: 'Validated',
-    hit_rate_not_above_baseline: 'Does not beat always buying',
+    hit_rate_not_above_baseline: 'Not established above always buying',
     excess_return_unavailable: 'Excess return was not stored',
     no_excess_return: 'No excess over the market',
   }
@@ -51,7 +51,8 @@ export function measuredResults(summary) {
     if (row.hit_rate == null) continue
     results.push({
       key: `${row.evidence}-${row.horizon}`,
-      name: horizonText(row.horizon),
+      name: 'All methods',
+      horizon: row.horizon,
       evidence: row.evidence,
       accuracy: row.hit_rate,
       baseline: row.baseline_always_up,

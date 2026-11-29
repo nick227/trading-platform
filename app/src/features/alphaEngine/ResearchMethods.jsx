@@ -56,7 +56,7 @@ export function StockForecasts({ records, publication, summary, pending }) {
           <h3>{plainName(String(group.strategy || '').replaceAll('-', '_'))} · {horizonText(group.horizon)}</h3>
           <Explanation summary={summary} strategy={group.strategy} horizon={group.horizon} />
           <DataCard
-            title={`${plainName(group.strategy)} symbols`}
+            title="Symbols"
             hideStatus
             dataset={{ rows: group.rows }}
             columns={['ticker', 'direction', 'horizon', 'entry_price']}

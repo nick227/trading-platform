@@ -1,4 +1,4 @@
-import { plural, ratioPct, tone } from '../../ui/format'
+import { plural, ratioPct } from '../../ui/format'
 import { plainName } from './display'
 import { edgeText, evidenceLabel, horizonText, measuredResults, validationLabel } from './summaryText'
 
@@ -15,7 +15,7 @@ export default function ResearchHero({ summary }) {
           {results.map((result) => (
             <article key={result.key}>
               <p className="ae-kicker">{evidenceLabel(result.evidence)}</p>
-              <p className={`ae-result-rate ${tone(result.edge)}`}>{ratioPct(result.accuracy)}</p>
+              <p className="ae-result-rate">{ratioPct(result.accuracy)}</p>
               <p className="ae-read">{plainName(result.name)}{result.horizon ? ` · ${horizonText(result.horizon)}` : ''}</p>
               <p className="ae-read">Baseline {ratioPct(result.baseline)}. {result.edge != null ? `${edgeText(result.edge)} versus baseline. ` : ''}{validationLabel(result.validation)}.{result.n != null ? ` ${plural(result.n, 'outcome')}.` : ''}</p>
             </article>
