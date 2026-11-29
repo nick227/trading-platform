@@ -9,6 +9,7 @@ import {
 import StrategyResultSummary from './StrategyResultSummary'
 import StrategyThumbnail from './StrategyThumbnail'
 import PlatformBotSummary from '../platformBots/PlatformBotSummary'
+import './strategy-catalog.css'
 import { RECORDED_LABEL } from '../platformBots/platformBotsApi'
 
 export function mainEvidenceWindow(strategy) {
@@ -24,7 +25,11 @@ export function mainEvidenceWindow(strategy) {
 }
 
 /** Semantic card content is static; only its explicit footer action navigates. */
-export default function StrategyCard({ strategy, symbolContext = null, recorded = undefined }) {
+/**
+ * Shared by the public catalog and the signed-in strategy list. `actions` adds footer actions
+ * (e.g. Customize) beside "View strategy"; `children` adds sections below the results.
+ */
+export default function StrategyCard({ strategy, symbolContext = null, recorded = undefined, actions = null, children = null }) {
   const window = mainEvidenceWindow(strategy)
   const summary = strategy.windows?.[window]
   const category = strategyCategoryMeta(strategy)
@@ -64,7 +69,9 @@ export default function StrategyCard({ strategy, symbolContext = null, recorded 
             <PlatformBotSummary bot={recorded} compact />
           </section>
         )}
+        {children}
         <footer className="tl-strategy-catalog-card__footer">
+          {actions}
           <Link className="tl-strategy-catalog-card__action" to={detailHref}>
             View strategy <span aria-hidden="true">→</span>
           </Link>

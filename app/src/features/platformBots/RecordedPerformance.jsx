@@ -1,6 +1,6 @@
 import './platform-bots.css'
 import ValueChart from '../../ui/ValueChart'
-import { money, moneyWhole, sessionDate, shares, signedMoney, tone } from '../../ui/format'
+import { dateTime, money, moneyWhole, sessionDate, shares, signedMoney, tone } from '../../ui/format'
 import { pctText } from '../strategies/strategiesApi'
 import { ContentState } from '../../components/content/ContentBlocks'
 import { ACTIVITY_LABEL, RECORDED_DISCLOSURE, STATUS_LABEL, historyNote } from './platformBotsApi'
@@ -115,6 +115,21 @@ export function ActivityList({ activity = [] }) {
   )
 }
 
+/** The bot's most recent check and what came of it — the newest activity entry. */
+export function LatestCheck({ bot }) {
+  const latest = bot.activity?.[0] ?? null
+  const at = bot.lastEvaluationAt ?? latest?.at ?? null
+  return (
+    <div className="tl-notice" data-testid="recorded-latest-check">
+      <strong>Latest check{at ? ` · ${dateTime(at)}` : ''}:</strong>{' '}
+      {latest
+        ? <>{ACTIVITY_LABEL[latest.kind] ?? latest.kind} — {latest.summary}{latest.reason ? <span className="tl-muted"> ({String(latest.reason).replace(/_/g, ' ')})</span> : null}</>
+        : at ? 'Checked — no trade or other outcome recorded yet.' : 'The bot hasn’t been evaluated yet.'}
+      {' '}<span className="tl-muted">Currently {String(STATUS_LABEL[bot.status] ?? bot.status).toLowerCase()}.</span>
+    </div>
+  )
+}
+
 /** Full recorded-results panel for one platform bot. Works for zero, limited and long histories. */
 export default function RecordedPerformance({ bot }) {
   return (
@@ -123,6 +138,7 @@ export default function RecordedPerformance({ bot }) {
         <strong>Paper trading · {STATUS_LABEL[bot.status] ?? bot.status}.</strong> {historyNote(bot)}.
         {bot.asOf ? ` Values as of the ${sessionDate(bot.asOf, { year: true })} close.` : ''}
       </p>
+      <LatestCheck bot={bot} />
       <PerformanceKpis bot={bot} />
       <PerformanceChart bot={bot} />
       <h3 className="tl-content-subheading">Current positions</h3>

@@ -1,4 +1,3 @@
-import { evidenceLabel } from '../../ui/contentPresentation'
 import { PageIdentity, ContentState } from '../../components/content/ContentBlocks'
 import { useEffect, useState } from 'react'
 import { Link, useLocation } from 'react-router-dom'
@@ -6,41 +5,15 @@ import ActivityFeed from '../../ui/ActivityFeed'
 import { Chevron } from '../../ui/Disclosure'
 import BotRow from '../../ui/BotRow'
 import AlgorithmIdentity from '../../ui/AlgorithmIdentity'
-import { describeAction, describeGuards, isResearchBot, needsTriggerPrice } from '../../ui/describeBot'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { useBotControls } from '../../ui/useBotControls'
-import { listJoin, money, plural, ratioPct, sessionDate, signedMoney } from '../../ui/format'
+import { ratioPct, sessionDate } from '../../ui/format'
 import { loadBotsPage } from './botsApi'
 import CompareBots from './compare/CompareBots'
-import { summaryLine } from '../strategies/strategiesApi'
 import { strategyPresentation } from './strategyPresentation'
 import PersonalAiTraderCard from '../ai/PersonalAiTraderCard'
+import StrategyCard from '../strategies/StrategyCard'
 import './bots-cards.css'
-
-// Below these, results are an anecdote, not evidence.
-export const MIN_CLOSED_TRADES = 5
-export const MIN_SESSIONS = 5
-
-function behaviorTag(f) {
-  if (isResearchBot(f.config)) return 'Research signal'
-  const types = new Set(f.rules.map((r) => r.type))
-  if (types.has('trend_filter')) return 'Trend'
-  if (types.has('price_threshold')) return f.config.direction === 'sell' ? 'Price trigger · sell' : 'Price trigger · buy'
-  if (types.has('daily_loss')) return 'Loss-limited buying'
-  return 'Schedule'
-}
-
-/** Whether a template's results are enough to judge. Never a performance claim otherwise. */
-export function resultsMaturity(r) {
-  if (!r || r.fills === 0) return 'none'
-  const sessions = r.firstSession && r.lastSession ? Math.round((Date.parse(r.lastSession) - Date.parse(r.firstSession)) / 86_400_000) + 1 : 1
-  return r.closedTrades >= MIN_CLOSED_TRADES && sessions >= MIN_SESSIONS ? 'judgeable' : 'early'
-}
-
-function period(r) {
-  if (!r.firstSession) return ''
-  return r.firstSession === r.lastSession ? `on ${sessionDate(r.firstSession)}` : `${sessionDate(r.firstSession)} – ${sessionDate(r.lastSession)}`
-}
 
 
 function Research({ research }) {
@@ -73,82 +46,24 @@ function Research({ research }) {
   )
 }
 
-function StartingPoint({ f, open, onToggle, symbolContext = null }) {
-  const guards = describeGuards(f, { template: true })
+/** The public strategy card, plus this list's configuration action and research evidence. */
+function StartingPoint({ f, symbolContext = null }) {
   const presentation = strategyPresentation(f)
-  const r = f.results
-  const m = resultsMaturity(r)
-  const isAi = f.botType === 'strategy_based' || f.config?.signalSource === 'ai_catalyst_momentum'
-  const evidenceWindow = isAi ? 'forward' : '5Y'
   const customizeHref = `/bots/new?template=${encodeURIComponent(f.id)}${symbolContext ? `&ticker=${encodeURIComponent(symbolContext)}` : ''}`
+  // The card reads the published strategy row; templates without one still get a card.
+  const strategy = f.evidence ?? { templateId: f.id, name: f.name, description: f.description, tags: presentation.isAi ? ['ai'] : [], windows: {} }
   return (
-    <li id={`featured-${f.id}`} className="tl-strategy-card" data-testid="featured-bot">
-      <button type="button" className="tl-strategy-card__trigger" aria-expanded={open} onClick={onToggle}>
-        <span className={`tl-strategy-card__icon ${presentation.isAi ? 'is-ai' : ''}`} aria-hidden="true">
-          {presentation.isAi ? '✦' : '↗'}
-        </span>
-        <span className="tl-strategy-card__copy">
-          <span className="tl-strategy-card__title">{presentation.name}</span>
-          <span className="tl-strategy-card__description">{presentation.description}</span>
-        </span>
-        <span className="tl-strategy-card__meta">
-          <span className="tl-strategy-card__type">{presentation.isAi ? 'AI-powered' : 'Rule-based'}</span>
-          {!f.available && <span className="tl-strategy-card__unavailable">Not available to configure</span>}
-          <span className="tl-strategy-card__more">{open ? 'Hide details' : 'View details'} <Chevron open={open} /></span>
-        </span>
-      </button>
-      {open && (
-        <div className="tl-featured-body tl-strategy-card__details">
-          <div>
-            <h4>When it trades</h4>
-            <ul className="tl-rule-list">
-              {guards.map((g) => <li key={g}>{g}</li>)}
-              {needsTriggerPrice(f.rules) && <li>You set the trigger price</li>}
-            </ul>
-                        <div className="tl-detail-actions tl-action-row">
-              {f.available
-                ? <Link className="tl-btn tl-btn--secondary" to={customizeHref}>Customize</Link>
-                : null}
-            </div>
-          </div>
-          <div>
-            <h4>Results</h4>
-            <p className="tl-small m0" data-testid="featured-evidence-detail">
-              {(isAi ? ['forward'] : ['5Y', '1Y', 'holdout', 'forward']).filter((w) => w !== 'holdout' || f.evidence?.windows?.holdout).map((w) => (
-                <span key={w} className="tl-evidence-line">{evidenceLabel(w)}: {summaryLine(f.evidence?.windows?.[w])}</span>
-              ))}
-            </p>
-            <p className="tl-small" style={{ margin: '6px 0 18px' }}>
-              Detailed historical research is available separately from bot configuration.
-            </p>
-            <h4>Results from simulated bot trades</h4>
-            
-            {!r ? (
-              <p className="tl-small tl-muted m0">Results are unavailable right now.</p>
-            ) : m === 'none' ? (
-              <p className="tl-small tl-muted m0">No simulated trades yet{r.runningBots ? ` — ${plural(r.runningBots, 'bot')} running` : ''}.</p>
-            ) : m === 'early' ? (
-              <p className="tl-small m0" data-testid="featured-results">
-                <strong>Too early to judge.</strong> {plural(r.fills, 'simulated fill')} from {plural(r.bots, 'bot')} {period(r)}, {plural(r.closedTrades, 'closed trade')}
-                {r.totalPnl !== null ? ` (${signedMoney(r.totalPnl)} at the ${sessionDate(r.pricesAsOf)} close)` : ''}. At least {MIN_CLOSED_TRADES} closed trades across {MIN_SESSIONS} sessions required.
-              </p>
-            ) : (
-              <>
-                <dl className="tl-facts" data-testid="featured-results">
-                  <dt>P&amp;L at latest close</dt><dd>{signedMoney(r.totalPnl)}</dd>
-                  <dt>Realized</dt><dd>{signedMoney(r.realizedPnl)}</dd>
-                  <dt>Closed trades · win rate</dt><dd>{r.closedTrades} · {r.winRate !== null ? `${r.winRate.toFixed(0)}%` : '—'}</dd>
-                  <dt>Capital in use</dt><dd>{money(r.capitalInUse)}</dd>
-                  <dt>Bots</dt><dd>{r.bots}</dd>
-                  <dt>Traded</dt><dd>{listJoin(r.symbols, 4) || '—'}</dd>
-                </dl>
-                <p className="tl-small tl-muted" style={{ margin: '8px 0 0' }}>Simulated fills · {period(r)}. Results vary by bot settings.</p>
-              </>
-            )}
-            {f.research && <div style={{ marginTop: 20 }}><Research research={f.research} /></div>}
-          </div>
-        </div>
-      )}
+    <li id={`featured-${f.id}`} data-testid="featured-bot">
+      <StrategyCard
+        strategy={strategy}
+        symbolContext={symbolContext}
+        recorded={f.recorded}
+        actions={f.available
+          ? <Link className="tl-btn tl-btn--secondary tl-btn--sm" to={customizeHref}>Customize</Link>
+          : <span className="tl-small tl-muted">Not available to configure</span>}
+      >
+        {f.research && <section className="tl-strategy-catalog-card__evidence"><Research research={f.research} /></section>}
+      </StrategyCard>
     </li>
   )
 }
@@ -158,7 +73,7 @@ export default function BotsPage() {
   const searchParams = new URLSearchParams(location.search)
   const symbolContext = (searchParams.get('symbol') || searchParams.get('ticker') || '').trim().toUpperCase() || null
   const [state, setState] = useState({ loading: true })
-  const [open, setOpen] = useState(() => searchParams.get('featured') || searchParams.get('strategy') || searchParams.get('template'))
+  const [open] = useState(() => searchParams.get('featured') || searchParams.get('strategy') || searchParams.get('template'))
   const [personalOpen, setPersonalOpen] = useState(false)
   const [personalStatus, setPersonalStatus] = useState(null)
   const { stop, clear } = useEmergencyStop()
@@ -221,8 +136,10 @@ export default function BotsPage() {
               <>
 
                 {d.featured.length === 0 && <ContentState title="No starter strategies available" description="There are no published strategies to customize right now." />}
-                <ul className="tl-strategy-grid">
-                  {d.featured.map((f) => <StartingPoint key={f.id} f={f} open={open === f.id} onToggle={() => setOpen(open === f.id ? null : f.id)} symbolContext={symbolContext} />)}
+                <ul className="tl-strategy-catalog" aria-label="Available strategies">
+                  {d.featured.map((f) => <StartingPoint key={f.id} f={f} symbolContext={symbolContext} />)}
+                </ul>
+                <ul className="tl-strategy-grid" style={{ marginTop: 16 }}>
                   <li className="tl-strategy-card" data-testid="personal-ai-strategy">
                     <button type="button" className="tl-strategy-card__trigger" aria-expanded={personalOpen} onClick={() => setPersonalOpen(value => !value)}>
                       <span className="tl-strategy-card__icon is-ai" aria-hidden="true">✦</span>
