@@ -173,6 +173,26 @@ function sideWord(side, past = false) {
 const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 const fmt = (n) => (n === null || n === undefined ? null : money.format(n))
 
+function recordedAiDecisions(meta) {
+  const stored = meta.researchBundle?.decision
+  const decision = stored && typeof stored === 'object' ? stored : (meta.decision && typeof meta.decision === 'object' ? meta.decision : null)
+  const rows = Array.isArray(meta.symbolEvaluations)
+    ? meta.symbolEvaluations
+    : Array.isArray(decision?.decisions)
+      ? decision.decisions
+      : Array.isArray(decision?.symbolEvaluations)
+        ? decision.symbolEvaluations
+        : null
+  if (!rows?.length) return null
+  const decisions = rows.filter(row => row?.symbol && row?.action).map(row => ({
+    symbol: row.symbol,
+    action: row.action,
+    thesis: typeof row.thesis === 'string' ? row.thesis : null,
+    evidence: Array.isArray(row.evidence) ? row.evidence.filter(item => typeof item === 'string' && item) : [],
+  }))
+  return decisions.length ? decisions : null
+}
+
 /** Maps one BotEvent row to a timeline item. Unknown types are kept, not dropped. */
 export function eventToItem(e) {
   const meta = e?.metadata && typeof e.metadata === 'object' ? e.metadata : {}
@@ -191,7 +211,7 @@ export function eventToItem(e) {
   }
 
   // Research-driven decisions carry the verified Alpha Engine evidence they were made on.
-  if (e.type === 'decision_made' && meta.decision && meta.researchEvidence) {
+  if (e.type === 'decision_made' && typeof meta.decision === 'string' && meta.researchEvidence) {
     const ev = meta.researchEvidence
     const evaluation = ev.ranking?.evaluation ?? null
     const ctx = meta.decisionContext ?? {}
@@ -214,11 +234,25 @@ export function eventToItem(e) {
 
   switch (e.type) {
     case 'signal_hold':
-    case 'decision_made':
-      if (e.type === 'decision_made' && meta.signal && meta.signal !== 'hold') {
+      return { ...base, category: 'evaluation', title: 'Checked — no trade', explanation: `Evaluated ${sym}; conditions for a trade weren’t met.` }
+    case 'decision_made': {
+      if (meta.signal && meta.signal !== 'hold') {
         return { ...base, category: 'signal', title: `Signal: ${sideWord(meta.signal)}`, explanation: e.detail || `The strategy signalled a ${sideWord(meta.signal)} for ${sym}.` }
       }
+      const ai = recordedAiDecisions(meta)
+      if (ai) {
+        const lead = ai.find(row => row.thesis) || ai[0]
+        return {
+          ...base,
+          category: 'signal',
+          symbol: ai.length === 1 ? lead.symbol : symbol,
+          title: ai.length === 1 ? `Research: ${lead.action} ${lead.symbol}` : `Research: ${ai.length} decisions`,
+          explanation: lead.thesis || (typeof meta.marketSummary === 'string' ? meta.marketSummary : null) || e.detail || 'Recorded research decision.',
+          aiDecisions: ai,
+        }
+      }
       return { ...base, category: 'evaluation', title: 'Checked — no trade', explanation: `Evaluated ${sym}; conditions for a trade weren’t met.` }
+    }
     case 'rule_triggered':
       return { ...base, category: 'signal', title: 'Rule triggered', explanation: e.detail || `A rule fired for ${sym}.` }
     case 'execution_created': {

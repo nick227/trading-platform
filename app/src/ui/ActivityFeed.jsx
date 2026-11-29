@@ -3,6 +3,7 @@ import Disclosure from './Disclosure'
 import { Link } from 'react-router-dom'
 import { getExecutionResearch } from '../api/services/botDashboardService'
 import { ago, dateTime, money, ratioPct, sessionDate } from './format'
+import { evidenceText } from './evidenceText'
 
 /**
  * One activity list for Home, Bots and the bot record. Items come from
@@ -215,8 +216,27 @@ function Trail({ steps }) {
   )
 }
 
+function AiDecisions({ decisions }) {
+  return (
+    <ul className="tl-backtest-notes" data-testid="ai-decision-notes">
+      {decisions.map(decision => (
+        <li key={`${decision.symbol}:${decision.action}`}>
+          <strong>{decision.symbol}</strong> · {decision.action}
+          {decision.thesis ? ` — ${decision.thesis}` : ''}
+          {decision.evidence?.length > 0 && (
+            <ul>{decision.evidence.map(line => <li key={line}>{line}</li>)}</ul>
+          )}
+        </li>
+      ))}
+    </ul>
+  )
+}
+
 /** One disclosure per row: the trade's decision trail and evidence, or an error's raw detail. */
 function RowDetails({ item }) {
+  if (item.aiDecisions?.length && item.kind !== 'trade') {
+    return <Disclosure label="Research decisions"><AiDecisions decisions={item.aiDecisions} /></Disclosure>
+  }
   if (item.kind === 'trade') {
     const evidence = item.filled && item.researchBot !== false && item.executionId
     return (

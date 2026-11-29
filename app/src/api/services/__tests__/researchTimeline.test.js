@@ -13,6 +13,18 @@ describe('research decisions and replay fills on the bot timeline', () => {
     expect(item.research).toMatchObject({ decision: 'accepted', publicationId: 'pub_abc', edgeOverBaseline: false, genuineOutOfSample: false, mode: 'historical_replay', score: 0.490769 })
   })
 
+  it('keeps a stored AI research decision, its thesis, and its evidence on the activity row', () => {
+    const item = eventToItem({
+      id: 'e-ai', type: 'decision_made', createdAt: 't',
+      metadata: {
+        marketSummary: 'No setup',
+        researchBundle: { decision: { decisions: [{ symbol: 'NVDA', action: 'BUY', thesis: 'Breakout held', evidence: ['Volume confirmed'] }] } }
+      }
+    })
+    expect(item).toMatchObject({ category: 'signal', title: 'Research: BUY NVDA', explanation: 'Breakout held' })
+    expect(item.aiDecisions).toEqual([{ symbol: 'NVDA', action: 'BUY', thesis: 'Breakout held', evidence: ['Volume confirmed'] }])
+  })
+
   it('explains research that was not traded', () => {
     const item = eventToItem({ id: 'e2', type: 'decision_made', metadata: { ticker: 'AAPL', decision: 'rejected', researchEvidence: evidence, decisionContext: { reason: 'no_edge_over_baseline' } } })
     expect(item.title).toBe('Research not traded: AAPL')

@@ -17,6 +17,7 @@ import {
   summarizeFills,
 } from '../../../api/services/botDashboardService'
 import ActivityFeed from '../../../ui/ActivityFeed'
+import { PositionThesisNotes } from '../../ai/PositionThesisNotes'
 import ValueChart from '../../../ui/ValueChart'
 import Disclosure from '../../../ui/Disclosure'
 import ResearchCard from '../../../ui/ResearchCard'
@@ -317,6 +318,15 @@ function WhatHappened({ bot, fills, activity, onCancelled }) {
             ))}
           </tbody>
         </table>
+      )}
+      {Array.isArray(bot.positionTheses) && bot.positionTheses.length > 0 && (
+        <PositionThesisNotes
+          positions={positions.map(position => ({
+            symbol: position.ticker,
+            whyOpen: bot.positionTheses.find(row => row.status === 'open' && row.symbol === position.ticker)?.whyOpen
+          }))}
+          theses={bot.positionTheses}
+        />
       )}
       <PendingOrders executions={activity.executions} onCancelled={onCancelled} />
     </section>

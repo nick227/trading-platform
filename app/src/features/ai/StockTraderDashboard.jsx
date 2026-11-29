@@ -4,6 +4,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { AiTradingIntroduction, AiTraderBotExplorer } from './AiTraderShowcase'
 import PersonalAiTraderCard from './PersonalAiTraderCard'
 import { money, signedMoney, ratioPct, sessionDate, shares, dateTime, tone } from '../../ui/format'
+import { evidenceLines } from '../../ui/evidenceText'
 import TraderCandidateEvidence from './TraderCandidateEvidence'
 import TraderStoryOverview from './TraderStoryOverview'
 import TraderEquityHistory from './TraderEquityHistory'
@@ -75,33 +76,34 @@ function FlagshipDetails({ data, state, refresh }) {
       </>}
       {view === 'research' && <>
         {data.discovery && <TraderCandidateEvidence discovery={data.discovery} research={data.research} />}
-      <details className="tl-section tl-trader-technical">
-        <summary>Full technical research records</summary>
         <section className="tl-section" aria-labelledby="flagship-research-heading">
         <div className="tl-section-head"><h2 id="flagship-research-heading" className="tl-section-title">AI research and decisions</h2></div>
         {!data.research?.length ? <p data-testid="flagship-no-research">No completed AI research cycle has been recorded.</p> :
-          <div className="tl-ai-feed">{data.research.map(cycle =>
+          <div className="tl-ai-feed">{data.research.map(cycle => {
+            const evidence = evidenceLines(cycle.evidenceReferences)
+            return (
             <article key={cycle.id} className="tl-card tl-card-shell tl-card-shell--compact">
               <h3>Research · {sessionDate(cycle.asOfSession, { year: true })}</h3>
               <p className="tl-small tl-muted">{cycle.model || 'Model unavailable'} · Generated {dateTime(cycle.createdAt)}</p>
               {cycle.marketSummary && <p>{cycle.marketSummary}</p>}
+              {evidence.length > 0 && <ul className="tl-backtest-notes">{evidence.map(line => <li key={line}>{line}</li>)}</ul>}
               {cycle.investigation && <details className="tl-flow-card" data-testid="flagship-investigation">
                 <summary><strong>Inspect AI investigation details</strong>{cycle.investigation.focus ? ` · ${cycle.investigation.focus}` : ''}</summary>
                 <p className="tl-small tl-muted" style={{ marginTop: '0.4rem' }}>Read-only tools: {cycle.investigation.toolsUsed?.length ? cycle.investigation.toolsUsed.join(', ').replaceAll('_', ' ') : 'None requested'} · Tool requests: {cycle.investigation.toolCalls} · Model calls: {cycle.investigation.modelCalls} · Earlier research cycles reviewed: {cycle.investigation.priorResearchCycles}</p>
               </details>}
               <div className="tl-ai-decisions">{cycle.decisions.map(decision =>
-                <details key={decision.symbol} className="tl-flow-card">
-                  <summary><strong>{decision.symbol}</strong> · <span className={decision.action === 'BUY' ? 'tl-pos' : decision.action === 'SELL' ? 'tl-neg' : 'tl-muted'}>{decision.action}</span> · Model conviction {ratioPct(decision.confidence, 0)}</summary>
-                  <p>{decision.thesis}</p>
+                <div key={decision.symbol} className="tl-flow-card">
+                  <p><strong>{decision.symbol}</strong> · <span className={decision.action === 'BUY' ? 'tl-pos' : decision.action === 'SELL' ? 'tl-neg' : 'tl-muted'}>{decision.action}</span> · Model conviction {ratioPct(decision.confidence, 0)}</p>
+                  {decision.thesis && <p>{decision.thesis}</p>}
                   {decision.evidence?.length > 0 && <ul className="tl-backtest-notes">{decision.evidence.map((e, i) => <li key={i}>{e}</li>)}</ul>}
                   {decision.risks?.length > 0 && <p className="tl-small">Risks: {decision.risks.join('; ')}</p>}
-                </details>
+                </div>
               )}</div>
             </article>
-          )}</div>}
+            )
+          })}</div>}
         <p className="tl-section-note">Model conviction is not a calibrated probability of profit. Research proposals are not execution confirmations.</p>
       </section>
-      </details>
 
       </>}
       {view === 'decisions' && <TraderDecisionJournal research={data.research} orders={data.orders}

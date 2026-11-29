@@ -4,6 +4,7 @@ import { validateEventMetadata } from '../utils/validation.js'
 import { computeBotAccounting } from './botAccountingService.js'
 import { simulationConfig } from './simulationService.js'
 import { loadPriceMarks } from './portfolioValuationService.js'
+import { readBotPositionTheses } from './ai/readBotPositionTheses.js'
 
 /**
  * Simulator only: value open positions with the portfolio valuation marks (Alpha Engine's
@@ -104,11 +105,13 @@ export default {
     if (!bot) return null
 
     const { performance, capitalInUse, openPositions } = await computeBotPerformance(id)
+    const positionTheses = await readBotPositionTheses(bot)
     return {
       ...bot,
       performance,
       capitalInUse,
-      openPositions
+      openPositions,
+      positionTheses
     }
   },
 
