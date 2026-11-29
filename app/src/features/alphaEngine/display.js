@@ -66,7 +66,6 @@ const LABELS = {
   timestamp: 'When',
   name: 'Name',
   score: 'Score',
-  reason: 'Reason',
   action: 'Action',
   risk: 'Risk',
   regime: 'Regime',
@@ -86,6 +85,9 @@ const LABELS = {
   mean_width80_pct: '80% width',
   validation: 'Validation',
   quality: 'Quality',
+  label: 'Method',
+  evidence: 'Evidence',
+  reason: 'Why',
 }
 
 const finite = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))

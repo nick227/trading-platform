@@ -1,4 +1,4 @@
-import { DASH } from '../../ui/format'
+import { DASH, ratioPct } from '../../ui/format'
 import { horizonLabel, plainName } from './display'
 
 export function evidenceLabel(value) {
@@ -71,4 +71,32 @@ export function figureBaseline(item) {
 
 export function figureCount(item) {
   return item?.n ?? item?.holdout_signals
+}
+
+export function headlineFigures(summary) {
+  const ranges = (summary?.price_range_forecasts?.historical_simulation ?? []).slice(0, 2).map((row) => ({
+    key: `range-${row.horizon_sessions}`,
+    value: row.coverage80,
+    kind: 'rate',
+    label: `${horizonText(row.horizon_sessions)} range`,
+    detail: `80% band · ${validationLabel(row.status)}`,
+  }))
+  const top = experimentalResults(summary)[0]
+  const edge = top?.edge_vs_baseline == null ? [] : [{
+    key: `edge-${top.label}`,
+    value: top.edge_vs_baseline,
+    kind: 'edge',
+    label: resultName(top),
+    detail: [evidenceLabel(top.evidence), top.hit_rate == null ? null : `${ratioPct(top.hit_rate)} vs ${ratioPct(top.baseline_always_up)}`].filter(Boolean).join(' · '),
+  }]
+  const publication = summary?.research_publication
+  const sameAsTop = publication?.strategy && top?.label && String(top.label).includes(publication.strategy)
+  const published = !publication?.holdout_hit_rate || sameAsTop ? [] : [{
+    key: `pub-${publication.strategy}`,
+    value: publication.holdout_hit_rate,
+    kind: 'rate',
+    label: resultName({ label: publication.strategy }),
+    detail: `vs ${ratioPct(publication.baseline_always_up)} always buy · ${evidenceLabel(publication.evidence)}`,
+  }]
+  return [...ranges, ...edge, ...published].slice(0, 4)
 }

@@ -51,6 +51,7 @@ function payload(path) {
           { ticker: 'AAPL', strategy_id: 'trend_momentum_v1', prediction: 'up', horizon: '5d', entry_price: 358.54, timestamp: '2026-11-27T15:00:00Z' },
         ],
       },
+      scores: { rows: [{ ticker: 'MSFT', total_return_pred: 0.026, total_return_actual: 0.065, created_at: '2026-04-09' }] },
     }
   }
   if (path.endsWith('/forecasts')) {
@@ -58,6 +59,9 @@ function payload(path) {
       method: { not_forecast: { direction: 'no validated directional skill' } },
       latest: { rows: [{ ticker: 'NVDA', horizon_sessions: 30, lower80: 120, median: 141, upper80: 170, close: 140.2 }] },
     }
+  }
+  if (path.endsWith('/discovery')) {
+    return { candidates: { rows: [{ symbol: 'COST', strategy_type: 'silent_compounder', score: 0.91, reason: 'quiet accumulation', as_of_date: '2026-11-30' }] } }
   }
   if (path.endsWith('/brief')) {
     return {
@@ -84,15 +88,20 @@ function renderAt(path) {
 describe('AlphaEnginePage', () => {
   it('opens as a research dashboard and keeps the forecast table short', async () => {
     renderAt('/alpha-engine')
-    expect(await screen.findByText('No verified result')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Research summary' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Discovery' })).toBeInTheDocument()
-    expect(screen.getByText(/47.7%/)).toBeInTheDocument()
-    expect(screen.getByText('1 of 1 group is unreliable')).toBeInTheDocument()
-    expect(screen.getByText(/80% coverage 81.0%/)).toBeInTheDocument()
-    expect(await screen.findByRole('heading', { name: 'Latest predictions' })).toBeInTheDocument()
+    expect(await screen.findByText('81.0%')).toBeInTheDocument()
+    expect(screen.queryByText('No verified result')).not.toBeInTheDocument()
+    expect(screen.getByText('−1.0 points')).toBeInTheDocument()
+    expect(screen.getByText(/47.7% vs 48.7%/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Latest stock forecasts' })).toBeInTheDocument()
     expect(screen.getByText('NVDA')).toBeInTheDocument()
-    expect(screen.queryByText('$120.00')).not.toBeInTheDocument()
+    expect(screen.getByText('$120.00')).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Confidence' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Forecast results' })).toBeInTheDocument()
+    expect(screen.getByText('MSFT')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Strategy effectiveness' })).toBeInTheDocument()
+    expect(await screen.findByText('COST')).toBeInTheDocument()
+    expect(screen.getByText('quiet accumulation')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Research activity' })).toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/alpha-engine/console/summary', {})
   })
 
@@ -132,6 +141,6 @@ describe('AlphaEnginePage', () => {
 
   it('sends a retired prices url back to the overview', async () => {
     renderAt('/alpha-engine/prices')
-    expect(await screen.findByText('No verified result')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Latest stock forecasts' })).toBeInTheDocument()
   })
 })

@@ -6,10 +6,13 @@ import { ExportLink, Pager } from './consoleParts'
 const BASE = ['ticker', 'strategy_id', 'prediction', 'horizon', 'entry_price', 'confidence', 'timestamp']
 const RANGE = ['range_low', 'range_median', 'range_high']
 
-export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions' }) {
+const TEXT = new Set(['ticker', 'strategy_id', 'prediction', 'symbol', 'strategy_type', 'reason'])
+
+export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions', columns: chosen }) {
   const [sort, setSort] = useState({ key: 'ticker', dir: 'asc' })
   const ranged = (rows ?? []).some((row) => row.range_low != null)
-  const columns = ranged ? [...BASE, ...RANGE] : BASE
+  const base = chosen ?? BASE
+  const columns = ranged ? [...base, ...RANGE.filter((column) => !base.includes(column))] : base
   const ordered = sortRows(rows, sort)
   const toggle = (key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))
   return (
@@ -23,7 +26,7 @@ export default function ForecastTable({ rows, dataset, onPage, filename = 'predi
           <thead>
             <tr>
               {columns.map((column) => (
-                <th key={column} className={column === 'ticker' || column === 'strategy_id' || column === 'prediction' ? undefined : 'r'} aria-sort={sort.key === column ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                <th key={column} className={TEXT.has(column) ? undefined : 'r'} aria-sort={sort.key === column ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                   <button type="button" className="ae-sort" onClick={() => toggle(column)}>{columnLabel(column)}</button>
                 </th>
               ))}
@@ -35,7 +38,7 @@ export default function ForecastTable({ rows, dataset, onPage, filename = 'predi
             ) : ordered.map((row) => (
               <tr key={`${row.ticker}-${row.strategy_id}-${row.horizon}-${row.timestamp || ''}`}>
                 {columns.map((column) => (
-                  <td key={column} className={column === 'ticker' || column === 'strategy_id' || column === 'prediction' ? undefined : 'r'}>{displayValue(column, row[column])}</td>
+                  <td key={column} className={TEXT.has(column) ? undefined : 'r'}>{displayValue(column, row[column])}</td>
                 ))}
               </tr>
             ))}
