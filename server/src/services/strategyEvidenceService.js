@@ -339,6 +339,17 @@ export function summarize(rows) {
   }
 }
 
+/**
+ * What each published window is, so no page presents a replay as recorded trading:
+ * history windows are backtests; "forward" is a post-publication replay with the same runner,
+ * except for AI strategies, whose forward window is the platform bot's recorded paper trading.
+ * Recorded paper trading of every platform bot: /api/public/platform-bots.
+ */
+export function windowResultTypes(template) {
+  const forward = template.botType === 'strategy_based' ? 'recorded_paper_trading' : 'forward_replay'
+  return { '5Y': 'historical_backtest', '1Y': 'historical_backtest', development: 'historical_backtest', holdout: 'historical_backtest', forward }
+}
+
 async function currentVersion(prismaClient, template) {
   const id = canonicalStrategy(template).id
   return prismaClient.strategyVersion.findUnique({ where: { id } })
@@ -371,6 +382,7 @@ export async function listPublicStrategies({ prismaClient = prisma } = {}) {
       asOf: endDate,
       windows: Object.fromEntries(['5Y', '1Y', 'forward', 'development', 'holdout'].map((w) => [w, byWindow(w)]).filter(([w, x]) => x.status !== 'pending' || ['5Y', '1Y', 'forward'].includes(w))),
       design: designFor(t.id) && version?.id === canonicalStrategy(t).id ? designFor(t.id) : null,
+      resultTypes: windowResultTypes(t),
     }
   }))
 }
@@ -427,6 +439,7 @@ export async function getPublicStrategy(templateId, { prismaClient = prisma, ver
     assumptions: ASSUMPTIONS,
     asOf: endDate,
     summary: Object.fromEntries(windows.map((w) => [w, summarize(rows.filter((r) => r.window === w))])),
+    resultTypes: windowResultTypes(t),
     results: rows.map(strip),
     versions: all.map((p) => ({ id: p.id, firstSession: p.firstSession, current: p.id === current.id, selected: p.id === v.id })),
   }
