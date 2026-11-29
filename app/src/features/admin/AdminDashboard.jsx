@@ -3,6 +3,7 @@ import AdminLayout from './AdminLayout'
 import AdminOverviewPage from './pages/AdminOverviewPage'
 import AdminUsersPage from './pages/AdminUsersPage'
 import AdminTradingPage from './pages/AdminTradingPage'
+import AdminFleetPage from './pages/AdminFleetPage'
 import AdminAiDataPage from './pages/AdminAiDataPage'
 import AdminSystemPage from './pages/AdminSystemPage'
 import '../../styles/admin.css'
@@ -15,6 +16,7 @@ export default function AdminDashboard() {
         <Route path="users" element={<AdminUsersPage />} />
         <Route path="users/:userId" element={<AdminUsersPage />} />
         <Route path="trading" element={<AdminTradingPage />} />
+        <Route path="fleet" element={<AdminFleetPage />} />
         <Route path="ai" element={<AdminAiDataPage />} />
         <Route path="system" element={<AdminSystemPage />} />
         <Route path="*" element={<Navigate to="/admin" replace />} />

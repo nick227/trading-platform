@@ -132,3 +132,15 @@ export async function fetchAdminBrokerFleetStatus() {
 export async function triggerAdminBrokerReconcileAll() {
   return post('/admin/broker/reconcile-all')
 }
+
+export async function fetchAdminPlatformFleet() {
+  return get('/admin/platform-fleet')
+}
+
+export async function pauseAdminPlatformFleet() {
+  return post('/admin/platform-fleet/pause-all')
+}
+
+export async function resumeAdminPlatformFleet() {
+  return post('/admin/platform-fleet/resume-all')
+}

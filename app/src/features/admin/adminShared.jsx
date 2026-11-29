@@ -134,6 +134,9 @@ export function formatDateTime(value) {
   return Number.isNaN(date.getTime()) ? String(value) : date.toLocaleString()
 }
 
+/** TradeLoom-owned accounts: the AI account and each strategy paper bot's account (usr_platform_*). */
 export function isPlatformAccount(userId, email) {
-  return userId === 'usr_platform_canonical' || email === 'tradeloom-ai@tradeloom.internal'
+  return (typeof userId === 'string' && userId.startsWith('usr_platform_')) ||
+    email === 'tradeloom-ai@tradeloom.internal' ||
+    (typeof email === 'string' && /^fleet-.+@tradeloom\.internal$/.test(email))
 }

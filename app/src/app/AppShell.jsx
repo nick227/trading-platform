@@ -76,6 +76,7 @@ function AppLayout() {
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
       '/admin/trading': 'Admin — Orders',
+      '/admin/fleet': 'Admin — Fleet',
       '/admin/ai': 'Admin — Paper bot',
       '/admin/system': 'Admin — Halt',
       '/auth': 'Authentication',

@@ -23,6 +23,7 @@ const WORKSPACES = [
   { to: '/admin', label: 'Today', end: true, key: 'overview' },
   { to: '/admin/users', label: 'Customers', end: false, key: 'users' },
   { to: '/admin/trading', label: 'Orders', end: false, key: 'trading' },
+  { to: '/admin/fleet', label: 'Fleet', end: false, key: 'fleet' },
   { to: '/admin/ai', label: 'Paper bot', end: false, key: 'ai' },
 ]
 
@@ -144,7 +145,7 @@ export default function AdminLayout() {
     <AdminShellContext.Provider value={contextValue}>
       <div className="tl-admin-shell" data-testid="admin-shell">
         <aside className="tl-admin-rail" aria-label="Administration sections">
-          <nav className="tl-admin-nav" aria-label="Admin">
+          <nav className="tl-admin-nav" aria-label="Admin workspaces">
             {WORKSPACES.map((ws) => {
               const count = navCounts[ws.key] || 0
               const isDangerBadge = ws.key === 'system' && stopActive

@@ -120,7 +120,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       expect(screen.getByText('Nothing needs attention.')).toBeInTheDocument()
     })
 
-    const nav = screen.getByRole('navigation', { name: 'Admin' })
+    const nav = screen.getByRole('navigation', { name: 'Admin workspaces' })
     expect(within(nav).getByRole('link', { name: /Today/i })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Customers/i })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Orders/i })).toBeInTheDocument()
