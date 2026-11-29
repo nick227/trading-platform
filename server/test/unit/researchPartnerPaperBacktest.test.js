@@ -19,11 +19,13 @@ function series(start='2026-01-01',count=120){
   }
   return bars
 }
+// Like Alpha Engine's daily-bars endpoint: only bars inside the requested range.
+const inRange=(bars,from,to)=>bars.filter(b=>b[0]>=from&&b[0]<=to)
 describe('RP-17 point-in-time paper backtests',()=>{
   it('fills a previous-close signal only at next session open, and reconciles FIFO results',async()=>{
     const bars=series()
     const startSession=bars[55][0],endSession=bars[85][0]
-    const engine={getDailyBars:vi.fn(async()=>({bars}))}
+    const engine={getDailyBars:vi.fn(async(symbol,from,to)=>({bars:inRange(bars,from,to)}))}
     const result=await runPaperStrategyBacktest({definition:def,startSession,endSession,engine})
     expect(result.fillCount).toBeGreaterThan(0)
     expect(result.fills[0].direction).toBe('buy')
@@ -45,7 +47,7 @@ describe('RP-17 point-in-time paper backtests',()=>{
   })
   it('rejects future dates, oversized ranges, excess symbols and missing marks',async()=>{
     const bars=series()
-    const engine={getDailyBars:vi.fn(async symbol=>({bars:symbol==='SPY'?bars:bars.slice(0,65)}))}
+    const engine={getDailyBars:vi.fn(async(symbol,from,to)=>({bars:inRange(symbol==='SPY'?bars:bars.slice(0,65),from,to)}))}
     await expect(runPaperStrategyBacktest({definition:def,startSession:bars[55][0],
       endSession:bars[85][0],engine})).rejects.toThrow(/Missing/)
     await expect(runPaperStrategyBacktest({definition:def,startSession:'2026-01-01',

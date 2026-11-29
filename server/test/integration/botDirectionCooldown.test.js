@@ -337,13 +337,16 @@ describe('multi-worker atomicity (cooldown check + insert in one transaction)', 
     const i = calls.findIndex((c) => c[0] === 'lock')
     expect(calls[i][1]).toMatch(/SELECT id FROM Bot WHERE id = \? FOR UPDATE/)
     expect(calls[i][2]).toEqual(['bot_m2'])
-    expect(calls.slice(i).map((c) => c[0])).toEqual(['lock', 'cooldown-read', 'insert'])
+    // Bot row lock, then the fresh cooldown read, then the insert. (The central policy gate also
+    // locks the Portfolio row for its capital reservation before the insert.)
+    const order = calls.slice(i).map((c) => c[0] === 'lock' && /FROM Portfolio/.test(c[1]) ? 'portfolio-lock' : c[0])
+    expect(order.filter((c) => c !== 'portfolio-lock')).toEqual(['lock', 'cooldown-read', 'insert'])
   })
 
-  it('bots without a cooldown are unaffected (no lock, normal placement)', async () => {
+  it('bots without a cooldown are unaffected (no bot-row lock, normal placement)', async () => {
     await mkBot('bot_m3', { direction: 'buy' })
     let locked = false
-    h.db.$queryRaw = async () => { locked = true; return [] }
+    h.db.$queryRaw = async (strings) => { if (/FROM Bot WHERE/.test(strings.join('?'))) locked = true; return [] }
     try { await tick('bot_m3') } finally { delete h.db.$queryRaw }
     expect(locked).toBe(false)
     expect(await ordersOf('bot_m3')).toHaveLength(1)

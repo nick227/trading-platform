@@ -203,11 +203,12 @@ export default function AdminLayout() {
           {stopActive && (
             <div className="tl-admin-stop-banner" role="alert" data-testid="admin-emergency-banner">
               <div>
-                <h2>Emergency Stop Active — Internal AI Trading Halted</h2>
+                <h2>Emergency Stop Active — TradeLoom Paper Bots Halted</h2>
                 <p>
                   Activated {emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}
                   {emergencyStop.reason ? ` · Reason: "${emergencyStop.reason}"` : ''}. Affects{' '}
-                  <strong>TradeLoom Internal Trading (usr_platform_canonical)</strong>: internal showcase bots are paused and new internal paper order submissions are refused until cleared.
+                  <strong>every TradeLoom platform account</strong>
+                  {emergencyStop.accounts ? ` (${emergencyStop.accountsStopped ?? emergencyStop.accounts} of ${emergencyStop.accounts} stopped${emergencyStop.partial ? ' — partial' : ''})` : ''}: the AI bot and the strategy paper bots are paused and new platform paper order submissions are refused until cleared.
                 </p>
               </div>
               <Link to="/admin/system#emergency-stop" className="tl-btn tl-btn--secondary tl-btn--sm">

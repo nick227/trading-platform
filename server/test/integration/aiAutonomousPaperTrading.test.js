@@ -1,5 +1,6 @@
 import 'dotenv/config'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
+import { useFixtureEngine } from '../support/fixtureEngine.js'
 import prisma from '../../src/loaders/prisma.js'
 import { engineClient } from '../../src/clients/engine.js'
 import {
@@ -160,6 +161,11 @@ class ScenarioLlmProvider extends BaseLLMProvider {
 }
 
 describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => {
+  // Recorded Alpha Engine bars, not whatever engine happens to be reachable.
+  let restoreEngine
+  beforeAll(() => { restoreEngine = useFixtureEngine() })
+  afterAll(() => restoreEngine?.())
+
   let canonicalBot
   let testProviderInstance
   const TEST_PROVIDER = 'test_scenario_provider'
