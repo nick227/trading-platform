@@ -292,6 +292,8 @@ Deliver:
 
 Done when the number on the product page matches the lab output for the same bot and window, and a future-dated bar is rejected.
 
+Status: implemented. Flagship, personal, and momentum share one simulated-validation comparison. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 10 — Flagship and personal trader UX consolidation (P1)
 
 The primary screens answer these questions in ordinary language:

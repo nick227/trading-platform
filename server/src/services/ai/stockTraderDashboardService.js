@@ -8,6 +8,7 @@ import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.j
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID, AI_STOCK_TRADER_STRATEGY_ID } from './strategies/aiStockTraderStrategy.js'
 import { storedDecision } from './researchBundle.js'
 import { buildPositionTheses } from './positionThesis.js'
+import { publicSimulatedValidation, publishSimulatedComparison } from './simulatedComparison.js'
 
 const finite = value => value !== null && value !== undefined && Number.isFinite(Number(value)) ? Number(value) : null
 
@@ -16,7 +17,8 @@ export async function readPublicStockTraderDashboard({
   engine = engineClient,
   fillLoader = loadBotFills,
   accountant = calculateFifoAccounting,
-  env = process.env
+  env = process.env,
+  comparisonInput = null
 } = {}) {
   const bot = await prismaClient.bot.findUnique({ where: { id: AI_STOCK_TRADER_PLATFORM_BOT_ID } })
   if (!bot || bot.templateId !== AI_STOCK_TRADER_STRATEGY_ID || bot.deletedAt) {
@@ -123,6 +125,9 @@ export async function readPublicStockTraderDashboard({
     research,
     positions,
     positionTheses,
+    simulatedValidation: comparisonInput
+      ? publicSimulatedValidation(publishSimulatedComparison({ audience: 'flagship', events, ...comparisonInput }))
+      : null,
     performance,
     orders: executions.map(e => ({
       id: e.id, symbol: e.ticker, direction: e.direction, quantity: finite(e.quantity),

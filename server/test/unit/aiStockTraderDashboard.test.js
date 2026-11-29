@@ -54,5 +54,47 @@ describe('public flagship dashboard', () => {
     expect(result.positions[0].marketValue).toBeNull()
     expect(result.performance.totalPnl).toBeNull()
     expect(result.performance.totalEquity).toBeNull()
+    expect(result.simulatedValidation).toBeNull()
+  })
+
+  it('publishes the lab comparison for the same window', async () => {
+    const db = makeDb(bot)
+    const fingerprint = 'a'.repeat(64)
+    const sessions = [
+      { date: '2026-11-20', prices: { AAPL: { open: 100, close: 100 }, SPY: { open: 100, close: 100 } } },
+      { date: '2026-11-23', prices: { AAPL: { open: 100, close: 100 }, SPY: { open: 100, close: 100 } } },
+      { date: '2026-11-25', prices: { AAPL: { open: 100, close: 110 }, SPY: { open: 100, close: 100 } } }
+    ]
+    const result = await readPublicStockTraderDashboard({
+      prismaClient: db,
+      fillLoader: async () => [],
+      accountant: () => ({ hasFills: false, openPositions: {} }),
+      comparisonInput: {
+        events: [{
+          id: 'published',
+          metadata: {
+            researchBundle: {
+              definitionVersion: '2.0.0',
+              snapshotFingerprint: fingerprint,
+              decision: {
+                asOfSession: '2026-11-20',
+                actionable: [{ symbol: 'AAPL', action: 'BUY', targetAllocationPct: 0.1 }]
+              }
+            }
+          }
+        }],
+        technicalEvents: [],
+        sessions,
+        holdoutStart: '2026-11-20',
+        asOfSession: '2026-11-25'
+      }
+    })
+    expect(result.simulatedValidation).toMatchObject({
+      label: 'simulated validation',
+      botReturnPct: 1,
+      marketReturnPct: 0,
+      technicalReturnPct: 0
+    })
+    expect(result.simulatedValidation.sessions).toBeUndefined()
   })
 })
