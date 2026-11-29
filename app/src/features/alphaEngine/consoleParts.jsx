@@ -36,21 +36,6 @@ export function ExportLink({ filename, columns, rows }) {
   )
 }
 
-export function StoredRecords({ title, dataset, columns, filename, note, hideStatus }) {
-  const rows = dataset?.rows ?? []
-  const total = dataset?.total
-  const loaded = total != null && total > rows.length ? `${rows.length.toLocaleString()} of ${total.toLocaleString()}` : null
-  return (
-    <div className="ae-block-head">
-      <h3>{title}</h3>
-      {note ? <span className="ae-note">{note}</span> : null}
-      {loaded ? <span className="ae-note">{loaded}</span> : null}
-      {hideStatus ? null : <StatusText status={dataset?.dataset_status} asOf={dataset?.as_of} />}
-      <ExportLink filename={filename} columns={columns} rows={rows} />
-    </div>
-  )
-}
-
 export function StatusText({ status, asOf }) {
   if (!status) return <span className="ae-unreported">status not reported</span>
   return (
@@ -91,7 +76,7 @@ export function DataCard({ title, dataset, columns, onPage, selected, onSelect, 
   return (
     <div className="ae-block">
       <div className="tl-aligned-header ae-block-head">
-        <h3>{title}</h3>
+        <h3 className="tl-section-title">{title}</h3>
         {note ? <span className="ae-note">{note}</span> : null}
         {hideStatus ? null : <StatusText status={dataset?.dataset_status} asOf={dataset?.as_of} />}
         <ExportLink filename={`${title.replaceAll(' ', '-')}.csv`} columns={columns} rows={rows} />
@@ -103,7 +88,7 @@ export function DataCard({ title, dataset, columns, onPage, selected, onSelect, 
           </thead>
           <tbody>
             {rows.length === 0 ? (
-              <tr><td colSpan={columns.length}>No rows</td></tr>
+              <tr><td colSpan={columns.length}>None stored</td></tr>
             ) : rows.map((row, index) => (
               <tr key={`${title}-${index}`} className={onSelect ? 'tl-row-click' : undefined} aria-selected={chosen === row || undefined} onClick={() => onSelect?.({ table: title, row })}>
                 {columns.map((column) => <td key={column} className={NUMERIC.has(column) ? 'r' : undefined}>{cellText(column, row[column])}</td>)}
@@ -160,7 +145,7 @@ export function toPoints(rows, timeKey, valueKey) {
 export function SeriesChart({ title, label, secondaryLabel, points, secondary }) {
   return (
     <div className="ae-block">
-      <div className="ae-block-head"><h3>{title}</h3></div>
+      <div className="ae-block-head"><h3 className="tl-section-title">{title}</h3></div>
       {points?.length ? (
         <ValueChart label={label} secondaryLabel={secondaryLabel} points={points} secondaryPoints={secondary} formatValue={formatTick} formatTick={formatTick} height={220} />
       ) : (

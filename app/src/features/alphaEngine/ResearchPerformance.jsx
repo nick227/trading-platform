@@ -1,5 +1,5 @@
 import { ratioPct } from '../../ui/format'
-import { DataCard, SectionFrame, StatusText } from './consoleParts'
+import { DataCard, StatusText } from './consoleParts'
 import { horizonLabel, plainName, signedRatio } from './display'
 
 function WinRates({ dataset }) {
@@ -7,10 +7,10 @@ function WinRates({ dataset }) {
   return (
     <div className="ae-block">
       <div className="ae-block-head">
-        <h3>{dataset?.horizon_days != null ? `${horizonLabel(`${dataset.horizon_days}d`)} realized` : 'Realized'}</h3>
+        <h3 className="tl-section-title">{dataset?.horizon_days != null ? `Screen results, ${horizonLabel(`${dataset.horizon_days}d`)}` : 'Screen results'}</h3>
         <StatusText status={dataset?.dataset_status} asOf={dataset?.as_of} />
       </div>
-      {rows.length === 0 ? <p className="ae-note">No rows</p> : (
+      {rows.length === 0 ? <p className="ae-note">None stored</p> : (
         <div className="ae-compares">
           {rows.map((row) => (
             <div key={row.strategy} className="ae-compare">
@@ -27,17 +27,13 @@ function WinRates({ dataset }) {
   )
 }
 
-export default function ResearchPerformance({ state }) {
-  const data = state.data
+export default function ResearchPerformance({ data }) {
+  if (!data) return null
   return (
-    <SectionFrame id="performance" title="Performance" state={state}>
-      {data ? (
-        <>
-          <WinRates dataset={data.discovery} />
-          <DataCard title="Strategy accuracy" dataset={data.strategies} columns={['strategy_id', 'horizon', 'prediction_count', 'accuracy', 'avg_return']} />
-          <DataCard title="Predicted versus actual" dataset={data.scores} columns={['ticker', 'strategy_id', 'timeframe', 'direction_hit_rate', 'total_return_pred', 'total_return_actual']} />
-        </>
-      ) : null}
-    </SectionFrame>
+    <>
+      <WinRates dataset={data.discovery} />
+      <DataCard title="Strategy accuracy" dataset={data.strategies} columns={['strategy_id', 'horizon', 'prediction_count', 'accuracy', 'avg_return']} />
+      <DataCard title="Predicted and actual return" dataset={data.scores} columns={['ticker', 'strategy_id', 'timeframe', 'direction_hit_rate', 'total_return_pred', 'total_return_actual']} />
+    </>
   )
 }

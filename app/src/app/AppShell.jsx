@@ -84,6 +84,9 @@ function AppLayout() {
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
       '/alpha-engine': 'Alpha Engine',
+      '/alpha-engine/performance': 'Alpha Engine — Performance',
+      '/alpha-engine/prices': 'Alpha Engine — Prices',
+      '/alpha-engine/records': 'Alpha Engine — Records',
       '/tasks': 'Tasks',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
@@ -125,7 +128,7 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         {/* Former Landing dashboard; secondary research surface (see TRADELOOM_CONSUMER_UX_PLAN.md M6). */}
         <Route path="/research" element={<Protected><Landing /></Protected>} />
-        <Route path="/alpha-engine" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
+        <Route path="/alpha-engine/*" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
         <Route path="/tasks" element={<Protected><Suspense fallback={<PageSkeleton />}><TasksPage /></Suspense></Protected>} />
         <Route path="/tasks/:taskId" element={<Protected><Suspense fallback={<PageSkeleton />}><TaskHistory /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
