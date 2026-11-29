@@ -90,6 +90,18 @@ async function main() {
   })
   console.log(`[seed] ensured admin user: ${adminUser.email} (role: ${adminUser.role})`)
 
+  const flagship = await prisma.bot.findUnique({ where: { id: 'bot_platform_ai_stock_trader_v1' } })
+  if (flagship && !flagship.deletedAt && flagship.templateId == null &&
+      flagship.userId === 'usr_platform_canonical' &&
+      flagship.portfolioId === 'port_platform_ai_stock_trader_v1' &&
+      flagship.config?.mode === 'paper') {
+    await prisma.bot.update({
+      where: { id: flagship.id },
+      data: { templateId: 'tmpl_ai_stock_trader' }
+    })
+    console.log('[seed] restored flagship template link')
+  }
+
   console.log(`[seed] done — ${templates.length} template(s) active`)
 }
 

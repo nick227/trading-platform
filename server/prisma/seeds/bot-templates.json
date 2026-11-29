@@ -339,5 +339,33 @@
         }
       }
     ]
+  },
+  {
+    "id": "tmpl_ai_stock_trader",
+    "name": "AI Stock Trader",
+    "description": "AI-powered stock discovery and autonomous simulated portfolio decisions.",
+    "botType": "strategy_based",
+    "tags": ["ai", "stock-trader", "paper"],
+    "config": {
+      "strategyId": "tmpl_ai_stock_trader",
+      "strategyVersion": "2.0.0",
+      "provider": "openai",
+      "model": "gpt-4o-mini",
+      "mode": "paper",
+      "objective": "balanced_growth",
+      "universe": {
+        "type": "curated",
+        "symbols": ["SPY", "QQQ", "AAPL", "MSFT", "NVDA", "AMZN", "GOOGL", "JPM", "XOM", "META"],
+        "dynamicDiscovery": { "enabled": false, "maxPromotions": 5 }
+      },
+      "research": {
+        "cadence": "daily",
+        "contextModules": ["market", "portfolio", "objectives", "risk"],
+        "maxCallsPerCycle": 2
+      },
+      "execution": { "maxPositionPct": 0.2, "maxOrderNotional": 2000, "maxOrdersPerCycle": 2 },
+      "allocatedAmount": 10000
+    },
+    "rules": []
   }
 ]
