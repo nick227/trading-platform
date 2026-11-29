@@ -1,0 +1,48 @@
+import { useState } from 'react'
+import { columnLabel, displayValue } from './display'
+import { sortRows } from './forecastRows'
+import { ExportLink, Pager } from './consoleParts'
+
+const BASE = ['ticker', 'strategy_id', 'prediction', 'horizon', 'entry_price', 'confidence', 'timestamp']
+const RANGE = ['range_low', 'range_median', 'range_high']
+
+export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions' }) {
+  const [sort, setSort] = useState({ key: 'ticker', dir: 'asc' })
+  const ranged = (rows ?? []).some((row) => row.range_low != null)
+  const columns = ranged ? [...BASE, ...RANGE] : BASE
+  const ordered = sortRows(rows, sort)
+  const toggle = (key) => setSort((current) => ({ key, dir: current.key === key && current.dir === 'asc' ? 'desc' : 'asc' }))
+  return (
+    <div className="ae-block">
+      <div className="ae-block-head">
+        <h2>{title}</h2>
+        <ExportLink filename={filename} columns={columns} rows={ordered} />
+      </div>
+      <div className="tl-internal-scroll ae-table-wrap">
+        <table className="tl-table">
+          <thead>
+            <tr>
+              {columns.map((column) => (
+                <th key={column} className={column === 'ticker' || column === 'strategy_id' || column === 'prediction' ? undefined : 'r'} aria-sort={sort.key === column ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                  <button type="button" className="ae-sort" onClick={() => toggle(column)}>{columnLabel(column)}</button>
+                </th>
+              ))}
+            </tr>
+          </thead>
+          <tbody>
+            {ordered.length === 0 ? (
+              <tr><td colSpan={columns.length}>No prediction is stored.</td></tr>
+            ) : ordered.map((row) => (
+              <tr key={`${row.ticker}-${row.strategy_id}-${row.horizon}-${row.timestamp || ''}`}>
+                {columns.map((column) => (
+                  <td key={column} className={column === 'ticker' || column === 'strategy_id' || column === 'prediction' ? undefined : 'r'}>{displayValue(column, row[column])}</td>
+                ))}
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+      {onPage ? <Pager dataset={dataset} onPage={onPage} /> : null}
+    </div>
+  )
+}

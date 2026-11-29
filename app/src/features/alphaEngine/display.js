@@ -1,16 +1,17 @@
 import { DASH, dateTime, money, ratioPct, sessionDate } from '../../ui/format'
 
-const PRICE = new Set(['open', 'high', 'low', 'close', 'entry_price', 'entry_close', 'exit_close'])
+const PRICE = new Set(['open', 'high', 'low', 'close', 'entry_price', 'entry_close', 'exit_close', 'range_low', 'range_median', 'range_high'])
 const RATE = new Set([
   'confidence', 'accuracy', 'win_rate', 'direction_hit_rate', 'model_accuracy', 'baseline_accuracy',
   'p_final', 'stability_score', 'efficiency_rating', 'score', 'conviction', 'backtest_accuracy',
   'live_accuracy', 'threshold', 'max_score', 'ws', 'wq', 'agreement_bonus', 'ic_score', 'lift',
-  'feature_importance', 'weight',
+  'feature_importance', 'weight', 'hit_rate', 'baseline_always_up', 'coverage80', 'coverage50',
+  'mean_width80_pct', 'mean_width50_pct', 'realized_accuracy', 'brier', 'calibration_score', 'mean_confidence',
 ])
 const RETURN = new Set([
   'return_pct', 'avg_return', 'avg_residual_alpha', 'total_return_pred', 'total_return_actual',
   'total_return_error', 'mean_signed_return', 'mean_excess_vs_spy', 'mean_abs_total_return_error',
-  'return_1h', 'momentum', 'predicted_return',
+  'return_1h', 'momentum', 'predicted_return', 'edge_vs_baseline',
 ])
 const COUNT = new Set(['volume', 'row_count', 'n', 'prediction_count', 'candidate_count', 'signals', 'samples'])
 const WHEN = new Set([
@@ -74,6 +75,17 @@ const LABELS = {
   status: 'Status',
   created_at: 'When',
   updated_at: 'Updated',
+  hit_rate: 'Accuracy',
+  baseline_always_up: 'Baseline',
+  edge_vs_baseline: 'Edge',
+  range_low: '80% low',
+  range_median: 'Range median',
+  range_high: '80% high',
+  coverage80: '80% coverage',
+  coverage50: '50% coverage',
+  mean_width80_pct: '80% width',
+  validation: 'Validation',
+  quality: 'Quality',
 }
 
 const finite = (value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value))
