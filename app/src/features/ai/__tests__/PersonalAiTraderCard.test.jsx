@@ -88,4 +88,37 @@ describe('PersonalAiTraderCard', () => {
     )
     expect(await screen.findByTestId('personal-trader-lifecycle-badge')).toHaveTextContent('Active · Awaiting market close')
   })
+
+  it('shows the same paused status as the flagship bot', async () => {
+    get.mockResolvedValue({
+      configured: true,
+      portfolio: { startingCash: 10000, simulated: true },
+      bot: { id: 'bot_personal_ai_u1', enabled: false, personalMandate: { riskProfile: 'balanced', sectors: ['Technology'], approvalMode: 'autopilot' } },
+      lifecycle: {
+        state: 'paused_by_user',
+        badge: 'Paused',
+        headline: 'This bot is paused. Research stays off and no new orders are created.',
+        whatHappensNext: 'Research stays off and no new orders are created. 1 order already queued still settles at the next open, 9:50 a.m. ET. Pause does not cancel it. 1 open position will stay open. No automatic liquidation. Protective exits already armed still run.',
+        brief: {
+          liveTradingControl: false,
+          sentences: {
+            doing: 'This bot is paused. Research stays off and no new orders are created.',
+            researched: 'No companies have been researched.',
+            decision: 'No decision has been recorded.',
+            positions: '1 open position will stay open. No automatic liquidation. Protective exits already armed still run.',
+            benchmark: 'No simulated validation has been recorded for this window.',
+            nextCycle: 'Research stays off while this bot is paused.',
+            blocker: 'Resume the bot when you want research to run again.',
+            ifPaused: 'Research stays off and no new orders are created. 1 order already queued still settles at the next open, 9:50 a.m. ET. Pause does not cancel it. 1 open position will stay open. No automatic liquidation. Protective exits already armed still run.',
+            account: 'Simulated account. AI is not using a brokerage account.'
+          }
+        }
+      },
+      options: { riskProfiles: [], sectors: [], approvalModes: [] }
+    })
+    render(<PersonalAiTraderCard />)
+    expect(await screen.findByTestId('ai-bot-brief')).toHaveTextContent('Simulated account. AI is not using a brokerage account.')
+    expect(screen.getByTestId('ai-bot-brief')).toHaveTextContent('1 order already queued still settles at the next open, 9:50 a.m. ET')
+    expect(screen.getByTestId('ai-bot-brief')).toHaveTextContent('No live-trading control is offered.')
+  })
 })

@@ -59,6 +59,30 @@ describe('AI Trader public showcase', () => {
     expect(screen.getByTestId('position-thesis')).toHaveTextContent('Why it was closed: MSFT. The case no longer held')
   })
 
+  it('shows the same paused status as the personal bot', async () => {
+    get.mockResolvedValue({
+      status: 'paused', capitalAllocated: 10000, performance: null, orders: [], research: [], positions: [],
+      brief: {
+        liveTradingControl: false,
+        sentences: {
+          doing: 'This bot is paused. Research stays off and no new orders are created.',
+          researched: 'No companies have been researched.',
+          decision: 'No decision has been recorded.',
+          positions: '1 open position will stay open. No automatic liquidation. Protective exits already armed still run.',
+          benchmark: 'No simulated validation has been recorded for this window.',
+          nextCycle: 'Research stays off while this bot is paused.',
+          blocker: 'Resume the bot when you want research to run again.',
+          ifPaused: 'Research stays off and no new orders are created. 1 order already queued still settles at the next open, 9:50 a.m. ET. Pause does not cancel it. 1 open position will stay open. No automatic liquidation. Protective exits already armed still run.',
+          account: 'Simulated account. AI is not using a brokerage account.'
+        }
+      }
+    })
+    render(<StockTraderDashboard />)
+    expect(await screen.findByTestId('ai-bot-brief')).toHaveTextContent('Simulated account. AI is not using a brokerage account.')
+    expect(screen.getByTestId('ai-bot-brief')).toHaveTextContent('1 order already queued still settles at the next open, 9:50 a.m. ET')
+    expect(screen.getByTestId('ai-bot-brief')).toHaveTextContent('No live-trading control is offered.')
+  })
+
   it('shows an error rather than stale or invented data', async () => {
     get.mockRejectedValue(new Error('unavailable'))
     render(<StockTraderDashboard />)

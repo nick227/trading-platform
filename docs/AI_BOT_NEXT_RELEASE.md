@@ -319,6 +319,8 @@ Deliver:
 
 Done when both screens match the bot row for scheduler off, disabled, paused with a queued order and an open position, and a recorded simulated book.
 
+Status: implemented. Both screens read one status. The checklist below stays open until the real-database acceptance run passes.
+
 ### MR 11 — End-to-end release acceptance and regression (P0)
 
 Re-run MR 01 against the real database after MR 02–10. The checklist below is the exit. Default CI stays on mocks and must still pass. The real-database run stays opt-in and is required before anyone marks the release accepted. Acceptance includes the live-venue rejection. It does not include a live order.

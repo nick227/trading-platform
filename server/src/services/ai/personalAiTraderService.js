@@ -27,6 +27,8 @@ import { queueStockTraderPaperOrders } from './stockTraderExecutionService.js'
 import { processPendingAiExecutions } from './aiBotService.js'
 import { calculateFifoAccounting, loadBotFills } from '../botAccountingService.js'
 import { createCopilotProposal, reconcileDueCopilotProposals } from './copilotProposalService.js'
+import { nextOpenLabel, nextResearchCycleSentence, researchClockOff } from './aiFleetClock.js'
+import { readAiBotBrief } from './aiBotBrief.js'
 
 export const PERSONAL_TRADER_RISK_PROFILES = Object.freeze({
   conservative: Object.freeze({
@@ -212,31 +214,30 @@ export function resolvePersonalTraderLifecycle({
     Number(env.AI_USER_TRADER_MONTHLY_BUDGET_CENTS) > 0 &&
     Number(env.AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS) > 0
 
+  const briefFor = () => readAiBotBrief({
+    bot, queuedOrdersCount, openPositionsCount, env, spendingEnabled, accountKind: 'simulated'
+  })
+
   if (!bot || bot.deletedAt) {
+    const brief = briefFor()
     return {
       state: 'not_configured',
       badge: 'Not configured',
       headline: 'Your Personal AI Trader is not set up yet.',
       whatHappensNext: 'Complete the 3-step structured setup (risk comfort, sectors, and approval style) to run autonomous paper research on your $10,000 simulated portfolio.',
+      brief,
       spendingGateActive: !spendingEnabled
     }
   }
 
   if (!bot.enabled) {
-    const stillOpen = []
-    if (queuedOrdersCount > 0) {
-      stillOpen.push(`${queuedOrdersCount} order${queuedOrdersCount === 1 ? '' : 's'} already queued still fill at the next NYSE open, 9:50 a.m. ET`)
-    }
-    if (openPositionsCount > 0) {
-      stillOpen.push(`${openPositionsCount} open position${openPositionsCount === 1 ? '' : 's'} stay open`)
-    }
+    const brief = briefFor()
     return {
       state: 'paused_by_user',
       badge: 'Paused',
-      headline: 'Your Personal AI Trader is paused.',
-      whatHappensNext: stillOpen.length
-        ? `Research stays off. ${stillOpen.join('. ')}. Resume it to research again after the close, 4:45 p.m. ET.`
-        : 'Research stays off, and no new orders are created. Resume it to research again after the close, 4:45 p.m. ET.',
+      headline: brief.sentences.doing,
+      whatHappensNext: brief.sentences.ifPaused,
+      brief,
       spendingGateActive: !spendingEnabled
     }
   }
@@ -247,6 +248,7 @@ export function resolvePersonalTraderLifecycle({
       badge: `${pendingProposalsCount} proposal${pendingProposalsCount === 1 ? '' : 's'} to review`,
       headline: `You have ${pendingProposalsCount} simulated AI trade proposal${pendingProposalsCount === 1 ? '' : 's'} awaiting review.`,
       whatHappensNext: 'Review the plain-English thesis, risk checks, and NYSE exchange deadline on your Portfolio page to approve or cancel.',
+      brief: briefFor(),
       spendingGateActive: !spendingEnabled
     }
   }
@@ -256,7 +258,8 @@ export function resolvePersonalTraderLifecycle({
       state: 'order_queued_next_open',
       badge: `${queuedOrdersCount} paper order${queuedOrdersCount === 1 ? '' : 's'} queued`,
       headline: `${queuedOrdersCount} simulated paper order${queuedOrdersCount === 1 ? ' is' : 's are'} queued for execution.`,
-      whatHappensNext: 'These orders fill at the next NYSE open, 9:50 a.m. ET. Research runs again after the close, 4:45 p.m. ET.',
+      whatHappensNext: `These orders fill at the next open, ${nextOpenLabel()}. ${nextResearchCycleSentence(env)}`,
+      brief: briefFor(),
       spendingGateActive: !spendingEnabled
     }
   }
@@ -266,7 +269,10 @@ export function resolvePersonalTraderLifecycle({
       state: 'paused_spending_gate',
       badge: 'Saved · Awaiting AI budget activation',
       headline: 'Your Personal AI Trader preferences and $10,000 simulated portfolio are ready.',
-      whatHappensNext: 'Research stays off until AI spending is turned on. The research clock is 4:45 p.m. ET. Orders already queued still fill at 9:50 a.m. ET.',
+      whatHappensNext: researchClockOff(env)
+        ? 'Research stays off until AI spending is turned on. The research clock is off, so the next research cycle is not scheduled.'
+        : `Research stays off until AI spending is turned on. ${nextResearchCycleSentence(env)} Orders already queued still fill at the next open, ${nextOpenLabel()}.`,
+      brief: briefFor(),
       spendingGateActive: true
     }
   }
@@ -276,7 +282,8 @@ export function resolvePersonalTraderLifecycle({
       state: 'managing_active_positions',
       badge: 'Active · Managing holdings',
       headline: `Actively monitoring ${openPositionsCount} simulated holding${openPositionsCount === 1 ? '' : 's'} and your selected sectors.`,
-      whatHappensNext: 'Open positions stay in the simulated account. After the close, 4:45 p.m. ET, the bot reviews them. A new order fills at the next open, 9:50 a.m. ET.',
+      whatHappensNext: `Open positions stay in the simulated account. ${nextResearchCycleSentence(env)} A new order fills at the next open, ${nextOpenLabel()}.`,
+      brief: briefFor(),
       spendingGateActive: false
     }
   }
@@ -285,7 +292,10 @@ export function resolvePersonalTraderLifecycle({
     state: 'awaiting_next_close_research',
     badge: 'Active · Awaiting market close',
     headline: 'Your Personal AI Trader is active and ready for the next market close.',
-    whatHappensNext: 'The next research cycle is 4:45 p.m. ET, after the NYSE close. An order it accepts fills at the next open, 9:50 a.m. ET.',
+    whatHappensNext: researchClockOff(env)
+      ? nextResearchCycleSentence(env)
+      : `${nextResearchCycleSentence(env)} An order it accepts fills at the next open, ${nextOpenLabel()}.`,
+    brief: briefFor(),
     spendingGateActive: false
   }
 }

@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import { get, put } from '../../api/client'
 import { moneyWhole } from '../../ui/format'
+import { AiBotBrief } from './AiBotBrief'
 
 const DEFAULT_SECTORS = ['Technology', 'Healthcare', 'Financials']
 
@@ -133,6 +134,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
         <p className="tl-small tl-muted" style={{ margin: '0.25rem 0 0' }} data-testid="personal-trader-next-step">
           <strong>What happens next:</strong> {lc.whatHappensNext}
         </p>
+        {lc.brief && <AiBotBrief brief={lc.brief} />}
         {d.configured && d.bot?.personalMandate && !editing && (
           <p className="tl-small tl-muted" style={{ margin: '0.4rem 0 0' }}>
             Mandate: <strong>{d.bot.personalMandate.riskProfile}</strong> risk ·{' '}

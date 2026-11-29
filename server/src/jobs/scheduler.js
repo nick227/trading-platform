@@ -1,6 +1,7 @@
 import { runRegimeSnapshot } from './regimeSnapshotJob.js'
 import { runAiPaperFleet } from './aiPaperFleetJob.js'
 import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
+import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 
 const DEFAULT_SYMBOLS = ['SPY']
 
@@ -44,9 +45,9 @@ export async function startSchedulers() {
 
   if (!started) {
     console.warn('[scheduler] using fallback scheduler (node-cron not available)')
-    startFallbackFleetScheduler('open', 9, 50)
+    startFallbackFleetScheduler('open', AI_FLEET_CLOCK.open.hour, AI_FLEET_CLOCK.open.minute)
     startFallbackRegimeScheduler()
-    startFallbackFleetScheduler('close', 16, 45)
+    startFallbackFleetScheduler('close', AI_FLEET_CLOCK.close.hour, AI_FLEET_CLOCK.close.minute)
     if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
       startFallbackResearchPartnerMonitorScheduler()
     }
@@ -61,18 +62,18 @@ async function startCronSchedulers() {
     return false
   }
 
-  cron.schedule('50 9 * * 1-5', () => runAiPaperFleet({ pass: 'open' }).catch(err => {
+  cron.schedule(AI_FLEET_CLOCK.open.cron, () => runAiPaperFleet({ pass: 'open' }).catch(err => {
     console.error('[scheduler] AI fleet open pass error:', err?.message ?? err)
-  }), { timezone: 'America/New_York' })
+  }), { timezone: AI_FLEET_CLOCK.timezone })
 
   // Once daily at 4:15 PM ET, Mon–Fri.
   cron.schedule('15 16 * * 1-5', () => runRegimeSnapshot(DEFAULT_SYMBOLS), {
     timezone: 'America/New_York'
   })
 
-  cron.schedule('45 16 * * 1-5', () => runAiPaperFleet({ pass: 'close' }).catch(err => {
+  cron.schedule(AI_FLEET_CLOCK.close.cron, () => runAiPaperFleet({ pass: 'close' }).catch(err => {
     console.error('[scheduler] AI fleet close pass error:', err?.message ?? err)
-  }), { timezone: 'America/New_York' })
+  }), { timezone: AI_FLEET_CLOCK.timezone })
 
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
   if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
