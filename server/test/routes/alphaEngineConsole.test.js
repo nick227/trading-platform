@@ -9,10 +9,17 @@ vi.mock('../../src/middleware/authenticate.js', () => ({
 }))
 
 vi.mock('../../src/clients/engine.js', () => ({
-  engineClient: { getResearchConsole: vi.fn(), getResearchTask: vi.fn() }
+  engineClient: { getResearchConsole: vi.fn(), getResearchTask: vi.fn(), setResearchTaskEnabled: vi.fn() }
+}))
+
+vi.mock('../../src/services/platformTasks.js', () => ({
+  listPlatformTasks: vi.fn(async () => []),
+  getPlatformTask: vi.fn(async () => null),
+  setPlatformTaskEnabled: vi.fn(async () => null)
 }))
 
 import { engineClient } from '../../src/clients/engine.js'
+import { listPlatformTasks, setPlatformTaskEnabled } from '../../src/services/platformTasks.js'
 import alphaEngineConsoleRoutes from '../../src/routes/alphaEngineConsole.js'
 
 let app
@@ -93,5 +100,44 @@ describe('alpha engine console route', () => {
     const response = await request(app.server).get('/api/alpha-engine/console/controls').expect(404)
     expect(response.body.error).toBe('unknown_section')
     expect(engineClient.getResearchConsole).not.toHaveBeenCalled()
+  })
+
+  it('merges publisher and platform tasks and hides enable controls from members', async () => {
+    engineClient.getResearchConsole.mockResolvedValue({
+      tasks: [{ id: 'research_publisher', task: 'research_publisher', controllable: true }]
+    })
+    listPlatformTasks.mockResolvedValue([
+      { id: 'ai_fleet_close', task: 'ai_fleet_close', schedule: '6:30 p.m. ET and 8:30 p.m. ET weekdays' }
+    ])
+
+    const response = await request(app.server).get('/api/alpha-engine/console/tasks').expect(200)
+
+    expect(response.body.data.tasks.map((task) => task.id)).toEqual(['research_publisher', 'ai_fleet_close'])
+    expect(response.body.data.tasks[0].controllable).toBeUndefined()
+  })
+
+  it('rejects a member trying to enable a task', async () => {
+    const response = await request(app.server)
+      .post('/api/alpha-engine/console/tasks/daily_pipeline')
+      .send({ enabled: true })
+      .expect(403)
+
+    expect(response.body.error).toBe('admin_required')
+    expect(engineClient.setResearchTaskEnabled).not.toHaveBeenCalled()
+    expect(setPlatformTaskEnabled).not.toHaveBeenCalled()
+  })
+
+  it('lets an admin change a supported engine task', async () => {
+    engineClient.setResearchTaskEnabled.mockResolvedValue({ task: { id: 'live_bars', enabled: false, controllable: true } })
+
+    const response = await request(app.server)
+      .post('/api/alpha-engine/console/tasks/live_bars')
+      .set('x-test-role', 'admin')
+      .send({ enabled: false })
+      .expect(200)
+
+    expect(setPlatformTaskEnabled).toHaveBeenCalledWith('live_bars', false)
+    expect(engineClient.setResearchTaskEnabled).toHaveBeenCalledWith('live_bars', false, { admin: '1' })
+    expect(response.body.data.task.controllable).toBe(true)
   })
 })

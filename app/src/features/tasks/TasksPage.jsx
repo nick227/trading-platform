@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { useConsoleSection } from '../alphaEngine/useConsoleSection'
 import { SectionFrame, StatusText } from '../alphaEngine/consoleParts'
+import { ResultLinks, TaskControl } from './taskParts'
 import '../alphaEngine/console.css'
 
 function reported(value) {
@@ -38,14 +39,11 @@ export default function TasksPage() {
                   <td>{reported(task.last_run)}</td>
                   <td>{reported(task.last_result)}</td>
                   <td className="r">{task.total_runs == null ? 'not reported' : task.total_runs}</td>
-                  <td><StatusText status={task.dataset_status} /></td>
                   <td>
-                    <span className="ae-results">
-                      {(task.results ?? []).map((result) => (
-                        <Link key={`${result.section}-${result.dataset}`} to={`/alpha-engine#${result.section}`}>{result.dataset}</Link>
-                      ))}
-                    </span>
+                    <StatusText status={task.dataset_status} />
+                    <TaskControl task={task} onChanged={state.retry} />
                   </td>
+                  <td><ResultLinks results={task.results} /></td>
                 </tr>
               ))}
             </tbody>

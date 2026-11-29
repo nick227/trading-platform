@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { useConsoleSection } from '../alphaEngine/useConsoleSection'
 import { DataCard, JsonRecord, SectionFrame, StatusText, useRecord } from '../alphaEngine/consoleParts'
+import { ResultLinks, TaskControl } from './taskParts'
 import '../alphaEngine/console.css'
 
 export default function TaskHistory() {
@@ -24,11 +25,9 @@ export default function TaskHistory() {
           <>
             <p className="ae-health">{task.schedule}</p>
             <StatusText status={task.dataset_status} asOf={task.last_run} />
-            <span className="ae-results">
-              {(task.results ?? []).map((result) => (
-                <Link key={`${result.section}-${result.dataset}`} to={`/alpha-engine#${result.section}`}>{result.dataset}</Link>
-              ))}
-            </span>
+            <TaskControl task={task} onChanged={state.retry} />
+            <ResultLinks results={task.results} />
+            {task.history_columns?.length ? (
             <DataCard
               title={task.history_table}
               dataset={state.data.runs}
@@ -38,6 +37,7 @@ export default function TaskHistory() {
               selected={record}
               hideStatus
             />
+            ) : <p className="ae-note">No execution records are stored for this task.</p>}
             <JsonRecord record={record} />
           </>
         ) : null}

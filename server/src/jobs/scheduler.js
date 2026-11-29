@@ -1,9 +1,57 @@
+import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { runRegimeSnapshot } from './regimeSnapshotJob.js'
 import { runAiPaperFleet } from './aiPaperFleetJob.js'
 import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
 import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 
+export const REGIME_SNAPSHOT_CRON = '15 16 * * 1-5'
+export const RESEARCH_MONITOR_CRON = '20 17 * * 1-5'
+export const BROKER_RECONCILE_PREOPEN_CRON = '20 9 * * 1-5'
+export const BROKER_RECONCILE_POSTCLOSE_CRON = '10 16 * * 1-5'
+export const BACKFILL_RECONCILER_CRON = '0 2 * * *'
+const TASK_TIMEZONE = 'America/New_York'
 const DEFAULT_SYMBOLS = ['SPY']
+let researchMonitorArmed = false
+export const TASK_CONTROL_FILE = join(dirname(fileURLToPath(import.meta.url)), '../../data/task-controls.json')
+
+function applySavedTaskControls() {
+  try {
+    const saved = JSON.parse(readFileSync(TASK_CONTROL_FILE, 'utf8'))
+    const flag = saved.ENABLE_RESEARCH_PARTNER_MONITORING
+    if (flag === 'true' || flag === 'false') process.env.ENABLE_RESEARCH_PARTNER_MONITORING = flag
+  } catch {
+    // No saved research-monitor flag.
+  }
+}
+
+export function saveResearchMonitorEnabled(enabled) {
+  process.env.ENABLE_RESEARCH_PARTNER_MONITORING = enabled ? 'true' : 'false'
+  mkdirSync(dirname(TASK_CONTROL_FILE), { recursive: true })
+  let saved = {}
+  try { saved = JSON.parse(readFileSync(TASK_CONTROL_FILE, 'utf8')) } catch { saved = {} }
+  saved.ENABLE_RESEARCH_PARTNER_MONITORING = process.env.ENABLE_RESEARCH_PARTNER_MONITORING
+  writeFileSync(TASK_CONTROL_FILE, JSON.stringify(saved))
+}
+
+function armResearchMonitor(cron) {
+  if (researchMonitorArmed || process.env.ENABLE_RESEARCH_PARTNER_MONITORING !== 'true') return
+  researchMonitorArmed = true
+  cron.schedule(RESEARCH_MONITOR_CRON, () => runResearchPartnerMonitorJob().catch((err) => {
+    console.error('[scheduler] Research Partner monitor failed:', err?.message ?? err)
+  }), { timezone: TASK_TIMEZONE })
+}
+
+export async function ensureResearchMonitorScheduled() {
+  if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING !== 'true' || researchMonitorArmed) return
+  try {
+    armResearchMonitor((await import('node-cron')).default)
+  } catch {
+    researchMonitorArmed = true
+    startFallbackResearchPartnerMonitorScheduler()
+  }
+}
 // [hour, minute] America/New_York. After Alpha Engine's ~22:00 UTC daily-bar refresh in both EST and EDT.
 export const AI_POST_CLOSE_TIMES = [[18, 30], [20, 30]]
 
@@ -35,6 +83,7 @@ async function runBackfillReconciler() {
  *   for the same wall-clock times in America/New_York.
  */
 export async function startSchedulers() {
+  applySavedTaskControls()
   if (process.env.ENABLE_AI_SCHEDULER === 'false') {
     console.log('[scheduler] AI scheduler disabled by ENABLE_AI_SCHEDULER=false')
     return false
@@ -51,6 +100,7 @@ export async function startSchedulers() {
     startFallbackRegimeScheduler()
     startFallbackFleetScheduler('close', AI_POST_CLOSE_TIMES)
     if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
+      researchMonitorArmed = true
       startFallbackResearchPartnerMonitorScheduler()
     }
   }
@@ -69,7 +119,7 @@ async function startCronSchedulers() {
   }), { timezone: AI_FLEET_CLOCK.timezone })
 
   // Once daily at 4:15 PM ET, Mon–Fri.
-  cron.schedule('15 16 * * 1-5', () => runRegimeSnapshot(DEFAULT_SYMBOLS), {
+  cron.schedule(REGIME_SNAPSHOT_CRON, () => runRegimeSnapshot(DEFAULT_SYMBOLS), {
     timezone: 'America/New_York'
   })
 
@@ -82,9 +132,7 @@ async function startCronSchedulers() {
 
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
   if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
-    cron.schedule('20 17 * * 1-5', () => runResearchPartnerMonitorJob().catch(err => {
-      console.error('[scheduler] Research Partner monitor failed:', err?.message ?? err)
-    }), { timezone: 'America/New_York' })
+    armResearchMonitor(cron)
   }
 
   // Opt-in scheduled brokerage reconciliation & drift quarantine sweeps (pre-open & post-close)
@@ -93,16 +141,16 @@ async function startCronSchedulers() {
       const { reconcileBrokerFleet } = await import('../services/brokerReconciliationService.js')
       await reconcileBrokerFleet()
     }
-    cron.schedule('20 9 * * 1-5', () => runFleetSync().catch(err => {
+    cron.schedule(BROKER_RECONCILE_PREOPEN_CRON, () => runFleetSync().catch(err => {
       console.error('[scheduler] pre-open broker reconciliation failed:', err?.message ?? err)
     }), { timezone: 'America/New_York' })
-    cron.schedule('10 16 * * 1-5', () => runFleetSync().catch(err => {
+    cron.schedule(BROKER_RECONCILE_POSTCLOSE_CRON, () => runFleetSync().catch(err => {
       console.error('[scheduler] post-close broker reconciliation failed:', err?.message ?? err)
     }), { timezone: 'America/New_York' })
   }
 
   // Once daily at 2:00 AM ET, every day.
-  cron.schedule('0 2 * * *', () => runBackfillReconciler(), {
+  cron.schedule(BACKFILL_RECONCILER_CRON, () => runBackfillReconciler(), {
     timezone: 'America/New_York'
   })
 

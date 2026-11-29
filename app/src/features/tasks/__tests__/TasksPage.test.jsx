@@ -6,9 +6,9 @@ import TaskHistory from '../TaskHistory'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 
-vi.mock('../../../api/client', () => ({ get: vi.fn() }))
+vi.mock('../../../api/client', () => ({ get: vi.fn(), post: vi.fn(async () => ({})) }))
 
-import { get } from '../../../api/client'
+import { get, post } from '../../../api/client'
 
 const tasks = {
   tasks: [
@@ -31,6 +31,17 @@ const tasks = {
       total_runs: null,
       dataset_status: 'inactive',
       results: [{ dataset: 'price_bars', section: 'market' }],
+    },
+    {
+      id: 'research_publisher',
+      task: 'research_publisher',
+      schedule: 'every 30 minutes',
+      last_run: '2026-11-28T22:40:00+00:00',
+      last_result: 'HEALTHY',
+      total_runs: 4,
+      dataset_status: 'current',
+      enabled: true,
+      results: [{ dataset: 'research_publications', section: '' }],
     },
   ],
 }
@@ -72,6 +83,8 @@ describe('Tasks', () => {
     expect(await screen.findByRole('link', { name: 'discovery' })).toHaveAttribute('href', '/tasks/discovery')
     expect(screen.getByRole('link', { name: 'discovery_candidates' })).toHaveAttribute('href', '/alpha-engine#discovery')
     expect(screen.getByRole('link', { name: 'price_bars' })).toHaveAttribute('href', '/alpha-engine#market')
+    expect(screen.getByText('research_publications')).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'research_publications' })).not.toBeInTheDocument()
     expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)
     expect(screen.getByText('inactive')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /run|enable|start/i })).not.toBeInTheDocument()
@@ -81,5 +94,28 @@ describe('Tasks', () => {
     expect(screen.getByText('succeeded')).toBeInTheDocument()
     fireEvent.click(screen.getByText('succeeded'))
     expect(screen.getByText(/"predictions": 2/)).toBeInTheDocument()
+  })
+
+  it('shows an enable control only for a controllable research task', async () => {
+    get.mockResolvedValue({
+      tasks: [{
+        id: 'daily_pipeline',
+        task: 'daily_pipeline',
+        schedule: 'daily after 21:00 UTC',
+        last_run: null,
+        last_result: null,
+        total_runs: null,
+        dataset_status: 'inactive',
+        enabled: false,
+        controllable: true,
+        results: [],
+      }],
+    })
+    render(
+      <MemoryRouter initialEntries={['/tasks']}><Routes><Route path="/tasks" element={<TasksPage />} /></Routes></MemoryRouter>
+    )
+    post.mockReturnValue(new Promise(() => {}))
+    fireEvent.click(await screen.findByRole('button', { name: 'Enable' }))
+    expect(post).toHaveBeenCalledWith('/alpha-engine/console/tasks/daily_pipeline', { enabled: true })
   })
 })
