@@ -3,9 +3,10 @@ import { readFileSync } from 'node:fs'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
 import {
   ensurePlatformFleet, getPlatformFleetHealth, platformFleetIds, isPlatformUserId, PLATFORM_FLEET_TEMPLATE_IDS,
-  getPlatformEmergencyStop, setPlatformEmergencyStop
+  getPlatformEmergencyStop, setPlatformEmergencyStop,
+  fleetStateOf, getPlatformFleetOverview, setPlatformFleetEnabled, getPlatformAiSpend
 } from '../../src/services/platformFleetService.js'
-import { triggerAdminEmergencyStop, updateUserStatus } from '../../src/services/adminService.js'
+import { triggerAdminEmergencyStop, updateUserStatus, toggleAdminBot } from '../../src/services/adminService.js'
 import { getOrCreateCanonicalAiBot } from '../../src/services/ai/aiBotService.js'
 import { isSimulatedOnlyAiExecution } from '../../../worker/src/queues/orderWorker.js'
 
@@ -125,6 +126,65 @@ describe('platform-wide emergency stop', () => {
   it('refuses to suspend a fleet system account', async () => {
     await expect(updateUserStatus({ targetUserId: platformFleetIds('tmpl_momentum_buy').userId, newStatus: 'suspended', prismaClient: db }))
       .rejects.toThrow(/platform system user/)
+  })
+})
+
+describe('admin fleet monitoring', () => {
+  let db
+  beforeEach(async () => {
+    db = createMemoryPrisma()
+    for (const t of templates) await db.botTemplate.create({ data: t })
+    await getOrCreateCanonicalAiBot({ prismaClient: db })
+    await ensurePlatformFleet({ prismaClient: db })
+  })
+  const ev = (type, minutesAgo, metadata = {}, detail = type) => ({ type, detail, metadata, createdAt: new Date(Date.now() - minutesAgo * 60_000) })
+
+  it('classifies each bot into one operational state, most severe first', () => {
+    const on = { enabled: true }
+    expect(fleetStateOf({ bot: on, stop: { active: true, reason: 'drill' } }).state).toBe('stopped')
+    expect(fleetStateOf({ bot: { enabled: false }, stop: { active: false } }).state).toBe('paused')
+    expect(fleetStateOf({ bot: on, stop: {}, lastEvaluation: ev('decision_made', 10), lastError: ev('error_occurred', 5, {}, 'boom') }))
+      .toEqual({ state: 'failed', reason: 'boom' })
+    expect(fleetStateOf({ bot: on, stop: {}, lastEvaluation: ev('execution_blocked_by_risk', 1, { reason: 'execution_moderate' }), lastError: ev('error_occurred', 60) }))
+      .toEqual({ state: 'blocked', reason: 'execution_moderate' })
+    expect(fleetStateOf({ bot: on, stop: {}, lastEvaluation: ev('execution_skipped', 1, { reason: 'trend_filter_regime_mismatch' }) }).state).toBe('waiting')
+    expect(fleetStateOf({ bot: on, stop: {}, lastEvaluation: ev('execution_created', 1) }).state).toBe('active')
+  })
+
+  it('summarizes the fleet with state counts, the stop and AI spend', async () => {
+    const { botId, portfolioId } = platformFleetIds('tmpl_momentum_buy')
+    await db.botEvent.create({ data: { id: 'b1', botId, portfolioId, type: 'execution_blocked_by_risk', detail: 'Risk management restricted execution for SPY', metadata: { reason: 'execution_moderate' } } })
+    await db.botEvent.create({ data: { id: 'ai1', botId: 'bot_canonical_ai_catalyst_momentum', portfolioId: 'port_platform_canonical', type: 'decision_made', detail: 'AI Research Cycle', metadata: { estimatedCostUsd: 0.0005, cached: false } } })
+    const o = await getPlatformFleetOverview({ prismaClient: db, env: {} })
+    expect(o.total).toBe(7)
+    expect(o.counts.blocked).toBe(1)
+    expect(o.bots.find(b => b.botId === botId)).toMatchObject({ state: 'blocked', stateReason: 'execution_moderate' })
+    expect(o.emergencyStop.active).toBe(false)
+    expect(o.aiSpend).toMatchObject({ providerConfigured: false, flagshipEnabled: false, momentum: { cyclesLast30Days: 1, estimatedUsdLast30Days: 0.0005 } })
+  })
+
+  it('pauses and resumes the whole fleet, refusing to resume during an emergency stop', async () => {
+    expect(await setPlatformFleetEnabled(false, { prismaClient: db })).toEqual({ enabled: false, changed: 7 })
+    expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' }, enabled: true } })).toBe(0)
+    await setPlatformEmergencyStop(true, 'halt', { prismaClient: db })
+    await expect(setPlatformFleetEnabled(true, { prismaClient: db })).rejects.toMatchObject({ code: 'EMERGENCY_STOP_ACTIVE' })
+    await setPlatformEmergencyStop(false, null, { prismaClient: db })
+    expect(await setPlatformFleetEnabled(true, { prismaClient: db })).toEqual({ enabled: true, changed: 7 })
+  })
+
+  it('admin per-bot toggle cannot resume a bot whose account is emergency-stopped', async () => {
+    const { botId } = platformFleetIds('tmpl_loss_guard')
+    await setPlatformEmergencyStop(true, 'halt', { prismaClient: db })
+    await expect(toggleAdminBot({ botId, prismaClient: db })).rejects.toThrow(/Emergency stop is active/)
+    expect((await db.bot.findUnique({ where: { id: botId } })).enabled).toBe(false)
+  })
+
+  it('reports flagship budget usage from the governed usage tables', async () => {
+    const now = new Date('2026-11-28T12:00:00Z')
+    await db.aiUsageBucket.create({ data: { id: 'b', period: '2026-11', budgetCents: 1000, spentCents: 12, reservedCents: 5 } })
+    await db.aiUsageCall.create({ data: { id: 'c', botId: 'x', period: '2026-11', jobKey: 'k', model: 'm', status: 'completed', reservedCents: 5, actualCents: 3 } })
+    const spend = await getPlatformAiSpend({ prismaClient: db, now, env: { OPENAI_API_KEY: 'k', ENABLE_AI_PAID_CALLS: 'true' } })
+    expect(spend).toMatchObject({ period: '2026-11', providerConfigured: true, paidCallsEnabled: true, flagship: { budgetCents: 1000, spentCents: 12, calls: 1, callCents: 3 } })
   })
 })
 

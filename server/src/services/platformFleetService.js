@@ -12,7 +12,7 @@
 import prisma from '../loaders/prisma.js'
 import { assertValidConfig } from './botConfigService.js'
 import { calculateFifoAccounting, loadBotFills } from './botAccountingService.js'
-import { PLATFORM_USER_ID } from './ai/aiBotService.js'
+import { PLATFORM_USER_ID, PLATFORM_BOT_ID as PLATFORM_AI_BOT_ID } from './ai/aiBotService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
 import { readEmergencyStop, activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
 
@@ -206,18 +206,36 @@ const ERROR_EVENT_TYPES = ['error_occurred', 'strategy_error']
  * and what last went wrong. Positions are shown at cost; marking to market belongs to the
  * public performance read.
  */
+/**
+ * One operational state per bot, most severe first:
+ * stopped (emergency stop) · paused · failed (an error newer than its last evaluation)
+ * · blocked (last check held by risk) · waiting (last check: rules not met / no signal) · active.
+ */
+export function fleetStateOf({ bot, stop, lastEvaluation, lastError }) {
+  if (stop?.active) return { state: 'stopped', reason: stop.reason ?? 'emergency_stop' }
+  if (!bot.enabled) return { state: 'paused', reason: null }
+  if (lastError && (!lastEvaluation || new Date(lastError.createdAt) > new Date(lastEvaluation.createdAt))) {
+    return { state: 'failed', reason: lastError.detail ?? null }
+  }
+  const why = lastEvaluation?.metadata?.reason ?? lastEvaluation?.metadata?.riskDecision?.reason ?? null
+  if (lastEvaluation?.type === 'execution_blocked_by_risk') return { state: 'blocked', reason: why }
+  if (lastEvaluation?.type === 'execution_skipped' || lastEvaluation?.type === 'rule_triggered') return { state: 'waiting', reason: why ?? lastEvaluation.detail }
+  return { state: 'active', reason: null }
+}
+
 export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
   const bots = await prismaClient.bot.findMany({
     where: { userId: { startsWith: 'usr_platform_' }, deletedAt: null },
     orderBy: { createdAt: 'asc' }
   })
   return Promise.all(bots.map(async (bot) => {
-    const [portfolio, lastEvaluation, lastError, lastFill, pending, statusCounts, fills] = await Promise.all([
+    const [portfolio, owner, lastEvaluation, lastError, lastFill, pending, statusCounts, fills, recentExecutions] = await Promise.all([
       prismaClient.portfolio.findUnique({ where: { id: bot.portfolioId } }),
+      prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } }),
       prismaClient.botEvent.findFirst({
         where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped', ...ERROR_EVENT_TYPES] } },
         orderBy: { createdAt: 'desc' },
-        select: { type: true, detail: true, createdAt: true }
+        select: { type: true, detail: true, metadata: true, createdAt: true }
       }),
       prismaClient.botEvent.findFirst({
         where: { botId: bot.id, type: { in: ERROR_EVENT_TYPES } },
@@ -231,9 +249,18 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       }),
       prismaClient.execution.count({ where: { botId: bot.id, status: { in: ACTIVE_EXECUTION_STATUSES } } }),
       prismaClient.execution.findMany({ where: { botId: bot.id }, select: { status: true } }),
-      loadBotFills(bot.id, { prismaClient })
+      loadBotFills(bot.id, { prismaClient }),
+      prismaClient.execution.findMany({
+        where: { botId: bot.id },
+        orderBy: { createdAt: 'desc' },
+        take: 8,
+        select: { id: true, ticker: true, direction: true, quantity: true, status: true, simSession: true, filledPrice: true,
+          filledAt: true, createdAt: true, cancelReason: true, refusalReason: true }
+      })
     ])
     const accounting = calculateFifoAccounting(fills)
+    const stop = readEmergencyStop(owner?.riskSettings)
+    const { state, reason } = fleetStateOf({ bot, stop, lastEvaluation, lastError })
     const sessions = new Set(fills.map((f) => f.simSession).filter(Boolean))
     return {
       botId: bot.id,
@@ -242,10 +269,14 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       name: bot.name,
       userId: bot.userId,
       enabled: bot.enabled,
+      state,
+      stateReason: reason,
+      emergencyStop: stop.active ? stop : null,
       startedAt: bot.createdAt,
       portfolio: portfolio && { id: portfolio.id, cash: Number(portfolio.cashBalance), environment: portfolio.environment, status: portfolio.status },
-      lastEvaluation,
+      lastEvaluation: lastEvaluation && { type: lastEvaluation.type, detail: lastEvaluation.detail, createdAt: lastEvaluation.createdAt },
       lastError,
+      recentExecutions,
       lastFill,
       lastMarketSession: lastFill?.simSession ?? null,
       sessionsWithFills: sessions.size,
@@ -258,4 +289,85 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
         .map(([t, p]) => [t, { quantity: p.quantity, avgPrice: p.avgPrice }]))
     }
   }))
+}
+
+const monthOf = (d) => d.toISOString().slice(0, 7)
+
+/**
+ * AI provider spend. The flagship records reserved/actual cents per call (AiUsageCall, governed
+ * by AiUsageBucket budgets); AI Momentum records an estimate on each completed research cycle.
+ */
+export async function getPlatformAiSpend({ prismaClient = prisma, now = new Date(), env = process.env } = {}) {
+  const period = monthOf(now)
+  const since30 = new Date(now.getTime() - 30 * 86_400_000)
+  const [bucket, calls, momentumCycles] = await Promise.all([
+    prismaClient.aiUsageBucket?.findFirst?.({ where: { period } }).catch(() => null) ?? null,
+    prismaClient.aiUsageCall?.findMany?.({ where: { period }, select: { status: true, reservedCents: true, actualCents: true } }).catch(() => []) ?? [],
+    prismaClient.botEvent.findMany({
+      where: { botId: PLATFORM_AI_BOT_ID, type: 'decision_made', createdAt: { gte: since30 } },
+      select: { detail: true, metadata: true, createdAt: true }
+    })
+  ])
+  const momentum = momentumCycles.filter((e) => Number.isFinite(Number(e.metadata?.estimatedCostUsd)) && e.metadata?.cached === false)
+  const callCents = (calls ?? []).reduce((n, c) => n + (Number(c.actualCents ?? c.reservedCents) || 0), 0)
+  return {
+    period,
+    providerConfigured: typeof env.OPENAI_API_KEY === 'string' && env.OPENAI_API_KEY.trim().length > 0,
+    paidCallsEnabled: env.ENABLE_AI_PAID_CALLS === 'true',
+    flagshipEnabled: env.ENABLE_FLAGSHIP_STOCK_TRADER === 'true',
+    flagship: {
+      budgetCents: bucket?.budgetCents ?? null,
+      spentCents: bucket?.spentCents ?? 0,
+      reservedCents: bucket?.reservedCents ?? 0,
+      calls: (calls ?? []).length,
+      callCents
+    },
+    momentum: {
+      cyclesLast30Days: momentum.length,
+      estimatedUsdLast30Days: Math.round(momentum.reduce((n, e) => n + Number(e.metadata.estimatedCostUsd), 0) * 10000) / 10000,
+      lastCycleAt: momentum.map((e) => e.createdAt).sort((a, b) => new Date(b) - new Date(a))[0] ?? null
+    }
+  }
+}
+
+/** Admin fleet view: every platform bot with its state, the fleet-wide stop and AI spend. */
+export async function getPlatformFleetOverview({ prismaClient = prisma, now = new Date(), env = process.env } = {}) {
+  const [bots, emergencyStop, aiSpend] = await Promise.all([
+    getPlatformFleetHealth({ prismaClient }),
+    getPlatformEmergencyStop({ prismaClient }),
+    getPlatformAiSpend({ prismaClient, now, env })
+  ])
+  const counts = bots.reduce((acc, b) => ({ ...acc, [b.state]: (acc[b.state] ?? 0) + 1 }), {})
+  return { total: bots.length, counts, emergencyStop, aiSpend, bots }
+}
+
+/**
+ * Pause or resume every platform bot (without touching the emergency stop). Resuming is refused
+ * while any platform account is emergency-stopped: clear the stop first.
+ */
+export async function setPlatformFleetEnabled(enabled, { prismaClient = prisma, actorUserId = null } = {}) {
+  if (enabled) {
+    const stop = await getPlatformEmergencyStop({ prismaClient })
+    if (stop.active) {
+      throw Object.assign(new Error('Clear the platform emergency stop before resuming platform bots.'), { code: 'EMERGENCY_STOP_ACTIVE' })
+    }
+  }
+  const bots = await prismaClient.bot.findMany({
+    where: { userId: { startsWith: 'usr_platform_' }, deletedAt: null, enabled: !enabled },
+    select: { id: true, portfolioId: true }
+  })
+  for (const b of bots) {
+    await prismaClient.bot.update({ where: { id: b.id }, data: { enabled } })
+    await prismaClient.botEvent.create({
+      data: {
+        id: `evt_fleet_${enabled ? 'resume' : 'pause'}_${b.id}_${Date.now()}`,
+        botId: b.id,
+        portfolioId: b.portfolioId,
+        type: enabled ? 'bot_resumed' : 'bot_paused',
+        detail: enabled ? 'Resumed with the platform fleet' : 'Paused with the platform fleet',
+        metadata: { platformFleet: true, actorUserId }
+      }
+    })
+  }
+  return { enabled, changed: bots.length }
 }

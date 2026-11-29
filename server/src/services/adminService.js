@@ -9,7 +9,7 @@ import { getAiPipelineStatus } from './ai/aiPipelineTracker.js'
 import { runAiStrategyDailyJob } from '../jobs/aiStrategyDailyJob.js'
 import { runAiStrategyMarketOpenJob } from '../jobs/aiStrategyMarketOpenJob.js'
 import { generateStrategyEvidence } from './strategyEvidenceService.js'
-import { activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
+import { activateEmergencyStop, clearEmergencyStop, readEmergencyStop } from './emergencyStopService.js'
 import { PLATFORM_USER_ID } from './ai/aiBotService.js'
 import { isPlatformUserId, getPlatformEmergencyStop, setPlatformEmergencyStop } from './platformFleetService.js'
 import { validateAndIngestDailyMarketData, DEFAULT_TRADABLE_SYMBOLS } from './ai/aiMarketDataService.js'
@@ -683,6 +683,13 @@ export async function toggleAdminBot({
   }
 
   const newEnabled = !bot.enabled
+  // Same rule as the owner's own save: an emergency-stopped account's bots stay paused.
+  if (newEnabled) {
+    const owner = await prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } })
+    if (readEmergencyStop(owner?.riskSettings).active) {
+      throw new Error('Emergency stop is active for this bot’s account. Clear it before resuming the bot.')
+    }
+  }
 
   const updated = await prismaClient.bot.update({
     where: { id: botId },

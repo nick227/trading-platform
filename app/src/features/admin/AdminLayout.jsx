@@ -23,6 +23,7 @@ const WORKSPACES = [
   { to: '/admin', label: 'Overview', end: true, key: 'overview' },
   { to: '/admin/users', label: 'Users', end: false, key: 'users' },
   { to: '/admin/trading', label: 'Trading', end: false, key: 'trading' },
+  { to: '/admin/fleet', label: 'Fleet', end: false, key: 'fleet' },
   { to: '/admin/ai', label: 'AI & Data', end: false, key: 'ai' },
   { to: '/admin/system', label: 'System', end: false, key: 'system' },
 ]
