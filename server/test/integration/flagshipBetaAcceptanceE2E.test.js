@@ -25,7 +25,9 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
     ENABLE_AI_SCHEDULER: 'true',
     AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '1000',
     AI_STOCK_TRADER_BOT_BUDGET_CENTS: '500',
-    AI_STOCK_TRADER_DB_INTEGRATION_ATTESTED: 'true'
+    AI_STOCK_TRADER_DB_INTEGRATION_ATTESTED: 'true',
+    // Readiness only checks a key is configured; no provider call uses it in this test.
+    OPENAI_API_KEY: process.env.OPENAI_API_KEY || 'sk-test-not-a-real-key'
   }
 
   // Generate authentic chronological daily bars with full history for screening and metrics

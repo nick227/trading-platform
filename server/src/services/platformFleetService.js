@@ -14,6 +14,7 @@ import { assertValidConfig } from './botConfigService.js'
 import { calculateFifoAccounting, loadBotFills } from './botAccountingService.js'
 import { PLATFORM_USER_ID } from './ai/aiBotService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
+import { readEmergencyStop, activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
 
 export const PLATFORM_FLEET_TEMPLATE_IDS = [
   'tmpl_momentum_buy',
@@ -45,12 +46,62 @@ export function isPlatformUserId(userId) {
   return typeof userId === 'string' && (userId === PLATFORM_USER_ID || userId.startsWith('usr_platform_'))
 }
 
+/** Every platform-owned account that exists: the AI canonical user plus the fleet users. */
+export async function listPlatformUsers({ prismaClient = prisma } = {}) {
+  const ids = [PLATFORM_USER_ID, ...PLATFORM_FLEET_TEMPLATE_IDS.map((t) => platformFleetIds(t).userId)]
+  return prismaClient.user.findMany({ where: { id: { in: ids } }, select: { id: true, riskSettings: true } })
+}
+
+/** Fleet-wide emergency stop state: active when any platform account is stopped. */
+export async function getPlatformEmergencyStop({ prismaClient = prisma } = {}) {
+  const users = await listPlatformUsers({ prismaClient })
+  const states = users.map((u) => ({ userId: u.id, ...readEmergencyStop(u.riskSettings) }))
+  const active = states.filter((s) => s.active)
+  const first = active.sort((a, b) => String(a.activatedAt).localeCompare(String(b.activatedAt)))[0]
+  return {
+    active: active.length > 0,
+    activatedAt: first?.activatedAt ?? null,
+    reason: first?.reason ?? null,
+    scope: 'platform',
+    accounts: states.length,
+    accountsStopped: active.length,
+    partial: active.length > 0 && active.length < states.length
+  }
+}
+
+/**
+ * Activates or clears the emergency stop on every platform account at once. Activation pauses
+ * every platform bot and requests cancellation of its active orders; clearing never resumes bots.
+ */
+export async function setPlatformEmergencyStop(active, reason, { prismaClient = prisma, now = new Date() } = {}) {
+  const users = await listPlatformUsers({ prismaClient })
+  const perAccount = []
+  for (const u of users) {
+    const r = active
+      ? await activateEmergencyStop(u.id, reason, { prismaClient, now })
+      : await clearEmergencyStop(u.id, { prismaClient, now })
+    perAccount.push({ userId: u.id, ...r })
+  }
+  return {
+    active,
+    scope: 'platform',
+    accounts: perAccount.length,
+    activatedAt: active ? (perAccount.map((r) => r.activatedAt).filter(Boolean).sort()[0] ?? now.toISOString()) : null,
+    botsPaused: perAccount.reduce((n, r) => n + (r.botsPaused ?? 0), 0),
+    cancellationsRequested: perAccount.reduce((n, r) => n + (r.cancellationsRequested ?? 0), 0),
+    botsResumed: 0,
+    perAccount
+  }
+}
+
 /**
  * Creates any missing fleet member. Never modifies an existing one: a bot an operator paused
  * stays paused, and an existing portfolio's cash is never reset.
  */
 export async function ensurePlatformFleet({ prismaClient = prisma, log = console } = {}) {
   const results = []
+  // While the platform is emergency-stopped, new members start stopped and paused too.
+  const platformStop = await getPlatformEmergencyStop({ prismaClient })
   for (const templateId of PLATFORM_FLEET_TEMPLATE_IDS) {
     const ids = platformFleetIds(templateId)
     try {
@@ -82,7 +133,10 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
             id: ids.userId,
             email: ids.email,
             fullName: `TradeLoom Strategy · ${template.name}`,
-            passwordHash: LOCKED_PASSWORD
+            passwordHash: LOCKED_PASSWORD,
+            ...(platformStop.active
+              ? { riskSettings: { emergencyStop: { active: true, activatedAt: platformStop.activatedAt, reason: platformStop.reason } } }
+              : {})
           }
         })
         await tx.portfolio.upsert({
@@ -107,7 +161,7 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
             templateId: template.id,
             botType: 'rule_based',
             name: `${template.name} (TradeLoom paper)`,
-            enabled: true,
+            enabled: !platformStop.active,
             config
           }
         })
@@ -128,13 +182,15 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
             id: `evt_platform_start_${slugOf(templateId)}`,
             botId: ids.botId,
             portfolioId: ids.portfolioId,
-            type: 'bot_resumed',
-            detail: `TradeLoom paper bot started for ${template.name}`,
+            type: platformStop.active ? 'bot_paused' : 'bot_resumed',
+            detail: platformStop.active
+              ? `TradeLoom paper bot created paused (platform emergency stop) for ${template.name}`
+              : `TradeLoom paper bot started for ${template.name}`,
             metadata: { platformFleet: true, templateId, startingCash, rules: rules.length }
           }
         })
       })
-      results.push({ templateId, botId: ids.botId, status: 'created', startingCash })
+      results.push({ templateId, botId: ids.botId, status: 'created', startingCash, enabled: !platformStop.active })
     } catch (err) {
       log.error?.(`[platform_fleet] ${templateId} provisioning failed: ${err?.message ?? err}`)
       results.push({ templateId, botId: ids.botId, status: 'error', error: err?.message ?? String(err) })

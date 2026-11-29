@@ -100,10 +100,10 @@ export default function AdminSystemPage() {
       {
         title: stopActive ? 'Clear Internal Trading Emergency Stop' : 'Activate Internal Trading Emergency Stop',
         message: stopActive
-          ? 'Clear the emergency stop on TradeLoom’s internal trading account (usr_platform_canonical)? New automated internal paper orders will be permitted again, but any bots paused during the stop remain paused until explicitly resumed in Trading.'
-          : 'Immediately pause all enabled bots owned by TradeLoom’s internal trading account (usr_platform_canonical), request cancellation of active internal paper orders, and block new internal worker submissions. Note: customer-owned bots are managed per customer account under Trading or Users.',
+          ? 'Clear the emergency stop on every TradeLoom platform account (the AI bot and the strategy paper bots)? New platform paper orders will be permitted again, but any bots paused during the stop remain paused until explicitly resumed in Trading.'
+          : 'Immediately pause every enabled TradeLoom platform bot (the AI bot and the strategy paper bots), request cancellation of their active paper orders, and block new platform submissions. Note: customer-owned bots are managed per customer account under Trading or Users.',
         scope: 'internal',
-        scopeLabel: 'TradeLoom Internal Trading (usr_platform_canonical)',
+        scopeLabel: 'All TradeLoom platform accounts',
         consequence: stopActive
           ? 'Removes order block; paused bots stay paused (0 auto-resumed).'
           : 'Pauses internal showcase bots and cancels active internal orders.',
@@ -228,7 +228,7 @@ export default function AdminSystemPage() {
               </AdminPill>
             </div>
             <p className="tl-admin-section-desc">
-              Explicitly authorized halt switch for TradeLoom&apos;s internal trading account (<code className="tl-admin-code">usr_platform_canonical</code>).
+              Explicitly authorized halt switch for every TradeLoom platform account (<code className="tl-admin-code">usr_platform_*</code>): the AI bot and the strategy paper bots.
             </p>
           </div>
         </div>
@@ -245,10 +245,10 @@ export default function AdminSystemPage() {
                 ? `Activated ${emergencyStop.activatedAt ? formatDateTime(emergencyStop.activatedAt) : 'recently'}${
                     emergencyStop.reason ? ` — Reason: "${emergencyStop.reason}"` : ''
                   }. Internal showcase AI bots are paused and new internal paper executions are refused. Clearing this stop removes the submission block without automatically resuming paused bots.`
-                : 'Pauses all enabled bots owned by TradeLoom’s internal platform account (usr_platform_canonical), requests cancellation of active internal paper orders, and refuses new internal submissions until cleared. Customer-owned bots are paused individually in Trading.'}
+                : 'Pauses every enabled TradeLoom platform bot, requests cancellation of their active paper orders, and refuses new platform submissions until cleared. Customer-owned bots are paused individually in Trading.'}
             </p>
             <div className="tl-admin-kv-inline">
-              <span>Target scope: <strong>TradeLoom Internal Trading (usr_platform_canonical)</strong></span>
+              <span>Target scope: <strong>All TradeLoom platform accounts</strong></span>
               <span>Authorization: <strong>Administrator (logged in Audit History)</strong></span>
             </div>
           </div>

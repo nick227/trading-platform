@@ -163,7 +163,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       const banner = screen.getByTestId('admin-emergency-banner')
       expect(banner).toBeInTheDocument()
       expect(within(banner).getByText(/Feed anomaly investigation/i)).toBeInTheDocument()
-      expect(within(banner).getByText(/usr_platform_canonical/i)).toBeInTheDocument()
+      expect(within(banner).getByText(/every TradeLoom platform account/i)).toBeInTheDocument()
     })
   })
 
@@ -211,7 +211,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
       expect(
         screen.getByRole('dialog', { name: 'Activate Internal Trading Emergency Stop' })
       ).toBeInTheDocument()
-      expect(screen.getAllByText(/usr_platform_canonical/i).length).toBeGreaterThan(0)
+      expect(screen.getAllByText(/All TradeLoom platform accounts/i).length).toBeGreaterThan(0)
     })
 
     const dialog = screen.getByRole('dialog', { name: 'Activate Internal Trading Emergency Stop' })
