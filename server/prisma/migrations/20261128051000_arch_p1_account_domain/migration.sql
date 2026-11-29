@@ -23,7 +23,7 @@ CREATE TABLE `BrokerConnection` (
   `createdAt` DATETIME(3) NOT NULL DEFAULT CURRENT_TIMESTAMP(3),
   `updatedAt` DATETIME(3) NOT NULL,
 
-  UNIQUE INDEX `BrokerConnection_userId_provider_environment_externalAccountId_key`(`userId`, `provider`, `environment`, `externalAccountId`),
+  UNIQUE INDEX `BrokerConnection_account_key`(`userId`, `provider`, `environment`, `externalAccountId`),
   INDEX `BrokerConnection_userId_status_idx`(`userId`, `status`),
   INDEX `BrokerConnection_userId_environment_idx`(`userId`, `environment`),
   PRIMARY KEY (`id`)
