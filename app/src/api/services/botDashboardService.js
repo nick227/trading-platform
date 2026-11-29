@@ -224,18 +224,19 @@ export function eventToItem(e) {
     case 'execution_created': {
       const rd = meta.riskDecision
       const side = sideWord(meta.side ?? meta.direction ?? meta.signal)
-      const shares = meta.quantity ? `${meta.quantity} ${Number(meta.quantity) === 1 ? 'share' : 'shares'} of ${sym}.` : `Order for ${sym}.`
+      const placed = side === 'order' ? 'Order placed' : `${cap(side)} order placed`
+      const shares = meta.quantity ? `${meta.quantity} ${Number(meta.quantity) === 1 ? 'share' : 'shares'} of ${sym}.` : null
       if (rd?.basis === 'simulator_test_scenario') {
         return { ...base, category: 'order', riskDecision: rd, testScenario: true,
-          title: `${cap(side)} order placed`,
+          title: placed,
           explanation: shares,
           note: `Isolated simulator test scenario — the normal risk policy would not place this order (${rd.decision}: ${MATRIX_TEXT[rd.reason] ?? rd.reason ?? 'not approved'}).` }
       }
       if (rd?.basis === 'restricted_reduced') {
-        return { ...base, category: 'order', riskDecision: rd, title: `${cap(side)} order placed at reduced size`,
-          explanation: `${shares} Risk restricted this trade (${MATRIX_TEXT[rd.reason] ?? rd.reason}), so only the reduced size was placed.` }
+        return { ...base, category: 'order', riskDecision: rd, title: `${placed} at reduced size`,
+          explanation: `${shares ? `${shares} ` : ''}Risk restricted this trade (${MATRIX_TEXT[rd.reason] ?? rd.reason}), so only the reduced size was placed.` }
       }
-      return { ...base, category: 'order', title: `${cap(side)} order placed`, explanation: shares }
+      return { ...base, category: 'order', title: placed, explanation: shares }
     }
     case 'execution_blocked_by_risk': {
       const rd = meta.riskDecision
@@ -390,8 +391,8 @@ export function executionToItems(x, { hasCreatedEvent }) {
   if (!hasCreatedEvent) {
     items.push({
       id: `exe:${x.id}:created`, at: x.createdAt, symbol: x.symbol, category: 'order', executionId: x.id, diagnostics,
-      title: `${cap(sideWord(x.side))} order placed`,
-      explanation: x.quantity !== null ? `${x.quantity} ${x.quantity === 1 ? 'share' : 'shares'} of ${sym}.` : `Order for ${sym}.`,
+      title: sideWord(x.side) === 'order' ? 'Order placed' : `${cap(sideWord(x.side))} order placed`,
+      explanation: x.quantity !== null ? `${x.quantity} ${x.quantity === 1 ? 'share' : 'shares'} of ${sym}.` : null,
     })
   }
   const qty = x.filledQuantity ?? x.quantity

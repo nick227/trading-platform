@@ -599,6 +599,7 @@ body {
 .tl-bot-sentence { margin: 4px 0 0; color: var(--tl-ink-2); font-size: 14px; line-height: 1.45; }
 .tl-bot-meta { display: flex; flex-wrap: wrap; gap: 6px 14px; margin-top: 6px; font-size: 13px; color: var(--tl-muted); }
 .tl-bot-side { display: flex; align-items: center; gap: 20px; }
+.tl-bot-actions { display: flex; gap: 8px; align-items: center; }
 .tl-bot-figure { text-align: right; min-width: 100px; }
 .tl-bot-figure b { display: block; font-size: 16px; font-weight: 640; font-variant-numeric: tabular-nums; }
 .tl-bot-figure span { font-size: 12px; color: var(--tl-muted); font-weight: 500; }

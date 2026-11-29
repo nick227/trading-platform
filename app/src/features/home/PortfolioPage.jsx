@@ -13,9 +13,9 @@ import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
 
 const COLUMNS = [
-  { id: 'symbol', label: 'Investment', numeric: false },
-  { id: 'quantity', label: 'Shares', numeric: true },
-  { id: 'price', label: 'Last price', numeric: true },
+  { id: 'symbol', label: 'Holding', numeric: false },
+  { id: 'quantity', label: 'Shares', numeric: true, detail: true },
+  { id: 'price', label: 'Last price', numeric: true, detail: true },
   { id: 'marketValue', label: 'Value', numeric: true },
   { id: 'unrealizedPnl', label: 'Gain / loss', numeric: true },
 ]
@@ -93,6 +93,7 @@ export default function PortfolioPage() {
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
+  const runningBots = (data?.bots ?? []).filter(b => b.running).length
   const chooseSort = column => setSort(current => ({
     column, direction: current.column === column && current.direction === 'desc' ? 'asc' : 'desc',
   }))
@@ -100,12 +101,9 @@ export default function PortfolioPage() {
   return <main className="tl-page tl-portfolio-page" data-testid="portfolio-page">
     <EmergencyBanner stop={stop} onClear={clear} />
     <header className="tl-portfolio-header">
-      <div>
-        <h1>Portfolio</h1>
-        <p>Your investments and their recorded performance.</p>
-      </div>
-      <button className="tl-btn tl-btn--secondary" type="button" onClick={load}
-        disabled={state.status === 'loading'}>Refresh</button>
+      <h1>Portfolio</h1>
+      <button className="tl-btn tl-btn--quiet tl-btn--sm" type="button" onClick={load}
+        disabled={state.status === 'loading'}>{state.status === 'loading' ? 'Refreshing…' : 'Refresh'}</button>
     </header>
 
     {state.status === 'loading' && !data && <p role="status">Loading portfolio…</p>}
@@ -123,11 +121,10 @@ export default function PortfolioPage() {
           {signedMoney(v.totalPnl)} ({signedPct(v.totalPnlPct)}) <span>total return</span>
         </p>}
         {v?.fillCount === 0 && v.source !== 'none' && <p className="tl-portfolio-no-trades" data-testid="portfolio-all-cash">
-          No completed trades yet. Your balance is currently held in cash.
+          All cash — no trades yet.
         </p>}
         {v?.pricesAsOf && v.fillCount > 0 && <p className="tl-portfolio-valued-at" data-testid="as-of">
-          Valued at {sessionDate(v.pricesAsOf)} closing prices{v.simulated && v.session
-            ? (v.simMode === 'paper_daily' ? ' · simulated daily-close fills' : ` · simulated fills replay the ${sessionDate(v.session)} close`) : ''}
+          At the {sessionDate(v.pricesAsOf)} close
         </p>}
         {v?.equity == null && v?.unpricedSymbols?.length > 0 &&
           <p className="tl-portfolio-valued-at">Total unavailable because current prices are missing for {v.unpricedSymbols.join(', ')}.</p>}
@@ -137,21 +134,20 @@ export default function PortfolioPage() {
         </p>}
         {v && v.source !== 'none' && <dl className="tl-portfolio-metrics">
           <Metric title="Invested" value={money(v.marketValue)} />
-          <Metric title="Available cash" value={money(v.cash)} />
-          <Metric title="Holdings" value={positions.length} />
+          <Metric title="Available funds" value={money(v.cash)} />
+          <Metric title="Bots running" value={data.botsError ? '—' : `${runningBots} of ${data.bots.length}`} />
         </dl>}
       </section>
 
       {v && v.source !== 'none' && <section className="tl-portfolio-investments" id="holdings" aria-labelledby="portfolio-holdings-title">
-        <div className="tl-portfolio-investments__head">
-          <h2 id="portfolio-holdings-title">Investments</h2>
-          <span>{positions.length} {positions.length === 1 ? 'holding' : 'holdings'}</span>
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-holdings-title">Holdings{positions.length > 0 && <span className="tl-count">{positions.length}</span>}</h2>
         </div>
         <div className="tl-portfolio-table-wrap">
           <table className="tl-portfolio-table" data-testid="holdings-table">
             <thead><tr>{COLUMNS.map(col => <th key={col.id}
               scope="col" aria-sort={sort.column === col.id ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
-              className={col.numeric ? 'is-numeric' : ''}>
+              className={`${col.numeric ? 'is-numeric' : ''}${col.detail ? ' is-detail' : ''}`}>
               <button type="button" onClick={() => chooseSort(col.id)}
                 aria-label={`Sort by ${col.label}`}>
                 {col.label}<span aria-hidden="true" className="tl-portfolio-sort-mark">
@@ -161,8 +157,7 @@ export default function PortfolioPage() {
             </th>)}</tr></thead>
             <tbody>
               {!sorted.length ? <tr><td colSpan={COLUMNS.length} className="tl-portfolio-empty">
-                <strong>No investments yet</strong>
-                <p>Your holdings and returns will appear here after your first completed trade.</p>
+                <strong>No holdings yet</strong>
               </td></tr> : sorted.map(p => {
                 const expanded = open === p.symbol
                 return <Fragment key={p.symbol}>
@@ -172,8 +167,8 @@ export default function PortfolioPage() {
                       onClick={() => setOpen(expanded ? null : p.symbol)}>
                       <strong>{p.symbol}</strong><span aria-hidden="true">{expanded ? '▴' : '▾'}</span>
                     </button></td>
-                    <td className="is-numeric tl-num">{shares(p.quantity)}</td>
-                    <td className="is-numeric tl-num">{money(p.price)}</td>
+                    <td className="is-numeric is-detail tl-num">{shares(p.quantity)}</td>
+                    <td className="is-numeric is-detail tl-num">{money(p.price)}</td>
                     <td className="is-numeric tl-num">{money(p.marketValue)}</td>
                     <td className={`is-numeric tl-num ${tone(p.unrealizedPnl)}`}>
                       {signedMoney(p.unrealizedPnl)}
@@ -199,11 +194,11 @@ export default function PortfolioPage() {
         {data.botsError
           ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
           : data.bots.length === 0
-            ? <p className="tl-small tl-muted">No bots yet. <Link to="/strategies">Browse strategies</Link> to start from a tested approach, or add a bot with your own rules.</p>
+            ? <div className="tl-portfolio-bots-empty"><p>No bots yet.</p><Link to="/strategies" className="tl-btn tl-btn--secondary tl-btn--sm">Browse strategies</Link></div>
             : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
         {!data.botsError && data.bots.length > 1 && (
           <details className="tl-flow-card" style={{ marginTop: 18 }} data-testid="bots-compare-disclosure">
-            <summary><strong>Inspect details · Side-by-side bot comparison</strong></summary>
+            <summary><strong>Compare bots</strong></summary>
             <div style={{ marginTop: 12 }}><CompareBots /></div>
           </details>
         )}
