@@ -23,12 +23,14 @@ import publicPlatformBotRoutes from '../routes/publicPlatformBots.js'
 import publicAiStockTraderRoutes from '../routes/publicAiStockTrader.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
 import adminRoutes from '../routes/adminRoutes.js'
+import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
 export default async function registerRoutes(app) {
   await app.register(authRoutes,        { prefix: '/api/auth' })
   await app.register(adminRoutes,       { prefix: '/api/admin' })
+  await app.register(alphaEngineConsoleRoutes, { prefix: '/api/alpha-engine/console' })
   // Public, no login: TradeLoom's standardized strategy evidence.
   await app.register(publicStrategyRoutes, { prefix: '/api/public/strategies' })
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).

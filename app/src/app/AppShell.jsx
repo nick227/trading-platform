@@ -24,6 +24,7 @@ const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
+const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
 
 /** Redirects logged-in users away from auth pages. */
 function AuthScreen() {
@@ -80,6 +81,7 @@ function AppLayout() {
       '/research-partners': 'AI Research Partner',
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
+      '/alpha-engine': 'Alpha Engine',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
       '/admin/trading': 'Admin — Orders',
@@ -119,6 +121,7 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         {/* Former Landing dashboard; secondary research surface (see TRADELOOM_CONSUMER_UX_PLAN.md M6). */}
         <Route path="/research" element={<Protected><Landing /></Protected>} />
+        <Route path="/alpha-engine" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />

@@ -23,7 +23,7 @@ describe('Nav', () => {
   it('keeps authenticated navigation focused on workspaces while discovery remains public', () => {
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies', 'Alpha Engine'])
     expect(screen.getByRole('link', { name: 'Account' })).toHaveAttribute('href', '/profile')
     for (const removed of ['Home', 'Orders', 'Opportunities', 'Templates', 'Profile', 'Research Partner', 'Stocks']) {
       expect(screen.queryByRole('link', { name: removed })).not.toBeInTheDocument()
@@ -34,7 +34,7 @@ describe('Nav', () => {
     authState.user = { fullName: 'Admin User', role: 'admin' }
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies', 'Admin'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Strategies', 'Alpha Engine', 'Admin'])
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
 
     cleanup()
@@ -96,6 +96,7 @@ describe('Nav', () => {
     expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('href', '/strategies')
     expect(screen.getByRole('link', { name: 'AI Trader' })).toHaveAttribute('href', '/ai-stock-trader')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth')
+    expect(screen.queryByRole('link', { name: 'Alpha Engine' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('mode-badge')).not.toBeInTheDocument()
   })
 
