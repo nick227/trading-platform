@@ -28,8 +28,8 @@ function payload(path, params = {}) {
       records: {
         total: 4, limit: 100, offset: 0,
         rows: [
-          { timestamp: stamp, strategy_id: 'cross-asset-relative-strength-v1' },
-          { timestamp: stamp, strategy_id: 'technical-rsi-v1-1d' },
+          { timestamp: stamp, strategy_id: 'cross-asset-relative-strength-v1', prediction: 'down' },
+          { timestamp: stamp, strategy_id: 'technical-rsi-v1-1d', prediction: 'up' },
         ],
       },
     }
@@ -67,30 +67,33 @@ describe('AlphaEnginePage', () => {
 
     expect(await screen.findByText('No strategy has demonstrated sufficient predictive reliability to qualify.')).toBeInTheDocument()
     expect(view.container.querySelector('.ae-call')).toBeNull()
-    expect(screen.getByText('Buy · 5 sessions · 2 symbols')).toBeInTheDocument()
-    expect(screen.getByText('One published method. This signal is not a recommendation.')).toBeInTheDocument()
+    expect(screen.getByText('−1.0 points')).toBeInTheDocument()
+    expect(screen.getByText(/47\.7% hit rate against 48\.7% always buying/)).toBeInTheDocument()
+    expect(screen.getByText(/This result is Trend momentum v1 only/)).toBeInTheDocument()
+    expect(screen.getByText('Research activity')).toBeInTheDocument()
     expect(screen.getByText('153')).toBeInTheDocument()
     expect(screen.getByText('of 154')).toBeInTheDocument()
     expect(await screen.findByText('132')).toBeInTheDocument()
     expect(screen.queryByText('111,270')).not.toBeInTheDocument()
     expect(screen.queryByText('107')).not.toBeInTheDocument()
     expect(screen.getByText('31')).toBeInTheDocument()
-    expect(screen.getByText('Trend momentum accuracy')).toBeInTheDocument()
-    expect(screen.getAllByText('47.7%').length).toBeGreaterThan(0)
-    expect(screen.getByText('Baseline, same holdout')).toBeInTheDocument()
-    expect(screen.getByText('48.7%')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Latest predictions' })).toBeInTheDocument()
-    expect(screen.getByText('Cross asset relative strength v1')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Research methods' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Latest Stock Forecasts' })).toBeInTheDocument()
+    expect(screen.getByText('1 down')).toBeInTheDocument()
+    expect(screen.getByText('1 up')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Market Discovery' })).toBeInTheDocument()
     expect(screen.getByText('16,084')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Screen outcomes, 5 sessions' })).toBeInTheDocument()
-    expect(screen.getByText('21.9%')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Predicted and actual return' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Discovery Performance, 5 sessions' })).toBeInTheDocument()
+    expect(screen.getByText(/21\.9% of 32 finished up/)).toBeInTheDocument()
+    expect(screen.getByText('−2.3%')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Forecast Accuracy' })).toBeInTheDocument()
     expect(screen.getByText('+1.5%')).toBeInTheDocument()
     expect(screen.getByText('−2.9%')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Stored accuracy' })).toBeInTheDocument()
-    expect(screen.getByText('Not a holdout result.')).toBeInTheDocument()
+    expect(screen.getByText(/0 of 1 matched the later direction/)).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Historical Strategy Performance' })).toBeInTheDocument()
+    expect(screen.getByText(/Highest stored accuracy, not a holdout/)).toBeInTheDocument()
     expect(screen.getByText('84.8%')).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Published Research Signals' })).toBeInTheDocument()
+    expect(screen.getByText(/not a recommendation/)).toBeInTheDocument()
     expect(screen.queryByText('0.476898')).not.toBeInTheDocument()
   })
 
