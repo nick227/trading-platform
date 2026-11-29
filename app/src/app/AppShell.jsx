@@ -103,7 +103,8 @@ function AppLayout() {
       .join(' ')
 
     const pageName = routeNameMap[location.pathname] ||
-      (location.pathname.startsWith('/tasks/') ? 'Task history' :
+      (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
+       location.pathname.startsWith('/tasks/') ? 'Task history' :
        location.pathname.startsWith('/strategies/') ? 'Strategy Evidence' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :
        location.pathname.startsWith('/bots/') ? 'Bot Details' : fallbackPage) || 'Portfolio'
