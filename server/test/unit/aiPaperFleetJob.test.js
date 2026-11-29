@@ -109,6 +109,25 @@ describe('AI paper fleet', () => {
       portfolio: { environment: 'alpaca_live', accountKind: 'brokerage', status: 'active' }
     }))).toBe(false)
   })
+
+  it('does not research a customer copy of the momentum template', async () => {
+    let researched = false
+    const report = await runAiPaperFleet({
+      pass: 'close',
+      now: CLOSE,
+      listBots: async () => [bot({
+        id: 'bot_customer_momentum',
+        userId: 'customer',
+        templateId: MOMENTUM_TEMPLATE_ID,
+        config: {}
+      })],
+      settle: async () => {},
+      researchMomentum: async () => { researched = true; return { ok: true } },
+      recordFailure: async () => {}
+    })
+    expect(researched).toBe(false)
+    expect(report.bots).toEqual([])
+  })
 })
 
 describe('personal trader pause copy', () => {

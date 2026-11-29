@@ -12,7 +12,7 @@ import {
   AI_STOCK_TRADER_PLATFORM_BOT_ID,
   AI_STOCK_TRADER_STRATEGY_ID
 } from '../services/ai/strategies/aiStockTraderStrategy.js'
-import { processPendingAiExecutions } from '../services/ai/aiBotService.js'
+import { getOrCreateCanonicalAiBot, PLATFORM_BOT_ID, processPendingAiExecutions } from '../services/ai/aiBotService.js'
 import { runAiStrategyDailyJob } from './aiStrategyDailyJob.js'
 import { runStockTraderDailyJob } from './aiStockTraderDailyJob.js'
 import { runPersonalAiTraderCycle } from '../services/ai/personalAiTraderService.js'
@@ -30,7 +30,7 @@ export function researchKind(bot) {
 export function isSchedulableAiBot(bot) {
   if (!bot || bot.deletedAt || !AI_TEMPLATES.includes(bot.templateId)) return false
   if (normalizePortfolioEnvironment(bot.portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) return false
-  if (bot.templateId === MOMENTUM_TEMPLATE_ID) return true
+  if (bot.templateId === MOMENTUM_TEMPLATE_ID) return bot.id === PLATFORM_BOT_ID
   return bot.config?.mode === 'paper'
 }
 
@@ -48,6 +48,7 @@ function byResearchOrder(bots) {
 }
 
 async function defaultListBots(prismaClient) {
+  await getOrCreateCanonicalAiBot({ prismaClient })
   const rows = await prismaClient.bot.findMany({
     where: { deletedAt: null, templateId: { in: AI_TEMPLATES } },
     include: { portfolio: true }
