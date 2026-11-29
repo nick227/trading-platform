@@ -1,6 +1,6 @@
 /* Portfolio-first signed-in home: a clear summary, then one sortable holdings table. */
 .tl-portfolio-page { max-width: 1120px; }
-.tl-portfolio-header { display: flex; align-items: flex-start; justify-content: space-between; gap: var(--tl-gap-card); margin-bottom: 36px; }
+.tl-portfolio-header { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-gap-card); margin-bottom: 28px; }
 .tl-portfolio-header h1 { margin: 0; font-size: clamp(28px,3vw,34px); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
 .tl-portfolio-header p { color: var(--tl-muted); font-size: 14px; margin: 10px 0 0; }
 .tl-portfolio-header .tl-btn { flex-shrink: 0; }
@@ -37,11 +37,16 @@
 .tl-portfolio-empty p { max-width: 42ch; margin: 8px auto 0; color: var(--tl-muted); line-height: 1.55; }
 .tl-portfolio-table .tl-portfolio-holding-detail { background: var(--tl-surface-2); padding: 0; }
 .tl-portfolio-disclaimer { color: var(--tl-muted); font-size: 12px; margin: 28px 0 0; }
+.tl-portfolio-bots-empty { display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 20px; border: 1px dashed var(--tl-line); border-radius: var(--tl-card-radius); }
+.tl-portfolio-bots-empty p { margin: 0; color: var(--tl-muted); }
 @media (max-width: 640px) {
+  /* Holdings: keep the value and gain on screen; shares and price live in the row detail. */
+  .tl-portfolio-table { min-width: 0; }
+  .tl-portfolio-table .is-detail { display: none; }
+  .tl-portfolio-table th button, .tl-portfolio-table td { padding-left: 12px; padding-right: 12px; }
   .tl-portfolio-page { padding-top: 24px; }
   .tl-portfolio-header { margin-bottom: 28px; }
   .tl-portfolio-header h1 { font-size: 27px; }
-  .tl-portfolio-header p { max-width: 29ch; }
   .tl-portfolio-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 14px; }
   .tl-portfolio-equity { font-size: clamp(36px,10vw,48px); }
   .tl-portfolio-summary { padding-bottom: 28px; }
