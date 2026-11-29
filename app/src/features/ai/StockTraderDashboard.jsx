@@ -145,7 +145,8 @@ function FlagshipDetails({ data, state, refresh }) {
 
 export default function StockTraderDashboard() {
   const { user, sessionLoading } = useAuth() || {}
-  const [selected, setSelected] = useState('flagship')
+  const [selected, setSelected] = useState(() =>
+    typeof window !== 'undefined' && window.location.hash === '#personal-ai-trader' ? 'personal' : 'flagship')
   const [state, setState] = useState({ status: 'loading', data: null })
   const [personalStatus, setPersonalStatus] = useState(null)
 

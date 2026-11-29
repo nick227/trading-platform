@@ -80,3 +80,36 @@ export default function StrategyCard({ strategy, symbolContext = null, recorded 
     </article>
   )
 }
+
+/**
+ * The Personal AI Stock Trader as an ordinary catalog entry. It is configured per person, so it has
+ * no standardized published test; its page explains how it works and lets signed-in users set it up.
+ */
+export function AiTraderCatalogCard() {
+  return (
+    <article className="tl-strategy-catalog-card" data-testid="strategy-card-ai-trader">
+      <StrategyThumbnail templateId="tmpl_ai_catalyst_momentum" />
+      <div className="tl-strategy-catalog-card__body">
+        <header className="tl-strategy-catalog-card__identity">
+          <div className="tl-strategy-catalog-card__topline">
+            <span className="tl-strategy-catalog-card__family" data-testid="strategy-family-tag">Autonomous AI</span>
+            <span className="tl-strategy-catalog-card__mode">Personalized</span>
+          </div>
+          <h2>Personal AI Stock Trader</h2>
+          <p className="tl-strategy-catalog-card__description">Researches stocks based on your preferred sectors, risk settings, and trade approval preferences.</p>
+        </header>
+        <section className="tl-strategy-catalog-card__evidence" aria-label="Published test results">
+          <div className="tl-strategy-catalog-card__evidence-head">
+            <h3 className="tl-strategy-catalog-card__period">Results</h3>
+          </div>
+          <p className="tl-small tl-muted m0">No standardized test is published, because each trader follows its owner’s own settings.</p>
+        </section>
+        <footer className="tl-strategy-catalog-card__footer">
+          <Link className="tl-strategy-catalog-card__action" to="/ai-stock-trader#personal-ai-trader">
+            View strategy <span aria-hidden="true">→</span>
+          </Link>
+        </footer>
+      </div>
+    </article>
+  )
+}

@@ -44,8 +44,9 @@ describe('Nav', () => {
   })
 
   it('marks canonical automation and portfolio destinations', () => {
+    // A person's bots live in their portfolio; Strategies is the public catalog.
     renderNav('/bots/bot_1')
-    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/portfolio')
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
@@ -54,8 +55,8 @@ describe('Nav', () => {
     expect(screen.queryByRole('link', { name: 'AI Trader' })).not.toBeInTheDocument()
     cleanup()
     renderNav('/strategies/tmpl_spy_trend_filter')
-    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('href', '/bots')
-    expect(screen.getByRole('link', { name: 'Strategies' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('href', '/strategies')
+    expect(screen.getByRole('link', { name: 'Strategies' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/opportunities')
     expect(screen.queryByRole('link', { name: 'Stocks' })).not.toBeInTheDocument()

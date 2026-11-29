@@ -6,7 +6,7 @@ import Welcome from '../features/home/Welcome'
 import AlgorithmBuilder from '../features/bots/builder/AlgorithmBuilder'
 import Asset from '../features/Asset'
 import LegacyStocksRedirect from './LegacyStocksRedirect'
-import BotsPage from '../features/bots/BotsPage'
+import LegacyBotsRedirect from './LegacyBotsRedirect'
 import BotDashboard from '../features/bots/detail/BotDashboard'
 import OrderConfirm from '../features/OrderConfirm'
 import AccountPage from '../features/account/AccountPage'
@@ -18,6 +18,7 @@ import pageTitleService from '../services/pageTitleService'
 
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
 const StrategiesIndex = lazy(() => import('../features/strategies/StrategiesIndex'))
+const StrategyWorkshop = lazy(() => import('../features/strategies/StrategyWorkshop'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
 const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/ResearchPartnerWorkspace'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
@@ -32,7 +33,7 @@ function AuthScreen() {
 
 function FeaturedRedirect() {
   const { templateId } = useParams()
-  return <Navigate to={`/bots?featured=${encodeURIComponent(templateId)}`} replace />
+  return <Navigate to={`/strategies/${encodeURIComponent(templateId)}`} replace />
 }
 
 function BotHistoryRedirect() {
@@ -45,6 +46,13 @@ function HomeRoute() {
   const { user, sessionLoading } = useAuth()
   if (sessionLoading) return <PageSkeleton />
   return user ? <Navigate to="/portfolio" replace /> : <Welcome />
+}
+
+/** "/strategies" — the public catalog for guests; signed-in people get starting points to customize. */
+function StrategiesRoute() {
+  const { user, sessionLoading } = useAuth()
+  if (sessionLoading) return <PageSkeleton />
+  return <Suspense fallback={<PageSkeleton />}>{user ? <StrategyWorkshop /> : <StrategiesIndex />}</Suspense>
 }
 
 /** Redirects unauthenticated users to /auth while session resolves. */
@@ -62,7 +70,6 @@ function AppLayout() {
       '/': 'Portfolio',
       '/portfolio': 'Portfolio',
       '/assets': 'Stocks',
-      '/bots': 'Strategies',
       '/bots/new': 'New bot',
       '/strategies': 'Strategies',
       '/ai-stock-trader': 'AI Stock Trader',
@@ -117,7 +124,7 @@ export function AppShell() {
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
         <Route path="/assets" element={<LegacyStocksRedirect />} />
         <Route path="/assets/:ticker" element={<Protected><Asset /></Protected>} />
-        <Route path="/bots" element={<Protected><BotsPage /></Protected>} />
+        <Route path="/bots" element={<LegacyBotsRedirect />} />
         {/* Canonical Algorithm Builder for creation and editing */}
         <Route path="/bots/new" element={<Protected><AlgorithmBuilder /></Protected>} />
         <Route path="/bots/:botId/edit" element={<Protected><AlgorithmBuilder /></Protected>} />
@@ -133,7 +140,7 @@ export function AppShell() {
         {/* Public read-only flagship paper-trading evidence & intelligence. */}
         <Route path="/ai-stock-trader" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
         {/* Public: platform strategy evidence, no account needed. */}
-        <Route path="/strategies" element={<Suspense fallback={<PageSkeleton />}><StrategiesIndex /></Suspense>} />
+        <Route path="/strategies" element={<StrategiesRoute />} />
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
@@ -147,7 +154,7 @@ export function AppShell() {
             </Protected>
           }
         />
-        <Route path="/history" element={<Navigate to="/bots#activity" replace />} />
+        <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Protected><OrderConfirm /></Protected>} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
         <Route path="/profile/account" element={<Navigate to="/profile" replace />} />
