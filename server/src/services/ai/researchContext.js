@@ -69,7 +69,7 @@ export async function assembleAiResearchContext({
     try {
       const barsRes = await engine.getDailyBars(sym, lookbackStart, asOfSession)
       const bars = Array.isArray(barsRes?.bars) ? barsRes.bars : []
-      if (!bars.length) {
+      if (!bars.length || bars.some((b, i) => !Array.isArray(b) || b[0] > asOfSession || b[0] < lookbackStart || (i > 0 && b[0] <= bars[i-1][0]) || !Number.isFinite(b[4]) || b[4] <= 0) || bars.at(-1)[0] !== asOfSession) {
         return { symbol: sym, available: false, error: 'No bars returned' }
       }
 
@@ -102,7 +102,7 @@ export async function assembleAiResearchContext({
       let regime = 'unknown'
       try {
         const regRes = await engine.getRegime(sym)
-        if (regRes?.regime) regime = regRes.regime
+        if (regRes?.regime && (regRes.asOfSession || regRes.session) === asOfSession) regime = regRes.regime
       } catch {
         // regime fallback
       }
@@ -145,7 +145,7 @@ export async function assembleAiResearchContext({
   if (botId) {
     try {
       const fills = await loadBotFills(botId, { prismaClient })
-      const accounting = calculateFifoAccounting(fills)
+      const accounting = calculateFifoAccounting(fills.filter(f => typeof f.simSession === 'string' && f.simSession <= asOfSession))
       
       // Calculate bot cash and positions
       const heldPositions = []

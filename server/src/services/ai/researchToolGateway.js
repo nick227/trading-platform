@@ -206,17 +206,20 @@ export function createDefaultAiResearchTools() {
     .register({
       id: 'get_research_evidence', version: '1.0.0',
       validate: (args, ctx) => {
-        validateArgs(args, ['sourceId'])
-        if (!ctx.evidence || !Array.isArray(ctx.evidence.records) ||
-            !ctx.evidence.records.some(r => r.sourceId === args.sourceId)) {
+        validateArgs(args, ['sourceId', 'symbol'])
+        if (ctx.evidenceLoader ? !ctx.allowedEvidenceSources?.includes(args.sourceId) :
+            !ctx.evidence?.records?.some(r => r.sourceId === args.sourceId)) {
           throw new AiResearchToolError('evidence_source_unavailable')
         }
-        return { sourceId: args.sourceId }
+        return { sourceId: args.sourceId, ...(args.symbol ? { symbol: symbolFromContext(args.symbol, ctx) } : {}) }
       },
-      run: ({ sourceId }, ctx) => ({
-        asOfSession: ctx.asOfSession,
-        records: ctx.evidence.records.filter(r => r.sourceId === sourceId).slice(0, 10)
-      })
+      run: async ({ sourceId, symbol }, ctx) => {
+        const evidence = ctx.evidenceLoader ? await ctx.evidenceLoader(sourceId, symbol) : ctx.evidence
+        const records = (evidence?.records || []).filter(r => (r.sourceId || r.source) === sourceId).slice(0, 10)
+        return { asOfSession: ctx.asOfSession, status: records.length ? 'available' : 'unavailable',
+          records,
+          unavailable: evidence?.unavailable || [] }
+      }
     })
   return registerAgentAnalyticalTools(registry, AiResearchToolError)
 }

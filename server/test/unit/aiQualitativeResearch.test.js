@@ -16,7 +16,7 @@ describe('MR 20 — Genuine Qualitative Research', () => {
             id: 'news_valid_1',
             headline: 'Apple reports solid enterprise demand',
             url: 'https://news.provider.com/aapl-demand',
-            publishedAt: '2026-11-20T14:00:00Z',
+            publishedAt: '2026-11-20T14:00:00Z', retrievedAt: '2026-11-20T16:00:00Z',
             summary: 'Apple customer orders accelerated in November.',
             symbols: ['AAPL']
           },
@@ -73,7 +73,7 @@ describe('MR 20 — Genuine Qualitative Research', () => {
             id: 'sec_0000320193-26-000100',
             title: 'AAPL Form 10-K Filing (2026-10-31)',
             url: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000100/aapl-20260926.htm',
-            publishedAt: '2026-10-31T21:00:00Z',
+            publishedAt: '2026-10-31T21:00:00Z', retrievedAt: '2026-11-20T16:00:00Z',
             filingType: '10-K',
             accession: '0000320193-26-000100',
             issuer: 'AAPL',
@@ -109,7 +109,7 @@ describe('MR 20 — Genuine Qualitative Research', () => {
       expect(filings[0].retrievedAt <= '2026-11-20T16:30:00.000Z').toBe(true)
     })
 
-    it('preserves historical filings and news in evidenceRegistry when wall-clock time is past session cutoff', async () => {
+    it('rejects newly captured historical filings and news rather than fabricating old capture times', async () => {
       const registry = createProductionExternalEvidenceRegistry({
         news: params => fetchNewsEvidence({
           ...params,
@@ -148,9 +148,8 @@ describe('MR 20 — Genuine Qualitative Research', () => {
         input: { screening: { shortlist: [{ symbol: 'MSFT' }] } }
       })
 
-      expect(assembled.unavailable).toEqual([])
-      expect(assembled.records).toHaveLength(2)
-      expect(assembled.records.map(r => r.sourceId).sort()).toEqual(['filings', 'news'])
+      expect(assembled.unavailable.map(r => r.sourceId).sort()).toEqual(['filings', 'news'])
+      expect(assembled.records).toHaveLength(0)
     })
   })
 
@@ -240,8 +239,8 @@ describe('MR 20 — Genuine Qualitative Research', () => {
             structured: {
               focus: 'Investigate recent news and SEC filings for NVDA',
               requests: [
-                { toolId: 'get_research_evidence', args: { sourceId: 'news' } },
-                { toolId: 'get_research_evidence', args: { sourceId: 'filings' } }
+                { question: 'Does the observation support the proposed conclusion?', purpose: 'verify', toolId: 'get_research_evidence', args: { sourceId: 'news' } },
+                { question: 'Does the observation support the proposed conclusion?', purpose: 'verify', toolId: 'get_research_evidence', args: { sourceId: 'filings' } }
               ]
             }
           }

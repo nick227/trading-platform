@@ -1,3 +1,4 @@
+import { validateConclusionAttributes } from '../analyticalIntelligence.js'
 /**
  * AI Catalyst & Momentum Trader Strategy
  * 
@@ -7,7 +8,7 @@
 
 export const STRATEGY_ID = 'tmpl_ai_catalyst_momentum'
 export const MOMENTUM_DEFINITION_VERSION = '1.0.0'
-export const MOMENTUM_PROMPT_VERSION = '1.0.0'
+export const MOMENTUM_PROMPT_VERSION = '2.0.0'
 export const STRATEGY_NAME = 'AI Momentum & Technical Breakout'
 export const STRATEGY_FAMILY = 'ai'
 
@@ -38,7 +39,7 @@ export function buildUserPrompt(context) {
       ? s.catalysts.map(c => `${c.date}: ${c.headline}`).join('; ')
       : 'None retrieved for this session. (Rely on technical indicators and regime; do not fabricate news).'
 
-    return `- ${s.symbol}: Price $${s.currentPrice} | 5d: ${r5Text} | 20d: ${r20Text} | Volume Ratio: ${volText} | ${smaText} | Regime: ${s.regime}\n  Company profile: ${s.companyProfile || s.catalyst || 'N/A'}\n  Dated news catalysts: ${catalystText}`
+    return `- ${s.symbol}: Price $${s.currentPrice} | 5d: ${r5Text} | 20d: ${r20Text} | Volume Ratio: ${volText} | ${smaText} | Regime: ${s.regime}\n  Dated news catalysts: ${catalystText}`
   }).join('\n')
 
   const positionsSummary = portfolio.positions.length > 0
@@ -53,7 +54,10 @@ PORTFOLIO STATE:
 - Open Positions:
 ${positionsSummary}
 
-MARKET & RESEARCH CONTEXT ACROSS THE 10 SYMBOLS:
+HISTORICAL RESEARCH MEMORY (unverified conclusions; observed prices are not thesis validation):
+${JSON.stringify(context.memory || null)}
+
+MARKET & RESEARCH CONTEXT (cite observations as market:SYMBOL):
 ${symbolSummaries}
 
 TASK:
@@ -121,6 +125,7 @@ export function validateAiDecisionOutput(output, context) {
     }
 
     return {
+      ...validateConclusionAttributes(ev),
       symbol: sym,
       action,
       confidence,

@@ -143,9 +143,10 @@ function parseDateIso(value) {
   return Number.isFinite(d.getTime()) ? d.toISOString() : null
 }
 
-function clampRetrievedTimestamp(cutoffIso, candidateIso = null) {
+function actualRetrievedTimestamp(candidateIso = null) {
   const nowIso = candidateIso || new Date().toISOString()
-  return nowIso <= cutoffIso ? nowIso : cutoffIso
+  // Actual capture time must not be backdated to a historical knowledge cutoff.
+  return nowIso
 }
 
 function describeSecFiling({ symbol, issuerName, form, filingDate, reportDate, itemsRaw, docDesc }) {
@@ -213,12 +214,12 @@ export async function fetchSecFilingsEvidence({
           if (!pub || pub > cutoffIso || pub.slice(0, 10) > asOfSession) return null
           const avail = parseDateIso(item.availableAt || pub)
           if (!avail || avail > cutoffIso) return null
-          const ret = clampRetrievedTimestamp(cutoffIso, parseDateIso(item.retrievedAt))
+          const ret = actualRetrievedTimestamp(parseDateIso(item.retrievedAt))
           return {
             ...item,
             publishedAt: pub,
             availableAt: avail,
-            retrievedAt: ret < avail ? avail : ret
+            retrievedAt: ret
           }
         })
         .filter(Boolean)
@@ -230,7 +231,7 @@ export async function fetchSecFilingsEvidence({
   }
 
   const userAgent = env.SEC_EDGAR_USER_AGENT || 'TradeLoom-Research/2.0 (compliance@tradeloom.internal)'
-  const baseRetrievedAt = clampRetrievedTimestamp(cutoffIso)
+  const baseRetrievedAt = actualRetrievedTimestamp()
 
   const mapped = validSymbols
     .map(s => ({ symbol: s, cik: COMMON_CIKS[s] }))
@@ -294,7 +295,7 @@ export async function fetchSecFilingsEvidence({
 
           const filingUrl = `https://www.sec.gov/Archives/edgar/data/${rawCikNumber}/${accession}/${primaryDoc}`
           const accessionFormatted = String(recent.accessionNumber[i] || '')
-          const retrievedAt = baseRetrievedAt < publishedAt ? publishedAt : baseRetrievedAt
+          const retrievedAt = baseRetrievedAt
 
           collected.push({
             id: `sec_${accessionFormatted}`,

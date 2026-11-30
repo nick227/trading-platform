@@ -161,7 +161,7 @@ describe('Flagship Dynamic Universe Expansion Toggle', () => {
           return {
             model: 'gpt-4o-mini',
             usage: { prompt_tokens: 100, completion_tokens: 30 },
-            structured: { focus: 'Inspect promoted discovery LLY', requests: [{ toolId: 'get_stock_metrics', args: { symbol: 'LLY' } }] }
+            structured: { focus: 'Inspect promoted discovery LLY', requests: [{ question: 'Is the promoted candidate supported by metrics?', purpose: 'verify', toolId: 'get_stock_metrics', args: { symbol: 'LLY' } }] }
           }
         }
         return {

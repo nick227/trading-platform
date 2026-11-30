@@ -8,8 +8,9 @@ const configuration = {
 
 describe('research analytical tool evidence', () => {
   it('reads a watchlist symbol through the shared tool gateway', async () => {
-    const records = await collectAnalyticalToolEvidence({
+    const { records } = await collectAnalyticalToolEvidence({
       configuration,
+      requests: [{ toolId: 'get_engine_market', args: { symbol: 'AAPL' }, question: 'Is momentum supported?' }],
       mandate: { watchlist: ['AAPL'], exclusions: [] },
       asOfSession: '2026-11-25',
       engine: {
@@ -19,12 +20,12 @@ describe('research analytical tool evidence', () => {
         })
       }
     })
-    expect(records[0].id).toBe('tool:get_engine_market:AAPL')
+    expect(records[0].id).toBe('tool:0')
     expect(records[0].content).toContain('entry_price')
   })
 
   it('skips analytical tools the configuration did not select', async () => {
-    const records = await collectAnalyticalToolEvidence({
+    const { records } = await collectAnalyticalToolEvidence({
       configuration: { sources: ['news'], tools: ['get_research_evidence'] },
       mandate: { watchlist: ['AAPL'] },
       asOfSession: '2026-11-25',

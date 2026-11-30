@@ -23,7 +23,7 @@ const TOOL_USAGE = Object.freeze({
   compare_candidates: '{symbols} array of 2–5 authorized tickers.',
   get_portfolio_state: '{}',
   get_historical_prices: '{symbol,lookbackDays} where 1 <= lookbackDays <= 120.',
-  get_research_evidence: '{sourceId} where sourceId is news or filings.',
+  get_research_evidence: '{sourceId,symbol?} news or filings, only if the configuration grants that source. Optional symbol narrows retrieval to an authorized ticker.',
   get_engine_market: '{symbol} dated Alpha Engine market metrics, regime and benchmark-relative returns. Do not recompute them.',
   get_discovery_score: '{symbol} published discovery candidates and scores.',
   get_statistical_forecast: '{symbol} published price-range forecast. Median drift is not a direction call.',

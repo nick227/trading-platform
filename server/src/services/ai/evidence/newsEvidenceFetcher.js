@@ -20,9 +20,10 @@ function parseDateIso(value) {
   return Number.isFinite(d.getTime()) ? d.toISOString() : null
 }
 
-function clampRetrievedTimestamp(cutoffIso, candidateIso = null) {
+function actualRetrievedTimestamp(candidateIso = null) {
   const nowIso = candidateIso || new Date().toISOString()
-  return nowIso <= cutoffIso ? nowIso : cutoffIso
+  // Actual capture time must not be backdated to a historical knowledge cutoff.
+  return nowIso
 }
 
 /**
@@ -68,14 +69,14 @@ export async function fetchNewsEvidence({
           if (!pub || pub > cutoffIso || pub.slice(0, 10) > asOfSession) return null
           const avail = parseDateIso(item.availableAt || pub)
           if (!avail || avail > cutoffIso) return null
-          const ret = clampRetrievedTimestamp(cutoffIso, parseDateIso(item.retrievedAt))
+          const ret = actualRetrievedTimestamp(parseDateIso(item.retrievedAt))
           return {
             id: String(item.id || ''),
             title: sanitizeText(item.title || item.headline || '', 256),
             url: item.url,
             publishedAt: pub,
             availableAt: avail,
-            retrievedAt: ret < avail ? avail : ret,
+            retrievedAt: ret,
             excerpt: sanitizeText(item.excerpt || item.summary || item.body || '', 600),
             symbols: Array.isArray(item.symbols) ? item.symbols : []
           }
@@ -117,7 +118,7 @@ export async function fetchNewsEvidence({
 
     const payload = await response.json()
     const rawNews = Array.isArray(payload?.news) ? payload.news : []
-    const baseRetrievedAt = clampRetrievedTimestamp(cutoffIso)
+    const baseRetrievedAt = actualRetrievedTimestamp()
     const results = []
 
     for (const article of rawNews) {
@@ -141,7 +142,7 @@ export async function fetchNewsEvidence({
 
       if (!id || !title || !articleUrl) continue
 
-      const retrievedAt = baseRetrievedAt < publishedAt ? publishedAt : baseRetrievedAt
+      const retrievedAt = baseRetrievedAt
       results.push({
         id,
         title,

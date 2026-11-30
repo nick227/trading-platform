@@ -45,7 +45,7 @@ describe('AI stock trader decisions', () => {
     const portfolio = { id: 'portfolio-test' }
     const provider = { completeStructured: vi.fn().mockResolvedValue({ model: 'mock', usage: { total_tokens: 50 }, structured: decision() }) }
     let persisted
-    const prismaClient = { botEvent: {
+    const prismaClient = { botEvent: { findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => persisted ?? null),
       create: vi.fn(async ({ data }) => { persisted = data; return data }),
       updateMany: vi.fn(async ({ data }) => { persisted = { ...persisted, ...data }; return { count: 1 } })

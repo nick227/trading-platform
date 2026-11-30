@@ -97,7 +97,7 @@ function harness() {
       model: 'mock', usage: { prompt_tokens: 90, completion_tokens: 30 },
       structured: {
         focus: 'Investigate AAPL metrics', requests: [
-          { toolId: 'get_stock_metrics', args: { symbol: 'AAPL' } }
+          { question: 'Does the observation support the proposed conclusion?', purpose: 'verify', toolId: 'get_stock_metrics', args: { symbol: 'AAPL' } }
         ]
       }
     }

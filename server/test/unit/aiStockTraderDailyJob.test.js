@@ -18,7 +18,7 @@ function fixtures() {
   const orders = []
   let event
   const prismaClient = {
-    botEvent: {
+    botEvent: { findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => event || null),
       create: vi.fn(async ({ data }) => { event = data; return data }),
       updateMany: vi.fn(async ({ data }) => { event = { ...event, ...data }; return { count: 1 } })

@@ -119,7 +119,7 @@ describe('MR 21 — Improved Autonomous Reasoning', () => {
           return {
             structured: {
               focus: 'Initial lookup of metrics',
-              requests: [{ toolId: 'get_stock_metrics', args: { symbol: 'NVDA' } }]
+              requests: [{ question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'get_stock_metrics', args: { symbol: 'NVDA' } }]
             }
           }
         }
@@ -129,7 +129,7 @@ describe('MR 21 — Improved Autonomous Reasoning', () => {
             structured: {
               action: 'follow_up',
               focus: 'Check 30-day price trend to verify momentum',
-              requests: [{ toolId: 'get_historical_prices', args: { symbol: 'NVDA', lookbackDays: 30 } }]
+              requests: [{ question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'get_historical_prices', args: { symbol: 'NVDA', lookbackDays: 30 } }]
             }
           }
         }
@@ -211,7 +211,7 @@ describe('MR 21 — Improved Autonomous Reasoning', () => {
           return {
             structured: {
               focus: 'Check portfolio state',
-              requests: [{ toolId: 'get_portfolio_state', args: {} }]
+              requests: [{ question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'get_portfolio_state', args: {} }]
             }
           }
         }
@@ -255,7 +255,7 @@ describe('MR 21 — Improved Autonomous Reasoning', () => {
         botEvent: {
           findMany: vi.fn(async () => [
             {
-              id: 'event_old_1',
+              id: 'event_old_1', createdAt: new Date('2026-11-10T23:00:00Z'),
               botId: 'bot_test',
               type: 'decision_made',
               metadata: {

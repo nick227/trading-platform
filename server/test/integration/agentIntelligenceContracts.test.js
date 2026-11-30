@@ -83,7 +83,7 @@ describe('Shared agent intelligence boundaries', () => {
   })
 
   it('excludes another bot and same-session conclusions before serializing decision memory into a prompt', async () => {
-    const event = (id, botId, day, thesis) => ({ id, botId, metadata: {
+    const event = (id, botId, day, thesis) => ({ id, botId, createdAt: new Date(day + 'T23:00:00Z'), metadata: {
       status: 'completed', decision: { asOfSession: day, marketSummary: '',
         decisions: [{ symbol: 'AAPL', action: 'BUY', thesis, evidence: [], risks: [] }] }
     } })

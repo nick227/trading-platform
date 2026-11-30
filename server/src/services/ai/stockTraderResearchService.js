@@ -15,6 +15,7 @@ import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
 import { spySessionIsFresh } from './aiMarketFreshness.js'
 import { buildResearchBundle, storedDecision, storedSnapshot, toolExchangesFromInvestigation } from './researchBundle.js'
 import { informationAccessForBot } from './agentConfiguration.js'
+import { intelligenceInstructions, latestHypotheses, validateAnalyticalReview } from './analyticalIntelligence.js'
 import { configurationInstructions } from './agentPersonality.js'
 
 export async function runStockTraderResearch({
@@ -48,25 +49,25 @@ export async function runStockTraderResearch({
   const config = bot.config
   const definition = defaultAiBotDefinitionRegistry.resolveInstance(bot)
   if (providerName !== definition.provider) throw new Error('AI research provider differs from pinned bot definition')
-  const decisionMemory = definition.researchMode === 'tool_guided'
-    ? await memoryLoader({ bot, asOfSession: screening.asOfSession, prismaClient, engine })
-    : null
-  const activeEvidenceRegistry = externalEvidenceRegistry || (definition.evidenceSources?.length ? createProductionExternalEvidenceRegistry() : null)
+  const decisionMemory = await memoryLoader({ bot, asOfSession: screening.asOfSession, prismaClient, engine })
+  const informationAccess = await informationAccessForBot(bot, prismaClient)
+  const methodology = informationAccess?.methodology || 'evidence_first'
+  const selectedSources = (informationAccess?.sources || definition.evidenceSources).filter(id => ['news','filings','alpha_engine_forecasts'].includes(id))
+  const activeEvidenceRegistry = externalEvidenceRegistry || (selectedSources.length ? createProductionExternalEvidenceRegistry() : null)
   const snapshot = await registry.assemble({
     session: screening.asOfSession,
     input: { screening, portfolio: portfolioSnapshot, config },
     modules: config.research?.contextModules,
     maxBytes: definition.contextByteBudget,
     ...(decisionMemory ? { decisionMemory } : {}),
-    ...(definition.evidenceSources.length ? {
+    ...(definition.researchMode !== 'tool_guided' && selectedSources.length ? {
       evidenceRegistry: activeEvidenceRegistry,
-      evidenceSourceIds: definition.evidenceSources
+      evidenceSourceIds: selectedSources
     } : {})
   })
   const built = buildStockTraderPrompts(snapshot, definition)
   const model = definition.model
-  const informationAccess = await informationAccessForBot(bot, prismaClient)
-  const configurationNote = configurationInstructions(informationAccess)
+  const configurationNote = configurationInstructions(informationAccess) + '\n' + intelligenceInstructions(methodology)
   const systemPrompt = configurationNote ? `${built.systemPrompt}\n${configurationNote}` : built.systemPrompt
   const userPrompt = built.userPrompt
   const fingerprint = createHash('sha256').update(JSON.stringify({
@@ -129,9 +130,9 @@ export async function runStockTraderResearch({
   }
 
   let investigation = null
+  const usageCalls = []
   try {
     const client = provider || getProvider(providerName)
-    const usageCalls = []
     const invokeModel = async ({ phase, systemPrompt: phaseSystemPrompt,
       userPrompt: phaseUserPrompt, maxTokens }) => {
       const jobKey = definition.researchMode === 'tool_guided'
@@ -149,14 +150,19 @@ export async function runStockTraderResearch({
           model, temperature: 0.2, maxTokens
         })
       })
-      usageCalls.push({ phase, model: result.model || model, usage: result.usage || null })
+      usageCalls.push({ phase, model: result.model || model, usage: result.usage || null, inputBytes: Buffer.byteLength(phaseSystemPrompt + phaseUserPrompt, 'utf8') })
       return result
     }
 
     let response
     if (definition.researchMode === 'tool_guided') {
       const guided = await runToolGuidedStockResearch({
-        snapshot, definition, engine,
+        snapshot, definition: { ...definition, maxModelCalls: Math.min(definition.maxModelCalls, config.research.maxCallsPerCycle) }, engine, methodology,
+        allowedEvidenceSources: selectedSources,
+        evidenceLoader: activeEvidenceRegistry ? (sourceId, symbol) => activeEvidenceRegistry.assemble({
+          sourceIds: [sourceId], asOfSession: snapshot.asOfSession,
+          input: { screening: symbol ? { shortlist: [{ symbol }] } : screening, portfolio: symbol ? { positions: [] } : portfolioSnapshot, config }, maxBytes: 12000, maxItems: 8
+        }) : null,
         ...(toolRegistry ? { toolRegistry } : {}),
         ...(informationAccess ? { permittedTools: informationAccess.tools } : {}),
         ...(configurationNote ? { configurationNote } : {}),
@@ -171,6 +177,12 @@ export async function runStockTraderResearch({
       })
     }
     const decision = validateStockTraderDecision(response.structured, snapshot)
+    decision.analyticalReview = validateAnalyticalReview(response.structured.analyticalReview, {
+      scope: bot.id, previous: latestHypotheses(decisionMemory?.history),
+      evidenceIds: [ ...screening.shortlist.map(r => `market:${r.symbol}`),
+        ...(snapshot.evidence?.records || []).map(r => r.id),
+        ...(investigation?.results || []).filter(r => r.status === 'ok' && r.result?.status !== 'unavailable').flatMap(r => [r.evidenceId, ...(r.result?.records || []).map(e => e.id)]) ]
+    })
     const researchBundle = buildResearchBundle({
       definitionId: definition.id,
       definitionVersion: definition.version,
@@ -209,7 +221,7 @@ export async function runStockTraderResearch({
     return { ok: true, cached: false, eventId, snapshot, decision,
       ...(investigation ? { investigation } : {}) }
   } catch (error) {
-    if (isSpendBlock(error)) {
+    if (isSpendBlock(error) && usageCalls.length === 0) {
       await prismaClient.botEvent.deleteMany({ where: { id: eventId, ruleId: token } })
       return { ok: false, skipped: true, reason: 'ai_spend_not_ready', detail: error.message }
     }
@@ -219,7 +231,7 @@ export async function runStockTraderResearch({
         type: 'strategy_error',
         detail: `AI Stock Trader research failed: ${String(error.message).slice(0, 140)}`,
         metadata: {
-          status: 'failed', fingerprint,
+          status: 'failed', fingerprint, usageCalls,
           failure: String(error.message).slice(0, 500),
           researchBundle: buildResearchBundle({
             definitionId: definition.id,

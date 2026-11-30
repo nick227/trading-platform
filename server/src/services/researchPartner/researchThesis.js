@@ -72,3 +72,17 @@ export function createResearchThesisService(db = prisma) {
     }
   }
 }
+
+/** Called inside the existing research completion transaction; no separate hypothesis store. */
+export async function persistResearchHypotheses(tx, partnerId, sessionId, review) {
+  for (const id of review.updatedIds) {
+    const hypothesis = review.hypotheses.find(h => h.id === id)
+    const existing = await tx.researchThesis.findUnique({ where: { id } })
+    if (existing && existing.partnerId !== partnerId) throw new ResearchPartnerNotFoundError()
+    if (!existing) await tx.researchThesis.create({ data: { id, partnerId, statement: hypothesis.statement } })
+    await tx.researchThesisAssessment.create({ data: {
+      thesisId: id, sessionId, claim: hypothesis.statement,
+      assessment: hypothesis.status, evidenceIds: hypothesis.evidenceIds
+    } })
+  }
+}

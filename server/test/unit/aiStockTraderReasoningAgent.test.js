@@ -25,8 +25,8 @@ const finalDecision = {
 const planner = {
   focus: 'Compare competing holdings, then inspect AAPL',
   requests: [
-    { toolId: 'compare_candidates', args: { symbols: ['MSFT', 'AAPL'] } },
-    { toolId: 'get_stock_metrics', args: { symbol: 'AAPL' } }
+    { question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'compare_candidates', args: { symbols: ['MSFT', 'AAPL'] } },
+    { question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'get_stock_metrics', args: { symbol: 'AAPL' } }
   ]
 }
 
@@ -87,10 +87,10 @@ describe('MR 14 vanilla AI research decision brain', () => {
 
   it('does not allow tools to request orders or unauthorized research', async () => {
     expect(() => validateResearchPlan({
-      requests: [{ toolId: 'place_order', args: { ticker: 'AAPL' } }]
+      requests: [{ question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'place_order', args: { ticker: 'AAPL' } }]
     }, ['get_stock_metrics'])).toThrow(/unauthorized/)
     const f = fixtures({ focus: 'Invalid', requests: [
-      { toolId: 'place_order', args: { ticker: 'AAPL' } }
+      { question: 'Does the observed trend support the prior conclusion?', purpose: 'verify', toolId: 'place_order', args: { ticker: 'AAPL' } }
     ] })
     await expect(runStockTraderResearch({
       ...f, screening, portfolioSnapshot
@@ -122,4 +122,18 @@ describe('MR 14 vanilla AI research decision brain', () => {
     expect(result.investigation).toBeUndefined()
     expect(f.provider.completeStructured).toHaveBeenCalledTimes(1)
   })
+})
+
+it('retains a consumed planning claim when the final call cannot reserve budget', async () => {
+  const f = fixtures({ focus: 'Abstain', requests: [] })
+  f.prismaClient.botEvent.deleteMany = vi.fn()
+  f.usageGovernor.reserve.mockReset()
+  f.usageGovernor.reserve.mockResolvedValueOnce({ id: 'plan', botId: f.bot.id, period: '2026-11', reservedCents: 5 })
+    .mockRejectedValue(new Error('budget exhausted'))
+  await expect(runStockTraderResearch({ ...f, screening, portfolioSnapshot })).rejects.toThrow(/budget/)
+  expect(f.provider.completeStructured).toHaveBeenCalledTimes(1)
+  expect(f.prismaClient.botEvent.deleteMany).not.toHaveBeenCalled()
+  const retry = await runStockTraderResearch({ ...f, screening, portfolioSnapshot })
+  expect(retry.reason).toBe('research_claim_exists')
+  expect(f.provider.completeStructured).toHaveBeenCalledTimes(1)
 })

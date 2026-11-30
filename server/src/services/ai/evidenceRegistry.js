@@ -112,7 +112,7 @@ export function createEvidenceRegistry() {
     list() { return [...sources.keys()].sort() },
     async assemble({
       sourceIds, asOfSession, retrievedCutoff, maxBytes = 48_000, maxItems = 40,
-      input = {}
+      input = {}, captureClock = null
     }) {
       if (!/^\d{4}-\d{2}-\d{2}$/.test(asOfSession || '') ||
           !Number.isFinite(Date.parse(asOfSession + 'T23:59:59.999Z'))) {
@@ -127,6 +127,9 @@ export function createEvidenceRegistry() {
       const retrievedLimit = retrievedCutoff == null ? cutoff :
         asTimestamp(retrievedCutoff, 'retrievedCutoff', 'registry')
       const retrievedCap = Math.min(cutoff, retrievedLimit)
+      if (captureClock != null && (typeof captureClock !== 'function' || captureClock().toISOString().slice(0, 10) !== asOfSession)) {
+        throw new EvidenceError('registry', 'live capture requires the current session')
+      }
       const records = []
       const unavailable = []
       const seenContent = new Set()
@@ -145,9 +148,11 @@ export function createEvidenceRegistry() {
         }
         const normalized = []
         try {
+          const capturedThrough = captureClock == null ? retrievedCap : Math.min(cutoff,
+            asTimestamp(captureClock().toISOString(), 'captureClock', 'registry'))
           for (const item of items) {
             normalized.push(validateEvidenceItem(item, {
-              sourceId: id, cutoff, retrievedCutoff: retrievedCap
+              sourceId: id, cutoff: Math.min(cutoff, retrievedCap), retrievedCutoff: capturedThrough
             }))
           }
         } catch (error) {

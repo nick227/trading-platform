@@ -1,3 +1,7 @@
+import { createProductionExternalEvidenceRegistry } from './evidence/productionEvidenceFetchers.js'
+import { loadAiDecisionMemory } from './decisionMemory.js'
+import { intelligenceInstructions, latestHypotheses, validateAnalyticalReview } from './analyticalIntelligence.js'
+import { runToolGuidedStockResearch } from './stockTraderReasoningAgent.js'
 import { randomUUID, createHash } from 'node:crypto'
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
@@ -166,8 +170,11 @@ export async function executeAiStrategyCycle({
 
   // 2. Build complete effective input fingerprint for durable caching & duplicate call prevention
   const pinned = await informationAccessForBot(bot, prismaClient)
-  const voice = configurationInstructions(pinned)
-  const systemPrompt = voice ? `${buildSystemPrompt()}\n${voice}` : buildSystemPrompt()
+  const methodology = pinned?.methodology || 'evidence_first'
+  context.memory = await loadAiDecisionMemory({ bot: { id: activeBotId }, asOfSession, prismaClient, engine })
+  const voice = configurationInstructions(pinned) + '\n' + intelligenceInstructions(methodology)
+  const baseSystemPrompt = pinned?.tools?.length ? buildSystemPrompt().replace('No live external news feed is connected for this session. Decisions must be justified strictly by observed price momentum, volume ratios, moving average structure, and market regime.', 'The initial snapshot contains no live news. Use only supplied technical observations and explicitly retrieved tool evidence.') : buildSystemPrompt()
+  const systemPrompt = `${baseSystemPrompt}\n${voice}`
   const userPrompt = buildUserPrompt(context)
 
   const promptHash = createHash('sha256').update(systemPrompt + '\n---\n' + userPrompt).digest('hex')
@@ -213,6 +220,7 @@ export async function executeAiStrategyCycle({
       }
     }
   }
+  const usageCalls = []
   let llmResponse = null
   let wasCached = false
   let avoidedCallsCount = 0
@@ -240,7 +248,8 @@ export async function executeAiStrategyCycle({
         asOfSession,
         marketSummary: existingClaim.metadata.marketSummary,
         symbolEvaluations: existingClaim.metadata.symbolEvaluations,
-        selectedDecisions: existingClaim.metadata.selectedDecisions
+        selectedDecisions: existingClaim.metadata.selectedDecisions,
+        analyticalReview: existingClaim.metadata.analyticalReview
       },
       cached: true
     }
@@ -292,7 +301,7 @@ export async function executeAiStrategyCycle({
             asOfSession,
             marketSummary: currentClaim.metadata.marketSummary,
             symbolEvaluations: currentClaim.metadata.symbolEvaluations,
-            selectedDecisions: currentClaim.metadata.selectedDecisions
+            selectedDecisions: currentClaim.metadata.selectedDecisions, analyticalReview: currentClaim.metadata.analyticalReview
           },
           cached: true
         }
@@ -319,7 +328,7 @@ export async function executeAiStrategyCycle({
                   asOfSession,
                   marketSummary: check.metadata.marketSummary,
                   symbolEvaluations: check.metadata.symbolEvaluations,
-                  selectedDecisions: check.metadata.selectedDecisions
+                  selectedDecisions: check.metadata.selectedDecisions, analyticalReview: check.metadata.analyticalReview
                 },
                 cached: true
               }
@@ -411,25 +420,35 @@ export async function executeAiStrategyCycle({
 
     if (wonClaim) {
       const provider = suppliedProvider || getProvider(providerName, providerOptions)
-      const complete = () => provider.completeStructured({
-        systemPrompt,
-        userPrompt,
-        temperature: 0.2
-      })
+      const invokeModel = async ({ phase, systemPrompt, userPrompt, maxTokens = 1800 }) => {
+        const complete = () => provider.completeStructured({ systemPrompt, userPrompt, maxTokens,
+          model: bot?.config?.model || 'gpt-4o-mini', temperature: 0.2 })
+        const response = await (paidCall ? guardedModelCall({ governor: paidGovernor, botId: activeBotId,
+          userId: bot.userId, cycleId: claimEventId, jobKey: `${inputFingerprint}:${phase}`,
+          model: bot?.config?.model || 'gpt-4o-mini', run: complete }) : complete())
+        usageCalls.push({ phase, usage: response.usage || null, inputBytes: Buffer.byteLength(systemPrompt + userPrompt, 'utf8') })
+        return response
+      }
       try {
-        llmResponse = paidCall
-          ? await guardedModelCall({
-            governor: paidGovernor,
-            botId: activeBotId,
-            userId: bot.userId,
-            cycleId: claimEventId,
-            jobKey: inputFingerprint,
-            model: bot?.config?.model || 'gpt-4o-mini',
-            run: complete
-          })
-          : await complete()
+        if (pinned?.tools?.length) {
+          const snapshot = { asOfSession, memory: context.memory, context: {
+            market: { data: { shortlist: context.symbols.map(s => ({ symbol: s.symbol, eligible: s.available, inUniverse: true, indicators: s })) } },
+            portfolio: { data: context.portfolio }, objectives: { data: 'Technical momentum and regime investigation' }, risk: { data: { maxAllocation: 0.2 } }
+          } }
+          const guided = await runToolGuidedStockResearch({ snapshot,
+            definition: { researchMode: 'tool_guided', maxModelCalls: 2, researchTools: pinned.tools, tokenBudget: 1800 },
+            engine, methodology, permittedTools: pinned.tools,
+            allowedEvidenceSources: pinned.sources.filter(id => ['news','filings'].includes(id)),
+            evidenceLoader: (sourceId, symbol) => createProductionExternalEvidenceRegistry().assemble({
+              sourceIds: [sourceId], asOfSession, maxBytes: 12000, maxItems: 8,
+              input: { screening: { shortlist: symbol ? [{ symbol }] : context.symbols }, portfolio: { positions: [] } }
+            }),
+            decisionPrompts: { systemPrompt, userPrompt }, invokeModel })
+          llmResponse = guided.response
+          context.investigation = guided.investigation
+        } else llmResponse = await invokeModel({ phase: 'decision', systemPrompt, userPrompt })
       } catch (error) {
-        if (isSpendBlock(error)) {
+        if (isSpendBlock(error) && usageCalls.length === 0) {
           await prismaClient.botEvent.deleteMany({ where: { id: claimEventId, ruleId: activeWorkerToken } })
           return {
             ok: true, skipped: true, reason: 'ai_spend_not_ready',
@@ -444,7 +463,7 @@ export async function executeAiStrategyCycle({
             type: 'strategy_error',
             detail: `AI research failed: ${String(error.message).slice(0, 140)}`,
             metadata: {
-              inputFingerprint,
+              inputFingerprint, usageCalls,
               status: failure === 'uncertain' ? 'uncertain' : 'failed',
               failure: String(error.message).slice(0, 500),
               providerFailure: failure,
@@ -474,7 +493,19 @@ export async function executeAiStrategyCycle({
   }
 
   // 3. Validate Structured Output
-  const sanitized = validateAiDecisionOutput(llmResponse.structured, context)
+  let sanitized
+  try {
+    sanitized = validateAiDecisionOutput(llmResponse.structured, context)
+    sanitized.analyticalReview = wasCached ? (llmResponse.structured.analyticalReview || { hypotheses: latestHypotheses(context.memory.history), updatedIds: [] }) : validateAnalyticalReview(llmResponse.structured.analyticalReview, {
+      scope: activeBotId, previous: latestHypotheses(context.memory.history),
+      evidenceIds: [ ...context.symbols.filter(s => s.available).map(s => `market:${s.symbol}`),
+        ...(context.investigation?.results || []).filter(r => r.status === 'ok' && r.result?.status !== 'unavailable').flatMap(r => [r.evidenceId, ...(r.result?.records || []).map(e => e.id)]) ]
+    })
+  } catch (error) {
+    if (!wasCached) await prismaClient.botEvent.updateMany({ where: { id: claimEventId, ruleId: activeWorkerToken },
+      data: { type: 'strategy_error', metadata: { status: 'failed', inputFingerprint, usageCalls, failure: String(error.message).slice(0, 500) } } })
+    throw error
+  }
 
   // 4. Chronological Integrity Check
   const decisionTimestamp = new Date().toISOString()
@@ -485,7 +516,8 @@ export async function executeAiStrategyCycle({
   const sourceType = isReplayMode ? 'AI_REPLAY' : 'AI_FORWARD'
 
   const usage = llmResponse.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
-  const estimatedCostUsd = Number(((usage.prompt_tokens * 0.15 + usage.completion_tokens * 0.60) / 1_000_000).toFixed(6))
+  const totalUsage = usageCalls.length ? usageCalls.reduce((sum, call) => ({ prompt_tokens: sum.prompt_tokens + (call.usage?.prompt_tokens || 0), completion_tokens: sum.completion_tokens + (call.usage?.completion_tokens || 0) }), { prompt_tokens: 0, completion_tokens: 0 }) : usage
+  const estimatedCostUsd = Number(((totalUsage.prompt_tokens * 0.15 + totalUsage.completion_tokens * 0.60) / 1_000_000).toFixed(6))
 
   // Persist completed cycle event and symbol evaluations strictly once (never duplicated on cached reuse)
   if (!wasCached) {
@@ -508,10 +540,13 @@ export async function executeAiStrategyCycle({
           inputFingerprint,
           model: llmResponse.model,
           usage,
+          usageCalls,
           estimatedCostUsd,
           provider: providerName,
           cached: false,
           avoidedCallsCount: 0,
+          analyticalReview: sanitized.analyticalReview,
+          investigation: context.investigation || null,
           marketSummary: sanitized.marketSummary,
           symbolEvaluations: sanitized.symbolEvaluations,
           selectedDecisions: sanitized.selectedDecisions,
@@ -527,6 +562,7 @@ export async function executeAiStrategyCycle({
             snapshot: {
               asOfSession,
               symbols: context.symbols,
+              memory: context.memory,
               portfolio: context.portfolio,
               fingerprint: inputFingerprint
             },
@@ -535,6 +571,7 @@ export async function executeAiStrategyCycle({
               sourceItemId: `${symbol.symbol}:${catalyst.date || asOfSession}:${String(catalyst.headline || '').slice(0, 80)}`,
               asOf: catalyst.date || asOfSession
             }))),
+            toolExchanges: context.investigation?.results || [],
             decision: sanitized
           })
         }

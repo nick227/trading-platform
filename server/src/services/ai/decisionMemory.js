@@ -29,6 +29,10 @@ function compactDecision(row) {
   if (!/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol) || !['BUY','SELL','HOLD'].includes(action)) return null
   return {
     symbol, action,
+    confidence: Number.isFinite(row.confidence) ? row.confidence : null,
+    confidenceType: 'uncalibrated',
+    horizonCalendarDays: Number.isInteger(row.horizonCalendarDays) && row.horizonCalendarDays >= 1 && row.horizonCalendarDays <= 90 ? row.horizonCalendarDays : 7,
+    horizonBasis: row.horizonCalendarDays ? 'original_conclusion' : 'standard_7_calendar_day_evaluation_not_original_forecast',
     thesis: String(row.thesis || '').slice(0, 320),
     evidence: Array.isArray(row.evidence) ? row.evidence.map(x => String(x).slice(0, 160)).slice(0, 4) : [],
     risks: Array.isArray(row.risks) ? row.risks.map(x => String(x).slice(0, 160)).slice(0, 4) : []
@@ -54,35 +58,19 @@ export async function loadAiDecisionMemory({
 
   const eligible = events.filter(event => {
     const date = storedDecision(event)?.asOfSession
-    return event.botId === bot.id && event.metadata?.status === 'completed' &&
+    return event.botId === bot.id && (event.metadata?.status === 'completed' || (event.type === 'decision_made' && event.metadata?.researchBundle?.decision)) &&
+      Number.isFinite(new Date(event.createdAt).getTime()) && new Date(event.createdAt).toISOString().slice(0, 10) <= asOfSession &&
       SESSION.test(date || '') && date < asOfSession &&
-      Array.isArray(storedDecision(event)?.decisions)
+      Array.isArray(storedDecision(event)?.decisions || storedDecision(event)?.symbolEvaluations)
   }).sort((a, b) => storedDecision(b).asOfSession.localeCompare(storedDecision(a).asOfSession) ||
     String(b.id).localeCompare(String(a.id))).slice(0, maxCycles)
 
-  const priceCache = new Map()
-  async function quote(symbol, session) {
-    const key = symbol + '|' + session
-    if (priceCache.has(key)) return priceCache.get(key)
-    let result = null
-    if (engine?.getSessionClose) {
-      try {
-        const response = await engine.getSessionClose(symbol, session)
-        const px = Number(response?.close)
-        if (response?.session === session && Number.isFinite(px) && px > 0) result = px
-      } catch {
-        // Missing point-in-time prices never become fabricated observations.
-      }
-    }
-    priceCache.set(key, result)
-    return result
-  }
+  const quote = createDatedQuoteReader(engine)
 
   const history = []
   for (const event of eligible) {
     const original = storedDecision(event)
-    const selected = original.decisions.map(compactDecision).filter(Boolean)
-      .filter(d => d.action !== 'HOLD').slice(0, 4)
+    const selected = (original.decisions || original.symbolEvaluations).map(compactDecision).filter(Boolean).slice(0, 10)
     const decisions = []
     for (const entry of selected) {
       const oldPrice = await quote(entry.symbol, original.asOfSession)
@@ -97,8 +85,9 @@ export async function loadAiDecisionMemory({
           thesisAlignment = priceChangePct < 0 ? 'favorable_price_movement' : (priceChangePct > 0 ? 'adverse_price_movement' : 'neutral')
         }
       }
+      const fixedHorizonOutcome = await observeFixedHorizon({ symbol: entry.symbol, decisionSession: original.asOfSession, asOfSession, horizonCalendarDays: entry.horizonCalendarDays, quote })
       decisions.push({
-        ...entry,
+        ...entry, fixedHorizonOutcome, observedThroughSession: asOfSession,
         observedPriceChangePct: priceChangePct,
         thesisAlignment,
         observationType: 'subsequent_market_price_change_not_trading_pnl',
@@ -107,6 +96,7 @@ export async function loadAiDecisionMemory({
     }
     history.push({
       researchEventId: event.id,
+      analyticalReview: original.analyticalReview || null,
       decisionSession: original.asOfSession,
       marketSummary: String(original.marketSummary || '').slice(0, 500),
       decisions
@@ -127,7 +117,7 @@ export async function loadAiDecisionMemory({
   if (!Array.isArray(fills)) throw new DecisionMemoryError('Simulated fills unavailable')
   const observedPaperFills = fills
     .filter(f => f.botId === bot.id && SESSION.test(f.simSession || '') &&
-      f.simSession <= asOfSession && ['buy','sell'].includes(f.direction) &&
+      f.simSession <= asOfSession && (!f.filledAt || new Date(f.filledAt).toISOString().slice(0, 10) <= asOfSession) && ['buy','sell'].includes(f.direction) &&
       Number.isFinite(Number(f.filledPrice)) && Number.isFinite(Number(f.filledQuantity)))
     .map(f => ({
       id: f.id,
@@ -138,11 +128,16 @@ export async function loadAiDecisionMemory({
       fillPrice: Number(f.filledPrice)
     }))
   const snapshot = {
-    memoryVersion: '1.0.0',
+    memoryVersion: '2.0.0',
     asOfSession,
     history,
     observedPaperFills,
     disclaimer: 'Historical decisions and observed prices are not evidence of predictive skill. Market price changes are not realized portfolio profit.'
+  }
+  if (maxBytes === DEFAULT_MAX_BYTES) {
+    while (snapshot.history.length > 1 && Buffer.byteLength(JSON.stringify(snapshot), 'utf8') > maxBytes) {
+      snapshot.history.pop(); snapshot.truncated = true
+    }
   }
   const canonicalJson = JSON.stringify(canonical(snapshot))
   if (Buffer.byteLength(canonicalJson, 'utf8') > maxBytes) {
@@ -152,4 +147,65 @@ export async function loadAiDecisionMemory({
     ...snapshot,
     fingerprint: createHash('sha256').update(canonicalJson).digest('hex')
   }
+}
+
+/** Partner memory never reads viewer conversations or another partner's reports. */
+export async function loadResearchDecisionMemory({ partnerId, asOf, db, excludeSessionId, engine = null }) {
+  const cutoff = new Date(asOf)
+  if (!partnerId || !Number.isFinite(cutoff.getTime())) throw new DecisionMemoryError('Invalid research memory scope')
+  const sessions = db.researchSession?.findMany ? await db.researchSession.findMany({
+    where: { partnerId, viewerUserId: null, status: 'completed', completedAt: { lt: cutoff }, id: { not: excludeSessionId } },
+    orderBy: { completedAt: 'desc' }, take: 5
+  }) : []
+  const history = sessions.filter(s => s.partnerId === partnerId && s.viewerUserId == null && s.status === 'completed' &&
+    s.id !== excludeSessionId && s.completedAt && new Date(s.completedAt) < cutoff)
+    .map(s => ({ sessionId: s.id, question: String(s.question).slice(0, 300),
+      configurationVersionId: s.configurationVersionId, mandateVersion: s.mandateVersion,
+      summary: String(s.report?.summary || '').slice(0, 500),
+      decisionSession: s.report?.evidenceAsOfSession,
+      findings: (s.report?.findings || []).slice(0, 4), analyticalReview: s.report?.analyticalReview || null }))
+  const quote = createDatedQuoteReader(engine)
+  for (const prior of history) {
+    prior.findings = await Promise.all(prior.findings.map(async finding => ({ ...finding,
+      observedOutcome: finding.symbol && SESSION.test(prior.decisionSession || '')
+        ? await observeFixedHorizon({ symbol: finding.symbol, decisionSession: prior.decisionSession,
+          asOfSession: cutoff.toISOString().slice(0, 10), horizonCalendarDays: finding.horizonCalendarDays || 7, quote })
+        : { status: 'not_applicable', reason: 'No dated symbol forecast was recorded; substantive thesis resolution requires new evidence.' }
+    })))
+  }
+  const theses = db.researchThesis?.findMany ? await db.researchThesis.findMany({
+    where: { partnerId, createdAt: { lt: cutoff } }, take: 8, orderBy: { createdAt: 'desc' },
+    include: { assessments: { where: { recordedAt: { lt: cutoff }, session: { viewerUserId: null, status: 'completed' } }, orderBy: { recordedAt: 'desc' }, take: 3 } }
+  }) : []
+  return { memoryVersion: '2.0.0', history,
+    theses: theses.filter(t => t.partnerId === partnerId && t.createdAt && new Date(t.createdAt) < cutoff)
+      .map(t => ({ id: t.id, statement: t.statement, assessments: (t.assessments || []).filter(a => new Date(a.recordedAt) < cutoff) })),
+    disclaimer: 'Prior model findings and thesis assessments are unverified. Missing observations are not successful predictions.' }
+}
+
+
+function createDatedQuoteReader(engine) {
+  const cache = new Map()
+  return async (symbol, session) => {
+    const key = symbol + '|' + session
+    if (!cache.has(key)) cache.set(key, (async () => {
+      try {
+        const response = await engine?.getSessionClose?.(symbol, session)
+        const price = Number(response?.close)
+        return response?.session === session && Number.isFinite(price) && price > 0 ? price : null
+      } catch { return null }
+    })())
+    return cache.get(key)
+  }
+}
+export async function observeFixedHorizon({ symbol, decisionSession, asOfSession, horizonCalendarDays = 7, quote }) {
+  if (!SESSION.test(decisionSession || '') || !Number.isInteger(horizonCalendarDays) || horizonCalendarDays < 1 || horizonCalendarDays > 90) throw new DecisionMemoryError('Invalid outcome horizon')
+  const targetSession = new Date(Date.parse(decisionSession + 'T00:00:00Z') + horizonCalendarDays * 86400000).toISOString().slice(0, 10)
+  const mature = targetSession <= asOfSession
+  const start = mature ? await quote(symbol, decisionSession) : null
+  const end = mature ? await quote(symbol, targetSession) : null
+  return { targetSession, horizonCalendarDays,
+    status: !mature ? 'pending' : start != null && end != null ? 'observed' : 'unavailable',
+    priceChangePct: start != null && end != null ? round((end / start - 1) * 100) : null,
+    observationType: 'market_price_change_not_trading_pnl_or_hypothesis_validation' }
 }

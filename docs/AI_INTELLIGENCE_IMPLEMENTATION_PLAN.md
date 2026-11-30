@@ -97,3 +97,7 @@ Validation for this slice: 36 JavaScript tests across eight selected suites pass
 New cross-service tests cover registry-to-tool/report source identity, future evidence rejection, future historical-bar rejection and foreign/same-session memory exclusion before prompt serialization. Adapter tests cover engine contract compatibility, unchanged ranges, opt-in behavior, bounds and refusal to backdate retrieval. Python fixtures cover forecast creation times, outcome/calibration cutoffs, timezone validation and absent data.
 
 No paid model calls, live provider evidence retrieval, deployment or schema migration was performed. Passing these fixtures establishes integration boundaries, not improved predictive effectiveness. Live coverage, document extraction quality, completed public/private conversation isolation and schedule dispatch still need their corresponding implementations and acceptance runs.
+
+## Outcome memory and selective investigation release
+
+The user reprioritized outcome-informed memory, selective investigation, persistent hypotheses and executable methodologies ahead of substantive filings/news ingestion. The implemented workflow audit and acceptance scope are in [AI_INTELLIGENCE_RELEASE_AUDIT.md](AI_INTELLIGENCE_RELEASE_AUDIT.md). The earlier INT 3 document-ingestion expansion remains deferred. Research Partner now uses Cursor's extracted `researchExecution.js`; analytical changes reuse that path and preserve its owner/viewer authorization boundaries.

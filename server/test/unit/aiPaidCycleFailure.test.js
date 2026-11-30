@@ -51,7 +51,7 @@ describe('paid cycle provider failure', () => {
     const executions = []
     let persisted = null
     const prismaClient = {
-      botEvent: {
+      botEvent: { findMany: vi.fn(async () => []),
         findUnique: vi.fn(async () => persisted),
         create: vi.fn(async ({ data }) => { persisted = data; return data }),
         updateMany: vi.fn(async ({ data }) => { persisted = { ...persisted, ...data }; return { count: 1 } })
@@ -93,7 +93,7 @@ describe('paid cycle provider failure', () => {
     const provider = { completeStructured: vi.fn() }
     let persisted = null
     const prismaClient = {
-      botEvent: {
+      botEvent: { findMany: vi.fn(async () => []),
         findUnique: vi.fn(async () => persisted),
         create: vi.fn(async ({ data }) => { persisted = data; return data }),
         deleteMany: vi.fn(async () => { persisted = null; return { count: 1 } }),
@@ -122,7 +122,7 @@ describe('paid cycle provider failure', () => {
       screening: { asOfSession: '2026-11-25', shortlist: [], ranking: [], excluded: [] },
       portfolioSnapshot: { asOfSession: '2026-11-25', cash: 10000, positions: [] },
       provider,
-      prismaClient: { botEvent: { findUnique: vi.fn(), create: vi.fn() } },
+      prismaClient: { botEvent: { findMany: vi.fn(async () => []), findUnique: vi.fn(), create: vi.fn() } },
       usageGovernor: governor,
       engine: { getDailyBars: async () => ({ bars: [['2026-11-23', 100]] }) }
     })

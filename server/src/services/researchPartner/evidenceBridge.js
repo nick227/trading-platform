@@ -8,16 +8,16 @@ export function createResearchPartnerEvidenceCollector({
   registry = createProductionExternalEvidenceRegistry(),
   clock = () => new Date()
 } = {}) {
-  return async function collect({ mandate, plan = null }) {
+  return async function collect({ mandate, plan = null, allowedSources = RESEARCH_PARTNER_EVIDENCE_SOURCES }) {
     const validated = validateMandate(mandate)
     const now = clock()
     if (!(now instanceof Date) || !Number.isFinite(now.getTime())) throw new Error('Invalid evidence cutoff clock')
     const asOfSession = now.toISOString().slice(0, 10)
-    const symbols = [...new Set([...validated.watchlist, ...(plan?.symbols || [])])].slice(0, 40)
-    const sourceIds = plan?.sourceIds?.length ? plan.sourceIds.filter(id => RESEARCH_PARTNER_EVIDENCE_SOURCES.includes(id)) : [...RESEARCH_PARTNER_EVIDENCE_SOURCES]
+    const symbols = [...new Set((plan?.symbols || validated.watchlist))].filter(symbol => !validated.exclusions.includes(symbol)).slice(0, 40)
+    const sourceIds = (plan?.sourceIds || allowedSources).filter(id => allowedSources.includes(id) && RESEARCH_PARTNER_EVIDENCE_SOURCES.includes(id))
     const snapshot = await registry.assemble({
       sourceIds,
-      asOfSession, retrievedCutoff: now.toISOString(),
+      asOfSession, retrievedCutoff: now.toISOString(), captureClock: clock,
       maxBytes: 32000, maxItems: 24,
       input: { screening: { shortlist: symbols.map(symbol => ({ symbol })) }, portfolio: { positions: [] } }
     })

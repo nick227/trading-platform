@@ -38,7 +38,7 @@ describe('AI flagship beta release safety', () => {
     const client = { completeStructured: vi.fn(async () => ({ model: 'mock', usage: { prompt_tokens: 10, completion_tokens: 10 },
       structured: { marketSummary: 'Wait', decisions: [{ symbol: 'AAPL', action: 'HOLD', confidence: 0.5, thesis: 'No setup', evidence: [], risks: [] }] } })) }
     let event
-    const db = { botEvent: {
+    const db = { botEvent: { findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => event || null),
       create: vi.fn(async ({ data }) => { event = data; return data }),
       updateMany: vi.fn(async ({ data }) => { event = { ...event, ...data }; return { count: 1 } })
@@ -57,7 +57,7 @@ describe('AI flagship beta release safety', () => {
   it('cannot call a provider without a spending governor', async () => {
     const bot = { id: 'flagship-bot', enabled: true, portfolioId: 'p', config: createAiStockTraderConfig() }
     const provider = { completeStructured: vi.fn() }
-    const db = { botEvent: {
+    const db = { botEvent: { findMany: vi.fn(async () => []),
       findUnique: vi.fn(async () => null),
       create: vi.fn(async () => ({})),
       updateMany: vi.fn(async () => ({ count: 1 }))
