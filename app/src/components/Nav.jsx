@@ -9,7 +9,7 @@ const routes = [
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
   { path: '/my-agents', label: 'My Agents', match: p => p.startsWith('/my-agents') || p.startsWith('/research-partners') },
   { path: '/schedule', label: 'Schedule', match: p => p.startsWith('/schedule') },
-  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') },
+  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') },
   { path: '/strategies', label: 'Strategies', match: p => p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]

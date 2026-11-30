@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { CommunityForbiddenError, CommunityValidationError } from '../../src/services/community/errors.js'
 import { validateBuyList } from '../../src/services/community/buyList.js'
+import { reconcileUnbackedPaperBalance } from '../../src/services/community/personalityBuyListInit.js'
 import { assertBuyListVersionUntouched, createBuyListService } from '../../src/services/community/buyListService.js'
 
 const proposal = {
@@ -55,6 +56,7 @@ describe('Buy List domain', () => {
       { symbol: 'SPY', allocationMicros: '6000000000' }
     ])
     expect(draft.totalValueMicros).toBe('10000000000')
+    expect(validateBuyList({ ...proposal, description: '' }).description).toBe('')
     expect(() => validateBuyList({ ...proposal, performance: { returnPct: 12 } })).toThrow(CommunityValidationError)
     expect(() => validateBuyList({ ...proposal, lines: [{ symbol: 'SPY', amount: '10', quantity: 2 }] })).toThrow(/quantity/)
     expect(() => validateBuyList({ ...proposal, sourceKind: 'recorded_snapshot' })).toThrow(/snapshotAt/)
@@ -65,7 +67,7 @@ describe('Buy List domain', () => {
     const service = createBuyListService({ db })
     const created = await service.create('owner', proposal)
     const published = await service.publish('owner', created.id, { expectedRevision: 0 })
-    const frozen = structuredClone(db.versions.get(published.publishedVersion.id))
+    const frozen = structuredClone(db.versions.get(published.publication.id))
     const edited = await service.update('owner', created.id, {
       expectedRevision: published.revision,
       name: 'Broad market',
@@ -73,11 +75,11 @@ describe('Buy List domain', () => {
       lines: [{ symbol: 'SPY', amount: '10000' }]
     })
     expect(edited.unpublishedEdits).toBe(true)
-    expect(edited.publishedVersion.id).toBe(published.publishedVersion.id)
-    assertBuyListVersionUntouched(frozen, db.versions.get(published.publishedVersion.id))
+    expect(edited.publication.id).toBe(published.publication.id)
+    assertBuyListVersionUntouched(frozen, db.versions.get(published.publication.id))
     const again = await service.publish('owner', created.id, { expectedRevision: edited.revision })
-    expect(again.publishedVersion.version).toBe(2)
-    expect(db.versions.get(published.publishedVersion.id).lines).toEqual(frozen.lines)
+    expect(again.publication.version).toBe(2)
+    expect(db.versions.get(published.publication.id).lines).toEqual(frozen.lines)
   })
 
   it('keeps site lists, personality lists, and member lists on the same record', async () => {
@@ -97,5 +99,21 @@ describe('Buy List domain', () => {
     expect(personality.publisherKind).toBe('personality')
     expect(personality.snapshotAt.toISOString()).toBe('2026-11-25T00:00:00.000Z')
     expect(grabBag.profileId).toBeNull()
+  })
+
+  it('resets an unbacked cash and total cache and leaves a real ledger alone', async () => {
+    const updates = []
+    const db = {
+      execution: { count: async () => 0 },
+      portfolioCashEntry: { count: async () => 0 },
+      positionLot: { count: async () => 0 },
+      portfolio: { update: async ({ data }) => { updates.push(data) } }
+    }
+    const result = await reconcileUnbackedPaperBalance({ id: 'port', cashBalance: '9295', totalValue: '9997' }, 10000, db)
+    expect(result).toMatchObject({ changed: true, reason: 'unbacked_cache_reset', cash: 10000, total: 10000 })
+    expect(updates[0]).toEqual({ cashBalance: 10000, totalValue: 10000 })
+    db.execution.count = async () => 1
+    const kept = await reconcileUnbackedPaperBalance({ id: 'port', cashBalance: '8000', totalValue: '9000' }, 10000, db)
+    expect(kept.reason).toBe('ledger_present')
   })
 })

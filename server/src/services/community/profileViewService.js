@@ -545,6 +545,15 @@ export async function getPublicProfileDetail(
   const schedules = rawSchedules.map(pkg => serializeSchedule(pkg, versionById.get(pkg.latestVersionId) ?? null))
   const hasEducationalSchedule = schedules.some(pkg => pkg.slots.length > 0 && pkg.slots.every(slot => slot.category === 'research'))
   const runtimeSchedule = describeRuntimeSchedule(simBundle.bots)
+  const buyList = prismaClient.buyList?.findFirst
+    ? await prismaClient.buyList.findFirst({
+      where: { profileId: profile.id, status: 'published', publisherKind: 'personality' },
+      orderBy: { publishedAt: 'desc' }
+    })
+    : null
+  const buyListVersion = buyList?.publishedVersionId && prismaClient.buyListVersion?.findUnique
+    ? await prismaClient.buyListVersion.findUnique({ where: { id: buyList.publishedVersionId } })
+    : null
   const starter = personalityStarter(profile.handle)
   const synced = starter && viewerUserId && prismaClient.personalitySync
     ? await prismaClient.personalitySync.findUnique({
@@ -600,6 +609,19 @@ export async function getPublicProfileDetail(
     runtimeSchedule,
     publishedResearch: rawPublications.map(serializePublication),
     schedules,
+    buyList: buyListVersion ? {
+      id: buyList.id,
+      name: buyListVersion.name || buyList.name,
+      description: buyListVersion.description || buyList.description,
+      sourceKind: buyListVersion.sourceKind,
+      snapshotAt: buyListVersion.snapshotAt,
+      publishedAt: buyList.publishedAt,
+      total: Number(buyListVersion.totalValueMicros) / 1_000_000,
+      lines: (buyListVersion.lines || []).map(line => ({
+        symbol: line.symbol,
+        amount: Number(line.allocationMicros) / 1_000_000
+      }))
+    } : null,
     simulation: simBundle.simulation,
     bots: simBundle.bots,
     activity: simBundle.activity

@@ -2,8 +2,17 @@
  * Owns a Buy List draft and freezes each publication as a new version.
  * Published versions are never updated.
  */
+import { microsToDollars } from '../../domain/money.js'
 import { CommunityConflictError, CommunityForbiddenError, CommunityNotFoundError, CommunityValidationError } from './errors.js'
 import { asDraft, buyListContentHash, buyListVersionId, validateBuyList } from './buyList.js'
+
+function dollars(micros) {
+  return microsToDollars(BigInt(micros))
+}
+
+function lineView(line) {
+  return { symbol: line.symbol, amount: dollars(line.allocationMicros) }
+}
 
 function present(row, version) {
   return {
@@ -15,14 +24,25 @@ function present(row, version) {
     publisherKind: row.publisherKind,
     sourceKind: row.sourceKind,
     snapshotAt: row.snapshotAt,
-    lines: row.lines,
+    lines: (row.lines || []).map(lineView),
+    total: dollars(row.totalValueMicros),
     totalValueMicros: String(row.totalValueMicros),
     status: row.status,
     revision: row.revision,
     createdAt: row.createdAt,
     publishedAt: row.publishedAt,
-    publishedVersion: version
-      ? { id: version.id, version: version.version, contentHash: version.contentHash, createdAt: version.createdAt }
+    publication: version
+      ? {
+          id: version.id,
+          version: version.version,
+          name: version.name ?? row.name,
+          description: version.description ?? row.description ?? '',
+          lines: (version.lines || []).map(lineView),
+          total: dollars(version.totalValueMicros),
+          sourceKind: version.sourceKind,
+          snapshotAt: version.snapshotAt,
+          createdAt: version.createdAt
+        }
       : null,
     unpublishedEdits: version ? version.contentHash !== buyListContentHash(asDraft(row)) : false
   }
@@ -93,6 +113,8 @@ export function createBuyListService({ db } = {}) {
           buyListId: id,
           version,
           contentHash,
+          name: draft.name,
+          description: draft.description,
           lines: draft.lines,
           totalValueMicros: draft.totalValueMicros,
           sourceKind: draft.sourceKind,
@@ -113,6 +135,35 @@ export function createBuyListService({ db } = {}) {
       if (changed.count !== 1) throw new CommunityConflictError('This Buy List was updated somewhere else', { code: 'REVISION_CONFLICT' })
       const saved = await db.buyList.findUnique({ where: { id } })
       return present(saved, published)
+    },
+
+    async listOwned(actorUserId) {
+      const rows = await db.buyList.findMany({
+        where: { ownerUserId: actorUserId, status: { not: 'archived' } },
+        orderBy: { updatedAt: 'desc' }
+      })
+      return rows.map(row => present(row, null))
+    },
+
+    async listPublished() {
+      const rows = await db.buyList.findMany({
+        where: { status: 'published' },
+        orderBy: { publishedAt: 'desc' },
+        take: 50
+      })
+      const versions = rows.length
+        ? await db.buyListVersion.findMany({ where: { id: { in: rows.map(row => row.publishedVersionId).filter(Boolean) } } })
+        : []
+      const byId = new Map(versions.map(version => [version.id, version]))
+      return rows.map(row => present(row, byId.get(row.publishedVersionId) ?? null))
+    },
+
+    async getOwned(actorUserId, id) {
+      const row = await owned(db, actorUserId, id)
+      const version = row.publishedVersionId
+        ? await db.buyListVersion.findUnique({ where: { id: row.publishedVersionId } })
+        : null
+      return present(row, version)
     },
 
     async archive(actorUserId, id, { expectedRevision } = {}) {

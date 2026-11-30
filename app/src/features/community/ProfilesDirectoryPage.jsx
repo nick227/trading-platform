@@ -2,15 +2,16 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
-import { plural } from '../../ui/format'
-import { AUDIENCE_LABEL, loadFollowedProfiles, loadPublicProfiles, profileAudience } from './communityApi'
+import { moneyWhole, plural } from '../../ui/format'
+import { AUDIENCE_LABEL, loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists, profileAudience } from './communityApi'
 import './community.css'
 
 const GROUPS = [
   { id: 'all', label: 'All' },
-  { id: 'person', label: 'People' },
-  { id: 'ai', label: 'AI' },
+  { id: 'ai', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
+  { id: 'buy-lists', label: 'Buy Lists' },
+  { id: 'person', label: 'People' },
   { id: 'following', label: 'Following' }
 ]
 
@@ -62,9 +63,10 @@ export default function ProfilesDirectoryPage() {
     setState(curr => ({ ...curr, status: 'loading', error: null }))
     try {
       const directory = await loadPublicProfiles()
+      const lists = await loadPublishedBuyLists().catch(() => ({ buyLists: [] }))
       let following = []
       if (user) following = (await loadFollowedProfiles())?.profiles ?? []
-      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, error: null })
+      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: null })
     } catch (err) {
       setState({
         status: 'error',
@@ -91,8 +93,8 @@ export default function ProfilesDirectoryPage() {
     <main className="tl-page" data-testid="profiles-directory-page">
       <PageIdentity
         title="Community"
-        description="People, AI personalities, and rule-based strategies."
-        action={user ? <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">Your profile</Link> : null}
+        description="Agents, rules, buy lists, and people."
+        action={user ? <Link to="/buy-lists/new" className="tl-btn tl-btn--sm">Create Buy List</Link> : null}
       />
 
       <div className="tl-directory-tools">
@@ -127,14 +129,29 @@ export default function ProfilesDirectoryPage() {
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {state.status === 'ready' && !visible.length && (
+      {state.status === 'ready' && group === 'buy-lists' && (
+        <div className="tl-profile-grid" data-testid="buy-list-directory">
+          {(state.buyLists ?? []).filter(list => {
+            const needle = query.trim().toLowerCase()
+            return !needle || `${list.name} ${list.description}`.toLowerCase().includes(needle)
+          }).map(list => (
+            <article key={list.id} className="tl-profile-card" data-testid="buy-list-card">
+              <h2 className="tl-profile-card__title">{list.name}</h2>
+              <p className="tl-small tl-muted">{list.publisherKind === 'site' ? 'Site Grab Bag' : list.publisherKind === 'personality' ? 'Personality proposal' : 'Member proposal'}</p>
+              {list.description && <p>{list.description}</p>}
+              <p>{moneyWhole(list.total)} proposed</p>
+            </article>
+          ))}
+        </div>
+      )}
+      {state.status === 'ready' && group !== 'buy-lists' && !visible.length && (
         <ContentState
           title={group === 'following' ? 'No followed profiles' : 'Nothing matches'}
           description={group === 'following' ? 'Follow a profile to keep it here.' : 'Try another name or type.'}
           testId="directory-empty"
         />
       )}
-      {state.status === 'ready' && visible.length > 0 && (
+      {state.status === 'ready' && group !== 'buy-lists' && visible.length > 0 && (
         <div className="tl-profile-grid" data-testid="profiles-directory-grid">
           {visible.map(profile => <ProfileCard key={profile.id} profile={profile} />)}
         </div>

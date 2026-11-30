@@ -16,6 +16,7 @@ import { createProfileConversationService } from '../services/community/profileC
 import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
 import { createScheduleImportService } from '../services/community/scheduleImport.js'
 import { createPersonalitySyncService } from '../services/community/personalitySync.js'
+import { createBuyListService } from '../services/community/buyListService.js'
 
 function sendCommunityError(reply, err) {
   const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
@@ -58,6 +59,8 @@ export default async function communityRoutes(app) {
   const admissions = createScheduleAdmissionService()
   const imports = createScheduleImportService({ db: prisma, repo })
   const personalitySyncs = createPersonalitySyncService({ db: prisma })
+  const buyLists = createBuyListService({ db: prisma })
+  const platformActor = request => request.user?.role === 'admin' || request.user?.role === 'operator'
 
   app.get('/workspace', async (request, reply) => {
     try {
@@ -252,6 +255,40 @@ export default async function communityRoutes(app) {
       return sendCommunityError(reply, err)
     }
   })
+  app.get('/buy-lists', async (request) => {
+    return { data: { buyLists: await buyLists.listOwned(request.user.id) } }
+  })
+  app.post('/buy-lists', async (request, reply) => {
+    try {
+      const data = await buyLists.create(request.user.id, request.body ?? {}, { actorIsPlatform: platformActor(request) })
+      return reply.code(201).send({ data })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.get('/buy-lists/:id', async (request, reply) => {
+    try {
+      return { data: await buyLists.getOwned(request.user.id, String(request.params.id)) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.patch('/buy-lists/:id', async (request, reply) => {
+    try {
+      return { data: await buyLists.update(request.user.id, String(request.params.id), request.body ?? {}) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.post('/buy-lists/:id/publish', async (request, reply) => {
+    try {
+      const data = await buyLists.publish(request.user.id, String(request.params.id), request.body ?? {})
+      return reply.code(201).send({ data })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
   app.post('/schedules/:packageId/customize', async (request, reply) => {
     try {
       const data = await imports.customizeImportedResearch(request.user.id, String(request.params.packageId), request.body ?? {})

@@ -22,6 +22,7 @@ import publicStrategyRoutes from '../routes/publicStrategies.js'
 import publicPlatformBotRoutes from '../routes/publicPlatformBots.js'
 import publicAiStockTraderRoutes from '../routes/publicAiStockTrader.js'
 import publicProfileRoutes from '../routes/publicProfiles.js'
+import publicBuyListRoutes from '../routes/publicBuyLists.js'
 import communityRoutes from '../routes/community.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
 import adminRoutes from '../routes/adminRoutes.js'
@@ -39,6 +40,7 @@ export default async function registerRoutes(app) {
   await app.register(publicPlatformBotRoutes, { prefix: '/api/public/platform-bots' })
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
   await app.register(publicProfileRoutes, { prefix: '/api/public/profiles' })
+  await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
   await app.register(aiStrategyRoutes, { prefix: '/api/ai' })
   await app.register(strategiesRoutes,  { prefix: '/api/strategies' })
   await app.register(predictionsRoutes, { prefix: '/api/predictions' })

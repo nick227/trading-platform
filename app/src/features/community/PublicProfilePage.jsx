@@ -105,7 +105,7 @@ export default function PublicProfilePage() {
     )
   }
 
-  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots } = state.data
+  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots, buyList } = state.data
   const kindLabel = AUDIENCE_LABEL[profileAudience(profile)]
 
   return (
@@ -218,6 +218,20 @@ export default function PublicProfilePage() {
           </div>
         )}
       </ContentSection>
+
+      {buyList && (
+        <ContentSection title="Buy List" testId="section-buy-list">
+          <h3 className="tl-content-subheading">{buyList.name}</h3>
+          {buyList.description && <p>{buyList.description}</p>}
+          <p className="tl-small tl-muted">Proposed list. The positions below are the recorded simulated holdings.</p>
+          <ul>
+            {buyList.lines.map(line => (
+              <li key={line.symbol}>{line.symbol} · {moneyWhole(line.amount)}</li>
+            ))}
+          </ul>
+          <p>Proposed total {moneyWhole(buyList.total)}</p>
+        </ContentSection>
+      )}
 
       <ContentSection
         title="Simulated performance"

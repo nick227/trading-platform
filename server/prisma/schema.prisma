@@ -1286,6 +1286,8 @@ model BuyListVersion {
   buyListId        String   @db.VarChar(191)
   version          Int
   contentHash      String   @db.VarChar(64)
+  name             String   @db.VarChar(120)
+  description      String   @db.VarChar(600)
   lines            Json
   totalValueMicros BigInt
   sourceKind       String   @db.VarChar(24)

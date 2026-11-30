@@ -28,10 +28,10 @@ function rejectForbidden(record, field) {
   }
 }
 
-function text(value, field, max) {
+function text(value, field, max, required) {
   const clean = String(value ?? '').trim()
-  if (!clean || clean.length > max) {
-    throw new CommunityValidationError(`${field} must be 1 to ${max} characters`, { field })
+  if ((required && !clean) || clean.length > max) {
+    throw new CommunityValidationError(`${field} must be ${required ? '1' : '0'} to ${max} characters`, { field })
   }
   return clean
 }
@@ -100,8 +100,8 @@ export function validateBuyList(input) {
   const total = lines.reduce((sum, line) => sum + BigInt(line.allocationMicros), 0n)
   const snapshotAt = snapshotDate(record.snapshotAt, sourceKind)
   return {
-    name: text(record.name, 'name', 120),
-    description: text(record.description, 'description', 600),
+    name: text(record.name, 'name', 120, true),
+    description: text(record.description, 'description', 600, false),
     publisherKind,
     profileId,
     sourceKind,
@@ -114,7 +114,7 @@ export function validateBuyList(input) {
 export function asDraft(row) {
   return {
     name: row.name,
-    description: row.description,
+    description: row.description ?? '',
     publisherKind: row.publisherKind,
     profileId: row.profileId ?? null,
     sourceKind: row.sourceKind,
