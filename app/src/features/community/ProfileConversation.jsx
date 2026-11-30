@@ -4,21 +4,25 @@ import { listProfileConversation, startProfileConversation } from './communityAp
 export default function ProfileConversation({ handle }) {
   const [question, setQuestion] = useState('')
   const [history, setHistory] = useState([])
+  const [status, setStatus] = useState('loading')
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
-  const load = async () => {
-    const rows = await listProfileConversation(handle)
-    setHistory(rows)
-    return rows
-  }
-
   useEffect(() => {
     let live = true
+    setStatus('loading')
     listProfileConversation(handle)
-      .then(rows => { if (live) setHistory(current => current.length ? current : rows) })
-      .catch(err => { if (live) setError(err.serverMessage || err.message || 'The conversation could not be loaded.') })
+      .then(rows => {
+        if (!live) return
+        setHistory(Array.isArray(rows) ? rows : [])
+        setStatus('ready')
+      })
+      .catch(err => {
+        if (!live) return
+        setError(err.serverMessage || err.message || 'The conversation could not be loaded.')
+        setStatus('error')
+      })
     return () => { live = false }
   }, [handle])
 
@@ -31,11 +35,9 @@ export default function ProfileConversation({ handle }) {
       const saved = await startProfileConversation(handle, question)
       setQuestion('')
       setHistory(current => [saved, ...current.filter(item => item.id !== saved.id)])
-      setNotice(saved.researchEnabled === false
-        ? 'Your question is saved. Research AI is not enabled, so there is no answer yet. No order is placed.'
-        : 'This answer uses published material and your private conversation. It does not change the profile or place an order.')
-      const rows = await load()
-      if (Array.isArray(rows) && rows.some(item => item.id === saved.id)) setHistory(rows)
+      setNotice(saved.researchEnabled === false ? 'Saved. An answer appears when research is available.' : 'Answer ready.')
+      const rows = await listProfileConversation(handle)
+      if (Array.isArray(rows)) setHistory(rows)
     } catch (err) {
       setError(err.serverMessage || err.message || 'The question could not be researched.')
     } finally {
@@ -43,22 +45,33 @@ export default function ProfileConversation({ handle }) {
     }
   }
 
-  return <section data-testid="converse-panel">
-    {history.length > 0 && <ol data-testid="converse-history">
-      {history.map(item => <li key={item.id}>
-        <p>{item.question}</p>
-        {item.answer
-          ? <p data-testid="converse-answer">{item.answer}</p>
-          : <p>Waiting for research.</p>}
-      </li>)}
-    </ol>}
-    <form className="rp-form" data-testid="converse-form" onSubmit={onSubmit}>
-      <label htmlFor="profile-question">Ask privately</label>
-      <textarea id="profile-question" required maxLength={2000} rows={3} value={question}
-        onChange={event => setQuestion(event.target.value)} />
-      <button className="tl-btn tl-btn--primary tl-btn--sm" type="submit" disabled={busy}>Ask</button>
-      {notice && <p role="status" className="tl-section-note">{notice}</p>}
-      {error && <p role="alert" className="tl-neg tl-small">{error}</p>}
-    </form>
-  </section>
+  return (
+    <section className="tl-converse" data-testid="converse-panel">
+      {status === 'loading' && <p role="status">Loading conversation…</p>}
+      {status === 'ready' && history.length > 0 && (
+        <ol className="tl-converse-history" data-testid="converse-history">
+          {history.map(item => (
+            <li key={item.id}>
+              <p className="tl-converse-question">{item.question}</p>
+              {item.answer
+                ? <p className="tl-converse-answer" data-testid="converse-answer">{item.answer}</p>
+                : <p className="tl-small tl-muted">Waiting for an answer.</p>}
+            </li>
+          ))}
+        </ol>
+      )}
+      <form className="tl-studio-form" data-testid="converse-form" onSubmit={onSubmit}>
+        <label className="tl-studio-field" htmlFor="profile-question">
+          Ask
+          <textarea id="profile-question" aria-label="Ask privately" required maxLength={2000} rows={3} value={question}
+            onChange={event => setQuestion(event.target.value)} />
+        </label>
+        <button className="tl-btn tl-btn--sm" type="submit" disabled={busy || status === 'loading'}>
+          {busy ? 'Researching…' : 'Ask'}
+        </button>
+        {notice && <p role="status" className="tl-small tl-muted">{notice}</p>}
+        {error && <p role="alert" className="tl-neg tl-small">{error}</p>}
+      </form>
+    </section>
+  )
 }

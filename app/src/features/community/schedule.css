@@ -54,6 +54,6 @@
 
 @media (max-width: 860px) {
   .tl-cal-layout { grid-template-columns: minmax(0, 1fr); }
-  .tl-cal-detail { position: static; }
+  .tl-cal-detail { position: static; order: -1; }
   .tl-cal-day { min-height: 52px; padding: 4px; }
 }

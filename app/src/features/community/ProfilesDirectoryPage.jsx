@@ -1,125 +1,147 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { plural, sessionDate } from '../../ui/format'
-import { loadPublicProfiles, PROFILE_KIND_LABEL } from './communityApi'
+import { AUDIENCE_LABEL, loadFollowedProfiles, loadPublicProfiles, profileAudience } from './communityApi'
 import './community.css'
 
-const FILTERS = [
-  { id: '', label: 'All profiles' },
-  { id: 'platform_personality', label: 'TradeLoom personalities' },
-  { id: 'member', label: 'Community members' },
-  { id: 'agent', label: 'Showcased AI agents' }
+const GROUPS = [
+  { id: 'all', label: 'All' },
+  { id: 'person', label: 'People' },
+  { id: 'ai', label: 'AI' },
+  { id: 'rules', label: 'Rules' },
+  { id: 'following', label: 'Following' }
 ]
+
+function matchesQuery(profile, query) {
+  if (!query) return true
+  const haystack = [profile.displayName, profile.handle, profile.headline, ...(profile.methodologyTags || [])]
+    .join(' ')
+    .toLowerCase()
+  return haystack.includes(query)
+}
+
+function ProfileCard({ profile }) {
+  const audience = profileAudience(profile)
+  const facts = [
+    profile.publishedResearchCount ? plural(profile.publishedResearchCount, 'note') : null,
+    profile.publishedScheduleCount ? plural(profile.publishedScheduleCount, 'schedule') : null,
+    profile.followerCount ? plural(profile.followerCount, 'follower') : null
+  ].filter(Boolean)
+  return (
+    <article className={`tl-profile-card tl-profile-card--${audience}`} data-testid="directory-profile-card">
+      <div className="tl-profile-card__head">
+        <h2 className="tl-profile-card__title">
+          <Link to={`/u/${encodeURIComponent(profile.handle)}`}>{profile.displayName}</Link>
+        </h2>
+        <span className="tl-tag">{AUDIENCE_LABEL[audience]}</span>
+      </div>
+      <div className="tl-small tl-muted">
+        @{profile.handle}
+        {profile.operatedBy ? ` · ${profile.operatedBy.displayName}` : ''}
+      </div>
+      {profile.headline && <p className="tl-profile-card__headline">{profile.headline}</p>}
+      {profile.methodologyTags?.length > 0 && (
+        <div className="tl-content-tags">
+          {profile.methodologyTags.slice(0, 3).map(tag => <span key={tag} className="tl-tag">{tag}</span>)}
+        </div>
+      )}
+      {profile.latestResearch && (
+        <p className="tl-small" style={{ margin: 0 }}>
+          {sessionDate(profile.latestResearch.sessionDate)} · {profile.latestResearch.headline}
+        </p>
+      )}
+      {facts.length > 0 && <p className="tl-small tl-muted" style={{ margin: 'auto 0 0' }}>{facts.join(' · ')}</p>}
+    </article>
+  )
+}
 
 export default function ProfilesDirectoryPage() {
   const { user } = useAuth()
-  const [kind, setKind] = useState('')
-  const [state, setState] = useState({ status: 'loading', profiles: [], error: null })
+  const [group, setGroup] = useState('all')
+  const [query, setQuery] = useState('')
+  const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
 
-  const load = useCallback(async selectedKind => {
+  const load = useCallback(async () => {
     setState(curr => ({ ...curr, status: 'loading', error: null }))
     try {
-      const res = await loadPublicProfiles(selectedKind || null)
-      setState({ status: 'ready', profiles: res?.profiles ?? [], error: null })
+      const directory = await loadPublicProfiles()
+      let following = []
+      if (user) following = (await loadFollowedProfiles())?.profiles ?? []
+      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, error: null })
     } catch (err) {
       setState({
         status: 'error',
         profiles: [],
-        error: err.serverMessage || err.message || 'Could not load public profiles.'
+        following: [],
+        error: err.serverMessage || err.message || 'Could not load profiles.'
       })
     }
-  }, [])
+  }, [user])
 
-  useEffect(() => { load(kind) }, [kind, load])
+  useEffect(() => { load() }, [load])
+
+  const visible = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    const source = group === 'following' ? state.following : state.profiles
+    return source.filter(profile => (
+      (group === 'all' || group === 'following' || profileAudience(profile) === group) && matchesQuery(profile, needle)
+    ))
+  }, [group, query, state.following, state.profiles])
+
+  const groups = user ? GROUPS : GROUPS.filter(item => item.id !== 'following')
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
       <PageIdentity
-        title="Community & AI profiles"
-        description="Explore analytical philosophies, published research, reusable schedules, and recorded simulated paper performance across TradeLoom personalities, members, and showcased AI agents."
-        action={
-          user ? (
-            <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">
-              Manage my profiles
-            </Link>
-          ) : null
-        }
+        title="Community"
+        description="People, AI personalities, and rule-based strategies."
+        action={user ? <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">Your profile</Link> : null}
       />
 
-      <div className="tl-filter-tabs" role="tablist" aria-label="Filter profile types">
-        {FILTERS.map(f => (
-          <button
-            key={f.id || 'all'}
-            type="button"
-            role="tab"
-            aria-selected={kind === f.id}
-            className={`tl-btn tl-btn--sm ${kind === f.id ? '' : 'tl-btn--secondary'}`}
-            onClick={() => setKind(f.id)}
-          >
-            {f.label}
-          </button>
-        ))}
+      <div className="tl-directory-tools">
+        <label className="tl-studio-field tl-directory-search">
+          <span className="tl-visually-hidden">Search profiles</span>
+          <input
+            type="search"
+            value={query}
+            placeholder="Search name, handle, or approach"
+            onChange={event => setQuery(event.target.value)}
+          />
+        </label>
+        <div className="tl-filter-tabs" role="tablist" aria-label="Profile types">
+          {groups.map(item => (
+            <button
+              key={item.id}
+              type="button"
+              role="tab"
+              aria-selected={group === item.id}
+              className={`tl-btn tl-btn--sm ${group === item.id ? '' : 'tl-btn--secondary'}`}
+              onClick={() => setGroup(item.id)}
+            >
+              {item.label}
+            </button>
+          ))}
+        </div>
       </div>
 
       {state.status === 'loading' && <p role="status">Loading profiles…</p>}
-
       {state.status === 'error' && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
-          <button type="button" className="tl-btn tl-btn--sm" style={{ marginTop: 10 }} onClick={() => load(kind)}>
-            Retry
-          </button>
+          <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-
-      {state.status === 'ready' && !state.profiles.length && (
+      {state.status === 'ready' && !visible.length && (
         <ContentState
-          title="No public profiles published in this view yet"
-          description={
-            user
-              ? 'Create or publish a member or showcased AI agent profile from your profile studio.'
-              : 'Sign in to create and publish a community profile or research schedule.'
-          }
+          title={group === 'following' ? 'No followed profiles' : 'Nothing matches'}
+          description={group === 'following' ? 'Follow a profile to keep its research here.' : 'Try another name or type.'}
           testId="directory-empty"
         />
       )}
-
-      {state.status === 'ready' && state.profiles.length > 0 && (
+      {state.status === 'ready' && visible.length > 0 && (
         <div className="tl-profile-grid" data-testid="profiles-directory-grid">
-          {state.profiles.map(p => (
-            <article key={p.id} className="tl-profile-card" data-testid="directory-profile-card">
-              <div className="tl-profile-card__head">
-                <h2 className="tl-profile-card__title">
-                  <Link to={`/u/${encodeURIComponent(p.handle)}`}>{p.displayName}</Link>
-                </h2>
-                <span className="tl-tag">{PROFILE_KIND_LABEL[p.profileKind] ?? p.profileKind}</span>
-              </div>
-              <div className="tl-small tl-muted">
-                @{p.handle}
-                {p.operatedBy ? ` · Operated by @${p.operatedBy.handle}` : ''}
-              </div>
-              {p.headline && <p className="tl-small" style={{ margin: 0, lineHeight: 1.5 }}>{p.headline}</p>}
-              {p.methodologyTags?.length > 0 && (
-                <div className="tl-content-tags">
-                  {p.methodologyTags.slice(0, 4).map(t => (
-                    <span key={t} className="tl-tag">{t}</span>
-                  ))}
-                </div>
-              )}
-              {p.latestResearch && (
-                <div className="tl-small tl-muted">
-                  <strong>Latest research ({sessionDate(p.latestResearch.sessionDate)}):</strong>{' '}
-                  {p.latestResearch.headline}
-                </div>
-              )}
-              <div className="tl-small tl-muted" style={{ marginTop: 'auto', paddingTop: 6 }}>
-                {plural(p.publishedScheduleCount ?? 0, 'schedule')} ·{' '}
-                {plural(p.publishedResearchCount ?? 0, 'research note')} ·{' '}
-                {plural(p.followerCount ?? 0, 'follower')}
-              </div>
-            </article>
-          ))}
+          {visible.map(profile => <ProfileCard key={profile.id} profile={profile} />)}
         </div>
       )}
     </main>

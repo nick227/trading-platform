@@ -12,9 +12,10 @@ import {
 import { historyNote, STATUS_LABEL } from '../platformBots/platformBotsApi'
 import { moneyWhole, plural, sessionDate } from '../../ui/format'
 import {
+  AUDIENCE_LABEL,
   followPublicProfile,
   loadPublicProfile,
-  PROFILE_KIND_LABEL,
+  profileAudience,
   SLOT_CATEGORY_LABEL,
   unfollowPublicProfile
 } from './communityApi'
@@ -104,7 +105,7 @@ export default function PublicProfilePage() {
   }
 
   const { profile, viewerRelationship, capabilities, publishedResearch, schedules, simulation, bots, activity } = state.data
-  const kindLabel = PROFILE_KIND_LABEL[profile.profileKind] ?? profile.profileKind
+  const kindLabel = AUDIENCE_LABEL[profileAudience(profile)]
 
   return (
     <main className="tl-page" data-testid="public-profile-page">
@@ -148,7 +149,7 @@ export default function PublicProfilePage() {
         </div>
 
         {/* Five strictly independent community relationship actions */}
-        <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Community actions">
+        <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Profile actions">
           {capabilities?.follow?.available && (
             <button
               type="button"
@@ -157,78 +158,30 @@ export default function PublicProfilePage() {
               disabled={followBusy}
               onClick={toggleFollow}
             >
-              {followBusy
-                ? 'Saving…'
-                : viewerRelationship?.isFollowing
-                  ? 'Following research'
-                  : 'Follow research'}
+              {followBusy ? 'Saving…' : viewerRelationship?.isFollowing ? 'Following' : 'Follow'}
             </button>
           )}
-
-          <button
-            type="button"
-            className="tl-btn tl-btn--secondary tl-btn--sm"
-            data-testid="action-converse"
-            disabled={!capabilities?.converse?.available}
-            title={capabilities?.converse?.note || 'Unavailable'}
-          >
-            Discuss research
-          </button>
-
-          <button
-            type="button"
-            className="tl-btn tl-btn--secondary tl-btn--sm"
-            data-testid="action-sync"
-            disabled={!capabilities?.sync?.available}
-            title={capabilities?.sync?.note || 'Unavailable'}
-          >
-            Sync schedule
-          </button>
-
-          <button
-            type="button"
-            className="tl-btn tl-btn--secondary tl-btn--sm"
-            data-testid="action-customize"
-            disabled={!capabilities?.customize?.available}
-            title={capabilities?.customize?.note || 'Unavailable'}
-          >
-            Customize
-          </button>
-
           {capabilities?.publish?.available && (
-            <Link
-              to="/profile/public"
-              className="tl-btn tl-btn--secondary tl-btn--sm"
-              data-testid="action-publish"
-            >
-              Manage &amp; publish
+            <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm" data-testid="action-publish">
+              Edit profile
             </Link>
           )}
         </div>
-
         {capabilities?.converse?.available && <ProfileConversation handle={profile.handle} />}
         {capabilities?.sync?.available && <ScheduleImport schedules={schedules} />}
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
-        <p className="tl-profile-gate-notes" data-testid="relationship-boundary-note">
-          Following receives public research updates without changing your portfolio or schedule.
-          {capabilities?.sync?.available
-            ? ' Import uses your agent and your approval. Customizing changes only your copy.'
-            : ' Schedule import stays off until this profile publishes an educational research schedule.'}
-          {' '}No order is placed.
-        </p>
       </header>
 
       <ContentSection
-        title="Analytical philosophy"
-        description="Community statement of research approach and methodology."
+        title="Approach"
         testId="section-philosophy"
       >
         {profile.philosophy ? (
           <p className="tl-profile-philosophy">{profile.philosophy}</p>
         ) : (
           <ContentState
-            title="No philosophy statement published yet"
-            description="This profile has not added a written analytical philosophy."
+            title="No approach yet"
+            description="This profile has not written one."
             testId="philosophy-empty"
           />
         )}
@@ -255,14 +208,13 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Published research"
-        description="Completed investigations and research assessments explicitly published to this profile."
+        title="Research"
         testId="section-research"
       >
         {!publishedResearch?.length ? (
           <ContentState
-            title="No published research yet"
-            description="Completed investigations published by this profile appear here with cited evidence."
+            title="No published research"
+            description="Published investigations appear here."
             testId="research-empty"
           />
         ) : (
@@ -303,14 +255,13 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Research & execution schedules"
-        description="Educational research schedules published with this profile. Execution schedules are not imported."
+        title="Schedule"
         testId="section-schedules"
       >
         {!schedules?.length ? (
           <ContentState
-            title="No schedules published yet"
-            description="Published research and execution schedules appear here once shared."
+            title="No published schedule"
+            description="A published research schedule appears here."
             testId="schedules-empty"
           />
         ) : (
@@ -351,14 +302,13 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Recorded simulated performance"
-        description="Forward simulated paper-trading ledger marked at daily exchange closes. Never backtests or brokerage accounts."
+        title="Simulated performance"
         testId="section-performance"
       >
         {!simulation ? (
           <ContentState
-            title="No simulated portfolio linked"
-            description="Recorded paper performance appears only when an internal simulated portfolio is linked to this profile."
+            title="No simulated record"
+            description="Performance appears when a simulated portfolio is linked."
             testId="performance-empty"
           />
         ) : (
@@ -381,14 +331,13 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Simulated bots"
-        description="Active and paused simulated bots operating on this profile’s linked paper portfolio."
+        title="Simulated strategies"
         testId="section-bots"
       >
         {!bots?.length ? (
           <ContentState
-            title="No simulated bots listed"
-            description="Bots attached to a linked simulated portfolio appear here."
+            title="No simulated strategies"
+            description="Strategies on the linked portfolio appear here."
             testId="bots-empty"
           />
         ) : (
@@ -423,8 +372,7 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Activity history"
-        description="Recorded evaluation and order checks from the profile’s simulated bots."
+        title="Activity"
         testId="section-activity"
       >
         <ActivityList activity={activity ?? []} />

@@ -3,7 +3,6 @@ import { Link } from 'react-router-dom'
 import { ContentSection, ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import {
   createCommunityProfile,
-  createCommunitySchedule,
   loadCommunityWorkspace,
   PROFILE_KIND_LABEL,
   publishCommunityResearch,
@@ -43,15 +42,6 @@ export default function ProfileStudioPage() {
   const [pubHeadline, setPubHeadline] = useState('')
   const [pubSummary, setPubSummary] = useState('')
 
-  // Publish Schedule state
-  const [schedProfileId, setSchedProfileId] = useState('')
-  const [schedSlug, setSchedSlug] = useState('')
-  const [schedTitle, setSchedTitle] = useState('')
-  const [schedSummary, setSchedSummary] = useState('')
-  const [schedCapital, setSchedCapital] = useState('5000')
-  const [schedTemplateId, setSchedTemplateId] = useState('')
-  const [schedCadenceKind, setSchedCadenceKind] = useState('every_session')
-
   const load = useCallback(async () => {
     setState(curr => ({ ...curr, status: 'loading', error: null }))
     try {
@@ -66,10 +56,7 @@ export default function ProfileStudioPage() {
         setTagsText((member.methodologyTags || []).join(', '))
         setLinkSimPortfolio(Boolean(member.featuredPortfolioId))
       }
-      const firstProfileId = data?.profiles?.[0]?.id ?? ''
-      setPubProfileId(prev => prev || firstProfileId)
-      setSchedProfileId(prev => prev || firstProfileId)
-      setSchedTemplateId(prev => prev || data?.botTemplates?.find(t => t.botType === 'rule_based')?.id || data?.botTemplates?.[0]?.id || '')
+      setPubProfileId(prev => prev || data?.profiles?.[0]?.id || '')
     } catch (err) {
       setState({
         status: 'error',
@@ -150,56 +137,11 @@ export default function ProfileStudioPage() {
     }
   }
 
-  const handlePublishSchedule = async e => {
-    e.preventDefault()
-    setBusy(true)
-    setFormError(null)
-    setNotice(null)
-    try {
-      const targetProfile = (workspace?.profiles ?? []).find(p => p.id === schedProfileId)
-      const scheduleVisibility = targetProfile?.visibility === 'public' ? 'public' : 'draft'
-      await createCommunitySchedule({
-        profileId: schedProfileId,
-        slug: schedSlug,
-        title: schedTitle,
-        summary: schedSummary,
-        visibility: scheduleVisibility,
-        manifest: {
-          recommendedCapital: Number(schedCapital) || 5000,
-          slots: [
-            {
-              slotKey: 'primary_execution_slot',
-              title: schedTitle,
-              category: 'execution',
-              cadence: schedCadenceKind === 'weekly_day'
-                ? { kind: 'weekly_day', weekday: 'WED', windowEt: 'post_close' }
-                : { kind: 'every_session', windowEt: 'post_close' },
-              allocationWeightBps: 10000,
-              target: {
-                refType: 'bot_template',
-                templateId: schedTemplateId
-              }
-            }
-          ]
-        }
-      })
-      setSchedSlug('')
-      setSchedTitle('')
-      setSchedSummary('')
-      setNotice('Published reference-only schedule package.')
-      await load()
-    } catch (err) {
-      setFormError(err.serverMessage || err.message || 'Could not publish schedule.')
-    } finally {
-      setBusy(false)
-    }
-  }
-
   return (
     <main className="tl-page" data-testid="profile-studio-page">
       <PageIdentity
-        title="Public profiles & publishing"
-        description="Manage your community identity, showcase user-operated AI agents via opaque Research Partner links, and publish completed research or schedules without exposing private conversations."
+        title="Your profile"
+        description="What other people see."
         action={<Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Browse directory</Link>}
       />
 
@@ -216,14 +158,13 @@ export default function ProfileStudioPage() {
       {workspace && (
         <>
           <ContentSection
-            title="Your profiles"
-            description="One primary member profile plus optional showcased AI agent profiles."
+            title="Published"
             testId="studio-owned-profiles"
           >
             {!workspace.profiles.length ? (
               <ContentState
-                title="No profiles created yet"
-                description="Use the form below to claim your handle or showcase an AI agent."
+                title="No public profile yet"
+                description="Choose a handle below."
               />
             ) : (
               <div className="tl-profile-grid">
@@ -246,8 +187,7 @@ export default function ProfileStudioPage() {
           </ContentSection>
 
           <ContentSection
-            title={profileMode === 'member' && memberProfile ? 'Update member profile' : 'Create profile'}
-            description="Profile text is community presentation only and is never injected into AI prompts."
+            title={profileMode === 'member' && memberProfile ? 'Edit' : 'Create'}
           >
             <div className="tl-filter-tabs">
               <button
@@ -255,7 +195,7 @@ export default function ProfileStudioPage() {
                 className={`tl-btn tl-btn--sm ${profileMode === 'member' ? '' : 'tl-btn--secondary'}`}
                 onClick={() => setProfileMode('member')}
               >
-                {memberProfile ? 'Edit member profile' : 'Create member profile'}
+                {memberProfile ? 'Edit your profile' : 'Person'}
               </button>
               <button
                 type="button"
@@ -270,7 +210,7 @@ export default function ProfileStudioPage() {
                   setLinkSimPortfolio(false)
                 }}
               >
-                Showcase an AI agent
+                AI agent
               </button>
             </div>
 
@@ -290,17 +230,17 @@ export default function ProfileStudioPage() {
 
               {profileMode === 'agent' && (
                 <div className="tl-studio-field">
-                  <label htmlFor="studio-partner">Research Partner instance (opaque link)</label>
+                  <label htmlFor="studio-partner">Your agent</label>
                   <select
                     id="studio-partner"
                     value={researchPartnerId}
                     onChange={e => setResearchPartnerId(e.target.value)}
                     required
                   >
-                    <option value="">Select an active Research Partner…</option>
+                    <option value="">Choose an agent</option>
                     {workspace.researchPartners.map(rp => (
                       <option key={rp.id} value={rp.id}>
-                        {rp.name} (mandate v{rp.currentMandateVersion})
+                        {rp.name}
                       </option>
                     ))}
                   </select>
@@ -331,23 +271,23 @@ export default function ProfileStudioPage() {
                   id="studio-headline"
                   value={headline}
                   onChange={e => setHeadline(e.target.value)}
-                  placeholder="Short analytical focus"
+                  placeholder="One line about the work"
                 />
               </div>
 
               <div className="tl-studio-field">
-                <label htmlFor="studio-philosophy">Analytical philosophy</label>
+                <label htmlFor="studio-philosophy">Approach</label>
                 <textarea
                   id="studio-philosophy"
                   rows={4}
                   value={philosophy}
                   onChange={e => setPhilosophy(e.target.value)}
-                  placeholder="Describe your research methodology and investment horizon"
+                  placeholder="How you research"
                 />
               </div>
 
               <div className="tl-studio-field">
-                <label htmlFor="studio-tags">Methodology tags (comma-separated)</label>
+                <label htmlFor="studio-tags">Tags</label>
                 <input
                   id="studio-tags"
                   value={tagsText}
@@ -363,7 +303,7 @@ export default function ProfileStudioPage() {
                     checked={linkSimPortfolio}
                     onChange={e => setLinkSimPortfolio(e.target.checked)}
                   />
-                  Display recorded simulated paper portfolio ({workspace.simulatedPortfolio.name})
+                  Show simulated performance ({workspace.simulatedPortfolio.name})
                 </label>
               )}
 
@@ -377,13 +317,12 @@ export default function ProfileStudioPage() {
 
           {workspace.profiles.length > 0 && (
             <ContentSection
-              title="Publish completed research"
-              description="Publishes a sanitized projection from a completed Research Partner session without exposing conversation messages."
+              title="Publish research"
             >
               {!workspace.completedResearchSessions.length ? (
                 <ContentState
-                  title="No completed research sessions available"
-                  description="Complete an investigation in AI Research Partner to publish its findings."
+                  title="No finished research"
+                  description="A finished investigation can be published from here."
                 />
               ) : (
                 <form className="tl-studio-form" onSubmit={handlePublishResearch}>
@@ -426,59 +365,6 @@ export default function ProfileStudioPage() {
             </ContentSection>
           )}
 
-          {workspace.profiles.length > 0 && workspace.botTemplates.length > 0 && (
-            <ContentSection
-              title="Publish a schedule package"
-              description="Composes a versioned schedule referencing existing platform bot templates."
-            >
-              <form className="tl-studio-form" onSubmit={handlePublishSchedule}>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-profile">Target profile</label>
-                  <select id="sched-profile" value={schedProfileId} onChange={e => setSchedProfileId(e.target.value)} required>
-                    {workspace.profiles.map(p => (
-                      <option key={p.id} value={p.id}>@{p.handle} ({p.displayName})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-slug">Schedule slug</label>
-                  <input id="sched-slug" value={schedSlug} onChange={e => setSchedSlug(e.target.value)} placeholder="systematic-core" required />
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-title">Title</label>
-                  <input id="sched-title" value={schedTitle} onChange={e => setSchedTitle(e.target.value)} required />
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-summary">Summary</label>
-                  <textarea id="sched-summary" rows={2} value={schedSummary} onChange={e => setSchedSummary(e.target.value)} required />
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-template">Referenced bot template</label>
-                  <select id="sched-template" value={schedTemplateId} onChange={e => setSchedTemplateId(e.target.value)} required>
-                    {workspace.botTemplates.filter(t => t.botType === 'rule_based').map(t => (
-                      <option key={t.id} value={t.id}>{t.name} ({t.id})</option>
-                    ))}
-                  </select>
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-cadence">Cadence</label>
-                  <select id="sched-cadence" value={schedCadenceKind} onChange={e => setSchedCadenceKind(e.target.value)}>
-                    <option value="every_session">Daily · After close</option>
-                    <option value="weekly_day">Wednesday · After close</option>
-                  </select>
-                </div>
-                <div className="tl-studio-field">
-                  <label htmlFor="sched-capital">Recommended simulated capital ($)</label>
-                  <input id="sched-capital" type="number" min="100" step="100" value={schedCapital} onChange={e => setSchedCapital(e.target.value)} required />
-                </div>
-                <div>
-                  <button type="submit" className="tl-btn tl-btn--sm" disabled={busy}>
-                    {busy ? 'Publishing…' : 'Publish schedule'}
-                  </button>
-                </div>
-              </form>
-            </ContentSection>
-          )}
         </>
       )}
     </main>

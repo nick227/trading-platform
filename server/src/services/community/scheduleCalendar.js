@@ -54,7 +54,7 @@ export async function getUserCalendar(userId, { month, now = new Date(), prismaC
       : [],
     prismaClient.researchPartner.findMany({ where: { userId, status: { not: 'archived' } }, select: { id: true, name: true } }),
     prismaClient.programInstallation.findMany({
-      where: { userId, status: 'active', versionApprovedAt: { not: null } },
+      where: { userId, status: 'active' },
       take: 50
     })
   ])
