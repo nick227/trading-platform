@@ -23,6 +23,19 @@ export function monthTitle(key) {
   return new Date(Date.UTC(y, m - 1, 1)).toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
 }
 
+function researchNotice(result) {
+  const ran = result.admitted.filter(item => item.executed).length
+  const waiting = result.admitted.filter(item => item.status === 'queued').length
+  if (ran && waiting) {
+    return `Completed ${ran} paper research session(s) for ${result.date}. ${waiting} still waiting because research AI is not enabled. No order is placed.`
+  }
+  if (ran) return `Completed ${ran} paper research session(s) for ${result.date}. No order is placed.`
+  if (waiting) {
+    return `Research for ${result.date} is saved and waiting. Research AI is not enabled, so no model was called and no order is placed.`
+  }
+  return `Research for ${result.date} is already recorded. No new model call was made and no order is placed.`
+}
+
 function leadingBlanks(firstDate) {
   return new Date(`${firstDate}T12:00:00Z`).getUTCDay()
 }
@@ -181,15 +194,15 @@ export default function SchedulePage() {
                 setQueueNotice('')
                 try {
                   const result = await queueTodayResearch()
-                  setQueueNotice(`Queued ${result.admitted.length} research ${result.admitted.length === 1 ? 'session' : 'sessions'} for ${result.date}. Nothing runs and no order is placed.`)
+                  setQueueNotice(researchNotice(result))
                   await load(month)
                 } catch (err) {
-                  setQueueNotice(err.serverMessage || err.message || 'Research could not be queued.')
+                  setQueueNotice(err.serverMessage || err.message || 'Research could not be run.')
                 } finally {
                   setQueueBusy(false)
                 }
               }}>
-              Queue today's research
+              Run today's research
             </button>
           )}
           {queueNotice && <p role="status" className="tl-section-note">{queueNotice}</p>}

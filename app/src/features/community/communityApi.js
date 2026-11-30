@@ -26,6 +26,11 @@ export function followPublicProfile(handle) {
   return post(`/community/profiles/${encodeURIComponent(clean)}/follow`, {})
 }
 
+export function listProfileConversation(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return get(`/community/profiles/${encodeURIComponent(clean)}/converse`)
+}
+
 export function startProfileConversation(handle, question) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
   return post(`/community/profiles/${encodeURIComponent(clean)}/converse`, { question })

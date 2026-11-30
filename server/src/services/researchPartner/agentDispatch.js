@@ -1,7 +1,7 @@
 /**
  * Boundaries for Antigravity.
  * Viewer conversations are private to one viewer. Scheduled research is admitted
- * once per occurrence and is not executed here.
+ * once per occurrence. Execution stays on the existing research session service.
  */
 import prisma from '../../loaders/prisma.js'
 import { validateResearchQuestion, ResearchPartnerInputError } from './mandate.js'
