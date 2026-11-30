@@ -77,4 +77,24 @@ describe('Stocks directory', () => {
     expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
     expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('$190.50')
   })
+
+  it('finds a company by name when the ticker service returns only a symbol', async () => {
+    get.mockResolvedValue({
+      ...sampleDiscovery,
+      discoveries: [
+        ...sampleDiscovery.discoveries,
+        { symbol: 'AAPL', name: 'Apple Inc.', sector: 'Technology', indicators: { price: 190.5 } }
+      ]
+    })
+    alphaFetch.mockImplementation(url => {
+      if (String(url).includes('/api/tickers')) return Promise.resolve({ tickers: ['AAPL'] })
+      if (String(url).includes('/api/quotes')) return Promise.resolve([{ symbol: 'AAPL', price: 190.5, dailyChangePct: 0.4 }])
+      return Promise.resolve([])
+    })
+    render(<MemoryRouter><AssetsIndex /></MemoryRouter>)
+    await screen.findByTestId('stock-row-LLY')
+    fireEvent.change(screen.getByPlaceholderText('Search company or symbol'), { target: { value: 'apple' } })
+    expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
+    expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('$190.50')
+  })
 })

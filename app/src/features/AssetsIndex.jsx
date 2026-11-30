@@ -5,7 +5,7 @@ import { alphaFetch } from '../api/services/alphaEngineService.js'
 import { PageIdentity } from '../components/content/ContentBlocks'
 import StockDiscoveryPanel from './ai/StockDiscoveryPanel'
 import { loadRecentSearches, saveRecentSearches, useDebounced } from './assets/utils.js'
-import { discoveryRows, quoteMap, rowSymbol, searchRows, tickerList } from './assets/directoryModel.js'
+import { discoveryRows, mergedSearch, quoteMap, rowSymbol, tickerList } from './assets/directoryModel.js'
 import './assets/stocks.css'
 
 export default function AssetsIndex() {
@@ -50,8 +50,8 @@ export default function AssetsIndex() {
   }, [debounced])
 
   const rows = useMemo(
-    () => (searching ? searchRows(matches, sector) : discoveryRows(discovery, sector)),
-    [searching, matches, discovery, sector]
+    () => (searching ? mergedSearch(matches, discovery, debounced, sector) : discoveryRows(discovery, sector)),
+    [searching, matches, discovery, debounced, sector]
   )
   const symbols = rows.map(rowSymbol).filter(Boolean).slice(0, 40).join(',')
 
