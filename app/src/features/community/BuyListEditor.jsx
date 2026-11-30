@@ -1,15 +1,10 @@
 import { useMemo, useState } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
-import SearchableDropdown from '../orders/components/SearchableDropdown'
-import { POPULAR_TICKERS, SITE_PICKS } from '../assets/constants'
+import StockSelector from '../bots/builder/StockSelector'
 import { moneyWhole } from '../../ui/format'
 import { createBuyList, publishBuyList, updateBuyList } from './communityApi'
 import SmartBack, { backTarget } from '../../ui/SmartBack'
 import './community.css'
-
-const CATALOG = [...POPULAR_TICKERS, ...SITE_PICKS]
-  .filter(item => !['BTC-USD', 'ETH-USD', 'VIX', 'DXY'].includes(item.ticker))
-  .map(item => ({ symbol: item.ticker, name: item.name, price: null, change: null }))
 
 const LIST_LABEL = { buy: 'Buy List', sell: 'Sell List', trade: 'Trade List' }
 
@@ -109,7 +104,17 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
       <label className="tl-studio-field">Description
         <textarea value={description} onChange={event => setDescription(event.target.value)} />
       </label>
-      <SearchableDropdown stocks={CATALOG} onSelect={addStock} placeholder="Search for a stock" />
+      <StockSelector
+        label="Add a stock"
+        note=""
+        selected={lines.map(line => line.symbol)}
+        onPick={item => addStock({
+          symbol: String(item.ticker || item.symbol || item.tkr || '').toUpperCase(),
+          name: item.name || item.companyName || item.company_name || '',
+          amount: '',
+          side: listKind === 'sell' ? 'sell' : 'buy'
+        })}
+      />
       <ul data-testid="buy-list-lines">
         {lines.map(line => (
           <li key={line.symbol}>
