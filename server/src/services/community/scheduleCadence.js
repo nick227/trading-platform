@@ -27,3 +27,11 @@ export function researchSlotDue(slot, sessionDate) {
   if (slot.cadence.kind === 'monthly_session') return weekdayCount(sessionDate) === slot.cadence.sessionOrdinal
   return false
 }
+
+export function dueEducationalSlots(manifest, customization, sessionDate) {
+  const slots = manifest && Array.isArray(manifest.slots) ? manifest.slots : []
+  const disabled = new Set(
+    customization && Array.isArray(customization.disabledSlotKeys) ? customization.disabledSlotKeys : []
+  )
+  return slots.filter(slot => !disabled.has(slot.slotKey) && researchSlotDue(slot, sessionDate))
+}

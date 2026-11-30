@@ -8,11 +8,20 @@
  */
 import prisma from '../../loaders/prisma.js'
 import { defaultAiBotDefinitionRegistry } from '../ai/botDefinitions.js'
-import { isPlatformUserId } from '../platformFleetService.js'
+import { isPlatformUserId, platformFleetIds, PLATFORM_FLEET_TEMPLATE_IDS } from '../platformFleetService.js'
+import { PLATFORM_BOT_ID } from '../ai/aiBotService.js'
+import { AI_STOCK_TRADER_PLATFORM_BOT_ID } from '../ai/strategies/aiStockTraderStrategy.js'
 import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS } from '../accountDomainService.js'
 import { normalizeHandle } from './profileDomain.js'
+import { publishRecordedProfileResearch } from './platformProfileResearch.js'
 
 // Handles for bots whose natural slug is reserved or unclear. Everything else derives from the template name.
+export const CANONICAL_PLATFORM_BOT_IDS = new Set([
+  PLATFORM_BOT_ID,
+  AI_STOCK_TRADER_PLATFORM_BOT_ID,
+  ...PLATFORM_FLEET_TEMPLATE_IDS.map(templateId => platformFleetIds(templateId).botId)
+])
+
 const HANDLE_OVERRIDES = Object.freeze({
   tmpl_ai_stock_trader: 'stock-trader-ai',
   tmpl_ai_catalyst_momentum: 'momentum-ai'
@@ -51,9 +60,20 @@ export function buildPersonalityDraft(bot, template) {
   }
 }
 
+async function ownedAgent(prismaClient, userId) {
+  const partner = await prismaClient.researchPartner.findFirst({
+    where: { userId, status: { not: 'archived' } },
+    orderBy: { createdAt: 'asc' }
+  })
+  if (!partner) return null
+  const taken = await prismaClient.publicProfile.findFirst({ where: { researchPartnerId: partner.id } })
+  return taken ? null : partner.id
+}
+
 /**
  * Plans (and with apply=true, creates) one profile per existing platform bot.
  * Bots without a TradeLoom-owned internal_sim portfolio, or already profiled, are skipped.
+ * An existing research partner can be linked. No bot, user, portfolio, or partner is created.
  */
 export async function adoptPlatformPersonalities({ prismaClient = prisma, apply = false } = {}) {
   const bots = await prismaClient.bot.findMany({
@@ -62,10 +82,15 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
     orderBy: { createdAt: 'asc' }
   })
   const results = []
+  const claimedHandles = new Set()
   for (const bot of bots) {
     const row = { botId: bot.id, templateId: bot.templateId }
     if (!isPlatformUserId(bot.userId) || normalizePortfolioEnvironment(bot.portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
       results.push({ ...row, status: 'skipped', reason: 'not_platform_internal_sim' })
+      continue
+    }
+    if (!CANONICAL_PLATFORM_BOT_IDS.has(bot.id)) {
+      results.push({ ...row, status: 'skipped', reason: 'not_canonical_platform_bot' })
       continue
     }
     let draft
@@ -77,18 +102,32 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
       where: { ownerUserId: bot.userId, featuredPortfolioId: bot.portfolioId }
     })
     if (existing) {
-      results.push({ ...row, status: 'exists', handle: existing.handle })
+      const published = apply ? await publishRecordedProfileResearch(prismaClient, existing, bot.id) : 0
+      results.push({ ...row, status: 'exists', handle: existing.handle, publishedResearch: published })
       continue
     }
-    const clash = await prismaClient.publicProfile.findUnique({ where: { handle: draft.handle } })
+    const clash = claimedHandles.has(draft.handle)
+      || await prismaClient.publicProfile.findUnique({ where: { handle: draft.handle } })
     if (clash) {
       results.push({ ...row, status: 'skipped', reason: 'handle_taken', handle: draft.handle })
       continue
     }
+    claimedHandles.add(draft.handle)
+    const researchPartnerId = await ownedAgent(prismaClient, bot.userId)
+    let profile = null
     if (apply) {
-      await prismaClient.publicProfile.create({ data: { ownerUserId: bot.userId, ...draft } })
+      profile = await prismaClient.publicProfile.create({
+        data: { ownerUserId: bot.userId, status: 'active', ...draft, ...(researchPartnerId ? { researchPartnerId } : {}) }
+      })
+      row.publishedResearch = await publishRecordedProfileResearch(prismaClient, profile, bot.id)
     }
-    results.push({ ...row, status: apply ? 'created' : 'would_create', handle: draft.handle, displayName: draft.displayName })
+    results.push({
+      ...row,
+      status: apply ? 'created' : 'would_create',
+      handle: draft.handle,
+      displayName: draft.displayName,
+      researchPartnerId: researchPartnerId ?? null
+    })
   }
   return { applied: apply, results }
 }

@@ -11,8 +11,8 @@
  * - Recorded simulated performance only reads verified internal_sim portfolios owned by the profile
  *   owner, reusing buildRecordedPerformance, historyStateOf, summarizeActivity, and DISCLOSURE.
  * - Brokerage portfolios (alpaca_paper / alpaca_live) and private ResearchPartner state are never exposed.
- * - Relationship capabilities (follow, converse, sync, customize, publish) are reported independently;
- *   unimplemented runtime integrations remain explicitly unavailable.
+ * - Relationship capabilities (follow, converse, sync, customize, publish) are reported independently.
+ * - A platform personality shows its canonical bot, not other bots sharing that portfolio.
  */
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
@@ -31,6 +31,7 @@ import {
   summarizeActivity
 } from '../platformResultsService.js'
 import { normalizeHandle } from './profileDomain.js'
+import { CANONICAL_PLATFORM_BOT_IDS } from './platformPersonalities.js'
 import { CommunityNotFoundError, CommunityValidationError } from './errors.js'
 
 const BENCHMARK = 'SPY'
@@ -219,10 +220,19 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     })
   ])
 
-  const fills = rawExecutions.filter(f => isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
-  const startingCapital = await resolveStartingCapital(portfolio, bots, prismaClient)
-  const earliestDate = bots.length
-    ? new Date(Math.min(new Date(portfolio.createdAt).getTime(), ...bots.map(b => new Date(b.createdAt).getTime())))
+  const canonical = bots.filter(bot => CANONICAL_PLATFORM_BOT_IDS.has(bot.id))
+  const shown = profile.profileKind === 'platform_personality' && canonical.length ? canonical : bots
+  const shownIds = new Set(shown.map(bot => bot.id))
+  const scopedExecutions = profile.profileKind === 'platform_personality'
+    ? rawExecutions.filter(fill => shownIds.has(fill.botId))
+    : rawExecutions
+  const scopedEvents = profile.profileKind === 'platform_personality'
+    ? rawEvents.filter(event => shownIds.has(event.botId))
+    : rawEvents
+  const fills = scopedExecutions.filter(f => isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
+  const startingCapital = await resolveStartingCapital(portfolio, shown, prismaClient)
+  const earliestDate = shown.length
+    ? new Date(Math.min(new Date(portfolio.createdAt).getTime(), ...shown.map(b => new Date(b.createdAt).getTime())))
     : new Date(portfolio.createdAt)
   const startSession = firstSessionOnOrAfter(earliestDate.toISOString())
   const symbols = [...new Set([BENCHMARK, ...fills.map(f => String(f.ticker).toUpperCase())])]
@@ -230,17 +240,17 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
   const sessions = [...(closes.get(BENCHMARK)?.keys() ?? [])].filter(s => s >= startSession).sort()
   const perf = buildRecordedPerformance({ startingCapital, sessions, fills, closes })
   const stop = readEmergencyStop(owner?.riskSettings)
-  const anyEnabled = bots.some(b => b.enabled)
+  const anyEnabled = shown.some(b => b.enabled)
   const lastFill = fills.at(-1) ?? null
-  const lastEvalEvent = rawEvents.find(e => !['bot_paused', 'bot_resumed', 'bot_stopped'].includes(e.type)) ?? null
-  const activity = summarizeActivity(rawEvents, 25)
+  const lastEvalEvent = scopedEvents.find(e => !['bot_paused', 'bot_resumed', 'bot_stopped'].includes(e.type)) ?? null
+  const activity = summarizeActivity(scopedEvents, 25)
 
   const fillCountByBot = new Map()
   for (const f of fills) {
     if (f.botId) fillCountByBot.set(f.botId, (fillCountByBot.get(f.botId) ?? 0) + 1)
   }
 
-  const sanitizedBots = bots.map(b => ({
+  const sanitizedBots = shown.map(b => ({
     id: b.id,
     name: b.name,
     templateId: b.templateId ?? null,

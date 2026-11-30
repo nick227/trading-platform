@@ -10,7 +10,7 @@ const blank = { fills: 0, decisions: 0, riskHolds: 0, research: 0 }
 const day = (date, extra = {}) => ({ date, isToday: false, isFuture: false, tradingDay: true, earlyClose: false, activity: blank, items: [], scheduled: [], ...extra })
 const calendar = (over = {}) => ({
   month: '2026-11', today: '2026-11-24', timezone: 'America/New_York', schedulerOn: true,
-  programs: { aiBots: 1, ruleBots: 1, pausedBots: 0, researchAgents: 1, activeMonitors: 0, pendingProposals: 0 },
+  programs: { aiBots: 1, ruleBots: 1, pausedBots: 0, researchAgents: 1, importedSchedules: 0, activeMonitors: 0, pendingProposals: 0 },
   gates: { scheduleImport: { available: false }, publicConversation: { available: false } },
   days: [
     day('2026-11-01', { tradingDay: false }),
@@ -47,7 +47,7 @@ describe('SchedulePage', () => {
   })
 
   it('shows an honest empty state when nothing exists to schedule', async () => {
-    vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({ programs: { aiBots: 0, ruleBots: 0, pausedBots: 0, researchAgents: 0, activeMonitors: 0, pendingProposals: 0 } }))
+    vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({ programs: { aiBots: 0, ruleBots: 0, pausedBots: 0, researchAgents: 0, importedSchedules: 0, activeMonitors: 0, pendingProposals: 0 } }))
     renderPage()
     expect(await screen.findByTestId('cal-empty')).toBeInTheDocument()
   })

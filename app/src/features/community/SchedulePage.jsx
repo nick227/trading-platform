@@ -8,7 +8,7 @@ import './schedule.css'
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const KIND_LABEL = {
   fill: 'Simulated trade', decision: 'Decision', risk_hold: 'Risk hold', research: 'Research',
-  research_queued: 'Research queued',
+  research_queued: 'Research queued', educational_research: 'Educational research',
   settle: 'Order settlement', watch: 'Rule bots', monitor: 'Evidence check', proposal_deadline: 'Review deadline'
 }
 
@@ -159,14 +159,19 @@ export default function SchedulePage() {
   const selectedDay = useMemo(() => data?.days.find(d => d.date === selected) ?? null, [data, selected])
   const go = delta => month && load(shiftMonth(month, delta))
   const p = data?.programs
-  const empty = p && !p.aiBots && !p.ruleBots && !p.researchAgents && !p.pausedBots
+  const empty = p && !p.aiBots && !p.ruleBots && !p.researchAgents && !p.importedSchedules && !p.pausedBots
 
   return (
     <main className="tl-page" data-testid="schedule-page">
       <PageIdentity
         title="Schedule & activity"
         description="One calendar for your simulated bots and research agents: what ran, what it did, and what is scheduled next. Times are US Eastern."
-        action={<Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Browse community profiles</Link>}
+        action={
+          <span style={{ display: 'flex', gap: 8 }}>
+            <Link to="/my-agents" className="tl-btn tl-btn--secondary tl-btn--sm">My Agents</Link>
+            <Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Community</Link>
+          </span>
+        }
       />
 
       {state.status === 'error' && (
@@ -183,13 +188,14 @@ export default function SchedulePage() {
               <div><dt>AI bots</dt><dd>{p.aiBots}</dd></div>
               <div><dt>Rule bots</dt><dd>{p.ruleBots}</dd></div>
               <div><dt>Research agents</dt><dd>{p.researchAgents}</dd></div>
+              <div><dt>Imported research</dt><dd>{p.importedSchedules}</dd></div>
               <div><dt>Evidence monitors</dt><dd>{p.activeMonitors}</dd></div>
               <div><dt>Awaiting your review</dt><dd>{p.pendingProposals}</dd></div>
               <div><dt>Paused bots</dt><dd>{p.pausedBots}</dd></div>
             </dl>
           )}
 
-          {p?.researchAgents > 0 && (
+          {(p?.researchAgents > 0 || p?.importedSchedules > 0) && (
             <button type="button" className="tl-btn tl-btn--sm" data-testid="queue-research" disabled={queueBusy}
               onClick={async () => {
                 setQueueBusy(true)
@@ -216,10 +222,13 @@ export default function SchedulePage() {
           {empty ? (
             <ContentState
               title="Nothing to schedule yet"
-              description="Create a bot or a research agent and its activity and upcoming runs appear here."
+              description="Open My Agents to run research, or import an educational schedule from Community. Recorded simulated activity appears here."
               testId="cal-empty"
             >
-              <Link to="/bots/new" className="tl-btn tl-btn--sm" style={{ marginTop: 10, display: 'inline-block' }}>Create a bot</Link>
+              <span style={{ marginTop: 10, display: 'flex', gap: 8 }}>
+                <Link to="/my-agents" className="tl-btn tl-btn--sm">My Agents</Link>
+                <Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Community</Link>
+              </span>
             </ContentState>
           ) : (
             <ContentSection

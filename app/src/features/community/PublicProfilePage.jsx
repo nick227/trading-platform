@@ -211,8 +211,10 @@ export default function PublicProfilePage() {
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
         <p className="tl-profile-gate-notes" data-testid="relationship-boundary-note">
           Following receives public research updates without changing your portfolio or schedule.
-          {(!capabilities?.sync?.available || !capabilities?.customize?.available) &&
-            ' Schedule sync and preset customization remain disabled until their runtime integrations are enabled.'}
+          {capabilities?.sync?.available
+            ? ' Import uses your agent and your approval. Customizing changes only your copy.'
+            : ' Schedule import stays off until this profile publishes an educational research schedule.'}
+          {' '}No order is placed.
         </p>
       </header>
 
@@ -302,7 +304,7 @@ export default function PublicProfilePage() {
 
       <ContentSection
         title="Research & execution schedules"
-        description="Versioned schedule packages referencing existing bot templates, AI definitions, and published agent snapshots."
+        description="Educational research schedules published with this profile. Execution schedules are not imported."
         testId="section-schedules"
       >
         {!schedules?.length ? (
