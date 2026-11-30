@@ -31,12 +31,43 @@ export function parseMonth(raw, now = new Date()) {
 
 const clock = (hour, minute) => `${pad(hour)}:${pad(minute)}`
 
+export function buildMonthDays(range, today) {
+  const days = new Map()
+  for (let i = 1; i <= range.days; i++) {
+    const date = `${range.key}-${pad(i)}`
+    days.set(date, {
+      date,
+      isToday: date === today,
+      isFuture: date > today,
+      tradingDay: isExchangeTradingDay(date),
+      earlyClose: isExchangeEarlyClose(date),
+      activity: { fills: 0, decisions: 0, riskHolds: 0, research: 0 },
+      items: [],
+      scheduled: []
+    })
+  }
+  const push = (date, list, entry) => {
+    const day = days.get(date)
+    if (day && list.length < ITEM_CAP) list.push(entry)
+  }
+  return { days, push }
+}
+
+export function calendarToday(now = new Date()) {
+  return etDate(now)
+}
+
+export function calendarBounds(range) {
+  return {
+    from: new Date(Date.parse(`${range.first}T00:00:00Z`) - 86_400_000),
+    to: new Date(Date.parse(`${range.last}T00:00:00Z`) + 2 * 86_400_000)
+  }
+}
+
 export async function getUserCalendar(userId, { month, now = new Date(), prismaClient = prisma } = {}) {
   const range = parseMonth(month, now)
-  const today = etDate(now)
-  // Pad the UTC window so ET-day boundaries never clip an event.
-  const from = new Date(Date.parse(`${range.first}T00:00:00Z`) - 86_400_000)
-  const to = new Date(Date.parse(`${range.last}T00:00:00Z`) + 2 * 86_400_000)
+  const today = calendarToday(now)
+  const { from, to } = calendarBounds(range)
 
   const portfolios = await prismaClient.portfolio.findMany({
     where: { userId },
@@ -101,24 +132,7 @@ export async function getUserCalendar(userId, { month, now = new Date(), prismaC
     })
   ])
 
-  const days = new Map()
-  for (let i = 1; i <= range.days; i++) {
-    const date = `${range.key}-${pad(i)}`
-    days.set(date, {
-      date,
-      isToday: date === today,
-      isFuture: date > today,
-      tradingDay: isExchangeTradingDay(date),
-      earlyClose: isExchangeEarlyClose(date),
-      activity: { fills: 0, decisions: 0, riskHolds: 0, research: 0 },
-      items: [],
-      scheduled: []
-    })
-  }
-  const push = (date, list, entry) => {
-    const day = days.get(date)
-    if (day && list.length < ITEM_CAP) list.push(entry)
-  }
+  const { days, push } = buildMonthDays(range, today)
 
   recordCalendarActivity(days, { fills, events, sessions, botName, partnerName, etDate, push })
 
