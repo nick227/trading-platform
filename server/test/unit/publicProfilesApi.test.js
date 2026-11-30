@@ -337,7 +337,7 @@ describe('Unified Public Profile Service & Capability Gates', () => {
 
     expect(detail.profile.displayName).toBe('Evelyn')
     expect(detail.profile.profileKind).toBe('platform_personality')
-    expect(detail.viewerRelationship).toEqual({ authenticated: true, isOwner: false, isFollowing: true })
+    expect(detail.viewerRelationship).toEqual({ authenticated: true, isOwner: false, isFollowing: true, synced: false })
 
     // Relationship independence & unavailability gates
     expect(detail.capabilities.follow.available).toBe(true)

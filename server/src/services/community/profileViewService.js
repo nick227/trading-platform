@@ -24,6 +24,7 @@ import {
 } from '../accountDomainService.js'
 import { projectPublishedResearch } from './profileDomain.js'
 import { describeRuntimeSchedule } from './personalitySchedule.js'
+import { personalityStarter } from './personalityRoster.js'
 import {
   buildRecordedPerformance,
   DISCLOSURE,
@@ -112,7 +113,7 @@ export function describeSlotTarget(target) {
   }
 }
 
-export function buildRelationshipCapabilities({ profile, viewerUserId = null, hasEducationalSchedule = false, cloneable = false }) {
+export function buildRelationshipCapabilities({ profile, viewerUserId = null, hasEducationalSchedule = false }) {
   const isOwner = Boolean(viewerUserId && profile.ownerUserId === viewerUserId)
   const isPublic = profile.visibility === 'public' && profile.status === 'active'
   const canImportResearch = Boolean(viewerUserId) && isPublic && hasEducationalSchedule
@@ -150,11 +151,11 @@ export function buildRelationshipCapabilities({ profile, viewerUserId = null, ha
       reason: isOwner ? null : 'owner_only'
     },
     clone: {
-      available: Boolean(viewerUserId) && isPublic && !isOwner && cloneable,
-      requiresAuth: !viewerUserId,
-      reason: !viewerUserId ? 'sign_in_required' : isOwner ? 'own_profile' : !isPublic ? 'profile_private' : cloneable ? null : 'no_runtime_schedule',
+      available: false,
+      reason: 'sync_keeps_a_separate_paper_simulation',
       paperOnly: true,
-      executesAutomatically: false
+      executesAutomatically: false,
+      replicatesTrades: false
     }
   }
 }
@@ -444,13 +445,14 @@ export async function listPublicProfileDirectory({
       ? await prismaClient.publicResearchPublication.count({ where: { profileId: profile.id } })
       : 0
 
+    const starter = personalityStarter(profile.handle)
     return {
       id: profile.id,
       handle: profile.handle,
-      displayName: profile.displayName,
+      displayName: starter?.name ?? profile.displayName,
       profileKind: profile.profileKind,
-      headline: profile.headline ?? null,
-      methodologyTags: Array.isArray(profile.methodologyTags) ? profile.methodologyTags : [],
+      headline: starter?.personality ?? profile.headline ?? null,
+      methodologyTags: starter ? [starter.methodology] : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
       operatedBy: profile.profileKind === 'agent' ? (operatorByOwnerId.get(profile.ownerUserId) ?? null) : null,
       hasRecordedSimulation: Boolean(profile.featuredPortfolioId),
       followerCount,
@@ -543,17 +545,24 @@ export async function getPublicProfileDetail(
   const schedules = rawSchedules.map(pkg => serializeSchedule(pkg, versionById.get(pkg.latestVersionId) ?? null))
   const hasEducationalSchedule = schedules.some(pkg => pkg.slots.length > 0 && pkg.slots.every(slot => slot.category === 'research'))
   const runtimeSchedule = describeRuntimeSchedule(simBundle.bots)
+  const starter = personalityStarter(profile.handle)
+  const synced = starter && viewerUserId && prismaClient.personalitySync
+    ? await prismaClient.personalitySync.findUnique({
+      where: { userId_profileId: { userId: viewerUserId, profileId: profile.id } }
+    })
+    : null
 
   return {
     profile: {
       id: profile.id,
       handle: profile.handle,
-      displayName: profile.displayName,
+      displayName: starter?.name ?? profile.displayName,
       profileKind: profile.profileKind,
       visibility: profile.visibility,
-      headline: profile.headline ?? null,
+      headline: starter?.personality ?? profile.headline ?? null,
       philosophy: profile.philosophy ?? null,
-      methodologyTags: Array.isArray(profile.methodologyTags) ? profile.methodologyTags : [],
+      methodologyTags: starter ? [starter.methodology, ...(Array.isArray(profile.methodologyTags) ? profile.methodologyTags : [])].slice(0, 8) : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
+      starter,
       hasPublishedAgentSnapshot: Boolean(profile.publishedAgentSnapshotId),
       featuredScheduleId: profile.featuredScheduleId ?? null,
       hasFeaturedPortfolio: Boolean(profile.featuredPortfolioId),
@@ -574,9 +583,20 @@ export async function getPublicProfileDetail(
     viewerRelationship: {
       authenticated: Boolean(viewerUserId),
       isOwner,
-      isFollowing: Boolean(existingFollow)
+      isFollowing: Boolean(existingFollow),
+      synced: Boolean(synced)
     },
-    capabilities: buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule, cloneable: runtimeSchedule.cloneable }),
+    capabilities: {
+      ...buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule }),
+      personalitySync: {
+        available: Boolean(viewerUserId) && profile.visibility === 'public' && profile.status === 'active' && profile.ownerUserId !== viewerUserId && Boolean(starter),
+        requiresAuth: !viewerUserId,
+        synced: Boolean(synced),
+        paperOnly: true,
+        replicatesTrades: false,
+        executesAutomatically: false
+      }
+    },
     runtimeSchedule,
     publishedResearch: rawPublications.map(serializePublication),
     schedules,

@@ -19,7 +19,7 @@ import {
   unfollowPublicProfile
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
-import CloneSchedule from './CloneSchedule'
+import SyncPersonality from './SyncPersonality'
 import ProfileCalendar from './ProfileCalendar'
 import ScheduleImport from './ScheduleImport'
 import './community.css'
@@ -143,6 +143,11 @@ export default function PublicProfilePage() {
               )}
             </div>
             {profile.headline && <p className="tl-profile-headline">{profile.headline}</p>}
+            {profile.starter && (
+              <p className="tl-small" data-testid="personality-stance">
+                {`${profile.starter.methodology} · ${profile.starter.universe} · Aggressiveness ${profile.starter.aggressiveness}/9 ${profile.starter.aggressivenessLabel} · Risk tolerance ${profile.starter.riskTolerance}/9 ${profile.starter.riskLabel}`}
+              </p>
+            )}
             {profile.methodologyTags?.length > 0 && (
               <div className="tl-content-tags" aria-label="Analytical methodology">
                 {profile.methodologyTags.map(tag => (
@@ -155,8 +160,8 @@ export default function PublicProfilePage() {
 
         {/* Five strictly independent community relationship actions */}
         <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Profile actions">
-          {capabilities?.clone?.available && (
-            <CloneSchedule handle={profile.handle} slots={state.data.runtimeSchedule?.slots ?? []} />
+          {capabilities?.personalitySync?.available && (
+            <SyncPersonality handle={profile.handle} starter={profile.starter} synced={viewerRelationship?.synced} />
           )}
           {capabilities?.follow?.available && (
             <button

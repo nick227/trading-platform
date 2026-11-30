@@ -54,9 +54,14 @@ export function startProfileConversation(handle, question) {
   return post(`/community/profiles/${encodeURIComponent(clean)}/converse`, { question })
 }
 
-export function cloneProfileSchedule(handle, payload) {
+export function syncPersonality(handle, payload) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
-  return post(`/community/profiles/${encodeURIComponent(clean)}/clone-schedule`, payload)
+  return post(`/community/profiles/${encodeURIComponent(clean)}/sync`, payload)
+}
+
+export function unsyncPersonality(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return del(`/community/profiles/${encodeURIComponent(clean)}/sync`)
 }
 
 export function importResearchSchedule(packageId, payload) {

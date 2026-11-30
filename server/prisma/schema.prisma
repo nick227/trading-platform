@@ -1210,6 +1210,7 @@ model PublicProfile {
   follows      ProfileFollow[]
   schedules    SchedulePackage[]
   publications PublicResearchPublication[]
+  personalitySyncs PersonalitySync[]
 
   @@index([ownerUserId, status, createdAt])
   @@index([visibility, profileKind, status])
@@ -1226,6 +1227,25 @@ model ProfileFollow {
   @@unique([followerUserId, profileId])
   @@index([profileId, createdAt])
   @@index([followerUserId, createdAt])
+}
+
+// The reader's own paper settings for a starter personality.
+// This does not install the source schedule, create a bot, or copy its trades.
+model PersonalitySync {
+  id              String   @id @default(cuid()) @db.VarChar(191)
+  userId          String   @db.VarChar(191)
+  profileId       String   @db.VarChar(191)
+  aggressiveness  Int
+  riskTolerance   Int
+  maxRiskPerTrade Float
+  minConfidence   Float
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  profile PublicProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, profileId])
+  @@index([userId, createdAt])
 }
 
 // Immutable, content-addressed, portable snapshot of a published ResearchPartner +
