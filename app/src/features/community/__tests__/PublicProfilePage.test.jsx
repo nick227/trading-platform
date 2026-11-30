@@ -145,7 +145,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('public-profile-page')).toBeInTheDocument())
     expect(screen.getByRole('heading', { level: 1, name: 'Evelyn' })).toBeInTheDocument()
-    expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('TradeLoom AI personality')
+    expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI')
     expect(screen.getByText('Evidence-grounded fundamental investigation before capital commitment.')).toBeInTheDocument()
     expect(screen.getByText('Transportation margin resilience')).toBeInTheDocument()
     expect(screen.getByText('Market conditions review')).toBeInTheDocument()
@@ -153,16 +153,14 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('profile-recorded-simulation')).toBeInTheDocument()
     expect(screen.getByText('Evelyn Trend Guard')).toBeInTheDocument()
 
-    // Unimplemented capabilities stay explicitly disabled; Publish is hidden for non-owners
-    expect(screen.getByTestId('action-converse')).toBeDisabled()
-    expect(screen.getByTestId('action-sync')).toBeDisabled()
-    expect(screen.getByTestId('action-customize')).toBeDisabled()
+    expect(screen.queryByTestId('action-converse')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('action-sync')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('action-customize')).not.toBeInTheDocument()
     expect(screen.queryByTestId('action-publish')).not.toBeInTheDocument()
 
-    // Independent Follow action updates follower count without touching schedules
     fireEvent.click(screen.getByTestId('action-follow'))
     await waitFor(() => expect(followSpy).toHaveBeenCalledWith('evelyn'))
-    expect(screen.getByTestId('action-follow')).toHaveTextContent('Following research')
+    expect(screen.getByTestId('action-follow')).toHaveTextContent('Following')
     expect(screen.getByTestId('profile-follower-count')).toHaveTextContent('13 followers')
   })
 
@@ -209,6 +207,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
   })
 
   it('filters directory profiles across participant kinds', async () => {
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
     const dirSpy = vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
       profiles: [
         {
@@ -234,7 +233,10 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('profiles-directory-grid')).toBeInTheDocument())
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
 
-    fireEvent.click(screen.getByRole('tab', { name: 'Showcased AI agents' }))
-    await waitFor(() => expect(dirSpy).toHaveBeenLastCalledWith('agent'))
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }))
+    expect(screen.getByText('Maya Chen')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'AI' }))
+    expect(screen.getByTestId('directory-empty')).toBeInTheDocument()
+    expect(dirSpy).toHaveBeenCalledTimes(1)
   })
 })

@@ -164,8 +164,8 @@ export default function SchedulePage() {
   return (
     <main className="tl-page" data-testid="schedule-page">
       <PageIdentity
-        title="Schedule & activity"
-        description="One calendar for your simulated bots and research agents: what ran, what it did, and what is scheduled next. Times are US Eastern."
+        title="Schedule"
+        description="Simulated activity and what runs next. Times are US Eastern."
         action={
           <span style={{ display: 'flex', gap: 8 }}>
             <Link to="/my-agents" className="tl-btn tl-btn--secondary tl-btn--sm">My Agents</Link>
@@ -183,18 +183,6 @@ export default function SchedulePage() {
 
       {data && (
         <>
-          {p && (
-            <dl className="tl-cal-programs" data-testid="cal-programs" aria-label="What is on your schedule">
-              <div><dt>AI bots</dt><dd>{p.aiBots}</dd></div>
-              <div><dt>Rule bots</dt><dd>{p.ruleBots}</dd></div>
-              <div><dt>Research agents</dt><dd>{p.researchAgents}</dd></div>
-              <div><dt>Imported research</dt><dd>{p.importedSchedules}</dd></div>
-              <div><dt>Evidence monitors</dt><dd>{p.activeMonitors}</dd></div>
-              <div><dt>Awaiting your review</dt><dd>{p.pendingProposals}</dd></div>
-              <div><dt>Paused bots</dt><dd>{p.pausedBots}</dd></div>
-            </dl>
-          )}
-
           {(p?.researchAgents > 0 || p?.importedSchedules > 0) && (
             <button type="button" className="tl-btn tl-btn--sm" data-testid="queue-research" disabled={queueBusy}
               onClick={async () => {
@@ -221,8 +209,8 @@ export default function SchedulePage() {
 
           {empty ? (
             <ContentState
-              title="Nothing to schedule yet"
-              description="Open My Agents to run research, or import an educational schedule from Community. Recorded simulated activity appears here."
+              title="Nothing scheduled"
+              description="Research from My Agents, or import a schedule from Community, shows up here."
               testId="cal-empty"
             >
               <span style={{ marginTop: 10, display: 'flex', gap: 8 }}>
@@ -265,7 +253,7 @@ export default function SchedulePage() {
           )}
 
           <p className="tl-small tl-muted" data-testid="cal-gate-note">
-            Educational research you import runs on the existing 6:30 p.m. ET clock. The 8:30 p.m. retry does not call the model again. Execution schedules are not imported.
+            Imported research runs at 6:30 p.m. ET. A later pass does not ask the model again.
           </p>
         </>
       )}

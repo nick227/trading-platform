@@ -357,8 +357,27 @@ function serializeSchedule(pkg, version) {
   }
 }
 
+export async function listFollowedProfiles(userId, { prismaClient = prisma } = {}) {
+  const follows = await prismaClient.profileFollow.findMany({
+    where: { followerUserId: userId },
+    orderBy: { createdAt: 'desc' },
+    take: 50,
+    select: { profileId: true }
+  })
+  if (!follows.length) return { profiles: [] }
+  const listed = await listPublicProfileDirectory({
+    ids: follows.map(row => row.profileId),
+    limit: follows.length,
+    prismaClient
+  })
+  const order = new Map(follows.map((row, index) => [row.profileId, index]))
+  listed.profiles.sort((a, b) => (order.get(a.id) ?? 0) - (order.get(b.id) ?? 0))
+  return listed
+}
+
 export async function listPublicProfileDirectory({
   kind = null,
+  ids = null,
   limit = 50,
   prismaClient = prisma
 } = {}) {
@@ -372,6 +391,7 @@ export async function listPublicProfileDirectory({
     where: {
       visibility: 'public',
       status: 'active',
+      ...(ids ? { id: { in: ids } } : {}),
       ...(cleanKind ? { profileKind: cleanKind } : {})
     },
     orderBy: [{ profileKind: 'asc' }, { createdAt: 'desc' }],

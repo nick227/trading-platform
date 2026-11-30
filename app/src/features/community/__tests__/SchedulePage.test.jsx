@@ -34,8 +34,7 @@ describe('SchedulePage', () => {
     expect(screen.getByTestId('cal-detail')).toHaveTextContent('Post-close research cycle')
     fireEvent.click(screen.getByTestId('cal-day-2026-11-23'))
     expect(screen.getByTestId('cal-detail')).toHaveTextContent('Bought 2 SPY')
-    expect(screen.getByTestId('cal-programs')).toHaveTextContent('AI bots')
-    expect(screen.getByTestId('cal-gate-note')).toHaveTextContent('does not call the model again')
+    expect(screen.getByTestId('cal-gate-note')).toHaveTextContent('does not ask the model again')
   })
 
   it('navigates months through the API', async () => {

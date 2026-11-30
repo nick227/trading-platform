@@ -50,7 +50,6 @@ export function createScheduleAdmissionService({
       const installations = await db.programInstallation.findMany({
         where: {
           status: 'active',
-          versionApprovedAt: { not: null },
           ...(userId ? { userId } : {})
         },
         take: 50

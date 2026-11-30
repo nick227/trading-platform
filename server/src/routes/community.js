@@ -7,7 +7,8 @@ import {
   CommunityValidationError,
   createCommunityRepository,
   getOwnerPublishingWorkspace,
-  getUserCalendar
+  getUserCalendar,
+  listFollowedProfiles
 } from '../services/community/index.js'
 import { createProfileConversationService } from '../services/community/profileConversation.js'
 import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
@@ -104,6 +105,14 @@ export default async function communityRoutes(app) {
         body
       )
       return { data: updated }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/following', async (request, reply) => {
+    try {
+      return { data: await listFollowedProfiles(request.user.id) }
     } catch (err) {
       return sendCommunityError(reply, err)
     }

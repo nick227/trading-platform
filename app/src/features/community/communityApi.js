@@ -6,6 +6,20 @@ export const PROFILE_KIND_LABEL = Object.freeze({
   agent: 'AI agent'
 })
 
+export const AUDIENCE_LABEL = Object.freeze({
+  person: 'Person',
+  ai: 'AI',
+  rules: 'Rules'
+})
+
+export function profileAudience(profile) {
+  if (!profile || profile.profileKind === 'member') return 'person'
+  if (profile.profileKind === 'agent') return 'ai'
+  const tags = Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []
+  if (tags.includes('Rules-based')) return 'rules'
+  return 'ai'
+}
+
 export const SLOT_CATEGORY_LABEL = Object.freeze({
   research: 'Research',
   execution: 'Execution',
@@ -14,6 +28,10 @@ export const SLOT_CATEGORY_LABEL = Object.freeze({
 
 export function loadPublicProfiles(kind = null) {
   return get('/public/profiles', kind ? { kind } : {})
+}
+
+export function loadFollowedProfiles() {
+  return get('/community/following')
 }
 
 export function loadPublicProfile(handle) {
