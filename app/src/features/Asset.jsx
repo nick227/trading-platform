@@ -108,7 +108,7 @@ export default function Asset() {
   const symbol = String(ticker ?? '').toUpperCase().trim()
   const queryParams = new URLSearchParams(location?.search || '')
   const strategyContext = (queryParams.get('strategy') || queryParams.get('template') || '').trim() || null
-  const stocksBackHref = `/opportunities?symbol=${encodeURIComponent(symbol)}${strategyContext ? `&strategy=${encodeURIComponent(strategyContext)}` : ''}`
+  const stocksBackHref = '/assets'
   const templateMetrics = null
   const templateLoading = false
 
@@ -330,7 +330,7 @@ export default function Asset() {
     return (
       <div className="l-page l-container-sm">
         <h1 className="hero">Missing ticker</h1>
-        <Link className="btn btn-sm btn-primary inline-block mt-3" to="/opportunities">Back to Stocks</Link>
+        <Link className="btn btn-sm btn-primary inline-block mt-3" to="/assets">Back to Stocks</Link>
       </div>
     )
   }

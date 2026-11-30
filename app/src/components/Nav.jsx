@@ -9,6 +9,7 @@ import ModeBadge from './ModeBadge'
 const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') || p.startsWith('/research-partners/') },
+  { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') || p.startsWith('/agents') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
@@ -92,6 +93,7 @@ export default function Nav() {
             </>
           ) : (
             <>
+              <Link to="/assets" className={`tl-nav-link ${location.pathname === '/assets' || location.pathname.startsWith('/assets/') ? 'is-active' : ''}`} aria-current={location.pathname === '/assets' || location.pathname.startsWith('/assets/') ? 'page' : undefined}>Stocks</Link>
               <Link to="/profiles" className={`tl-nav-link ${location.pathname.startsWith('/profiles') || location.pathname.startsWith('/u/') || location.pathname.startsWith('/strategies') ? 'is-active' : ''}`} aria-current={location.pathname.startsWith('/profiles') || location.pathname.startsWith('/strategies') ? 'page' : undefined}>Community</Link>
               <Link to="/ai-stock-trader" className="tl-nav-link">AI Trader</Link>
               <Link to="/auth" className="tl-nav-link">Sign in</Link>
