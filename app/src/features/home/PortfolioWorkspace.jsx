@@ -23,7 +23,6 @@ export function PortfolioSchedule({ calendar }) {
     <section className="tl-section" id="schedule" aria-labelledby="portfolio-schedule-title">
       <div className="tl-section-head">
         <h2 className="tl-section-title" id="portfolio-schedule-title">Schedule</h2>
-        <Link to="/schedule">Full calendar</Link>
       </div>
       <ol className="tl-portfolio-week">
         {week.map(date => {

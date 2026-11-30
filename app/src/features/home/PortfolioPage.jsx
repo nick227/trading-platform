@@ -4,6 +4,8 @@ import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
 import { loadCommunityCalendar, loadMySyncs, loadOwnedBuyLists } from '../community/communityApi'
+import { loadTransactions } from './homeApi'
+import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
 import BotRow from '../../ui/BotRow'
 import ActivityFeed from '../../ui/ActivityFeed'
@@ -23,8 +25,8 @@ const COLUMNS = [
 
 /** The account workspace: investments, the bots that trade them, and what those bots have done. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult, listsResult, syncResult, calendarResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar()
+  const [valuationResult, botsResult, listsResult, syncResult, calendarResult, transactionsResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), loadTransactions()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -37,7 +39,8 @@ async function loadPortfolio() {
     decisions: mine?.decisions ?? [],
     lists: listsResult.status === 'fulfilled' ? listsResult.value?.buyLists ?? [] : [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
-    calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null
+    calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null,
+    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
   }
 }
 
@@ -150,6 +153,24 @@ export default function PortfolioPage() {
           {data.decisions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
         </div>
         <ActivityFeed items={data.decisions} limit={showAllActivity ? data.decisions.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
+      </section>
+
+      <section className="tl-section" id="transactions" aria-labelledby="portfolio-transactions-title">
+        <h2 className="tl-section-title" id="portfolio-transactions-title">Transactions</h2>
+        <TransactionsTable
+          transactions={(data.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
+            id: row.id,
+            session: String(row.filledAt || row.createdAt || '').slice(0, 10),
+            side: String(row.side || '').toLowerCase(),
+            symbol: row.symbol,
+            quantity: row.filledQuantity ?? row.quantity,
+            price: row.filledPrice,
+            value: Number(row.filledQuantity ?? row.quantity) * Number(row.filledPrice),
+            realizedPnl: null
+          }))}
+          emptyTitle="No transactions yet"
+          emptyDescription="Buys and sells on this paper account are listed here."
+        />
       </section>
 
       {v && v.source !== 'none' && <section className="tl-portfolio-investments" id="holdings" aria-labelledby="portfolio-holdings-title">

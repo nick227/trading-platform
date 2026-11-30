@@ -17,6 +17,21 @@ const ROSTER = Object.freeze([
 
 const byHandle = new Map(ROSTER.map(row => [row.handle, row]))
 
+export function listPersonalityRoster() {
+  return ROSTER.map(row => {
+    const stance = simulationStance(row.aggressiveness, row.riskTolerance)
+    return {
+      handle: row.handle,
+      name: row.name,
+      personality: row.personality,
+      methodology: row.methodology,
+      universe: row.universe,
+      aggressiveness: stance.aggressiveness,
+      riskTolerance: stance.riskTolerance
+    }
+  })
+}
+
 export function personalityStarter(handle) {
   const row = byHandle.get(String(handle || '').trim())
   if (!row) return null

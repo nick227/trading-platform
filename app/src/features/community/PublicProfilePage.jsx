@@ -5,8 +5,7 @@ import {
   HoldingsTable,
   LatestCheck,
   PerformanceChart,
-  PerformanceKpis,
-  TransactionsTable
+  PerformanceKpis
 } from '../platformBots/RecordedPerformance'
 import { STATUS_LABEL } from '../platformBots/platformBotsApi'
 import { moneyWhole, plural } from '../../ui/format'
@@ -22,6 +21,7 @@ import ProfileConversation from './ProfileConversation'
 import SyncPersonality from './SyncPersonality'
 import ProfileCalendar from './ProfileCalendar'
 import ScheduleImport from './ScheduleImport'
+import ProfileOwnerFields from './ProfileOwnerFields'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -174,10 +174,8 @@ export default function PublicProfilePage() {
               {followBusy ? 'Saving…' : viewerRelationship?.isFollowing ? 'Following' : 'Follow'}
             </button>
           )}
-          {capabilities?.publish?.available && (
-            <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm" data-testid="action-publish">
-              Edit profile
-            </Link>
+          {capabilities?.publish?.available && profile.profileKind === 'member' && (
+            <Link to="/profile" className="tl-btn tl-btn--secondary tl-btn--sm" data-testid="action-publish">Account</Link>
           )}
         </div>
         {capabilities?.sync?.available && <ScheduleImport schedules={schedules} />}
@@ -188,14 +186,13 @@ export default function PublicProfilePage() {
         title="Approach"
         testId="section-philosophy"
       >
-        {profile.philosophy ? (
-          <p className="tl-profile-philosophy">{profile.philosophy}</p>
-        ) : (
-          <ContentState
-            title="No approach yet"
-            description="This profile has not written one."
-            testId="philosophy-empty"
-          />
+        {viewerRelationship?.isOwner && profile.profileKind === 'member' && (
+          <ProfileOwnerFields profile={profile} onSaved={load} />
+        )}
+        {!(viewerRelationship?.isOwner && profile.profileKind === 'member') && (
+          profile.philosophy
+            ? <p className="tl-profile-philosophy">{profile.philosophy}</p>
+            : <ContentState title="No approach yet" description="This profile has not written one." testId="philosophy-empty" />
         )}
 
         {profile.showcasedAgents?.length > 0 && (
@@ -246,8 +243,6 @@ export default function PublicProfilePage() {
             <PerformanceChart bot={simulation} />
             <h3 className="tl-content-subheading">Positions</h3>
             <HoldingsTable positions={simulation.positions} />
-            <h3 className="tl-content-subheading">Transactions</h3>
-            <TransactionsTable transactions={simulation.transactions} />
             <p className="tl-public-disclosure tl-small tl-muted">{simulation.disclosure}</p>
           </div>
         )}

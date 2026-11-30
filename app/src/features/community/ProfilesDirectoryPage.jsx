@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
@@ -83,7 +83,7 @@ export default function ProfilesDirectoryPage() {
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
-      <PageIdentity title="Community" />
+      <PageIdentity title="Community" action={user ? <Link to="/agents/new" className="tl-btn tl-btn--primary tl-btn--sm">New agent</Link> : null} />
 
       <div className="tl-directory-bar">
         <label className="tl-directory-search">

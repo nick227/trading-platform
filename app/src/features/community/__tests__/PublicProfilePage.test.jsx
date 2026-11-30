@@ -200,7 +200,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('public-profile-page')).toBeInTheDocument())
 
     expect(screen.getByTestId('profile-operated-by')).toHaveTextContent('Operated by @maya')
-    expect(screen.getByTestId('action-publish')).toHaveAttribute('href', '/profile/public')
+    expect(screen.queryByTestId('action-publish')).not.toBeInTheDocument()
     expect(screen.getByTestId('philosophy-empty')).toBeInTheDocument()
     expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
     expect(screen.getByTestId('schedules-empty')).toBeInTheDocument()

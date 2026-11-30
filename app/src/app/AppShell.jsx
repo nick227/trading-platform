@@ -26,7 +26,7 @@ const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePa
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
-const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
+const CreateAgentPage = lazy(() => import('../features/community/CreateAgentPage'))
 const BuyListPage = lazy(() => import('../features/community/BuyListPage'))
 const PublishedListPage = lazy(() => import('../features/community/PublishedListPage'))
 
@@ -88,10 +88,9 @@ function AppLayout() {
       '/profiles': 'Community',
       '/buy-lists': 'List',
       '/lists': 'List',
-      '/schedule': 'Schedule',
+      '/agents/new': 'New agent',
       '/research': 'Research',
-      '/my-agents': 'My Agents',
-      '/research-partners': 'My Agents',
+      '/research-partners': 'Research',
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
       '/alpha-engine': 'Alpha Engine',
@@ -141,7 +140,8 @@ export function AppShell() {
         <Route path="/alpha-engine/*" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
-        <Route path="/my-agents" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
+        <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />
+        <Route path="/agents/new" element={<Protected><Suspense fallback={<PageSkeleton />}><CreateAgentPage /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
@@ -171,7 +171,7 @@ export function AppShell() {
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />
-        <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
+        <Route path="/schedule" element={<Navigate to="/portfolio#schedule" replace />} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
         <Route

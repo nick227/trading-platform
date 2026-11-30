@@ -5,6 +5,7 @@ import {
   listCommunityResearchFeed,
   listPublicProfileDirectory
 } from '../services/community/index.js'
+import { listPersonalityRoster } from '../services/community/personalityRoster.js'
 
 async function resolveOptionalViewerId(request, prismaClient = prisma) {
   try {
@@ -48,6 +49,11 @@ export default async function publicProfileRoutes(app) {
     } catch (err) {
       return sendCommunityError(reply, err)
     }
+  })
+
+  app.get('/starters', async (_request, reply) => {
+    reply.header('Cache-Control', 'public, max-age=60')
+    return { data: { personalities: listPersonalityRoster() } }
   })
 
   app.get('/feed', async (request, reply) => {

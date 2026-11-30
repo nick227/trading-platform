@@ -81,7 +81,7 @@ async function mockAgentApi(page) {
 
 test('a person manages two agents from the conversation', async ({ page }) => {
   await mockAgentApi(page)
-  await page.goto('/my-agents')
+  await page.goto('/research-partners')
   await expect(page.getByRole('heading', { name: 'My Agents' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Ada' })).toBeVisible()
   await expect(page.getByRole('button', { name: 'Bea' })).toBeVisible()

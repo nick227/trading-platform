@@ -1,5 +1,7 @@
+import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
+import { loadCommunityWorkspace } from '../features/community/communityApi'
 import { prefetchByPath } from '../app/pagePrefetch'
 import ModeBadge from './ModeBadge'
 
@@ -7,9 +9,7 @@ import ModeBadge from './ModeBadge'
 const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
-  { path: '/my-agents', label: 'My Agents', match: p => p.startsWith('/my-agents') || p.startsWith('/research-partners') },
-  { path: '/schedule', label: 'Schedule', match: p => p.startsWith('/schedule') },
-  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') },
+  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') || p.startsWith('/agents') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
 
@@ -19,6 +19,25 @@ function Mark() {
       <circle cx="16" cy="16" r="12" stroke="currentColor" strokeWidth="2.2" />
       <path d="M11 16.2l3.2 3.2L21 12.6" stroke="currentColor" strokeWidth="2.4" strokeLinecap="round" strokeLinejoin="round" />
     </svg>
+  )
+}
+
+function AccountAvatar({ user, active }) {
+  const [href, setHref] = useState('/profile/public')
+  useEffect(() => {
+    let live = true
+    Promise.resolve(loadCommunityWorkspace())
+      .then(data => {
+        const member = (data?.profiles ?? []).find(profile => profile.profileKind === 'member' && profile.handle)
+        if (live && member) setHref(`/u/${member.handle}`)
+      })
+      .catch(() => {})
+    return () => { live = false }
+  }, [])
+  return (
+    <Link to={href} className={`tl-nav-avatar ${active ? 'is-active' : ''}`} aria-label="Your profile" title="Your profile">
+      {initials(user)}
+    </Link>
   )
 }
 
@@ -69,14 +88,7 @@ export default function Nav() {
                   Admin
                 </Link>
               )}
-              <Link
-                to="/profile"
-                className={`tl-nav-avatar ${location.pathname.startsWith('/profile') ? 'is-active' : ''}`}
-                aria-label="Account"
-                title="Account"
-              >
-                {initials(user)}
-              </Link>
+              <AccountAvatar user={user} active={location.pathname.startsWith('/u/') || location.pathname.startsWith('/profile')} />
             </>
           ) : (
             <>

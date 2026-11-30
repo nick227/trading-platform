@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
+import { Navigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { ContentSection, ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import {
@@ -25,14 +26,13 @@ export default function ProfileStudioPage() {
   const [busy, setBusy] = useState(false)
 
   // Create/Edit Profile state
-  const [profileMode, setProfileMode] = useState('member') // 'member' | 'agent'
+  const profileMode = 'member'
   const [handle, setHandle] = useState('')
   const [displayName, setDisplayName] = useState('')
   const [visibility, setVisibility] = useState('public')
   const [headline, setHeadline] = useState('')
   const [philosophy, setPhilosophy] = useState('')
   const [tagsText, setTagsText] = useState('')
-  const [researchPartnerId, setResearchPartnerId] = useState('')
   const [linkSimPortfolio, setLinkSimPortfolio] = useState(false)
 
   // Publish Research state
@@ -98,11 +98,10 @@ export default function ProfileStudioPage() {
           headline: headline || null,
           philosophy: philosophy || null,
           methodologyTags: parseTags(tagsText),
-          ...(profileMode === 'agent' ? { researchPartnerId } : {}),
           ...(linkSimPortfolio && simPortfolioId ? { featuredPortfolioId: simPortfolioId } : {})
         })
         setHandle('')
-        setNotice(profileMode === 'agent' ? 'Created showcased AI agent profile.' : 'Created your community member profile.')
+        setNotice('Created your community member profile.')
       }
       await load()
     } catch (err) {
@@ -137,12 +136,14 @@ export default function ProfileStudioPage() {
     }
   }
 
+  if (memberProfile?.handle) return <Navigate to={`/u/${memberProfile.handle}`} replace />
+
   return (
     <main className="tl-page" data-testid="profile-studio-page">
       <PageIdentity
         title="Your profile"
         description="What other people see."
-        action={<Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Browse directory</Link>}
+        action={<Link to="/profile" className="tl-btn tl-btn--secondary tl-btn--sm">Account</Link>}
       />
 
       {notice && <div className="tl-notice" role="status">{notice}</div>}
@@ -189,31 +190,6 @@ export default function ProfileStudioPage() {
           <ContentSection
             title={profileMode === 'member' && memberProfile ? 'Edit' : 'Create'}
           >
-            <div className="tl-filter-tabs">
-              <button
-                type="button"
-                className={`tl-btn tl-btn--sm ${profileMode === 'member' ? '' : 'tl-btn--secondary'}`}
-                onClick={() => setProfileMode('member')}
-              >
-                {memberProfile ? 'Edit your profile' : 'Person'}
-              </button>
-              <button
-                type="button"
-                className={`tl-btn tl-btn--sm ${profileMode === 'agent' ? '' : 'tl-btn--secondary'}`}
-                onClick={() => {
-                  setProfileMode('agent')
-                  setHandle('')
-                  setDisplayName('')
-                  setHeadline('')
-                  setPhilosophy('')
-                  setTagsText('')
-                  setLinkSimPortfolio(false)
-                }}
-              >
-                AI agent
-              </button>
-            </div>
-
             <form className="tl-studio-form" onSubmit={saveMemberOrAgentProfile} data-testid="studio-profile-form">
               {(profileMode === 'agent' || !memberProfile) && (
                 <div className="tl-studio-field">
@@ -225,25 +201,6 @@ export default function ProfileStudioPage() {
                     placeholder="e.g. alex_macro"
                     required
                   />
-                </div>
-              )}
-
-              {profileMode === 'agent' && (
-                <div className="tl-studio-field">
-                  <label htmlFor="studio-partner">Your agent</label>
-                  <select
-                    id="studio-partner"
-                    value={researchPartnerId}
-                    onChange={e => setResearchPartnerId(e.target.value)}
-                    required
-                  >
-                    <option value="">Choose an agent</option>
-                    {workspace.researchPartners.map(rp => (
-                      <option key={rp.id} value={rp.id}>
-                        {rp.name}
-                      </option>
-                    ))}
-                  </select>
                 </div>
               )}
 

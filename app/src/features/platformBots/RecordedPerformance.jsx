@@ -78,8 +78,8 @@ export function HoldingsTable({ positions = [] }) {
   )
 }
 
-export function TransactionsTable({ transactions = [] }) {
-  if (!transactions.length) return <ContentState title="No transactions yet" description="Every simulated buy and sell this bot records will be listed here." testId="transactions-empty" />
+export function TransactionsTable({ transactions = [], emptyTitle = 'No transactions yet', emptyDescription = 'Every simulated buy and sell this bot records will be listed here.' }) {
+  if (!transactions.length) return <ContentState title={emptyTitle} description={emptyDescription} testId="transactions-empty" />
   return (
     <div className="tl-internal-scroll">
       <table className="tl-table" data-testid="transactions-table">
