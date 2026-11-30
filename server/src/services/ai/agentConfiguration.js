@@ -1,23 +1,44 @@
 /**
- * AgentConfigurationVersion content for sources and tools.
- * Personality and mandate validation stay in their own modules.
+ * AgentConfigurationVersion content.
+ * Sources and tools stay selectable. Personality is data on the same row.
  */
 import { resolveInformationAccess } from './agentInformationCatalog.js'
+import { PERSONALITY_PRESETS, validateMethodology, validatePersonality } from './agentPersonality.js'
 
-function platformOwner(userId) {
-  return userId === 'usr_platform_canonical' ||
-    (typeof userId === 'string' && userId.startsWith('usr_platform_'))
+const CONTENT_KEYS = ['sources', 'tools', 'personality', 'methodology']
+
+export function canReadConfiguration(readerUserId, ownerUserId) {
+  return readerUserId === ownerUserId || ownerUserId === 'usr_platform_canonical' ||
+    (typeof ownerUserId === 'string' && ownerUserId.startsWith('usr_platform_'))
 }
 
-export function validateAgentConfiguration(content) {
+export function validateAgentConfiguration(content, { requirePersonality = false } = {}) {
   if (!content || typeof content !== 'object' || Array.isArray(content)) {
     throw new Error('Invalid agent configuration')
   }
-  const keys = Object.keys(content)
-  if (keys.some(key => key !== 'sources' && key !== 'tools')) {
+  if (Object.keys(content).some(key => !CONTENT_KEYS.includes(key))) {
     throw new Error('Invalid agent configuration')
   }
-  return resolveInformationAccess(content)
+  const access = resolveInformationAccess(content)
+  const personality = content.personality ? validatePersonality(content.personality) : null
+  if (requirePersonality && !personality) throw new Error('Invalid agent configuration personality')
+  const methodology = content.methodology ? validateMethodology(content.methodology) : 'evidence_first'
+  return Object.freeze({
+    sources: access.sources,
+    tools: access.tools,
+    personality,
+    methodology
+  })
+}
+
+export function configurationFromPreset(preset, base = null) {
+  const selected = PERSONALITY_PRESETS[preset]
+  if (!selected) throw new Error('Invalid agent configuration preset')
+  const sources = base?.sources || ['news', 'filings']
+  const tools = base?.tools || ['get_research_evidence']
+  return validateAgentConfiguration({
+    sources, tools, personality: selected.personality, methodology: selected.methodology
+  }, { requirePersonality: true })
 }
 
 export async function informationAccessForBot(bot, prismaClient) {
@@ -28,7 +49,7 @@ export async function informationAccessForBot(bot, prismaClient) {
     include: { partner: { select: { userId: true } } }
   })
   if (!row?.partner) throw new Error('AI configuration version missing')
-  if (row.partner.userId !== bot.userId && !platformOwner(row.partner.userId)) {
+  if (!canReadConfiguration(bot.userId, row.partner.userId)) {
     throw new Error('AI configuration ownership mismatch')
   }
   return validateAgentConfiguration(row.content)

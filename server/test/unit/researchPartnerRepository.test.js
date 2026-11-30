@@ -15,13 +15,18 @@ function mockDb() {
       create: vi.fn().mockResolvedValue(partner),
       findFirst: vi.fn().mockResolvedValue(partner),
       updateMany: vi.fn().mockResolvedValue({ count: 1 }),
-      findMany: vi.fn().mockResolvedValue([partner])
+      findMany: vi.fn().mockResolvedValue([partner]),
+      update: vi.fn().mockResolvedValue(partner)
     },
     researchMandateVersion: {
       create: vi.fn().mockResolvedValue({ partnerId: partner.id, version: 1, content }),
       findUnique: vi.fn().mockResolvedValue({ partnerId: partner.id, version: 1, content }),
       findMany: vi.fn().mockResolvedValue([])
-    }
+    },
+    agentConfigurationVersion: {
+      create: vi.fn().mockResolvedValue({ id: 'cfg-1', partnerId: partner.id, version: 1 }),
+      findFirst: vi.fn()
+    },
   }
   db.$transaction = vi.fn(fn => fn(db))
   return db
@@ -34,6 +39,29 @@ describe('RP-02 authenticated research partner repository', () => {
     expect(db.$transaction).toHaveBeenCalledTimes(1)
     expect(db.researchPartner.create).toHaveBeenCalledWith({
       data: { userId: 'user-a', name: 'Energy', status: 'draft', currentMandateVersion: 1 }
+    })
+    expect(db.agentConfigurationVersion.create).toHaveBeenCalledWith({
+      data: expect.objectContaining({ partnerId: 'partner-1', version: 1, createdBy: 'user-a' })
+    })
+    expect(db.researchPartner.update).toHaveBeenCalledWith({
+      where: { id: 'partner-1' }, data: { currentConfigurationVersionId: 'cfg-1' }
+    })
+  })
+  it('changes personality without writing a new mandate version', async () => {
+    const db = mockDb()
+    db.researchPartner.findFirst.mockResolvedValue({
+      ...partner, currentConfigurationVersionId: 'cfg-1'
+    })
+    db.agentConfigurationVersion.findFirst.mockResolvedValue({
+      id: 'cfg-1', version: 1, content: { sources: ['news'], tools: ['get_research_evidence'] },
+      baseConfigurationVersionId: null
+    })
+    db.agentConfigurationVersion.create.mockResolvedValue({ id: 'cfg-2', version: 2 })
+    await createResearchPartnerRepository(db).reviseConfiguration('user-a', 'partner-1', 1, { preset: 'skeptical' })
+    expect(db.researchMandateVersion.create).not.toHaveBeenCalled()
+    expect(db.researchPartner.updateMany).toHaveBeenCalledWith({
+      where: { id: 'partner-1', userId: 'user-a', status: { not: 'archived' }, currentConfigurationVersionId: 'cfg-1' },
+      data: { currentConfigurationVersionId: 'cfg-2' }
     })
   })
   it('rejects cross-user retrieval and revision by always scoping owner', async () => {

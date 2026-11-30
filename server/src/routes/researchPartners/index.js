@@ -37,7 +37,11 @@ const owned = request => request.user.id
 export default async function researchPartnerRoutes(app) {
   app.post('/', { schema: { body: {
     ...bodySchema, required: ['name'],
-    properties: { name: { type: 'string' }, objective: { type: 'string' }, mandate: { type: 'object' } }
+    properties: {
+      name: { type: 'string' }, objective: { type: 'string' }, mandate: { type: 'object' },
+      configuration: { type: 'object' }, preset: { type: 'string', enum: ['balanced', 'skeptical', 'exploratory'] },
+      baseConfigurationVersionId: { type: 'string' }
+    }
   } } }, async (request, reply) => {
     try { return reply.code(201).send({ data: await repo.create(owned(request), request.body) }) }
     catch (e) { return handle(reply, e) }
@@ -56,6 +60,19 @@ export default async function researchPartnerRoutes(app) {
   } } }, async (request, reply) => {
     try { return { data: await repo.rename(owned(request), request.params.id, request.body.name, request.body.expectedUpdatedAt) } }
     catch (e) { return handle(reply, e) }
+  })
+  app.post('/:id/configurations', { schema: { body: {
+    ...bodySchema, required: ['expectedVersion'],
+    properties: {
+      expectedVersion: { type: 'integer', minimum: 1 },
+      configuration: { type: 'object' },
+      preset: { type: 'string', enum: ['balanced', 'skeptical', 'exploratory'] }
+    }
+  } } }, async (request, reply) => {
+    try {
+      return reply.code(201).send({ data: await repo.reviseConfiguration(owned(request), request.params.id,
+        request.body.expectedVersion, request.body) })
+    } catch (e) { return handle(reply, e) }
   })
   app.post('/:id/mandates', { schema: { body: {
     ...bodySchema, required: ['expectedVersion', 'mandate'],

@@ -849,7 +849,7 @@ model ResearchMandateVersion {
 }
 
 /// Immutable intelligence configuration, separate from ResearchMandateVersion.
-/// Content currently selects information sources and tools. Personality extends this row.
+/// Content selects sources, tools, personality, and methodology.
 model AgentConfigurationVersion {
   id                         String   @id @default(cuid()) @db.VarChar(191)
   partnerId                  String   @db.VarChar(191)
@@ -859,6 +859,7 @@ model AgentConfigurationVersion {
   createdBy                  String   @db.VarChar(191)
   createdAt                  DateTime @default(now())
   partner                    ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  sessions                   ResearchSession[]
 
   @@unique([partnerId, version])
   @@index([partnerId, createdAt])
@@ -869,6 +870,7 @@ model ResearchSession {
   partnerId      String    @db.VarChar(191)
   parentSessionId String?  @db.VarChar(191)
   mandateVersion Int
+  configurationVersionId String? @db.VarChar(191)
   question       String    @db.Text
   status         String    @default("queued") @db.VarChar(20)
   report         Json?
@@ -876,10 +878,12 @@ model ResearchSession {
   createdAt      DateTime  @default(now())
   completedAt    DateTime?
   partner        ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  configuration  AgentConfigurationVersion? @relation(fields: [configurationVersionId], references: [id], onDelete: Restrict)
   messages       ResearchMessage[]
   thesisAssessments ResearchThesisAssessment[]
   @@index([partnerId, createdAt])
   @@index([parentSessionId])
+  @@index([configurationVersionId])
   @@index([status, createdAt])
 }
 

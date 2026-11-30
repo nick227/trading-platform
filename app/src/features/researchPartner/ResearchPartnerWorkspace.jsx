@@ -2,6 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   approveMandate, createResearchPartner, createResearchSession, getResearchPartner,
+  reviseAgentConfiguration,
   listResearchPartners, listResearchSessions, runResearchSession,
   getResearchSession, addResearchFeedback, createFollowUpResearch, interpretResearchMessage,
   listConversationDrafts, answerResearchClarification, closeConversationDraft
@@ -108,6 +109,7 @@ export default function ResearchPartnerWorkspace() {
   const [selected, setSelected] = useState(null)
   const [name, setName] = useState('')
   const [objective, setObjective] = useState('')
+  const [preset, setPreset] = useState('balanced')
   const [question, setQuestion] = useState('')
   const [directionSeed, setDirectionSeed] = useState('')
   const [interpretWithAI, setInterpretWithAI] = useState(false)
@@ -137,10 +139,18 @@ export default function ResearchPartnerWorkspace() {
     try { return await fn() } catch (e) { setError(message(e)); return null }
     finally { setBusy(false) }
   }
+  const onPersonality = async event => {
+    event.preventDefault()
+    await action(async () => {
+      await reviseAgentConfiguration(partner.id, { expectedVersion: partner.configuration.version, preset })
+      setPartner(await getResearchPartner(partner.id))
+      setNotice('Personality saved as a new configuration version. The research objective is unchanged.')
+    })
+  }
   const onCreate = async event => {
     event.preventDefault()
     await action(async () => {
-      const created = await createResearchPartner({ name, objective })
+      const created = await createResearchPartner({ name, objective, preset })
       const full = await getResearchPartner(created.id)
       setPartner(full); setPartners(old => [created, ...old]); setSessions([])
       setName(''); setObjective(''); setSelected(null); setFocus('research'); setDirectionSeed(''); setProposedIntent(null); setClarificationAnswer('')
@@ -295,6 +305,12 @@ export default function ResearchPartnerWorkspace() {
         <label htmlFor="rp-name">Name</label>
         <input id="rp-name" value={name} onChange={e => setName(e.target.value)}
           maxLength={120} required placeholder="AI infrastructure researcher" />
+        <label htmlFor="rp-personality">Personality</label>
+        <select id="rp-personality" value={preset} onChange={e => setPreset(e.target.value)}>
+          <option value="balanced">Balanced</option>
+          <option value="skeptical">Skeptical</option>
+          <option value="exploratory">Exploratory</option>
+        </select>
         <label htmlFor="rp-objective">What should it investigate?</label>
         <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
           rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
@@ -306,8 +322,19 @@ export default function ResearchPartnerWorkspace() {
         <div className="tl-section-head">
           <h2 className="tl-section-title">{partner.name}</h2>
           <span className="tl-tag">Mandate v{partner.currentMandateVersion}</span>
+          {partner.configuration && <span className="tl-tag">Configuration v{partner.configuration.version}</span>}
         </div>
         <p>{partner.mandate?.content?.objective}</p>
+        {partner.configuration && <form className="rp-form" onSubmit={onPersonality}>
+          <label htmlFor="rp-personality-edit">Personality</label>
+          <select id="rp-personality-edit" value={preset} disabled={busy} onChange={e => setPreset(e.target.value)}>
+            <option value="balanced">Balanced</option>
+            <option value="skeptical">Skeptical</option>
+            <option value="exploratory">Exploratory</option>
+          </select>
+          <button className="tl-btn" type="submit" disabled={busy}>Save personality</button>
+          <p className="tl-section-note">Saving personality writes a new configuration version and leaves the research objective unchanged.</p>
+        </form>}
         <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || partner.id}>
           <summary>Change research direction</summary>
           <p className="tl-section-note">Research goals are hypotheses, not verified claims. Changes require approval.</p>
