@@ -4,13 +4,13 @@ import { money } from '../../ui/format'
 
 function whole(value) {
   const num = Number(value)
-  return Number.isFinite(num) ? num.toLocaleString() : null
+  return Number.isFinite(num) ? Math.round(num).toLocaleString() : null
 }
 
 export default function StockStats({ stats, company, history }) {
   const last = history?.length ? history[history.length - 1] : null
   const items = [
-    { key: 'cap', label: 'Market cap', value: stats?.marketCap ? compactMoney(stats.marketCap) : null },
+    { key: 'cap', label: 'Market cap', value: (stats?.marketCap || company?.marketCap) ? compactMoney(stats?.marketCap || company?.marketCap) : null },
     { key: 'volume', label: 'Average volume', value: stats?.avgVolume ? whole(stats.avgVolume) : null },
     { key: 'high', label: '52-week high', value: stats?.high52 ? money(stats.high52) : null },
     { key: 'low', label: '52-week low', value: stats?.low52 ? money(stats.low52) : null },
