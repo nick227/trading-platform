@@ -119,9 +119,14 @@ export function buildRelationshipCapabilities({ profile, viewerUserId = null }) 
       reason: isOwner ? 'own_profile' : !isPublic ? 'profile_private' : null
     },
     converse: {
-      available: false,
-      reason: 'conversational_runtime_pending',
-      note: 'Viewer-scoped agent conversation opens once configurable agent dialogue is enabled.'
+      available: Boolean(viewerUserId) && isPublic && !isOwner && Boolean(profile.publishedAgentSnapshotId),
+      requiresAuth: !viewerUserId,
+      reason: !viewerUserId ? 'sign_in_required'
+        : isOwner ? 'own_profile'
+        : !isPublic ? 'profile_private'
+        : profile.publishedAgentSnapshotId ? null
+        : 'missing_published_snapshot',
+      note: 'A private question stays with you. It does not change this profile or place an order.'
     },
     sync: {
       available: false,

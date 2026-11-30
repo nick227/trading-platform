@@ -18,6 +18,7 @@ import {
   SLOT_CATEGORY_LABEL,
   unfollowPublicProfile
 } from './communityApi'
+import ProfileConversation from './ProfileConversation'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -204,11 +205,12 @@ export default function PublicProfilePage() {
           )}
         </div>
 
+        {capabilities?.converse?.available && <ProfileConversation handle={profile.handle} />}
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
         <p className="tl-profile-gate-notes" data-testid="relationship-boundary-note">
           Following receives public research updates without changing your portfolio or schedule.
-          {(!capabilities?.converse?.available || !capabilities?.sync?.available || !capabilities?.customize?.available) &&
-            ' Agent conversation, schedule sync, and preset customization remain disabled until their runtime integrations are enabled.'}
+          {(!capabilities?.sync?.available || !capabilities?.customize?.available) &&
+            ' Schedule sync and preset customization remain disabled until their runtime integrations are enabled.'}
         </p>
       </header>
 

@@ -341,7 +341,7 @@ describe('Unified Public Profile Service & Capability Gates', () => {
 
     // Relationship independence & unavailability gates
     expect(detail.capabilities.follow.available).toBe(true)
-    expect(detail.capabilities.converse.available).toBe(false)
+    expect(detail.capabilities.converse.available).toBe(true)
     expect(detail.capabilities.sync.available).toBe(false)
     expect(detail.capabilities.customize.available).toBe(false)
     expect(detail.capabilities.publish.available).toBe(false)
@@ -412,7 +412,6 @@ describe('Unified Public Profile Service & Capability Gates', () => {
     await app.register(communityRoutes, { prefix: '/api/community' })
 
     for (const [url, expectedCap] of [
-      ['/api/community/profiles/evelyn/converse', 'converse'],
       ['/api/community/schedules/sched_1/sync', 'sync'],
       ['/api/community/schedules/sched_1/customize', 'customize']
     ]) {

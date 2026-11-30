@@ -9,6 +9,8 @@ import {
   getOwnerPublishingWorkspace,
   getUserCalendar
 } from '../services/community/index.js'
+import { createProfileConversationService } from '../services/community/profileConversation.js'
+import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
 
 function sendCommunityError(reply, err) {
   const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
@@ -57,6 +59,8 @@ function sendCapabilityUnavailable(reply, capability, message) {
  */
 export default async function communityRoutes(app) {
   const repo = createCommunityRepository(prisma)
+  const conversations = createProfileConversationService({ db: prisma, repo })
+  const admissions = createScheduleAdmissionService()
 
   app.get('/workspace', async (request, reply) => {
     try {
@@ -162,10 +166,30 @@ export default async function communityRoutes(app) {
     }
   })
 
+  app.get('/profiles/:handle/converse', async (request, reply) => {
+    try {
+      return { data: await conversations.list(request.user.id, request.params.handle) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.post('/profiles/:handle/converse', async (request, reply) => {
+    try {
+      const data = await conversations.start(request.user.id, request.params.handle, request.body?.question)
+      return reply.code(201).send({ data })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.post('/calendar/research-admissions', async (request, reply) => {
+    try {
+      const data = await admissions.admitToday(request.user.id)
+      return reply.code(201).send({ data })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
   // Explicit runtime-availability gates keeping unimplemented relationships unavailable.
-  app.post('/profiles/:handle/converse', async (_request, reply) =>
-    sendCapabilityUnavailable(reply, 'converse', 'Viewer-scoped agent conversation is not yet enabled.')
-  )
   app.post('/schedules/:packageId/sync', async (_request, reply) =>
     sendCapabilityUnavailable(reply, 'sync', 'Schedule installation is unavailable until unified dispatch is verified.')
   )

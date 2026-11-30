@@ -58,9 +58,16 @@ export async function getUserCalendar(userId, { month, now = new Date(), prismaC
       select: { botId: true, type: true, detail: true, createdAt: true }
     }) : [],
     partnerIds.length ? prismaClient.researchSession.findMany({
-      where: { partnerId: { in: partnerIds }, status: 'completed', completedAt: { gte: from, lt: to } },
-      orderBy: { completedAt: 'asc' }, take: 500,
-      select: { id: true, partnerId: true, question: true, completedAt: true }
+      where: {
+        partnerId: { in: partnerIds },
+        viewerUserId: null,
+        OR: [
+          { status: 'completed', completedAt: { gte: from, lt: to } },
+          { status: 'queued', createdAt: { gte: from, lt: to } }
+        ]
+      },
+      orderBy: { createdAt: 'asc' }, take: 500,
+      select: { id: true, partnerId: true, question: true, status: true, createdAt: true, completedAt: true }
     }) : [],
     partnerIds.length ? prismaClient.researchMonitor.findMany({
       where: { partnerId: { in: partnerIds }, status: 'active' },
@@ -112,13 +119,21 @@ export async function getUserCalendar(userId, { month, now = new Date(), prismaC
     })
   }
   for (const s of sessions) {
-    const date = etDate(s.completedAt); const day = days.get(date)
+    const queued = s.status === 'queued'
+    const date = etDate(queued ? s.createdAt : s.completedAt); const day = days.get(date)
     if (!day) continue
-    day.activity.research += 1
-    push(date, day.items, {
-      kind: 'research', at: s.completedAt, agentName: partnerName.get(s.partnerId) ?? null,
-      label: `Research completed: ${String(s.question).slice(0, 110)}`
-    })
+    if (queued) {
+      push(date, day.items, {
+        kind: 'research_queued', at: s.createdAt, agentName: partnerName.get(s.partnerId) ?? null,
+        label: `Research queued: ${String(s.question).slice(0, 110)}`
+      })
+    } else {
+      day.activity.research += 1
+      push(date, day.items, {
+        kind: 'research', at: s.completedAt, agentName: partnerName.get(s.partnerId) ?? null,
+        label: `Research completed: ${String(s.question).slice(0, 110)}`
+      })
+    }
   }
 
   // Upcoming: only schedules that are really armed.

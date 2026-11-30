@@ -2,12 +2,13 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ContentSection, ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { plural, sessionDate } from '../../ui/format'
-import { loadCommunityCalendar } from './communityApi'
+import { loadCommunityCalendar, queueTodayResearch } from './communityApi'
 import './schedule.css'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
 const KIND_LABEL = {
   fill: 'Simulated trade', decision: 'Decision', risk_hold: 'Risk hold', research: 'Research',
+  research_queued: 'Research queued',
   settle: 'Order settlement', watch: 'Rule bots', monitor: 'Evidence check', proposal_deadline: 'Review deadline'
 }
 
@@ -122,6 +123,8 @@ export default function SchedulePage() {
   const [month, setMonth] = useState(null)
   const [selected, setSelected] = useState(null)
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
+  const [queueNotice, setQueueNotice] = useState('')
+  const [queueBusy, setQueueBusy] = useState(false)
 
   const load = useCallback(async key => {
     setState(s => ({ ...s, status: 'loading', error: null }))
@@ -170,6 +173,26 @@ export default function SchedulePage() {
               <div><dt>Paused bots</dt><dd>{p.pausedBots}</dd></div>
             </dl>
           )}
+
+          {p?.researchAgents > 0 && (
+            <button type="button" className="tl-btn tl-btn--sm" data-testid="queue-research" disabled={queueBusy}
+              onClick={async () => {
+                setQueueBusy(true)
+                setQueueNotice('')
+                try {
+                  const result = await queueTodayResearch()
+                  setQueueNotice(`Queued ${result.admitted.length} research ${result.admitted.length === 1 ? 'session' : 'sessions'} for ${result.date}. Nothing runs and no order is placed.`)
+                  await load(month)
+                } catch (err) {
+                  setQueueNotice(err.serverMessage || err.message || 'Research could not be queued.')
+                } finally {
+                  setQueueBusy(false)
+                }
+              }}>
+              Queue today's research
+            </button>
+          )}
+          {queueNotice && <p role="status" className="tl-section-note">{queueNotice}</p>}
 
           {!data.schedulerOn && (
             <div className="tl-notice tl-notice--warn" role="status">The research scheduler is switched off, so no AI research cycles are projected.</div>

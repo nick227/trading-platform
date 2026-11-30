@@ -6,6 +6,8 @@ import { createResearchPartnerEvidenceCollector } from './evidenceBridge.js'
 import { planResearchInvestigation } from './researchPlanner.js'
 import { validateResearchQuestion } from './mandate.js'
 import { configurationInstructions } from '../ai/agentPersonality.js'
+import { engineClient } from '../../clients/engine.js'
+import { collectAnalyticalToolEvidence } from './researchAnalyticalTools.js'
 import { ResearchPartnerNotFoundError, ResearchPartnerConflictError } from './repository.js'
 
 
@@ -170,7 +172,13 @@ export function createResearchSessionService({
         const evidenceSnapshot = await evidenceCollector({
           mandate: mandate.content, question: session.question, plan
         })
-        const sources = evidenceSnapshot.records
+        const analytical = await collectAnalyticalToolEvidence({
+          configuration: configuration?.content,
+          mandate: mandate.content,
+          asOfSession: evidenceSnapshot.asOfSession,
+          engine: engineClient
+        })
+        const sources = [...evidenceSnapshot.records, ...analytical]
         const previous = session.parentSessionId
           ? await db.researchSession.findFirst({
               where: { id: session.parentSessionId, partnerId, status: 'completed' }
