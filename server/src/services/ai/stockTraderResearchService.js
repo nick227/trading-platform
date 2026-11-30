@@ -14,6 +14,7 @@ import { STOCK_TRADER_PROMPT_VERSION, buildStockTraderPrompts, validateStockTrad
 import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
 import { spySessionIsFresh } from './aiMarketFreshness.js'
 import { buildResearchBundle, storedDecision, storedSnapshot, toolExchangesFromInvestigation } from './researchBundle.js'
+import { informationAccessForBot } from './agentConfiguration.js'
 
 export async function runStockTraderResearch({
   bot,
@@ -63,12 +64,17 @@ export async function runStockTraderResearch({
   })
   const { systemPrompt, userPrompt } = buildStockTraderPrompts(snapshot, definition)
   const model = definition.model
+  const informationAccess = await informationAccessForBot(bot, prismaClient)
   const fingerprint = createHash('sha256').update(JSON.stringify({
     botId: bot.id, portfolioId: portfolio.id, providerName, model,
     promptVersion: STOCK_TRADER_PROMPT_VERSION,
     definitionVersion: definition.version,
     snapshotFingerprint: snapshot.fingerprint,
-    systemPrompt, userPrompt
+    systemPrompt, userPrompt,
+    ...(config?.configurationVersionId ? {
+      configurationVersionId: config.configurationVersionId,
+      informationTools: informationAccess.tools
+    } : {})
   })).digest('hex')
   // One paid research claim per bot, strategy version and completed market session.
   // Data changes within a session must not create additional paid calls.
@@ -148,6 +154,7 @@ export async function runStockTraderResearch({
       const guided = await runToolGuidedStockResearch({
         snapshot, definition, engine,
         ...(toolRegistry ? { toolRegistry } : {}),
+        ...(informationAccess ? { permittedTools: informationAccess.tools } : {}),
         invokeModel
       })
       response = guided.response

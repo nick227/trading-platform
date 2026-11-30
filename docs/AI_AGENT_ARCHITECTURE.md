@@ -81,6 +81,18 @@ Stable ids during the migration: `AI_FLEET_CLOCK`, `ENABLE_AI_SCHEDULER`, `bot_p
 
 Confirm before either side edits `botDefinitions.js`, `providerRegistry.js`, `researchToolGateway.js`, `decisionMemory.js`, `aiFleetClock.js`, `scheduler.js`, or the Research Partner models.
 
+## Analytical sources
+
+Alpha Engine already publishes rankings, discovery candidates, price-range forecasts, consensus, recommendations, stats, regime, company data, ticker performance, and ticker accuracy through `server/src/clients/engine.js` and `getResearchConsole`. Before this change, agent research called daily bars, session close, candles, tickers, and, for momentum, regime. Screening scores in `stockScreener.js` stay the bot's own point-in-time eligibility check. Agents do not recompute them, and they do not recompute a forecast.
+
+`agentInformationCatalog.js` is the selectable list. `agentAnalyticalContext.js` reads the published payload and drops everything except the fields the tool is allowed to show. `AgentConfigurationVersion.content` is `{ sources, tools }`. A tool is available only when its source is selected. With no `bot.config.configurationVersionId`, the stock trader still uses its definition's tool list. A pinned configuration replaces that list with the selected tools and is refused when it belongs to another user. Platform-owned presets remain readable.
+
+`PublishedAgentSnapshot` should store `sourceConfigurationVersionId` as an opaque id beside `sourceMandateVersion`. It does not embed the configuration body. That column belongs in Antigravity's profile migration. Schedule pinning of the id stays with Antigravity.
+
+Still unpublished to agents, and still not new providers: attribution, prediction traces, the strategy catalog, and the ML console. Each can be added as another source id on this catalog.
+
+The next implementation MRs are: personality and methodology on this same configuration record, then the create-and-converse milestone, then momentum reading the same access resolver. Order checks and paper execution stay unchanged.
+
 ## First milestone
 
 The first working slice is a custom agent, a persistent conversation, and a same-evidence comparison. Schedule packages, public profiles, and the trader migration wait until that slice is real.

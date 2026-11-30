@@ -4,6 +4,7 @@
  * Every invocation is schema-checked, bounded and traceable to a bot definition.
  */
 import { createHash } from 'node:crypto'
+import { registerAgentAnalyticalTools } from './agentAnalyticalTools.js'
 
 const IDENTIFIER = /^[a-z][a-z0-9_]{1,79}$/
 const MAX_TOTAL_CALLS = 12
@@ -123,14 +124,16 @@ const symbolFromContext = (symbol, ctx) => {
   }
   const shortlist = ctx.screening?.shortlist || []
   const held = ctx.portfolio?.positions || []
-  if (!shortlist.some(row => row.symbol === symbol) && !held.some(p => p.symbol === symbol)) {
+  const related = ctx.relatedSymbols || []
+  if (!shortlist.some(row => row.symbol === symbol) && !held.some(p => p.symbol === symbol) &&
+      !related.includes(symbol)) {
     throw new AiResearchToolError('symbol_not_authorized')
   }
   return symbol
 }
 
 export function createDefaultAiResearchTools() {
-  return createAiResearchToolRegistry()
+  const registry = createAiResearchToolRegistry()
     .register({
       id: 'get_stock_metrics', version: '1.0.0',
       validate: (args, ctx) => {
@@ -210,4 +213,5 @@ export function createDefaultAiResearchTools() {
         records: ctx.evidence.records.filter(r => r.sourceId === sourceId).slice(0, 10)
       })
     })
+  return registerAgentAnalyticalTools(registry, AiResearchToolError)
 }

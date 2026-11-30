@@ -803,10 +803,12 @@ model ResearchPartner {
   name                  String   @db.VarChar(120)
   status                String   @default("draft") @db.VarChar(16)
   currentMandateVersion Int      @default(1)
+  currentConfigurationVersionId String? @db.VarChar(191)
   createdAt             DateTime @default(now())
   updatedAt             DateTime @updatedAt
   archivedAt            DateTime?
   mandates              ResearchMandateVersion[]
+  configurations        AgentConfigurationVersion[]
   sessions              ResearchSession[]
   dialogues             ResearchMandateDialogue[]
   conversationDrafts    ResearchConversationDraft[]
@@ -842,6 +844,22 @@ model ResearchMandateVersion {
   createdBy String   @db.VarChar(191)
   createdAt DateTime @default(now())
   partner   ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  @@unique([partnerId, version])
+  @@index([partnerId, createdAt])
+}
+
+/// Immutable intelligence configuration, separate from ResearchMandateVersion.
+/// Content currently selects information sources and tools. Personality extends this row.
+model AgentConfigurationVersion {
+  id                         String   @id @default(cuid()) @db.VarChar(191)
+  partnerId                  String   @db.VarChar(191)
+  version                    Int
+  baseConfigurationVersionId String?  @db.VarChar(191)
+  content                    Json
+  createdBy                  String   @db.VarChar(191)
+  createdAt                  DateTime @default(now())
+  partner                    ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
   @@unique([partnerId, version])
   @@index([partnerId, createdAt])
 }
