@@ -16,6 +16,8 @@ export function validationLabel(value) {
   const text = String(value)
   if (text.startsWith('insufficient_sample')) return text.replace('insufficient_sample', 'Too few outcomes')
   if (text.startsWith('insufficient_forward_history')) return 'Too few forecast dates'
+  if (text.startsWith('not supported')) return 'Not supported'
+  if (text === 'supported') return 'Supported'
   const labels = {
     passes: 'Validated',
     beat_baseline: 'Validated',

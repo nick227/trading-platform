@@ -6,7 +6,7 @@ import { ExportLink, Pager } from './consoleParts'
 const BASE = ['ticker', 'strategy_id', 'prediction', 'horizon', 'entry_price', 'confidence', 'timestamp']
 const RANGE = ['range_low', 'range_median', 'range_high']
 
-const TEXT = new Set(['ticker', 'strategy_id', 'prediction', 'symbol', 'strategy_type', 'reason', 'horizon', 'horizon_sessions', 'feature_session', 'session'])
+const TEXT = new Set(['ticker', 'strategy_id', 'prediction', 'symbol', 'strategy_type', 'reason', 'horizon', 'horizon_sessions', 'feature_session', 'session', 'experimental_tilt'])
 
 export default function ForecastTable({ rows, dataset, onPage, filename = 'predictions.csv', title = 'Predictions', columns: chosen, empty = 'No prediction is stored.' }) {
   const [sort, setSort] = useState({ key: 'ticker', dir: 'asc' })

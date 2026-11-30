@@ -66,7 +66,7 @@ function payload(path) {
       latest: {
         total: 278,
         rows: [
-          { ticker: 'NVDA', horizon_sessions: 5, feature_session: '2026-11-27', close: 140.2, lower80: 128, lower50: 134, median: 141, upper50: 148, upper80: 156, median_move_pct: 0.006 },
+          { ticker: 'NVDA', horizon_sessions: 5, feature_session: '2026-11-27', close: 140.2, lower80: 128, lower50: 134, median: 141, upper50: 148, upper80: 156, median_move_pct: 0.006, experimental_direction: { tilt: 'above the universe median', qualified: false } },
           { ticker: 'NVDA', horizon_sessions: 30, feature_session: '2026-11-27', close: 140.2, lower80: 120, median: 150, upper80: 170, median_move_pct: 0.006 },
         ],
       },
@@ -116,7 +116,9 @@ describe('AlphaEnginePage', () => {
     expect(screen.getByRole('button', { name: 'Expected move' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Forecast period' })).toBeInTheDocument()
     expect(screen.getByText('$141.00')).toBeInTheDocument()
-    expect(screen.getByText('5 sessions')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: '50% lower' })).toBeInTheDocument()
+    expect(screen.getByText('Above the universe median. Experimental, not supported.')).toBeInTheDocument()
+    expect(screen.getByText('Not established above always buying')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Confidence' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Forecast results' })).not.toBeInTheDocument()
     expect(screen.queryByText('+480.0%')).not.toBeInTheDocument()

@@ -96,6 +96,16 @@ describe('alpha engine console route', () => {
     expect(response.body.data.runs.rows[0].host).toBe('secret-host')
   })
 
+  it('proxies the forecast and summary sections', async () => {
+    engineClient.getResearchConsole.mockResolvedValue({ latest: { rows: [] } })
+    await request(app.server).get('/api/alpha-engine/console/forecasts').expect(200)
+    expect(engineClient.getResearchConsole).toHaveBeenCalledWith('forecasts', { admin: '0' })
+
+    engineClient.getResearchConsole.mockResolvedValue({ headline: { status: 'no_verified_result', items: [] } })
+    await request(app.server).get('/api/alpha-engine/console/summary').expect(200)
+    expect(engineClient.getResearchConsole).toHaveBeenCalledWith('summary', { admin: '0' })
+  })
+
   it('rejects an unknown section', async () => {
     const response = await request(app.server).get('/api/alpha-engine/console/controls').expect(404)
     expect(response.body.error).toBe('unknown_section')

@@ -4,10 +4,10 @@ import { DataCard } from './consoleParts'
 import ForecastTable from './ForecastTable'
 import { discoveryRows, forecastStockCount, rangeRows } from './forecastView'
 import { useConsoleSection } from './useConsoleSection'
-import { evidenceLabel, experimentalResults, headlineFigures, resultName } from './summaryText'
+import { evidenceLabel, experimentalResults, headlineFigures, resultName, validationLabel } from './summaryText'
 
-const RANGES = ['ticker', 'horizon_sessions', 'reference_price', 'lower80', 'median', 'upper80', 'median_move_pct', 'feature_session']
-const STRATEGIES = ['label', 'evidence', 'hit_rate', 'baseline_always_up', 'edge_vs_baseline', 'n']
+const RANGES = ['ticker', 'horizon_sessions', 'reference_price', 'lower80', 'lower50', 'median', 'upper50', 'upper80', 'median_move_pct', 'experimental_tilt', 'feature_session']
+const STRATEGIES = ['label', 'evidence', 'hit_rate', 'baseline_always_up', 'edge_vs_baseline', 'n', 'validation']
 const DISCOVERIES = ['symbol', 'strategy_type', 'reason', 'session']
 
 function Headlines({ summary, stockCount }) {
@@ -38,6 +38,7 @@ function strategyRows(summary) {
     baseline_always_up: row.baseline_always_up,
     edge_vs_baseline: row.edge_vs_baseline,
     n: row.n,
+    validation: validationLabel(row.validation),
   }))
 }
 
@@ -69,7 +70,7 @@ export default function Dashboard({ summary }) {
       <Headlines summary={summary} stockCount={forecastStockCount(summary, forecasts.data?.latest)} />
       <section className="ae-panel">
         {forecasts.data ? <ForecastTable title="Latest stock forecasts" columns={RANGES} rows={rangeRows(listed)} filename="latest-forecasts.csv" empty="No price range is stored." /> : <p className="ae-note">Loading…</p>}
-        <p className="ae-note">Median price is the historical drift over the forecast period. It is not a price target.</p>
+        <p className="ae-note">The 50% and 80% prices are the forecast range. The median is typical historical drift. A 5-session tilt is experimental and is not supported.</p>
         <Link to="/alpha-engine/performance">Range coverage</Link>
       </section>
       <section className="ae-panel">

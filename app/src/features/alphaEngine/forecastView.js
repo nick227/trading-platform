@@ -1,14 +1,24 @@
 import { researchFinding } from './findings'
 
+export function experimentalTilt(value) {
+  const tilt = value?.tilt
+  if (!tilt) return null
+  const sentence = `${String(tilt).charAt(0).toUpperCase()}${String(tilt).slice(1)}`
+  return `${sentence}. Experimental, not supported.`
+}
+
 export function rangeRows(rows) {
   return (rows ?? []).map((row) => ({
     ticker: row.ticker,
     horizon_sessions: row.horizon_sessions,
     reference_price: row.close,
     lower80: row.lower80,
+    lower50: row.lower50,
     median: row.median,
+    upper50: row.upper50,
     upper80: row.upper80,
     median_move_pct: row.median_move_pct,
+    experimental_tilt: experimentalTilt(row.experimental_direction),
     feature_session: row.feature_session,
   }))
 }
