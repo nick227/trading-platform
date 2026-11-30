@@ -203,7 +203,7 @@ export function createMemoryPrisma() {
   const txContext = new AsyncLocalStorage()
   let txQueue = Promise.resolve()
   const client = { _store: store }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog']) {
+  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot']) {
     client[name] = model(store, name)
   }
   client.$transaction = async (arg) => {

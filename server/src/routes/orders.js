@@ -2,10 +2,10 @@
 // Aggregates all ticker data needed for Orders.jsx in a single request.
 
 import alphaEngineService from '../services/alphaEngineService.js'
-import executionsService from '../services/executionsService.js'
 import { calculateFifoAccounting } from '../services/botAccountingService.js'
 import { authenticate } from '../middleware/authenticate.js'
-import { getUserAlpacaCredentialsOrThrow } from '../services/alpacaClockService.js'
+import prisma from '../loaders/prisma.js'
+import { ensureDefaultPaperPortfolio } from '../services/defaultPaperPortfolioService.js'
 
 // Cache with TTL policies (in-memory). Capped at MAX_CACHE_ENTRIES to prevent
 // unbounded growth across many tickers and user IDs.
@@ -47,13 +47,12 @@ function setCachedData(type, ticker, data, params = '') {
   cache.set(key, { data, timestamp: Date.now() })
 }
 
-async function getUserOwnershipData(ticker, userId = 'default') {
-  // Ownership is derived from executions (filled + queued) and is approximate.
-  const executions = await executionsService.getExecutions({
-    ticker,
-    userId,
-    limit: 100
-  })
+async function getUserOwnershipData(ticker, userId, portfolioId) {
+  // Full fill history is required for correct FIFO ownership; never truncate to recent orders.
+  const executions = { data: await prisma.execution.findMany({
+    where: { ticker, userId, portfolioId, filledQuantity: { gt: 0 } },
+    orderBy: [{ filledAt: 'asc' }, { id: 'asc' }]
+  }) }
 
   if (!executions.data || executions.data.length === 0) {
     return {
@@ -108,41 +107,29 @@ async function getUserOwnershipData(ticker, userId = 'default') {
 
 export default async function ordersRoutes(app) {
   app.addHook('preHandler', authenticate)
-  app.addHook('preHandler', async (request, reply) => {
-    try {
-      await getUserAlpacaCredentialsOrThrow(request.user.id)
-    } catch (error) {
-      if (error?.code === 'BROKER_NOT_CONFIGURED' || error?.code === 'BROKER_CREDENTIALS_INVALID') {
-        return reply.code(403).send({ error: error.message })
-      }
-      if (error?.code === 'LIVE_TRADING_DISABLED') {
-        return reply.code(403).send({ error: error.message })
-      }
-      throw error
-    }
-  })
-
   // GET /api/orders/bootstrap
   app.get('/bootstrap', async (request, reply) => {
     try {
-      const { ticker, range = '1Y', interval = '1D' } = request.query ?? {}
+      const { ticker: rawTicker, range = '1Y', interval = '1D', portfolioId } = request.query ?? {}
+      const ticker = String(rawTicker ?? '').trim().toUpperCase()
       if (!ticker) {
         return reply.code(400).send({ error: 'Ticker parameter is required' })
       }
 
-      const paramsKey = `${range}:${interval}`
-      const cachedBootstrap = getCachedData('bootstrap', ticker, paramsKey)
-      if (cachedBootstrap) return reply.send(cachedBootstrap)
-
-      const requestId = Date.now() + Math.random()
       const userId = request.user.id
+      const portfolio = portfolioId
+        ? await prisma.portfolio.findFirst({ where: { id: portfolioId, userId } })
+        : await ensureDefaultPaperPortfolio(userId)
+      if (!portfolio) return reply.code(404).send({ error: 'Portfolio not found' })
+      reply.header('Cache-Control', 'private, no-store')
+      const paramsKey = `${range}:${interval}`
+      const requestId = Date.now() + Math.random()
 
       const [
         quote,
         stats,
         company,
         history,
-        explainability,
         userOwnership
       ] = await Promise.allSettled([
         (async () => {
@@ -174,16 +161,13 @@ export default async function ordersRoutes(app) {
           return data
         })(),
         (async () => {
-          const cached = getCachedData('ownership', ticker, userId)
-          if (cached) return cached
-          const data = await getUserOwnershipData(ticker, userId)
-          setCachedData('ownership', ticker, data, userId)
-          return data
+          return getUserOwnershipData(ticker, userId, portfolio.id)
         })()
       ])
 
       const bootstrapData = {
         ticker,
+        portfolioId: portfolio.id,
         quote: quote.status === 'fulfilled' ? quote.value : null,
         stats: stats.status === 'fulfilled' ? stats.value : null,
         company: company.status === 'fulfilled' ? company.value : null,
@@ -200,7 +184,6 @@ export default async function ordersRoutes(app) {
         }
       }
 
-      setCachedData('bootstrap', ticker, bootstrapData, paramsKey)
       return reply.send(bootstrapData)
     } catch (error) {
       if (error?.code === 'BROKER_NOT_CONFIGURED' || error?.code === 'BROKER_CREDENTIALS_INVALID') {

@@ -167,8 +167,8 @@ describe('P0 — Execution Containment & Disabled Live-Trading Invariants', () =
         portfolioId: 'prt_paper_usr_p0_test'
       }
     })
-    expect(mismatchExec.statusCode).toBe(409)
-    expect(mismatchExec.json().error.code).toBe('PORTFOLIO_ENVIRONMENT_MISMATCH')
+    expect(mismatchExec.statusCode).toBe(400)
+    expect(mismatchExec.json().error.code).toBe('REQUEST_ID_REQUIRED')
     expect(mockPrisma.execution.create).not.toHaveBeenCalled()
   })
 

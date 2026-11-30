@@ -51,15 +51,16 @@ export async function resolveExecutionProviderForPortfolio({
 }) {
   // 1. Global replay / paper_daily harness (preserves existing M6 simulation test suites)
   const sim = simulationConfig()
-  if (sim.enabled && fallbackGetBrokerClient) {
-    return fallbackGetBrokerClient(userId)
-  }
 
   const portfolio = preloadedPortfolio ?? (
     portfolioId && typeof prismaClient?.portfolio?.findUnique === 'function'
       ? await prismaClient.portfolio.findUnique({ where: { id: portfolioId } }).catch(() => null)
       : null
   )
+
+  if (portfolio && portfolio.userId !== userId) {
+    throw Object.assign(new Error('Portfolio not found'), { code: 'PORTFOLIO_NOT_FOUND' })
+  }
 
   // 2. Hard live containment: an `alpaca_live` portfolio NEVER resolves an active provider
   if (portfolio?.environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE) {
@@ -92,6 +93,8 @@ export async function resolveExecutionProviderForPortfolio({
     }
     return simCacheByPortfolio.get(cacheKey)
   }
+
+  if (sim.enabled && fallbackGetBrokerClient) return fallbackGetBrokerClient(userId)
 
   // 5. Explicit `BrokerConnection`-bound `alpaca_paper` portfolio
   if (portfolio?.brokerConnectionId && typeof prismaClient?.brokerConnection?.findUnique === 'function') {
