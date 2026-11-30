@@ -1,10 +1,11 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate, useSearchParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { get, post } from '../../../api/client'
 import { useAuth } from '../../../app/AuthProvider'
 import ModeBadge, { getTradingMode, isSimulated } from '../../../components/ModeBadge'
 import { Field, Input, Select } from '../../../components/ui/Field'
 import { capitalFieldLabel, ORDER_SIZE_LABEL, strategyDisplayName } from '../../../ui/strategyPresentation'
+import SmartBack, { backTarget } from '../../../ui/SmartBack'
 import { createBotConfiguration, formatDesiredRules, initCreateDraft, mapServerValidationError, validateBuilderDraft } from './builderModel'
 import { loadWizardData, parseSymbols } from './builderData'
 import './simple-create-bot.css'
@@ -49,6 +50,8 @@ function NumberSetting({ label, value, error, onChange, onBlur, help, placeholde
 
 export default function SimpleCreateBot() {
   const navigate = useNavigate()
+  const location = useLocation()
+  const back = backTarget(location, { href: '/portfolio#bots', label: 'Portfolio' })
   const [params, setParams] = useSearchParams()
   const { brokerStatus, brokerStatusLoading, brokerStatusError } = useAuth()
   const mode = getTradingMode(brokerStatus, { loading: brokerStatusLoading, error: brokerStatusError })
@@ -208,8 +211,8 @@ export default function SimpleCreateBot() {
     }
   }
 
-  if (loadError) return <main className="tl-page tl-simple-builder"><Link to="/portfolio#bots" className="tl-back">← Portfolio</Link><div role="alert">{loadError}</div></main>
-  if (!data || !draft || !template) return <main className="tl-page tl-simple-builder" role="status">Loading strategies…</main>
+  if (loadError) return <main className="tl-page tl-simple-builder"><SmartBack href={back.href} label={back.label} /><div role="alert">{loadError}</div></main>
+  if (!data || !draft || !template) return <main className="tl-page tl-simple-builder" role="status">Loading…</main>
 
   const hasKnownUniverse = eligibleSymbols.length > 0
   const hasPrice = draft.triggerType === 'price_threshold'
@@ -277,10 +280,13 @@ export default function SimpleCreateBot() {
     update: value => changeNested('cooldown', 'hours', value),
   })
 
+  const entity = template.botType === 'rule_based' ? 'rule' : 'bot'
+  const entityTitle = entity === 'rule' ? 'Add rule' : 'Add bot'
+
   return <main className="tl-page tl-simple-builder" data-testid="algorithm-builder">
-    <Link to="/portfolio#bots" className="tl-back">← Portfolio</Link>
+    <SmartBack href={back.href} label={back.label} />
     <header className="tl-simple-builder__heading">
-      <h1>Add Bot</h1>
+      <h1>{entityTitle}</h1>
       <ModeBadge brokerStatus={brokerStatus} loading={brokerStatusLoading} error={brokerStatusError} />
     </header>
     {modeBlocked && <div className="tl-notice tl-notice--warn" role="status">
@@ -293,8 +299,8 @@ export default function SimpleCreateBot() {
     {data.portfolioError && <div className="tl-notice tl-notice--warn" role="alert">{data.portfolioError}</div>}
     <form ref={formRef} noValidate onSubmit={handleSubmit}>
       <section className="tl-simple-builder__section" aria-labelledby="strategy-heading">
-        <h2 id="strategy-heading">Strategy</h2>
-        <Field label="Choose a strategy">{({ id }) =>
+        <h2 id="strategy-heading">{entity === 'rule' ? 'Rule' : 'Bot'}</h2>
+        <Field label={entity === 'rule' ? 'Choose a rule' : 'Choose a bot'}>{({ id }) =>
           <Select id={id} data-testid="template-select" value={template.id} onChange={e => switchTemplate(e.target.value)}>
             {data.templates.map(item => <option key={item.id} value={item.id} disabled={!item.available}>
               {strategyDisplayName({ templateId: item.id, name: item.name })}{!item.available ? ' (not available yet)' : ''}
@@ -387,10 +393,10 @@ export default function SimpleCreateBot() {
         mode === 'live-disabled' ? 'Real-money activation unavailable' : 'Account not verified'}</p>
       {submitError && <div role="alert" className="tl-notice tl-notice--error" data-testid="submit-error">{submitError}</div>}
       <footer className="tl-simple-builder__actions">
-        <Link to="/portfolio#bots" className="tl-btn tl-btn--secondary">Cancel</Link>
+        <Link to={back.href} className="tl-btn tl-btn--secondary">Back</Link>
         <button type="submit" className="tl-btn tl-btn--primary" data-testid="submit-builder-btn"
           disabled={saving || blocked || (marketLinkedPrice && hasPrice && !validPrice(draft.trigger?.price)) || (mode === 'paper' && !simulated && !draft.confirmed)}>
-          {saving ? 'Adding…' : 'Add bot'}
+          {saving ? 'Adding…' : entityTitle}
         </button>
       </footer>
     </form>

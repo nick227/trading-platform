@@ -130,7 +130,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
   it('shows strategy, target stock, investment allocation, and real threshold without repeated text', async () => {
     mockApi()
     renderBuilder('/bots/new?template=tmpl_price')
-    expect(await screen.findByRole('heading', { name: 'Add Bot' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Add rule' })).toBeInTheDocument()
     expect(screen.getByLabelText('Target stock')).toHaveValue('AAPL')
     expect(screen.getByLabelText('Trigger price ($)')).toHaveValue('200')
     expect(screen.getByLabelText('Most it will invest ($)')).toHaveValue('3000')
@@ -417,7 +417,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     authState.brokerStatus = { connected: true, paper: true, simulated: false }
     mockApi()
     renderBuilder('/bots/new?template=tmpl_golden_cross')
-    await screen.findByRole('heading', { name: 'Add Bot' })
+    await screen.findByRole('heading', { name: 'Add rule' })
     expect(screen.getByTestId('submit-builder-btn')).toBeDisabled()
     fireEvent.click(screen.getByRole('checkbox', { name: /I understand this bot will place orders automatically/ }))
     expect(screen.getByTestId('submit-builder-btn')).toBeEnabled()
@@ -427,7 +427,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     authState.brokerStatus = { connected: true, paper: false, simulated: false }
     mockApi()
     renderBuilder('/bots/new?template=tmpl_price')
-    expect(await screen.findByRole('heading', { name: 'Add Bot' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Add rule' })).toBeInTheDocument()
     expect(screen.getByText(/Real-money bot activation is not enabled yet/)).toBeInTheDocument()
     expect(screen.getByTestId('submit-builder-btn')).toBeDisabled()
   })
@@ -439,7 +439,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     error.details = { code: 'INVALID_CONFIG', field: 'allocatedAmount', message: 'Capital exceeds available funds.' }
     post.mockRejectedValue(error)
     renderBuilder('/bots/new?template=tmpl_price')
-    await screen.findByRole('heading', { name: 'Add Bot' })
+    await screen.findByRole('heading', { name: 'Add rule' })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     expect(await screen.findByTestId('submit-error')).toHaveTextContent('Capital exceeds available funds.')
     expect(screen.getAllByText('Capital exceeds available funds.')).toHaveLength(2)

@@ -69,7 +69,7 @@ export function PortfolioLists({ lists }) {
     <section className="tl-section" id="lists" aria-labelledby="portfolio-lists-title" data-testid="portfolio-lists">
       <div className="tl-section-head">
         <h2 className="tl-section-title" id="portfolio-lists-title">My Lists</h2>
-        <Link to="/buy-lists/new" className="tl-btn tl-btn--secondary tl-btn--sm">Create list</Link>
+        <Link to="/buy-lists/new" state={{ from: { href: '/portfolio#lists', label: 'Portfolio' } }} className="tl-btn tl-btn--primary tl-btn--sm">New list</Link>
       </div>
       {lists.length === 0 ? <p className="tl-muted">No lists yet.</p> : (
         <ul className="tl-list">

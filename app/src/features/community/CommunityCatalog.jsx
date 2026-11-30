@@ -8,6 +8,8 @@ import { moneyWhole } from '../../ui/format'
 import { followPublicProfile, unfollowPublicProfile } from './communityApi'
 import SyncPersonality from './SyncPersonality'
 
+const FROM_COMMUNITY = { from: { href: '/profiles', label: 'Community' } }
+
 const PERSONAL_BOT = {
   id: 'personal-ai',
   kind: 'bot',
@@ -17,7 +19,8 @@ const PERSONAL_BOT = {
   returnPct: null,
   detailHref: '/ai-stock-trader#personal-ai-trader',
   addHref: '/ai-stock-trader#personal-ai-trader',
-  addLabel: 'Add bot'
+  addLabel: 'Add bot',
+  action: 'Add bot'
 }
 
 function useCommunityCatalog() {
@@ -67,9 +70,8 @@ function Row({ item, user, onFollow }) {
         <span className="tl-catalog__meta">{item.overview}</span>
       </td>
       <td className="tl-catalog__return">{item.returnPct == null ? '—' : pctText(item.returnPct)}</td>
-      <td><Link to={item.detailHref} className="tl-btn tl-btn--secondary tl-btn--sm">Open</Link></td>
       <td>
-        {item.addHref && <Link to={item.addHref} className="tl-btn tl-btn--sm">{item.addLabel}</Link>}
+        {item.addHref && <Link to={item.addHref} state={FROM_COMMUNITY} className="tl-btn tl-btn--primary tl-btn--sm">{item.addLabel}</Link>}
         {!item.addHref && item.profile?.starter && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
         {!item.addHref && item.profile && !item.profile.starter && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
       </td>
@@ -77,9 +79,22 @@ function Row({ item, user, onFollow }) {
   )
 }
 
-function bySort(sort) {
+function textSort(key) {
   return (a, b) => {
-    if (sort === 'name') return a.name.localeCompare(b.name)
+    const left = a[key]
+    const right = b[key]
+    if (!left && !right) return a.name.localeCompare(b.name)
+    if (!left) return 1
+    if (!right) return -1
+    return left.localeCompare(right) || a.name.localeCompare(b.name)
+  }
+}
+
+function bySort(sort) {
+  if (sort === 'name') return textSort('name')
+  if (sort === 'type') return textSort('kindLabel')
+  if (sort === 'action') return textSort('action')
+  return (a, b) => {
     const ar = a.returnPct
     const br = b.returnPct
     if (ar == null && br == null) return a.name.localeCompare(b.name)
@@ -123,7 +138,8 @@ export default function CommunityCatalog({
         returnPct,
         detailHref: `/strategies/${encodeURIComponent(row.templateId)}${symbolQuery}`,
         addHref: itemKind === 'rule' && row.workshopAvailable !== false ? `/bots/new?template=${encodeURIComponent(row.templateId)}${ticker}` : (itemKind === 'bot' && row.workshopAvailable ? `/bots/new?template=${encodeURIComponent(row.templateId)}` : null),
-        addLabel: itemKind === 'bot' ? 'Add bot' : 'Add rule'
+        addLabel: itemKind === 'bot' ? 'Add bot' : 'Add rule',
+        action: itemKind === 'rule' && row.workshopAvailable !== false ? 'Add rule' : (itemKind === 'bot' && row.workshopAvailable ? 'Add bot' : '')
       }]
     })
     const personal = (kind === 'all' || kind === 'bot') && (!needle || 'personal ai stock trader'.includes(needle)) ? [PERSONAL_BOT] : []
@@ -143,6 +159,7 @@ export default function CommunityCatalog({
         overview,
         returnPct,
         detailHref: `/u/${encodeURIComponent(profile.handle)}`,
+        action: user && profile.starter ? 'Sync' : (user ? 'Follow' : ''),
         profile,
         following: followed.has(profile.id)
       }]
@@ -158,11 +175,12 @@ export default function CommunityCatalog({
         name,
         overview,
         returnPct: null,
+        action: '',
         detailHref: `/lists/${list.id}`
       }]
     }) : []
     return [...catalog, ...personal, ...people, ...listRows].sort(bySort(sort))
-  }, [followed, kind, lists, needle, profiles, sort, state.rows, symbol])
+  }, [followed, kind, lists, needle, profiles, sort, state.rows, symbol, user])
 
   if ((kind === 'all' || kind === 'rule' || kind === 'bot') && state.status === 'loading') return <p role="status">Loading Community…</p>
   if (state.status === 'error' && !profiles.length && !lists.length) return <p role="alert">Community could not be loaded.</p>
@@ -175,11 +193,15 @@ export default function CommunityCatalog({
           <col />
           <col className="tl-catalog__return" />
           <col className="tl-catalog__action" />
-          <col className="tl-catalog__action" />
         </colgroup>
         <thead>
           <tr>
-            <th scope="col">Type</th>
+            <th scope="col" aria-sort={sort === 'type' ? 'ascending' : 'none'}>
+              <button type="button" className="tl-catalog__sort" aria-pressed={sort === 'type'} onClick={() => onSort?.('type')}>
+                Type
+                {sort === 'type' && <span className="tl-catalog__caret" data-order="asc" aria-hidden="true" />}
+              </button>
+            </th>
             <th scope="col" aria-sort={sort === 'name' ? 'ascending' : 'none'}>
               <button type="button" className="tl-catalog__sort" aria-pressed={sort === 'name'} onClick={() => onSort?.('name')}>
                 Name
@@ -192,8 +214,12 @@ export default function CommunityCatalog({
                 {sort === 'return' && <span className="tl-catalog__caret" data-order="desc" aria-hidden="true" />}
               </button>
             </th>
-            <th scope="col">Open</th>
-            <th scope="col">Action</th>
+            <th scope="col" aria-sort={sort === 'action' ? 'ascending' : 'none'}>
+              <button type="button" className="tl-catalog__sort" aria-pressed={sort === 'action'} onClick={() => onSort?.('action')}>
+                Action
+                {sort === 'action' && <span className="tl-catalog__caret" data-order="asc" aria-hidden="true" />}
+              </button>
+            </th>
           </tr>
         </thead>
         <tbody>

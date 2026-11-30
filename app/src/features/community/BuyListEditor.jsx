@@ -1,10 +1,11 @@
 import { useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
-import { PageIdentity } from '../../components/content/ContentBlocks'
+import { useLocation, useNavigate } from 'react-router-dom'
 import SearchableDropdown from '../orders/components/SearchableDropdown'
 import { POPULAR_TICKERS, SITE_PICKS } from '../assets/constants'
 import { moneyWhole } from '../../ui/format'
 import { createBuyList, publishBuyList, updateBuyList } from './communityApi'
+import SmartBack, { backTarget } from '../../ui/SmartBack'
+import './community.css'
 
 const CATALOG = [...POPULAR_TICKERS, ...SITE_PICKS]
   .filter(item => !['BTC-USD', 'ETH-USD', 'VIX', 'DXY'].includes(item.ticker))
@@ -24,6 +25,8 @@ function sideFor(kind, line) {
 
 export default function BuyListEditor({ initial = null, publisherKind = 'member', profileId = null }) {
   const navigate = useNavigate()
+  const location = useLocation()
+  const back = backTarget(location, { href: '/profiles?group=lists', label: 'Community' })
   const [listId, setListId] = useState(initial?.id ?? null)
   const [revision, setRevision] = useState(initial?.revision ?? 0)
   const [name, setName] = useState(initial?.name ?? '')
@@ -88,11 +91,15 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
   }
 
   return (
-    <main className="tl-page" data-testid="buy-list-editor">
-      <PageIdentity title={listId ? `Edit ${LIST_LABEL[listKind]}` : 'Create list'} description="A proposal. It is not a record of holdings or a Sync relationship." />
-      <div role="group" aria-label="List type">
+    <main className="tl-page tl-add" data-testid="buy-list-editor">
+      <SmartBack href={back.href} label={back.label} />
+      <header className="tl-add__heading">
+        <h1>{listId ? `Edit ${LIST_LABEL[listKind]}` : 'New list'}</h1>
+      </header>
+      <p className="tl-add__lead">A proposal. Publishing it does not place an order.</p>
+      <div className="tl-segment" role="group" aria-label="List type">
         {Object.entries(LIST_LABEL).map(([kind, label]) => (
-          <button key={kind} type="button" className={`tl-btn tl-btn--sm ${listKind === kind ? '' : 'tl-btn--secondary'}`} aria-pressed={listKind === kind} onClick={() => setListKind(kind)}>{label}</button>
+          <button key={kind} type="button" aria-pressed={listKind === kind} onClick={() => setListKind(kind)}>{label}</button>
         ))}
       </div>
       <p className="tl-small tl-muted">{listKind === 'sell' ? 'A sale can fill only up to shares a paper account already holds.' : listKind === 'trade' ? 'Purchases use available virtual cash. Sales use shares already held.' : 'A purchase can fill only up to available virtual cash.'}</p>
@@ -127,10 +134,10 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
       <p data-testid="buy-list-total">Total {moneyWhole(total)}</p>
       {error && <p role="alert">{error}</p>}
       {notice && <p role="status">{notice}</p>}
-      <div>
+      <div className="tl-add__actions">
         <button type="button" className="tl-btn tl-btn--secondary" disabled={busy} onClick={save}>Save draft</button>
-        <button type="button" className="tl-btn tl-btn--secondary" onClick={() => setPreviewing(value => !value)}>Preview</button>
-        <button type="button" className="tl-btn" disabled={busy} onClick={publish}>Publish</button>
+        <button type="button" className="tl-btn tl-btn--secondary" onClick={() => setPreviewing(value => !value)}>{previewing ? 'Hide preview' : 'Preview'}</button>
+        <button type="button" className="tl-btn tl-btn--primary" disabled={busy} onClick={publish}>Publish</button>
       </div>
       {previewing && (
         <section data-testid="buy-list-preview">
