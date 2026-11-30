@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
@@ -15,18 +15,25 @@ const GROUPS = [
   { id: 'following', label: 'Following' }
 ]
 
-const SORTS = [
-  { id: 'return', label: 'Return' },
-  { id: 'name', label: 'Name' }
-]
-
 const LIST_FILTERS = [
   { id: 'all', label: 'All lists' },
-  { id: 'buy', label: 'Buy Lists' },
-  { id: 'sell', label: 'Sell Lists' },
-  { id: 'trade', label: 'Trade Lists' },
-  { id: 'grab', label: 'Grab Bags' }
+  { id: 'buy', label: 'Buy' },
+  { id: 'sell', label: 'Sell' },
+  { id: 'trade', label: 'Trade' },
+  { id: 'grab', label: 'Grab bags' }
 ]
+
+function Segment({ label, value, onChange, items }) {
+  return (
+    <div className="tl-segment" role="tablist" aria-label={label}>
+      {items.map(item => (
+        <button key={item.id} type="button" role="tab" aria-selected={value === item.id} onClick={() => onChange(item.id)}>
+          {item.label}
+        </button>
+      ))}
+    </div>
+  )
+}
 
 export default function ProfilesDirectoryPage() {
   const { user } = useAuth()
@@ -76,56 +83,30 @@ export default function ProfilesDirectoryPage() {
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
-      <PageIdentity
-        title="Community"
-        description="Rules, bots, lists, and people."
-        action={user ? <Link to="/buy-lists/new" className="tl-btn tl-btn--sm">Create list</Link> : null}
-      />
+      <PageIdentity title="Community" />
 
-      <div className="tl-directory-tools">
-        <label className="tl-studio-field tl-directory-search">
+      <div className="tl-directory-bar">
+        <label className="tl-directory-search">
+          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
           <span className="tl-visually-hidden">Search Community</span>
           <input
             type="search"
             value={query}
-            placeholder="Search rules, bots, lists, or people"
+            placeholder="Search Community"
             onChange={event => setQuery(event.target.value)}
           />
         </label>
-        <div className="tl-filter-tabs" role="tablist" aria-label="Community">
-          {groups.map(item => (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={group === item.id}
-              className={`tl-btn tl-btn--sm ${group === item.id ? '' : 'tl-btn--secondary'}`}
-              onClick={() => setGroup(item.id)}
-            >
-              {item.label}
-            </button>
-          ))}
-        </div>
-        <div className="tl-filter-tabs" role="group" aria-label="Sort">
-          {SORTS.map(item => (
-            <button key={item.id} type="button" className={`tl-btn tl-btn--sm ${sort === item.id ? '' : 'tl-btn--secondary'}`} aria-pressed={sort === item.id} onClick={() => setSort(item.id)}>{item.label}</button>
-          ))}
-        </div>
+        <Segment label="Community" value={group} onChange={setGroup} items={groups} />
+        {state.status === 'ready' && group === 'lists' && (
+          <Segment label="List types" value={listFilter} onChange={setListFilter} items={LIST_FILTERS} />
+        )}
       </div>
-      <p className="tl-small tl-muted">Return sorts by a published test or a recorded paper result. A list proposal is not a return, so lists stay at the end.</p>
 
       {state.status === 'loading' && <p role="status">Loading profiles…</p>}
       {state.status === 'error' && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
-      )}
-      {state.status === 'ready' && group === 'lists' && (
-        <div className="tl-filter-tabs" role="tablist" aria-label="List types">
-          {LIST_FILTERS.map(item => (
-            <button key={item.id} type="button" role="tab" aria-selected={listFilter === item.id} className={`tl-btn tl-btn--sm ${listFilter === item.id ? '' : 'tl-btn--secondary'}`} onClick={() => setListFilter(item.id)}>{item.label}</button>
-          ))}
-        </div>
       )}
       {state.status === 'ready' && (
         <CommunityCatalog
@@ -137,6 +118,7 @@ export default function ProfilesDirectoryPage() {
           user={user}
           followedIds={followedIds}
           sort={sort}
+          onSort={setSort}
           onFollow={(id, next) => setFollowedIds(current => next ? [...current, id] : current.filter(item => item !== id))}
         />
       )}

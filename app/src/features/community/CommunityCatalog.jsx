@@ -98,6 +98,7 @@ export default function CommunityCatalog({
   user = null,
   followedIds = [],
   sort = 'return',
+  onSort,
   onFollow
 }) {
   const state = useCommunityCatalog()
@@ -179,8 +180,18 @@ export default function CommunityCatalog({
         <thead>
           <tr>
             <th scope="col">Type</th>
-            <th scope="col">Name</th>
-            <th scope="col" className="tl-catalog__return">Return</th>
+            <th scope="col" aria-sort={sort === 'name' ? 'ascending' : 'none'}>
+              <button type="button" className="tl-catalog__sort" aria-pressed={sort === 'name'} onClick={() => onSort?.('name')}>
+                Name
+                {sort === 'name' && <span className="tl-catalog__caret" data-order="asc" aria-hidden="true" />}
+              </button>
+            </th>
+            <th scope="col" className="tl-catalog__return" aria-sort={sort === 'return' ? 'descending' : 'none'}>
+              <button type="button" className="tl-catalog__sort" aria-pressed={sort === 'return'} onClick={() => onSort?.('return')}>
+                Return
+                {sort === 'return' && <span className="tl-catalog__caret" data-order="desc" aria-hidden="true" />}
+              </button>
+            </th>
             <th scope="col">Open</th>
             <th scope="col">Action</th>
           </tr>
