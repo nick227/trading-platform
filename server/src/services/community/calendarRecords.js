@@ -1,3 +1,15 @@
+const SESSION_DATE = /^\d{4}-\d{2}-\d{2}$/
+
+function sessionOf(event) {
+  const session = event.metadata?.asOfSession || event.metadata?.session
+  return typeof session === 'string' && SESSION_DATE.test(session) ? session : null
+}
+
+function evidenceLines(event) {
+  const evidence = event.metadata?.evidence
+  return Array.isArray(evidence) ? evidence.map(item => String(item)).filter(Boolean) : []
+}
+
 /** Recorded simulated activity for one calendar month. Caller already excluded brokerage and viewer rows. */
 export function recordCalendarActivity(days, { fills, events, sessions, botName, partnerName, etDate, push }) {
   for (const fill of fills) {
@@ -15,18 +27,23 @@ export function recordCalendarActivity(days, { fills, events, sessions, botName,
     })
   }
   for (const event of events) {
-    const date = etDate(event.createdAt)
+    const detail = String(event.detail ?? '')
+    if (detail.startsWith('[Pipeline:')) continue
+    const session = sessionOf(event)
+    const date = session || etDate(event.createdAt)
     const day = days.get(date)
     if (!day) continue
     const hold = event.type === 'execution_blocked_by_risk'
     if (hold) day.activity.riskHolds += 1
     else day.activity.decisions += 1
+    const lines = evidenceLines(event)
     push(date, day.items, {
       kind: hold ? 'risk_hold' : 'decision',
-      at: event.createdAt,
+      at: session ? `${session}T21:00:00.000Z` : event.createdAt,
       botId: event.botId,
       botName: botName.get(event.botId) ?? null,
-      label: hold ? 'Risk check held a trade' : String(event.detail ?? 'Decision').slice(0, 140)
+      label: hold ? 'Risk check held a trade' : detail.slice(0, 180),
+      ...(lines.length ? { evidence: lines } : {})
     })
   }
   for (const session of sessions) {

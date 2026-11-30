@@ -51,7 +51,7 @@ export async function getProfileCalendar(handle, { month, now = new Date(), pris
       where: { botId: { in: shownIds }, createdAt: { gte: from, lt: to }, type: { in: ['decision_made', 'execution_blocked_by_risk', 'signal_hold'] } },
       orderBy: { createdAt: 'asc' },
       take: 500,
-      select: { botId: true, type: true, detail: true, createdAt: true }
+      select: { botId: true, type: true, detail: true, createdAt: true, metadata: true }
     }) : [],
     prismaClient.publicResearchPublication.findMany({
       where: { profileId: profile.id, sessionDate: { gte: range.first, lte: range.last } },

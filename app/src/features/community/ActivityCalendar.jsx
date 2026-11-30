@@ -120,6 +120,11 @@ function DayDetail({ day, mode }) {
                   <strong>{KIND_LABEL[item.kind] ?? item.kind}</strong> · {item.label}
                   {(item.botName || item.agentName) && <span className="tl-muted"> · {item.botName ?? item.agentName}</span>}
                   {item.summary && <span className="tl-muted"> — {item.summary}</span>}
+                  {item.evidence?.length > 0 && (
+                    <ul>
+                      {item.evidence.map(line => <li key={line}>{line}</li>)}
+                    </ul>
+                  )}
                   {item.conclusions?.length > 0 && (
                     <ul>
                       {item.conclusions.map(conclusion => (

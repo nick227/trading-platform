@@ -531,6 +531,7 @@ export async function executeAiStrategyCycle({
       data: {
         type: 'decision_made',
         detail: summaryDetail,
+        ...(isReplayMode ? { createdAt: new Date(`${asOfSession}T21:00:00.000Z`) } : {}),
         metadata: {
           strategy: STRATEGY_ID,
           asOfSession,
@@ -603,6 +604,7 @@ export async function executeAiStrategyCycle({
         update: {
           type: eventType,
           detail: evDetail,
+          ...(isReplayMode ? { createdAt: new Date(`${asOfSession}T21:00:00.000Z`) } : {}),
           metadata: {
             symbol: ev.symbol,
             action: ev.action,
@@ -621,6 +623,7 @@ export async function executeAiStrategyCycle({
           portfolioId: portfolio.id,
           type: eventType,
           detail: evDetail,
+          ...(isReplayMode ? { createdAt: new Date(`${asOfSession}T21:00:00.000Z`) } : {}),
           metadata: {
             symbol: ev.symbol,
             action: ev.action,

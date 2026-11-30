@@ -108,7 +108,7 @@ export async function getUserCalendar(userId, { month, now = new Date(), prismaC
     botIds.length ? prismaClient.botEvent.findMany({
       where: { botId: { in: botIds }, createdAt: { gte: from, lt: to }, type: { in: ['decision_made', 'execution_blocked_by_risk', 'signal_hold'] } },
       orderBy: { createdAt: 'asc' }, take: 3000,
-      select: { botId: true, type: true, detail: true, createdAt: true }
+      select: { botId: true, type: true, detail: true, createdAt: true, metadata: true }
     }) : [],
     partnerIds.length ? prismaClient.researchSession.findMany({
       where: {
