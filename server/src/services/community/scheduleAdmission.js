@@ -1,13 +1,13 @@
 /**
- * Admit one owner research session per agent for the current Eastern day,
- * then run it through the existing research session service.
- * A repeat finds the same session and does not call the model again.
+ * Admit due educational research on the fleet close clock.
+ * The admission key is the installation, the session date, and the slot.
+ * A later clock pass returns that session and does not call the model again.
  * This path does not place an order.
  */
-import { createHash } from 'node:crypto'
 import prisma from '../../loaders/prisma.js'
 import { createAgentDispatch } from '../researchPartner/agentDispatch.js'
 import { createResearchSessionService } from '../researchPartner/researchSession.js'
+import { researchSlotDue } from './scheduleCadence.js'
 
 const etDate = date => new Date(date).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
@@ -45,48 +45,70 @@ export function createScheduleAdmissionService({
   now = () => new Date()
 } = {}) {
   return {
-    async admitToday(userId) {
-      const date = etDate(now())
-      const partners = await db.researchPartner.findMany({
-        where: { userId, status: { not: 'archived' }, currentConfigurationVersionId: { not: null } },
-        take: 20
+    async admitDue({ userId = null, sessionDate = null } = {}) {
+      const date = sessionDate || etDate(now())
+      const installations = await db.programInstallation.findMany({
+        where: {
+          status: 'active',
+          versionApprovedAt: { not: null },
+          ...(userId ? { userId } : {})
+        },
+        take: 50
       })
       const admitted = []
+      const seen = new Set()
       let researchEnabled = true
-      const installationId = createHash('sha256').update('owner:' + userId).digest('hex').slice(0, 32)
-      for (const partner of partners) {
-        const configuration = await db.agentConfigurationVersion.findFirst({
-          where: { id: partner.currentConfigurationVersionId, partnerId: partner.id }
-        })
-        const mandate = await db.researchMandateVersion.findUnique({
-          where: { partnerId_version: { partnerId: partner.id, version: partner.currentMandateVersion } }
-        })
-        if (!configuration || !mandate) continue
-        const result = await dispatch.admitScheduledResearch({
-          ownerUserId: userId,
-          installationId,
-          scheduleVersionId: 'owner-current',
-          occurrenceId: date,
-          activityId: partner.id,
-          agent: {
-            agentId: partner.id,
-            configurationVersionId: configuration.id,
-            mandateVersionId: mandate.id
-          },
-          question: mandate.content?.objective
-        })
-        const execution = await executeOnce(db, sessions, userId, partner.id, result.session)
-        if (execution.researchEnabled === false) researchEnabled = false
-        admitted.push({
-          partnerId: partner.id,
-          sessionId: result.session.id,
-          created: result.created,
-          status: execution.status,
-          executed: execution.executed,
-          answer: execution.answer
-        })
+      for (const inst of installations) {
+        const version = await db.scheduleVersion.findUnique({ where: { id: inst.pinnedVersionId } })
+        const slots = version && version.manifest && Array.isArray(version.manifest.slots) ? version.manifest.slots : []
+        const disabled = new Set(inst.customization && Array.isArray(inst.customization.disabledSlotKeys) ? inst.customization.disabledSlotKeys : [])
+        for (const slot of slots) {
+          if (disabled.has(slot.slotKey) || !researchSlotDue(slot, date)) continue
+          const binding = inst.agentBindings && inst.agentBindings[slot.slotKey]
+          const dispatchKey = inst.id + ':' + date + ':' + slot.slotKey
+          if (!binding || seen.has(dispatchKey)) continue
+          seen.add(dispatchKey)
+          const partner = await db.researchPartner.findFirst({
+            where: { id: binding.agentId, userId: inst.userId, status: { not: 'archived' } }
+          })
+          const configuration = partner && await db.agentConfigurationVersion.findFirst({
+            where: { id: binding.configurationVersionId, partnerId: partner.id }
+          })
+          const mandate = partner && await db.researchMandateVersion.findFirst({
+            where: { id: binding.mandateVersionId, partnerId: partner.id }
+          })
+          if (!partner || !configuration || !mandate) continue
+          const result = await dispatch.admitScheduledResearch({
+            ownerUserId: inst.userId,
+            installationId: inst.id,
+            scheduleVersionId: inst.pinnedVersionId,
+            occurrenceId: date,
+            activityId: slot.slotKey,
+            agent: {
+              agentId: partner.id,
+              configurationVersionId: configuration.id,
+              mandateVersionId: mandate.id
+            },
+            question: slot.title + '. ' + (mandate.content && mandate.content.objective ? mandate.content.objective : 'Review the published research topic.')
+          })
+          const execution = await executeOnce(db, sessions, inst.userId, partner.id, result.session)
+          if (execution.researchEnabled === false) researchEnabled = false
+          admitted.push({
+            partnerId: partner.id,
+            sessionId: result.session.id,
+            installationId: inst.id,
+            slotKey: slot.slotKey,
+            created: result.created,
+            status: execution.status,
+            executed: execution.executed,
+            answer: execution.answer
+          })
+        }
       }
       return { date, admitted, executesAutomatically: false, paperOnly: true, researchEnabled }
+    },
+    async admitToday(userId) {
+      return this.admitDue({ userId })
     }
   }
 }

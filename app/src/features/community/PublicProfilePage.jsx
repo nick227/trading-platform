@@ -19,6 +19,7 @@ import {
   unfollowPublicProfile
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
+import ScheduleImport from './ScheduleImport'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -206,6 +207,7 @@ export default function PublicProfilePage() {
         </div>
 
         {capabilities?.converse?.available && <ProfileConversation handle={profile.handle} />}
+        {capabilities?.sync?.available && <ScheduleImport schedules={schedules} />}
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
         <p className="tl-profile-gate-notes" data-testid="relationship-boundary-note">
           Following receives public research updates without changing your portfolio or schedule.

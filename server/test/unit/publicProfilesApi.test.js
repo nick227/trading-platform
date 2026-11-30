@@ -342,8 +342,8 @@ describe('Unified Public Profile Service & Capability Gates', () => {
     // Relationship independence & unavailability gates
     expect(detail.capabilities.follow.available).toBe(true)
     expect(detail.capabilities.converse.available).toBe(true)
-    expect(detail.capabilities.sync.available).toBe(false)
-    expect(detail.capabilities.customize.available).toBe(false)
+    expect(detail.capabilities.sync.available).toBe(true)
+    expect(detail.capabilities.customize.available).toBe(true)
     expect(detail.capabilities.publish.available).toBe(false)
 
     // Published research omits internal sourceRefId and owner userId
@@ -402,7 +402,7 @@ describe('Unified Public Profile Service & Capability Gates', () => {
     expect(buildRelationshipCapabilities({ profile: ownerPreview.profile, viewerUserId: 'usr_maya' }).converse.available).toBe(false)
   })
 
-  it('returns explicit 409 CAPABILITY_UNAVAILABLE on unimplemented converse, sync, and customize endpoints', async () => {
+  it('asks for approval before importing a schedule', async () => {
     const app = fastify()
     await app.register(cookie)
     await app.register(jwt, { secret: 'test_secret' })
@@ -410,17 +410,9 @@ describe('Unified Public Profile Service & Capability Gates', () => {
       req.user = { id: 'usr_tester', role: 'user', status: 'active' }
     })
     await app.register(communityRoutes, { prefix: '/api/community' })
-
-    for (const [url, expectedCap] of [
-      ['/api/community/schedules/sched_1/sync', 'sync'],
-      ['/api/community/schedules/sched_1/customize', 'customize']
-    ]) {
-      const res = await app.inject({ method: 'POST', url, payload: {} })
-      expect(res.statusCode).toBe(409)
-      const body = res.json()
-      expect(body.error.code).toBe('CAPABILITY_UNAVAILABLE')
-      expect(body.error.capability).toBe(expectedCap)
-    }
+    const res = await app.inject({ method: 'POST', url: '/api/community/schedules/sched_1/sync', payload: {} })
+    expect(res.statusCode).toBe(400)
+    expect(res.json().error.field).toBe('approved')
     await app.close()
   })
 })

@@ -11,6 +11,7 @@ import {
 } from '../services/community/index.js'
 import { createProfileConversationService } from '../services/community/profileConversation.js'
 import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
+import { createScheduleImportService } from '../services/community/scheduleImport.js'
 
 function sendCommunityError(reply, err) {
   const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
@@ -19,7 +20,8 @@ function sendCommunityError(reply, err) {
     error: {
       code: err.code || 'COMMUNITY_ERROR',
       message: err.message,
-      ...(err.field ? { field: err.field } : {})
+      ...(err.field ? { field: err.field } : {}),
+      ...(err.capability ? { capability: err.capability } : {})
     }
   })
 }
@@ -42,25 +44,15 @@ async function assertOwnedInternalSimPortfolio(portfolioId, userId, prismaClient
   return portfolio.id
 }
 
-function sendCapabilityUnavailable(reply, capability, message) {
-  return reply.code(409).send({
-    error: {
-      code: 'CAPABILITY_UNAVAILABLE',
-      capability,
-      message
-    }
-  })
-}
-
 /**
  * /api/community — authenticated profile authoring, orthogonal Follow actions,
- * and owner Research/Schedule publication. Unimplemented Converse/Sync/Customize
- * runtimes remain explicitly gated until their shared contracts are active.
+ * and owner Research/Schedule publication.
  */
 export default async function communityRoutes(app) {
   const repo = createCommunityRepository(prisma)
   const conversations = createProfileConversationService({ db: prisma, repo })
   const admissions = createScheduleAdmissionService()
+  const imports = createScheduleImportService({ db: prisma, repo })
 
   app.get('/workspace', async (request, reply) => {
     try {
@@ -189,11 +181,22 @@ export default async function communityRoutes(app) {
       return sendCommunityError(reply, err)
     }
   })
-  // Explicit runtime-availability gates keeping unimplemented relationships unavailable.
-  app.post('/schedules/:packageId/sync', async (_request, reply) =>
-    sendCapabilityUnavailable(reply, 'sync', 'Schedule installation is unavailable until unified dispatch is verified.')
-  )
-  app.post('/schedules/:packageId/customize', async (_request, reply) =>
-    sendCapabilityUnavailable(reply, 'customize', 'Schedule customization is unavailable until configurable presets are active.')
-  )
+  app.post('/schedules/:packageId/sync', async (request, reply) => {
+    try {
+      const data = await imports.importResearchSchedule(request.user.id, String(request.params.packageId), request.body ?? {})
+      return reply.code(201).send({ data })
+    } catch (err) {
+      if (err.code === 'CAPABILITY_UNAVAILABLE') err.capability = 'sync'
+      return sendCommunityError(reply, err)
+    }
+  })
+  app.post('/schedules/:packageId/customize', async (request, reply) => {
+    try {
+      const data = await imports.customizeImportedResearch(request.user.id, String(request.params.packageId), request.body ?? {})
+      return { data }
+    } catch (err) {
+      if (err.code === 'CAPABILITY_UNAVAILABLE') err.capability = 'customize'
+      return sendCommunityError(reply, err)
+    }
+  })
 }

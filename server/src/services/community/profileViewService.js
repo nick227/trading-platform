@@ -109,9 +109,10 @@ export function describeSlotTarget(target) {
   }
 }
 
-export function buildRelationshipCapabilities({ profile, viewerUserId = null }) {
+export function buildRelationshipCapabilities({ profile, viewerUserId = null, hasEducationalSchedule = false }) {
   const isOwner = Boolean(viewerUserId && profile.ownerUserId === viewerUserId)
   const isPublic = profile.visibility === 'public' && profile.status === 'active'
+  const canImportResearch = Boolean(viewerUserId) && isPublic && hasEducationalSchedule
   return {
     follow: {
       available: isPublic && !isOwner,
@@ -129,14 +130,16 @@ export function buildRelationshipCapabilities({ profile, viewerUserId = null }) 
       note: 'A private question stays with you. It does not change this profile or place an order.'
     },
     sync: {
-      available: false,
-      reason: 'schedule_dispatch_pending',
-      note: 'Schedule installation opens once unified schedule dispatch is verified.'
+      available: canImportResearch,
+      requiresAuth: !viewerUserId,
+      reason: !viewerUserId ? 'sign_in_required' : !isPublic ? 'profile_private' : hasEducationalSchedule ? null : 'no_educational_schedule',
+      note: 'Import uses your agent and your approval. It does not change the published schedule or place an order.'
     },
     customize: {
-      available: false,
-      reason: 'agent_configuration_pending',
-      note: 'Personalized agent & schedule configurations open once configurable presets land.'
+      available: canImportResearch,
+      requiresAuth: !viewerUserId,
+      reason: !viewerUserId ? 'sign_in_required' : !isPublic ? 'profile_private' : hasEducationalSchedule ? null : 'no_educational_schedule',
+      note: 'Customization changes your imported copy. The published schedule stays as it was.'
     },
     publish: {
       available: isOwner,
@@ -494,6 +497,8 @@ export async function getPublicProfileDetail(
     ? await prismaClient.scheduleVersion.findMany({ where: { id: { in: versionIds } } })
     : []
   const versionById = new Map(versions.map(v => [v.id, v]))
+  const schedules = rawSchedules.map(pkg => serializeSchedule(pkg, versionById.get(pkg.latestVersionId) ?? null))
+  const hasEducationalSchedule = schedules.some(pkg => pkg.slots.length > 0 && pkg.slots.every(slot => slot.category === 'research'))
 
   return {
     profile: {
@@ -527,9 +532,9 @@ export async function getPublicProfileDetail(
       isOwner,
       isFollowing: Boolean(existingFollow)
     },
-    capabilities: buildRelationshipCapabilities({ profile, viewerUserId }),
+    capabilities: buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule }),
     publishedResearch: rawPublications.map(serializePublication),
-    schedules: rawSchedules.map(pkg => serializeSchedule(pkg, versionById.get(pkg.latestVersionId) ?? null)),
+    schedules,
     simulation: simBundle.simulation,
     bots: simBundle.bots,
     activity: simBundle.activity

@@ -24,8 +24,10 @@ export function monthTitle(key) {
 }
 
 function researchNotice(result) {
-  const ran = result.admitted.filter(item => item.executed).length
-  const waiting = result.admitted.filter(item => item.status === 'queued').length
+  const admitted = result.admitted || []
+  if (!admitted.length) return `No educational research is due for ${result.date}. No model was called and no order is placed.`
+  const ran = admitted.filter(item => item.executed).length
+  const waiting = admitted.filter(item => item.status === 'queued').length
   if (ran && waiting) {
     return `Completed ${ran} paper research session(s) for ${result.date}. ${waiting} still waiting because research AI is not enabled. No order is placed.`
   }
@@ -254,7 +256,7 @@ export default function SchedulePage() {
           )}
 
           <p className="tl-small tl-muted" data-testid="cal-gate-note">
-            Importing a published schedule and public agent conversations are not available yet. This calendar shows only what your own bots and agents already run.
+            Educational research you import runs on the existing 6:30 p.m. ET clock. The 8:30 p.m. retry does not call the model again. Execution schedules are not imported.
           </p>
         </>
       )}

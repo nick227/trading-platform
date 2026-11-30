@@ -36,6 +36,14 @@ export function startProfileConversation(handle, question) {
   return post(`/community/profiles/${encodeURIComponent(clean)}/converse`, { question })
 }
 
+export function importResearchSchedule(packageId, payload) {
+  return post(`/community/schedules/${encodeURIComponent(packageId)}/sync`, payload)
+}
+
+export function customizeImportedSchedule(packageId, payload) {
+  return post(`/community/schedules/${encodeURIComponent(packageId)}/customize`, payload)
+}
+
 export function queueTodayResearch() {
   return post('/community/calendar/research-admissions', {})
 }

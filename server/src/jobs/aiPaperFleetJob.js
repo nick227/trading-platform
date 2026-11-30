@@ -87,7 +87,8 @@ export async function runAiPaperFleet({
     status: 'failed',
     error: ctx.error.message,
     prismaClient: ctx.prismaClient
-  })
+  }),
+  runScheduledResearch = null
 } = {}) {
   if (pass !== 'open' && pass !== 'close') throw new Error('AI fleet pass must be open or close')
   const session = pass === 'open'
@@ -123,5 +124,13 @@ export async function runAiPaperFleet({
       await recordFailure(bot, { session, pass, error, prismaClient }).catch(() => {})
     }
   }
-  return { ok: results.every(row => row.ok !== false), pass, session, bots: results }
+  let scheduled = null
+  if (pass === 'close') {
+    const runDue = runScheduledResearch || (async () => {
+      const { createScheduleAdmissionService } = await import('../services/community/scheduleAdmission.js')
+      return createScheduleAdmissionService({ db: prismaClient, now }).admitDue({ sessionDate: session })
+    })
+    scheduled = await runDue().catch(error => ({ ok: false, error: error.message, admitted: [] }))
+  }
+  return { ok: results.every(row => row.ok !== false), pass, session, bots: results, scheduled }
 }

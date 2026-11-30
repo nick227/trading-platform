@@ -30,7 +30,8 @@ describe('AI paper fleet', () => {
       listBots: async () => [bot()],
       settle: async (id) => { calls.push(['settle', id]) },
       researchPersonal: async (row) => { calls.push(['research', row.userId]); return { ok: true } },
-      recordFailure: async () => {}
+      recordFailure: async () => {},
+      runScheduledResearch: async () => ({ admitted: [] })
     })
     expect(calls).toEqual([['settle', 'bot_personal_ai_u1'], ['research', 'u1']])
     expect(report.bots[0].researched).toBe(true)
@@ -43,7 +44,8 @@ describe('AI paper fleet', () => {
       listBots: async () => [bot()],
       settle: async () => {},
       researchPersonal: async () => ({ ok: true, skipped: true, reason: 'session_already_researched' }),
-      recordFailure: async () => {}
+      recordFailure: async () => {},
+      runScheduledResearch: async () => ({ admitted: [] })
     })
     expect(report.ok).toBe(true)
     expect(report.bots[0].researched).toBe(false)
@@ -58,7 +60,8 @@ describe('AI paper fleet', () => {
       listBots: async () => [bot({ enabled: false })],
       settle: async () => ({ filledExecutions: [{ id: 'e1' }] }),
       researchPersonal: async () => { researched = true },
-      recordFailure: async () => {}
+      recordFailure: async () => {},
+      runScheduledResearch: async () => ({ admitted: [] })
     })
     expect(researched).toBe(false)
     expect(report.bots[0]).toMatchObject({ settled: true, researched: false, reason: 'paused' })
@@ -80,6 +83,7 @@ describe('AI paper fleet', () => {
         if (id.startsWith('bot_canonical')) throw new Error('momentum down')
       },
       researchPersonal: async () => ({ ok: true }),
+      runScheduledResearch: async () => ({ admitted: [] }),
       recordFailure: async (row) => { seen.push(`failed:${row.id}`) }
     })
     expect(seen).toEqual([
@@ -97,7 +101,8 @@ describe('AI paper fleet', () => {
       listBots: async () => [bot()],
       settle: async () => {},
       researchPersonal: async () => { researched = true },
-      recordFailure: async () => {}
+      recordFailure: async () => {},
+      runScheduledResearch: async () => ({ admitted: [] })
     })
     expect(researched).toBe(false)
     expect(report.bots[0].settled).toBe(true)
@@ -123,10 +128,26 @@ describe('AI paper fleet', () => {
       })],
       settle: async () => {},
       researchMomentum: async () => { researched = true; return { ok: true } },
-      recordFailure: async () => {}
+      recordFailure: async () => {},
+      runScheduledResearch: async () => ({ admitted: [] })
     })
     expect(researched).toBe(false)
     expect(report.bots).toEqual([])
+  })
+
+  it('dispatches educational research on the close pass only', async () => {
+    const passes = []
+    const hook = async () => { passes.push('close'); return { admitted: [{ executed: true }] } }
+    const close = await runAiPaperFleet({
+      pass: 'close', now: CLOSE, listBots: async () => [], runScheduledResearch: hook, recordFailure: async () => {}
+    })
+    await runAiPaperFleet({
+      pass: 'open', now: OPEN, listBots: async () => [bot()], settle: async () => {},
+      runScheduledResearch: async () => { passes.push('open'); return { admitted: [] } },
+      recordFailure: async () => {}
+    })
+    expect(passes).toEqual(['close'])
+    expect(close.scheduled.admitted).toHaveLength(1)
   })
 })
 
