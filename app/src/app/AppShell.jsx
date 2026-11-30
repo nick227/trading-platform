@@ -25,6 +25,10 @@ const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'
 const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
+const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
+const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
+const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
+const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -82,6 +86,9 @@ function AppLayout() {
       '/orders': 'Orders',
       '/history': 'Trade History',
       '/profile': 'Account',
+      '/profile/public': 'Public Profiles & Publishing',
+      '/profiles': 'Community & AI Profiles',
+      '/schedule': 'Schedule & Activity',
       '/research': 'Research',
       '/my-agents': 'My Agents',
       '/research-partners': 'My Agents',
@@ -109,6 +116,7 @@ function AppLayout() {
     const pageName = routeNameMap[location.pathname] ||
       (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
        location.pathname.startsWith('/admin/tasks/') ? 'Admin — Task history' :
+       location.pathname.startsWith('/u/') ? 'Public Profile' :
        location.pathname.startsWith('/strategies/') ? 'Strategy Evidence' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :
        location.pathname.startsWith('/bots/') ? 'Bot Details' : fallbackPage) || 'Portfolio'
@@ -157,6 +165,10 @@ export function AppShell() {
         {/* Public: platform strategy evidence, no account needed. */}
         <Route path="/strategies" element={<StrategiesRoute />} />
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
+        {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
+        <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />
+        <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />
+        <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
         <Route
@@ -172,6 +184,7 @@ export function AppShell() {
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Protected><OrderConfirm /></Protected>} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
+        <Route path="/profile/public" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileStudioPage /></Suspense></Protected>} />
         <Route path="/profile/account" element={<Navigate to="/profile" replace />} />
         <Route path="/profile/broker" element={<Navigate to="/profile" replace />} />
         <Route

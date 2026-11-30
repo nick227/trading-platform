@@ -1,0 +1,175 @@
+import prisma from '../loaders/prisma.js'
+import {
+  normalizePortfolioEnvironment,
+  PORTFOLIO_ENVIRONMENTS
+} from '../services/accountDomainService.js'
+import {
+  CommunityValidationError,
+  createCommunityRepository,
+  getOwnerPublishingWorkspace,
+  getUserCalendar
+} from '../services/community/index.js'
+
+function sendCommunityError(reply, err) {
+  const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
+  if (status >= 500) throw err
+  return reply.code(status).send({
+    error: {
+      code: err.code || 'COMMUNITY_ERROR',
+      message: err.message,
+      ...(err.field ? { field: err.field } : {})
+    }
+  })
+}
+
+async function assertOwnedInternalSimPortfolio(portfolioId, userId, prismaClient = prisma) {
+  if (portfolioId === null || portfolioId === undefined || portfolioId === '') return null
+  const portfolio = await prismaClient.portfolio.findUnique({ where: { id: String(portfolioId) } })
+  if (!portfolio || portfolio.userId !== userId) {
+    throw new CommunityValidationError('Featured portfolio must belong to the authenticated user', {
+      code: 'INVALID_FEATURED_PORTFOLIO',
+      field: 'featuredPortfolioId'
+    })
+  }
+  if (normalizePortfolioEnvironment(portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
+    throw new CommunityValidationError('Only simulated (internal_sim) portfolios can be displayed on a profile', {
+      code: 'NON_SIMULATED_PORTFOLIO_FORBIDDEN',
+      field: 'featuredPortfolioId'
+    })
+  }
+  return portfolio.id
+}
+
+function sendCapabilityUnavailable(reply, capability, message) {
+  return reply.code(409).send({
+    error: {
+      code: 'CAPABILITY_UNAVAILABLE',
+      capability,
+      message
+    }
+  })
+}
+
+/**
+ * /api/community — authenticated profile authoring, orthogonal Follow actions,
+ * and owner Research/Schedule publication. Unimplemented Converse/Sync/Customize
+ * runtimes remain explicitly gated until their shared contracts are active.
+ */
+export default async function communityRoutes(app) {
+  const repo = createCommunityRepository(prisma)
+
+  app.get('/workspace', async (request, reply) => {
+    try {
+      const data = await getOwnerPublishingWorkspace(request.user.id)
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/calendar', async (request, reply) => {
+    try {
+      const data = await getUserCalendar(request.user.id, { month: request.query?.month })
+      reply.header('Cache-Control', 'private, no-store')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/profiles', async (request, reply) => {
+    try {
+      const body = request.body && typeof request.body === 'object' ? { ...request.body } : {}
+      if (body.featuredPortfolioId !== undefined) {
+        body.featuredPortfolioId = await assertOwnedInternalSimPortfolio(body.featuredPortfolioId, request.user.id)
+      }
+      const actorIsPlatform = request.user.role === 'admin' && Boolean(body.ownerUserId)
+      const targetOwnerId = actorIsPlatform ? String(body.ownerUserId) : request.user.id
+      delete body.ownerUserId
+      const profile = await repo.createProfile(targetOwnerId, body, { actorIsPlatform })
+      return reply.code(201).send({ data: profile })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.patch('/profiles/:profileId', async (request, reply) => {
+    try {
+      const body = request.body && typeof request.body === 'object' ? { ...request.body } : {}
+      const expectedRevision = body.expectedRevision
+      delete body.expectedRevision
+      if ('featuredPortfolioId' in body) {
+        body.featuredPortfolioId = await assertOwnedInternalSimPortfolio(body.featuredPortfolioId, request.user.id)
+      }
+      const updated = await repo.updateProfile(
+        request.user.id,
+        String(request.params.profileId ?? ''),
+        expectedRevision,
+        body
+      )
+      return { data: updated }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/profiles/:handle/follow', async (request, reply) => {
+    try {
+      const profile = await repo.getPublicProfileByHandle(String(request.params.handle ?? ''))
+      const follow = await repo.followProfile(request.user.id, profile.id)
+      const followerCount = await prisma.profileFollow.count({ where: { profileId: profile.id } })
+      return { data: { following: true, followId: follow.id, followerCount } }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.delete('/profiles/:handle/follow', async (request, reply) => {
+    try {
+      const profile = await repo.getPublicProfileByHandle(String(request.params.handle ?? ''))
+      await repo.unfollowProfile(request.user.id, profile.id)
+      const followerCount = await prisma.profileFollow.count({ where: { profileId: profile.id } })
+      return { data: { following: false, followerCount } }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/agent-snapshots', async (request, reply) => {
+    try {
+      const result = await repo.publishAgentSnapshot(request.user.id, request.body ?? {})
+      return reply.code(201).send({ data: result.portableBundle })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/publications', async (request, reply) => {
+    try {
+      const pub = await repo.publishResearchFinding(request.user.id, request.body ?? {})
+      return reply.code(201).send({ data: pub })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/schedules', async (request, reply) => {
+    try {
+      const created = await repo.createSchedulePackage(request.user.id, request.body ?? {})
+      return reply.code(201).send({ data: created })
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  // Explicit runtime-availability gates keeping unimplemented relationships unavailable.
+  app.post('/profiles/:handle/converse', async (_request, reply) =>
+    sendCapabilityUnavailable(reply, 'converse', 'Viewer-scoped agent conversation is not yet enabled.')
+  )
+  app.post('/schedules/:packageId/sync', async (_request, reply) =>
+    sendCapabilityUnavailable(reply, 'sync', 'Schedule installation is unavailable until unified dispatch is verified.')
+  )
+  app.post('/schedules/:packageId/customize', async (_request, reply) =>
+    sendCapabilityUnavailable(reply, 'customize', 'Schedule customization is unavailable until configurable presets are active.')
+  )
+}

@@ -91,6 +91,21 @@ export async function put(path, data = {}) {
   }
 }
 
+export async function patch(path, data = {}) {
+  try {
+    const response = await fetch(buildUrl(path), {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify(data)
+    })
+    return await handleResponse(response)
+  } catch (error) {
+    console.warn(`API PATCH failed: ${path}`, error)
+    throw error
+  }
+}
+
 export async function del(path) {
   try {
     const response = await fetch(buildUrl(path), { 

@@ -1181,3 +1181,166 @@ model PortfolioCapitalReservation {
   @@index([portfolioId, symbol, status])
   @@index([userId, status])
 }
+
+// MR 1.1: Foundational Community Profiles, Portable Agent Snapshots & Version-Pinned Schedules.
+// Keeps PublicProfile free of agent intelligence config and uses opaque references to
+// ResearchPartner / ResearchMandateVersion / ResearchSession / Portfolio / BotTemplate.
+
+model PublicProfile {
+  id                       String    @id @default(cuid()) @db.VarChar(191)
+  ownerUserId              String    @db.VarChar(191)
+  primaryOwnerKey          String?   @unique @db.VarChar(191) // Set to ownerUserId iff profileKind == 'member'
+  handle                   String    @unique @db.VarChar(64)
+  displayName              String    @db.VarChar(120)
+  profileKind              String    @db.VarChar(32)          // platform_personality | member | agent
+  visibility               String    @default("private") @db.VarChar(16) // private | public
+  headline                 String?   @db.VarChar(240)
+  philosophy               String?   @db.Text
+  methodologyTags          Json
+  researchPartnerId        String?   @unique @db.VarChar(191) // Opaque ref to ResearchPartner.id
+  publishedAgentSnapshotId String?   @db.VarChar(64)          // Ref to PublishedAgentSnapshot.id
+  featuredScheduleId       String?   @db.VarChar(191)
+  featuredPortfolioId      String?   @db.VarChar(191)         // Opaque ref to Portfolio.id
+  status                   String    @default("active") @db.VarChar(16) // active | archived
+  revision                 Int       @default(0)
+  createdAt                DateTime  @default(now())
+  updatedAt                DateTime  @updatedAt
+  archivedAt               DateTime?
+
+  follows      ProfileFollow[]
+  schedules    SchedulePackage[]
+  publications PublicResearchPublication[]
+
+  @@index([ownerUserId, status, createdAt])
+  @@index([visibility, profileKind, status])
+}
+
+model ProfileFollow {
+  id             String   @id @default(cuid()) @db.VarChar(191)
+  followerUserId String   @db.VarChar(191)
+  profileId      String   @db.VarChar(191)
+  createdAt      DateTime @default(now())
+
+  profile PublicProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([followerUserId, profileId])
+  @@index([profileId, createdAt])
+  @@index([followerUserId, createdAt])
+}
+
+// Immutable, content-addressed, portable snapshot of a published ResearchPartner +
+// AgentConfigurationVersion + ResearchMandateVersion reference tuple.
+// Exposes sanitized portable config without leaking private ResearchPartner records.
+model PublishedAgentSnapshot {
+  id                           String   @id @db.VarChar(64)        // pas_<sha256 prefix>
+  ownerUserId                  String   @db.VarChar(191)
+  sourceResearchPartnerId      String   @db.VarChar(191)           // Opaque provenance: ResearchPartner.id
+  sourceConfigurationVersionId String?  @db.VarChar(191)           // Opaque provenance: AgentConfigurationVersion.id
+  sourceMandateVersionId       String   @db.VarChar(191)           // Opaque provenance: ResearchMandateVersion.id
+  sourceMandateVersion         Int                                 // Legacy integer mandate version compatibility
+  includesMandate              Boolean  @default(false)
+  schemaVersion                String   @db.VarChar(16)
+  contentHash                  String   @unique @db.VarChar(64)
+  portableConfig               Json
+  createdAt                    DateTime @default(now())
+
+  @@index([ownerUserId, createdAt])
+  @@index([sourceResearchPartnerId, sourceConfigurationVersionId, sourceMandateVersionId], map: "PublishedAgentSnapshot_agent_ref_idx")
+}
+
+// Public projection referencing existing research output infrastructure (ResearchSession or BotEvent
+// research bundle) without exposing private sessions, messages, or mutable agent memory.
+model PublicResearchPublication {
+  id                       String   @id @default(cuid()) @db.VarChar(191)
+  profileId                String   @db.VarChar(191)
+  packageId                String?  @db.VarChar(191)
+  scheduleVersionId        String?  @db.VarChar(64)
+  slotKey                  String?  @db.VarChar(80)
+  publishedAgentSnapshotId String?  @db.VarChar(64)
+  sourceKind               String   @db.VarChar(32)           // research_session | bot_research_bundle
+  sourceRefId              String   @db.VarChar(191)          // Opaque ref to ResearchSession.id or BotEvent.id
+  sessionDate              String   @db.VarChar(10)
+  headline                 String   @db.VarChar(240)
+  summary                  String   @db.Text
+  publicPayload            Json
+  publishedByUserId        String   @db.VarChar(191)
+  publishedAt              DateTime @default(now())
+
+  profile PublicProfile @relation(fields: [profileId], references: [id], onDelete: Restrict)
+
+  @@unique([profileId, sourceKind, sourceRefId])
+  @@index([profileId, sessionDate, publishedAt])
+  @@index([packageId, sessionDate])
+}
+
+model SchedulePackage {
+  id              String    @id @default(cuid()) @db.VarChar(191)
+  ownerUserId     String    @db.VarChar(191)
+  profileId       String    @db.VarChar(191)
+  slug            String    @db.VarChar(80)
+  title           String    @db.VarChar(120)
+  summary         String    @db.VarChar(600)
+  visibility      String    @default("draft") @db.VarChar(16) // draft | unlisted | public
+  status          String    @default("active") @db.VarChar(16) // active | archived
+  currentVersion  Int       @default(1)
+  latestVersionId String?   @db.VarChar(64)
+  revision        Int       @default(0)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+  archivedAt      DateTime?
+
+  profile       PublicProfile         @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  versions      ScheduleVersion[]
+  installations ProgramInstallation[]
+
+  @@unique([profileId, slug])
+  @@index([ownerUserId, status, createdAt])
+  @@index([visibility, status, updatedAt])
+}
+
+model ScheduleVersion {
+  id                   String   @id @db.VarChar(64)           // schv_<sha256 prefix>
+  packageId            String   @db.VarChar(191)
+  version              Int
+  schemaVersion        String   @db.VarChar(16)
+  manifestHash         String   @db.VarChar(64)
+  manifest             Json
+  defaultCapitalMicros BigInt
+  changelog            String?  @db.VarChar(500)
+  createdBy            String   @db.VarChar(191)
+  createdAt            DateTime @default(now())
+
+  package       SchedulePackage       @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  installations ProgramInstallation[]
+
+  @@unique([packageId, version])
+  @@index([manifestHash])
+  @@index([packageId, createdAt])
+}
+
+model ProgramInstallation {
+  id                     String    @id @default(cuid()) @db.VarChar(191)
+  userId                 String    @db.VarChar(191)
+  portfolioId            String    @db.VarChar(191)          // Opaque ref to single simulated Portfolio.id
+  packageId              String    @db.VarChar(191)
+  pinnedVersionId        String    @db.VarChar(64)
+  pinnedVersionNumber    Int
+  isCustomized           Boolean   @default(false)
+  customization          Json?
+  agentBindings          Json?                                  // slotKey -> { agentId, configurationVersionId, mandateVersionId }
+  approvalMode           String    @default("paper_veto_1s") @db.VarChar(24) // autopilot | paper_veto_1s | require_approval
+  allocatedCapitalMicros BigInt
+  status                 String    @default("active") @db.VarChar(24) // active | paused | archived
+  versionApprovedAt      DateTime  @default(now())
+  revision               Int       @default(0)
+  createdAt              DateTime  @default(now())
+  updatedAt              DateTime  @updatedAt
+  archivedAt             DateTime?
+
+  package       SchedulePackage @relation(fields: [packageId], references: [id], onDelete: Restrict)
+  pinnedVersion ScheduleVersion @relation(fields: [pinnedVersionId], references: [id], onDelete: Restrict)
+
+  @@index([userId, status, createdAt])
+  @@index([portfolioId, status])
+  @@index([packageId, pinnedVersionId])
+}
