@@ -1,4 +1,4 @@
-import { beforeEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
 import { encrypt } from '../../src/utils/encryption.js'
 
@@ -20,7 +20,11 @@ describe('P2 — Interchangeable Execution Providers & Simulation Consolidation'
   const savedBrokerMode = process.env.BROKER_MODE
   const savedReplay = process.env.SIM_REPLAY_SESSION
 
+  afterEach(() => vi.useRealTimers())
+
   beforeEach(async () => {
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-25T15:00:00Z'))
     delete process.env.BROKER_MODE
     delete process.env.SIM_REPLAY_SESSION
     clearProviderRegistryCache()

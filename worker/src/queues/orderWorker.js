@@ -289,7 +289,7 @@ export async function processExecution(execution) {
 
     let order
     try {
-      order = await broker.submitOrder({ ticker: execution.ticker, side: execution.direction, qty: execution.quantity, type: 'market', clientOrderId: execution.clientOrderId })
+      order = await broker.submitOrder({ ticker: execution.ticker, side: execution.direction, qty: execution.quantity, type: 'market', clientOrderId: execution.clientOrderId, ...(broker.simulated && execution.origin === 'manual' && execution.simSession ? { executionModel: 'daily_close' } : {}) })
     } catch (err) {
       if (err instanceof BrokerRejectionError && isDuplicateClientOrderId(err)) {
         await reconcileExecution({ ...execution, submitAttemptedAt: attemptedAt })
