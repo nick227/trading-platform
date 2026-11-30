@@ -125,6 +125,7 @@ describe('AdminDashboard (MR 1 Five-Workspace Architecture)', () => {
     expect(within(nav).getByRole('link', { name: /Customers/i })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Orders/i })).toBeInTheDocument()
     expect(within(nav).getByRole('link', { name: /Paper bot/i })).toBeInTheDocument()
+    expect(within(nav).getByRole('link', { name: /^Tasks$/ })).toHaveAttribute('href', '/admin/tasks')
     expect(within(nav).queryByRole('link', { name: /System/i })).not.toBeInTheDocument()
     expect(within(nav).queryByRole('link', { name: /AI & Data/i })).not.toBeInTheDocument()
 

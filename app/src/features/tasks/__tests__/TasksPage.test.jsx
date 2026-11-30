@@ -48,10 +48,10 @@ const tasks = {
 
 function renderTasks() {
   return render(
-    <MemoryRouter initialEntries={['/tasks']}>
+    <MemoryRouter initialEntries={['/admin/tasks']}>
       <Routes>
-        <Route path="/tasks" element={<TasksPage />} />
-        <Route path="/tasks/:taskId" element={<TaskHistory />} />
+        <Route path="/admin/tasks" element={<TasksPage />} />
+        <Route path="/admin/tasks/:taskId" element={<TaskHistory />} />
       </Routes>
     </MemoryRouter>
   )
@@ -80,7 +80,7 @@ describe('Tasks', () => {
     })
     renderTasks()
 
-    expect(await screen.findByRole('link', { name: 'discovery' })).toHaveAttribute('href', '/tasks/discovery')
+    expect(await screen.findByRole('link', { name: 'discovery' })).toHaveAttribute('href', '/admin/tasks/discovery')
     expect(screen.getByRole('link', { name: 'discovery_candidates' })).toHaveAttribute('href', '/alpha-engine#discovery')
     expect(screen.getByRole('link', { name: 'price_bars' })).toHaveAttribute('href', '/alpha-engine#market')
     expect(screen.getByText('research_publications')).toBeInTheDocument()
@@ -112,7 +112,7 @@ describe('Tasks', () => {
       }],
     })
     render(
-      <MemoryRouter initialEntries={['/tasks']}><Routes><Route path="/tasks" element={<TasksPage />} /></Routes></MemoryRouter>
+      <MemoryRouter initialEntries={['/admin/tasks']}><Routes><Route path="/admin/tasks" element={<TasksPage />} /></Routes></MemoryRouter>
     )
     post.mockReturnValue(new Promise(() => {}))
     fireEvent.click(await screen.findByRole('button', { name: 'Enable' }))

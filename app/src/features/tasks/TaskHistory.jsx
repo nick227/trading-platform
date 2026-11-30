@@ -12,13 +12,14 @@ export default function TaskHistory() {
   const [record, setRecord] = useRecord()
   const task = state.data?.task
   return (
-    <main className="tl-page ae-page" data-testid="task-history">
-      <header className="ae-header">
-        <h1 className="tl-title">{task?.task || taskId}</h1>
-        <nav className="ae-contents" aria-label="Task sections">
-          <Link to="/tasks">Tasks</Link>
-          <Link to="/alpha-engine">Alpha Engine</Link>
-        </nav>
+    <div data-testid="task-history">
+      <header className="tl-admin-page-head">
+        <div>
+          <h1>{task?.task || taskId}</h1>
+          <p className="tl-admin-page-sub">
+            <Link to="/admin/tasks">Tasks</Link>
+          </p>
+        </div>
       </header>
       <SectionFrame id="history" title="Execution history" state={state}>
         {task ? (
@@ -42,6 +43,6 @@ export default function TaskHistory() {
           </>
         ) : null}
       </SectionFrame>
-    </main>
+    </div>
   )
 }

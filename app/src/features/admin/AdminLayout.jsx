@@ -25,6 +25,7 @@ const WORKSPACES = [
   { to: '/admin/trading', label: 'Orders', end: false, key: 'trading' },
   { to: '/admin/fleet', label: 'Fleet', end: false, key: 'fleet' },
   { to: '/admin/ai', label: 'Paper bot', end: false, key: 'ai' },
+  { to: '/admin/tasks', label: 'Tasks', end: false, key: 'tasks' },
 ]
 
 export default function AdminLayout() {
