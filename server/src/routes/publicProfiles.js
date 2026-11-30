@@ -52,14 +52,8 @@ export default async function publicProfileRoutes(app) {
   })
 
   app.get('/starters', async (_request, reply) => {
-    const roster = listPersonalityRoster()
-    const profiles = await prisma.publicProfile.findMany({
-      where: { handle: { in: roster.map(row => row.handle) }, status: 'active', visibility: 'public' },
-      select: { handle: true }
-    })
-    const live = new Set(profiles.map(profile => profile.handle))
     reply.header('Cache-Control', 'public, max-age=60')
-    return { data: { personalities: roster.filter(row => live.has(row.handle)) } }
+    return { data: { personalities: listPersonalityRoster() } }
   })
 
   app.get('/feed', async (request, reply) => {

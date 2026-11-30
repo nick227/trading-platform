@@ -1,42 +1,23 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { useNavigate } from 'react-router-dom'
 import { get } from '../../api/client'
 import SmartBack from '../../ui/SmartBack'
-import { syncPersonality } from './communityApi'
+import { createResearchPartner } from '../researchPartner/researchPartnerApi'
+import { ASSETS, METHODS, SOURCES, assetKindForUniverse, methodId, symbolsFor, toolsFor } from './agentStart'
 import './community.css'
 
-const ASSETS = [
-  { id: 'spy', label: 'S&P 500 — SPY' },
-  { id: 'qqq', label: 'Nasdaq 100 — QQQ' },
-  { id: 'stocks', label: 'Selected stocks' }
-]
-
-const SOURCES = [
-  { id: 'prices', label: 'Prices' },
-  { id: 'filings', label: 'Filings' },
-  { id: 'research', label: 'Research notes' }
-]
-
-const METHODS = ['Evidence-first', 'Hypothesis-seeking', 'Contradiction-seeking']
-
-function assetFor(universe) {
-  if (universe === 'QQQ') return 'qqq'
-  if (universe === 'SPY') return 'spy'
-  return 'stocks'
-}
-
 export default function CreateAgentPage() {
+  const navigate = useNavigate()
   const [personalities, setPersonalities] = useState([])
   const [handle, setHandle] = useState('')
   const [asset, setAsset] = useState('spy')
   const [symbols, setSymbols] = useState('')
   const [aggressiveness, setAggressiveness] = useState(5)
   const [risk, setRisk] = useState(3)
-  const [method, setMethod] = useState(METHODS[0])
-  const [sources, setSources] = useState(['prices'])
+  const [method, setMethod] = useState('evidence_first')
+  const [sources, setSources] = useState(['price_history'])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
-  const [started, setStarted] = useState(null)
 
   useEffect(() => {
     get('/public/profiles/starters')
@@ -44,22 +25,18 @@ export default function CreateAgentPage() {
         const rows = data?.personalities ?? []
         setPersonalities(rows)
         const first = rows.find(row => row.handle === 'momentum-ai') || rows[0]
-        if (!first) return
-        setHandle(first.handle)
-        setAsset(assetFor(first.universe))
-        setAggressiveness(first.aggressiveness)
-        setRisk(first.riskTolerance)
-        setMethod(first.methodology)
+        if (first) choose(first)
       })
       .catch(err => setError(err.serverMessage || err.message || 'Personalities could not be loaded.'))
   }, [])
 
   const choose = next => {
     setHandle(next.handle)
-    setAsset(assetFor(next.universe))
+    setAsset(assetKindForUniverse(next.universe))
+    setSymbols('')
     setAggressiveness(next.aggressiveness)
     setRisk(next.riskTolerance)
-    setMethod(next.methodology)
+    setMethod(methodId(next.methodology))
   }
 
   const toggleSource = id => setSources(current => current.includes(id) ? current.filter(item => item !== id) : [...current, id])
@@ -67,75 +44,87 @@ export default function CreateAgentPage() {
   const start = async event => {
     event.preventDefault()
     const person = personalities.find(row => row.handle === handle)
-    if (!person) return
+    const chosen = symbolsFor(asset, symbols)
+    if (!person || !chosen.length || !sources.length) return
     setBusy(true)
     setError('')
     try {
-      await syncPersonality(person.handle, { aggressiveness, riskTolerance: risk })
-      setStarted(person)
+      const created = await createResearchPartner({
+        name: person.name,
+        mandate: {
+          objective: person.personality,
+          interests: [],
+          watchlist: chosen,
+          hypotheses: [],
+          preferences: { horizon: 'medium', researchDepth: 'standard' },
+          exclusions: []
+        },
+        configuration: {
+          sources,
+          tools: toolsFor(sources),
+          methodology: method,
+          starter: person.handle,
+          assets: { kind: asset, symbols: chosen },
+          aggressiveness,
+          riskTolerance: risk
+        }
+      })
+      navigate(`/research-partners/${created.id}`)
     } catch (err) {
-      setError(err.serverMessage || err.message || 'The agent could not be started.')
-    } finally {
+      setError(err.serverMessage || err.message || 'The agent could not be created.')
       setBusy(false)
     }
   }
 
   const person = personalities.find(row => row.handle === handle)
-  const assetLabel = asset === 'stocks' ? (symbols.trim() || 'Selected stocks') : ASSETS.find(item => item.id === asset)?.label
+  const ready = person && sources.length > 0 && symbolsFor(asset, symbols).length > 0
 
   return (
     <main className="tl-page tl-add" data-testid="create-agent-page">
       <SmartBack href="/profiles" label="Community" />
       <header className="tl-add__heading"><h1>New agent</h1></header>
-      <p className="tl-add__lead">Four choices. Starting syncs the personality to your paper account. It does not place an order.</p>
+      <p className="tl-add__lead">Four choices. This creates your agent. It does not sync a community profile or place an order.</p>
       {error && <p role="alert">{error}</p>}
-      {started ? (
-        <section>
-          <p>{started.name} is synced. Aggressiveness {aggressiveness}. Risk tolerance {risk}. Market {assetLabel}. Context {method}{sources.length ? ` · ${sources.join(', ')}` : ''}.</p>
-          <p><Link to={`/u/${started.handle}`}>Open {started.name}</Link></p>
-        </section>
-      ) : (
-        <form className="tl-studio-form" onSubmit={start}>
-          <fieldset className="tl-segment" aria-label="Personality">
-            {personalities.map(row => (
-              <button key={row.handle} type="button" aria-pressed={handle === row.handle} onClick={() => choose(row)}>{row.name}</button>
-            ))}
-          </fieldset>
-          {person && <p className="tl-small tl-muted">{person.personality}</p>}
-          <fieldset className="tl-segment" aria-label="Asset type">
-            {ASSETS.map(item => (
-              <button key={item.id} type="button" aria-pressed={asset === item.id} onClick={() => setAsset(item.id)}>{item.label}</button>
-            ))}
-          </fieldset>
-          {asset === 'stocks' && (
-            <label className="tl-studio-field">Stocks
-              <input value={symbols} onChange={event => setSymbols(event.target.value.toUpperCase())} placeholder="AAPL, MSFT" />
-            </label>
-          )}
-          <label className="tl-studio-field">Aggressiveness {aggressiveness}
-            <input type="range" min="1" max="9" value={aggressiveness} onChange={event => setAggressiveness(Number(event.target.value))} />
+      <form className="tl-studio-form" onSubmit={start}>
+        <fieldset className="tl-segment" aria-label="Personality">
+          {personalities.map(row => (
+            <button key={row.handle} type="button" aria-pressed={handle === row.handle} onClick={() => choose(row)}>{row.name}</button>
+          ))}
+        </fieldset>
+        {person && <p className="tl-small tl-muted">{person.personality}</p>}
+        <fieldset className="tl-segment" aria-label="Asset type">
+          {ASSETS.map(item => (
+            <button key={item.id} type="button" aria-pressed={asset === item.id} onClick={() => setAsset(item.id)}>{item.label}</button>
+          ))}
+        </fieldset>
+        {asset === 'stocks' && (
+          <label className="tl-studio-field">Stocks
+            <input value={symbols} onChange={event => setSymbols(event.target.value.toUpperCase())} placeholder="AAPL, MSFT" />
           </label>
-          <label className="tl-studio-field">Risk tolerance {risk}
-            <input type="range" min="1" max="9" value={risk} onChange={event => setRisk(Number(event.target.value))} />
-          </label>
-          <fieldset>
-            <legend>Context pool</legend>
-            <div className="tl-segment" aria-label="Method">
-              {METHODS.map(item => (
-                <button key={item} type="button" aria-pressed={method === item} onClick={() => setMethod(item)}>{item}</button>
-              ))}
-            </div>
-            <div className="tl-segment" aria-label="Sources">
-              {SOURCES.map(item => (
-                <button key={item.id} type="button" aria-pressed={sources.includes(item.id)} onClick={() => toggleSource(item.id)}>{item.label}</button>
-              ))}
-            </div>
-          </fieldset>
-          <div className="tl-add__actions">
-            <button type="submit" className="tl-btn tl-btn--primary" disabled={busy || !person || !sources.length}>{busy ? 'Starting…' : `Start ${person?.name || 'agent'}`}</button>
+        )}
+        <label className="tl-studio-field">Aggressiveness {aggressiveness}
+          <input type="range" min="1" max="9" value={aggressiveness} onChange={event => setAggressiveness(Number(event.target.value))} />
+        </label>
+        <label className="tl-studio-field">Risk tolerance {risk}
+          <input type="range" min="1" max="9" value={risk} onChange={event => setRisk(Number(event.target.value))} />
+        </label>
+        <fieldset>
+          <legend>Context pool</legend>
+          <div className="tl-segment" aria-label="Method">
+            {METHODS.map(item => (
+              <button key={item.id} type="button" aria-pressed={method === item.id} onClick={() => setMethod(item.id)}>{item.label}</button>
+            ))}
           </div>
-        </form>
-      )}
+          <div className="tl-segment" aria-label="Sources">
+            {SOURCES.map(item => (
+              <button key={item.id} type="button" aria-pressed={sources.includes(item.id)} onClick={() => toggleSource(item.id)}>{item.label}</button>
+            ))}
+          </div>
+        </fieldset>
+        <div className="tl-add__actions">
+          <button type="submit" className="tl-btn tl-btn--primary" disabled={busy || !ready}>{busy ? 'Creating…' : `Create ${person?.name || 'agent'}`}</button>
+        </div>
+      </form>
     </main>
   )
 }

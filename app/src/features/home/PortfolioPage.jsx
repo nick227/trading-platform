@@ -4,6 +4,7 @@ import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
 import { loadCommunityCalendar, loadMySyncs, loadOwnedBuyLists } from '../community/communityApi'
+import { listResearchPartners } from '../researchPartner/researchPartnerApi'
 import { loadTransactions } from './homeApi'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
@@ -25,8 +26,8 @@ const COLUMNS = [
 
 /** The account workspace: investments, the bots that trade them, and what those bots have done. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult, listsResult, syncResult, calendarResult, transactionsResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), loadTransactions()
+  const [valuationResult, botsResult, listsResult, syncResult, calendarResult, transactionsResult, agentsResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), loadTransactions(), listResearchPartners()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -40,7 +41,8 @@ async function loadPortfolio() {
     lists: listsResult.status === 'fulfilled' ? listsResult.value?.buyLists ?? [] : [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
     calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null,
-    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
+    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
+    agents: agentsResult.status === 'fulfilled' && Array.isArray(agentsResult.value) ? agentsResult.value : []
   }
 }
 
@@ -226,14 +228,22 @@ export default function PortfolioPage() {
 
       <section className="tl-section" id="bots" aria-labelledby="portfolio-bots-title" data-testid="portfolio-bots">
         <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-bots-title">My Programs{data.bots.length > 0 && <span className="tl-count">{data.bots.length}</span>}</h2>
+          <h2 className="tl-section-title" id="portfolio-bots-title">My Programs{(data.bots.length + data.agents.length) > 0 && <span className="tl-count">{data.bots.length + data.agents.length}</span>}</h2>
           <Link to="/bots/new" className="tl-btn tl-btn--primary">Add program</Link>
         </div>
         {data.botsError
           ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
-          : data.bots.length === 0
+          : data.bots.length === 0 && data.agents.length === 0
             ? <div className="tl-portfolio-bots-empty"><p>No programs yet.</p><Link to="/profiles?group=rules" className="tl-btn tl-btn--secondary tl-btn--sm">Browse rules</Link></div>
-            : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
+            : <ul className="tl-list tl-machine-list">
+              {data.agents.map(agent => (
+                <li key={agent.id} data-testid="agent-program">
+                  <Link to={`/research-partners/${agent.id}`}>{agent.name}</Link>
+                  <span className="tl-small tl-muted"> Agent</span>
+                </li>
+              ))}
+              {data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}
+            </ul>}
       </section>
       <PortfolioLists lists={data.lists} />
 

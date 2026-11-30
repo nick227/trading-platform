@@ -19,6 +19,7 @@ import pageTitleService from '../services/pageTitleService'
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
 const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/ResearchPartnerWorkspace'))
+const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgentPage'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
@@ -142,6 +143,7 @@ export function AppShell() {
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
         <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />
         <Route path="/agents/new" element={<Protected><Suspense fallback={<PageSkeleton />}><CreateAgentPage /></Suspense></Protected>} />
+        <Route path="/research-partners/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><OwnedAgentPage /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
