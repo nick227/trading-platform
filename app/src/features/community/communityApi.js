@@ -88,6 +88,11 @@ export function loadCommunityCalendar(month = null) {
   return get('/community/calendar', month ? { month } : {})
 }
 
+export function loadProfileCalendar(handle, month = null) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return get(`/public/profiles/${encodeURIComponent(clean)}/calendar`, month ? { month } : {})
+}
+
 export function loadOwnedSchedules() {
   return get('/community/installations')
 }

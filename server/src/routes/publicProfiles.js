@@ -1,5 +1,6 @@
 import prisma from '../loaders/prisma.js'
 import {
+  getProfileCalendar,
   getPublicProfileDetail,
   listCommunityResearchFeed,
   listPublicProfileDirectory
@@ -54,6 +55,16 @@ export default async function publicProfileRoutes(app) {
       const viewerUserId = await resolveOptionalViewerId(request)
       const data = await listCommunityResearchFeed(viewerUserId)
       reply.header('Cache-Control', viewerUserId ? 'private, no-store' : 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/:handle/calendar', async (request, reply) => {
+    try {
+      const data = await getProfileCalendar(String(request.params.handle ?? ''), { month: request.query?.month })
+      reply.header('Cache-Control', 'public, max-age=60')
       return { data }
     } catch (err) {
       return sendCommunityError(reply, err)

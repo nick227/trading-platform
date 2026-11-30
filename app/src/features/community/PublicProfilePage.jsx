@@ -22,6 +22,7 @@ import {
 import ProfileConversation from './ProfileConversation'
 import { PublishedResearchBody } from './PublishedResearch'
 import CloneSchedule from './CloneSchedule'
+import ProfileCalendar from './ProfileCalendar'
 import ScheduleImport from './ScheduleImport'
 import './community.css'
 
@@ -263,20 +264,7 @@ export default function PublicProfilePage() {
         title="Schedule"
         testId="section-schedules"
       >
-        {runtimeSchedule?.slots?.length > 0 && (
-          <ul className="tl-schedule-slots" data-testid="runtime-schedule">
-            {runtimeSchedule.slots.map(slot => (
-              <li key={`${slot.botName}-${slot.slotKey}`} className="tl-schedule-slot">
-                <div>
-                  <strong>{slot.title}</strong>
-                  {slot.botName ? <span className="tl-small tl-muted"> · {slot.botName}</span> : null}
-                  {!slot.active && <span className="tl-tag">Paused</span>}
-                </div>
-                <span className="tl-schedule-slot__cadence">{slot.time} ET</span>
-              </li>
-            ))}
-          </ul>
-        )}
+        <ProfileCalendar handle={profile.handle} />
         {!schedules?.length && !runtimeSchedule?.slots?.length ? (
           <ContentState
             title="No published schedule"

@@ -25,6 +25,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
   beforeEach(() => {
     vi.restoreAllMocks()
     authState.user = { id: 'usr_viewer', fullName: 'Viewer' }
+    vi.spyOn(communityApi, 'loadProfileCalendar').mockResolvedValue({ month: '2026-11', today: '2026-11-24', days: [] })
   })
 
   afterEach(() => {
