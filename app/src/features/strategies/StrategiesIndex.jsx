@@ -104,7 +104,7 @@ export default function StrategiesIndex() {
               <strong>Exploring strategies for {focusedSymbol}</strong> — opening any strategy below keeps {focusedSymbol} pre-selected through evidence review and bot setup.
             </p>
             <div className="tl-strategy-symbol-banner__actions">
-              <Link to={`/opportunities?symbol=${encodeURIComponent(focusedSymbol)}`} className="tl-link-btn">← Back to {focusedSymbol} in Stocks</Link>
+              <Link to={`/assets/${encodeURIComponent(focusedSymbol)}`} className="tl-link-btn">← Back to {focusedSymbol}</Link>
               <Link to={`/bots/new?ticker=${encodeURIComponent(focusedSymbol)}`} className="tl-link-btn">Automate {focusedSymbol} →</Link>
               <Link to="/strategies" className="tl-link-btn">Clear symbol</Link>
             </div>

@@ -23,9 +23,10 @@ describe('Nav', () => {
   it('keeps authenticated navigation focused on workspaces while discovery remains public', () => {
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Community', 'Alpha Engine'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Stocks', 'Community', 'Alpha Engine'])
+    expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('href', '/assets')
     expect(screen.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/profile/public')
-    for (const removed of ['Home', 'Orders', 'Opportunities', 'Templates', 'Profile', 'Research Partner', 'Stocks']) {
+    for (const removed of ['Home', 'Orders', 'Opportunities', 'Templates', 'Profile', 'Research Partner']) {
       expect(screen.queryByRole('link', { name: removed })).not.toBeInTheDocument()
     }
   })
@@ -34,7 +35,7 @@ describe('Nav', () => {
     authState.user = { fullName: 'Admin User', role: 'admin' }
     renderNav()
     const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Community', 'Alpha Engine', 'Admin'])
+    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Stocks', 'Community', 'Alpha Engine', 'Admin'])
     expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
 
     cleanup()
@@ -58,8 +59,8 @@ describe('Nav', () => {
     expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/profiles')
     expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('aria-current', 'page')
     cleanup()
-    renderNav('/opportunities')
-    expect(screen.queryByRole('link', { name: 'Stocks' })).not.toBeInTheDocument()
+    renderNav('/assets/AAPL')
+    expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('does not flash guest discovery links while the session is loading', () => {
@@ -93,6 +94,7 @@ describe('Nav', () => {
   it('shows Community, AI Trader, Sign in and no mode badge when signed out', () => {
     authState.user = null
     renderNav()
+    expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('href', '/assets')
     expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/profiles')
     expect(screen.getByRole('link', { name: 'AI Trader' })).toHaveAttribute('href', '/ai-stock-trader')
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth')
