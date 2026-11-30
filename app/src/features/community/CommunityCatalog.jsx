@@ -3,28 +3,25 @@ import { Link } from 'react-router-dom'
 import { strategyDisplayName } from '../../ui/strategyPresentation'
 import { catalogOverview, strategyCategoryMeta } from '../strategies/strategyCatalogCopy'
 import { mainEvidenceWindow } from '../strategies/StrategyCard'
-import { summaryLine, loadPublicStrategies } from '../strategies/strategiesApi'
+import { pctText, summaryLine, loadPublicStrategies } from '../strategies/strategiesApi'
+import { moneyWhole } from '../../ui/format'
+import { followPublicProfile, unfollowPublicProfile } from './communityApi'
+import SyncPersonality from './SyncPersonality'
 
 const PERSONAL_BOT = {
-  templateId: 'personal-ai',
-  name: 'Personal AI Stock Trader',
+  id: 'personal-ai',
   kind: 'bot',
+  kindLabel: 'Bot',
+  name: 'Personal AI Stock Trader',
   overview: 'Researches stocks from the sectors, risk, and approval settings you choose.',
-  result: 'Each bot follows its owner’s settings.',
+  result: 'No published return',
+  returnPct: null,
   detailHref: '/ai-stock-trader#personal-ai-trader',
   addHref: '/ai-stock-trader#personal-ai-trader',
   addLabel: 'Add bot'
 }
 
-function kindOf(row) {
-  return strategyCategoryMeta(row).isAiOrResearch ? 'bot' : 'rule'
-}
-
-function publicOverview(row, kind) {
-  return catalogOverview(row).replace(/^This strategy/i, kind === 'bot' ? 'This bot' : 'This rule')
-}
-
-export function useCommunityCatalog() {
+function useCommunityCatalog() {
   const [state, setState] = useState({ status: 'loading', rows: [] })
   useEffect(() => {
     let active = true
@@ -40,10 +37,32 @@ export function useCommunityCatalog() {
   return state
 }
 
-function Row({ item }) {
+function catalogReturn(row) {
+  const window = mainEvidenceWindow(row)
+  const summary = row.windows?.[window]
+  const value = Number(summary?.medianReturnPct)
+  return summary?.status === 'ok' && Number.isFinite(value) ? value : null
+}
+
+function FollowButton({ handle, following, onChange }) {
+  const [busy, setBusy] = useState(false)
+  const toggle = async () => {
+    setBusy(true)
+    try {
+      if (following) await unfollowPublicProfile(handle)
+      else await followPublicProfile(handle)
+      onChange(!following)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" disabled={busy} onClick={toggle}>{busy ? 'Saving…' : following ? 'Following' : 'Follow'}</button>
+}
+
+function Row({ item, user, onFollow }) {
   return (
     <article className="tl-catalog-row" data-testid="community-catalog-row" data-kind={item.kind}>
-      <span className={`tl-tag tl-catalog-row__kind${item.kind === 'bot' ? ' tl-tag--sim' : ''}`}>{item.kind === 'bot' ? 'Bot' : 'Rule'}</span>
+      <span className={`tl-tag tl-catalog-row__kind${item.kind === 'bot' ? ' tl-tag--sim' : ''}`}>{item.kindLabel}</span>
       <div className="tl-catalog-row__copy">
         <h2><Link to={item.detailHref}>{item.name}</Link></h2>
         <p>{item.overview}</p>
@@ -51,48 +70,111 @@ function Row({ item }) {
       <p className="tl-catalog-row__result">{item.result}</p>
       <div className="tl-catalog-row__actions">
         <Link to={item.detailHref} className="tl-btn tl-btn--secondary tl-btn--sm">Details</Link>
-        {item.addHref
-          ? <Link to={item.addHref} className="tl-btn tl-btn--sm">{item.addLabel}</Link>
-          : null}
+        {item.addHref && <Link to={item.addHref} className="tl-btn tl-btn--sm">{item.addLabel}</Link>}
+        {item.profile && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
+        {item.profile?.starter && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
       </div>
     </article>
   )
 }
 
-export default function CommunityCatalog({ kind = 'all', query = '', symbol = null }) {
+function bySort(sort) {
+  return (a, b) => {
+    if (sort === 'name') return a.name.localeCompare(b.name)
+    const ar = a.returnPct
+    const br = b.returnPct
+    if (ar == null && br == null) return a.name.localeCompare(b.name)
+    if (ar == null) return 1
+    if (br == null) return -1
+    return br - ar || a.name.localeCompare(b.name)
+  }
+}
+
+export default function CommunityCatalog({
+  kind = 'all',
+  query = '',
+  symbol = null,
+  profiles = [],
+  lists = [],
+  user = null,
+  followedIds = [],
+  sort = 'return',
+  onFollow
+}) {
   const state = useCommunityCatalog()
   const needle = query.trim().toLowerCase()
+  const followed = useMemo(() => new Set(followedIds), [followedIds])
   const rows = useMemo(() => {
-    const catalog = state.rows.map(row => {
-      const itemKind = kindOf(row)
-      const window = mainEvidenceWindow(row)
+    const catalog = (kind === 'person' || kind === 'list' || kind === 'following') ? [] : state.rows.flatMap(row => {
+      const itemKind = strategyCategoryMeta(row).isAiOrResearch ? 'bot' : 'rule'
+      if (kind !== 'all' && itemKind !== kind) return []
       const symbolQuery = symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''
       const ticker = symbol ? `&ticker=${encodeURIComponent(symbol)}` : ''
-      return {
-        templateId: row.templateId,
+      const returnPct = catalogReturn(row)
+      const name = strategyDisplayName(row)
+      const overview = catalogOverview(row).replace(/^This strategy/i, itemKind === 'bot' ? 'This bot' : 'This rule')
+      if (needle && !`${name} ${overview}`.toLowerCase().includes(needle)) return []
+      return [{
+        id: row.templateId,
         kind: itemKind,
-        name: strategyDisplayName(row),
-        overview: publicOverview(row, itemKind),
-        result: summaryLine(row.windows?.[window]),
+        kindLabel: itemKind === 'bot' ? 'Bot' : 'Rule',
+        name,
+        overview,
+        returnPct,
+        result: returnPct == null ? summaryLine(row.windows?.[mainEvidenceWindow(row)]) : `${pctText(returnPct)} published return`,
         detailHref: `/strategies/${encodeURIComponent(row.templateId)}${symbolQuery}`,
-        addHref: itemKind === 'rule' && row.workshopAvailable !== false
-          ? `/bots/new?template=${encodeURIComponent(row.templateId)}${ticker}`
-          : null,
-        addLabel: 'Add rule'
-      }
+        addHref: itemKind === 'rule' && row.workshopAvailable !== false ? `/bots/new?template=${encodeURIComponent(row.templateId)}${ticker}` : (itemKind === 'bot' && row.workshopAvailable ? `/bots/new?template=${encodeURIComponent(row.templateId)}` : null),
+        addLabel: itemKind === 'bot' ? 'Add bot' : 'Add rule'
+      }]
     })
-    return [...catalog, PERSONAL_BOT].filter(item => (
-      (kind === 'all' || item.kind === kind)
-      && (!needle || `${item.name} ${item.overview}`.toLowerCase().includes(needle))
-    ))
-  }, [kind, needle, state.rows, symbol])
+    const personal = (kind === 'all' || kind === 'bot') && (!needle || 'personal ai stock trader'.includes(needle)) ? [PERSONAL_BOT] : []
+    const people = (kind === 'all' || kind === 'bot' || kind === 'person' || kind === 'following') ? profiles.flatMap(profile => {
+      const audience = profile.profileKind === 'member' ? 'person' : 'bot'
+      if (kind === 'bot' && audience !== 'bot') return []
+      if (kind === 'person' && audience !== 'person') return []
+      const name = profile.displayName
+      const overview = profile.headline || `@${profile.handle}`
+      if (needle && !`${name} ${overview} ${profile.handle}`.toLowerCase().includes(needle)) return []
+      const returnPct = Number.isFinite(Number(profile.returnPct)) ? Number(profile.returnPct) : null
+      return [{
+        id: profile.id,
+        kind: audience,
+        kindLabel: audience === 'bot' ? 'Bot' : 'Person',
+        name,
+        overview,
+        returnPct,
+        result: returnPct == null ? 'No recorded return' : `${pctText(returnPct)} recorded return`,
+        detailHref: `/u/${encodeURIComponent(profile.handle)}`,
+        profile,
+        following: followed.has(profile.id)
+      }]
+    }) : []
+    const listRows = (kind === 'all' || kind === 'list') ? lists.flatMap(list => {
+      const name = list.name
+      const overview = `${list.listLabel || 'List'} · ${list.author || 'Member'}`
+      if (needle && !`${name} ${overview} ${list.description || ''}`.toLowerCase().includes(needle)) return []
+      return [{
+        id: list.id,
+        kind: 'list',
+        kindLabel: list.listLabel || 'List',
+        name,
+        overview,
+        returnPct: null,
+        result: `${moneyWhole(list.total)} proposed`,
+        detailHref: `/lists/${list.id}`,
+        addHref: `/lists/${list.id}`,
+        addLabel: 'Open'
+      }]
+    }) : []
+    return [...catalog, ...personal, ...people, ...listRows].sort(bySort(sort))
+  }, [followed, kind, lists, needle, profiles, sort, state.rows, symbol])
 
-  if (state.status === 'loading') return <p role="status">Loading rules and bots…</p>
-  if (state.status === 'error') return <p role="alert">Rules and bots could not be loaded.</p>
+  if ((kind === 'all' || kind === 'rule' || kind === 'bot') && state.status === 'loading') return <p role="status">Loading Community…</p>
+  if (state.status === 'error' && !profiles.length && !lists.length) return <p role="alert">Community could not be loaded.</p>
   if (!rows.length) return <p className="tl-muted">Nothing in this filter.</p>
   return (
     <div className="tl-catalog" data-testid="community-catalog">
-      {rows.map(item => <Row key={item.templateId} item={item} />)}
+      {rows.map(item => <Row key={item.id} item={item} user={user} onFollow={next => onFollow?.(item.profile?.id, next)} />)}
     </div>
   )
 }

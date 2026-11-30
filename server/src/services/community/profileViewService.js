@@ -446,12 +446,28 @@ export async function listPublicProfileDirectory({
       : 0
 
     const starter = personalityStarter(profile.handle)
+    let returnPct = null
+    if (profile.featuredPortfolioId) {
+      try {
+        const sim = await computeProfileSimulation(profile, {
+          prismaClient,
+          engine: engineClient,
+          today: new Date().toISOString().slice(0, 10)
+        })
+        const value = Number(sim.simulation?.returnPct)
+        returnPct = Number.isFinite(value) ? value : null
+      } catch {
+        returnPct = null
+      }
+    }
     return {
       id: profile.id,
       handle: profile.handle,
       displayName: starter?.name ?? profile.displayName,
       profileKind: profile.profileKind,
       headline: starter?.personality ?? profile.headline ?? null,
+      returnPct,
+      starter: starter ? { aggressiveness: starter.aggressiveness, riskTolerance: starter.riskTolerance } : null,
       methodologyTags: starter ? [starter.methodology] : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
       operatedBy: profile.profileKind === 'agent' ? (operatorByOwnerId.get(profile.ownerUserId) ?? null) : null,
       hasRecordedSimulation: Boolean(profile.featuredPortfolioId),

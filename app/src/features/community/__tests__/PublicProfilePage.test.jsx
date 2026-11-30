@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PublicProfilePage from '../PublicProfilePage'
 import ProfilesDirectoryPage from '../ProfilesDirectoryPage'
 import * as communityApi from '../communityApi'
+import * as strategiesApi from '../../strategies/strategiesApi'
 
 const authState = { user: { id: 'usr_viewer', fullName: 'Viewer' }, sessionLoading: false }
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
@@ -209,6 +210,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
   it('filters directory profiles across participant kinds', async () => {
     vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
     const dirSpy = vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
       profiles: [
         {
@@ -231,13 +234,14 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
       </MemoryRouter>
     )
 
-    await waitFor(() => expect(screen.getByTestId('profiles-directory-grid')).toBeInTheDocument())
+    await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('tab', { name: 'People' }))
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'AI' }))
-    expect(screen.getByTestId('directory-empty')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Bots' }))
+    expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
+    expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
     expect(dirSpy).toHaveBeenCalledTimes(1)
   })
 })
