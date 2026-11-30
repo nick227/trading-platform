@@ -21,6 +21,7 @@ import {
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
 import { PublishedResearchBody } from './PublishedResearch'
+import CloneSchedule from './CloneSchedule'
 import ScheduleImport from './ScheduleImport'
 import './community.css'
 
@@ -105,7 +106,7 @@ export default function PublicProfilePage() {
     )
   }
 
-  const { profile, viewerRelationship, capabilities, publishedResearch, schedules, simulation, bots, activity } = state.data
+  const { profile, viewerRelationship, capabilities, publishedResearch, schedules, runtimeSchedule, simulation, bots, activity } = state.data
   const kindLabel = AUDIENCE_LABEL[profileAudience(profile)]
 
   return (
@@ -155,10 +156,13 @@ export default function PublicProfilePage() {
 
         {/* Five strictly independent community relationship actions */}
         <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Profile actions">
+          {capabilities?.clone?.available && (
+            <CloneSchedule handle={profile.handle} slots={state.data.runtimeSchedule?.slots ?? []} />
+          )}
           {capabilities?.follow?.available && (
             <button
               type="button"
-              className={`tl-btn tl-btn--sm ${viewerRelationship?.isFollowing ? 'tl-btn--secondary' : ''}`}
+              className="tl-btn tl-btn--secondary tl-btn--sm"
               data-testid="action-follow"
               disabled={followBusy}
               onClick={toggleFollow}
@@ -259,7 +263,21 @@ export default function PublicProfilePage() {
         title="Schedule"
         testId="section-schedules"
       >
-        {!schedules?.length ? (
+        {runtimeSchedule?.slots?.length > 0 && (
+          <ul className="tl-schedule-slots" data-testid="runtime-schedule">
+            {runtimeSchedule.slots.map(slot => (
+              <li key={`${slot.botName}-${slot.slotKey}`} className="tl-schedule-slot">
+                <div>
+                  <strong>{slot.title}</strong>
+                  {slot.botName ? <span className="tl-small tl-muted"> · {slot.botName}</span> : null}
+                  {!slot.active && <span className="tl-tag">Paused</span>}
+                </div>
+                <span className="tl-schedule-slot__cadence">{slot.time} ET</span>
+              </li>
+            ))}
+          </ul>
+        )}
+        {!schedules?.length && !runtimeSchedule?.slots?.length ? (
           <ContentState
             title="No published schedule"
             description="A published research schedule appears here."

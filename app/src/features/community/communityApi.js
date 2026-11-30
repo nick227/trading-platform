@@ -58,6 +58,11 @@ export function startProfileConversation(handle, question) {
   return post(`/community/profiles/${encodeURIComponent(clean)}/converse`, { question })
 }
 
+export function cloneProfileSchedule(handle, payload) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return post(`/community/profiles/${encodeURIComponent(clean)}/clone-schedule`, payload)
+}
+
 export function importResearchSchedule(packageId, payload) {
   return post(`/community/schedules/${encodeURIComponent(packageId)}/sync`, payload)
 }

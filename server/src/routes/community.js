@@ -15,6 +15,7 @@ import {
 import { createProfileConversationService } from '../services/community/profileConversation.js'
 import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
 import { createScheduleImportService } from '../services/community/scheduleImport.js'
+import { createCloneScheduleService } from '../services/community/cloneSchedule.js'
 
 function sendCommunityError(reply, err) {
   const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
@@ -56,6 +57,7 @@ export default async function communityRoutes(app) {
   const conversations = createProfileConversationService({ db: prisma, repo })
   const admissions = createScheduleAdmissionService()
   const imports = createScheduleImportService({ db: prisma, repo })
+  const clones = createCloneScheduleService({ db: prisma, repo })
 
   app.get('/workspace', async (request, reply) => {
     try {
@@ -115,6 +117,15 @@ export default async function communityRoutes(app) {
   app.get('/following', async (request, reply) => {
     try {
       return { data: await listFollowedProfiles(request.user.id) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.post('/profiles/:handle/clone-schedule', async (request, reply) => {
+    try {
+      const data = await clones.clone(request.user.id, String(request.params.handle ?? ''), request.body ?? {})
+      return reply.code(201).send({ data })
     } catch (err) {
       return sendCommunityError(reply, err)
     }

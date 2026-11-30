@@ -23,6 +23,7 @@ import {
   PORTFOLIO_ENVIRONMENTS
 } from '../accountDomainService.js'
 import { projectPublishedResearch } from './profileDomain.js'
+import { describeRuntimeSchedule } from './personalitySchedule.js'
 import {
   buildRecordedPerformance,
   DISCLOSURE,
@@ -111,7 +112,7 @@ export function describeSlotTarget(target) {
   }
 }
 
-export function buildRelationshipCapabilities({ profile, viewerUserId = null, hasEducationalSchedule = false }) {
+export function buildRelationshipCapabilities({ profile, viewerUserId = null, hasEducationalSchedule = false, cloneable = false }) {
   const isOwner = Boolean(viewerUserId && profile.ownerUserId === viewerUserId)
   const isPublic = profile.visibility === 'public' && profile.status === 'active'
   const canImportResearch = Boolean(viewerUserId) && isPublic && hasEducationalSchedule
@@ -147,6 +148,13 @@ export function buildRelationshipCapabilities({ profile, viewerUserId = null, ha
       available: isOwner,
       ownerOnly: true,
       reason: isOwner ? null : 'owner_only'
+    },
+    clone: {
+      available: Boolean(viewerUserId) && isPublic && !isOwner && cloneable,
+      requiresAuth: !viewerUserId,
+      reason: !viewerUserId ? 'sign_in_required' : isOwner ? 'own_profile' : !isPublic ? 'profile_private' : cloneable ? null : 'no_runtime_schedule',
+      paperOnly: true,
+      executesAutomatically: false
     }
   }
 }
@@ -534,6 +542,7 @@ export async function getPublicProfileDetail(
   const versionById = new Map(versions.map(v => [v.id, v]))
   const schedules = rawSchedules.map(pkg => serializeSchedule(pkg, versionById.get(pkg.latestVersionId) ?? null))
   const hasEducationalSchedule = schedules.some(pkg => pkg.slots.length > 0 && pkg.slots.every(slot => slot.category === 'research'))
+  const runtimeSchedule = describeRuntimeSchedule(simBundle.bots)
 
   return {
     profile: {
@@ -567,7 +576,8 @@ export async function getPublicProfileDetail(
       isOwner,
       isFollowing: Boolean(existingFollow)
     },
-    capabilities: buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule }),
+    capabilities: buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule, cloneable: runtimeSchedule.cloneable }),
+    runtimeSchedule,
     publishedResearch: rawPublications.map(serializePublication),
     schedules,
     simulation: simBundle.simulation,
