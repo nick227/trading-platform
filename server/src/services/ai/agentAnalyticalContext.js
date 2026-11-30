@@ -1,6 +1,7 @@
 /**
  * Read published Alpha Engine outputs. No indicator, score, or forecast math.
  */
+import { COMPANY_DIRECTORY, ETF_AND_BENCHMARK_SYMBOLS } from './stockUniverseCatalog.js'
 
 const FORECAST_FIELDS = [
   'ticker', 'horizon_sessions', 'feature_session', 'method', 'close',
@@ -69,7 +70,18 @@ export function projectRelated(consensus, rankings) {
   return { source: 'alpha_engine_related', consensus: signals, peers }
 }
 
-export async function readEngineMarket(engine, symbol) {
+async function datedMarket(engine, symbol, ctx) {
+  if (!engine?.getMarketResearchContext) return { symbol, status: 'unavailable', reason: 'dated_market_read_required' }
+  const result = await readOrUnavailable(() => engine.getMarketResearchContext(symbol, ctx.asOfSession))
+  if (result?.contract !== 'alpha-engine-market-research/v1' || result.symbol !== symbol ||
+      result.asOfSession !== ctx.asOfSession || result.status !== 'available') {
+    return { symbol, status: 'unavailable', reason: 'dated_market_context_unavailable' }
+  }
+  return result
+}
+
+export async function readEngineMarket(engine, symbol, ctx = null) {
+  if (ctx?.asOfSession) return datedMarket(engine, symbol, ctx)
   if (!engine?.getStats || !engine?.getRegime) return { symbol, status: 'unavailable' }
   const [stats, regime] = await Promise.all([
     readOrUnavailable(() => engine.getStats(symbol)),
@@ -78,33 +90,57 @@ export async function readEngineMarket(engine, symbol) {
   return { symbol, source: 'alpha_engine_market', stats: primitives(stats), regime: primitives(regime) }
 }
 
-export async function readDiscoveryScore(engine, symbol) {
+export async function readDiscoveryScore(engine, symbol, ctx = null) {
   if (!engine?.getResearchConsole) return { symbol, status: 'unavailable' }
-  const payload = await readOrUnavailable(() => engine.getResearchConsole('discovery', { symbol, limit: 5 }))
+  const payload = await readOrUnavailable(() => engine.getResearchConsole('discovery', {
+    symbol, limit: 5, ...(ctx?.asOfSession ? { as_of: ctx.asOfSession } : {})
+  }))
   if (payload?.status === 'unavailable') return { symbol, status: 'unavailable' }
-  return { symbol, ...projectDiscovery(payload) }
+  const projected = projectDiscovery(payload)
+  if (ctx?.asOfSession) projected.candidates = projected.candidates.filter(row => row.as_of_date === ctx.asOfSession)
+  return { symbol, ...projected,
+    ...(ctx?.asOfSession ? { asOfSession: ctx.asOfSession,
+      limitations: ['Filtered by feature date; original publication availability is not established.'] } : {}) }
 }
 
-export async function readStatisticalForecast(engine, symbol) {
+export async function readStatisticalForecast(engine, symbol, ctx = null) {
   if (!engine?.getResearchConsole) return { symbol, status: 'unavailable' }
-  const payload = await readOrUnavailable(() => engine.getResearchConsole('forecasts', { ticker: symbol, limit: 4 }))
+  const cutoff = ctx?.asOfSession ? ctx.asOfSession + 'T23:59:59.999Z' : null
+  const payload = await readOrUnavailable(() => engine.getResearchConsole('forecasts', {
+    ticker: symbol, limit: 4, ...(cutoff ? { as_of: cutoff } : {})
+  }))
   if (payload?.status === 'unavailable') return { symbol, status: 'unavailable' }
-  return { symbol, ...projectForecast(payload) }
+  if (cutoff && (payload.research_context?.contract !== 'alpha-engine-forecast-evidence/v1' ||
+      payload.research_context.cutoff !== cutoff || payload.research_context.outcomes_included !== false ||
+      !Array.isArray(payload.latest?.rows) || payload.latest.rows.some(row =>
+        row.ticker !== symbol || row.feature_session > ctx.asOfSession || row.outcome != null ||
+        row.experimental_direction != null))) {
+    return { symbol, status: 'unavailable', reason: 'dated_forecast_contract_required' }
+  }
+  return { symbol, ...projectForecast(payload), ...(cutoff ? {
+    cutoff, calibration: payload.calibration, limitations: payload.research_context.limitations
+  } : {}) }
 }
 
-export async function readRelatedAssets(engine, symbol) {
-  if (!engine?.getConsensusSignals || !engine?.getTopRankings) return { symbol, status: 'unavailable' }
-  const [consensus, rankings] = await Promise.all([
-    readOrUnavailable(() => engine.getConsensusSignals(symbol)),
-    readOrUnavailable(() => engine.getTopRankings(5))
-  ])
-  return { symbol, ...projectRelated(
-    consensus?.status === 'unavailable' ? {} : consensus,
-    rankings?.status === 'unavailable' ? {} : rankings
-  ) }
+export async function readRelatedAssets(_engine, symbol, ctx = null) {
+  const company = COMPANY_DIRECTORY[symbol]
+  if (!company) return { symbol, status: 'unavailable', reason: 'company_relationship_metadata_unavailable', peers: [] }
+  const excluded = new Set(ctx?.researchScope?.excludedSymbols || [])
+  const peers = Object.entries(COMPANY_DIRECTORY)
+    .filter(([ticker, row]) => ticker !== symbol && !excluded.has(ticker) && row.sector === company.sector)
+    .sort(([, a], [, b]) => Number(b.industry === company.industry) - Number(a.industry === company.industry))
+    .slice(0, 8).map(([ticker, row]) => ({ ticker, sector: row.sector, industry: row.industry,
+      relationship: row.industry === company.industry ? 'same_industry_proxy' : 'same_sector_proxy',
+      source: 'tradeloom_company_directory', tradeEligibility: 'not_granted' }))
+  return { symbol, status: 'available', source: 'tradeloom_company_directory', peers,
+    historicalMembershipVerified: false,
+    limitations: ['Current catalog metadata, not historical constituent evidence.',
+      'Sector/industry peers are proxies, not verified suppliers, customers or competitors.'],
+    benchmarkSymbols: ['SPY', 'QQQ', 'XLK', 'HYG', 'LQD'].filter(s => ETF_AND_BENCHMARK_SYMBOLS.includes(s)) }
 }
 
-export async function readHistoricalBehavior(engine, symbol) {
+export async function readHistoricalBehavior(engine, symbol, ctx = null) {
+  if (ctx?.asOfSession) return datedMarket(engine, symbol, ctx)
   if (!engine?.getTickerPerformance || !engine?.getTickerAccuracy) return { symbol, status: 'unavailable' }
   const [performance, accuracy] = await Promise.all([
     readOrUnavailable(() => engine.getTickerPerformance(symbol)),

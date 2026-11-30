@@ -84,6 +84,16 @@ INT 2 and INT 3 can have independent adapter work, but shared gateway/context ed
 
 ## Verification and limits
 
+### Second slice implemented against Cursor analytical tools
+
+The existing `agentAnalyticalTools` now passes the investigation session into its readers. Forecast reads require the cutoff-safe forecast contract. Market/history tools call an additive `/api/market/research-context` read, which wraps Alpha Engine's existing coarse price-context calculator and regime reader. It projects backward-looking values only, omits future labels and placeholder drawdown fields, and includes bar fingerprints and explicit calendar-day return units. No financial formulas were duplicated in JavaScript.
+
+Related assets now come from explicit sector/industry matches in the existing company directory, not the global ranking list. These are labeled current metadata proxies, not proven competitors or historically verified constituents. The gateway caps aggregate expansion at eight symbols (or a lower server-provided limit), supports explicit symbol exclusions, and isolates expansion grants per research session. Trade eligibility and recommendation validation are unchanged.
+
+Limits: market context is reconstructed from currently stored bars, not a guarantee of historical data vintages. Discovery reads filter feature date but do not establish original publication availability. The current Research Partner session path still does not execute the shared analytical tool gateway; Cursor's common-tool adoption remains an integration dependency. Source configuration and persistent mandate-to-research-scope mapping remain Cursor-owned.
+
+Validation for this slice: 36 JavaScript tests across eight selected suites passed; 29 Python tests across market research, forecast evidence, price ranges, trace and research console passed. An additional HTTP route test then passed together with the seven market-context tests (30 distinct Python tests total). Tests cover peer research without peer BUY permission, aggregate expansion limits, exclusions, session isolation, dated-source mismatch refusal, reused AE numerical values, absent benchmarks, insufficient histories and HTTP input validation. No deployment or live provider calls were performed.
+
 New cross-service tests cover registry-to-tool/report source identity, future evidence rejection, future historical-bar rejection and foreign/same-session memory exclusion before prompt serialization. Adapter tests cover engine contract compatibility, unchanged ranges, opt-in behavior, bounds and refusal to backdate retrieval. Python fixtures cover forecast creation times, outcome/calibration cutoffs, timezone validation and absent data.
 
 No paid model calls, live provider evidence retrieval, deployment or schema migration was performed. Passing these fixtures establishes integration boundaries, not improved predictive effectiveness. Live coverage, document extraction quality, completed public/private conversation isolation and schedule dispatch still need their corresponding implementations and acceptance runs.

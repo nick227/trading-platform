@@ -50,7 +50,7 @@ describe('agent information access', () => {
     expect(result.forecasts[0].upper80).toBe(110)
   })
 
-  it('lets a later read use a peer the engine already returned', async () => {
+  it('lets a later dated read use a catalog peer returned by research', async () => {
     const context = {
       asOfSession: '2026-11-25',
       screening: { shortlist: [{ symbol: 'AAPL', eligible: true, indicators: {} }] },
@@ -59,7 +59,11 @@ describe('agent information access', () => {
         getConsensusSignals: async () => ({ signals: [{ ticker: 'AAPL', pFinal: 0.7 }] }),
         getTopRankings: async () => ({ rankings: [{ ticker: 'MSFT', score: 0.4 }] }),
         getStats: async symbol => ({ symbol, price: symbol === 'MSFT' ? 200 : 100 }),
-        getRegime: async () => ({ regime: 'risk_on', sma20: 190, close: 200 })
+        getRegime: async () => ({ regime: 'risk_on', sma20: 190, close: 200 }),
+        getMarketResearchContext: async (symbol, asOfSession) => ({
+          contract: 'alpha-engine-market-research/v1', symbol, asOfSession, status: 'available',
+          metrics: { entry_price: 200 }, regime: { sma20: 190 }
+        })
       }
     }
     const session = createDefaultAiResearchTools().createSession({
@@ -69,7 +73,7 @@ describe('agent information access', () => {
     const related = await session.execute('get_related_assets', { symbol: 'AAPL' })
     expect(related.peers[0].ticker).toBe('MSFT')
     await expect(session.execute('get_engine_market', { symbol: 'MSFT' })).resolves.toMatchObject({
-      symbol: 'MSFT', stats: { price: 200 }, regime: { sma20: 190 }
+      symbol: 'MSFT', metrics: { entry_price: 200 }, regime: { sma20: 190 }
     })
   })
 })

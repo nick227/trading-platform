@@ -272,6 +272,16 @@ Remaining verification is against actual owner implementation, not another archi
 
 ## Intelligence delivery and acceptance
 
+### Active second slice against Cursor commit 836b862
+
+Cursor's analytical gateway additions are now committed. Codex is improving those implementations rather than adding competing tools. Reserved edits: `agentAnalyticalContext.js`, `agentAnalyticalTools.js`, narrow tool-description corrections in `agentInformationCatalog.js`, a read-only engine-client method, and dedicated analytical integration tests. In Alpha Engine: an additive market-context read in `api_routes.py`, its projection module, and tests. This overlaps Cursor's recently completed analytical wiring; configuration/persona schemas, source selection policy and orchestration remain Cursor-owned and untouched. The user authorized independent intelligence work; direct owner acknowledgment remains relayed by the user.
+
+Concrete issues: global top rankings are not related-company evidence; new analytical reads were ignoring the tool session cutoff; related-symbol expansion lacked an aggregate bound. Codex will preserve trade eligibility, use explicit sector/industry proxy labels, enforce bounded expansion, and reuse Alpha Engine's existing price-context calculator. Current-only company metadata and reconstructed bars will not be labeled historically captured evidence.
+
+Second slice implemented: dated market/benchmark read, cutoff-aware analytical tools, catalog peer relationships, bounded session-local grants, and integration tests. The narrow shared gateway edit copies expansion state per session and checks server-supplied exclusions. One existing analytical test was updated for the new dated response contract. Selected checks: 36 JavaScript and 29 Python tests passed. Cursor still needs to route Research Partner investigations through the shared tools and map persisted mandate/configuration scope into tool context; those services were not edited by Codex.
+
+The added HTTP route acceptance test also passed, bringing this slice to 30 distinct passing Python tests. New market-context routing validates the live-universe boundary and session format before returning engine-calculated metrics.
+
 The detailed capability inventory and four-MR intelligence sequence are in [AI intelligence implementation plan](AI_INTELLIGENCE_IMPLEMENTATION_PLAN.md). Codex's first bounded implementation adds cutoff-safe forecast reads and an optional shared evidence source. It does not alter shared gateway permissions, persona configuration, clocks, risk policies or default agent allowlists.
 
 Existing selected JavaScript suites: 31 tests passed. New cross-service baseline guards: 4 tests passed. The expanded run including the source adapter and qualitative evidence suite passed 48 tests. Alpha Engine baseline trace/benchmark/research-data checks passed 24 tests; the forecast change and existing price-range suite passed 12 tests. These are local tests with fixtures, not live model evaluation or profile/schedule end-to-end acceptance.

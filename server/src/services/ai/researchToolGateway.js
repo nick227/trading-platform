@@ -74,6 +74,8 @@ export function createAiResearchToolRegistry() {
         throw new AiResearchToolError('invalid_research_session')
       }
       const permitted = new Set(permittedTools)
+      // Expansion grants belong to this investigation, even when callers reuse a base context.
+      const sessionContext = { ...context, relatedSymbols: [...(context.relatedSymbols || [])] }
       const cache = new Map()
       const trace = []
       let calls = 0
@@ -83,7 +85,7 @@ export function createAiResearchToolRegistry() {
           if (!permitted.has(id)) throw new AiResearchToolError('tool_not_permitted')
           if (calls >= maxCalls) throw new AiResearchToolError('tool_call_limit')
           const tool = registered.get(id)
-          const validated = tool.validate(args, context)
+          const validated = tool.validate(args, sessionContext)
           const key = createHash('sha256').update(id + ':' + serialize(validated)).digest('hex')
           calls += 1
           if (cache.has(key)) {
@@ -94,7 +96,7 @@ export function createAiResearchToolRegistry() {
           // Tool runners are curated local functions. No dynamic code execution,
           // arbitrary network address, database write or broker tool is exposed.
           let value
-          try { value = await tool.run(validated, context) }
+          try { value = await tool.run(validated, sessionContext) }
           catch { throw new AiResearchToolError('research_tool_unavailable') }
           const output = serialize(value)
           const bytes = Buffer.byteLength(output, 'utf8')
@@ -121,6 +123,9 @@ export function createAiResearchToolRegistry() {
 const symbolFromContext = (symbol, ctx) => {
   if (typeof symbol !== 'string' || !/^[A-Z][A-Z0-9.]{0,9}$/.test(symbol)) {
     throw new AiResearchToolError('invalid_symbol')
+  }
+  if ((ctx.researchScope?.excludedSymbols || []).includes(symbol)) {
+    throw new AiResearchToolError('symbol_excluded')
   }
   const shortlist = ctx.screening?.shortlist || []
   const held = ctx.portfolio?.positions || []

@@ -24,11 +24,11 @@ const TOOL_USAGE = Object.freeze({
   get_portfolio_state: '{}',
   get_historical_prices: '{symbol,lookbackDays} where 1 <= lookbackDays <= 120.',
   get_research_evidence: '{sourceId} where sourceId is news or filings.',
-  get_engine_market: '{symbol} published stats and regime. Do not recompute them.',
+  get_engine_market: '{symbol} dated Alpha Engine market metrics, regime and benchmark-relative returns. Do not recompute them.',
   get_discovery_score: '{symbol} published discovery candidates and scores.',
   get_statistical_forecast: '{symbol} published price-range forecast. Median drift is not a direction call.',
-  get_related_assets: '{symbol} published consensus and ranking peers.',
-  get_historical_behavior: '{symbol} published performance and accuracy.'
+  get_related_assets: '{symbol} current catalog sector/industry peer proxies. Only authorizedResearchSymbols grant further research; no trade eligibility.',
+  get_historical_behavior: '{symbol} dated Alpha Engine market behavior and benchmark-relative returns; not realized trading profit.'
 })
 
 function uniqueList(values, allowed, field) {

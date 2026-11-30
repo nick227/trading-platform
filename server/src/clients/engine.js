@@ -388,6 +388,12 @@ export const engineClient = {
     return engineFetch('/api/market/daily-bars?' + params.toString())
   },
 
+  /** Dated analytical context, calculated by Alpha Engine's existing price-context service. */
+  async getMarketResearchContext(ticker, session) {
+    const params = new URLSearchParams({ ticker: String(ticker).toUpperCase(), session })
+    return engineFetch('/api/market/research-context?' + params.toString())
+  },
+
   /** Alpha Engine operational health check. */
   async getHealth() {
     return engineFetch('/health')
