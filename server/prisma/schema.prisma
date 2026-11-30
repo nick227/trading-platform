@@ -1258,6 +1258,7 @@ model BuyList {
   profileId          String?   @db.VarChar(191)
   name               String    @db.VarChar(120)
   description        String    @db.VarChar(600)
+  listKind           String    @default("buy") @db.VarChar(8) // buy | sell | trade
   publisherKind      String    @db.VarChar(16) // member | personality | site
   sourceKind         String    @db.VarChar(24) // proposal | recorded_snapshot
   snapshotAt         DateTime?
@@ -1288,6 +1289,7 @@ model BuyListVersion {
   contentHash      String   @db.VarChar(64)
   name             String   @db.VarChar(120)
   description      String   @db.VarChar(600)
+  listKind         String   @default("buy") @db.VarChar(8)
   lines            Json
   totalValueMicros BigInt
   sourceKind       String   @db.VarChar(24)

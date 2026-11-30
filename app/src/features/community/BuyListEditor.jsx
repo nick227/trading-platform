@@ -10,8 +10,16 @@ const CATALOG = [...POPULAR_TICKERS, ...SITE_PICKS]
   .filter(item => !['BTC-USD', 'ETH-USD', 'VIX', 'DXY'].includes(item.ticker))
   .map(item => ({ symbol: item.ticker, name: item.name, price: null, change: null }))
 
+const LIST_LABEL = { buy: 'Buy List', sell: 'Sell List', trade: 'Trade List' }
+
 function totalOf(lines) {
   return lines.reduce((sum, line) => sum + (Number(line.amount) || 0), 0)
+}
+
+function sideFor(kind, line) {
+  if (kind === 'sell') return 'sell'
+  if (kind === 'buy') return 'buy'
+  return line.side === 'sell' ? 'sell' : 'buy'
 }
 
 export default function BuyListEditor({ initial = null, publisherKind = 'member', profileId = null }) {
@@ -20,6 +28,7 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
   const [revision, setRevision] = useState(initial?.revision ?? 0)
   const [name, setName] = useState(initial?.name ?? '')
   const [description, setDescription] = useState(initial?.description ?? '')
+  const [listKind, setListKind] = useState(initial?.listKind ?? 'buy')
   const [lines, setLines] = useState(initial?.lines ?? [])
   const [previewing, setPreviewing] = useState(false)
   const [busy, setBusy] = useState(false)
@@ -29,17 +38,18 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
 
   const addStock = stock => {
     if (!stock?.symbol || lines.some(line => line.symbol === stock.symbol)) return
-    setLines(current => [...current, { symbol: stock.symbol, name: stock.name, amount: '' }])
+    setLines(current => [...current, { symbol: stock.symbol, name: stock.name, amount: '', side: listKind === 'sell' ? 'sell' : 'buy' }])
   }
 
   const payload = () => ({
     expectedRevision: revision,
     name,
     description,
+    listKind,
     publisherKind,
     profileId,
     sourceKind: 'proposal',
-    lines: lines.map(line => ({ symbol: line.symbol, amount: String(line.amount || '0') }))
+    lines: lines.map(line => ({ symbol: line.symbol, side: sideFor(listKind, line), amount: String(line.amount || '0') }))
   })
 
   const save = async () => {
@@ -79,7 +89,13 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
 
   return (
     <main className="tl-page" data-testid="buy-list-editor">
-      <PageIdentity title={listId ? 'Edit Buy List' : 'Create Buy List'} description="A proposal. It is not a record of holdings." />
+      <PageIdentity title={listId ? `Edit ${LIST_LABEL[listKind]}` : 'Create list'} description="A proposal. It is not a record of holdings or a Sync relationship." />
+      <div role="group" aria-label="List type">
+        {Object.entries(LIST_LABEL).map(([kind, label]) => (
+          <button key={kind} type="button" className={`tl-btn tl-btn--sm ${listKind === kind ? '' : 'tl-btn--secondary'}`} aria-pressed={listKind === kind} onClick={() => setListKind(kind)}>{label}</button>
+        ))}
+      </div>
+      <p className="tl-small tl-muted">{listKind === 'sell' ? 'A sale can fill only up to shares a paper account already holds.' : listKind === 'trade' ? 'Purchases use available virtual cash. Sales use shares already held.' : 'A purchase can fill only up to available virtual cash.'}</p>
       <label className="tl-studio-field">Name
         <input value={name} onChange={event => setName(event.target.value)} />
       </label>
@@ -92,6 +108,11 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
           <li key={line.symbol}>
             <strong>{line.symbol}</strong>
             <span>{line.name}</span>
+            {listKind === 'trade' && (
+              <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" onClick={() => setLines(current => current.map(item => item.symbol === line.symbol ? { ...item, side: item.side === 'sell' ? 'buy' : 'sell' } : item))}>
+                {sideFor(listKind, line) === 'sell' ? 'Sell' : 'Buy'}
+              </button>
+            )}
             <label>Amount
               <input
                 inputMode="decimal"
@@ -116,7 +137,7 @@ export default function BuyListEditor({ initial = null, publisherKind = 'member'
           <h2>{name || 'Untitled'}</h2>
           {description && <p>{description}</p>}
           <ul>
-            {lines.map(line => <li key={line.symbol}>{line.symbol} · {moneyWhole(Number(line.amount) || 0)}</li>)}
+            {lines.map(line => <li key={line.symbol}>{sideFor(listKind, line) === 'sell' ? 'Sell' : 'Buy'} {line.symbol} · {moneyWhole(Number(line.amount) || 0)}</li>)}
           </ul>
           <p>Proposed total {moneyWhole(total)}. This preview is not a holding.</p>
         </section>

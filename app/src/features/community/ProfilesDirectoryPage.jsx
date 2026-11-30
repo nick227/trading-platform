@@ -10,9 +10,17 @@ const GROUPS = [
   { id: 'all', label: 'All' },
   { id: 'ai', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
-  { id: 'buy-lists', label: 'Buy Lists' },
+  { id: 'lists', label: 'Lists' },
   { id: 'person', label: 'People' },
   { id: 'following', label: 'Following' }
+]
+
+const LIST_FILTERS = [
+  { id: 'all', label: 'All lists' },
+  { id: 'buy', label: 'Buy Lists' },
+  { id: 'sell', label: 'Sell Lists' },
+  { id: 'trade', label: 'Trade Lists' },
+  { id: 'grab', label: 'Grab Bags' }
 ]
 
 function matchesQuery(profile, query) {
@@ -56,6 +64,7 @@ function ProfileCard({ profile }) {
 export default function ProfilesDirectoryPage() {
   const { user } = useAuth()
   const [group, setGroup] = useState('all')
+  const [listFilter, setListFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
 
@@ -87,14 +96,23 @@ export default function ProfilesDirectoryPage() {
     ))
   }, [group, query, state.following, state.profiles])
 
+  const visibleLists = useMemo(() => {
+    const needle = query.trim().toLowerCase()
+    return (state.buyLists ?? []).filter(list => {
+      const kind = list.publisherKind === 'site' ? 'grab' : (list.listKind || 'buy')
+      const matchesKind = listFilter === 'all' || kind === listFilter
+      return matchesKind && (!needle || `${list.name} ${list.description} ${list.author}`.toLowerCase().includes(needle))
+    })
+  }, [listFilter, query, state.buyLists])
+
   const groups = user ? GROUPS : GROUPS.filter(item => item.id !== 'following')
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
       <PageIdentity
         title="Community"
-        description="Agents, rules, buy lists, and people."
-        action={user ? <Link to="/buy-lists/new" className="tl-btn tl-btn--sm">Create Buy List</Link> : null}
+        description="Agents, rules, lists, and people."
+        action={user ? <Link to="/buy-lists/new" className="tl-btn tl-btn--sm">Create list</Link> : null}
       />
 
       <div className="tl-directory-tools">
@@ -129,29 +147,35 @@ export default function ProfilesDirectoryPage() {
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {state.status === 'ready' && group === 'buy-lists' && (
-        <div className="tl-profile-grid" data-testid="buy-list-directory">
-          {(state.buyLists ?? []).filter(list => {
-            const needle = query.trim().toLowerCase()
-            return !needle || `${list.name} ${list.description}`.toLowerCase().includes(needle)
-          }).map(list => (
-            <article key={list.id} className="tl-profile-card" data-testid="buy-list-card">
-              <h2 className="tl-profile-card__title">{list.name}</h2>
-              <p className="tl-small tl-muted">{list.publisherKind === 'site' ? 'Site Grab Bag' : list.publisherKind === 'personality' ? 'Personality proposal' : 'Member proposal'}</p>
-              {list.description && <p>{list.description}</p>}
-              <p>{moneyWhole(list.total)} proposed</p>
-            </article>
-          ))}
-        </div>
+      {state.status === 'ready' && group === 'lists' && (
+        <>
+          <div className="tl-filter-tabs" role="tablist" aria-label="List types">
+            {LIST_FILTERS.map(item => (
+              <button key={item.id} type="button" role="tab" aria-selected={listFilter === item.id} className={`tl-btn tl-btn--sm ${listFilter === item.id ? '' : 'tl-btn--secondary'}`} onClick={() => setListFilter(item.id)}>{item.label}</button>
+            ))}
+          </div>
+          {visibleLists.length === 0 && <p className="tl-muted">No published lists of this kind yet.</p>}
+          <div className="tl-profile-grid" data-testid="buy-list-directory">
+            {visibleLists.map(list => (
+              <article key={list.id} className="tl-profile-card" data-testid="buy-list-card">
+                <h2 className="tl-profile-card__title"><Link to={`/lists/${list.id}`}>{list.name}</Link></h2>
+                <p className="tl-small tl-muted">{list.listLabel || 'Buy List'} · {list.author}</p>
+                <p className="tl-small tl-muted">{list.publishedAt ? new Date(list.publishedAt).toLocaleDateString() : ''}</p>
+                {list.description && <p>{list.description}</p>}
+                <p>{moneyWhole(list.total)} proposed</p>
+              </article>
+            ))}
+          </div>
+        </>
       )}
-      {state.status === 'ready' && group !== 'buy-lists' && !visible.length && (
+      {state.status === 'ready' && group !== 'lists' && !visible.length && (
         <ContentState
           title={group === 'following' ? 'No followed profiles' : 'Nothing matches'}
           description={group === 'following' ? 'Follow a profile to keep it here.' : 'Try another name or type.'}
           testId="directory-empty"
         />
       )}
-      {state.status === 'ready' && group !== 'buy-lists' && visible.length > 0 && (
+      {state.status === 'ready' && group !== 'lists' && visible.length > 0 && (
         <div className="tl-profile-grid" data-testid="profiles-directory-grid">
           {visible.map(profile => <ProfileCard key={profile.id} profile={profile} />)}
         </div>

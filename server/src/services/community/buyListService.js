@@ -11,7 +11,7 @@ function dollars(micros) {
 }
 
 function lineView(line) {
-  return { symbol: line.symbol, amount: dollars(line.allocationMicros) }
+  return { symbol: line.symbol, side: line.side === 'sell' ? 'sell' : 'buy', amount: dollars(line.allocationMicros) }
 }
 
 function present(row, version) {
@@ -22,6 +22,7 @@ function present(row, version) {
     ownerUserId: row.ownerUserId,
     profileId: row.profileId,
     publisherKind: row.publisherKind,
+    listKind: row.listKind || 'buy',
     sourceKind: row.sourceKind,
     snapshotAt: row.snapshotAt,
     lines: (row.lines || []).map(lineView),
@@ -37,6 +38,7 @@ function present(row, version) {
           version: version.version,
           name: version.name ?? row.name,
           description: version.description ?? row.description ?? '',
+          listKind: version.listKind || row.listKind || 'buy',
           lines: (version.lines || []).map(lineView),
           total: dollars(version.totalValueMicros),
           sourceKind: version.sourceKind,
@@ -115,6 +117,7 @@ export function createBuyListService({ db } = {}) {
           contentHash,
           name: draft.name,
           description: draft.description,
+          listKind: draft.listKind,
           lines: draft.lines,
           totalValueMicros: draft.totalValueMicros,
           sourceKind: draft.sourceKind,

@@ -52,8 +52,8 @@ describe('Buy List domain', () => {
   it('stores a proposal as dollars of each security and rejects holdings fields', () => {
     const draft = validateBuyList(proposal)
     expect(draft.lines).toEqual([
-      { symbol: 'QQQ', allocationMicros: '4000000000' },
-      { symbol: 'SPY', allocationMicros: '6000000000' }
+      { symbol: 'QQQ', side: 'buy', allocationMicros: '4000000000' },
+      { symbol: 'SPY', side: 'buy', allocationMicros: '6000000000' }
     ])
     expect(draft.totalValueMicros).toBe('10000000000')
     expect(validateBuyList({ ...proposal, description: '' }).description).toBe('')
@@ -99,6 +99,16 @@ describe('Buy List domain', () => {
     expect(personality.publisherKind).toBe('personality')
     expect(personality.snapshotAt.toISOString()).toBe('2026-11-25T00:00:00.000Z')
     expect(grabBag.profileId).toBeNull()
+    expect(validateBuyList(proposal).listKind).toBe('buy')
+    expect(validateBuyList(proposal).lines.every(line => line.side === 'buy')).toBe(true)
+    expect(() => validateBuyList({ ...proposal, listKind: 'sell', lines: [{ symbol: 'SPY', side: 'buy', amount: '10' }] })).toThrow(/only propose sales/)
+    const traded = validateBuyList({
+      ...proposal,
+      listKind: 'trade',
+      lines: [{ symbol: 'SPY', side: 'buy', amount: '2000' }, { symbol: 'QQQ', side: 'sell', amount: '1000' }]
+    })
+    expect(traded.lines.map(line => line.side)).toEqual(['sell', 'buy'])
+    expect(() => validateBuyList({ ...proposal, listKind: 'trade' })).toThrow(/purchase and one sale/)
   })
 
   it('resets an unbacked cash and total cache and leaves a real ledger alone', async () => {

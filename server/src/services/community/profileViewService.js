@@ -613,12 +613,14 @@ export async function getPublicProfileDetail(
       id: buyList.id,
       name: buyListVersion.name || buyList.name,
       description: buyListVersion.description || buyList.description,
+      listKind: buyListVersion.listKind || buyList.listKind || 'buy',
       sourceKind: buyListVersion.sourceKind,
       snapshotAt: buyListVersion.snapshotAt,
       publishedAt: buyList.publishedAt,
       total: Number(buyListVersion.totalValueMicros) / 1_000_000,
       lines: (buyListVersion.lines || []).map(line => ({
         symbol: line.symbol,
+        side: line.side === 'sell' ? 'sell' : 'buy',
         amount: Number(line.allocationMicros) / 1_000_000
       }))
     } : null,

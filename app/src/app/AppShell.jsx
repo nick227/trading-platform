@@ -30,6 +30,7 @@ const PublicProfilePage = lazy(() => import('../features/community/PublicProfile
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
 const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
 const BuyListPage = lazy(() => import('../features/community/BuyListPage'))
+const PublishedListPage = lazy(() => import('../features/community/PublishedListPage'))
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -89,7 +90,8 @@ function AppLayout() {
       '/profile': 'Account',
       '/profile/public': 'Your profile',
       '/profiles': 'Community',
-      '/buy-lists': 'Buy List',
+      '/buy-lists': 'List',
+      '/lists': 'List',
       '/schedule': 'Schedule',
       '/research': 'Research',
       '/my-agents': 'My Agents',
@@ -169,6 +171,7 @@ export function AppShell() {
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
         {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
         <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />
+        <Route path="/lists/:id" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />

@@ -1,0 +1,5 @@
+ALTER TABLE `BuyList`
+  ADD COLUMN `listKind` VARCHAR(8) NOT NULL DEFAULT 'buy';
+
+ALTER TABLE `BuyListVersion`
+  ADD COLUMN `listKind` VARCHAR(8) NOT NULL DEFAULT 'buy';

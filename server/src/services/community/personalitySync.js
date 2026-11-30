@@ -54,6 +54,24 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
       }
     },
 
+    async list(userId) {
+      const rows = await db.personalitySync.findMany({
+        where: { userId },
+        include: { profile: { select: { handle: true, displayName: true, headline: true } } },
+        orderBy: { createdAt: 'desc' }
+      })
+      return rows.map(row => {
+        const starter = personalityStarter(row.profile.handle)
+        return {
+        handle: row.profile.handle,
+        displayName: starter?.name || row.profile.displayName,
+        headline: starter?.personality || row.profile.headline,
+        aggressiveness: row.aggressiveness,
+        riskTolerance: row.riskTolerance
+        }
+      })
+    },
+
     async unsync(userId, handle) {
       const profile = await db.publicProfile.findUnique({ where: { handle: String(handle || '').trim() } })
       if (!profile) throw new CommunityNotFoundError('Profile not found')

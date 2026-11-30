@@ -75,11 +75,19 @@ async function ensureProposal(db, service, ownerUserId, profile, proposal) {
   return service.publish(ownerUserId, existing.id, { expectedRevision: existing.revision })
 }
 
+async function heldShares(db, portfolioId, symbol) {
+  const fills = await db.execution.findMany({ where: { portfolioId, ticker: symbol, status: 'filled' } })
+  return fills.reduce((qty, fill) => qty + Number(fill.filledQuantity ?? 0) * (fill.direction === 'sell' ? -1 : 1), 0)
+}
+
 async function buyProposed(bot, portfolio, list, session, { db, engine }) {
   const placed = []
   let cash = Number(portfolio.cashBalance)
   for (const line of list.publication.lines) {
-    const clientOrderId = `co_bl_${list.publication.id}_${line.symbol}`.slice(0, 64)
+    const side = line.side === 'sell' ? 'sell' : 'buy'
+    const clientOrderId = (side === 'sell'
+      ? `co_bl_${list.publication.id}_sell_${line.symbol}`
+      : `co_bl_${list.publication.id}_${line.symbol}`).slice(0, 64)
     const prior = await db.execution.findFirst({ where: { clientOrderId } })
     if (prior?.status === 'filled') {
       placed.push({ symbol: line.symbol, status: 'already_filled' })
@@ -87,10 +95,12 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
     }
     const quote = await engine.getSessionClose(line.symbol, session)
     const price = Number(quote?.close)
-    const notional = Math.min(Number(line.amount), PAPER_ORDER_NOTIONAL_CAP, cash)
-    const quantity = price > 0 ? Math.floor(notional / price) : 0
+    const proposed = Math.min(Number(line.amount), PAPER_ORDER_NOTIONAL_CAP, side === 'buy' ? cash : Number(line.amount))
+    const wanted = price > 0 ? Math.floor(proposed / price) : 0
+    const held = side === 'sell' ? await heldShares(db, portfolio.id, line.symbol) : wanted
+    const quantity = side === 'sell' ? Math.min(wanted, Math.floor(held)) : wanted
     if (quantity < 1) {
-      placed.push({ symbol: line.symbol, status: 'left_in_cash', reason: 'below_one_share' })
+      placed.push({ symbol: line.symbol, side, status: side === 'sell' ? 'unsold' : 'left_in_cash', reason: side === 'sell' && held < 1 ? 'no_holding' : 'below_one_share' })
       continue
     }
     const execution = prior ?? await db.execution.create({
@@ -100,7 +110,7 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
         portfolioId: portfolio.id,
         botId: bot.id,
         ticker: line.symbol,
-        direction: 'buy',
+        direction: side,
         quantity,
         price,
         origin: 'bot',
@@ -129,7 +139,7 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
       })
     }
     const settled = await settleScheduledSimulatedExecution(execution, { currentSession: session, prismaClient: db, engine })
-    if (settled.status === 'filled') cash -= quantity * Number(settled.filledExecution.fillPrice)
+    if (settled.status === 'filled' && side === 'buy') cash -= quantity * Number(settled.filledExecution.fillPrice)
     placed.push({ symbol: line.symbol, status: settled.status, quantity })
   }
   return placed

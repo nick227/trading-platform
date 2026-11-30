@@ -10,6 +10,7 @@ import { CommunityValidationError } from './errors.js'
 
 export const BUY_LIST_PUBLISHERS = Object.freeze(['member', 'personality', 'site'])
 export const BUY_LIST_SOURCES = Object.freeze(['proposal', 'recorded_snapshot'])
+export const LIST_KINDS = Object.freeze(['buy', 'sell', 'trade'])
 
 const SYMBOL = /^[A-Z][A-Z0-9.]{0,9}$/
 const DATE = /^\d{4}-\d{2}-\d{2}$/
@@ -69,6 +70,10 @@ export function validateBuyList(input) {
   if (!BUY_LIST_SOURCES.includes(sourceKind)) {
     throw new CommunityValidationError('sourceKind is not supported', { field: 'sourceKind' })
   }
+  const listKind = String(record.listKind || 'buy')
+  if (!LIST_KINDS.includes(listKind)) {
+    throw new CommunityValidationError('listKind is not supported', { field: 'listKind' })
+  }
   if (!Array.isArray(record.lines) || record.lines.length < 1 || record.lines.length > LINE_LIMIT) {
     throw new CommunityValidationError(`A Buy List needs 1 to ${LINE_LIMIT} securities`, { field: 'lines' })
   }
@@ -86,6 +91,18 @@ export function validateBuyList(input) {
       throw new CommunityValidationError(`${symbol} is listed more than once`, { field: `lines.${index}.symbol` })
     }
     seen.add(symbol)
+    const side = line.side == null || line.side === ''
+      ? (listKind === 'sell' ? 'sell' : 'buy')
+      : String(line.side)
+    if (side !== 'buy' && side !== 'sell') {
+      throw new CommunityValidationError(`${symbol} needs a buy or sell direction`, { field: `lines.${index}.side` })
+    }
+    if (listKind === 'buy' && side !== 'buy') {
+      throw new CommunityValidationError('A Buy List can only propose purchases', { field: `lines.${index}.side` })
+    }
+    if (listKind === 'sell' && side !== 'sell') {
+      throw new CommunityValidationError('A Sell List can only propose sales', { field: `lines.${index}.side` })
+    }
     let allocationMicros
     try {
       allocationMicros = toMicros(line.amount)
@@ -95,8 +112,11 @@ export function validateBuyList(input) {
     if (allocationMicros <= 0n || allocationMicros > MAX_LINE_MICROS) {
       throw new CommunityValidationError(`${symbol} needs an amount above zero`, { field: `lines.${index}.amount` })
     }
-    return { symbol, allocationMicros: allocationMicros.toString() }
-  }).sort((a, b) => a.symbol.localeCompare(b.symbol))
+    return { symbol, side, allocationMicros: allocationMicros.toString() }
+  }).sort((a, b) => a.symbol.localeCompare(b.symbol) || a.side.localeCompare(b.side))
+  if (listKind === 'trade' && (!lines.some(line => line.side === 'buy') || !lines.some(line => line.side === 'sell'))) {
+    throw new CommunityValidationError('A Trade List needs at least one purchase and one sale', { field: 'lines' })
+  }
   const total = lines.reduce((sum, line) => sum + BigInt(line.allocationMicros), 0n)
   const snapshotAt = snapshotDate(record.snapshotAt, sourceKind)
   return {
@@ -106,6 +126,7 @@ export function validateBuyList(input) {
     profileId,
     sourceKind,
     snapshotAt,
+    listKind,
     lines,
     totalValueMicros: total.toString()
   }
@@ -117,6 +138,7 @@ export function asDraft(row) {
     description: row.description ?? '',
     publisherKind: row.publisherKind,
     profileId: row.profileId ?? null,
+    listKind: row.listKind || 'buy',
     sourceKind: row.sourceKind,
     snapshotAt: row.snapshotAt ? new Date(row.snapshotAt) : null,
     lines: row.lines,
@@ -130,6 +152,7 @@ export function buyListContentHash(draft) {
     description: draft.description,
     publisherKind: draft.publisherKind,
     profileId: draft.profileId,
+    listKind: draft.listKind,
     sourceKind: draft.sourceKind,
     snapshotAt: draft.snapshotAt ? draft.snapshotAt.toISOString() : null,
     lines: draft.lines,

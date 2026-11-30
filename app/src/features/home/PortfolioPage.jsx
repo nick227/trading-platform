@@ -3,11 +3,12 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
+import { loadCommunityCalendar, loadMySyncs, loadOwnedBuyLists } from '../community/communityApi'
 import { useBotControls } from '../../ui/useBotControls'
 import BotRow from '../../ui/BotRow'
 import ActivityFeed from '../../ui/ActivityFeed'
-import CompareBots from '../bots/compare/CompareBots'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
+import { PortfolioLists, PortfolioSchedule, PortfolioSyncs } from './PortfolioWorkspace'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
@@ -22,7 +23,9 @@ const COLUMNS = [
 
 /** The account workspace: investments, the bots that trade them, and what those bots have done. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult] = await Promise.allSettled([get('/account/valuation'), loadMyBots()])
+  const [valuationResult, botsResult, listsResult, syncResult, calendarResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar()
+  ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
   const mine = botsResult.status === 'fulfilled' ? botsResult.value : null
@@ -30,8 +33,11 @@ async function loadPortfolio() {
     valuation,
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
-    botsError: mine ? mine.myBotsError : 'Your bots couldn’t be loaded.',
+    botsError: mine ? mine.myBotsError : 'Your programs couldn’t be loaded.',
     decisions: mine?.decisions ?? [],
+    lists: listsResult.status === 'fulfilled' ? listsResult.value?.buyLists ?? [] : [],
+    syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
+    calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null
   }
 }
 
@@ -63,6 +69,8 @@ export default function PortfolioPage() {
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
   const [sort, setSort] = useState({ column: 'marketValue', direction: 'desc' })
   const [open, setOpen] = useState(null)
+  const [showAllActivity, setShowAllActivity] = useState(false)
+  const [showAllHoldings, setShowAllHoldings] = useState(false)
 
   const load = useCallback(async () => {
     setState(current => ({ ...current, status: 'loading' }))
@@ -93,7 +101,6 @@ export default function PortfolioPage() {
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
-  const runningBots = (data?.bots ?? []).filter(b => b.running).length
   const chooseSort = column => setSort(current => ({
     column, direction: current.column === column && current.direction === 'desc' ? 'asc' : 'desc',
   }))
@@ -113,9 +120,8 @@ export default function PortfolioPage() {
 
     {data && <>
       <section aria-labelledby="portfolio-balance-title" className="tl-portfolio-summary">
-        <p className="tl-portfolio-overline" id="portfolio-balance-title">
-          {v?.simulated ? 'Simulated portfolio value' : 'Total portfolio value'}
-        </p>
+        <p className="tl-portfolio-overline" id="portfolio-balance-title">Paper account</p>
+        <p className="tl-portfolio-valued-at">Account value</p>
         <div className="tl-portfolio-equity tl-num" data-testid="balance-equity">{v?.source !== 'none' && v?.equity != null ? money(v.equity) : '—'}</div>
         {hasReturns && <p className={`tl-portfolio-return ${tone(v.totalPnl)}`} data-testid="portfolio-total-pnl">
           {signedMoney(v.totalPnl)} ({signedPct(v.totalPnlPct)}) <span>total return</span>
@@ -133,15 +139,23 @@ export default function PortfolioPage() {
           No account balance is available. <Link to="/profile">Connect a paper account</Link>.
         </p>}
         {v && v.source !== 'none' && <dl className="tl-portfolio-metrics">
-          <Metric title="Invested" value={money(v.marketValue)} />
-          <Metric title="Available funds" value={money(v.cash)} />
-          <Metric title="Bots running" value={data.botsError ? '—' : `${runningBots} of ${data.bots.length}`} />
+          <Metric title="Available cash" value={money(v.cash)} />
+          <Metric title="Total return" value={hasReturns ? signedPct(v.totalPnlPct) : '0.00%'} />
         </dl>}
+      </section>
+
+      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
+          {data.decisions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
+        </div>
+        <ActivityFeed items={data.decisions} limit={showAllActivity ? data.decisions.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
       </section>
 
       {v && v.source !== 'none' && <section className="tl-portfolio-investments" id="holdings" aria-labelledby="portfolio-holdings-title">
         <div className="tl-section-head">
           <h2 className="tl-section-title" id="portfolio-holdings-title">Holdings{positions.length > 0 && <span className="tl-count">{positions.length}</span>}</h2>
+          {positions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllHoldings(value => !value)}>{showAllHoldings ? 'Show less' : 'View all'}</button>}
         </div>
         <div className="tl-portfolio-table-wrap">
           <table className="tl-portfolio-table" data-testid="holdings-table">
@@ -157,8 +171,8 @@ export default function PortfolioPage() {
             </th>)}</tr></thead>
             <tbody>
               {!sorted.length ? <tr><td colSpan={COLUMNS.length} className="tl-portfolio-empty">
-                <strong>No holdings yet</strong>
-              </td></tr> : sorted.map(p => {
+                <strong>No recorded simulated holdings.</strong>
+              </td></tr> : (showAllHoldings ? sorted : sorted.slice(0, 5)).map(p => {
                 const expanded = open === p.symbol
                 return <Fragment key={p.symbol}>
                   <tr className={expanded ? 'is-expanded' : ''} data-testid="holding-row">
@@ -186,31 +200,21 @@ export default function PortfolioPage() {
           </table>
         </div>
       </section>}
+      <PortfolioSyncs syncs={data.syncs} />
+      <PortfolioSchedule calendar={data.calendar} />
+
       <section className="tl-section" id="bots" aria-labelledby="portfolio-bots-title" data-testid="portfolio-bots">
         <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-bots-title">Bots{data.bots.length > 0 && <span className="tl-count">{data.bots.length}</span>}</h2>
+          <h2 className="tl-section-title" id="portfolio-bots-title">My Programs{data.bots.length > 0 && <span className="tl-count">{data.bots.length}</span>}</h2>
           <Link to="/bots/new" className="tl-btn tl-btn--primary">Add bot</Link>
         </div>
         {data.botsError
           ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
           : data.bots.length === 0
-            ? <div className="tl-portfolio-bots-empty"><p>No bots yet.</p><Link to="/strategies" className="tl-btn tl-btn--secondary tl-btn--sm">Browse strategies</Link></div>
+            ? <div className="tl-portfolio-bots-empty"><p>No programs yet.</p><Link to="/strategies" className="tl-btn tl-btn--secondary tl-btn--sm">Browse strategies</Link></div>
             : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
       </section>
-
-      {!data.botsError && data.bots.length > 1 && <section className="tl-section" id="compare" aria-labelledby="portfolio-compare-title" data-testid="bots-compare">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-compare-title">Compare bots</h2>
-        </div>
-        <CompareBots inline />
-      </section>}
-
-      {data.bots.length > 0 && <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-activity-title">Activity</h2>
-        </div>
-        <ActivityFeed items={data.decisions} limit={12} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
-      </section>}
+      <PortfolioLists lists={data.lists} />
 
       <p className="tl-portfolio-disclaimer">
         {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :

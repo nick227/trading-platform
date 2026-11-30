@@ -255,6 +255,10 @@ export default async function communityRoutes(app) {
       return sendCommunityError(reply, err)
     }
   })
+  app.get('/syncs', async (request) => {
+    return { data: { syncs: await personalitySyncs.list(request.user.id) } }
+  })
+
   app.get('/buy-lists', async (request) => {
     return { data: { buyLists: await buyLists.listOwned(request.user.id) } }
   })
