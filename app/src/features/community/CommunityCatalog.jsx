@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { strategyDisplayName } from '../../ui/strategyPresentation'
 import { catalogOverview, strategyCategoryMeta } from '../strategies/strategyCatalogCopy'
 import { mainEvidenceWindow } from '../strategies/StrategyCard'
-import { pctText, summaryLine, loadPublicStrategies } from '../strategies/strategiesApi'
+import { pctText, loadPublicStrategies } from '../strategies/strategiesApi'
 import { moneyWhole } from '../../ui/format'
 import { followPublicProfile, unfollowPublicProfile } from './communityApi'
 import SyncPersonality from './SyncPersonality'
@@ -14,7 +14,6 @@ const PERSONAL_BOT = {
   kindLabel: 'Bot',
   name: 'Personal AI Stock Trader',
   overview: 'Researches stocks from the sectors, risk, and approval settings you choose.',
-  result: 'No published return',
   returnPct: null,
   detailHref: '/ai-stock-trader#personal-ai-trader',
   addHref: '/ai-stock-trader#personal-ai-trader',
@@ -61,20 +60,20 @@ function FollowButton({ handle, following, onChange }) {
 
 function Row({ item, user, onFollow }) {
   return (
-    <article className="tl-catalog-row" data-testid="community-catalog-row" data-kind={item.kind}>
-      <span className={`tl-tag tl-catalog-row__kind${item.kind === 'bot' ? ' tl-tag--sim' : ''}`}>{item.kindLabel}</span>
-      <div className="tl-catalog-row__copy">
-        <h2><Link to={item.detailHref}>{item.name}</Link></h2>
-        <p>{item.overview}</p>
-      </div>
-      <p className="tl-catalog-row__result">{item.result}</p>
-      <div className="tl-catalog-row__actions">
-        <Link to={item.detailHref} className="tl-btn tl-btn--secondary tl-btn--sm">Details</Link>
+    <tr className="tl-catalog-row" data-testid="community-catalog-row" data-kind={item.kind}>
+      <td>{item.kindLabel}</td>
+      <td>
+        <Link className="tl-catalog__name" to={item.detailHref}>{item.name}</Link>
+        <span className="tl-catalog__meta">{item.overview}</span>
+      </td>
+      <td className="tl-catalog__return">{item.returnPct == null ? '—' : pctText(item.returnPct)}</td>
+      <td><Link to={item.detailHref} className="tl-btn tl-btn--secondary tl-btn--sm">Open</Link></td>
+      <td>
         {item.addHref && <Link to={item.addHref} className="tl-btn tl-btn--sm">{item.addLabel}</Link>}
-        {item.profile && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
-        {item.profile?.starter && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
-      </div>
-    </article>
+        {!item.addHref && item.profile?.starter && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
+        {!item.addHref && item.profile && !item.profile.starter && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
+      </td>
+    </tr>
   )
 }
 
@@ -121,7 +120,6 @@ export default function CommunityCatalog({
         name,
         overview,
         returnPct,
-        result: returnPct == null ? summaryLine(row.windows?.[mainEvidenceWindow(row)]) : `${pctText(returnPct)} published return`,
         detailHref: `/strategies/${encodeURIComponent(row.templateId)}${symbolQuery}`,
         addHref: itemKind === 'rule' && row.workshopAvailable !== false ? `/bots/new?template=${encodeURIComponent(row.templateId)}${ticker}` : (itemKind === 'bot' && row.workshopAvailable ? `/bots/new?template=${encodeURIComponent(row.templateId)}` : null),
         addLabel: itemKind === 'bot' ? 'Add bot' : 'Add rule'
@@ -143,7 +141,6 @@ export default function CommunityCatalog({
         name,
         overview,
         returnPct,
-        result: returnPct == null ? 'No recorded return' : `${pctText(returnPct)} recorded return`,
         detailHref: `/u/${encodeURIComponent(profile.handle)}`,
         profile,
         following: followed.has(profile.id)
@@ -151,19 +148,16 @@ export default function CommunityCatalog({
     }) : []
     const listRows = (kind === 'all' || kind === 'list') ? lists.flatMap(list => {
       const name = list.name
-      const overview = `${list.listLabel || 'List'} · ${list.author || 'Member'}`
+      const overview = `${list.listLabel || 'List'} · ${list.author || 'Member'} · ${moneyWhole(list.total)}`
       if (needle && !`${name} ${overview} ${list.description || ''}`.toLowerCase().includes(needle)) return []
       return [{
         id: list.id,
         kind: 'list',
-        kindLabel: list.listLabel || 'List',
+        kindLabel: 'List',
         name,
         overview,
         returnPct: null,
-        result: `${moneyWhole(list.total)} proposed`,
-        detailHref: `/lists/${list.id}`,
-        addHref: `/lists/${list.id}`,
-        addLabel: 'Open'
+        detailHref: `/lists/${list.id}`
       }]
     }) : []
     return [...catalog, ...personal, ...people, ...listRows].sort(bySort(sort))
@@ -173,8 +167,28 @@ export default function CommunityCatalog({
   if (state.status === 'error' && !profiles.length && !lists.length) return <p role="alert">Community could not be loaded.</p>
   if (!rows.length) return <p className="tl-muted">Nothing in this filter.</p>
   return (
-    <div className="tl-catalog" data-testid="community-catalog">
-      {rows.map(item => <Row key={item.id} item={item} user={user} onFollow={next => onFollow?.(item.profile?.id, next)} />)}
+    <div className="tl-catalog-scroll">
+      <table className="tl-catalog" data-testid="community-catalog">
+        <colgroup>
+          <col className="tl-catalog__type" />
+          <col />
+          <col className="tl-catalog__return" />
+          <col className="tl-catalog__action" />
+          <col className="tl-catalog__action" />
+        </colgroup>
+        <thead>
+          <tr>
+            <th scope="col">Type</th>
+            <th scope="col">Name</th>
+            <th scope="col" className="tl-catalog__return">Return</th>
+            <th scope="col">Open</th>
+            <th scope="col">Action</th>
+          </tr>
+        </thead>
+        <tbody>
+          {rows.map(item => <Row key={item.id} item={item} user={user} onFollow={next => onFollow?.(item.profile?.id, next)} />)}
+        </tbody>
+      </table>
     </div>
   )
 }
