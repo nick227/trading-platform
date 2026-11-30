@@ -4,6 +4,7 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { MICROS_SCALE } from '../../src/domain/money.js'
 import { defaultMandate } from '../../src/services/researchPartner/mandate.js'
+import { configurationFromPreset } from '../../src/services/ai/agentConfiguration.js'
 import { buildResearchBundle } from '../../src/services/ai/researchBundle.js'
 import {
   AI_STOCK_TRADER_AGENT_VERSION,
@@ -26,7 +27,7 @@ import {
 const repoRoot = fileURLToPath(new URL('../../../', import.meta.url))
 const schemaText = readFileSync(join(repoRoot, 'server/prisma/schema.prisma'), 'utf8')
 const migrationText = readFileSync(
-  join(repoRoot, 'server/prisma/migrations/20261129224500_foundational_profiles_and_schedules/migration.sql'),
+  join(repoRoot, 'server/prisma/migrations/20261130060000_foundational_profiles_and_schedules/migration.sql'),
   'utf8'
 )
 
@@ -463,16 +464,7 @@ describe('MR 1.1 — Portable Agent Snapshots, Research Output Reuse & Converse 
       watchlist: ['UNP', 'CSX'],
       hypotheses: ['Lower diesel costs expand rail margins']
     }
-    const configurationContent = {
-      definitionId: AI_STOCK_TRADER_STRATEGY_ID,
-      definitionVersion: AI_STOCK_TRADER_AGENT_VERSION,
-      personality: { skepticism: 'high', verbosity: 'concise' },
-      methodology: { approach: 'fundamental_first' },
-      provider: 'openai',
-      model: 'gpt-4o-mini',
-      sources: ['news', 'filings'],
-      tools: ['get_research_evidence']
-    }
+    const configurationContent = configurationFromPreset('skeptical')
 
     // Validate AgentReference rejects mutable aliases and numeric version numbers
     expect(() =>
@@ -537,6 +529,9 @@ describe('MR 1.1 — Portable Agent Snapshots, Research Output Reuse & Converse 
     expect(configOnlySnap.sourceConfigurationVersionId).toBe('acv_skeptical_v1')
     expect(configOnlySnap.sourceMandateVersionId).toBe('rmv_2')
     expect(configOnlySnap.includesMandate).toBe(false)
+    // Per AGENT_CONFIGURATION_CONTRACT.md, configuration body is NOT copied onto portableConfig by default
+    expect(configOnlyBundle.portableConfig.configuration).toBeUndefined()
+    expect(configOnlyBundle.portableConfig.hasConfigurationPin).toBe(true)
     expect(configOnlyBundle.portableConfig.mandate).toBeUndefined()
     expect(JSON.stringify(configOnlyBundle)).not.toContain('UNP')
     expect(JSON.stringify(configOnlyBundle)).not.toContain('rp_secret_internal_id')

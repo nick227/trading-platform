@@ -28,6 +28,7 @@ const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePa
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
+const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -87,6 +88,7 @@ function AppLayout() {
       '/profile': 'Account',
       '/profile/public': 'Public Profiles & Publishing',
       '/profiles': 'Community & AI Profiles',
+      '/schedule': 'Schedule & Activity',
       '/research': 'Research',
       '/research-partners': 'AI Research Partner',
       '/opportunities': 'Stocks',
@@ -164,6 +166,7 @@ export function AppShell() {
         {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
         <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />
         <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />
+        <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
         <Route

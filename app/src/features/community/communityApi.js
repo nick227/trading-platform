@@ -35,6 +35,10 @@ export function loadCommunityWorkspace() {
   return get('/community/workspace')
 }
 
+export function loadCommunityCalendar(month = null) {
+  return get('/community/calendar', month ? { month } : {})
+}
+
 export function createCommunityProfile(payload) {
   return post('/community/profiles', payload)
 }

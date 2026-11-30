@@ -6,7 +6,8 @@ import {
 import {
   CommunityValidationError,
   createCommunityRepository,
-  getOwnerPublishingWorkspace
+  getOwnerPublishingWorkspace,
+  getUserCalendar
 } from '../services/community/index.js'
 
 function sendCommunityError(reply, err) {
@@ -60,6 +61,16 @@ export default async function communityRoutes(app) {
   app.get('/workspace', async (request, reply) => {
     try {
       const data = await getOwnerPublishingWorkspace(request.user.id)
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/calendar', async (request, reply) => {
+    try {
+      const data = await getUserCalendar(request.user.id, { month: request.query?.month })
+      reply.header('Cache-Control', 'private, no-store')
       return { data }
     } catch (err) {
       return sendCommunityError(reply, err)

@@ -1,0 +1,60 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import SchedulePage, { shiftMonth, monthTitle } from '../SchedulePage'
+import * as api from '../communityApi'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
+
+const blank = { fills: 0, decisions: 0, riskHolds: 0, research: 0 }
+const day = (date, extra = {}) => ({ date, isToday: false, isFuture: false, tradingDay: true, earlyClose: false, activity: blank, items: [], scheduled: [], ...extra })
+const calendar = (over = {}) => ({
+  month: '2026-11', today: '2026-11-24', timezone: 'America/New_York', schedulerOn: true,
+  programs: { aiBots: 1, ruleBots: 1, pausedBots: 0, researchAgents: 1, activeMonitors: 0, pendingProposals: 0 },
+  gates: { scheduleImport: { available: false }, publicConversation: { available: false } },
+  days: [
+    day('2026-11-01', { tradingDay: false }),
+    day('2026-11-23', { activity: { fills: 1, decisions: 0, riskHolds: 0, research: 0 }, items: [{ kind: 'fill', at: '2026-11-23T15:00:00Z', label: 'Bought 2 SPY', botName: 'My Rule' }] }),
+    day('2026-11-24', { isToday: true, scheduled: [{ kind: 'research', time: '18:30', label: 'Post-close research cycle', botName: 'My AI' }] })
+  ],
+  ...over
+})
+const renderPage = () => render(<MemoryRouter><SchedulePage /></MemoryRouter>)
+
+describe('SchedulePage', () => {
+  afterEach(() => cleanup())
+
+  it('shows recorded and scheduled activity for the selected day and keeps imports gated', async () => {
+    vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar())
+    renderPage()
+    await waitFor(() => expect(screen.getByTestId('schedule-page')).toBeInTheDocument())
+    expect(await screen.findByText('November 2026')).toBeInTheDocument()
+    // Today is selected by default and lists its scheduled run
+    expect(screen.getByTestId('cal-detail')).toHaveTextContent('18:30 ET')
+    expect(screen.getByTestId('cal-detail')).toHaveTextContent('Post-close research cycle')
+    fireEvent.click(screen.getByTestId('cal-day-2026-11-23'))
+    expect(screen.getByTestId('cal-detail')).toHaveTextContent('Bought 2 SPY')
+    expect(screen.getByTestId('cal-programs')).toHaveTextContent('AI bots')
+    expect(screen.getByTestId('cal-gate-note')).toHaveTextContent('not available yet')
+  })
+
+  it('navigates months through the API', async () => {
+    const spy = vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar())
+    renderPage()
+    await screen.findByText('November 2026')
+    fireEvent.click(screen.getByRole('button', { name: 'Next month' }))
+    await waitFor(() => expect(spy).toHaveBeenLastCalledWith('2026-12'))
+  })
+
+  it('shows an honest empty state when nothing exists to schedule', async () => {
+    vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({ programs: { aiBots: 0, ruleBots: 0, pausedBots: 0, researchAgents: 0, activeMonitors: 0, pendingProposals: 0 } }))
+    renderPage()
+    expect(await screen.findByTestId('cal-empty')).toBeInTheDocument()
+  })
+
+  it('month helpers', () => {
+    expect(shiftMonth('2026-12', 1)).toBe('2027-01')
+    expect(shiftMonth('2026-01', -1)).toBe('2025-12')
+    expect(monthTitle('2026-11')).toBe('November 2026')
+  })
+})

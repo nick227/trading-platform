@@ -14,6 +14,7 @@
  */
 import { createHash } from 'node:crypto'
 import { validateMandate, validatePartnerName } from '../researchPartner/mandate.js'
+import { validateAgentConfiguration } from '../ai/agentConfiguration.js'
 import { replayStoredResearchCycle } from '../ai/researchBundle.js'
 import { isPlatformUserId } from '../platformFleetService.js'
 import { CommunityForbiddenError, CommunityValidationError } from './errors.js'
@@ -313,38 +314,25 @@ export function validatePublicProfilePatch(rawPatch, existingProfile) {
   return freezeDeep(out)
 }
 
-const ALLOWED_PORTABLE_CONFIGURATION_KEYS = new Set([
-  'definitionId', 'definitionVersion', 'personality', 'methodology',
-  'provider', 'model', 'sources', 'tools', 'memoryPolicy', 'budget'
-])
-
-function sanitizePortableConfigurationBody(rawConfiguration) {
-  if (rawConfiguration === null || rawConfiguration === undefined) return null
-  const cfg = assertRecord(rawConfiguration, 'configurationVersionRecord.content')
-  for (const key of Object.keys(cfg)) {
-    if (['systemPrompt', 'prompt', 'messages', 'transcript', 'apiKey', 'encryptedApiKey'].includes(key)) {
-      throw new CommunityValidationError(
-        `Published agent configuration must not contain raw prompt or secret field "${key}"`,
-        { code: 'UNSAFE_PORTABLE_CONFIGURATION_FIELD', field: `configuration.${key}` }
-      )
-    }
-    if (!ALLOWED_PORTABLE_CONFIGURATION_KEYS.has(key)) {
-      throw new CommunityValidationError(`Unsupported portable configuration field: ${key}`, {
-        field: `configuration.${key}`
-      })
-    }
+function verifyConfigurationRecordContent(rawConfiguration) {
+  try {
+    return validateAgentConfiguration(rawConfiguration)
+  } catch (err) {
+    throw new CommunityValidationError(
+      err?.message || 'Invalid AgentConfigurationVersion content',
+      { code: 'INVALID_AGENT_CONFIGURATION', field: 'configurationVersionRecord.content' }
+    )
   }
-  return JSON.parse(JSON.stringify(cfg))
 }
 
 /**
  * Builds an immutable, content-addressed PublishedAgentSnapshot from an owned
  * ResearchPartner + AgentConfigurationVersion (when present) + ResearchMandateVersion.
  *
- * Security & portability guarantees:
- * - Both configurationVersionRecord (when supplied) and mandateVersionRecord must belong to partnerRecord.id.
- * - Watchlists, hypotheses, and mandate objectives are excluded from portableConfig unless
- *   includeMandate === true is explicitly requested by the publisher.
+ * Per AGENT_CONFIGURATION_CONTRACT.md:
+ * - Pins sourceConfigurationVersionId and sourceMandateVersionId as opaque provenance columns
+ *   and does NOT copy the configuration body onto portableConfig unless includeConfiguration === true.
+ * - Watchlists, hypotheses, and mandate objectives stay off portableConfig unless includeMandate === true.
  * - Never copies private sessions, messages, conversation drafts, dialogues, or memory.
  */
 export function buildPortableAgentSnapshot({
@@ -353,6 +341,7 @@ export function buildPortableAgentSnapshot({
   configurationVersionRecord = null,
   mandateVersionRecord,
   includeMandate = false,
+  includeConfiguration = false,
   requireConfigurationVersion = false
 }) {
   const ownerId = optionalOpaqueId(ownerUserId, 'ownerUserId')
@@ -396,16 +385,16 @@ export function buildPortableAgentSnapshot({
   )
 
   const agentName = validatePartnerName(partnerRecord.name)
-  // Always validate mandate structure, even when omitted from public portable payload.
   const validatedMandate = validateMandate(mandateVersionRecord.content)
-  const sanitizedConfiguration = configurationVersionRecord
-    ? sanitizePortableConfigurationBody(configurationVersionRecord.content)
+  const validatedConfiguration = configurationVersionRecord
+    ? verifyConfigurationRecordContent(configurationVersionRecord.content)
     : null
 
   const explicitIncludeMandate = Boolean(includeMandate)
-  if (!explicitIncludeMandate && !sanitizedConfiguration) {
+  const explicitIncludeConfiguration = Boolean(includeConfiguration && validatedConfiguration)
+  if (!ref.configurationVersionId && !explicitIncludeMandate) {
     throw new CommunityValidationError(
-      'Snapshot must publish either an AgentConfigurationVersion or an explicitly included mandate (includeMandate: true)',
+      'Snapshot must pin an AgentConfigurationVersion or explicitly include a published mandate (includeMandate: true)',
       { code: 'EMPTY_PORTABLE_SNAPSHOT' }
     )
   }
@@ -413,7 +402,9 @@ export function buildPortableAgentSnapshot({
   const portableConfig = {
     schemaVersion: PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION,
     agentName,
-    configuration: sanitizedConfiguration,
+    hasConfigurationPin: Boolean(ref.configurationVersionId),
+    includesConfiguration: explicitIncludeConfiguration,
+    ...(explicitIncludeConfiguration ? { configuration: validatedConfiguration } : {}),
     includesMandate: explicitIncludeMandate,
     ...(explicitIncludeMandate ? { mandate: validatedMandate } : {}),
     conversePolicy: {
@@ -422,7 +413,12 @@ export function buildPortableAgentSnapshot({
     }
   }
 
-  const contentHash = createHash('sha256').update(canonicalJson(portableConfig)).digest('hex')
+  const hashPayload = {
+    portableConfig,
+    configurationPin: ref.configurationVersionId,
+    mandatePin: ref.mandateVersionId
+  }
+  const contentHash = createHash('sha256').update(canonicalJson(hashPayload)).digest('hex')
   const id = `pas_${contentHash.slice(0, 28)}`
 
   return freezeDeep({

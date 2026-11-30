@@ -7,6 +7,8 @@ import ModeBadge from './ModeBadge'
 const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
+  { path: '/schedule', label: 'Schedule', match: p => p.startsWith('/schedule') },
+  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') },
   { path: '/strategies', label: 'Strategies', match: p => p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
@@ -79,6 +81,7 @@ export default function Nav() {
           ) : (
             <>
               <Link to="/strategies" className={`tl-nav-link ${location.pathname.startsWith('/strategies') ? 'is-active' : ''}`} aria-current={location.pathname.startsWith('/strategies') ? 'page' : undefined} onMouseEnter={() => prefetchByPath('/strategies')}>Strategies</Link>
+              <Link to="/profiles" className={`tl-nav-link ${location.pathname.startsWith('/profiles') || location.pathname.startsWith('/u/') ? 'is-active' : ''}`}>Community</Link>
               <Link to="/ai-stock-trader" className="tl-nav-link">AI Trader</Link>
               <Link to="/auth" className="tl-nav-link">Sign in</Link>
             </>
