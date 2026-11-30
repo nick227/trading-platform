@@ -458,7 +458,7 @@ export default function ResearchPartnerWorkspace() {
           <p className="tl-section-note">Saving writes the next configuration version. Existing conversations stay with this agent. The research objective stays unchanged.</p>
         </form>}
       </details>
-      <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || partner.id}>
+      <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || ('direction-' + partner.id)}>
         <summary>Change research direction</summary>
         <p className="tl-section-note">Research goals are hypotheses, not verified claims. Changes require approval.</p>
         <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
