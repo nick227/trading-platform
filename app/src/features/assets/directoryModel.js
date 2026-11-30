@@ -1,4 +1,5 @@
 export function rowSymbol(row) {
+  if (typeof row === 'string') return row.toUpperCase().trim()
   return String(row?.ticker ?? row?.symbol ?? row?.tkr ?? '').toUpperCase().trim()
 }
 
@@ -41,7 +42,27 @@ export function quoteMap(payload) {
 }
 
 export function tickerList(payload) {
-  if (Array.isArray(payload)) return payload
-  if (Array.isArray(payload?.tickers)) return payload.tickers
-  return []
+  const list = Array.isArray(payload) ? payload : Array.isArray(payload?.tickers) ? payload.tickers : []
+  return list.map(item => typeof item === 'string' ? { symbol: item.toUpperCase().trim() } : item)
+}
+
+export function mergedSearch(apiRows, discovery, query, sector) {
+  const q = String(query || '').trim().toLowerCase()
+  const named = (Array.isArray(discovery?.discoveries) ? discovery.discoveries : []).filter(item => {
+    if (!q) return false
+    return rowSymbol(item).toLowerCase().includes(q) || rowName(item).toLowerCase().includes(q)
+  })
+  const bySymbol = new Map()
+  for (const row of [...named, ...(Array.isArray(apiRows) ? apiRows : [])]) {
+    const symbol = rowSymbol(row)
+    if (!symbol) continue
+    const prev = bySymbol.get(symbol)
+    bySymbol.set(symbol, {
+      ...(prev || {}),
+      ...row,
+      symbol,
+      name: rowName(row) || rowName(prev)
+    })
+  }
+  return searchRows([...bySymbol.values()], sector)
 }
