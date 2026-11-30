@@ -164,7 +164,7 @@ describe('Complete Registration-to-Simulated-Portfolio Journey (MR 1–4 E2E)', 
             usage: { prompt_tokens: 900, completion_tokens: 180 },
             structured: {
               focus: 'Verify NVDA relative strength and SEC filings',
-              requests: [{ toolId: 'get_stock_metrics', args: { symbol: 'NVDA' } }]
+              requests: [{ toolId: 'get_stock_metrics', args: { symbol: 'NVDA' }, question: 'Does NVDA relative strength still hold?', purpose: 'verify' }]
             }
           }
         }

@@ -124,8 +124,8 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
           structured: {
             focus: 'Investigate reported cloud demand news and SEC Form 10-Q filing for NVDA',
             requests: [
-              { toolId: 'get_research_evidence', args: { sourceId: 'news' } },
-              { toolId: 'get_research_evidence', args: { sourceId: 'filings' } }
+              { toolId: 'get_research_evidence', args: { sourceId: 'news' }, question: 'Does reported cloud demand support NVDA?', purpose: 'verify' },
+              { toolId: 'get_research_evidence', args: { sourceId: 'filings' }, question: 'Does the Form 10-Q confirm the demand claim?', purpose: 'verify' }
             ]
           }
         }

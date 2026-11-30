@@ -48,12 +48,33 @@ function serviceFor(configurationVersionId, content) {
   }
   db.$transaction = vi.fn(fn => fn(db))
   const provider = {
-    completeStructured: vi.fn(async ({ systemPrompt }) => ({
-      structured: systemPrompt.includes('skepticism high')
-        ? reportFor('challenged', 'The note does not establish a demand increase.', [])
-        : reportFor('inconclusive', 'The uncertainty is a lead worth investigating.', ['Which later filing quantifies demand?']),
-      usage: { prompt_tokens: 20, completion_tokens: 20 }
-    }))
+    completeStructured: vi.fn(async ({ systemPrompt }) => {
+      if (systemPrompt.includes('investment researcher')) {
+        const purpose = systemPrompt.includes('disconfirming')
+          ? 'challenge'
+          : systemPrompt.includes('distinguishes') ? 'discriminate' : 'verify'
+        return {
+          structured: {
+            focus: 'Check the supplied demand note',
+            requests: [{
+              toolId: 'get_research_evidence',
+              args: { sourceId: 'news', symbol: 'AAPL' },
+              question: 'What does the note support?',
+              purpose,
+              alternative: 'Demand increased',
+              expectedObservation: 'A later filing quantifies demand'
+            }]
+          },
+          usage: { prompt_tokens: 10, completion_tokens: 10 }
+        }
+      }
+      return {
+        structured: systemPrompt.includes('skepticism high')
+          ? reportFor('challenged', 'The note does not establish a demand increase.', [])
+          : reportFor('inconclusive', 'The uncertainty is a lead worth investigating.', ['Which later filing quantifies demand?']),
+        usage: { prompt_tokens: 20, completion_tokens: 20 }
+      }
+    })
   }
   const governor = {
     enabled: () => true,
