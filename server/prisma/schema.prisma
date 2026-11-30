@@ -1211,6 +1211,7 @@ model PublicProfile {
   schedules    SchedulePackage[]
   publications PublicResearchPublication[]
   personalitySyncs PersonalitySync[]
+  buyLists     BuyList[]
 
   @@index([ownerUserId, status, createdAt])
   @@index([visibility, profileKind, status])
@@ -1246,6 +1247,57 @@ model PersonalitySync {
 
   @@unique([userId, profileId])
   @@index([userId, createdAt])
+}
+
+// One publishable list. Member lists, personality snapshots, and site Grab Bags
+// differ by publisherKind and profileId. A version is a proposal or a dated
+// snapshot, never a performance record.
+model BuyList {
+  id                 String    @id @default(cuid()) @db.VarChar(191)
+  ownerUserId        String    @db.VarChar(191)
+  profileId          String?   @db.VarChar(191)
+  name               String    @db.VarChar(120)
+  description        String    @db.VarChar(600)
+  publisherKind      String    @db.VarChar(16) // member | personality | site
+  sourceKind         String    @db.VarChar(24) // proposal | recorded_snapshot
+  snapshotAt         DateTime?
+  lines              Json
+  totalValueMicros   BigInt
+  status             String    @default("draft") @db.VarChar(16) // draft | published | archived
+  currentVersion     Int       @default(0)
+  publishedVersionId String?   @db.VarChar(64)
+  publishedAt        DateTime?
+  revision           Int       @default(0)
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  archivedAt         DateTime?
+
+  profile          PublicProfile?   @relation(fields: [profileId], references: [id], onDelete: Restrict)
+  versions         BuyListVersion[]
+  publishedVersion BuyListVersion?  @relation("PublishedBuyList", fields: [publishedVersionId], references: [id], onDelete: Restrict)
+
+  @@index([ownerUserId, status, createdAt])
+  @@index([publisherKind, status, createdAt])
+  @@index([profileId, status])
+}
+
+model BuyListVersion {
+  id               String   @id @db.VarChar(64)
+  buyListId        String   @db.VarChar(191)
+  version          Int
+  contentHash      String   @db.VarChar(64)
+  lines            Json
+  totalValueMicros BigInt
+  sourceKind       String   @db.VarChar(24)
+  snapshotAt       DateTime?
+  createdBy        String   @db.VarChar(191)
+  createdAt        DateTime @default(now())
+
+  buyList    BuyList  @relation(fields: [buyListId], references: [id], onDelete: Restrict)
+  publishedAs BuyList[] @relation("PublishedBuyList")
+
+  @@unique([buyListId, version])
+  @@index([contentHash])
 }
 
 // Immutable, content-addressed, portable snapshot of a published ResearchPartner +

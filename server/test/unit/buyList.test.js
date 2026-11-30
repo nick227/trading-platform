@@ -1,0 +1,101 @@
+import { describe, expect, it } from 'vitest'
+import { CommunityForbiddenError, CommunityValidationError } from '../../src/services/community/errors.js'
+import { validateBuyList } from '../../src/services/community/buyList.js'
+import { assertBuyListVersionUntouched, createBuyListService } from '../../src/services/community/buyListService.js'
+
+const proposal = {
+  name: 'Broad market',
+  description: 'A proposed mix of broad-market funds.',
+  lines: [{ symbol: 'spy', amount: '6000' }, { symbol: 'QQQ', amount: '4000' }]
+}
+
+function memoryDb() {
+  const lists = new Map()
+  const versions = new Map()
+  let sequence = 0
+  return {
+    versions,
+    publicProfile: { findUnique: async ({ where }) => where.id === 'prof_julian' ? { id: 'prof_julian', ownerUserId: 'owner', status: 'active' } : null },
+    buyList: {
+      create: async ({ data }) => {
+        const row = { ...data, id: `bl_${++sequence}`, publishedVersionId: null, publishedAt: null, createdAt: new Date(), updatedAt: new Date(), archivedAt: null }
+        lists.set(row.id, row)
+        return row
+      },
+      findUnique: async ({ where }) => lists.get(where.id) ?? null,
+      updateMany: async ({ where, data }) => {
+        const row = lists.get(where.id)
+        if (!row || row.revision !== where.revision) return { count: 0 }
+        if (where.status?.not && row.status === where.status.not) return { count: 0 }
+        const next = { ...row }
+        for (const [key, value] of Object.entries(data)) {
+          next[key] = value && typeof value === 'object' && 'increment' in value ? row[key] + value.increment : value
+        }
+        lists.set(row.id, next)
+        return { count: 1 }
+      }
+    },
+    buyListVersion: {
+      findUnique: async ({ where }) => versions.get(where.id) ?? null,
+      create: async ({ data }) => {
+        const row = { ...data, createdAt: new Date('2026-11-30T15:00:00Z') }
+        versions.set(row.id, row)
+        return row
+      },
+      update: () => { throw new Error('published version is immutable') }
+    }
+  }
+}
+
+describe('Buy List domain', () => {
+  it('stores a proposal as dollars of each security and rejects holdings fields', () => {
+    const draft = validateBuyList(proposal)
+    expect(draft.lines).toEqual([
+      { symbol: 'QQQ', allocationMicros: '4000000000' },
+      { symbol: 'SPY', allocationMicros: '6000000000' }
+    ])
+    expect(draft.totalValueMicros).toBe('10000000000')
+    expect(() => validateBuyList({ ...proposal, performance: { returnPct: 12 } })).toThrow(CommunityValidationError)
+    expect(() => validateBuyList({ ...proposal, lines: [{ symbol: 'SPY', amount: '10', quantity: 2 }] })).toThrow(/quantity/)
+    expect(() => validateBuyList({ ...proposal, sourceKind: 'recorded_snapshot' })).toThrow(/snapshotAt/)
+  })
+
+  it('publishes an immutable version and keeps it when the draft changes', async () => {
+    const db = memoryDb()
+    const service = createBuyListService({ db })
+    const created = await service.create('owner', proposal)
+    const published = await service.publish('owner', created.id, { expectedRevision: 0 })
+    const frozen = structuredClone(db.versions.get(published.publishedVersion.id))
+    const edited = await service.update('owner', created.id, {
+      expectedRevision: published.revision,
+      name: 'Broad market',
+      description: 'A proposed mix of broad-market funds.',
+      lines: [{ symbol: 'SPY', amount: '10000' }]
+    })
+    expect(edited.unpublishedEdits).toBe(true)
+    expect(edited.publishedVersion.id).toBe(published.publishedVersion.id)
+    assertBuyListVersionUntouched(frozen, db.versions.get(published.publishedVersion.id))
+    const again = await service.publish('owner', created.id, { expectedRevision: edited.revision })
+    expect(again.publishedVersion.version).toBe(2)
+    expect(db.versions.get(published.publishedVersion.id).lines).toEqual(frozen.lines)
+  })
+
+  it('keeps site lists, personality lists, and member lists on the same record', async () => {
+    const db = memoryDb()
+    const service = createBuyListService({ db })
+    await expect(service.create('owner', { ...proposal, publisherKind: 'site' })).rejects.toBeInstanceOf(CommunityForbiddenError)
+    const grabBag = await service.create('admin', { ...proposal, publisherKind: 'site', name: 'Technology' }, { actorIsPlatform: true })
+    const personality = await service.create('owner', {
+      ...proposal,
+      publisherKind: 'personality',
+      profileId: 'prof_julian',
+      sourceKind: 'recorded_snapshot',
+      snapshotAt: '2026-11-25',
+      name: "Julian's Buy List"
+    })
+    expect(grabBag.publisherKind).toBe('site')
+    expect(personality.publisherKind).toBe('personality')
+    expect(personality.snapshotAt.toISOString()).toBe('2026-11-25T00:00:00.000Z')
+    expect(grabBag.profileId).toBeNull()
+  })
+})
