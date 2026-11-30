@@ -1,3 +1,4 @@
+import { isExplicitInternalSimPortfolio } from '../execution/providerRegistry.js'
 import prisma from '../loaders/prisma.js'
 import executionsService from '../services/executionsService.js'
 import { getExecutionResearch } from '../services/executionResearchService.js'
@@ -48,7 +49,7 @@ export default async function executionsRoutes(app) {
   app.post('/', {
     preValidation: async (request, reply) => {
       // Reject, rather than silently strip, untrusted broker/strategy metadata.
-      const allowed = new Set(['ticker', 'direction', 'quantity', 'price', 'portfolioId'])
+      const allowed = new Set(['ticker', 'direction', 'quantity', 'price', 'portfolioId', 'requestId'])
       if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body) ||
           Object.keys(request.body).some(key => !allowed.has(key))) {
         return reply.code(400).send({ error: { code: 'INVALID_EXECUTION_FIELDS', message: 'Manual orders cannot specify bot or broker attribution fields' } })
@@ -59,17 +60,35 @@ export default async function executionsRoutes(app) {
       body: {
         type: 'object',
         additionalProperties: false,
-        required: ['ticker', 'direction', 'quantity', 'price', 'portfolioId'],
+        required: ['ticker', 'direction', 'quantity', 'price', 'portfolioId', 'requestId'],
         properties: {
           ticker: { type: 'string', pattern: '^[A-Za-z][A-Za-z0-9.-]{0,19}$' },
           direction: { type: 'string', enum: ['buy', 'sell'] },
           quantity: { type: 'number', exclusiveMinimum: 0 },
           price: { type: 'number', exclusiveMinimum: 0 },
-          portfolioId: { type: 'string', minLength: 1 }
+          portfolioId: { type: 'string', minLength: 1 },
+          requestId: { type: 'string', minLength: 16, maxLength: 100, pattern: '^[A-Za-z0-9_-]+$' }
         }
       }
     }
   }, async (request, reply) => {
+    const portfolio = await prisma.portfolio.findFirst({
+      where: { id: request.body.portfolioId, userId: request.user.id }
+    })
+    if (!portfolio) return reply.code(404).send({ error: { code: 'PORTFOLIO_NOT_FOUND', message: 'Portfolio not found' } })
+    if (portfolio.environment === 'alpaca_live') return reply.code(403).send({ error: { code: 'LIVE_TRADING_DISABLED', message: 'Live execution is disabled' } })
+    if (portfolio.status && portfolio.status !== 'active') return reply.code(409).send({ error: { code: 'PORTFOLIO_NOT_ACTIVE', message: 'Portfolio is not active' } })
+    if (isExplicitInternalSimPortfolio(portfolio)) {
+      try {
+        const execution = await executionsService.createManualSimulatedExecution({
+          ...request.body, ticker: request.body.ticker.toUpperCase(), userId: request.user.id
+        })
+        return reply.code(201).send({ data: execution })
+      } catch (error) {
+        if (error.statusCode) return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } })
+        throw error
+      }
+    }
     let creds
     try {
       creds = await getUserAlpacaCredentialsOrThrow(request.user.id)
@@ -90,24 +109,6 @@ export default async function executionsRoutes(app) {
     const clock = await fetchAlpacaMarketClock(creds)
     if (!clock.isOpen) {
       return reply.code(409).send({ error: { code: 'MARKET_CLOSED', message: 'Market is closed', clock } })
-    }
-
-    // A manual API request cannot impersonate an automated bot decision.
-    // Check ownership and environment compatibility before creating any execution intent.
-    const portfolio = await prisma.portfolio.findFirst({
-      where: { id: request.body.portfolioId, userId: request.user.id },
-      select: { id: true, accountKind: true }
-    })
-    if (!portfolio) {
-      return reply.code(404).send({ error: { code: 'PORTFOLIO_NOT_FOUND', message: 'Portfolio not found' } })
-    }
-    if (portfolio.accountKind === 'default_simulated_paper') {
-      return reply.code(409).send({
-        error: {
-          code: 'PORTFOLIO_ENVIRONMENT_MISMATCH',
-          message: 'Simulated paper portfolios cannot accept external brokerage orders'
-        }
-      })
     }
 
     // A paper broker account is mandatory for the personal pilot. Never
