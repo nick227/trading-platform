@@ -6,7 +6,7 @@
   "main": "src/server.js",
   "scripts": {
     "dev": "nodemon --watch src src/server.js --ignore data --ignore logs --ignore dist --ignore node_modules",
-    "start": "npm run db:generate && node src/server.js",
+    "start": "npm run db:generate && npx prisma migrate deploy && node src/server.js",
     "test": "vitest run",
     "test:paper-acceptance": "node scripts/paperModeAcceptance.mjs",
     "db:generate": "prisma generate",
