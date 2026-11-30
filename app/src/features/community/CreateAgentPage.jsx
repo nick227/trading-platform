@@ -4,6 +4,7 @@ import { get } from '../../api/client'
 import SmartBack from '../../ui/SmartBack'
 import { createResearchPartner } from '../researchPartner/researchPartnerApi'
 import { ASSETS, METHODS, SOURCES, assetKindForUniverse, methodId, symbolsFor, toolsFor } from './agentStart'
+import StockSelector from '../bots/builder/StockSelector'
 import './community.css'
 
 export default function CreateAgentPage() {
@@ -98,9 +99,24 @@ export default function CreateAgentPage() {
           ))}
         </fieldset>
         {asset === 'stocks' && (
-          <label className="tl-studio-field">Stocks
-            <input value={symbols} onChange={event => setSymbols(event.target.value.toUpperCase())} placeholder="AAPL, MSFT" />
-          </label>
+          <>
+            <StockSelector
+              label="Stocks"
+              note=""
+              selected={symbolsFor('stocks', symbols)}
+              onSelect={symbol => setSymbols(current => {
+                const next = symbolsFor('stocks', current)
+                return next.includes(symbol) ? current : [...next, symbol].join(', ')
+              })}
+            />
+            {symbolsFor('stocks', symbols).length > 0 && (
+              <div className="tl-stock-picks" aria-label="Selected stocks">
+                {symbolsFor('stocks', symbols).map(symbol => (
+                  <button key={symbol} type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setSymbols(current => symbolsFor('stocks', current).filter(item => item !== symbol).join(', '))}>{symbol}</button>
+                ))}
+              </div>
+            )}
+          </>
         )}
         <label className="tl-studio-field">Aggressiveness {aggressiveness}
           <input type="range" min="1" max="9" value={aggressiveness} onChange={event => setAggressiveness(Number(event.target.value))} />

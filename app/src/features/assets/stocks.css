@@ -165,3 +165,37 @@
 
 .tl-stock-thesis { margin: 16px 0 0; padding-left: 18px; color: var(--tl-ink-2); }
 .tl-stock-thesis li + li { margin-top: 6px; }
+
+.tl-stock-selector { display: grid; gap: 8px; max-width: 480px; }
+.tl-stock-selector-label { display: block; color: var(--tl-ink-2); font-size: 13px; font-weight: 600; }
+.tl-stock-selector .tl-directory-search { position: relative; display: block; margin: 0; }
+.tl-stock-selector .tl-directory-search svg {
+  position: absolute; top: 50%; left: 14px; width: 15px; height: 15px;
+  color: var(--tl-faint); fill: none; stroke: currentColor; stroke-width: 1.6;
+  stroke-linecap: round; transform: translateY(-50%); pointer-events: none;
+}
+.tl-stock-selector .tl-directory-search input {
+  width: 100%; height: var(--tl-control-height); padding: 0 14px 0 36px;
+  border: 1px solid transparent; border-radius: var(--tl-radius-pill);
+  background: var(--tl-surface-2); color: var(--tl-ink); font: inherit; font-size: 14px;
+}
+.tl-stock-selector .tl-directory-search input::placeholder { color: var(--tl-faint); }
+.tl-stock-selector .tl-directory-search input:hover { background: var(--tl-surface-3); }
+.tl-stock-selector .tl-directory-search input:focus {
+  outline: none; border-color: var(--tl-accent); background: var(--tl-surface);
+  box-shadow: 0 0 0 3px var(--tl-accent-soft);
+}
+.tl-stock-selector-results {
+  list-style: none; margin: 0; padding: 4px;
+  border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); background: var(--tl-surface);
+}
+.tl-stock-selector-results button {
+  width: 100%; display: grid; grid-template-columns: 72px minmax(0, 1fr) auto; gap: 8px; align-items: center;
+  min-height: var(--tl-control-height); padding: 0 12px; border: 0; border-radius: var(--tl-control-radius);
+  background: transparent; color: var(--tl-ink); font: inherit; text-align: left; cursor: pointer;
+}
+.tl-stock-selector-results button:hover:not(:disabled) { background: var(--tl-surface-2); }
+.tl-stock-selector-results button:disabled { opacity: 0.55; cursor: default; }
+.tl-stock-selector-results span { overflow: hidden; color: var(--tl-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
+.tl-stock-selector-results small { color: var(--tl-faint); font-size: 12px; }
+.tl-stock-picks { display: flex; flex-wrap: wrap; gap: 8px; }

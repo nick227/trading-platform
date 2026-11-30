@@ -1,11 +1,20 @@
 import { useEffect, useState } from 'react'
 import { alphaFetch } from '../../../api/services/alphaEngineService.js'
+import '../../assets/stocks.css'
 
 const normalize = symbol => String(symbol || '').trim().toUpperCase()
 const list = data => Array.isArray(data) ? data : Array.isArray(data?.tickers) ? data.tickers : []
+const companyName = item => item?.name || item?.companyName || item?.company_name || 'Company name unavailable'
 
 /** Search is discovery only. The builder and server still validate tradability. */
-export default function StockSelector({ selected = [], supported = null, onSelect }) {
+export default function StockSelector({
+  selected = [],
+  supported = null,
+  onSelect,
+  onPick,
+  label = 'Find a stock to automate',
+  note = 'Finding a ticker does not confirm trading eligibility. Your account and the server validate symbols when you save the bot.'
+}) {
   const [query, setQuery] = useState('')
   const [status, setStatus] = useState('idle')
   const [matches, setMatches] = useState([])
@@ -29,10 +38,13 @@ export default function StockSelector({ selected = [], supported = null, onSelec
   }, [query])
   const supportedSet = Array.isArray(supported) ? new Set(supported.map(normalize)) : null
   return <div className="tl-stock-selector">
-    <label htmlFor="tl-stock-selector-search">Find a stock to automate</label>
-    <input id="tl-stock-selector-search" type="search" value={query}
-      onChange={event => setQuery(event.target.value)}
-      placeholder="Search company or symbol (e.g. Apple or AAPL)" autoComplete="off" />
+    <label className="tl-stock-selector-label" htmlFor="tl-stock-selector-search">{label}</label>
+    <div className="tl-directory-search">
+      <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
+      <input id="tl-stock-selector-search" type="search" value={query}
+        onChange={event => setQuery(event.target.value)}
+        placeholder="Search company or symbol" autoComplete="off" />
+    </div>
     {status === 'loading' && <p role="status" className="tl-small">Searching available symbols…</p>}
     {status === 'error' && <p role="alert" className="tl-small">Company search is unavailable. You can still enter a known symbol above.</p>}
     {status === 'ready' && matches.length === 0 && <p className="tl-small">No matching symbols were found.</p>}
@@ -44,15 +56,17 @@ export default function StockSelector({ selected = [], supported = null, onSelec
         const allowed = !supportedSet || supportedSet.has(symbol)
         return <li key={symbol + index}>
           <button type="button" disabled={!allowed || chosen} onClick={() => {
-            onSelect(symbol); setQuery(''); setMatches([]); setStatus('idle')
+            onSelect?.(symbol)
+            onPick?.(item)
+            setQuery(''); setMatches([]); setStatus('idle')
           }}>
             <strong>{symbol}</strong>
-            <span>{item.name || item.companyName || item.company_name || 'Company name unavailable'}</span>
+            <span>{companyName(item)}</span>
             <small>{chosen ? 'Selected' : allowed ? 'Add stock' : 'Not available for this paper account'}</small>
           </button>
         </li>
       })}
     </ul>}
-    <p className="tl-small tl-muted">Finding a ticker does not confirm trading eligibility. Your account and the server validate symbols when you save the bot.</p>
+    {note ? <p className="tl-small tl-muted">{note}</p> : null}
   </div>
 }
