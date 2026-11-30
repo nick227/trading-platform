@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { money, signedPct, tone } from '../../ui/format'
 
 export default function StockIdentity({ symbol, company, price, change }) {
-  const name = company?.name || company?.companyName || symbol
+  const name = company?.shortName || company?.longName || company?.name || company?.companyName || symbol
   const sector = [company?.sector, company?.industry].filter(Boolean).join(' · ')
   return (
     <header className="tl-stock-identity">
