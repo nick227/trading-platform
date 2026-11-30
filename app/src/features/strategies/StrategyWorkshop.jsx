@@ -29,8 +29,8 @@ function StrategyItem({ id, testId, title, description, isAi, typeLabel, detailH
       <div className="tl-strategy-card__actions">
         <Link to={detailHref} className="tl-strategy-card__more" aria-describedby={titleId}>View details <span aria-hidden="true">→</span></Link>
         {addHref
-          ? <Link to={addHref} className="tl-btn tl-btn--primary" aria-describedby={titleId}>Add this bot</Link>
-          : <button type="button" className="tl-btn tl-btn--primary" disabled aria-describedby={titleId}>Add this bot</button>}
+          ? <Link to={addHref} className="tl-btn tl-btn--primary" aria-describedby={titleId}>{isAi ? 'Add bot' : 'Add rule'}</Link>
+          : <button type="button" className="tl-btn tl-btn--primary" disabled aria-describedby={titleId}>{isAi ? 'Add bot' : 'Add rule'}</button>}
       </div>
     </li>
   )
@@ -56,8 +56,8 @@ export default function StrategyWorkshop() {
   return (
     <main className="tl-page tl-bots-page" aria-busy={state.loading} data-testid="strategy-workshop">
       <div className="tl-bots-page__header">
-        <h1>Strategies</h1>
-        <Link to={createBotHref} className="tl-btn tl-btn--primary">Add bot</Link>
+        <h1>Rules and bots</h1>
+        <Link to={createBotHref} className="tl-btn tl-btn--primary">Add program</Link>
       </div>
       {state.loading ? (
         <div aria-hidden="true" data-testid="bots-loading">
@@ -66,7 +66,7 @@ export default function StrategyWorkshop() {
       ) : (
         <section className="tl-bots-page__section" aria-labelledby="featured-title">
           <div className="tl-section-head">
-            <h2 className="tl-section-title" id="featured-title">Available strategies</h2>
+            <h2 className="tl-section-title" id="featured-title">Available</h2>
           </div>
           {d.featuredError && <div className="tl-notice tl-notice--error" role="alert" style={{ marginBottom: 16 }}>{d.featuredError}</div>}
           {!d.featuredError && d.featured.length === 0 && <ContentState title="No starter strategies available" description="There are no published strategies to customize right now." />}
@@ -81,7 +81,7 @@ export default function StrategyWorkshop() {
                   title={strategyDisplayName({ templateId: f.id, name: f.name })}
                   description={p.description}
                   isAi={p.isAi}
-                  typeLabel={p.isAi ? 'AI-powered' : 'Rule-based'}
+                  typeLabel={p.isAi ? 'Bot' : 'Rule'}
                   detailHref={`/strategies/${encodeURIComponent(f.id)}${symbolQuery ? `?${symbolQuery}` : ''}`}
                   addHref={f.available ? `/bots/new?template=${encodeURIComponent(f.id)}${symbolContext ? `&ticker=${encodeURIComponent(symbolContext)}` : ''}` : null}
                   unavailable={f.available ? null : 'Not available to configure'}
@@ -94,7 +94,7 @@ export default function StrategyWorkshop() {
               title="Personal AI Stock Trader"
               description="Researches stocks based on your preferred sectors, risk settings, and trade approval preferences."
               isAi
-              typeLabel="AI-powered"
+              typeLabel="Bot"
               detailHref={PERSONAL_AI_HREF}
               addHref={PERSONAL_AI_HREF}
             />

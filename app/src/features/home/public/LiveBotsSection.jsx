@@ -39,7 +39,7 @@ function BotResults() {
     return () => { active = false }
   }, [])
   if (result.status === 'loading') return <div className="tl-public-panel tl-public-result-state" role="status">Loading TradeLoom bot results…</div>
-  if (result.status === 'error') return <div className="tl-public-panel tl-public-result-state" role="status">Bot performance data is temporarily unavailable. <Link to="/strategies">Browse strategies</Link></div>
+  if (result.status === 'error') return <div className="tl-public-panel tl-public-result-state" role="status">Performance data is temporarily unavailable. <Link to="/profiles">Browse Community</Link></div>
   if (result.bots.length === 0) return <div className="tl-public-panel tl-public-result-state">TradeLoom’s paper bots haven’t started recording yet. <Link to="/strategies">View strategies</Link></div>
   return (
     <div className="tl-public-results-grid">

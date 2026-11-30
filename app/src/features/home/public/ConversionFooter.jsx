@@ -29,14 +29,14 @@ export default function ConversionFooter() {
         <h2 id="public-final-title">Register for the TradeLoom beta.</h2>
         <p>All accounts are currently free during development. Registered users can explore supported research, strategy testing, and paper-trading features while live brokerage execution is being developed.</p>
         <a className="tl-public-button tl-public-button--primary" href="#get-started">Register for beta access</a>
-        <Link className="tl-public-text-link" to="/strategies">Inspect strategies without signing in <span aria-hidden="true">↗</span></Link>
+        <Link className="tl-public-text-link" to="/profiles">Browse Community without signing in <span aria-hidden="true">↗</span></Link>
       </div>
     </section>
     <footer className="tl-public-footer">
       <span>© {new Date().getFullYear()} TradeLoom · Beta development</span>
       <nav aria-label="Public homepage links">
         <a href="#pricing">Membership</a>
-        <Link to="/strategies">Strategy results</Link>
+        <Link to="/profiles">Community</Link>
         <a href="#faq">FAQ</a>
       </nav>
       <span>Live brokerage orders are not yet available. Historical and simulated results do not guarantee future returns.</span>

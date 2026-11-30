@@ -206,12 +206,12 @@ export default function PortfolioPage() {
       <section className="tl-section" id="bots" aria-labelledby="portfolio-bots-title" data-testid="portfolio-bots">
         <div className="tl-section-head">
           <h2 className="tl-section-title" id="portfolio-bots-title">My Programs{data.bots.length > 0 && <span className="tl-count">{data.bots.length}</span>}</h2>
-          <Link to="/bots/new" className="tl-btn tl-btn--primary">Add bot</Link>
+          <Link to="/bots/new" className="tl-btn tl-btn--primary">Add program</Link>
         </div>
         {data.botsError
           ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
           : data.bots.length === 0
-            ? <div className="tl-portfolio-bots-empty"><p>No programs yet.</p><Link to="/strategies" className="tl-btn tl-btn--secondary tl-btn--sm">Browse strategies</Link></div>
+            ? <div className="tl-portfolio-bots-empty"><p>No programs yet.</p><Link to="/profiles?group=rules" className="tl-btn tl-btn--secondary tl-btn--sm">Browse rules</Link></div>
             : <ul className="tl-list tl-machine-list">{data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}</ul>}
       </section>
       <PortfolioLists lists={data.lists} />

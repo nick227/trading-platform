@@ -153,8 +153,8 @@ export default function StrategyDetail() {
   const chosen = rows.find((r) => r.symbol === sym && r.status === 'ok') ?? rows.find((r) => r.status === 'ok' && r.results?.metrics?.trades > 0) ?? rows.find((r) => r.status === 'ok') ?? null
 
   if (state.status === 'loading') return <main className="tl-page"><span className="tl-skel" style={{ height: 320 }} aria-label="Loading strategy" /></main>
-  if (state.status === 'missing') return <main className="tl-page"><p>Strategy not found. <Link to="/strategies">All strategies</Link></p></main>
-  if (state.status === 'error') return <main className="tl-page"><div className="tl-notice tl-notice--error" role="alert">This strategy’s results couldn’t be loaded.</div></main>
+  if (state.status === 'missing') return <main className="tl-page"><p>Not found. <Link to="/profiles">Community</Link></p></main>
+  if (state.status === 'error') return <main className="tl-page"><div className="tl-notice tl-notice--error" role="alert">These results couldn’t be loaded.</div></main>
 
   const def = s.definition
 
@@ -162,17 +162,18 @@ export default function StrategyDetail() {
   const windows = strategyWindowOptions(s.standard?.windows ?? ['5Y', '1Y', 'forward'], s.design, { forwardOnly: isAi })
   const activeTickerForCustomize = symbolParam || null
   const customizeHref = `/bots/new?template=${encodeURIComponent(s.templateId)}${activeTickerForCustomize ? `&ticker=${encodeURIComponent(activeTickerForCustomize)}` : ''}${win !== '5Y' ? `&window=${encodeURIComponent(win)}` : ''}`
-  const backToStrategiesHref = symbolParam ? `/strategies?symbol=${encodeURIComponent(symbolParam)}` : '/strategies'
+  const backHref = symbolParam ? `/profiles?symbol=${encodeURIComponent(symbolParam)}` : '/profiles'
+  const isRule = !isAi
   return (
     <main className="tl-page tl-strategy-detail" data-testid="strategy-detail">
       <p className="tl-small" style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap' }}>
-        <Link to={backToStrategiesHref}>← Strategies</Link>
+        <Link to={backHref}>← Community</Link>
       </p>
       <PageIdentity
         title={strategyDisplayName(s)}
         description={strategyOverview(s)}
-        tags={isAi ? <span className="tl-tag tl-tag--sim">AI-assisted strategy</span> : null}
-        action={s.workshopAvailable === true ? <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Add this bot</Link> : null}
+        tags={<span className="tl-tag">{isRule ? 'Rule' : 'Bot'}</span>}
+        action={isRule && s.workshopAvailable === true ? <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Add rule</Link> : null}
       />
       {!s.version.current && (
         <div className="tl-notice" data-testid="earlier-version">An earlier version of this strategy, kept with its results for the record. <Link to={`/strategies/${encodeURIComponent(s.templateId)}`}>See the current version</Link></div>
@@ -239,7 +240,7 @@ export default function StrategyDetail() {
         {rows.length > 0 && (
           <div className="tl-internal-scroll tl-strategy-detail__table">
             <table className="tl-table" data-testid="symbol-results">
-              <thead><tr><th>Stock</th><th className="r">Strategy return</th><th className="r">Buy-and-hold return</th><th className="r">vs buy and hold</th><th className="r tl-hide-sm">Largest decline</th><th className="r">Trades</th><th className="r tl-hide-sm">Winning trades</th></tr></thead>
+              <thead><tr><th>Stock</th><th className="r">Return</th><th className="r">Buy-and-hold return</th><th className="r">vs buy and hold</th><th className="r tl-hide-sm">Largest decline</th><th className="r">Trades</th><th className="r tl-hide-sm">Winning trades</th></tr></thead>
               <tbody>
                 {rows.map((r) => (
                   <tr key={r.symbol} data-testid="symbol-row" onClick={() => r.status === 'ok' && setSym(r.symbol)} style={{ cursor: r.status === 'ok' ? 'pointer' : 'default' }} aria-selected={chosen?.symbol === r.symbol}>

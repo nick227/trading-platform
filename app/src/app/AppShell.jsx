@@ -17,8 +17,6 @@ import { useAuth } from './AuthProvider'
 import pageTitleService from '../services/pageTitleService'
 
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
-const StrategiesIndex = lazy(() => import('../features/strategies/StrategiesIndex'))
-const StrategyWorkshop = lazy(() => import('../features/strategies/StrategyWorkshop'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
 const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/ResearchPartnerWorkspace'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
@@ -60,11 +58,9 @@ function HomeRoute() {
   return user ? <Navigate to="/portfolio" replace /> : <Welcome />
 }
 
-/** "/strategies" — the public catalog for guests; signed-in people get starting points to customize. */
-function StrategiesRoute() {
-  const { user, sessionLoading } = useAuth()
-  if (sessionLoading) return <PageSkeleton />
-  return <Suspense fallback={<PageSkeleton />}>{user ? <StrategyWorkshop /> : <StrategiesIndex />}</Suspense>
+function CommunityCatalogRedirect() {
+  const location = useLocation()
+  return <Navigate to={`/profiles${location.search}`} replace />
 }
 
 /** Redirects unauthenticated users to /auth while session resolves. */
@@ -121,7 +117,7 @@ function AppLayout() {
       (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
        location.pathname.startsWith('/admin/tasks/') ? 'Admin — Task history' :
        location.pathname.startsWith('/u/') ? 'Public Profile' :
-       location.pathname.startsWith('/strategies/') ? 'Strategy Evidence' :
+       location.pathname.startsWith('/strategies/') ? 'Community' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :
        location.pathname.startsWith('/bots/') ? 'Bot Details' : fallbackPage) || 'Portfolio'
     pageTitleService.setTitle(pageName)
@@ -167,7 +163,7 @@ export function AppShell() {
         {/* Public read-only flagship paper-trading evidence & intelligence. */}
         <Route path="/ai-stock-trader" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
         {/* Public: platform strategy evidence, no account needed. */}
-        <Route path="/strategies" element={<StrategiesRoute />} />
+        <Route path="/strategies" element={<CommunityCatalogRedirect />} />
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
         {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
         <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />

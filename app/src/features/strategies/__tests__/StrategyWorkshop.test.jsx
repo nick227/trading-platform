@@ -64,7 +64,7 @@ describe('Strategies for a signed-in person', () => {
     expect(within(dca).getByRole('heading', { name: 'DCA Accumulator' })).toBeInTheDocument()
     expect(within(dca).getByRole('link', { name: 'DCA Accumulator' })).toHaveAttribute('href', '/strategies/tmpl_dca')
     expect(within(dca).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/strategies/tmpl_dca')
-    expect(within(dca).getByRole('link', { name: 'Add this bot' })).toHaveAttribute('href', '/bots/new?template=tmpl_dca')
+    expect(within(dca).getByRole('link', { name: 'Add rule' })).toHaveAttribute('href', '/bots/new?template=tmpl_dca')
     expect(dca).toHaveTextContent('Buys a stock you choose on a fixed schedule — once every day, whatever the price.')
   })
 
@@ -73,7 +73,7 @@ describe('Strategies for a signed-in person', () => {
     renderPage('/strategies?symbol=nvda')
     const [dca] = await screen.findAllByTestId('featured-bot')
     expect(within(dca).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/strategies/tmpl_dca?symbol=NVDA')
-    expect(within(dca).getByRole('link', { name: 'Add this bot' })).toHaveAttribute('href', '/bots/new?template=tmpl_dca&ticker=NVDA')
+    expect(within(dca).getByRole('link', { name: 'Add rule' })).toHaveAttribute('href', '/bots/new?template=tmpl_dca&ticker=NVDA')
   })
 
   it('disables Add this bot for a strategy that cannot be configured', async () => {
@@ -82,9 +82,9 @@ describe('Strategies for a signed-in person', () => {
     renderPage()
     const [card] = await screen.findAllByTestId('featured-bot')
     expect(card).toHaveTextContent('AI Momentum & Technical Breakout')
-    expect(card).toHaveTextContent('AI-powered')
+    expect(card).toHaveTextContent('Bot')
     expect(within(card).getByText('Not available to configure')).toBeInTheDocument()
-    expect(within(card).getByRole('button', { name: 'Add this bot' })).toBeDisabled()
+    expect(within(card).getByRole('button', { name: 'Add bot' })).toBeDisabled()
     expect(within(card).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/strategies/tmpl_ai_catalyst_momentum')
   })
 
@@ -95,14 +95,14 @@ describe('Strategies for a signed-in person', () => {
     expect(personal).toHaveTextContent('Personal AI Stock Trader')
     expect(within(personal).getByRole('link', { name: 'Personal AI Stock Trader' })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
     expect(within(personal).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
-    expect(within(personal).getByRole('link', { name: 'Add this bot' })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
+    expect(within(personal).getByRole('link', { name: 'Add bot' })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
   })
 
   it('has one blank Add bot action and leaves bots and activity to Portfolio', async () => {
     mockApi()
     renderPage()
     await screen.findAllByTestId('featured-bot')
-    expect(screen.getAllByRole('link', { name: 'Add bot' })).toHaveLength(1)
+    expect(screen.getAllByRole('link', { name: 'Add program' })).toHaveLength(1)
     expect(screen.queryByRole('heading', { name: /My bots/ })).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalledWith('/bots')
   })

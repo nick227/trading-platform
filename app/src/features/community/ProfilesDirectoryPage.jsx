@@ -1,15 +1,17 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { moneyWhole, plural } from '../../ui/format'
 import { AUDIENCE_LABEL, loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists, profileAudience } from './communityApi'
+import CommunityCatalog from './CommunityCatalog'
 import './community.css'
 
 const GROUPS = [
   { id: 'all', label: 'All' },
-  { id: 'ai', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
+  { id: 'bots', label: 'Bots' },
+  { id: 'ai', label: 'Agents' },
   { id: 'lists', label: 'Lists' },
   { id: 'person', label: 'People' },
   { id: 'following', label: 'Following' }
@@ -63,7 +65,10 @@ function ProfileCard({ profile }) {
 
 export default function ProfilesDirectoryPage() {
   const { user } = useAuth()
-  const [group, setGroup] = useState('all')
+  const [params] = useSearchParams()
+  const symbol = (params.get('symbol') || '').trim().toUpperCase() || null
+  const requested = params.get('group')
+  const [group, setGroup] = useState(GROUPS.some(item => item.id === requested) ? requested : 'all')
   const [listFilter, setListFilter] = useState('all')
   const [query, setQuery] = useState('')
   const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
@@ -111,21 +116,21 @@ export default function ProfilesDirectoryPage() {
     <main className="tl-page" data-testid="profiles-directory-page">
       <PageIdentity
         title="Community"
-        description="Agents, rules, lists, and people."
+        description="Rules, bots, lists, and people."
         action={user ? <Link to="/buy-lists/new" className="tl-btn tl-btn--sm">Create list</Link> : null}
       />
 
       <div className="tl-directory-tools">
         <label className="tl-studio-field tl-directory-search">
-          <span className="tl-visually-hidden">Search profiles</span>
+          <span className="tl-visually-hidden">Search Community</span>
           <input
             type="search"
             value={query}
-            placeholder="Search name, handle, or approach"
+            placeholder="Search rules, bots, lists, or people"
             onChange={event => setQuery(event.target.value)}
           />
         </label>
-        <div className="tl-filter-tabs" role="tablist" aria-label="Profile types">
+        <div className="tl-filter-tabs" role="tablist" aria-label="Community">
           {groups.map(item => (
             <button
               key={item.id}
@@ -146,6 +151,9 @@ export default function ProfilesDirectoryPage() {
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
+      )}
+      {state.status === 'ready' && (group === 'all' || group === 'rules' || group === 'bots') && (
+        <CommunityCatalog kind={group === 'rules' ? 'rule' : group === 'bots' ? 'bot' : 'all'} query={query} symbol={symbol} />
       )}
       {state.status === 'ready' && group === 'lists' && (
         <>
@@ -168,14 +176,14 @@ export default function ProfilesDirectoryPage() {
           </div>
         </>
       )}
-      {state.status === 'ready' && group !== 'lists' && !visible.length && (
+      {state.status === 'ready' && ['all', 'ai', 'person', 'following'].includes(group) && !visible.length && group !== 'all' && (
         <ContentState
           title={group === 'following' ? 'No followed profiles' : 'Nothing matches'}
           description={group === 'following' ? 'Follow a profile to keep it here.' : 'Try another name or type.'}
           testId="directory-empty"
         />
       )}
-      {state.status === 'ready' && group !== 'lists' && visible.length > 0 && (
+      {state.status === 'ready' && ['all', 'ai', 'person', 'following'].includes(group) && visible.length > 0 && (
         <div className="tl-profile-grid" data-testid="profiles-directory-grid">
           {visible.map(profile => <ProfileCard key={profile.id} profile={profile} />)}
         </div>

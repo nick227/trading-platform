@@ -9,8 +9,7 @@ const routes = [
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
   { path: '/my-agents', label: 'My Agents', match: p => p.startsWith('/my-agents') || p.startsWith('/research-partners') },
   { path: '/schedule', label: 'Schedule', match: p => p.startsWith('/schedule') },
-  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') },
-  { path: '/strategies', label: 'Strategies', match: p => p.startsWith('/strategies') },
+  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
 
@@ -81,8 +80,7 @@ export default function Nav() {
             </>
           ) : (
             <>
-              <Link to="/strategies" className={`tl-nav-link ${location.pathname.startsWith('/strategies') ? 'is-active' : ''}`} aria-current={location.pathname.startsWith('/strategies') ? 'page' : undefined} onMouseEnter={() => prefetchByPath('/strategies')}>Strategies</Link>
-              <Link to="/profiles" className={`tl-nav-link ${location.pathname.startsWith('/profiles') || location.pathname.startsWith('/u/') ? 'is-active' : ''}`}>Community</Link>
+              <Link to="/profiles" className={`tl-nav-link ${location.pathname.startsWith('/profiles') || location.pathname.startsWith('/u/') || location.pathname.startsWith('/strategies') ? 'is-active' : ''}`} aria-current={location.pathname.startsWith('/profiles') || location.pathname.startsWith('/strategies') ? 'page' : undefined}>Community</Link>
               <Link to="/ai-stock-trader" className="tl-nav-link">AI Trader</Link>
               <Link to="/auth" className="tl-nav-link">Sign in</Link>
             </>
