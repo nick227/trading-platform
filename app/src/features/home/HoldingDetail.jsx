@@ -95,6 +95,7 @@ export default function HoldingDetail({ position: p, bots, busy, onToggleBot }) 
             </ul>
           )}
           <div className="tl-detail-actions">
+            <Link className="tl-btn tl-btn--secondary tl-btn--sm" to={`/assets/${encodeURIComponent(sym)}`}>View {sym}</Link>
             <Link className="tl-btn tl-btn--sm" to={`/bots/new?ticker=${encodeURIComponent(sym)}`}>Build a bot for {sym}</Link>
           </div>
         </div>

@@ -1,0 +1,66 @@
+import { describe, expect, it, vi, beforeEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import Asset from '../Asset'
+import { get } from '../../api/client'
+import { alphaFetch } from '../../api/services/alphaEngineService.js'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
+vi.mock('../../api/client', () => ({ get: vi.fn(), getPage: vi.fn(), post: vi.fn(), put: vi.fn(), del: vi.fn() }))
+vi.mock('../../api/services/alphaEngineService.js', () => ({ alphaFetch: vi.fn() }))
+
+beforeEach(() => vi.clearAllMocks())
+
+function renderStock() {
+  return render(
+    <MemoryRouter initialEntries={['/assets/LLY']}>
+      <Routes>
+        <Route path="/assets/:ticker" element={<Asset />} />
+      </Routes>
+    </MemoryRouter>
+  )
+}
+
+describe('stock detail', () => {
+  it('shows the company, chart context, statistics, holding, and analysis', async () => {
+    alphaFetch.mockImplementation(url => {
+      const path = String(url)
+      if (path.includes('/history/')) {
+        return Promise.resolve({ points: [
+          { t: '2026-11-20', o: 800, h: 820, l: 790, c: 810, v: 1000 },
+          { t: '2026-11-21', o: 810, h: 830, l: 800, c: 812.4, v: 1100 }
+        ] })
+      }
+      if (path.includes('/accuracy')) return Promise.resolve({ hitRate: 0.62 })
+      return Promise.resolve({
+        quote: { price: 812.4, dailyChangePct: 1.2 },
+        stats: { marketCap: 7.2e11, avgVolume: 3200000, high52: 900, low52: 600 },
+        company: { name: 'Eli Lilly & Co.', sector: 'Healthcare', industry: 'Biopharmaceuticals' },
+        regime: { regime: 'constructive' },
+        recommendation: { action: 'WATCH', confidence: 0.7, thesis: ['Demand remains broad.'] }
+      })
+    })
+    get.mockResolvedValue({
+      source: 'internal',
+      positions: [{ symbol: 'LLY', quantity: 4, marketValue: 3249.6, unrealizedPnl: 120, unrealizedPct: 3.8 }]
+    })
+
+    renderStock()
+
+    expect(await screen.findByRole('heading', { name: 'Eli Lilly & Co.' })).toBeInTheDocument()
+    expect(screen.getByText('LLY · Healthcare · Biopharmaceuticals')).toBeInTheDocument()
+    expect(screen.getByText('$812.40')).toBeInTheDocument()
+    expect(screen.getByText('+1.20%')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: /Stocks/ })).toHaveAttribute('href', '/assets')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('href', '/portfolio#holdings')
+    expect(screen.getByLabelText('Price chart')).toBeInTheDocument()
+    expect(screen.getByText('Market cap')).toBeInTheDocument()
+    expect(screen.getByTestId('stock-holding')).toHaveTextContent('4 shares')
+    expect(screen.getByTestId('stock-analysis')).toHaveTextContent('WATCH')
+    expect(screen.getByTestId('stock-analysis')).toHaveTextContent('70%')
+    expect(screen.getByTestId('stock-analysis')).toHaveTextContent('constructive')
+    expect(screen.getByTestId('paper-order-slot')).toHaveAttribute('data-symbol', 'LLY')
+    expect(screen.queryByRole('link', { name: /Strategies/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Automate/ })).not.toBeInTheDocument()
+  })
+})
