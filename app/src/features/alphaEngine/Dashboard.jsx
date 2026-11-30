@@ -1,9 +1,7 @@
-import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ratioPct } from '../../ui/format'
 import { DataCard } from './consoleParts'
 import ForecastTable from './ForecastTable'
-import RangeChart from './RangeChart'
 import { discoveryRows, forecastStockCount, rangeRows } from './forecastView'
 import { useConsoleSection } from './useConsoleSection'
 import { evidenceLabel, experimentalResults, headlineFigures, resultName } from './summaryText'
@@ -11,7 +9,6 @@ import { evidenceLabel, experimentalResults, headlineFigures, resultName } from 
 const RANGES = ['ticker', 'horizon_sessions', 'reference_price', 'lower80', 'median', 'upper80', 'median_move_pct', 'feature_session']
 const STRATEGIES = ['label', 'evidence', 'hit_rate', 'baseline_always_up', 'edge_vs_baseline', 'n']
 const DISCOVERIES = ['symbol', 'strategy_type', 'reason', 'session']
-const HORIZONS = [5, 21]
 
 function Headlines({ summary, stockCount }) {
   const figures = headlineFigures(summary, stockCount)
@@ -64,18 +61,9 @@ function Activity({ summary, discovery }) {
 }
 
 export default function Dashboard({ summary }) {
-  const [ticker, setTicker] = useState('')
-  const [horizon, setHorizon] = useState(5)
   const forecasts = useConsoleSection('forecasts', { limit: 8 })
   const discovery = useConsoleSection('discovery', { limit: 8 })
   const listed = forecasts.data?.latest?.rows ?? []
-  const symbols = [...new Set(listed.map((row) => row.ticker).filter(Boolean))]
-  const focus = ticker || symbols[0] || ''
-  const detail = useConsoleSection('forecasts', { ticker: focus, horizon, limit: 1 })
-  const market = useConsoleSection('market', { ticker: focus, timeframe: '1d', limit: 1 })
-  const forecast = (detail.data?.latest?.rows ?? []).find((row) => row.ticker === focus && Number(row.horizon_sessions) === horizon)
-  const bars = market.data?.bars?.ticker === focus ? market.data.bars.rows : []
-  const chartReady = Boolean(forecast) && !detail.loading && !(market.loading && !bars.length)
   return (
     <div className="ae-board">
       <Headlines summary={summary} stockCount={forecastStockCount(summary, forecasts.data?.latest)} />
@@ -83,20 +71,6 @@ export default function Dashboard({ summary }) {
         {forecasts.data ? <ForecastTable title="Latest stock forecasts" columns={RANGES} rows={rangeRows(listed)} filename="latest-forecasts.csv" empty="No price range is stored." /> : <p className="ae-note">Loading…</p>}
         <p className="ae-note">Median price is the historical drift over the forecast period. It is not a price target.</p>
         <Link to="/alpha-engine/performance">Range coverage</Link>
-      </section>
-      <section className="ae-panel">
-        <div className="ae-block-head">
-          <h2>Forecast results</h2>
-          <div className="ae-symbol-row">
-            {HORIZONS.map((value) => (
-              <button key={value} type="button" aria-pressed={horizon === value} onClick={() => setHorizon(value)}>{value} sessions</button>
-            ))}
-            {symbols.map((symbol) => (
-              <button key={symbol} type="button" aria-pressed={symbol === focus} onClick={() => setTicker(symbol)}>{symbol}</button>
-            ))}
-          </div>
-        </div>
-        {chartReady ? <RangeChart ticker={focus} bars={bars} forecast={forecast} horizon={horizon} /> : <p className="ae-note">Loading…</p>}
       </section>
       <section className="ae-panel">
         <DataCard title="Strategy effectiveness" hideStatus dataset={{ rows: strategyRows(summary) }} columns={STRATEGIES} />

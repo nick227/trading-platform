@@ -13,13 +13,6 @@ main.ae-page[data-testid='alpha-engine-console'] { max-width: 1520px; gap: 20px;
 .ae-activity-row p { margin: 0; }
 .ae-activity-row b { display: block; font-size: var(--tl-text-xl); font-weight: 580; letter-spacing: -0.02em; font-variant-numeric: tabular-nums; }
 .ae-activity-row span { display: block; color: var(--tl-muted); font-size: var(--tl-text-sm); }
-.ae-symbol-row { display: flex; flex-wrap: wrap; gap: 6px; }
-.ae-symbol-row button { border: 1px solid var(--tl-line); background: var(--tl-surface); border-radius: 8px; padding: 4px 10px; font: inherit; font-size: var(--tl-text-sm); font-weight: 640; color: var(--tl-ink-2); cursor: pointer; }
-.ae-symbol-row button[aria-pressed='true'] { background: var(--tl-ink); color: var(--tl-ink-inverse); border-color: var(--tl-ink); }
-.ae-range { margin: 0; display: flex; flex-direction: column; gap: 8px; }
-.ae-range figcaption, .ae-range-key { margin: 0; color: var(--tl-ink-2); font-size: var(--tl-text-sm); }
-.ae-range svg { width: 100%; height: auto; }
-.ae-range-key { display: flex; flex-wrap: wrap; gap: 16px; color: var(--tl-muted); }
 .ae-mosaic { display: grid; grid-template-columns: 1.25fr 1fr 0.85fr; gap: 16px; align-items: stretch; }
 .ae-advantage--compact { font-size: 48px; }
 .ae-sort { background: none; border: 0; padding: 0; font: inherit; color: inherit; cursor: pointer; text-align: inherit; }
