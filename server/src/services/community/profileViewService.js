@@ -22,6 +22,7 @@ import {
   normalizePortfolioEnvironment,
   PORTFOLIO_ENVIRONMENTS
 } from '../accountDomainService.js'
+import { projectPublishedResearch } from './profileDomain.js'
 import {
   buildRecordedPerformance,
   DISCLOSURE,
@@ -316,6 +317,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
 
 function serializePublication(pub) {
   const payload = pub.publicPayload && typeof pub.publicPayload === 'object' ? pub.publicPayload : {}
+  const projected = projectPublishedResearch(payload)
   return {
     id: pub.id,
     sessionDate: pub.sessionDate,
@@ -324,6 +326,9 @@ function serializePublication(pub) {
     headline: pub.headline,
     summary: pub.summary,
     findings: Array.isArray(payload.findings) ? payload.findings : [],
+    conclusions: Array.isArray(payload.conclusions) ? payload.conclusions : projected.conclusions,
+    hypothesisRevisions: Array.isArray(payload.hypothesisRevisions) ? payload.hypothesisRevisions : projected.hypothesisRevisions,
+    outcomes: Array.isArray(payload.outcomes) ? payload.outcomes : projected.outcomes,
     citedEvidenceRefs: Array.isArray(payload.citedEvidenceRefs) ? payload.citedEvidenceRefs : [],
     definitionId: payload.definitionId ?? null,
     definitionVersion: payload.definitionVersion ?? null,

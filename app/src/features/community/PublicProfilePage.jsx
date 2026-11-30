@@ -20,6 +20,7 @@ import {
   unfollowPublicProfile
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
+import { PublishedResearchBody } from './PublishedResearch'
 import ScheduleImport from './ScheduleImport'
 import './community.css'
 
@@ -123,7 +124,7 @@ export default function PublicProfilePage() {
               {profile.visibility === 'private' && (
                 <>
                   <span aria-hidden="true">·</span>
-                  <span className="tl-tag">Private preview (owner only)</span>
+                  <span className="tl-tag">Private</span>
                 </>
               )}
               {profile.operatedBy && (
@@ -134,8 +135,12 @@ export default function PublicProfilePage() {
                   </span>
                 </>
               )}
-              <span aria-hidden="true">·</span>
-              <span data-testid="profile-follower-count">{plural(profile.followerCount ?? 0, 'follower')}</span>
+              {profile.followerCount > 0 && (
+                <>
+                  <span aria-hidden="true">·</span>
+                  <span data-testid="profile-follower-count">{plural(profile.followerCount, 'follower')}</span>
+                </>
+              )}
             </div>
             {profile.headline && <p className="tl-profile-headline">{profile.headline}</p>}
             {profile.methodologyTags?.length > 0 && (
@@ -167,7 +172,6 @@ export default function PublicProfilePage() {
             </Link>
           )}
         </div>
-        {capabilities?.converse?.available && <ProfileConversation handle={profile.handle} />}
         {capabilities?.sync?.available && <ScheduleImport schedules={schedules} />}
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
       </header>
@@ -208,7 +212,7 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Research"
+        title="Published research"
         testId="section-research"
       >
         {!publishedResearch?.length ? (
@@ -225,17 +229,7 @@ export default function PublicProfilePage() {
                   <h3 className="tl-profile-card__title">{item.headline}</h3>
                   <span className="tl-small tl-muted">{sessionDate(item.sessionDate, { year: true })}</span>
                 </div>
-                <p style={{ margin: 0, lineHeight: 1.55 }}>{item.summary}</p>
-                {item.findings?.length > 0 && (
-                  <ul style={{ margin: '6px 0 0', paddingLeft: 20 }}>
-                    {item.findings.map((f, idx) => (
-                      <li key={idx} style={{ marginBottom: 4 }}>
-                        {f.title ? <strong>{f.title}: </strong> : null}
-                        {f.summary}
-                      </li>
-                    ))}
-                  </ul>
-                )}
+                <PublishedResearchBody item={item} />
                 {item.citedEvidenceRefs?.length > 0 && (
                   <TechnicalDetail label={`Cited evidence (${item.citedEvidenceRefs.length})`}>
                     <ul style={{ margin: 0, paddingLeft: 18 }}>
@@ -253,6 +247,13 @@ export default function PublicProfilePage() {
           </div>
         )}
       </ContentSection>
+
+      {capabilities?.converse?.available && (
+        <ContentSection title="Private" testId="section-private">
+          <p className="tl-private-note">Only you see this conversation. It stays off the published research.</p>
+          <ProfileConversation handle={profile.handle} />
+        </ContentSection>
+      )}
 
       <ContentSection
         title="Schedule"

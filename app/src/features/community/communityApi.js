@@ -34,6 +34,10 @@ export function loadFollowedProfiles() {
   return get('/community/following')
 }
 
+export function loadResearchFeed() {
+  return get('/public/profiles/feed')
+}
+
 export function loadPublicProfile(handle) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
   return get(`/public/profiles/${encodeURIComponent(clean)}`)
@@ -77,6 +81,18 @@ export function loadCommunityWorkspace() {
 
 export function loadCommunityCalendar(month = null) {
   return get('/community/calendar', month ? { month } : {})
+}
+
+export function loadOwnedSchedules() {
+  return get('/community/installations')
+}
+
+export function updateOwnedSchedule(installationId, payload) {
+  return patch(`/community/installations/${encodeURIComponent(installationId)}`, payload)
+}
+
+export function loadCompletedResearch(sessionId) {
+  return get(`/community/calendar/research/${encodeURIComponent(sessionId)}`)
 }
 
 export function createCommunityProfile(payload) {

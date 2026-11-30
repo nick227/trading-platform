@@ -2,7 +2,9 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { ContentSection, ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { plural, sessionDate } from '../../ui/format'
-import { loadCommunityCalendar, queueTodayResearch } from './communityApi'
+import { loadCommunityCalendar, loadCompletedResearch, queueTodayResearch } from './communityApi'
+import ScheduleManage from './ScheduleManage'
+import { PublishedResearchBody } from './PublishedResearch'
 import './schedule.css'
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat']
@@ -73,6 +75,31 @@ function DayCell({ day, selected, onSelect }) {
   )
 }
 
+function ResearchDetail({ sessionId }) {
+  const [state, setState] = useState({ status: 'idle', data: null, error: '' })
+  const open = async () => {
+    setState({ status: 'loading', data: null, error: '' })
+    try {
+      setState({ status: 'ready', data: await loadCompletedResearch(sessionId), error: '' })
+    } catch (err) {
+      setState({ status: 'error', data: null, error: err.serverMessage || err.message || 'Research could not be opened.' })
+    }
+  }
+  return (
+    <div>
+      <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" onClick={open} disabled={state.status === 'loading'}>
+        {state.status === 'loading' ? 'Opening…' : 'Open research'}
+      </button>
+      {state.status === 'error' && <p role="alert" className="tl-neg tl-small">{state.error}</p>}
+      {state.data && (
+        <div data-testid="completed-research">
+          <PublishedResearchBody item={state.data} />
+        </div>
+      )}
+    </div>
+  )
+}
+
 function DayDetail({ day }) {
   if (!day) return null
   const a = day.activity
@@ -118,6 +145,7 @@ function DayDetail({ day }) {
                 <span>
                   <strong>{KIND_LABEL[it.kind] ?? it.kind}</strong> · {it.label}
                   {(it.botName || it.agentName) && <span className="tl-muted"> · {it.botName ?? it.agentName}</span>}
+                  {it.kind === 'research' && it.sessionId && <ResearchDetail sessionId={it.sessionId} />}
                 </span>
               </li>
             ))}
@@ -202,6 +230,7 @@ export default function SchedulePage() {
             </button>
           )}
           {queueNotice && <p role="status" className="tl-section-note">{queueNotice}</p>}
+          <ScheduleManage onChanged={() => load(month)} />
 
           {!data.schedulerOn && (
             <div className="tl-notice tl-notice--warn" role="status">The research scheduler is switched off, so no AI research cycles are projected.</div>

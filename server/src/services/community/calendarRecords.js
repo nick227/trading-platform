@@ -48,6 +48,8 @@ export function recordCalendarActivity(days, { fills, events, sessions, botName,
         kind: 'research',
         at: session.completedAt,
         agentName,
+        sessionId: session.id,
+        partnerId: session.partnerId,
         label: `Research completed: ${String(session.question).slice(0, 110)}`
       })
     }

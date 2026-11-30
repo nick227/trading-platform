@@ -46,7 +46,7 @@ export default function ProfileConversation({ handle }) {
   }
 
   return (
-    <section className="tl-converse" data-testid="converse-panel">
+    <section className="tl-converse" data-testid="converse-panel" aria-label="Private conversation">
       {status === 'loading' && <p role="status">Loading conversation…</p>}
       {status === 'ready' && history.length > 0 && (
         <ol className="tl-converse-history" data-testid="converse-history">

@@ -4,6 +4,7 @@ import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import { plural, sessionDate } from '../../ui/format'
 import { AUDIENCE_LABEL, loadFollowedProfiles, loadPublicProfiles, profileAudience } from './communityApi'
+import ResearchFeed from './ResearchFeed'
 import './community.css'
 
 const GROUPS = [
@@ -59,6 +60,7 @@ function ProfileCard({ profile }) {
 
 export default function ProfilesDirectoryPage() {
   const { user } = useAuth()
+  const [view, setView] = useState('profiles')
   const [group, setGroup] = useState('all')
   const [query, setQuery] = useState('')
   const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
@@ -100,6 +102,14 @@ export default function ProfilesDirectoryPage() {
         action={user ? <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">Your profile</Link> : null}
       />
 
+      <div className="tl-filter-tabs" role="tablist" aria-label="Community">
+        <button type="button" role="tab" aria-selected={view === 'profiles'} className={`tl-btn tl-btn--sm ${view === 'profiles' ? '' : 'tl-btn--secondary'}`} onClick={() => setView('profiles')}>Profiles</button>
+        <button type="button" role="tab" aria-selected={view === 'research'} className={`tl-btn tl-btn--sm ${view === 'research' ? '' : 'tl-btn--secondary'}`} onClick={() => setView('research')}>Research</button>
+      </div>
+
+      {view === 'research' && <ResearchFeed />}
+
+      {view === 'profiles' && (<>
       <div className="tl-directory-tools">
         <label className="tl-studio-field tl-directory-search">
           <span className="tl-visually-hidden">Search profiles</span>
@@ -143,6 +153,8 @@ export default function ProfilesDirectoryPage() {
         <div className="tl-profile-grid" data-testid="profiles-directory-grid">
           {visible.map(profile => <ProfileCard key={profile.id} profile={profile} />)}
         </div>
+      )}
+      </>
       )}
     </main>
   )

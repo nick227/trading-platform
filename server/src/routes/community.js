@@ -8,7 +8,9 @@ import {
   createCommunityRepository,
   getOwnerPublishingWorkspace,
   getUserCalendar,
-  listFollowedProfiles
+  listFollowedProfiles,
+  listOwnedSchedules,
+  readOwnerEducationalResearch
 } from '../services/community/index.js'
 import { createProfileConversationService } from '../services/community/profileConversation.js'
 import { createScheduleAdmissionService } from '../services/community/scheduleAdmission.js'
@@ -182,6 +184,37 @@ export default async function communityRoutes(app) {
       return sendCommunityError(reply, err)
     }
   })
+  app.get('/installations', async (request, reply) => {
+    try {
+      return { data: await listOwnedSchedules(request.user.id) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.patch('/installations/:installationId', async (request, reply) => {
+    try {
+      const body = request.body ?? {}
+      const updated = await repo.updateProgramInstallation(
+        request.user.id,
+        String(request.params.installationId ?? ''),
+        body.expectedRevision,
+        { status: body.status }
+      )
+      return { data: { id: updated.id, status: updated.status, revision: updated.revision } }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/calendar/research/:sessionId', async (request, reply) => {
+    try {
+      return { data: await readOwnerEducationalResearch(request.user.id, String(request.params.sessionId ?? '')) }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
   app.post('/calendar/research-admissions', async (request, reply) => {
     try {
       const data = await admissions.admitToday(request.user.id)
