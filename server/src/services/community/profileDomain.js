@@ -1,0 +1,637 @@
+/**
+ * PublicProfile, Portable Agent Snapshot, Public Research Publication & Converse Isolation Contracts (MR 1.1)
+ *
+ * Architectural invariants:
+ * - PublicProfile supports multiple identities per User (at most 1 primary 'member' profile plus
+ *   0..N secondary 'agent' profiles; 'platform_personality' reserved for platform principals).
+ * - PublicProfile holds zero agent intelligence, prompt, mandate, model, tool, or memory configuration.
+ * - ResearchPartner and ResearchMandateVersion remain the canonical agent infrastructure via opaque IDs.
+ * - PublishedAgentSnapshot is immutable, content-addressed, and portable without exposing private
+ *   ResearchPartner records, sessions, messages, or conversation drafts.
+ * - PublicResearchPublication projects existing completed outputs (ResearchSession.report or
+ *   BotEvent.metadata.researchBundle) without exposing private records.
+ * - Converse contexts are strictly viewer-scoped and forbid write-back to public agent memory.
+ */
+import { createHash } from 'node:crypto'
+import { validateMandate, validatePartnerName } from '../researchPartner/mandate.js'
+import { replayStoredResearchCycle } from '../ai/researchBundle.js'
+import { isPlatformUserId } from '../platformFleetService.js'
+import { CommunityForbiddenError, CommunityValidationError } from './errors.js'
+
+export const PROFILE_KINDS = Object.freeze(['platform_personality', 'member', 'agent'])
+export const PROFILE_VISIBILITIES = Object.freeze(['private', 'public'])
+export const PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION = '1.0.0'
+export const PUBLIC_RESEARCH_SOURCE_KINDS = Object.freeze(['research_session', 'bot_research_bundle'])
+
+export const RESERVED_PROFILE_HANDLES = Object.freeze(new Set([
+  'admin', 'api', 'app', 'assets', 'auth', 'alpha-engine', 'ai-stock-trader', 'bots',
+  'calendar', 'community', 'converse', 'discover', 'docs', 'featured', 'fleet',
+  'following', 'help', 'history', 'home', 'login', 'logout', 'me', 'new', 'ops',
+  'opportunities', 'orders', 'personalities', 'platform', 'portfolio', 'pricing',
+  'profile', 'profiles', 'public', 'register', 'research', 'research-partners',
+  'root', 'schedule', 'schedules', 'search', 'settings', 'signin', 'signup',
+  'strategies', 'support', 'sync', 'system', 'tasks', 'templates', 'tradeloom',
+  'traders', 'u', 'user', 'users'
+]))
+
+const FORBIDDEN_AGENT_CONFIG_KEYS = new Set([
+  'prompt', 'systemPrompt', 'mandate', 'mandateContent', 'reasoningInstructions',
+  'model', 'provider', 'temperature', 'topP', 'tools', 'researchTools',
+  'contextModules', 'evidenceSources', 'memory', 'decisionMemory', 'theses',
+  'messages', 'transcript', 'riskPolicy', 'riskPolicyId', 'apiKey', 'encryptedApiKey'
+])
+
+const ALLOWED_PROFILE_CREATE_KEYS = new Set([
+  'handle', 'displayName', 'profileKind', 'visibility', 'headline', 'philosophy',
+  'methodologyTags', 'researchPartnerId', 'publishedAgentSnapshotId',
+  'featuredScheduleId', 'featuredPortfolioId'
+])
+
+const ALLOWED_PROFILE_UPDATE_KEYS = new Set([
+  'displayName', 'visibility', 'headline', 'philosophy', 'methodologyTags',
+  'publishedAgentSnapshotId', 'featuredScheduleId', 'featuredPortfolioId'
+])
+
+const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{1,38}[a-z0-9])?$/
+const SESSION_DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
+const OPAQUE_ID_PATTERN = /^[A-Za-z0-9][A-Za-z0-9_-]{1,190}$/
+const SNAPSHOT_ID_PATTERN = /^pas_[a-f0-9]{28}$/
+const FORBIDDEN_VERSION_ALIASES = new Set(['latest', 'current', 'default', 'head', 'active'])
+
+/**
+ * Validates the cross-team AgentReference contract ({ agentId, configurationVersionId, mandateVersionId }).
+ * Every identifier must be an immutable database record ID — never a numeric alias or "latest".
+ */
+export function validateAgentReference(rawRef, { allowUnresolvedConfiguration = false } = {}) {
+  const ref = assertRecord(rawRef, 'agentReference')
+  for (const key of Object.keys(ref)) {
+    if (!['agentId', 'configurationVersionId', 'mandateVersionId'].includes(key)) {
+      throw new CommunityValidationError(`Unsupported AgentReference field: ${key}`, { field: `agentReference.${key}` })
+    }
+  }
+  const checkId = (value, field, nullable = false) => {
+    if (nullable && (value === null || value === undefined)) return null
+    if (typeof value !== 'string' || !OPAQUE_ID_PATTERN.test(value.trim())) {
+      throw new CommunityValidationError(`AgentReference.${field} must be an immutable record ID`, {
+        code: 'INVALID_AGENT_REFERENCE',
+        field: `agentReference.${field}`
+      })
+    }
+    const clean = value.trim()
+    if (FORBIDDEN_VERSION_ALIASES.has(clean.toLowerCase()) || /^\d+$/.test(clean)) {
+      throw new CommunityValidationError(
+        `AgentReference.${field} must be an immutable record ID, not a version number or "${clean}" alias`,
+        { code: 'MUTABLE_AGENT_VERSION_ALIAS_FORBIDDEN', field: `agentReference.${field}` }
+      )
+    }
+    return clean
+  }
+
+  return freezeDeep({
+    agentId: checkId(ref.agentId, 'agentId', false),
+    configurationVersionId: checkId(ref.configurationVersionId, 'configurationVersionId', allowUnresolvedConfiguration),
+    mandateVersionId: checkId(ref.mandateVersionId, 'mandateVersionId', false)
+  })
+}
+
+function freezeDeep(value) {
+  if (value && typeof value === 'object' && !Object.isFrozen(value)) {
+    for (const child of Object.values(value)) freezeDeep(child)
+    Object.freeze(value)
+  }
+  return value
+}
+
+export function canonicalJson(value) {
+  if (value === null || typeof value !== 'object') return JSON.stringify(value)
+  if (Array.isArray(value)) return `[${value.map(canonicalJson).join(',')}]`
+  const keys = Object.keys(value).sort()
+  return `{${keys.map(k => `${JSON.stringify(k)}:${canonicalJson(value[k])}`).join(',')}}`
+}
+
+function assertRecord(value, label) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new CommunityValidationError(`${label} must be an object`, { field: label })
+  }
+  return value
+}
+
+function assertNoAgentIntelligenceFields(obj, contextLabel) {
+  for (const key of Object.keys(obj)) {
+    if (FORBIDDEN_AGENT_CONFIG_KEYS.has(key)) {
+      throw new CommunityValidationError(
+        `${contextLabel} must not contain agent intelligence or runtime configuration field "${key}"`,
+        { code: 'AGENT_CONFIG_FORBIDDEN_ON_PROFILE', field: key }
+      )
+    }
+  }
+}
+
+function assertAllowedKeys(obj, allowed, contextLabel) {
+  assertNoAgentIntelligenceFields(obj, contextLabel)
+  for (const key of Object.keys(obj)) {
+    if (!allowed.has(key)) {
+      throw new CommunityValidationError(`Unsupported ${contextLabel} field: ${key}`, { field: key })
+    }
+  }
+}
+
+function optionalTrimmedText(value, field, maxLen) {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string') {
+    throw new CommunityValidationError(`${field} must be a string`, { field })
+  }
+  const trimmed = value.trim()
+  if (!trimmed) return null
+  if (trimmed.length > maxLen) {
+    throw new CommunityValidationError(`${field} exceeds ${maxLen} characters`, { field })
+  }
+  return trimmed
+}
+
+function requiredTrimmedText(value, field, maxLen) {
+  const out = optionalTrimmedText(value, field, maxLen)
+  if (!out) {
+    throw new CommunityValidationError(`${field} is required`, { field })
+  }
+  return out
+}
+
+function optionalOpaqueId(value, field, pattern = OPAQUE_ID_PATTERN) {
+  if (value === null || value === undefined || value === '') return null
+  if (typeof value !== 'string' || !pattern.test(value.trim())) {
+    throw new CommunityValidationError(`Invalid ${field} identifier`, { field })
+  }
+  return value.trim()
+}
+
+export function normalizeHandle(rawHandle) {
+  if (typeof rawHandle !== 'string') {
+    throw new CommunityValidationError('Profile handle must be a string', { field: 'handle' })
+  }
+  const cleaned = rawHandle.trim().replace(/^@/, '').toLowerCase()
+  if (!HANDLE_PATTERN.test(cleaned)) {
+    throw new CommunityValidationError(
+      'Handle must be 3-40 lowercase letters, numbers, hyphens, or underscores',
+      { code: 'INVALID_HANDLE', field: 'handle' }
+    )
+  }
+  if (RESERVED_PROFILE_HANDLES.has(cleaned)) {
+    throw new CommunityValidationError(
+      `Handle "${cleaned}" is reserved`,
+      { code: 'RESERVED_HANDLE', field: 'handle' }
+    )
+  }
+  return cleaned
+}
+
+function validateMethodologyTags(rawTags) {
+  if (rawTags === undefined || rawTags === null) return []
+  if (!Array.isArray(rawTags) || rawTags.length > 8) {
+    throw new CommunityValidationError('methodologyTags must be an array of up to 8 tags', { field: 'methodologyTags' })
+  }
+  const normalized = rawTags.map((tag, idx) => requiredTrimmedText(tag, `methodologyTags[${idx}]`, 48))
+  if (new Set(normalized.map(t => t.toLowerCase())).size !== normalized.length) {
+    throw new CommunityValidationError('methodologyTags must not contain duplicates', { field: 'methodologyTags' })
+  }
+  return normalized
+}
+
+export function isPlatformPersonaPrincipal(userId) {
+  return typeof userId === 'string' && (isPlatformUserId(userId) || userId.startsWith('usr_persona_'))
+}
+
+export function validatePublicProfileInput(rawInput, { ownerUserId, actorIsPlatform = false } = {}) {
+  const ownerId = optionalOpaqueId(ownerUserId, 'ownerUserId')
+  if (!ownerId) {
+    throw new CommunityValidationError('ownerUserId is required', { field: 'ownerUserId' })
+  }
+  const data = assertRecord(rawInput, 'profile')
+  assertAllowedKeys(data, ALLOWED_PROFILE_CREATE_KEYS, 'PublicProfile')
+
+  const handle = normalizeHandle(data.handle)
+  const displayName = requiredTrimmedText(data.displayName, 'displayName', 120)
+  const profileKind = String(data.profileKind ?? '').trim()
+  if (!PROFILE_KINDS.includes(profileKind)) {
+    throw new CommunityValidationError(
+      `profileKind must be one of: ${PROFILE_KINDS.join(', ')}`,
+      { field: 'profileKind' }
+    )
+  }
+
+  const visibility = data.visibility === undefined ? 'private' : String(data.visibility).trim()
+  if (!PROFILE_VISIBILITIES.includes(visibility)) {
+    throw new CommunityValidationError(
+      `visibility must be one of: ${PROFILE_VISIBILITIES.join(', ')}`,
+      { field: 'visibility' }
+    )
+  }
+
+  const headline = optionalTrimmedText(data.headline, 'headline', 240)
+  const philosophy = optionalTrimmedText(data.philosophy, 'philosophy', 4000)
+  const methodologyTags = validateMethodologyTags(data.methodologyTags)
+  const researchPartnerId = optionalOpaqueId(data.researchPartnerId, 'researchPartnerId')
+  const publishedAgentSnapshotId = optionalOpaqueId(
+    data.publishedAgentSnapshotId,
+    'publishedAgentSnapshotId',
+    SNAPSHOT_ID_PATTERN
+  )
+  const featuredScheduleId = optionalOpaqueId(data.featuredScheduleId, 'featuredScheduleId')
+  const featuredPortfolioId = optionalOpaqueId(data.featuredPortfolioId, 'featuredPortfolioId')
+
+  if (profileKind === 'platform_personality') {
+    if (!actorIsPlatform && !isPlatformPersonaPrincipal(ownerId)) {
+      throw new CommunityForbiddenError(
+        'Only platform principals may create platform_personality profiles',
+        { code: 'PLATFORM_PERSONALITY_FORBIDDEN' }
+      )
+    }
+  }
+
+  if (profileKind === 'member') {
+    if (researchPartnerId || publishedAgentSnapshotId) {
+      throw new CommunityValidationError(
+        'Human member profiles cannot bind directly to an agent; create a secondary agent profile to showcase an agent',
+        { code: 'MEMBER_PROFILE_FORBIDS_AGENT_BINDING', field: 'researchPartnerId' }
+      )
+    }
+  }
+
+  if (profileKind === 'agent' && !researchPartnerId) {
+    throw new CommunityValidationError(
+      'Showcased agent profiles require an opaque researchPartnerId reference',
+      { code: 'AGENT_PROFILE_REQUIRES_PARTNER_REF', field: 'researchPartnerId' }
+    )
+  }
+
+  return freezeDeep({
+    ownerUserId: ownerId,
+    primaryOwnerKey: profileKind === 'member' ? ownerId : null,
+    handle,
+    displayName,
+    profileKind,
+    visibility,
+    headline,
+    philosophy,
+    methodologyTags,
+    researchPartnerId,
+    publishedAgentSnapshotId,
+    featuredScheduleId,
+    featuredPortfolioId
+  })
+}
+
+export function validatePublicProfilePatch(rawPatch, existingProfile) {
+  const patch = assertRecord(rawPatch, 'profilePatch')
+  assertAllowedKeys(patch, ALLOWED_PROFILE_UPDATE_KEYS, 'PublicProfilePatch')
+  const out = {}
+
+  if ('displayName' in patch) out.displayName = requiredTrimmedText(patch.displayName, 'displayName', 120)
+  if ('visibility' in patch) {
+    const vis = String(patch.visibility ?? '').trim()
+    if (!PROFILE_VISIBILITIES.includes(vis)) {
+      throw new CommunityValidationError(`visibility must be one of: ${PROFILE_VISIBILITIES.join(', ')}`, { field: 'visibility' })
+    }
+    out.visibility = vis
+  }
+  if ('headline' in patch) out.headline = optionalTrimmedText(patch.headline, 'headline', 240)
+  if ('philosophy' in patch) out.philosophy = optionalTrimmedText(patch.philosophy, 'philosophy', 4000)
+  if ('methodologyTags' in patch) out.methodologyTags = validateMethodologyTags(patch.methodologyTags)
+  if ('publishedAgentSnapshotId' in patch) {
+    const snapId = optionalOpaqueId(patch.publishedAgentSnapshotId, 'publishedAgentSnapshotId', SNAPSHOT_ID_PATTERN)
+    if (existingProfile?.profileKind === 'member' && snapId) {
+      throw new CommunityValidationError(
+        'Human member profiles cannot attach a publishedAgentSnapshotId',
+        { code: 'MEMBER_PROFILE_FORBIDS_AGENT_BINDING', field: 'publishedAgentSnapshotId' }
+      )
+    }
+    out.publishedAgentSnapshotId = snapId
+  }
+  if ('featuredScheduleId' in patch) out.featuredScheduleId = optionalOpaqueId(patch.featuredScheduleId, 'featuredScheduleId')
+  if ('featuredPortfolioId' in patch) out.featuredPortfolioId = optionalOpaqueId(patch.featuredPortfolioId, 'featuredPortfolioId')
+
+  return freezeDeep(out)
+}
+
+const ALLOWED_PORTABLE_CONFIGURATION_KEYS = new Set([
+  'definitionId', 'definitionVersion', 'personality', 'methodology',
+  'provider', 'model', 'sources', 'tools', 'memoryPolicy', 'budget'
+])
+
+function sanitizePortableConfigurationBody(rawConfiguration) {
+  if (rawConfiguration === null || rawConfiguration === undefined) return null
+  const cfg = assertRecord(rawConfiguration, 'configurationVersionRecord.content')
+  for (const key of Object.keys(cfg)) {
+    if (['systemPrompt', 'prompt', 'messages', 'transcript', 'apiKey', 'encryptedApiKey'].includes(key)) {
+      throw new CommunityValidationError(
+        `Published agent configuration must not contain raw prompt or secret field "${key}"`,
+        { code: 'UNSAFE_PORTABLE_CONFIGURATION_FIELD', field: `configuration.${key}` }
+      )
+    }
+    if (!ALLOWED_PORTABLE_CONFIGURATION_KEYS.has(key)) {
+      throw new CommunityValidationError(`Unsupported portable configuration field: ${key}`, {
+        field: `configuration.${key}`
+      })
+    }
+  }
+  return JSON.parse(JSON.stringify(cfg))
+}
+
+/**
+ * Builds an immutable, content-addressed PublishedAgentSnapshot from an owned
+ * ResearchPartner + AgentConfigurationVersion (when present) + ResearchMandateVersion.
+ *
+ * Security & portability guarantees:
+ * - Both configurationVersionRecord (when supplied) and mandateVersionRecord must belong to partnerRecord.id.
+ * - Watchlists, hypotheses, and mandate objectives are excluded from portableConfig unless
+ *   includeMandate === true is explicitly requested by the publisher.
+ * - Never copies private sessions, messages, conversation drafts, dialogues, or memory.
+ */
+export function buildPortableAgentSnapshot({
+  ownerUserId,
+  partnerRecord,
+  configurationVersionRecord = null,
+  mandateVersionRecord,
+  includeMandate = false,
+  requireConfigurationVersion = false
+}) {
+  const ownerId = optionalOpaqueId(ownerUserId, 'ownerUserId')
+  if (!ownerId) throw new CommunityValidationError('ownerUserId is required', { field: 'ownerUserId' })
+  if (!partnerRecord || partnerRecord.status === 'archived') {
+    throw new CommunityValidationError('Cannot publish an archived or missing ResearchPartner', { field: 'partnerId' })
+  }
+  if (partnerRecord.userId !== ownerId) {
+    throw new CommunityForbiddenError('Cannot publish a ResearchPartner owned by another user')
+  }
+  if (!mandateVersionRecord || mandateVersionRecord.partnerId !== partnerRecord.id) {
+    throw new CommunityValidationError('Mandate version does not belong to ResearchPartner', {
+      code: 'AGENT_VERSION_PARTNER_MISMATCH',
+      field: 'mandateVersionId'
+    })
+  }
+  if (!Number.isSafeInteger(mandateVersionRecord.version) || mandateVersionRecord.version < 1) {
+    throw new CommunityValidationError('Invalid mandateVersion number', { field: 'mandateVersion' })
+  }
+
+  if (requireConfigurationVersion && !configurationVersionRecord) {
+    throw new CommunityValidationError('configurationVersionRecord is required', {
+      code: 'CONFIGURATION_VERSION_REQUIRED',
+      field: 'configurationVersionId'
+    })
+  }
+  if (configurationVersionRecord && configurationVersionRecord.partnerId !== partnerRecord.id) {
+    throw new CommunityValidationError('Configuration version does not belong to ResearchPartner', {
+      code: 'AGENT_VERSION_PARTNER_MISMATCH',
+      field: 'configurationVersionId'
+    })
+  }
+
+  const ref = validateAgentReference(
+    {
+      agentId: partnerRecord.id,
+      configurationVersionId: configurationVersionRecord ? configurationVersionRecord.id : null,
+      mandateVersionId: mandateVersionRecord.id
+    },
+    { allowUnresolvedConfiguration: !requireConfigurationVersion && !configurationVersionRecord }
+  )
+
+  const agentName = validatePartnerName(partnerRecord.name)
+  // Always validate mandate structure, even when omitted from public portable payload.
+  const validatedMandate = validateMandate(mandateVersionRecord.content)
+  const sanitizedConfiguration = configurationVersionRecord
+    ? sanitizePortableConfigurationBody(configurationVersionRecord.content)
+    : null
+
+  const explicitIncludeMandate = Boolean(includeMandate)
+  if (!explicitIncludeMandate && !sanitizedConfiguration) {
+    throw new CommunityValidationError(
+      'Snapshot must publish either an AgentConfigurationVersion or an explicitly included mandate (includeMandate: true)',
+      { code: 'EMPTY_PORTABLE_SNAPSHOT' }
+    )
+  }
+
+  const portableConfig = {
+    schemaVersion: PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION,
+    agentName,
+    configuration: sanitizedConfiguration,
+    includesMandate: explicitIncludeMandate,
+    ...(explicitIncludeMandate ? { mandate: validatedMandate } : {}),
+    conversePolicy: {
+      scope: 'viewer_scoped',
+      allowPublicMemoryWriteBack: false
+    }
+  }
+
+  const contentHash = createHash('sha256').update(canonicalJson(portableConfig)).digest('hex')
+  const id = `pas_${contentHash.slice(0, 28)}`
+
+  return freezeDeep({
+    id,
+    ownerUserId: ownerId,
+    sourceResearchPartnerId: ref.agentId,
+    sourceConfigurationVersionId: ref.configurationVersionId,
+    sourceMandateVersionId: ref.mandateVersionId,
+    sourceMandateVersion: mandateVersionRecord.version,
+    includesMandate: explicitIncludeMandate,
+    schemaVersion: PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION,
+    contentHash,
+    portableConfig
+  })
+}
+
+/**
+ * Public portable representation: omits internal ownerUserId and private ResearchPartner IDs.
+ */
+export function toPublicPortableAgentBundle(snapshotRecord) {
+  if (!snapshotRecord?.id || !snapshotRecord?.portableConfig) {
+    throw new CommunityValidationError('Invalid PublishedAgentSnapshot record')
+  }
+  return freezeDeep({
+    snapshotId: snapshotRecord.id,
+    schemaVersion: snapshotRecord.schemaVersion,
+    contentHash: snapshotRecord.contentHash,
+    portableConfig: snapshotRecord.portableConfig,
+    createdAt: snapshotRecord.createdAt instanceof Date
+      ? snapshotRecord.createdAt.toISOString()
+      : snapshotRecord.createdAt ?? null
+  })
+}
+
+function sanitizeEvidenceRefs(rawRefs) {
+  if (!Array.isArray(rawRefs)) return []
+  return rawRefs.slice(0, 50).map((ref, idx) => {
+    const r = assertRecord(ref, `evidenceRefs[${idx}]`)
+    return {
+      source: requiredTrimmedText(String(r.source ?? r.sourceId ?? ''), `evidenceRefs[${idx}].source`, 80),
+      sourceItemId: requiredTrimmedText(String(r.sourceItemId ?? r.id ?? ''), `evidenceRefs[${idx}].sourceItemId`, 191),
+      asOf: r.asOf ? String(r.asOf).slice(0, 40) : null
+    }
+  })
+}
+
+/**
+ * Projects an existing completed ResearchSession or BotEvent researchBundle into an immutable
+ * PublicResearchPublication without exposing private messages, conversation drafts, or raw rows.
+ */
+export function buildPublicResearchPublication({
+  profile,
+  publishedByUserId,
+  sourceKind,
+  sourceRecord,
+  sessionDate,
+  headline,
+  summary,
+  packageId = null,
+  scheduleVersionId = null,
+  slotKey = null,
+  publishedAgentSnapshotId = null
+}) {
+  if (!profile || profile.status !== 'active') {
+    throw new CommunityValidationError('Active profile is required to publish research', { field: 'profileId' })
+  }
+  if (profile.ownerUserId !== publishedByUserId) {
+    throw new CommunityForbiddenError('Only the profile owner may publish research findings')
+  }
+  if (!PUBLIC_RESEARCH_SOURCE_KINDS.includes(sourceKind)) {
+    throw new CommunityValidationError(
+      `sourceKind must be one of: ${PUBLIC_RESEARCH_SOURCE_KINDS.join(', ')}`,
+      { field: 'sourceKind' }
+    )
+  }
+  if (typeof sessionDate !== 'string' || !SESSION_DATE_PATTERN.test(sessionDate)) {
+    throw new CommunityValidationError('sessionDate must be YYYY-MM-DD', { field: 'sessionDate' })
+  }
+
+  const cleanHeadline = requiredTrimmedText(headline, 'headline', 240)
+  const cleanSummary = requiredTrimmedText(summary, 'summary', 8000)
+  const cleanPackageId = optionalOpaqueId(packageId, 'packageId')
+  const cleanVersionId = optionalOpaqueId(scheduleVersionId, 'scheduleVersionId', /^schv_[a-f0-9]{28}$/)
+  const cleanSlotKey = optionalTrimmedText(slotKey, 'slotKey', 80)
+  const cleanSnapshotId = optionalOpaqueId(publishedAgentSnapshotId, 'publishedAgentSnapshotId', SNAPSHOT_ID_PATTERN)
+
+  let publicPayload
+  let sourceRefId
+
+  if (sourceKind === 'research_session') {
+    const session = assertRecord(sourceRecord, 'sourceRecord')
+    sourceRefId = optionalOpaqueId(session.id, 'sourceRecord.id')
+    if (!sourceRefId) throw new CommunityValidationError('ResearchSession id is required', { field: 'sourceRecord.id' })
+    if (session.status !== 'completed' || !session.report || typeof session.report !== 'object') {
+      throw new CommunityValidationError(
+        'Only completed ResearchSessions with a structured report can be published',
+        { code: 'INCOMPLETE_RESEARCH_SESSION', field: 'sourceRecord.status' }
+      )
+    }
+    const report = session.report
+    const findings = Array.isArray(report.findings)
+      ? report.findings.slice(0, 20).map((f, i) => {
+          if (typeof f === 'string') return { summary: requiredTrimmedText(f, `findings[${i}]`, 1000) }
+          const item = assertRecord(f, `findings[${i}]`)
+          return {
+            title: optionalTrimmedText(item.title, `findings[${i}].title`, 200),
+            summary: requiredTrimmedText(item.summary ?? item.claim ?? '', `findings[${i}].summary`, 2000)
+          }
+        })
+      : []
+
+    publicPayload = {
+      projectionVersion: '1.0.0',
+      sourceKind: 'research_session',
+      mandateVersion: Number.isSafeInteger(session.mandateVersion) ? session.mandateVersion : null,
+      findings,
+      citedEvidenceRefs: sanitizeEvidenceRefs(report.evidenceReferences ?? report.sources ?? [])
+    }
+  } else {
+    const event = assertRecord(sourceRecord, 'sourceRecord')
+    sourceRefId = optionalOpaqueId(event.id, 'sourceRecord.id')
+    if (!sourceRefId) throw new CommunityValidationError('BotEvent id is required', { field: 'sourceRecord.id' })
+    const replayed = replayStoredResearchCycle(event)
+    if (replayed.failure || !replayed.decision) {
+      throw new CommunityValidationError(
+        'Failed or decision-less BotEvent research cycles cannot be published as public findings',
+        { code: 'INCOMPLETE_BOT_RESEARCH_BUNDLE', field: 'sourceRecord' }
+      )
+    }
+    const bundleHash = createHash('sha256').update(canonicalJson(replayed.bundle)).digest('hex')
+    publicPayload = {
+      projectionVersion: '1.0.0',
+      sourceKind: 'bot_research_bundle',
+      definitionId: replayed.bundle.definitionId,
+      definitionVersion: replayed.definitionVersion,
+      snapshotFingerprint: replayed.bundle.snapshotFingerprint ?? null,
+      researchBundleHash: bundleHash,
+      citedEvidenceRefs: sanitizeEvidenceRefs(replayed.evidenceReferences),
+      structuredDecision: replayed.decision
+    }
+  }
+
+  return freezeDeep({
+    profileId: profile.id,
+    packageId: cleanPackageId,
+    scheduleVersionId: cleanVersionId,
+    slotKey: cleanSlotKey,
+    publishedAgentSnapshotId: cleanSnapshotId,
+    sourceKind,
+    sourceRefId,
+    sessionDate,
+    headline: cleanHeadline,
+    summary: cleanSummary,
+    publicPayload,
+    publishedByUserId
+  })
+}
+
+/**
+ * Enforces the Converse isolation contract:
+ * Viewer conversations bind strictly to viewerUserId + an immutable PublishedAgentSnapshot
+ * (and optional PublicResearchPublication), never permitting write-back to the public agent's
+ * canonical ResearchPartner memory, theses, or conversation state.
+ */
+export function buildViewerScopedConverseContext({
+  viewerUserId,
+  profile,
+  publishedSnapshot,
+  publication = null,
+  attemptedWriteBackTargetPartnerId = null
+}) {
+  const viewerId = optionalOpaqueId(viewerUserId, 'viewerUserId')
+  if (!viewerId) {
+    throw new CommunityValidationError('Authenticated viewerUserId is required to converse', { field: 'viewerUserId' })
+  }
+  if (attemptedWriteBackTargetPartnerId) {
+    throw new CommunityForbiddenError(
+      'Converse sessions are viewer-scoped and must never write back to a public agent record',
+      { code: 'PUBLIC_AGENT_MEMORY_WRITEBACK_FORBIDDEN' }
+    )
+  }
+  if (!profile || profile.status !== 'active' || profile.visibility !== 'public') {
+    throw new CommunityForbiddenError('Converse is only available on active public profiles')
+  }
+  if (!publishedSnapshot || publishedSnapshot.id !== profile.publishedAgentSnapshotId) {
+    throw new CommunityValidationError(
+      'Profile does not expose an immutable PublishedAgentSnapshot for conversation',
+      { code: 'MISSING_PUBLISHED_AGENT_SNAPSHOT' }
+    )
+  }
+  if (publication && publication.profileId !== profile.id) {
+    throw new CommunityValidationError('Publication does not belong to target profile', { field: 'publicationId' })
+  }
+
+  return freezeDeep({
+    scope: 'viewer_scoped',
+    viewerUserId: viewerId,
+    profileId: profile.id,
+    profileHandle: profile.handle,
+    publishedAgentBundle: toPublicPortableAgentBundle(publishedSnapshot),
+    contextPublicationId: publication?.id ?? null,
+    contextSummary: publication
+      ? {
+          sessionDate: publication.sessionDate,
+          headline: publication.headline,
+          summary: publication.summary,
+          citedEvidenceRefs: publication.publicPayload?.citedEvidenceRefs ?? []
+        }
+      : null,
+    allowPublicMemoryWriteBack: false
+  })
+}
