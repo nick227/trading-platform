@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from 'react'
 import {
   approveMandate, createResearchPartner, createResearchSession, getResearchPartner,
-  reviseAgentConfiguration,
+  reviseAgentConfiguration, getConfigurationSchema, proposeAgentConfiguration,
   listResearchPartners, listResearchSessions, runResearchSession,
   getResearchSession, addResearchFeedback, createFollowUpResearch, interpretResearchMessage,
   listConversationDrafts, answerResearchClarification, closeConversationDraft
@@ -16,6 +16,7 @@ import AgentHeader from '../../ui/agents/AgentHeader'
 import ResearchViewLinks from './ResearchViewLinks'
 import { researchAgentStatus } from '../../ui/agents/agentExperience'
 import { resolveResearchIntent } from './researchIntent'
+import AgentConfigurationFields from './AgentConfigurationFields'
 import './researchPartnerWorkspace.css'
 
 const message = error => error?.serverMessage || error?.message || 'Request failed'
@@ -109,7 +110,9 @@ export default function ResearchPartnerWorkspace() {
   const [selected, setSelected] = useState(null)
   const [name, setName] = useState('')
   const [objective, setObjective] = useState('')
-  const [preset, setPreset] = useState('balanced')
+  const [schema, setSchema] = useState(null)
+  const [draft, setDraft] = useState(null)
+  const [configProposal, setConfigProposal] = useState(null)
   const [question, setQuestion] = useState('')
   const [directionSeed, setDirectionSeed] = useState('')
   const [interpretWithAI, setInterpretWithAI] = useState(false)
@@ -134,23 +137,47 @@ export default function ResearchPartnerWorkspace() {
     load().catch(e => { if (live) setError(message(e)) })
     return () => { live = false }
   }, [load])
+  useEffect(() => {
+    let live = true
+    Promise.resolve().then(() => getConfigurationSchema()).then(data => {
+      if (live) setSchema(data)
+    }).catch(() => {})
+    return () => { live = false }
+  }, [])
+  useEffect(() => {
+    if (partner?.configuration?.content) setDraft(partner.configuration.content)
+    else if (!partner && schema?.presets?.balanced) setDraft(schema.presets.balanced)
+  }, [partner, schema])
   async function action(fn) {
     setBusy(true); setError(''); setNotice('')
     try { return await fn() } catch (e) { setError(message(e)); return null }
     finally { setBusy(false) }
   }
-  const onPersonality = async event => {
+  const onSaveConfiguration = async event => {
     event.preventDefault()
     await action(async () => {
-      await reviseAgentConfiguration(partner.id, { expectedVersion: partner.configuration.version, preset })
+      await reviseAgentConfiguration(partner.id, {
+        expectedVersion: partner.configuration.version, configuration: draft
+      })
       setPartner(await getResearchPartner(partner.id))
-      setNotice('Personality saved as a new configuration version. The research objective is unchanged.')
+      setNotice('Configuration version saved. Existing conversations stay on this partner.')
     })
   }
+  const onApproveConfiguration = () => action(async () => {
+    await reviseAgentConfiguration(partner.id, {
+      expectedVersion: configProposal.expectedVersion,
+      configuration: configProposal.configuration
+    })
+    setConfigProposal(null)
+    setPartner(await getResearchPartner(partner.id))
+    setNotice('Approved configuration saved. Existing conversations stay on this partner.')
+  })
   const onCreate = async event => {
     event.preventDefault()
     await action(async () => {
-      const created = await createResearchPartner({ name, objective, preset })
+      const created = await createResearchPartner(draft
+        ? { name, objective, configuration: draft }
+        : { name, objective, preset: 'balanced' })
       const full = await getResearchPartner(created.id)
       setPartner(full); setPartners(old => [created, ...old]); setSessions([])
       setName(''); setObjective(''); setSelected(null); setFocus('research'); setDirectionSeed(''); setProposedIntent(null); setClarificationAnswer('')
@@ -217,6 +244,14 @@ export default function ResearchPartnerWorkspace() {
     if (busy) return
     const text = question.trim()
     if (!text) return
+    const intent = resolveResearchIntent(text, selected?.status === 'completed')
+    if (intent.type === 'configuration_proposal') {
+      await action(async () => {
+        setConfigProposal(await proposeAgentConfiguration(partner.id, text))
+        setNotice('Review the configuration change. Approval writes the next version.')
+      })
+      return
+    }
     if (!interpretWithAI) {
       const result = await executeResearchIntent({ ...resolveResearchIntent(text, selected?.status === 'completed'),
         parentSessionId: selected?.status === 'completed' ? selected.id : null })
@@ -305,12 +340,7 @@ export default function ResearchPartnerWorkspace() {
         <label htmlFor="rp-name">Name</label>
         <input id="rp-name" value={name} onChange={e => setName(e.target.value)}
           maxLength={120} required placeholder="AI infrastructure researcher" />
-        <label htmlFor="rp-personality">Personality</label>
-        <select id="rp-personality" value={preset} onChange={e => setPreset(e.target.value)}>
-          <option value="balanced">Balanced</option>
-          <option value="skeptical">Skeptical</option>
-          <option value="exploratory">Exploratory</option>
-        </select>
+        <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
         <label htmlFor="rp-objective">What should it investigate?</label>
         <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
           rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
@@ -325,15 +355,10 @@ export default function ResearchPartnerWorkspace() {
           {partner.configuration && <span className="tl-tag">Configuration v{partner.configuration.version}</span>}
         </div>
         <p>{partner.mandate?.content?.objective}</p>
-        {partner.configuration && <form className="rp-form" onSubmit={onPersonality}>
-          <label htmlFor="rp-personality-edit">Personality</label>
-          <select id="rp-personality-edit" value={preset} disabled={busy} onChange={e => setPreset(e.target.value)}>
-            <option value="balanced">Balanced</option>
-            <option value="skeptical">Skeptical</option>
-            <option value="exploratory">Exploratory</option>
-          </select>
-          <button className="tl-btn" type="submit" disabled={busy}>Save personality</button>
-          <p className="tl-section-note">Saving personality writes a new configuration version and leaves the research objective unchanged.</p>
+        {partner.configuration && <form className="rp-form" onSubmit={onSaveConfiguration}>
+          <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+          <button className="tl-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
+          <p className="tl-section-note">Saving writes the next configuration version. Existing conversations stay on this partner. The research objective stays unchanged.</p>
         </form>}
         <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || partner.id}>
           <summary>Change research direction</summary>
@@ -350,6 +375,15 @@ export default function ResearchPartnerWorkspace() {
         {focus === 'research' && <>
           <section className="tl-section">
             <h2 className="tl-section-title">Investigate</h2>
+            {configProposal && <section className="rp-intent-proposal" aria-label="Proposed configuration change">
+              <h3>Review configuration change</h3>
+              <p>Approval writes the next configuration version. Existing conversations stay on this partner.</p>
+              <ul>{configProposal.changes.map((change, index) =>
+                <li key={index}>{change.label}: {String(change.from)} to {String(change.to)}</li>)}</ul>
+              <button className="tl-btn tl-btn--primary" type="button" disabled={busy || configProposal.expectedVersion == null}
+                onClick={onApproveConfiguration}>Approve and save</button>
+              <button className="tl-btn" type="button" disabled={busy} onClick={() => setConfigProposal(null)}>Dismiss</button>
+            </section>}
             <form className="rp-form" onSubmit={onResearch}>
               <label htmlFor="rp-question">Ask your Research Partner</label>
               <textarea id="rp-question" value={question}

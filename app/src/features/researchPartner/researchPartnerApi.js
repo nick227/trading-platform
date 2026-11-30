@@ -6,6 +6,8 @@ const part = id => base + '/' + encodeURIComponent(id)
 export const listResearchPartners = () => get(base)
 export const createResearchPartner = input => post(base, input)
 export const reviseAgentConfiguration = (id, input) => post(part(id) + '/configurations', input)
+export const getConfigurationSchema = () => get(base + '/configuration-schema')
+export const proposeAgentConfiguration = (id, text) => post(part(id) + '/configurations/proposals', { text })
 export const getResearchPartner = id => get(part(id))
 export const proposeMandate = (id, instructions, useAI = false) => post(part(id) + '/mandates/proposals', { instructions, useAI })
 export const approveMandate = (id, proposal) => post(part(id) + '/mandates', {

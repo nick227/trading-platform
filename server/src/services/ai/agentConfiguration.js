@@ -2,7 +2,7 @@
  * AgentConfigurationVersion content.
  * Sources and tools stay selectable. Personality is data on the same row.
  */
-import { resolveInformationAccess } from './agentInformationCatalog.js'
+import { AGENT_INFORMATION_SOURCES, resolveInformationAccess } from './agentInformationCatalog.js'
 import { PERSONALITY_PRESETS, validateMethodology, validatePersonality } from './agentPersonality.js'
 
 const CONTENT_KEYS = ['sources', 'tools', 'personality', 'methodology']
@@ -29,6 +29,25 @@ export function validateAgentConfiguration(content, { requirePersonality = false
     personality,
     methodology
   })
+}
+
+export function publicConfigurationSchema() {
+  return {
+    tone: ['formal', 'plain', 'direct'],
+    level: ['low', 'medium', 'high'],
+    evidencePreference: ['primary', 'balanced', 'contrarian'],
+    methodology: ['evidence_first', 'hypothesis_seeking', 'contradiction_seeking'],
+    conversational: ['tone', 'humor', 'verbosity', 'assertiveness', 'technicality', 'challenge'],
+    analytical: ['skepticism', 'curiosity', 'contrarian', 'patience', 'evidencePreference', 'adaptability', 'decisiveness'],
+    sources: Object.entries(AGENT_INFORMATION_SOURCES).map(([id, source]) => ({
+      id, tools: [...source.tools]
+    })),
+    presets: {
+      balanced: configurationFromPreset('balanced'),
+      skeptical: configurationFromPreset('skeptical'),
+      exploratory: configurationFromPreset('exploratory')
+    }
+  }
 }
 
 export function configurationFromPreset(preset, base = null) {

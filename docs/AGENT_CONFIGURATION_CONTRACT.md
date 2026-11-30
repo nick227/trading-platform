@@ -43,13 +43,15 @@ A research session pins `mandateVersion` and, when the partner has one, `configu
 
 Personality is optional for a stock-trader pin that only selects sources. Creating or revising a Research Partner configuration requires personality. Scales are `low`, `medium`, `high`. Tone is `formal`, `plain`, or `direct`. Evidence preference is `primary`, `balanced`, or `contrarian`. Methodology is `evidence_first`, `hypothesis_seeking`, or `contradiction_seeking`.
 
-Named presets `balanced`, `skeptical`, and `exploratory` are data in `server/src/services/ai/agentPersonality.js`. Applying a preset writes a new configuration version. It does not deploy code.
+Named presets `balanced`, `skeptical`, and `exploratory` are data in `server/src/services/ai/agentPersonality.js`. A preset fills the same fields a person can edit: tone, verbosity, skepticism, curiosity, contrarian thinking, patience, adaptability, evidence preference, the other stored scales, methodology (analytical outlook), sources, and tools. Saving the edited object writes the next configuration version. It does not deploy code and does not rewrite existing sessions.
+
+`POST /api/research-partners/:id/configurations/proposals` returns a proposed content object and a change list. It does not insert a version. The next version is written only by `POST /api/research-partners/:id/configurations` after the person approves that object. `GET /api/research-partners/configuration-schema` returns the allowed values and preset bodies.
 
 The server composes the prompt from these variables. Personality may change emphasis and which supplied claim is challenged. It cannot add an evidence id.
 
 ## Who may read a row
 
-The partner owner, or a platform owner (`usr_platform_canonical` or `usr_platform_*`) when the row is a preset. `bot.config.configurationVersionId` uses that rule in `informationAccessForBot`. With no pin, a stock trader keeps its definition tool list.
+The partner owner, or a platform owner (`usr_platform_canonical` or `usr_platform_*`) when the row is a preset. `bot.config.configurationVersionId` uses that rule in `informationAccessForBot`. With no pin, a stock trader, personal trader, or momentum run keeps its definition prompt and tool list. A pin selects that row's tools and, when personality is present, appends the same instruction text. Paper order paths and risk checks stay on their current functions.
 
 ## Antigravity
 

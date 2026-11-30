@@ -12,6 +12,8 @@ import { createPaperStrategyProposalRuntime } from '../../services/researchPartn
 import { createResearchMonitorService } from '../../services/researchPartner/researchMonitor.js'
 import { createResearchBacktestService } from '../../services/researchPartner/paperStrategyBacktestService.js'
 import { createPaperForwardService } from '../../services/researchPartner/paperStrategyForwardService.js'
+import { publicConfigurationSchema } from '../../services/ai/agentConfiguration.js'
+import { proposeConfigurationChange } from '../../services/ai/configurationProposal.js'
 
 const repo = createResearchPartnerRepository()
 const sessions = createResearchSessionService()
@@ -50,6 +52,7 @@ export default async function researchPartnerRoutes(app) {
     try { return { data: await repo.list(owned(request)) } }
     catch (e) { return handle(reply, e) }
   })
+  app.get('/configuration-schema', async () => ({ data: publicConfigurationSchema() }))
   app.get('/:id', async (request, reply) => {
     try { return { data: await repo.get(owned(request), request.params.id) } }
     catch (e) { return handle(reply, e) }
@@ -60,6 +63,22 @@ export default async function researchPartnerRoutes(app) {
   } } }, async (request, reply) => {
     try { return { data: await repo.rename(owned(request), request.params.id, request.body.name, request.body.expectedUpdatedAt) } }
     catch (e) { return handle(reply, e) }
+  })
+  app.post('/:id/configurations/proposals', { schema: { body: {
+    ...bodySchema, required: ['text'],
+    properties: { text: { type: 'string', minLength: 1, maxLength: 2000 } }
+  } } }, async (request, reply) => {
+    try {
+      const partner = await repo.get(owned(request), request.params.id)
+      const proposal = proposeConfigurationChange(request.body.text, partner.configuration?.content)
+      if (!proposal) throw new ResearchPartnerInputError('No configuration change recognized')
+      return { data: { ...proposal, expectedVersion: partner.configuration?.version ?? null } }
+    } catch (e) {
+      if (!(e instanceof ResearchPartnerInputError) && /Invalid agent/.test(e?.message ?? '')) {
+        return handle(reply, new ResearchPartnerInputError(e.message))
+      }
+      return handle(reply, e)
+    }
   })
   app.post('/:id/configurations', { schema: { body: {
     ...bodySchema, required: ['expectedVersion'],

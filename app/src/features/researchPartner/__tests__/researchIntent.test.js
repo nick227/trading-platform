@@ -15,6 +15,10 @@ describe('research conversation intent hints', () => {
     expect(resolveResearchIntent('Follow-up: check margins', false).type).toBe('investigation')
     expect(resolveResearchIntent('Follow-up: check margins', true).type).toBe('follow_up')
   })
+  it('treats a personality request as a proposal rather than a saved change', () => {
+    expect(resolveResearchIntent('Make my personality more skeptical').type).toBe('configuration_proposal')
+    expect(resolveResearchIntent('Change my research direction toward utilities').type).toBe('mandate_proposal')
+  })
   it('does not route vague messages or blank inputs to privileged actions', () => {
     expect(resolveResearchIntent('trade AAPL now').type).toBe('investigation')
     expect(resolveResearchIntent('  ').type).toBe('empty')

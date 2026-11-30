@@ -18,6 +18,8 @@ import { createAiUsageGovernor } from './aiUsageGovernor.js'
 import { guardedModelCall, isSpendBlock } from './aiProviderCall.js'
 import { spySessionIsFresh } from './aiMarketFreshness.js'
 import { assertAiExecutionVenue } from './aiExecutionVenue.js'
+import { informationAccessForBot } from './agentConfiguration.js'
+import { configurationInstructions } from './agentPersonality.js'
 
 export const PLATFORM_USER_ID = 'usr_platform_canonical'
 export const PLATFORM_PORTFOLIO_ID = 'port_platform_canonical'
@@ -163,7 +165,9 @@ export async function executeAiStrategyCycle({
   const asOfSession = context.asOfSession
 
   // 2. Build complete effective input fingerprint for durable caching & duplicate call prevention
-  const systemPrompt = buildSystemPrompt()
+  const pinned = await informationAccessForBot(bot, prismaClient)
+  const voice = configurationInstructions(pinned)
+  const systemPrompt = voice ? `${buildSystemPrompt()}\n${voice}` : buildSystemPrompt()
   const userPrompt = buildUserPrompt(context)
 
   const promptHash = createHash('sha256').update(systemPrompt + '\n---\n' + userPrompt).digest('hex')
@@ -179,7 +183,10 @@ export async function executeAiStrategyCycle({
     asOfSession,
     promptHash,
     marketDataHash,
-    portfolioHash
+    portfolioHash,
+    ...(bot?.config?.configurationVersionId
+      ? { configurationVersionId: bot.config.configurationVersionId }
+      : {})
   }
   const inputFingerprint = createHash('sha256').update(JSON.stringify(fingerprintPayload)).digest('hex')
 

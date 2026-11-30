@@ -11,6 +11,13 @@ export function resolveResearchIntent(input, hasInvestigation = false) {
     return { type: 'mandate_proposal', text }
   }
 
+  if (/^(?:change|update|adjust|set|make) (?:my |the )?(?:personality|configuration|methodology|sources|information sources|research capabilities)\b/i.test(text)
+    || /^(?:be |make (?:me |it |my agent )?)?(?:more|less) (?:skeptical|curious|contrarian|patient|adaptable|verbose)\b/i.test(text)
+    || /^(?:add|use|include|remove|drop|stop using) (?:news|filings|forecasts?|discovery|portfolio|related assets|history|screening|engine market|price history)\b/i.test(text)
+    || /^(?:tone|evidence(?: preference)?|outlook|methodology)\s+\S+/i.test(text)) {
+    return { type: 'configuration_proposal', text }
+  }
+
   if (hasInvestigation && /^(?:follow[ -]?up|investigate further|dig deeper)(?:\s*[:—-]|\s+on\b)/i.test(text)) {
     return { type: 'follow_up', text }
   }
