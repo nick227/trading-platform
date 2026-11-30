@@ -96,14 +96,14 @@ function renderAt(path) {
   get.mockImplementation((requestPath) => Promise.resolve(payload(requestPath)))
   return render(
     <MemoryRouter initialEntries={[path]}>
-      <Routes><Route path="/alpha-engine/*" element={<AlphaEnginePage />} /></Routes>
+      <Routes><Route path="/admin/alpha-engine/*" element={<AlphaEnginePage />} /></Routes>
     </MemoryRouter>
   )
 }
 
 describe('AlphaEnginePage', () => {
   it('opens as a research dashboard and keeps the forecast table short', async () => {
-    renderAt('/alpha-engine')
+    renderAt('/admin/alpha-engine')
     expect(await screen.findByText('81.0%')).toBeInTheDocument()
     expect(screen.getByText('77.3%')).toBeInTheDocument()
     expect(await screen.findByText('139')).toBeInTheDocument()
@@ -134,7 +134,7 @@ describe('AlphaEnginePage', () => {
   })
 
   it('gives predictions one sortable table and shows a stored price range', async () => {
-    renderAt('/alpha-engine/predictions')
+    renderAt('/admin/alpha-engine/predictions')
     expect(await screen.findByRole('heading', { name: 'Predictions' })).toBeInTheDocument()
     expect(screen.getByText('NVDA')).toBeInTheDocument()
     expect(screen.getByText('AAPL')).toBeInTheDocument()
@@ -147,7 +147,7 @@ describe('AlphaEnginePage', () => {
   })
 
   it('keeps performance on its own page', async () => {
-    renderAt('/alpha-engine/performance')
+    renderAt('/admin/alpha-engine/performance')
     expect(await screen.findByRole('heading', { name: 'Historical accuracy' })).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Forward accuracy' })).toBeInTheDocument()
     expect(screen.getByText('41.7%')).toBeInTheDocument()
@@ -155,20 +155,20 @@ describe('AlphaEnginePage', () => {
   })
 
   it('keeps research and the data gaps on their own pages', async () => {
-    renderAt('/alpha-engine/research')
+    renderAt('/admin/alpha-engine/research')
     expect(await screen.findByRole('heading', { name: 'Published research' })).toBeInTheDocument()
     expect(screen.getByText('1 of 1 discovery group is unreliable')).toBeInTheDocument()
     expect(screen.getByText('legacy stop-loss cap')).toBeInTheDocument()
     expect(screen.getByText(/Inference is inactive/)).toBeInTheDocument()
 
-    renderAt('/alpha-engine/data')
+    renderAt('/admin/alpha-engine/data')
     expect(await screen.findByRole('heading', { name: 'Not calculated' })).toBeInTheDocument()
     expect(screen.getByText('no deployed forward strategy emits a return magnitude')).toBeInTheDocument()
     expect(await screen.findByText('Old method')).toBeInTheDocument()
   })
 
   it('sends a retired prices url back to the overview', async () => {
-    renderAt('/alpha-engine/prices')
+    renderAt('/admin/alpha-engine/prices')
     expect(await screen.findByRole('heading', { name: 'Latest stock forecasts' })).toBeInTheDocument()
   })
 })

@@ -1,5 +1,5 @@
 /* Create Bot: one readable form, no stepper, timeline, diagrams or collapsed editors. */
-.tl-simple-builder { max-width: 1000px; padding-top: 36px; }
+.tl-simple-builder { max-width: 1180px; padding-top: 36px; }
 .tl-simple-builder .tl-back { display: inline-block; margin-bottom: 28px; }
 .tl-simple-builder__heading { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--tl-line); padding-bottom: 24px; }
 .tl-simple-builder__heading h1 { margin: 0; font-size: clamp(28px,3vw,34px); font-weight: 710; letter-spacing: -.04em; line-height: 1.15; }

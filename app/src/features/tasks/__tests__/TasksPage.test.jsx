@@ -81,8 +81,8 @@ describe('Tasks', () => {
     renderTasks()
 
     expect(await screen.findByRole('link', { name: 'discovery' })).toHaveAttribute('href', '/admin/tasks/discovery')
-    expect(screen.getByRole('link', { name: 'discovery_candidates' })).toHaveAttribute('href', '/alpha-engine#discovery')
-    expect(screen.getByRole('link', { name: 'price_bars' })).toHaveAttribute('href', '/alpha-engine#market')
+    expect(screen.getByRole('link', { name: 'discovery_candidates' })).toHaveAttribute('href', '/admin/alpha-engine#discovery')
+    expect(screen.getByRole('link', { name: 'price_bars' })).toHaveAttribute('href', '/admin/alpha-engine#market')
     expect(screen.getByText('research_publications')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'research_publications' })).not.toBeInTheDocument()
     expect(screen.getAllByText('not reported').length).toBeGreaterThan(0)

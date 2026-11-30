@@ -10,7 +10,6 @@ const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') || p.startsWith('/research-partners/') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') || p.startsWith('/agents') },
-  { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
 
 function Mark() {

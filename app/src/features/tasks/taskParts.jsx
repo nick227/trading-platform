@@ -6,7 +6,7 @@ export function ResultLinks({ results }) {
   return (
     <span className="ae-results">
       {(results ?? []).map((result) => result.section ? (
-        <Link key={`${result.section}-${result.dataset}`} to={`/alpha-engine#${result.section}`}>{result.dataset}</Link>
+        <Link key={`${result.section}-${result.dataset}`} to={`/admin/alpha-engine#${result.section}`}>{result.dataset}</Link>
       ) : (
         <span key={result.dataset}>{result.dataset}</span>
       ))}

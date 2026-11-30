@@ -23,13 +23,17 @@ const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgent
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
-const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
 const CreateAgentPage = lazy(() => import('../features/community/CreateAgentPage'))
 const BuyListPage = lazy(() => import('../features/community/BuyListPage'))
 const PublishedListPage = lazy(() => import('../features/community/PublishedListPage'))
+
+function LegacyAlphaEngineRedirect() {
+  const { pathname, search, hash } = useLocation()
+  return <Navigate to={`/admin${pathname}${search}${hash}`} replace />
+}
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -94,7 +98,7 @@ function AppLayout() {
       '/research-partners': 'Research',
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
-      '/alpha-engine': 'Alpha Engine',
+      '/admin/alpha-engine': 'Admin — Alpha Engine',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
       '/admin/trading': 'Admin — Orders',
@@ -114,7 +118,7 @@ function AppLayout() {
       .join(' ')
 
     const pageName = routeNameMap[location.pathname] ||
-      (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
+      (location.pathname.startsWith('/admin/alpha-engine') ? 'Admin — Alpha Engine' :
        location.pathname.startsWith('/admin/tasks/') ? 'Admin — Task history' :
        location.pathname.startsWith('/u/') ? 'Public Profile' :
        location.pathname.startsWith('/strategies/') ? 'Community' :
@@ -138,7 +142,7 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         {/* Former Landing dashboard; secondary research surface (see TRADELOOM_CONSUMER_UX_PLAN.md M6). */}
         <Route path="/research" element={<Protected><Landing /></Protected>} />
-        <Route path="/alpha-engine/*" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
+        <Route path="/alpha-engine/*" element={<LegacyAlphaEngineRedirect />} />
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
         <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />

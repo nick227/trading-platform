@@ -71,17 +71,17 @@ export default function Dashboard({ summary }) {
       <section className="ae-panel">
         {forecasts.data ? <ForecastTable title="Latest stock forecasts" columns={RANGES} rows={rangeRows(listed)} filename="latest-forecasts.csv" empty="No price range is stored." /> : <p className="ae-note">Loading…</p>}
         <p className="ae-note">The 50% and 80% prices are the forecast range. The median is typical historical drift. A 5-session tilt is experimental and is not supported.</p>
-        <Link to="/alpha-engine/performance">Range coverage</Link>
+        <Link to="/admin/alpha-engine/performance">Range coverage</Link>
       </section>
       <section className="ae-panel">
         <DataCard title="Strategy effectiveness" hideStatus dataset={{ rows: strategyRows(summary) }} columns={STRATEGIES} />
         <p className="ae-note">Accuracy is the share of evaluated predictions that matched the later direction. Above baseline is that share minus always buying.</p>
-        <Link to="/alpha-engine/performance">All comparisons</Link>
+        <Link to="/admin/alpha-engine/performance">All comparisons</Link>
       </section>
       <section className="ae-panel">
         {discovery.data ? <DataCard title="Latest discoveries" hideStatus dataset={{ rows: discoveryRows(discovery.data?.candidates?.rows) }} columns={DISCOVERIES} /> : <p className="ae-note">Loading…</p>}
         <p className="ae-note">Each screen is dated for the next trading session after the last close.</p>
-        <Link to="/alpha-engine/research">Research</Link>
+        <Link to="/admin/alpha-engine/research">Research</Link>
       </section>
       <Activity summary={summary} discovery={discovery.data} />
     </div>

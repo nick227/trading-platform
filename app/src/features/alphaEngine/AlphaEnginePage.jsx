@@ -9,17 +9,17 @@ import { useConsoleSection } from './useConsoleSection'
 import './console.css'
 
 const LINKS = [
-  { to: '/alpha-engine', label: 'Overview', end: true },
-  { to: '/alpha-engine/predictions', label: 'Predictions' },
-  { to: '/alpha-engine/performance', label: 'Performance' },
-  { to: '/alpha-engine/research', label: 'Research' },
-  { to: '/alpha-engine/data', label: 'Data' },
+  { to: '/admin/alpha-engine', label: 'Overview', end: true },
+  { to: '/admin/alpha-engine/predictions', label: 'Predictions' },
+  { to: '/admin/alpha-engine/performance', label: 'Performance' },
+  { to: '/admin/alpha-engine/research', label: 'Research' },
+  { to: '/admin/alpha-engine/data', label: 'Data' },
 ]
 
 export default function AlphaEnginePage() {
   const summary = useConsoleSection('summary', {})
   return (
-    <main className="tl-page ae-page" data-testid="alpha-engine-console">
+    <section className="ae-page" data-testid="alpha-engine-console">
       <header className="ae-header">
         <h1 className="tl-title">Alpha Engine</h1>
         <nav className="ae-nav" aria-label="Alpha Engine">
@@ -35,11 +35,11 @@ export default function AlphaEnginePage() {
           <Route path="performance" element={<PerformancePage summary={summary.data} />} />
           <Route path="research" element={<ResearchPage summary={summary.data} />} />
           <Route path="data" element={<DataPage summary={summary.data} />} />
-          <Route path="results" element={<Navigate to="/alpha-engine/predictions" replace />} />
-          <Route path="records" element={<Navigate to="/alpha-engine/predictions" replace />} />
-          <Route path="*" element={<Navigate to="/alpha-engine" replace />} />
+          <Route path="results" element={<Navigate to="/admin/alpha-engine/predictions" replace />} />
+          <Route path="records" element={<Navigate to="/admin/alpha-engine/predictions" replace />} />
+          <Route path="*" element={<Navigate to="/admin/alpha-engine" replace />} />
         </Routes>
       ) : null}
-    </main>
+    </section>
   )
 }
