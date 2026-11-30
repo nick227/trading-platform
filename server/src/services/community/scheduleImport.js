@@ -11,11 +11,28 @@ import {
   CommunityValidationError
 } from './errors.js'
 
+function manifestSlots(manifest) {
+  return manifest && Array.isArray(manifest.slots) ? manifest.slots : []
+}
+
 function educationalManifest(manifest) {
-  const slots = manifest && Array.isArray(manifest.slots) ? manifest.slots : []
+  const slots = manifestSlots(manifest)
   if (!slots.length || slots.some(slot => slot.category !== 'research' || !slot.target || slot.target.refType !== 'research_partner_mandate')) {
     throw new CommunityConflictError(
       'Only a published educational research schedule can be imported. Execution schedules stay unavailable.',
+      { code: 'CAPABILITY_UNAVAILABLE' }
+    )
+  }
+  return slots
+}
+
+function copySlots(manifest) {
+  const slots = manifestSlots(manifest)
+  const research = slots.length > 0 && slots.every(slot => slot.category === 'research' && slot.target?.refType === 'research_partner_mandate')
+  const runtime = slots.length > 0 && slots.every(slot => slot.category === 'execution' && slot.target?.refType === 'bot_template')
+  if (!research && !runtime) {
+    throw new CommunityConflictError(
+      'This copy cannot be changed.',
       { code: 'CAPABILITY_UNAVAILABLE' }
     )
   }
@@ -110,7 +127,7 @@ export function createScheduleImportService({
       })
       if (!inst) throw new CommunityNotFoundError('Imported schedule not found')
       const version = await db.scheduleVersion.findUnique({ where: { id: inst.pinnedVersionId } })
-      const slots = educationalManifest(version.manifest)
+      const slots = copySlots(version.manifest)
       const published = JSON.stringify(version.manifest)
       const disabled = Array.isArray(input.disabledSlotKeys) ? input.disabledSlotKeys : []
       const known = new Set(slots.map(slot => slot.slotKey))
