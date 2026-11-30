@@ -1,16 +1,15 @@
 import { useCallback, useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
-import { ContentSection, ContentState, TechnicalDetail } from '../../components/content/ContentBlocks'
+import { ContentSection, ContentState } from '../../components/content/ContentBlocks'
 import {
-  ActivityList,
   HoldingsTable,
   LatestCheck,
   PerformanceChart,
   PerformanceKpis,
   TransactionsTable
 } from '../platformBots/RecordedPerformance'
-import { historyNote, STATUS_LABEL } from '../platformBots/platformBotsApi'
-import { moneyWhole, plural, sessionDate } from '../../ui/format'
+import { STATUS_LABEL } from '../platformBots/platformBotsApi'
+import { moneyWhole, plural } from '../../ui/format'
 import {
   AUDIENCE_LABEL,
   followPublicProfile,
@@ -20,7 +19,6 @@ import {
   unfollowPublicProfile
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
-import { PublishedResearchBody } from './PublishedResearch'
 import CloneSchedule from './CloneSchedule'
 import ProfileCalendar from './ProfileCalendar'
 import ScheduleImport from './ScheduleImport'
@@ -107,7 +105,7 @@ export default function PublicProfilePage() {
     )
   }
 
-  const { profile, viewerRelationship, capabilities, publishedResearch, schedules, runtimeSchedule, simulation, bots, activity } = state.data
+  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots } = state.data
   const kindLabel = AUDIENCE_LABEL[profileAudience(profile)]
 
   return (
@@ -163,7 +161,7 @@ export default function PublicProfilePage() {
           {capabilities?.follow?.available && (
             <button
               type="button"
-              className="tl-btn tl-btn--secondary tl-btn--sm"
+              className="tl-btn tl-btn--secondary"
               data-testid="action-follow"
               disabled={followBusy}
               onClick={toggleFollow}
@@ -217,48 +215,24 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Published research"
-        testId="section-research"
+        title="Simulated performance"
+        testId="section-performance"
       >
-        {!publishedResearch?.length ? (
-          <ContentState
-            title="No published research"
-            description="Published investigations appear here."
-            testId="research-empty"
-          />
+        {!simulation ? (
+          <ContentState title="No simulated record" testId="performance-empty" />
         ) : (
-          <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
-            {publishedResearch.map(item => (
-              <article key={item.id} className="tl-profile-card" data-testid="published-research-item">
-                <div className="tl-profile-card__head">
-                  <h3 className="tl-profile-card__title">{item.headline}</h3>
-                  <span className="tl-small tl-muted">{sessionDate(item.sessionDate, { year: true })}</span>
-                </div>
-                <PublishedResearchBody item={item} />
-                {item.citedEvidenceRefs?.length > 0 && (
-                  <TechnicalDetail label={`Cited evidence (${item.citedEvidenceRefs.length})`}>
-                    <ul style={{ margin: 0, paddingLeft: 18 }}>
-                      {item.citedEvidenceRefs.map((ref, idx) => (
-                        <li key={`${ref.source}-${ref.sourceItemId}-${idx}`}>
-                          <code>{ref.source}</code> · {ref.sourceItemId}
-                          {ref.asOf ? ` (${ref.asOf})` : ''}
-                        </li>
-                      ))}
-                    </ul>
-                  </TechnicalDetail>
-                )}
-              </article>
-            ))}
+          <div className="tl-recorded" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>
+            <LatestCheck bot={simulation} />
+            <PerformanceKpis bot={simulation} />
+            <PerformanceChart bot={simulation} />
+            <h3 className="tl-content-subheading">Positions</h3>
+            <HoldingsTable positions={simulation.positions} />
+            <h3 className="tl-content-subheading">Transactions</h3>
+            <TransactionsTable transactions={simulation.transactions} />
+            <p className="tl-public-disclosure tl-small tl-muted">{simulation.disclosure}</p>
           </div>
         )}
       </ContentSection>
-
-      {capabilities?.converse?.available && (
-        <ContentSection title="Private" testId="section-private">
-          <p className="tl-private-note">Only you see this conversation. It stays off the published research.</p>
-          <ProfileConversation handle={profile.handle} />
-        </ContentSection>
-      )}
 
       <ContentSection
         title="Schedule"
@@ -266,11 +240,7 @@ export default function PublicProfilePage() {
       >
         <ProfileCalendar handle={profile.handle} />
         {!schedules?.length && !runtimeSchedule?.slots?.length ? (
-          <ContentState
-            title="No published schedule"
-            description="A published research schedule appears here."
-            testId="schedules-empty"
-          />
+          <ContentState title="No schedule" testId="schedules-empty" />
         ) : (
           <div style={{ display: 'flex', flexDirection: 'column', gap: 16 }}>
             {schedules.map(sched => (
@@ -309,44 +279,11 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       <ContentSection
-        title="Simulated performance"
-        testId="section-performance"
-      >
-        {!simulation ? (
-          <ContentState
-            title="No simulated record"
-            description="Performance appears when a simulated portfolio is linked."
-            testId="performance-empty"
-          />
-        ) : (
-          <div className="tl-recorded" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>
-            <p className="tl-content-help">
-              <strong>Simulated paper portfolio · {STATUS_LABEL[simulation.status] ?? simulation.status}.</strong>{' '}
-              {historyNote(simulation)}.
-              {simulation.asOf ? ` Values as of the ${sessionDate(simulation.asOf, { year: true })} close.` : ''}
-            </p>
-            <LatestCheck bot={simulation} />
-            <PerformanceKpis bot={simulation} />
-            <PerformanceChart bot={simulation} />
-            <h3 className="tl-content-subheading">Current simulated positions</h3>
-            <HoldingsTable positions={simulation.positions} />
-            <h3 className="tl-content-subheading">Simulated transaction history</h3>
-            <TransactionsTable transactions={simulation.transactions} />
-            <p className="tl-public-disclosure tl-small tl-muted">{simulation.disclosure}</p>
-          </div>
-        )}
-      </ContentSection>
-
-      <ContentSection
-        title="Simulated strategies"
+        title="Bots"
         testId="section-bots"
       >
         {!bots?.length ? (
-          <ContentState
-            title="No simulated strategies"
-            description="Strategies on the linked portfolio appear here."
-            testId="bots-empty"
-          />
+          <ContentState title="No bots" testId="bots-empty" />
         ) : (
           <div className="tl-profile-grid">
             {bots.map(bot => (
@@ -378,12 +315,11 @@ export default function PublicProfilePage() {
         )}
       </ContentSection>
 
-      <ContentSection
-        title="Activity"
-        testId="section-activity"
-      >
-        <ActivityList activity={activity ?? []} />
-      </ContentSection>
+      {capabilities?.converse?.available && (
+        <ContentSection title="Private" testId="section-private">
+          <ProfileConversation handle={profile.handle} />
+        </ContentSection>
+      )}
     </main>
   )
 }

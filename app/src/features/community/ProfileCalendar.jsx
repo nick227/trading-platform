@@ -1,13 +1,13 @@
 import { useCallback, useEffect, useState } from 'react'
 import ActivityCalendar from './ActivityCalendar'
-import { loadProfileCalendar } from './communityApi'
+import * as communityApi from './communityApi'
 
 export default function ProfileCalendar({ handle }) {
   const [state, setState] = useState({ status: 'loading', data: null })
   const load = useCallback(async month => {
     setState(current => ({ ...current, status: 'loading' }))
     try {
-      setState({ status: 'ready', data: await loadProfileCalendar(handle, month) })
+      setState({ status: 'ready', data: await communityApi.loadProfileCalendar(handle, month) })
     } catch {
       setState({ status: 'error', data: null })
     }

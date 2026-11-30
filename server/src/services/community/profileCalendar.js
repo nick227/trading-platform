@@ -68,7 +68,10 @@ export async function getProfileCalendar(handle, { month, now = new Date(), pris
       kind: 'research',
       at: publication.publishedAt,
       label: publication.headline,
-      summary: publication.summary
+      summary: publication.summary,
+      conclusions: Array.isArray(publication.payload?.conclusions) ? publication.payload.conclusions : [],
+      revisions: Array.isArray(publication.payload?.hypothesisRevisions) ? publication.payload.hypothesisRevisions : [],
+      outcomes: Array.isArray(publication.payload?.outcomes) ? publication.payload.outcomes : []
     })
   }
   for (const day of days.values()) {

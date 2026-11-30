@@ -32,7 +32,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     cleanup()
   })
 
-  it('renders platform personality identity, philosophy, published research, schedules, recorded paper performance, bots, activity, and independent gated actions', async () => {
+  it('renders identity, approach, simulated performance, schedule, and bots', async () => {
     vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
       profile: {
         id: 'prof_evelyn',
@@ -148,7 +148,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByRole('heading', { level: 1, name: 'Evelyn' })).toBeInTheDocument()
     expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI')
     expect(screen.getByText('Evidence-grounded fundamental investigation before capital commitment.')).toBeInTheDocument()
-    expect(screen.getByText('Transportation margin resilience')).toBeInTheDocument()
+    expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
     expect(screen.getByText('Market conditions review')).toBeInTheDocument()
     expect(screen.getByText('Wednesday · After close')).toBeInTheDocument()
     expect(screen.getByTestId('profile-recorded-simulation')).toBeInTheDocument()
@@ -201,7 +201,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('profile-operated-by')).toHaveTextContent('Operated by @maya')
     expect(screen.getByTestId('action-publish')).toHaveAttribute('href', '/profile/public')
     expect(screen.getByTestId('philosophy-empty')).toBeInTheDocument()
-    expect(screen.getByTestId('research-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
     expect(screen.getByTestId('schedules-empty')).toBeInTheDocument()
     expect(screen.getByTestId('performance-empty')).toBeInTheDocument()
     expect(screen.getByTestId('bots-empty')).toBeInTheDocument()
