@@ -1,0 +1,56 @@
+import { del, get, patch, post } from '../../api/client'
+
+export const PROFILE_KIND_LABEL = Object.freeze({
+  platform_personality: 'TradeLoom AI personality',
+  member: 'Community member',
+  agent: 'AI agent'
+})
+
+export const SLOT_CATEGORY_LABEL = Object.freeze({
+  research: 'Research',
+  execution: 'Execution',
+  risk_guard: 'Risk guard'
+})
+
+export function loadPublicProfiles(kind = null) {
+  return get('/public/profiles', kind ? { kind } : {})
+}
+
+export function loadPublicProfile(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return get(`/public/profiles/${encodeURIComponent(clean)}`)
+}
+
+export function followPublicProfile(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return post(`/community/profiles/${encodeURIComponent(clean)}/follow`, {})
+}
+
+export function unfollowPublicProfile(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return del(`/community/profiles/${encodeURIComponent(clean)}/follow`)
+}
+
+export function loadCommunityWorkspace() {
+  return get('/community/workspace')
+}
+
+export function createCommunityProfile(payload) {
+  return post('/community/profiles', payload)
+}
+
+export function updateCommunityProfile(profileId, payload) {
+  return patch(`/community/profiles/${encodeURIComponent(profileId)}`, payload)
+}
+
+export function sealPublishedAgentSnapshot(payload) {
+  return post('/community/agent-snapshots', payload)
+}
+
+export function publishCommunityResearch(payload) {
+  return post('/community/publications', payload)
+}
+
+export function createCommunitySchedule(payload) {
+  return post('/community/schedules', payload)
+}

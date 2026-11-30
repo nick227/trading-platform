@@ -1,6 +1,6 @@
 import { PageIdentity } from '../../components/content/ContentBlocks'
 import { useEffect, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { get } from '../../api/client'
 import { useAuth } from '../../app/AuthProvider'
 import { getTradingMode, isSimulated } from '../../components/ModeBadge'
@@ -54,7 +54,13 @@ export default function AccountPage() {
             </div>
           </div>
 
-          <div className="tl-account-card__footer">
+          <div className="tl-account-card__footer" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">
+              Public profiles &amp; publishing
+            </Link>
+            <Link to="/profiles" className="tl-btn tl-btn--quiet tl-btn--sm">
+              Browse community profiles
+            </Link>
             <button
               type="button"
               className="tl-btn tl-btn--sm"

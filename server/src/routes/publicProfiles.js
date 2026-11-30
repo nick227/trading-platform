@@ -1,0 +1,62 @@
+import prisma from '../loaders/prisma.js'
+import {
+  getPublicProfileDetail,
+  listPublicProfileDirectory
+} from '../services/community/index.js'
+
+async function resolveOptionalViewerId(request, prismaClient = prisma) {
+  try {
+    await request.jwtVerify()
+    const sub = request.user?.sub
+    if (!sub) return null
+    const user = await prismaClient.user.findUnique({
+      where: { id: sub },
+      select: { id: true, status: true }
+    })
+    return user && user.status !== 'suspended' ? user.id : null
+  } catch {
+    return null
+  }
+}
+
+function sendCommunityError(reply, err) {
+  const status = Number.isInteger(err?.statusCode) ? err.statusCode : 500
+  if (status >= 500) throw err
+  return reply.code(status).send({
+    error: {
+      code: err.code || 'COMMUNITY_ERROR',
+      message: err.message,
+      ...(err.field ? { field: err.field } : {})
+    }
+  })
+}
+
+/**
+ * /api/public/profiles — public directory and unified profile surface for
+ * platform personalities, human community members, and showcased AI agents.
+ */
+export default async function publicProfileRoutes(app) {
+  app.get('/', async (request, reply) => {
+    try {
+      const kind = request.query?.kind ?? null
+      const limit = request.query?.limit ?? 50
+      const data = await listPublicProfileDirectory({ kind, limit })
+      reply.header('Cache-Control', 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/:handle', async (request, reply) => {
+    try {
+      const viewerUserId = await resolveOptionalViewerId(request)
+      const data = await getPublicProfileDetail(String(request.params.handle ?? ''), { viewerUserId })
+      // Viewer-aware responses carry follow/owner state and must never be cached publicly.
+      reply.header('Cache-Control', viewerUserId ? 'private, no-store' : 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+}

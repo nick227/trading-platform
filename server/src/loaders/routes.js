@@ -21,6 +21,8 @@ import backtestRoutes from '../routes/backtests.js'
 import publicStrategyRoutes from '../routes/publicStrategies.js'
 import publicPlatformBotRoutes from '../routes/publicPlatformBots.js'
 import publicAiStockTraderRoutes from '../routes/publicAiStockTrader.js'
+import publicProfileRoutes from '../routes/publicProfiles.js'
+import communityRoutes from '../routes/community.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
 import adminRoutes from '../routes/adminRoutes.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
@@ -36,6 +38,7 @@ export default async function registerRoutes(app) {
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).
   await app.register(publicPlatformBotRoutes, { prefix: '/api/public/platform-bots' })
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
+  await app.register(publicProfileRoutes, { prefix: '/api/public/profiles' })
   await app.register(aiStrategyRoutes, { prefix: '/api/ai' })
   await app.register(strategiesRoutes,  { prefix: '/api/strategies' })
   await app.register(predictionsRoutes, { prefix: '/api/predictions' })
@@ -50,6 +53,7 @@ export default async function registerRoutes(app) {
     await secured.register(botRoutes, { prefix: '/api/bots' })
     await secured.register(researchPartnerRoutes, { prefix: '/api/research-partners' })
     await secured.register(backtestRoutes, { prefix: '/api/backtests' })
+    await secured.register(communityRoutes, { prefix: '/api/community' })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })
