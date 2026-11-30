@@ -25,7 +25,7 @@ export function createConversationDraftService({
   }
   async function contextFor(partnerId, partner, session) {
     const recent = await db.researchSession.findMany({
-      where: { partnerId }, orderBy: { createdAt: 'desc' }, take: 5,
+      where: { partnerId, viewerUserId: null }, orderBy: { createdAt: 'desc' }, take: 5,
       select: { question: true, status: true }
     })
     return {

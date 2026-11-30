@@ -64,6 +64,32 @@ ALTER TABLE `PublishedAgentSnapshot`
 
 A schedule pins that id beside the mandate version. Private messages stay on the partner.
 
+## Viewer conversations
+
+Antigravity calls `openViewerConversation` only after its public profile authorizes that viewer. The function is not an owner route. It stamps `ResearchSession.viewerUserId` and pins the published configuration version id supplied by the caller. The owner's session list, activity feed, and interpreter context require `viewerUserId` null, so one viewer's messages are not returned to the owner or to another viewer. A viewer conversation does not revise the mandate or the configuration.
+
+## Scheduled research
+
+Antigravity owns recurrence, calendars, and installation state. Cursor admits one queued research session through `admitScheduledResearch`:
+
+```json
+{
+  "ownerUserId": "user id",
+  "installationId": "opaque",
+  "scheduleVersionId": "opaque",
+  "occurrenceId": "opaque",
+  "activityId": "opaque",
+  "agent": {
+    "agentId": "ResearchPartner.id",
+    "configurationVersionId": "AgentConfigurationVersion.id",
+    "mandateVersionId": "ResearchMandateVersion.id"
+  },
+  "question": "optional"
+}
+```
+
+Both version rows must belong to that partner, and the partner must belong to `ownerUserId`. The admission key is `installationId:occurrenceId:activityId`. A retry returns the original session and does not re-resolve versions or place an order. Running the model remains the existing explicit research action.
+
 ## Left to Codex
 
 Further source adapters, forecast-contract checks, and evidence-quality rules. Do not register a new provider here.

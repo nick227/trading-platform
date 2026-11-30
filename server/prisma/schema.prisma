@@ -871,6 +871,8 @@ model ResearchSession {
   parentSessionId String?  @db.VarChar(191)
   mandateVersion Int
   configurationVersionId String? @db.VarChar(191)
+  viewerUserId   String?   @db.VarChar(191)
+  admissionKey   String?   @unique @db.VarChar(191)
   question       String    @db.Text
   status         String    @default("queued") @db.VarChar(20)
   report         Json?
@@ -882,6 +884,7 @@ model ResearchSession {
   messages       ResearchMessage[]
   thesisAssessments ResearchThesisAssessment[]
   @@index([partnerId, createdAt])
+  @@index([partnerId, viewerUserId, createdAt])
   @@index([parentSessionId])
   @@index([configurationVersionId])
   @@index([status, createdAt])

@@ -71,7 +71,9 @@ export function createResearchSessionService({
   }
   async function ownedSession(userId, partnerId, sessionId) {
     await ownedPartner(userId, partnerId)
-    const session = await db.researchSession.findFirst({ where: { id: sessionId, partnerId } })
+    const session = await db.researchSession.findFirst({
+      where: { id: sessionId, partnerId, viewerUserId: null }
+    })
     if (!session) throw new ResearchPartnerNotFoundError()
     return session
   }
@@ -122,7 +124,9 @@ export function createResearchSessionService({
     },
     async list(userId, partnerId) {
       await ownedPartner(userId, partnerId)
-      return db.researchSession.findMany({ where: { partnerId }, orderBy: { createdAt: 'desc' }, take: 100 })
+      return db.researchSession.findMany({
+        where: { partnerId, viewerUserId: null }, orderBy: { createdAt: 'desc' }, take: 100
+      })
     },
     async get(userId, partnerId, sessionId) {
       const session = await ownedSession(userId, partnerId, sessionId)

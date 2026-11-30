@@ -7,6 +7,7 @@ import ModeBadge from './ModeBadge'
 const routes = [
   // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') },
+  { path: '/my-agents', label: 'My Agents', match: p => p.startsWith('/my-agents') || p.startsWith('/research-partners') },
   { path: '/strategies', label: 'Strategies', match: p => p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]

@@ -15,7 +15,7 @@ export function createResearchActivityTimeline({ db = prisma } = {}) {
       if (!partner) throw new ResearchPartnerNotFoundError()
       const [sessions, drafts, strategies, backtests, activations] = await Promise.all([
         db.researchSession.findMany({
-          where: { partnerId }, orderBy: { createdAt: 'desc' }, take: 40,
+          where: { partnerId, viewerUserId: null }, orderBy: { createdAt: 'desc' }, take: 40,
           select: { id: true, question: true, status: true, error: true, createdAt: true,
             completedAt: true, parentSessionId: true, report: true }
         }),

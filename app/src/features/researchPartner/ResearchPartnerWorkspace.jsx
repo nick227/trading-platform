@@ -3,7 +3,7 @@ import { useCallback, useEffect, useState } from 'react'
 import {
   approveMandate, createResearchPartner, createResearchSession, getResearchPartner,
   reviseAgentConfiguration, getConfigurationSchema, proposeAgentConfiguration,
-  listResearchPartners, listResearchSessions, runResearchSession,
+  listResearchPartners, listResearchSessions, listResearchPaperStrategies, runResearchSession,
   getResearchSession, addResearchFeedback, createFollowUpResearch, interpretResearchMessage,
   listConversationDrafts, answerResearchClarification, closeConversationDraft
 } from './researchPartnerApi'
@@ -17,6 +17,8 @@ import ResearchViewLinks from './ResearchViewLinks'
 import { researchAgentStatus } from '../../ui/agents/agentExperience'
 import { resolveResearchIntent } from './researchIntent'
 import AgentConfigurationFields from './AgentConfigurationFields'
+import AgentRoster from './AgentRoster'
+import AgentHistory from './AgentHistory'
 import './researchPartnerWorkspace.css'
 
 const message = error => error?.serverMessage || error?.message || 'Request failed'
@@ -113,6 +115,8 @@ export default function ResearchPartnerWorkspace() {
   const [schema, setSchema] = useState(null)
   const [draft, setDraft] = useState(null)
   const [configProposal, setConfigProposal] = useState(null)
+  const [creating, setCreating] = useState(false)
+  const [strategies, setStrategies] = useState([])
   const [question, setQuestion] = useState('')
   const [directionSeed, setDirectionSeed] = useState('')
   const [interpretWithAI, setInterpretWithAI] = useState(false)
@@ -129,6 +133,7 @@ export default function ResearchPartnerWorkspace() {
       const full = await getResearchPartner(items[0].id)
       setPartner(full)
       setSessions(await listResearchSessions(full.id))
+      setStrategies(await listResearchPaperStrategies(full.id))
       const drafts = await listConversationDrafts(full.id)
       setProposedIntent(drafts.find(d => d.status === 'pending') || null)
     }
@@ -179,7 +184,8 @@ export default function ResearchPartnerWorkspace() {
         ? { name, objective, configuration: draft }
         : { name, objective, preset: 'balanced' })
       const full = await getResearchPartner(created.id)
-      setPartner(full); setPartners(old => [created, ...old]); setSessions([])
+      setPartner(full); setPartners(old => [created, ...old]); setSessions([]); setStrategies([])
+      setCreating(false)
       setName(''); setObjective(''); setSelected(null); setFocus('research'); setDirectionSeed(''); setProposedIntent(null); setClarificationAnswer('')
     })
   }
@@ -187,6 +193,8 @@ export default function ResearchPartnerWorkspace() {
     await action(async () => {
       setPartner(await getResearchPartner(id))
       setSessions(await listResearchSessions(id))
+      setStrategies(await listResearchPaperStrategies(id))
+      setCreating(false)
       setSelected(null)
       setFocus('research'); setDirectionSeed(''); setClarificationAnswer('')
       const drafts = await listConversationDrafts(id)
@@ -321,21 +329,17 @@ export default function ResearchPartnerWorkspace() {
   }
   return <main className="tl-page rp-page" data-testid="research-partner-workspace">
     <section className="tl-section">
-      <AgentHeader title="AI Research Partner" kind="research"
+      <AgentHeader title="My Agents" kind="research"
         status={researchAgentStatus({partner,selected,busy,error})}
-        description="Set the questions that matter to you. Investigate companies and ideas while preserving the evidence and conclusions."
+        description="Create an agent, talk with it, and keep each agent's research and simulated decisions separate."
         detail="Research only. No trade orders or brokerage connection."/>
     </section>
     {error && <div role="alert" className="tl-notice tl-notice--error">{error}</div>}
     {notice && <p role="status" className="tl-section-note">{notice}</p>}
-    {partners.length > 1 && <section className="tl-section">
-      <label htmlFor="rp-select">Research partner</label>
-      <select id="rp-select" value={partner?.id || ''} disabled={busy} onChange={e => onSelect(e.target.value)}>
-        {partners.map(p => <option value={p.id} key={p.id}>{p.name}</option>)}
-      </select>
-    </section>}
-    {!partner && <section className="tl-section">
-      <h2 className="tl-section-title">Create a research partner</h2>
+    {!!partners.length && <AgentRoster partners={partners} selectedId={partner?.id} disabled={busy}
+      onSelect={onSelect} onCreate={() => setCreating(true)} />}
+    {(!partner || creating) && <section className="tl-section">
+      <h2 className="tl-section-title">{partner ? 'New agent' : 'Create an agent'}</h2>
       <form className="rp-form" onSubmit={onCreate}>
         <label htmlFor="rp-name">Name</label>
         <input id="rp-name" value={name} onChange={e => setName(e.target.value)}
@@ -344,10 +348,11 @@ export default function ResearchPartnerWorkspace() {
         <label htmlFor="rp-objective">What should it investigate?</label>
         <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
           rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
-        <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Create research partner</button>
+        <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Create agent</button>
+        {partner && <button className="tl-btn" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button>}
       </form>
     </section>}
-    {partner && <>
+    {partner && !creating && <>
       <section className="tl-section rp-context">
         <div className="tl-section-head">
           <h2 className="tl-section-title">{partner.name}</h2>
@@ -355,21 +360,6 @@ export default function ResearchPartnerWorkspace() {
           {partner.configuration && <span className="tl-tag">Configuration v{partner.configuration.version}</span>}
         </div>
         <p>{partner.mandate?.content?.objective}</p>
-        {partner.configuration && <form className="rp-form" onSubmit={onSaveConfiguration}>
-          <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
-          <button className="tl-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
-          <p className="tl-section-note">Saving writes the next configuration version. Existing conversations stay on this partner. The research objective stays unchanged.</p>
-        </form>}
-        <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || partner.id}>
-          <summary>Change research direction</summary>
-          <p className="tl-section-note">Research goals are hypotheses, not verified claims. Changes require approval.</p>
-          <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
-            onApproved={async () => {
-              setPartner(await getResearchPartner(partner.id))
-              setDirectionSeed('')
-              setNotice('Your approved research mandate is saved as a new version.')
-            }} />
-        </details>
       </section>
       <div className="rp-focused-workspace" key={partner.id}>
         {focus === 'research' && <>
@@ -428,6 +418,7 @@ export default function ResearchPartnerWorkspace() {
           {selected && <Report key={selected.id} session={selected} onFeedback={onFeedback}
             onFollowUp={onFollowUp} onRun={onRun}
             onCreateStrategy={()=>setFocus('strategies')} busy={busy}/>}
+          <AgentHistory sessions={sessions} strategies={strategies} onOpen={onSelectSession} />
           {!selected && <section className="tl-section rp-workspace-empty">
             <h3>Current investigation</h3>
             <p className="tl-section-note">Ask a question or open a previous investigation to review its findings.</p>
@@ -459,6 +450,24 @@ export default function ResearchPartnerWorkspace() {
           </button>)}</div>
         </section>}
       </div>
+      <details className="rp-direction-disclosure">
+        <summary>Personality and research</summary>
+        {partner.configuration && <form className="rp-form" onSubmit={onSaveConfiguration}>
+          <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+          <button className="tl-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
+          <p className="tl-section-note">Saving writes the next configuration version. Existing conversations stay with this agent. The research objective stays unchanged.</p>
+        </form>}
+      </details>
+      <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || partner.id}>
+        <summary>Change research direction</summary>
+        <p className="tl-section-note">Research goals are hypotheses, not verified claims. Changes require approval.</p>
+        <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
+          onApproved={async () => {
+            setPartner(await getResearchPartner(partner.id))
+            setDirectionSeed('')
+            setNotice('Your approved research mandate is saved as a new version.')
+          }} />
+      </details>
       <ResearchViewLinks current={focus} onSelect={setFocus}/>
     </>}
   </main>

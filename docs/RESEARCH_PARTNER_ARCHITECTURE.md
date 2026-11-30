@@ -1,5 +1,7 @@
 # Configurable AI Research Partner
 
+The current agent architecture and development ownership are defined in [Unified AI Agent Architecture](UNIFIED_AGENT_ARCHITECTURE.md). The notes below describe the historical RP-01 implementation.
+
 RP-01 establishes user-owned research-only persistence, immutable versions of the user's mandate, and bounded validation.
 
 ## Records
@@ -14,4 +16,4 @@ Research Partner records do not create trading bots, portfolios or executions. H
 MySQL/MariaDB migration supplied. Deploy via the application's established migration mechanism, not both raw SQL and prisma db push on the same schema. No deployment or migration was performed by this PR.
 
 ## Parallel work
-Flagship MRs 19-22 are separately owned by Antigravity. Avoid editing shared AI framework files in RP releases.
+Historical RP releases separated flagship work from Research Partner work. Current ownership is superseded by the explicit file ownership map in [Unified AI Agent Architecture](UNIFIED_AGENT_ARCHITECTURE.md): Cursor owns agent infrastructure, Antigravity owns profiles and schedules, and Codex owns architecture reconciliation and integration review.
