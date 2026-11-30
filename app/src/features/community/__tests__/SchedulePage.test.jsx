@@ -1,4 +1,4 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import SchedulePage, { shiftMonth, monthTitle } from '../SchedulePage'
@@ -22,6 +22,9 @@ const calendar = (over = {}) => ({
 const renderPage = () => render(<MemoryRouter><SchedulePage /></MemoryRouter>)
 
 describe('SchedulePage', () => {
+  beforeEach(() => {
+    vi.spyOn(api, 'loadOwnedSchedules').mockResolvedValue({ installations: [] })
+  })
   afterEach(() => cleanup())
 
   it('shows recorded and scheduled activity for the selected day and keeps imports gated', async () => {
@@ -49,6 +52,32 @@ describe('SchedulePage', () => {
     vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({ programs: { aiBots: 0, ruleBots: 0, pausedBots: 0, researchAgents: 0, importedSchedules: 0, activeMonitors: 0, pendingProposals: 0 } }))
     renderPage()
     expect(await screen.findByTestId('cal-empty')).toBeInTheDocument()
+  })
+
+  it('pauses an imported schedule and opens completed research', async () => {
+    vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({
+      days: [day('2026-11-24', {
+        isToday: true,
+        activity: { fills: 0, decisions: 0, riskHolds: 0, research: 1 },
+        items: [{ kind: 'research', at: '2026-11-24T23:30:00Z', label: 'Research completed: Review margins', sessionId: 'sess_1', agentName: 'Ada' }]
+      })]
+    }))
+    vi.spyOn(api, 'loadOwnedSchedules').mockResolvedValue({
+      installations: [{ id: 'inst_1', title: 'Weekly review', status: 'active', revision: 2, customized: false }]
+    })
+    const update = vi.spyOn(api, 'updateOwnedSchedule').mockResolvedValue({ id: 'inst_1', status: 'paused', revision: 3 })
+    vi.spyOn(api, 'loadCompletedResearch').mockResolvedValue({
+      summary: 'Margins held.',
+      conclusions: [{ claim: 'Diesel costs fell', assessment: 'supported' }],
+      hypothesisRevisions: [],
+      outcomes: []
+    })
+    renderPage()
+    await screen.findByTestId('imported-schedules')
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
+    await waitFor(() => expect(update).toHaveBeenCalledWith('inst_1', { expectedRevision: 2, status: 'paused' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open research' }))
+    expect(await screen.findByTestId('completed-research')).toHaveTextContent('Diesel costs fell')
   })
 
   it('month helpers', () => {

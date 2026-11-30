@@ -465,6 +465,52 @@ function sanitizeEvidenceRefs(rawRefs) {
   })
 }
 
+function clipText(value, max) {
+  return typeof value === 'string' ? value.trim().slice(0, max) : ''
+}
+
+/** Fields safe to copy into a publication. Omits questions, messages, memory, and usage. */
+export function projectPublishedResearch(report) {
+  const findings = Array.isArray(report?.findings) ? report.findings : []
+  const conclusions = findings.slice(0, 12).flatMap(item => {
+    const claim = clipText(item?.claim || item?.summary || item?.title, 500)
+    if (!claim) return []
+    const assessment = clipText(item?.assessment, 24)
+    const reasoning = clipText(item?.reasoning, 1200)
+    const symbol = clipText(item?.symbol, 12)
+    return [{
+      claim,
+      ...(assessment ? { assessment } : {}),
+      ...(reasoning ? { reasoning } : {}),
+      ...(symbol ? { symbol } : {})
+    }]
+  })
+  const review = report?.analyticalReview
+  const updated = new Set(Array.isArray(review?.updatedIds) ? review.updatedIds : [])
+  const hypotheses = Array.isArray(review?.hypotheses) ? review.hypotheses : []
+  const hypothesisRevisions = hypotheses.filter(row => (
+    row && updated.has(row.id) && ['revised', 'challenged', 'retired'].includes(row.status)
+  )).slice(0, 8).flatMap(row => {
+    const statement = clipText(row.statement, 600)
+    const reason = clipText(row.reason, 600)
+    if (!statement || !reason) return []
+    return [{ statement, status: row.status, reason }]
+  })
+  const outcomes = findings.slice(0, 12).flatMap(item => {
+    const status = clipText(item?.observedOutcome?.status, 40)
+    if (!status || status === 'not_applicable') return []
+    const claim = clipText(item?.claim || item?.summary || item?.title, 200)
+    if (!claim) return []
+    return [{
+      claim,
+      symbol: clipText(item?.symbol, 12) || null,
+      status,
+      reason: clipText(item.observedOutcome.reason, 300) || null
+    }]
+  })
+  return { conclusions, hypothesisRevisions, outcomes }
+}
+
 /**
  * Projects an existing completed ResearchSession or BotEvent researchBundle into an immutable
  * PublicResearchPublication without exposing private messages, conversation drafts, or raw rows.
@@ -535,6 +581,7 @@ export function buildPublicResearchPublication({
       sourceKind: 'research_session',
       mandateVersion: Number.isSafeInteger(session.mandateVersion) ? session.mandateVersion : null,
       findings,
+      ...projectPublishedResearch(report),
       citedEvidenceRefs: sanitizeEvidenceRefs(report.evidenceReferences ?? report.sources ?? [])
     }
   } else {

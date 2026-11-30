@@ -1,6 +1,7 @@
 import prisma from '../loaders/prisma.js'
 import {
   getPublicProfileDetail,
+  listCommunityResearchFeed,
   listPublicProfileDirectory
 } from '../services/community/index.js'
 
@@ -42,6 +43,17 @@ export default async function publicProfileRoutes(app) {
       const limit = request.query?.limit ?? 50
       const data = await listPublicProfileDirectory({ kind, limit })
       reply.header('Cache-Control', 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  app.get('/feed', async (request, reply) => {
+    try {
+      const viewerUserId = await resolveOptionalViewerId(request)
+      const data = await listCommunityResearchFeed(viewerUserId)
+      reply.header('Cache-Control', viewerUserId ? 'private, no-store' : 'public, max-age=60')
       return { data }
     } catch (err) {
       return sendCommunityError(reply, err)
