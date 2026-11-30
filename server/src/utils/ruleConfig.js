@@ -45,6 +45,10 @@ export function ruleConfigError(type, config = {}) {
       const p = Number(c.pct)
       return Number.isFinite(p) && p > 0 && p <= 90 ? null : 'Stop-loss must be between 0% and 90% below cost.'
     }
+    case 'take_profit': {
+      const p = Number(c.pct)
+      return Number.isFinite(p) && p > 0 && p <= 100 ? null : 'Take-profit must be between 0% and 100% above cost.'
+    }
     case 'trend_filter':
       return typeof (c.symbol ?? 'SPY') === 'string' ? null : 'Trend filter needs a symbol.'
     default:

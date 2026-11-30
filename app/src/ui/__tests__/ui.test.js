@@ -12,6 +12,13 @@ describe('describeBot (plain-language rules)', () => {
     expect(describeGuards(dca)).toEqual(['Up to $750 per order', '$5,000 simulated capital', 'Regular market hours only', 'At most one trade per symbol per day'])
     expect(describeGuards({ config: { tickers: ['SPY'] }, rules: [{ type: 'position_limit', config: { maxShares: 100 } }] })).toContain('Stops buying after it holds 100 shares')
     expect(describeGuards({ config: { tickers: ['SPY', 'QQQ'] }, rules: [{ type: 'position_limit', config: { maxShares: 100 } }] })).toContain('Holds at most 100 shares per symbol')
+    expect(describeGuards({
+      config: { tickers: ['SPY'], entry: { rebuyBelowSalePct: 3 }, exit: { rules: [{ type: 'take_profit', config: { pct: 8 } }] } },
+      rules: [],
+    })).toEqual(expect.arrayContaining([
+      'Sells its shares when the price rises 8% above what it paid',
+      'Buys again only after the price falls 3% from its last sale',
+    ]))
   })
 
   it('omits template capital defaults, which the user chooses', () => {

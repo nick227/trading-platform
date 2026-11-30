@@ -72,6 +72,12 @@ export function assertValidConfig(config) {
   for (const [field, label] of [['allocatedAmount', 'Capital'], ['maxOrderNotional', 'Per-order limit'], ['quantity', 'Quantity']]) {
     if (config[field] !== undefined && !positive(config[field])) throw invalid(`${label} must be greater than 0.`, { field })
   }
+  if (config.entry !== undefined && config.entry !== null) {
+    const drop = Number(config.entry?.rebuyBelowSalePct)
+    if (!isPlain(config.entry) || !Number.isFinite(drop) || drop <= 0 || drop > 90) {
+      throw invalid('Rebuy drop must be between 0% and 90% below the last sale.', { field: 'entry' })
+    }
+  }
   if (config.exit !== undefined && config.exit !== null) {
     const rules = config.exit?.rules
     if (!isPlain(config.exit) || !Array.isArray(rules)) throw invalid('Exit must be { rules: [...] }.', { field: 'exit' })

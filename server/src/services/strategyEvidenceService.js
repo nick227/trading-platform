@@ -25,6 +25,7 @@ import { isResearchDriven } from '../../../worker/src/engine/researchDecision.js
 import { RISK_POLICY_VERSION } from '../../../worker/src/risk/riskCore.js'
 import { EXECUTION_MODELS, runBacktest } from '../../../worker/src/backtest/historicalRunner.js'
 import { canonical } from '../../../worker/src/backtest/priceData.js'
+import { isUnpublishedTemplate } from './unpublishedTemplates.js'
 
 export const STANDARD = Object.freeze({
   capital: 10_000,
@@ -138,6 +139,7 @@ export async function generateStrategyEvidence({ prismaClient = prisma, engine =
   const templates = await prismaClient.botTemplate.findMany({ orderBy: { id: 'asc' } })
   let created = 0
   for (const template of templates) {
+    if (isUnpublishedTemplate(template.id)) continue
     const v = canonicalStrategy(template)
     let version = await prismaClient.strategyVersion.findUnique({ where: { id: v.id } })
     if (!version) {
@@ -371,7 +373,7 @@ async function latestRows(prismaClient, versionId) {
 
 export async function listPublicStrategies({ prismaClient = prisma } = {}) {
   const allTemplates = await prismaClient.botTemplate.findMany({ orderBy: { id: 'asc' } })
-  const templates = allTemplates.filter((t) => t.id !== 'tmpl_ai_stock_trader')
+  const templates = allTemplates.filter((t) => t.id !== 'tmpl_ai_stock_trader' && !isUnpublishedTemplate(t.id))
   return Promise.all(templates.map(async (t) => {
     const version = await currentVersion(prismaClient, t)
     const { endDate, rows } = version ? await latestRows(prismaClient, version.id) : { endDate: null, rows: [] }
@@ -388,6 +390,7 @@ export async function listPublicStrategies({ prismaClient = prisma } = {}) {
 }
 
 export async function getPublicStrategy(templateId, { prismaClient = prisma, versionId = null } = {}) {
+  if (isUnpublishedTemplate(templateId)) return null
   const t = await prismaClient.botTemplate.findUnique({ where: { id: templateId } })
   if (!t) return null
   const current = canonicalStrategy(t)

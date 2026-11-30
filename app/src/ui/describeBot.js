@@ -51,9 +51,12 @@ export function describeGuards({ config = {}, rules = [] } = {}, { template = fa
   if (pc && pc.enabled !== false && isPos(pc.config?.pct)) out.push(`Only after the price ${pc.config.operator === 'below' ? 'fell' : 'rose'} ${pc.config.pct}% or more over ${pc.config.sessions} sessions`)
   for (const e of Array.isArray(config.exit?.rules) ? config.exit.rules : []) {
     if (e.type === 'stop_loss') out.push(`Sells its shares if the price falls ${e.config?.pct}% below what it paid`)
+    if (e.type === 'take_profit') out.push(`Sells its shares when the price rises ${e.config?.pct}% above what it paid`)
     if (e.type === 'trend_filter') out.push(`Sells its shares when ${e.config?.symbol ?? 'SPY'}’s trend turns down`)
     if (e.type === 'price_change' && e.config?.operator === 'below') out.push(`Sells its shares after a ${e.config?.pct}% fall over ${e.config?.sessions} sessions`)
   }
+  const rebuy = Number(config.entry?.rebuyBelowSalePct)
+  if (rebuy > 0) out.push(`Buys again only after the price falls ${rebuy}% from its last sale`)
   const pos = findRule(rules, 'position_limit')?.config
   const symbols = Array.isArray(config.tickers) ? config.tickers.filter(Boolean) : []
   if (pos?.maxPositions === 1) out.push('Holds at most one position')

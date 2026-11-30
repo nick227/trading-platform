@@ -13,7 +13,7 @@ import { evaluateTimeWindow } from './rules/timeWindow.js'
 import { cooldownDecision, windowMsFromConfig } from './rules/cooldown.js'
 import { dailyLossDecision } from './rules/dailyLoss.js'
 import { trendFilterDecision } from './rules/trendFilter.js'
-import { priceChangeDecision, relativeVolumeDecision, stopLossDecision } from './rules/marketConditions.js'
+import { priceChangeDecision, rebuyBelowSaleDecision, relativeVolumeDecision, stopLossDecision, takeProfitDecision } from './rules/marketConditions.js'
 
 /** Trade direction from bot config: 'buy' | 'sell' | null (never defaulted). */
 export function deriveDirection(bot) {
@@ -97,6 +97,7 @@ export function ruleDecision(rule, inputs) {
     case 'relative_volume': return relativeVolumeDecision(config, { volume: inputs.volume, avgVolume: inputs.avgVolume })
     case 'price_change': return priceChangeDecision(config, { closes: inputs.closes })
     case 'stop_loss': return stopLossDecision(config, { price: inputs.price, avgCost: inputs.avgCost })
+    case 'take_profit': return takeProfitDecision(config, { price: inputs.price, avgCost: inputs.avgCost })
     default: return { pass: true }
   }
 }
@@ -106,7 +107,35 @@ export function ruleDecision(rule, inputs) {
 // lots) and ANY exit rule triggers, it sells exactly those shares — never another bot's, never
 // short. Exits are checked before entry rules; the sell passes the same risk policy and limits.
 
-export const EXIT_RULE_TYPES = Object.freeze(['stop_loss', 'trend_filter', 'price_change'])
+export const EXIT_RULE_TYPES = Object.freeze(['stop_loss', 'take_profit', 'trend_filter', 'price_change'])
+
+/** Latest sell fill price for one symbol, or null when this bot has never sold it. */
+export function lastSellPrice(fills, ticker) {
+  const symbol = String(ticker).toUpperCase()
+  let bestAt = -Infinity
+  let price = null
+  for (const fill of fills ?? []) {
+    if (String(fill?.direction).toLowerCase() !== 'sell') continue
+    if (String(fill?.ticker ?? fill?.symbol).toUpperCase() !== symbol) continue
+    const px = Number(fill.filledPrice ?? fill.price)
+    const at = new Date(fill.filledAt ?? fill.createdAt ?? 0).getTime()
+    if (!(px > 0) || !Number.isFinite(at) || at < bestAt) continue
+    bestAt = at
+    price = px
+  }
+  return price
+}
+
+/**
+ * Buy gate for a bot that recycles one position. Absent dropPct passes, so other bots are unchanged.
+ * While it still holds shares the next buy waits. After it is flat, the next buy waits for the drop.
+ */
+export function entryGate({ dropPct, price, heldQty, lastSellPrice: sale }) {
+  const drop = Number(dropPct)
+  if (!(drop > 0)) return { pass: true }
+  if (Number(heldQty) > 0) return { pass: false, reason: 'rebuy_still_holding' }
+  return rebuyBelowSaleDecision(drop, { price, lastSellPrice: sale })
+}
 
 export function exitRulesOf(bot) {
   const rules = bot?.config?.exit?.rules

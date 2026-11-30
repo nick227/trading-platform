@@ -44,8 +44,9 @@ beforeEach(async () => {
 describe('platform strategy evidence', () => {
   it('publishes every strategy on every symbol and window, including untradeable ones', async () => {
     const out = await generateStrategyEvidence({ engine, config, now: NOW })
-    const designed = TEMPLATES.filter((t) => ['tmpl_spy_trend_filter', 'tmpl_momentum_sell', 'tmpl_dca_accumulator', 'tmpl_loss_guard'].includes(t.id)).length
-    expect(out).toMatchObject({ end: '2026-11-20', created: (TEMPLATES.length * 3 + designed * 2) * 2 })
+    const published = TEMPLATES.filter((t) => t.id !== 'tmpl_take_profit_rebuy')
+    const designed = published.filter((t) => ['tmpl_spy_trend_filter', 'tmpl_momentum_sell', 'tmpl_dca_accumulator', 'tmpl_loss_guard'].includes(t.id)).length
+    expect(out).toMatchObject({ end: '2026-11-20', created: (published.length * 3 + designed * 2) * 2 })
     const rows = await h.db.strategyEvidence.findMany({})
     const of = (id, w = '5Y', s = 'SPY') => rows.find((r) => r.templateId === id && r.window === w && r.symbol === s)
     expect(of('tmpl_alpha_research')).toMatchObject({ status: 'not_backtestable', reason: expect.stringMatching(/point-in-time research/) })
@@ -126,6 +127,7 @@ describe('platform strategy evidence', () => {
     expect(typeof mb.windows['5Y'].medianReturnPct).toBe('number')
     expect(mb.workshopAvailable).toBe(true)
     expect(list.body.data.find((s) => s.templateId === 'tmpl_ai_catalyst_momentum').workshopAvailable).toBe(false)
+    expect(list.body.data.find((s) => s.templateId === 'tmpl_take_profit_rebuy')).toBeUndefined()
     expect(list.body.data.find((s) => s.templateId === 'tmpl_alpha_research').windows['5Y']).toMatchObject({ status: 'not_backtestable', symbolsTested: 0 })
     const detail = await request(app.server).get('/api/public/strategies/tmpl_momentum_buy')
     expect(detail.body.data).toMatchObject({ definition: { parameters: { triggerPrice: 'close_before_window' } }, assumptions: expect.any(Array) })

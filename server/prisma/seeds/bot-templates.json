@@ -366,5 +366,55 @@
       "allocatedAmount": 10000
     },
     "rules": []
+  },
+  {
+    "id": "tmpl_take_profit_rebuy",
+    "name": "Take profit and rebuy",
+    "description": "Buys once with its working capital, sells when the price is 8% above cost, and buys again only after the price falls 3% from that sale.",
+    "botType": "rule_based",
+    "tags": [
+      "long",
+      "round-trip",
+      "canary"
+    ],
+    "config": {
+      "direction": "buy",
+      "tickers": [
+        "SPY"
+      ],
+      "capitalMode": "allocated",
+      "allocatedAmount": 10000,
+      "maxOrderNotional": 10800,
+      "entry": {
+        "rebuyBelowSalePct": 3
+      },
+      "exit": {
+        "rules": [
+          {
+            "type": "take_profit",
+            "config": {
+              "pct": 8
+            }
+          }
+        ]
+      }
+    },
+    "rules": [
+      {
+        "name": "Market Hours",
+        "type": "market_hours",
+        "config": {
+          "allowPremarket": false,
+          "allowAfterHours": false
+        }
+      },
+      {
+        "name": "After a sale",
+        "type": "cooldown",
+        "config": {
+          "cooldownHours": 24
+        }
+      }
+    ]
   }
 ]

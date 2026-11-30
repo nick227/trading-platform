@@ -23,7 +23,7 @@
  */
 import { calculateFifoAccounting, realizedPnlSince } from '../../../server/src/services/botAccountingService.js'
 import { maxDrawdown } from '../../../server/src/services/portfolioValuationService.js'
-import { computeBuyQuantity, deriveDirection, exitQuantity, exitRulesOf, ruleDecision, runExitRules, runRulePipeline, sellableFrom } from '../engine/decisionCore.js'
+import { computeBuyQuantity, deriveDirection, entryGate, exitQuantity, exitRulesOf, lastSellPrice, ruleDecision, runExitRules, runRulePipeline, sellableFrom } from '../engine/decisionCore.js'
 import {
   DEFAULT_RISK_SETTINGS, RISK_POLICY_VERSION, closedTradeWinRate, drawdownStress, executionConfidence,
   gateVerdict, legacyRiskChecks, portfolioExposure, scoreWinRate, stressInputs,
@@ -163,6 +163,13 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
         // Rule pipeline (same order and short-circuit as live).
         const outcome = await runRulePipeline(rules, withRegime)
         if (!outcome.pass) { skip(outcome.result.reason ?? `${outcome.rule.type}_blocked`); continue }
+        const gate = entryGate({
+          dropPct: bot.config?.entry?.rebuyBelowSalePct,
+          price: bar[4],
+          heldQty: accountQty,
+          lastSellPrice: lastSellPrice(fills, t),
+        })
+        if (!gate.pass) { skip(gate.reason); continue }
       }
 
       const quantity = side === 'buy' ? computeBuyQuantity({ bot, price: bar[4] })

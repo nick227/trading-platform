@@ -5,6 +5,7 @@ import { computeBotAccounting } from './botAccountingService.js'
 import { simulationConfig } from './simulationService.js'
 import { loadPriceMarks } from './portfolioValuationService.js'
 import { readBotPositionTheses } from './ai/readBotPositionTheses.js'
+import { isUnpublishedTemplate } from './unpublishedTemplates.js'
 
 /**
  * Simulator only: value open positions with the portfolio valuation marks (Alpha Engine's
@@ -185,13 +186,15 @@ export default {
     const where = {}
     if (botType) where.botType = botType
 
-    return prisma.botTemplate.findMany({
+    const templates = await prisma.botTemplate.findMany({
       where,
       orderBy: { createdAt: 'asc' }
     })
+    return templates.filter((t) => !isUnpublishedTemplate(t.id))
   },
 
   async getCatalogTemplate(id) {
+    if (isUnpublishedTemplate(id)) return null
     return prisma.botTemplate.findUnique({
       where: { id }
     })

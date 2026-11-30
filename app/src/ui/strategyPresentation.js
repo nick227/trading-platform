@@ -41,6 +41,7 @@ const WORKING_CAPITAL_TEMPLATES = new Set([
   'tmpl_loss_guard',
   'tmpl_spy_trend_filter',
   'tmpl_alpha_research',
+  'tmpl_take_profit_rebuy',
 ])
 
 export const ORDER_SIZE_LABEL = 'Order size ($)'

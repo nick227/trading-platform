@@ -21,8 +21,8 @@ import { engineClient } from '../../../server/src/clients/engine.js'
 import { fetchVerifiedResearchTrace, recordResearchDecision } from '../../../server/src/services/researchTraceService.js'
 import { linkResearchDecisionToExecution } from '../../../server/src/services/executionResearchService.js'
 import { calculateFifoAccounting, loadBotFills } from '../../../server/src/services/botAccountingService.js'
-import { computeBuyQuantity as coreBuyQuantity, deriveDirection, exitQuantity, exitRulesOf, runExitRules, runRulePipeline, sellableFrom } from './decisionCore.js'
-import { priceChangeDecision, relativeVolumeDecision, stopLossDecision } from './rules/marketConditions.js'
+import { computeBuyQuantity as coreBuyQuantity, deriveDirection, entryGate, exitQuantity, exitRulesOf, lastSellPrice, runExitRules, runRulePipeline, sellableFrom } from './decisionCore.js'
+import { priceChangeDecision, relativeVolumeDecision, stopLossDecision, takeProfitDecision } from './rules/marketConditions.js'
 import { isResearchDriven, resolveResearchPolicy, evaluateResearchDecision } from './researchDecision.js'
 import { currentSimSession, simulationConfig } from '../../../server/src/services/simulationService.js'
 import {
@@ -405,6 +405,21 @@ export async function evaluateBot(bot, ticker) {
       return
     }
 
+    if (!research && side === 'buy' && Number(bot.config?.entry?.rebuyBelowSalePct) > 0) {
+      const held = await botPosition(bot.id, ticker)
+      const sale = lastSellPrice(await loadBotFills(bot.id, { prismaClient: prisma }), ticker)
+      const gate = entryGate({
+        dropPct: bot.config?.entry?.rebuyBelowSalePct,
+        price: Number(tick?.last ?? tick?.ask ?? tick?.price),
+        heldQty: held.quantity,
+        lastSellPrice: sale,
+      })
+      if (!gate.pass) {
+        await maybeLogRuleBlock(bot, ticker, side, { id: 'entry', type: 'entry', name: 'Rebuy' }, gate)
+        return
+      }
+    }
+
     // If we get here, all rules passed - continue with execution
     if (research) {
       // The accepted decision (with its evidence) is written atomically with the execution.
@@ -486,6 +501,10 @@ async function evaluateExitRule(rule, ticker, held) {
     case 'stop_loss': {
       const q = priceCache.getIfFresh(ticker)
       return stopLossDecision(config, { price: q ? (q.last ?? q.ask) : null, avgCost: held.avgPrice })
+    }
+    case 'take_profit': {
+      const q = priceCache.getIfFresh(ticker)
+      return takeProfitDecision(config, { price: q ? (q.last ?? q.ask) : null, avgCost: held.avgPrice })
     }
     case 'trend_filter':
       return evaluateTrendFilter({ ...config, side: 'sell' })
