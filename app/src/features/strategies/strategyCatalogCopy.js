@@ -6,11 +6,11 @@
 export const STRATEGY_EXPLANATIONS = {
   tmpl_ai_catalyst_momentum: 'This strategy looks for potential stock trades using AI analysis. It reviews available market information, including price trends and trading volume, before proposing trades.',
   tmpl_alpha_research: 'This strategy follows research published by TradeLoom’s Alpha Engine. It considers trades only when the research is recent and meets its confidence and price requirements.',
-  tmpl_dca_accumulator: 'This strategy builds a position gradually instead of buying all at once. It invests a fixed $1,000 every 30 days, regardless of short-term price movements.',
-  tmpl_loss_guard: 'This strategy buys shares regularly and limits losses on the position. It sells when the price falls 10% below the average purchase cost and waits before buying again.',
-  tmpl_momentum_buy: 'This strategy attempts to buy stocks after their prices rise above a defined level. It also applies trading-hour restrictions, position limits, and a waiting period between orders.',
-  tmpl_momentum_sell: 'This strategy aims to participate in rising stock prices while limiting losses. It buys after sustained price gains and sells when the trend reverses or a loss limit is reached.',
-  tmpl_spy_trend_filter: 'This strategy follows the longer-term direction of SPY, a fund tracking the S&P 500. It holds shares during an upward trend and sells when the trend turns downward.',
+  tmpl_dca_accumulator: 'This strategy buys a fixed $1,000 every 30 days until its dollars are invested. It does not sell.',
+  tmpl_loss_guard: 'This strategy buys on a schedule and sells if the price falls 10% from cost. After it sells, it waits and can buy again.',
+  tmpl_momentum_buy: 'This strategy buys when the price rises above a trigger you set. It keeps buying on its cooldown until the dollars are invested, and it does not sell.',
+  tmpl_momentum_sell: 'This strategy buys after a 5% rise over 20 sessions. It sells on a reversal or a drop from cost, and it can buy again.',
+  tmpl_spy_trend_filter: 'This strategy holds SPY while its trend is up. It sells when the trend turns down, and it can buy again.',
 }
 
 const round = (n, d = 2) => (

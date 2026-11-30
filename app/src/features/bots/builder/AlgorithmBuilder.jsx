@@ -9,6 +9,7 @@ import Button from '../../../components/ui/Button'
 import Disclosure from '../../../components/ui/Disclosure'
 import { Field, Input, Select } from '../../../components/ui/Field'
 import { describeAction, describeGuards } from '../../../ui/describeBot'
+import { capitalFieldLabel, ORDER_SIZE_LABEL, strategyDisplayName } from '../../../ui/strategyPresentation'
 import { money, sessionDate } from '../../../ui/format'
 import AlgorithmStep from './AlgorithmStep'
 import SymbolContext from './SymbolContext'
@@ -246,12 +247,16 @@ function LegacyAlgorithmBuilder() {
   const tradeMetaText = `${draft.direction === 'sell' ? 'Sell shares held' : draft.direction === 'buy' ? 'Buy' : 'Follow research'}${draft.maxPerOrder ? ` · up to ${money(Number(draft.maxPerOrder))} per order` : ' · set an order limit'}${exitSummaryText}`
   const hasChanges = isEdit && JSON.stringify(draft) !== JSON.stringify(loadedDraft)
 
+  const oneSymbol = parseSymbols(draft.symbolsText).length <= 1
+  const capitalLabel = capitalFieldLabel(draft.templateId, {
+    recycles: Boolean(draft.exit?.stopLoss?.on || draft.exit?.trend?.on || draft.exit?.reversal?.on),
+  })
   const settingsMetaText =
     [
       draft.marketHours.on && (draft.marketHours.extended ? 'Regular & extended hours' : 'Market hours only'),
       draft.cooldown.on && `${draft.cooldown.hours}h cooldown`,
       draft.dailyLoss.on && `$${draft.dailyLoss.maxLoss} daily loss`,
-      draft.positionLimit.on && `${draft.positionLimit.maxShares} max shares`,
+      !oneSymbol && draft.positionLimit.on && `${draft.positionLimit.maxShares} max shares`,
     ]
       .filter(Boolean)
       .join(' · ') || 'Review limits'
@@ -352,7 +357,7 @@ function LegacyAlgorithmBuilder() {
         ← {isEdit ? originalBot?.name || 'Bot' : 'Bots'}
       </Link>
 
-      <PageIdentity title={isEdit ? `Edit ${originalBot?.name}` : 'Create a simulated trading bot'} description={isEdit ? 'Review its trading rules and safety limits before saving changes.' : 'Choose an approach, set a simulated budget and review the conditions that control trades.'} />
+      <PageIdentity title={isEdit ? `Edit ${strategyDisplayName({ templateId: originalBot?.templateId, name: originalBot?.name })}` : 'Create a simulated trading bot'} description={isEdit ? 'Review its trading rules and safety limits before saving changes.' : 'Choose an approach, set a simulated budget and review the conditions that control trades.'} />
 
       <ModeNotice mode={mode} />
 
@@ -641,7 +646,7 @@ function LegacyAlgorithmBuilder() {
 
           {/* ── Section 2: Trade ────────────────────────────────────────── */}
           <AlgorithmStep label="Act" summary={tradeMetaText} mark="→"
-            detail={`Capital allocated: ${draft.capital ? money(Number(draft.capital)) : 'Not set'}`}
+            detail={`${capitalLabel.replace(' ($)', '')}: ${draft.capital ? money(Number(draft.capital)) : 'Not set'}`}
             open={activeStep === 'trade'} onToggle={() => openStep('trade')} testId="section-trade">
             <div className="tl-field-stack">
               <div>
@@ -683,7 +688,7 @@ function LegacyAlgorithmBuilder() {
 
               <div className="tl-responsive-fields">
                 <Field
-                  label="Capital allocated"
+                  label={capitalLabel}
                   help={`Cash available: ${money(wizardData?.buyingPower)}. Capital caps total spend.`}
                   error={(touched ? errors.capital : null) || serverFieldErrors.capital || null}
                 >
@@ -706,7 +711,7 @@ function LegacyAlgorithmBuilder() {
                 </Field>
 
                 <Field
-                  label="Max spend per order"
+                  label={ORDER_SIZE_LABEL}
                   help="Caps the size of any single order."
                   error={(touched ? errors.maxPerOrder : null) || serverFieldErrors.maxPerOrder || null}
                 >
@@ -861,8 +866,8 @@ function LegacyAlgorithmBuilder() {
                 )}
               </div>
 
-              {/* Position limit */}
-              <div className="tl-rule-row">
+              {/* Position limit. Hidden for one symbol; the saved rule stays on the draft. */}
+              {!oneSymbol && <div className="tl-rule-row">
                 <label className="tl-check">
                   <input
                     type="checkbox"
@@ -899,7 +904,7 @@ function LegacyAlgorithmBuilder() {
                     {errors.positionLimit || serverFieldErrors.positionLimit}
                   </p>
                 )}
-              </div>
+              </div>}
 
               {/* Daily loss limit */}
               <div className="tl-rule-row">

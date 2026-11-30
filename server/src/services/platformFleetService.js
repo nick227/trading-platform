@@ -30,6 +30,15 @@ const DEFAULT_STARTING_CASH = 10_000
 
 const slugOf = (templateId) => String(templateId).replace(/^tmpl_/, '')
 
+/** Names copied onto fleet rows before the catalog rename. A user-edited name is not in this list. */
+const LEGACY_FLEET_NAMES = Object.freeze({
+  tmpl_momentum_buy: 'Momentum Buy',
+  tmpl_dca_accumulator: 'DCA Accumulator',
+  tmpl_momentum_sell: 'Momentum Exit',
+  tmpl_loss_guard: 'Loss Guard',
+  tmpl_spy_trend_filter: 'SPY Trend Filter',
+})
+
 /** Deterministic ids, so provisioning is idempotent and the bots are addressable by strategy. */
 export function platformFleetIds(templateId) {
   const slug = slugOf(templateId)
@@ -116,6 +125,15 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
       }
       const existing = await prismaClient.bot.findUnique({ where: { id: ids.botId } })
       if (existing) {
+        const legacy = LEGACY_FLEET_NAMES[templateId]
+        const legacyBotName = legacy ? `${legacy} (TradeLoom paper)` : null
+        if (legacyBotName && existing.name === legacyBotName) {
+          await prismaClient.bot.update({ where: { id: ids.botId }, data: { name: `${template.name} (TradeLoom paper)` } })
+          await prismaClient.portfolio.update({
+            where: { id: ids.portfolioId },
+            data: { name: `${template.name} · TradeLoom paper` },
+          })
+        }
         results.push({ templateId, botId: ids.botId, status: 'exists', enabled: existing.enabled })
         continue
       }

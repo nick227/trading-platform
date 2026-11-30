@@ -6,6 +6,7 @@ import ResearchCard from '../../ui/ResearchCard'
 import ValueChart from '../../ui/ValueChart'
 import { money, plural, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import { loadPriceHistory } from './homeApi'
+import { strategyDisplayName } from '../../ui/strategyPresentation'
 
 const RANGES = ['1M', '3M', '1Y']
 
@@ -75,19 +76,22 @@ export default function HoldingDetail({ position: p, bots, busy, onToggleBot }) 
             <p className="tl-small tl-muted m0">No running bot holds this position.</p>
           ) : (
             <ul className="tl-list">
-              {holders.map(({ bot, quantity }) => (
+              {holders.map(({ bot, quantity }) => {
+                const name = strategyDisplayName({ templateId: bot.templateId, name: bot.name })
+                return (
                 <li key={bot.id} className="tl-mini-row">
                   <span>
-                    <Link to={`/bots/${bot.id}`} state={{ from: 'home' }}>{bot.name}</Link>
+                    <Link to={`/bots/${bot.id}`} state={{ from: 'home' }}>{name}</Link>
                     <span className="tl-sub">{plural(quantity, 'share')} · {STATUS_LABELS[bot.status] ?? bot.status}</span>
                   </span>
                   {!bot.stopped && (
-                    <button type="button" className="tl-btn tl-btn--sm" onClick={() => onToggleBot(bot)} disabled={busy[bot.id]} aria-label={`${bot.running ? 'Pause' : 'Resume'} ${bot.name}`}>
+                    <button type="button" className="tl-btn tl-btn--sm" onClick={() => onToggleBot(bot)} disabled={busy[bot.id]} aria-label={`${bot.running ? 'Pause' : 'Resume'} ${name}`}>
                       {busy[bot.id] ? 'Saving…' : bot.running ? 'Pause' : 'Resume'}
                     </button>
                   )}
                 </li>
-              ))}
+                )
+              })}
             </ul>
           )}
           <div className="tl-detail-actions">

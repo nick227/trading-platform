@@ -4,9 +4,9 @@ import { get, post } from '../../../api/client'
 import { useAuth } from '../../../app/AuthProvider'
 import ModeBadge, { getTradingMode, isSimulated } from '../../../components/ModeBadge'
 import { Field, Input, Select } from '../../../components/ui/Field'
-import { strategyDisplayName } from '../../../ui/strategyPresentation'
+import { capitalFieldLabel, ORDER_SIZE_LABEL, strategyDisplayName } from '../../../ui/strategyPresentation'
 import { createBotConfiguration, formatDesiredRules, initCreateDraft, mapServerValidationError, validateBuilderDraft } from './builderModel'
-import { loadWizardData } from './builderData'
+import { loadWizardData, parseSymbols } from './builderData'
 import './simple-create-bot.css'
 
 const amount = value => '$' + Number(value || 0).toLocaleString('en-US', { maximumFractionDigits: 2 })
@@ -31,7 +31,8 @@ export function initializeTemplateDraft(template, data, eligibleSymbols, request
   const selected = choices.includes(preferred) ? preferred : defaultTicker || choices[0] || ''
   const draft = initCreateDraft(template, data, selected || null)
   draft.symbolsText = selected
-  draft.name = selected ? `${template.name} · ${selected}` : template.name
+  const displayName = strategyDisplayName({ templateId: template.id, name: template.name })
+  draft.name = selected ? `${displayName} · ${selected}` : displayName
   return draft
 }
 
@@ -267,7 +268,7 @@ export default function SimpleCreateBot() {
     field: 'dailyLoss', label: 'Stop after daily realized losses ($)',
     value: draft.dailyLoss.maxLoss, update: value => changeNested('dailyLoss', 'maxLoss', value),
   })
-  if (draft.positionLimit?.on) settings.push({
+  if (draft.positionLimit?.on && parseSymbols(draft.symbolsText).length > 1) settings.push({
     field: 'positionLimit', label: 'Maximum shares per stock',
     value: draft.positionLimit.maxShares, update: value => changeNested('positionLimit', 'maxShares', value),
   })
@@ -319,7 +320,7 @@ export default function SimpleCreateBot() {
       </section>
 
       <section className="tl-simple-builder__section" aria-labelledby="allocation-heading">
-        <h2 id="allocation-heading">Bot budget</h2>
+        <h2 id="allocation-heading">{capitalFieldLabel(template.id).replace(' ($)', '')}</h2>
         <p className="tl-simple-builder__balance" data-testid="available-funds" role="status">
           {Number.isFinite(data.buyingPower) && data.buyingPower >= 0
             ? <>Available to trade: <strong>{amount(data.buyingPower)}</strong></>
@@ -328,7 +329,7 @@ export default function SimpleCreateBot() {
         </p>
         <div className="tl-simple-builder__settings">
           <div data-error-field="capital">
-            <Field label="Bot budget ($)" error={fieldError('capital')}>
+            <Field label={capitalFieldLabel(template.id)} error={fieldError('capital')}>
               {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
                 <Input id={id} value={draft.capital} aria-invalid={invalid} aria-describedby={describedby}
                   inputMode="decimal" onChange={e => onCapitalChange(e.target.value)}
@@ -336,7 +337,7 @@ export default function SimpleCreateBot() {
             </Field>
           </div>
           <div data-error-field="maxPerOrder">
-            <Field label="Maximum per trade ($)" error={fieldError('maxPerOrder')}>
+            <Field label={ORDER_SIZE_LABEL} error={fieldError('maxPerOrder')}>
               {({ id, 'aria-invalid': invalid, 'aria-describedby': describedby }) =>
                 <Input id={id} value={draft.maxPerOrder} aria-invalid={invalid} aria-describedby={describedby}
                   inputMode="decimal" onChange={e => change('maxPerOrder', numeric(e.target.value))}

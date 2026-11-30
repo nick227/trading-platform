@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { decisionCounts, decisionLabel, strategyDisplayName, strategyWindowOptions } from '../strategyPresentation'
+import { capitalFieldLabel, decisionCounts, decisionLabel, ORDER_SIZE_LABEL, strategyDisplayName, strategyWindowOptions } from '../strategyPresentation'
 
 describe('strategy presentation', () => {
   it('shows only forward evaluation for autonomous AI strategies', () => {
@@ -14,7 +14,13 @@ describe('strategy presentation', () => {
   })
   it('uses the current name for the legacy AI template', () => {
     expect(strategyDisplayName({ templateId: 'tmpl_ai_catalyst_momentum', name: 'AI Catalyst & Momentum' })).toBe('AI Momentum & Technical Breakout')
+    expect(strategyDisplayName({ templateId: 'tmpl_momentum_buy', name: 'Momentum Buy' })).toBe('Price trigger')
+    expect(strategyDisplayName({ templateId: 'tmpl_momentum_buy', name: 'My SPY buyer' })).toBe('My SPY buyer')
     expect(strategyDisplayName({ templateId: 'other', name: 'Momentum Buy' })).toBe('Momentum Buy')
+    expect(capitalFieldLabel('tmpl_momentum_buy')).toBe('Most it will invest ($)')
+    expect(capitalFieldLabel('tmpl_loss_guard')).toBe('Working capital ($)')
+    expect(capitalFieldLabel('tmpl_alpha_research')).toBe('Working capital ($)')
+    expect(ORDER_SIZE_LABEL).toBe('Order size ($)')
   })
   it('does not present unknown actions as valid trading decisions', () => {
     expect(decisionLabel('HOLD')).toBe('HOLD')

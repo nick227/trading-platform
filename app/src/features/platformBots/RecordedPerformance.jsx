@@ -4,6 +4,7 @@ import { dateTime, money, moneyWhole, sessionDate, shares, signedMoney, tone } f
 import { pctText } from '../strategies/strategiesApi'
 import { ContentState } from '../../components/content/ContentBlocks'
 import { ACTIVITY_LABEL, RECORDED_DISCLOSURE, STATUS_LABEL, explainLatest, historyNote } from './platformBotsApi'
+import { strategyDisplayName } from '../../ui/strategyPresentation'
 
 function Kpi({ label, value, className = '', note = null, testId }) {
   return (
@@ -46,7 +47,7 @@ export function PerformanceChart({ bot }) {
         baseline={bot.startingCapital}
         baselineLabel={`Start ${moneyWhole(bot.startingCapital)}`}
         height={200}
-        label={`${bot.name} recorded paper portfolio value`}
+        label={`${strategyDisplayName(bot)} recorded paper portfolio value`}
         minSpan={bot.startingCapital * 0.01}
       />
       <p className="tl-chart-caption">Portfolio value at each session’s close, compared with putting the same starting capital in {bot.benchmark?.symbol ?? 'SPY'} on the bot’s first session.</p>

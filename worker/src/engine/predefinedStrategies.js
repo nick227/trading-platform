@@ -14,7 +14,7 @@ import { priceCache } from '../market/priceCache.js'
 const RULE_BASED_TEMPLATES = [
   {
     id: 'tmpl_momentum_buy',
-    name: 'Momentum Buy',
+    name: 'Price trigger',
     rules: [
       {
         id: 'market_hours',
@@ -40,7 +40,7 @@ const RULE_BASED_TEMPLATES = [
   },
   {
     id: 'tmpl_dca_accumulator',
-    name: 'DCA Accumulator',
+    name: 'Scheduled buy',
     rules: [
       {
         id: 'market_hours',
@@ -61,7 +61,7 @@ const RULE_BASED_TEMPLATES = [
   },
   {
     id: 'tmpl_momentum_sell',
-    name: 'Momentum Sell',
+    name: 'Rise and exit',
     rules: [
       {
         id: 'market_hours',
@@ -82,7 +82,7 @@ const RULE_BASED_TEMPLATES = [
   },
   {
     id: 'tmpl_loss_guard',
-    name: 'Loss Guard',
+    name: 'Buy with a stop',
     rules: [
       {
         id: 'market_hours',
@@ -108,7 +108,7 @@ const RULE_BASED_TEMPLATES = [
   },
   {
     id: 'tmpl_spy_trend_filter',
-    name: 'SPY Trend Filter',
+    name: 'Trend hold',
     rules: [
       {
         id: 'time_window',

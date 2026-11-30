@@ -10,6 +10,8 @@ describe('describeBot (plain-language rules)', () => {
   it('describes what the bot does from its actual config and rules', () => {
     expect(describeAction(dca)).toBe('Buys SPY on a fixed schedule — once every day, whatever the price.')
     expect(describeGuards(dca)).toEqual(['Up to $750 per order', '$5,000 simulated capital', 'Regular market hours only', 'At most one trade per symbol per day'])
+    expect(describeGuards({ config: { tickers: ['SPY'] }, rules: [{ type: 'position_limit', config: { maxShares: 100 } }] })).toContain('Stops buying after it holds 100 shares')
+    expect(describeGuards({ config: { tickers: ['SPY', 'QQQ'] }, rules: [{ type: 'position_limit', config: { maxShares: 100 } }] })).toContain('Holds at most 100 shares per symbol')
   })
 
   it('omits template capital defaults, which the user chooses', () => {

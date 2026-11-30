@@ -21,10 +21,10 @@ const fleet = (overrides = {}) => ({
   aiSpend: { period: '2026-11', providerConfigured: false, paidCallsEnabled: false, flagshipEnabled: false,
     flagship: { budgetCents: null, spentCents: 0 }, momentum: { cyclesLast30Days: 1, estimatedUsdLast30Days: 0.0005 } },
   bots: [
-    bot({ botId: 'bot_platform_spy_trend_filter', name: 'SPY Trend Filter (TradeLoom paper)', state: 'waiting', stateReason: 'trend_filter_regime_mismatch' }),
-    bot({ botId: 'bot_platform_momentum_buy', name: 'Momentum Buy (TradeLoom paper)', state: 'blocked', stateReason: 'execution_moderate',
+    bot({ botId: 'bot_platform_spy_trend_filter', name: 'Trend hold (TradeLoom paper)', state: 'waiting', stateReason: 'trend_filter_regime_mismatch' }),
+    bot({ botId: 'bot_platform_momentum_buy', name: 'Price trigger (TradeLoom paper)', state: 'blocked', stateReason: 'execution_moderate',
       recentExecutions: [{ id: 'e1', direction: 'buy', quantity: 1, ticker: 'SPY', simSession: '2026-11-27', status: 'refused', refusalReason: 'execution_moderate' }] }),
-    bot({ botId: 'bot_platform_loss_guard', name: 'Loss Guard (TradeLoom paper)', enabled: false, state: 'paused' }),
+    bot({ botId: 'bot_platform_loss_guard', name: 'Buy with a stop (TradeLoom paper)', enabled: false, state: 'paused' }),
   ],
   ...overrides,
 })
@@ -60,7 +60,7 @@ describe('Admin Fleet page', () => {
   it('expands a bot to show its recent orders and refusal reasons', async () => {
     vi.spyOn(adminClient, 'fetchAdminPlatformFleet').mockResolvedValue({ data: fleet() })
     renderFleet()
-    fireEvent.click(await screen.findByRole('button', { name: 'Momentum Buy (TradeLoom paper)' }))
+    fireEvent.click(await screen.findByRole('button', { name: 'Price trigger (TradeLoom paper)' }))
     expect(screen.getByText('buy 1 SPY')).toBeInTheDocument()
     expect(screen.getByText('refused')).toBeInTheDocument()
   })

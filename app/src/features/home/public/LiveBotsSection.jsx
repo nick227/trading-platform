@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { loadPlatformBots, RECORDED_DISCLOSURE } from '../../platformBots/platformBotsApi'
 import PlatformBotSummary from '../../platformBots/PlatformBotSummary'
+import { strategyDisplayName } from '../../../ui/strategyPresentation'
 
 /** AI first, then the bots with the most recorded activity; three cards keep the home page short. */
 export function featuredBots(bots, limit = 3) {
@@ -19,7 +20,7 @@ function BotCard({ bot }) {
       <div className="tl-public-result__topline">
         <span className="tl-public-result-type">{bot.kind === 'ai' ? 'AI · PAPER TRADING' : 'RULES · PAPER TRADING'}</span>
       </div>
-      <h3>{bot.name}</h3>
+      <h3>{strategyDisplayName(bot)}</h3>
       <PlatformBotSummary bot={bot} compact />
       <Link to={`/strategies/${encodeURIComponent(bot.templateId)}#recorded`} className="tl-public-result-link">
         View results <span aria-hidden="true">↗</span>

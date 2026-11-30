@@ -117,7 +117,7 @@ describe('public strategy evidence', () => {
   it('does not offer Workshop for an unavailable rule-based strategy', async () => {
     get.mockResolvedValue({ ...strategy, workshopAvailable: false })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Momentum Buy' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Price trigger' })).toBeInTheDocument()
     expect(screen.queryByTestId('open-in-workshop')).not.toBeInTheDocument()
   })
   it('the Workshop marks departures from the tested defaults', async () => {

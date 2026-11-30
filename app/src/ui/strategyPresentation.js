@@ -27,8 +27,36 @@ export function decisionLabel(action) {
   return ['BUY', 'SELL', 'HOLD'].includes(action) ? action : '—'
 }
 
-/** Legacy template ID is retained; display current verified strategy name. */
+/** Stored template ids stay. These names are what the catalog and unedited bots show. */
+const RULE_DISPLAY_NAMES = Object.freeze({
+  tmpl_momentum_buy: { name: 'Price trigger', legacy: ['Momentum Buy'] },
+  tmpl_dca_accumulator: { name: 'Scheduled buy', legacy: ['DCA Accumulator'] },
+  tmpl_momentum_sell: { name: 'Rise and exit', legacy: ['Momentum Exit', 'Momentum Sell'] },
+  tmpl_loss_guard: { name: 'Buy with a stop', legacy: ['Loss Guard'] },
+  tmpl_spy_trend_filter: { name: 'Trend hold', legacy: ['SPY Trend Filter'] },
+})
+
+const WORKING_CAPITAL_TEMPLATES = new Set([
+  'tmpl_momentum_sell',
+  'tmpl_loss_guard',
+  'tmpl_spy_trend_filter',
+  'tmpl_alpha_research',
+])
+
+export const ORDER_SIZE_LABEL = 'Order size ($)'
+
+/** Buy-only rules cap what they invest. Rules that sell reuse the cash. */
+export function capitalFieldLabel(templateId, { recycles = false } = {}) {
+  if (recycles || WORKING_CAPITAL_TEMPLATES.has(templateId)) return 'Working capital ($)'
+  return 'Most it will invest ($)'
+}
+
+/** Legacy template ID is retained; display current verified strategy name. A name the user edited stays. */
 export function strategyDisplayName(strategy) {
-  if (strategy?.templateId === 'tmpl_ai_catalyst_momentum') return 'AI Momentum & Technical Breakout'
-  return strategy?.name ?? 'Strategy'
+  const id = strategy?.templateId ?? strategy?.id
+  if (id === 'tmpl_ai_catalyst_momentum') return 'AI Momentum & Technical Breakout'
+  const mapped = RULE_DISPLAY_NAMES[id]
+  const current = strategy?.name
+  if (mapped && (!current || current === mapped.name || mapped.legacy.includes(current))) return mapped.name
+  return current ?? 'Strategy'
 }

@@ -55,6 +55,25 @@ describe('platform paper fleet', () => {
     expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' } } })).toBe(6)
   })
 
+  it('renames a fleet bot that still carries the old template name and leaves any other name', async () => {
+    await ensurePlatformFleet({ prismaClient: db })
+    const price = platformFleetIds('tmpl_momentum_buy')
+    const scheduled = platformFleetIds('tmpl_dca_accumulator')
+    await db.bot.update({ where: { id: price.botId }, data: { name: 'Momentum Buy (TradeLoom paper)', enabled: false } })
+    await db.portfolio.update({ where: { id: price.portfolioId }, data: { name: 'Momentum Buy · TradeLoom paper', cashBalance: 1234 } })
+    await db.bot.update({ where: { id: scheduled.botId }, data: { name: 'Custom paper' } })
+
+    await ensurePlatformFleet({ prismaClient: db })
+
+    const renamed = await db.bot.findUnique({ where: { id: price.botId } })
+    expect(renamed.name).toBe('Price trigger (TradeLoom paper)')
+    expect(renamed.enabled).toBe(false)
+    const portfolio = await db.portfolio.findUnique({ where: { id: price.portfolioId } })
+    expect(portfolio.name).toBe('Price trigger · TradeLoom paper')
+    expect(portfolio.cashBalance).toBe(1234)
+    expect((await db.bot.findUnique({ where: { id: scheduled.botId } })).name).toBe('Custom paper')
+  })
+
   it('reports health per bot, attributing fills only to their own bot', async () => {
     await ensurePlatformFleet({ prismaClient: db })
     const a = platformFleetIds('tmpl_momentum_buy')

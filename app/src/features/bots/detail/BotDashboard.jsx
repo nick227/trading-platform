@@ -21,6 +21,7 @@ import ValueChart from '../../../ui/ValueChart'
 import ResearchCard from '../../../ui/ResearchCard'
 import { EmergencyBanner, useEmergencyStop } from '../../../ui/Safety'
 import { describeAction, describeGuards, isResearchBot } from '../../../ui/describeBot'
+import { strategyDisplayName } from '../../../ui/strategyPresentation'
 import { ago, dateTime, money, plural, sessionDate, shares, signedMoney, tone } from '../../../ui/format'
 
 export const REFRESH_MS = 30_000
@@ -386,7 +387,7 @@ function StopSheet({ bot, onClose, onStopped }) {
   }
   return (
     <Sheet
-      title={`Stop ${bot.name}?`}
+      title={`Stop ${strategyDisplayName({ templateId: bot.templateId, name: bot.name })}?`}
       onClose={onClose}
       footer={
         <>
@@ -504,6 +505,7 @@ export default function BotDashboard() {
   }
 
   const { bot, status, activity, fills } = state
+  const name = strategyDisplayName({ templateId: bot.templateId, name: bot.name })
   const latestError = status === 'error' ? activity.timeline[0] : null
   const research = isResearchBot(bot.config)
 
@@ -513,7 +515,7 @@ export default function BotDashboard() {
       <Link to={back.to} className="tl-back">← {back.label}</Link>
 
       <PageIdentity
-        title={bot.name}
+        title={name}
         description={`${research ? 'Follows research signals' : 'Rule-based'} · ${bot.tickers.length ? bot.tickers.join(', ') : 'no symbols set'}`}
         tags={<span className={`tl-status tl-status--${status}`} data-testid="bot-status">{STATUS_LABELS[status] ?? status}</span>}
         action={!bot.stopped ? (

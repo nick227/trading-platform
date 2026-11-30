@@ -49,7 +49,7 @@ test('public bot cards show recorded results, including bots with no trades yet'
   await page.locator('#public-live-evidence').scrollIntoViewIfNeeded()
   await expect(page.getByText('−3.50%')).toBeVisible()
   await expect(page.getByText('No trades yet', { exact: true })).toBeVisible()
-  await expect(page.getByText('Momentum Buy')).toBeVisible()
+  await expect(page.getByText('Price trigger')).toBeVisible()
   await expect(page.getByText('AI · PAPER TRADING')).toBeVisible()
 })
 

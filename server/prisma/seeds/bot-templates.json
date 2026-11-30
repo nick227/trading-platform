@@ -1,11 +1,10 @@
 [
   {
     "id": "tmpl_momentum_buy",
-    "name": "Momentum Buy",
-    "description": "Buys a ticker when price rises above a configurable threshold. Enforces market hours, position limits, and a per-ticker cooldown to prevent overtrading.",
+    "name": "Price trigger",
+    "description": "Buys when the price rises above a trigger, and keeps buying on its cooldown until the dollars are invested. It does not sell.",
     "botType": "rule_based",
     "tags": [
-      "momentum",
       "long",
       "threshold"
     ],
@@ -56,8 +55,8 @@
   },
   {
     "id": "tmpl_dca_accumulator",
-    "name": "DCA Accumulator",
-    "description": "Invests a fixed $1,000 every 30 days regardless of price, spreading the capital over about ten months instead of buying at once.",
+    "name": "Scheduled buy",
+    "description": "Buys a fixed $1,000 every 30 days until the dollars are invested. It does not sell.",
     "botType": "rule_based",
     "tags": [
       "dca",
@@ -94,8 +93,8 @@
   },
   {
     "id": "tmpl_momentum_sell",
-    "name": "Momentum Exit",
-    "description": "Buys after a 5% rise over 20 sessions and sells its own shares when the rise reverses (a 5% fall over 10 sessions) or the price drops 8% below its cost. Never sells shares it doesn't hold.",
+    "name": "Rise and exit",
+    "description": "Buys after a 5% rise over 20 sessions, sells on a reversal or a drop from cost, and can buy again. It sells only shares it holds.",
     "botType": "rule_based",
     "tags": [
       "momentum",
@@ -158,8 +157,8 @@
   },
   {
     "id": "tmpl_loss_guard",
-    "name": "Loss Guard",
-    "description": "Buys $2,000 every 30 days and sells all of its shares if the price falls 10% below their average cost; it then waits at least 30 days before buying again.",
+    "name": "Buy with a stop",
+    "description": "Buys $2,000 every 30 days, sells if the price falls 10% from cost, waits, and can buy again.",
     "botType": "rule_based",
     "tags": [
       "risk",
@@ -206,8 +205,8 @@
   },
   {
     "id": "tmpl_spy_trend_filter",
-    "name": "SPY Trend Filter",
-    "description": "Holds while SPY is above its 200-day average and sells its own shares when SPY's trend turns down. Evaluated at the daily close.",
+    "name": "Trend hold",
+    "description": "Holds while the trend is up, sells when it turns down, and can buy again. Evaluated at the daily close.",
     "botType": "rule_based",
     "tags": [
       "spy",

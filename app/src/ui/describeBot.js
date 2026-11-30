@@ -55,8 +55,13 @@ export function describeGuards({ config = {}, rules = [] } = {}, { template = fa
     if (e.type === 'price_change' && e.config?.operator === 'below') out.push(`Sells its shares after a ${e.config?.pct}% fall over ${e.config?.sessions} sessions`)
   }
   const pos = findRule(rules, 'position_limit')?.config
+  const symbols = Array.isArray(config.tickers) ? config.tickers.filter(Boolean) : []
   if (pos?.maxPositions === 1) out.push('Holds at most one position')
-  else if (isPos(pos?.maxShares)) out.push(`Holds at most ${pos.maxShares} shares per symbol`)
+  else if (isPos(pos?.maxShares)) {
+    out.push(symbols.length > 1
+      ? `Holds at most ${pos.maxShares} shares per symbol`
+      : `Stops buying after it holds ${pos.maxShares} shares`)
+  }
   const loss = findRule(rules, 'daily_loss')?.config
   if (isPos(loss?.maxLoss)) out.push(`Stops for the day once the account has realized a ${moneyWhole(loss.maxLoss)} loss`)
   else if (isPos(loss?.maxDailyLossPct)) out.push(`Stops for the day once the account has realized a ${loss.maxDailyLossPct}% loss`)

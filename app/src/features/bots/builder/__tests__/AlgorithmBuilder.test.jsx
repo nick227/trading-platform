@@ -133,7 +133,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(await screen.findByRole('heading', { name: 'Add Bot' })).toBeInTheDocument()
     expect(screen.getByLabelText('Target stock')).toHaveValue('AAPL')
     expect(screen.getByLabelText('Trigger price ($)')).toHaveValue('200')
-    expect(screen.getByLabelText('Bot budget ($)')).toHaveValue('3000')
+    expect(screen.getByLabelText('Most it will invest ($)')).toHaveValue('3000')
     expect(screen.queryByLabelText('Bot name')).not.toBeInTheDocument()
     expect(screen.queryByLabelText('Stock symbols')).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Review' })).not.toBeInTheDocument()
@@ -152,7 +152,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(stock).toHaveValue('AAPL')
     fireEvent.change(stock, { target: { value: 'MSFT' } })
     fireEvent.change(screen.getByLabelText('Trigger price ($)'), { target: { value: '215' } })
-    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '4000' } })
+    fireEvent.change(screen.getByLabelText('Most it will invest ($)'), { target: { value: '4000' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
       name: 'Price Threshold Buy · MSFT',
@@ -208,7 +208,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     const stock = await screen.findByLabelText('Target stock')
     fireEvent.change(stock, { target: { value: '' } })
     fireEvent.change(screen.getByLabelText('Trigger price ($)'), { target: { value: '' } })
-    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '0' } })
+    fireEvent.change(screen.getByLabelText('Most it will invest ($)'), { target: { value: '0' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     expect(screen.getByText('Add at least one symbol.')).toBeInTheDocument()
     expect(screen.getByText('Enter the price that should trigger an order.')).toBeInTheDocument()
@@ -282,7 +282,7 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     fireEvent.change(trigger, { target: { value: '' } })
     fireEvent.blur(trigger)
     expect(trigger).toHaveValue('200')
-    const capital = screen.getByLabelText('Bot budget ($)')
+    const capital = screen.getByLabelText('Most it will invest ($)')
     fireEvent.change(capital, { target: { value: '' } })
     fireEvent.blur(capital)
     expect(capital).toHaveValue('3000')
@@ -295,8 +295,8 @@ describe('Add Bot — simple strategy and stock configuration', () => {
   it('presents bot budget and per-trade cap as editable values without redundant description', async () => {
     mockApi()
     renderBuilder('/bots/new?template=tmpl_price')
-    expect(await screen.findByLabelText('Bot budget ($)')).toHaveValue('3000')
-    expect(screen.getByLabelText('Maximum per trade ($)')).toHaveValue('500')
+    expect(await screen.findByLabelText('Most it will invest ($)')).toHaveValue('3000')
+    expect(screen.getByLabelText('Order size ($)')).toHaveValue('500')
     expect(screen.queryByTestId('builder-summary')).not.toBeInTheDocument()
     expect(screen.queryByText(/amount of your account's available funds assigned to this bot/i)).not.toBeInTheDocument()
     expect(screen.queryByText(/Maximum for one trade:/)).not.toBeInTheDocument()
@@ -306,14 +306,14 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     mockApi()
     post.mockResolvedValue({ id: 'bot_budget' })
     renderBuilder('/bots/new?template=tmpl_price')
-    const limit = await screen.findByLabelText('Maximum per trade ($)')
+    const limit = await screen.findByLabelText('Order size ($)')
     fireEvent.change(limit, { target: { value: '750' } })
-    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '600' } })
+    fireEvent.change(screen.getByLabelText('Most it will invest ($)'), { target: { value: '600' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
-    expect(screen.getByText('Can’t be more than the bot budget.')).toBeInTheDocument()
+    expect(screen.getByText('Can’t be more than the capital amount.')).toBeInTheDocument()
     expect(limit).toHaveValue('750')
     expect(post).not.toHaveBeenCalled()
-    fireEvent.change(screen.getByLabelText('Bot budget ($)'), { target: { value: '1200' } })
+    fireEvent.change(screen.getByLabelText('Most it will invest ($)'), { target: { value: '1200' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
       config: expect.objectContaining({ allocatedAmount: 1200, maxOrderNotional: 750 }),
@@ -358,13 +358,14 @@ describe('Add Bot — simple strategy and stock configuration', () => {
     expect(screen.getByText(/From latest available market price/)).toBeInTheDocument()
     expect(screen.getByLabelText('Trading hours')).toHaveValue('regular')
     expect(screen.getByLabelText('Minimum hours between trades')).toHaveValue('1')
-    expect(screen.getByLabelText('Maximum shares per stock')).toHaveValue('100')
+    expect(screen.queryByLabelText('Maximum shares per stock')).not.toBeInTheDocument()
     expect(screen.queryByText("Uses the template's preset trading conditions.")).not.toBeInTheDocument()
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
     await waitFor(() => expect(post).toHaveBeenCalledWith('/bots/configuration', expect.objectContaining({
       templateId: 'tmpl_momentum_buy',
       rules: expect.arrayContaining([
         expect.objectContaining({ type: 'price_threshold', config: expect.objectContaining({ price: 355.12, operator: 'above' }) }),
+        expect.objectContaining({ type: 'position_limit', config: expect.objectContaining({ maxShares: 100 }) }),
       ]),
     })))
     expect(post.mock.calls[0][1].rules.some(rule => rule.type === 'price_change')).toBe(false)
@@ -480,15 +481,15 @@ describe('Algorithm Builder — Editing Journey (/bots/:id/edit)', () => {
     expect(await screen.findByRole('heading', { level: 1, name: 'Edit Momentum Scalper' })).toBeInTheDocument()
     expect(screen.getByLabelText('Bot name')).toHaveValue('Momentum Scalper')
     expect(screen.getByLabelText('Symbols')).toHaveValue('NVDA, AMD')
-    expect(screen.getByLabelText('Capital allocated')).toHaveValue('6000')
-    expect(screen.getByLabelText('Max spend per order')).toHaveValue('1200')
+    expect(screen.getByLabelText('Most it will invest ($)')).toHaveValue('6000')
+    expect(screen.getByLabelText('Order size ($)')).toHaveValue('1200')
     expect(screen.getByLabelText('Trigger price')).toHaveValue('140')
 
     expect(screen.getByText('Saved configuration')).toBeInTheDocument()
 
     // Modify capital, order limit, and trigger price
-    fireEvent.change(editField('Capital allocated'), { target: { value: '8000' } })
-    fireEvent.change(editField('Max spend per order'), { target: { value: '1500' } })
+    fireEvent.change(editField('Most it will invest ($)'), { target: { value: '8000' } })
+    fireEvent.change(editField('Order size ($)'), { target: { value: '1500' } })
     fireEvent.change(editField('Trigger price'), { target: { value: '145' } })
 
     expect(screen.getByText('Unsaved changes')).toBeInTheDocument()
@@ -530,7 +531,7 @@ describe('Algorithm Builder — Editing Journey (/bots/:id/edit)', () => {
     renderBuilder('/bots/bot_live1/edit')
     await screen.findByLabelText('Bot name')
 
-    fireEvent.change(editField('Capital allocated'), { target: { value: '9000' } })
+    fireEvent.change(editField('Most it will invest ($)'), { target: { value: '9000' } })
     fireEvent.click(screen.getByTestId('submit-builder-btn'))
 
     await waitFor(() => expect(put).toHaveBeenCalledTimes(1))
@@ -543,7 +544,7 @@ describe('Algorithm Builder — Editing Journey (/bots/:id/edit)', () => {
     expect(staleNotice).toHaveTextContent(/changed since you opened it/)
 
     // User draft is NOT discarded: value 9000 remains in the input
-    expect(screen.getByLabelText('Capital allocated')).toHaveValue('9000')
+    expect(screen.getByLabelText('Most it will invest ($)')).toHaveValue('9000')
 
     // Blind overwrite button is REMOVED (Correction 2)
     expect(screen.queryByTestId('overwrite-btn')).not.toBeInTheDocument()
@@ -567,8 +568,8 @@ describe('Algorithm Builder — Editing Journey (/bots/:id/edit)', () => {
     await waitFor(() => {
       expect(screen.queryByTestId('stale-bot-notice')).not.toBeInTheDocument()
     })
-    await waitFor(() => expect(screen.getByLabelText('Max spend per order')).toHaveValue('1800'))
-    expect(screen.getByLabelText('Capital allocated')).toHaveValue('9000')
+    await waitFor(() => expect(screen.getByLabelText('Order size ($)')).toHaveValue('1800'))
+    expect(screen.getByLabelText('Most it will invest ($)')).toHaveValue('9000')
 
     // Saving again sends only the user's edit, guarded by the new version
     put.mockResolvedValueOnce({ ...freshBot, updatedAt: '2026-11-22T23:50:00.000Z' })
