@@ -45,7 +45,7 @@ export default function CloneSchedule({ handle, slots }) {
   if (!saved) {
     return (
       <form data-testid="clone-schedule" onSubmit={onClone}>
-        <button className="tl-btn tl-btn--sm" type="submit" data-testid="action-clone" disabled={busy || !approved}>
+        <button className="tl-btn" type="submit" data-testid="action-clone" disabled={busy || !approved}>
           {busy ? 'Cloning…' : 'Clone schedule'}
         </button>
         <label className="tl-small">

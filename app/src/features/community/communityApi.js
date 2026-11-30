@@ -34,10 +34,6 @@ export function loadFollowedProfiles() {
   return get('/community/following')
 }
 
-export function loadResearchFeed() {
-  return get('/public/profiles/feed')
-}
-
 export function loadPublicProfile(handle) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
   return get(`/public/profiles/${encodeURIComponent(clean)}`)

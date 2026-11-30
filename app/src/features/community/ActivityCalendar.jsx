@@ -120,6 +120,23 @@ function DayDetail({ day, mode }) {
                   <strong>{KIND_LABEL[item.kind] ?? item.kind}</strong> · {item.label}
                   {(item.botName || item.agentName) && <span className="tl-muted"> · {item.botName ?? item.agentName}</span>}
                   {item.summary && <span className="tl-muted"> — {item.summary}</span>}
+                  {item.conclusions?.length > 0 && (
+                    <ul>
+                      {item.conclusions.map(conclusion => (
+                        <li key={conclusion.claim}>{conclusion.claim}{conclusion.assessment ? ` · ${conclusion.assessment}` : ''}</li>
+                      ))}
+                    </ul>
+                  )}
+                  {item.revisions?.length > 0 && (
+                    <ul>
+                      {item.revisions.map(revision => <li key={revision.statement}>{revision.status}: {revision.statement}</li>)}
+                    </ul>
+                  )}
+                  {item.outcomes?.length > 0 && (
+                    <ul>
+                      {item.outcomes.map(outcome => <li key={outcome.summary}>{outcome.status}: {outcome.summary}</li>)}
+                    </ul>
+                  )}
                   {mode === 'personal' && item.kind === 'research' && item.sessionId && <ResearchDetail sessionId={item.sessionId} />}
                 </span>
               </li>
