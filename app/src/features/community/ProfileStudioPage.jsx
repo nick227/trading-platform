@@ -1,5 +1,4 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Navigate } from 'react-router-dom'
 import { Link } from 'react-router-dom'
 import { ContentSection, ContentState, PageIdentity } from '../../components/content/ContentBlocks'
 import {
@@ -31,7 +30,6 @@ export default function ProfileStudioPage() {
   const [displayName, setDisplayName] = useState('')
   const [visibility, setVisibility] = useState('public')
   const [headline, setHeadline] = useState('')
-  const [philosophy, setPhilosophy] = useState('')
   const [tagsText, setTagsText] = useState('')
   const [linkSimPortfolio, setLinkSimPortfolio] = useState(false)
 
@@ -52,7 +50,6 @@ export default function ProfileStudioPage() {
         setDisplayName(member.displayName)
         setVisibility(member.visibility)
         setHeadline(member.headline || '')
-        setPhilosophy(member.philosophy || '')
         setTagsText((member.methodologyTags || []).join(', '))
         setLinkSimPortfolio(Boolean(member.featuredPortfolioId))
       }
@@ -84,7 +81,6 @@ export default function ProfileStudioPage() {
           displayName,
           visibility,
           headline: headline || null,
-          philosophy: philosophy || null,
           methodologyTags: parseTags(tagsText),
           featuredPortfolioId: linkSimPortfolio && simPortfolioId ? simPortfolioId : null
         })
@@ -96,7 +92,6 @@ export default function ProfileStudioPage() {
           profileKind: profileMode,
           visibility,
           headline: headline || null,
-          philosophy: philosophy || null,
           methodologyTags: parseTags(tagsText),
           ...(linkSimPortfolio && simPortfolioId ? { featuredPortfolioId: simPortfolioId } : {})
         })
@@ -135,8 +130,6 @@ export default function ProfileStudioPage() {
       setBusy(false)
     }
   }
-
-  if (memberProfile?.handle) return <Navigate to={`/u/${memberProfile.handle}`} replace />
 
   return (
     <main className="tl-page" data-testid="profile-studio-page">
@@ -229,17 +222,6 @@ export default function ProfileStudioPage() {
                   value={headline}
                   onChange={e => setHeadline(e.target.value)}
                   placeholder="One line about the work"
-                />
-              </div>
-
-              <div className="tl-studio-field">
-                <label htmlFor="studio-philosophy">Approach</label>
-                <textarea
-                  id="studio-philosophy"
-                  rows={4}
-                  value={philosophy}
-                  onChange={e => setPhilosophy(e.target.value)}
-                  placeholder="How you research"
                 />
               </div>
 

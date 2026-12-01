@@ -7,7 +7,6 @@ import {
   profileAudience,
   unfollowPublicProfile
 } from './communityApi'
-import ProfileOwnerFields from './ProfileOwnerFields'
 import RelationshipControls from './relationship/RelationshipControls'
 import BroadcastControl from './relationship/BroadcastControl'
 import StatusMark, { broadcastStatus } from './relationship/StatusMark'
@@ -171,14 +170,7 @@ export default function PublicProfilePage() {
           />
           <ProfileLists list={buyList} authorHandle={profile.handle} />
         </div>
-        <div className="tl-split tl-split--3">
-          <section className="tl-card-shell" data-testid="section-philosophy" aria-label="Approach">
-            <h2 className="tl-section-title">Approach</h2>
-            {ownerMember && <ProfileOwnerFields profile={profile} onSaved={load} />}
-            {!ownerMember && (profile.philosophy
-              ? <p className="tl-body">{profile.philosophy}</p>
-              : <ContentState title="No approach yet" description="This profile has not written one." testId="philosophy-empty" />)}
-          </section>
+        <div className="tl-split">
           <ProfileSchedule handle={profile.handle} schedules={schedules} runtimeSchedule={runtimeSchedule} />
           <ProfilePrograms handle={profile.handle} profileName={profile.displayName} programs={programs} />
         </div>

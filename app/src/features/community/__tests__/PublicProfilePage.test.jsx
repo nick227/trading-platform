@@ -150,7 +150,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('public-profile-page')).toBeInTheDocument())
     expect(screen.getByRole('heading', { level: 1, name: 'Evelyn' })).toBeInTheDocument()
     expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI')
-    expect(screen.getByText('Evidence-grounded fundamental investigation before capital commitment.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Approach' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
     expect(screen.getByText('Market conditions review')).toBeInTheDocument()
     expect(screen.getByText('Wednesday · After close')).toBeInTheDocument()
@@ -203,7 +203,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
     expect(screen.getByTestId('profile-operated-by')).toHaveTextContent('Operated by @maya')
     expect(screen.queryByTestId('action-publish')).not.toBeInTheDocument()
-    expect(screen.getByTestId('philosophy-empty')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Approach' })).not.toBeInTheDocument()
     expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
     expect(screen.getByTestId('schedules-empty')).toBeInTheDocument()
     expect(screen.getByTestId('performance-empty')).toBeInTheDocument()
