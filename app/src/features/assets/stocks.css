@@ -1,3 +1,5 @@
+.tl-page.tl-stocks { max-width: none; }
+
 .tl-stocks .tl-content-identity { margin-bottom: 20px; }
 
 .tl-stocks .tl-segment {
@@ -48,48 +50,78 @@
 
 .tl-stocks-pager button:disabled { opacity: 0.45; cursor: default; }
 
-.tl-stocks-table-wrap {
-  overflow-x: auto;
-  border: 1px solid var(--tl-line);
-  border-radius: var(--tl-card-radius);
-}
+.tl-stocks-table-wrap { overflow-x: auto; }
 
 .tl-stocks-table {
   width: 100%;
   border-collapse: collapse;
+  table-layout: fixed;
   font-size: 14px;
 }
 
+.tl-stocks-table col.is-symbol { width: 8%; }
+.tl-stocks-table col.is-name { width: 18%; }
+.tl-stocks-table col.is-sector { width: 14%; }
+.tl-stocks-table col.is-num { width: 10%; }
+.tl-stocks-table col.is-watch { width: 10%; }
+
 .tl-stocks-table th,
 .tl-stocks-table td {
-  padding: 12px 16px;
+  padding: 14px 12px;
   border-bottom: 1px solid var(--tl-line);
   text-align: left;
   vertical-align: middle;
+  overflow: hidden;
 }
 
 .tl-stocks-table th.is-numeric,
 .tl-stocks-table td.is-numeric { text-align: right; }
 
 .tl-stocks-table th {
-  background: var(--tl-surface-2);
+  position: sticky;
+  top: 0;
+  background: var(--tl-surface);
   color: var(--tl-muted);
-  font-size: 12px;
-  font-weight: 600;
+  font-size: 11px;
+  font-weight: 580;
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
 }
 
 .tl-stocks-table th button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: 100%;
   border: 0;
   background: transparent;
   color: inherit;
   font: inherit;
-  font-weight: 600;
+  font-weight: 580;
+  letter-spacing: inherit;
+  text-transform: inherit;
   cursor: pointer;
 }
 
-.tl-stocks-table tbody tr:last-child td { border-bottom: 0; }
-.tl-stocks-table a { color: var(--tl-ink); font-weight: 640; text-decoration: none; }
+.tl-stocks-table th.is-numeric button { justify-content: flex-end; }
+
+.tl-stocks-table th[aria-sort='ascending'] button,
+.tl-stocks-table th[aria-sort='descending'] button { color: var(--tl-ink); }
+
+.tl-stocks-table tbody tr:hover td { background: var(--tl-surface-2); }
+.tl-stocks-table a { color: var(--tl-ink); font-weight: 640; letter-spacing: 0.01em; text-decoration: none; }
 .tl-stocks-table a:hover { color: var(--tl-accent-ink); }
+
+.tl-stocks-watch {
+  border: 0;
+  background: transparent;
+  color: var(--tl-muted);
+  font: inherit;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.tl-stocks-watch[aria-pressed='true'] { color: var(--tl-accent-ink); font-weight: 580; }
 
 .tl-stock-identity {
   display: flex;

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import StockDiscoveryPanel from '../StockDiscoveryPanel'
 import AssetsIndex from '../../AssetsIndex'
@@ -48,6 +48,12 @@ describe('Stocks directory', () => {
     expect(screen.queryByPlaceholderText('Search company or symbol')).not.toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'etf' }))
     expect(get.mock.calls.some(call => String(call[0]).includes('discovery'))).toBe(false)
+
+    expect(screen.getByRole('button', { name: 'Last' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Bid' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Volume' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Last' }))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ sort: 'price', dir: 'desc' })))
 
     fireEvent.click(screen.getByRole('tab', { name: 'Stocks' }))
     expect(await screen.findByTestId('stock-row-AAPL')).toBeInTheDocument()

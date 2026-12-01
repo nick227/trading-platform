@@ -1,10 +1,11 @@
 import { DEFAULT_TRADABLE_SYMBOLS } from '../simulationService.js'
+import { describeUniverseSymbol } from '../ai/stockUniverseCatalog.js'
 import { calculateFifoAccounting } from '../botAccountingService.js'
 import { loadPortfolioFills } from '../portfolioValuationService.js'
 import prisma from '../../loaders/prisma.js'
 import { catalogBySymbol, findCatalogEntry, searchCatalog } from './securityCatalog.js'
 
-const SORTS = new Set(['priority', 'symbol', 'name', 'price', 'change'])
+const SORTS = new Set(['priority', 'symbol', 'name', 'sector', 'price', 'change', 'bid', 'ask', 'volume'])
 const GROUPS = new Set(['etf', 'stock', 'watchlist', 'holdings'])
 const PAPER = new Set(DEFAULT_TRADABLE_SYMBOLS)
 
@@ -25,6 +26,10 @@ export function parseDirectoryQuery(query = {}) {
 function valueFor(row, quote, sort) {
   if (sort === 'price') return quote?.last ?? null
   if (sort === 'change') return quote ? quote.changePct : null
+  if (sort === 'bid') return quote?.bid ?? null
+  if (sort === 'ask') return quote?.ask ?? null
+  if (sort === 'volume') return quote ? quote.volume : null
+  if (sort === 'sector') return row.sector ?? null
   if (sort === 'priority') return row.priority ?? null
   if (sort === 'name') return row.name
   return row.symbol
@@ -48,9 +53,13 @@ export function pageRows(rows, page, pageSize) {
   return { items: rows.slice(start, start + pageSize), total: rows.length, page, pageSize }
 }
 
+function withSector(row) {
+  return { ...row, sector: describeUniverseSymbol(row.symbol).sector }
+}
+
 function identified(symbol) {
   const known = catalogBySymbol().get(symbol)
-  return known ?? { symbol, name: symbol, kind: 'stock', priority: null }
+  return withSector(known ?? { symbol, name: symbol, kind: 'stock', priority: null })
 }
 
 export async function holdingSymbols(userId, db = prisma) {
@@ -75,11 +84,11 @@ export async function scheduledCoreSymbols(db = prisma) {
 }
 
 async function sourceRows({ group, q, watchlist, userId, db }) {
-  if (q) return searchCatalog(q)
+  if (q) return searchCatalog(q).map(withSector)
   if (group === 'watchlist') return watchlist.map(identified)
   if (group === 'holdings') return (await holdingSymbols(userId, db)).map(identified)
   const core = await listCore(db)
-  return core.filter(row => row.kind === group)
+  return core.filter(row => row.kind === group).map(withSector)
 }
 
 export async function listDirectory(query, { userId = null, db = prisma } = {}) {
@@ -112,9 +121,13 @@ export async function listDirectory(query, { userId = null, db = prisma } = {}) 
         symbol: row.symbol,
         name: row.name,
         kind: row.kind,
+        sector: row.sector ?? null,
         priority: row.priority ?? null,
         price: quote?.last ?? null,
         changePct: quote ? quote.changePct : null,
+        bid: quote?.bid ?? null,
+        ask: quote?.ask ?? null,
+        volume: quote?.volume ?? null,
         quoteAsOf: quote?.updatedAt ?? null,
         research: research[row.symbol] ?? null
       }

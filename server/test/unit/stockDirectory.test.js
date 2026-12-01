@@ -25,6 +25,7 @@ describe('stock directory', () => {
     const page = await listDirectory({ group: 'etf' }, { db })
     expect(page.items.map(item => item.symbol)).toEqual(['SPY', 'QQQ'])
     expect(page.items[0].price).toBe(10)
+    expect(page.items[0].sector).toBe('Index & Macro ETF')
     expect(page.items[0].research.direction).toBe('bullish')
     expect(calls).toHaveLength(1)
     expect(calls[0].where.ticker.in).toEqual(['SPY', 'QQQ'])
