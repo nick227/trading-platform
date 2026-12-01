@@ -1,7 +1,7 @@
 import { Navigate, useLocation } from 'react-router-dom'
 
 /**
- * The old Bots page was split: strategies are the public catalog, a person's bots live in Portfolio.
+ * The old Bots page was split: strategies are the public catalog, a person's programs live on their profile.
  * Keep its links working: a featured template opens that strategy's page, a symbol carries into the list.
  */
 export default function LegacyBotsRedirect() {
@@ -12,5 +12,6 @@ export default function LegacyBotsRedirect() {
   const symbolQuery = symbol ? `?symbol=${encodeURIComponent(symbol)}` : ''
   if (template) return <Navigate to={`/strategies/${encodeURIComponent(template)}${symbolQuery}`} replace />
   if (symbol) return <Navigate to={`/strategies${symbolQuery}`} replace />
-  return <Navigate to={`/portfolio${location.hash || '#bots'}`} replace />
+  if (location.hash === '#activity') return <Navigate to="/portfolio#activity" replace />
+  return <Navigate to="/profile/programs" replace />
 }

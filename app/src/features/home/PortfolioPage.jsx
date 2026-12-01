@@ -3,15 +3,13 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
-import { loadCommunityCalendar, loadMySyncs, loadOwnedBuyLists } from '../community/communityApi'
-import { listResearchPartners } from '../researchPartner/researchPartnerApi'
+import { loadMySyncs } from '../community/communityApi'
 import { loadTransactions } from './homeApi'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
-import BotRow from '../../ui/BotRow'
 import ActivityFeed from '../../ui/ActivityFeed'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
-import { PortfolioLists, PortfolioSchedule, PortfolioSyncs } from './PortfolioWorkspace'
+import { PortfolioSyncs } from './PortfolioWorkspace'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
@@ -24,10 +22,10 @@ const COLUMNS = [
   { id: 'unrealizedPnl', label: 'Gain / loss', numeric: true },
 ]
 
-/** The account workspace: investments, the bots that trade them, and what those bots have done. */
+/** The paper account: value, holdings, pending orders, and completed transactions. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult, listsResult, syncResult, calendarResult, transactionsResult, agentsResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), loadTransactions(), listResearchPartners()
+  const [valuationResult, botsResult, syncResult, transactionsResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadMySyncs(), loadTransactions()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -36,13 +34,9 @@ async function loadPortfolio() {
     valuation,
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
-    botsError: mine ? mine.myBotsError : 'Your programs couldn’t be loaded.',
     decisions: mine?.decisions ?? [],
-    lists: listsResult.status === 'fulfilled' ? listsResult.value?.buyLists ?? [] : [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
-    calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null,
-    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
-    agents: agentsResult.status === 'fulfilled' && Array.isArray(agentsResult.value) ? agentsResult.value : []
+    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
   }
 }
 
@@ -253,28 +247,6 @@ export default function PortfolioPage() {
         </div>
       </section>}
       <PortfolioSyncs syncs={data.syncs} />
-      <PortfolioSchedule calendar={data.calendar} />
-
-      <section className="tl-section" id="bots" aria-labelledby="portfolio-bots-title" data-testid="portfolio-bots">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-bots-title">My Programs{(data.bots.length + data.agents.length) > 0 && <span className="tl-count">{data.bots.length + data.agents.length}</span>}</h2>
-          <Link to="/bots/new" className="tl-btn tl-btn--primary">Add program</Link>
-        </div>
-        {data.botsError
-          ? <div className="tl-notice tl-notice--error" role="alert" style={{ marginTop: 16 }}>{data.botsError}</div>
-          : data.bots.length === 0 && data.agents.length === 0
-            ? <div className="tl-portfolio-bots-empty"><p>No programs yet.</p><Link to="/profiles?group=rules" className="tl-btn tl-btn--secondary tl-btn--sm">Browse rules</Link></div>
-            : <ul className="tl-list tl-machine-list">
-              {data.agents.map(agent => (
-                <li key={agent.id} data-testid="agent-program">
-                  <Link to={`/research-partners/${agent.id}`}>{agent.name}</Link>
-                  <span className="tl-small tl-muted"> Agent</span>
-                </li>
-              ))}
-              {data.bots.map(b => <BotRow key={b.id} bot={b} busy={Boolean(controls.busy[b.id])} error={controls.errors[b.id]} onToggle={controls.toggle} from="portfolio" />)}
-            </ul>}
-      </section>
-      <PortfolioLists lists={data.lists} />
 
       <p className="tl-portfolio-disclaimer">
         {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :

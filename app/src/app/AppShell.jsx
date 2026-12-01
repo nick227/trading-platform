@@ -10,6 +10,8 @@ import LegacyStocksRedirect from './LegacyStocksRedirect'
 import LegacyBotsRedirect from './LegacyBotsRedirect'
 import BotDashboard from '../features/bots/detail/BotDashboard'
 import AccountPage from '../features/account/AccountPage'
+import ProgramsPage from '../features/account/ProgramsPage'
+import ListsPage from '../features/account/ListsPage'
 import Auth from '../features/Auth'
 import PageSkeleton from '../components/PageSkeleton'
 import AdminRoute from '../features/admin/AdminRoute'
@@ -29,6 +31,7 @@ const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudio
 const CreateAgentPage = lazy(() => import('../features/community/CreateAgentPage'))
 const BuyListPage = lazy(() => import('../features/community/BuyListPage'))
 const PublishedListPage = lazy(() => import('../features/community/PublishedListPage'))
+const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -172,13 +175,15 @@ export function AppShell() {
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />
-        <Route path="/schedule" element={<Navigate to="/portfolio#schedule" replace />} />
+        <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
         <Route path="/orders" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
+        <Route path="/profile/programs" element={<Protected><ProgramsPage /></Protected>} />
+        <Route path="/profile/lists" element={<Protected><ListsPage /></Protected>} />
         <Route path="/profile/public" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileStudioPage /></Suspense></Protected>} />
         <Route path="/profile/account" element={<Navigate to="/profile" replace />} />
         <Route path="/profile/broker" element={<Navigate to="/profile" replace />} />

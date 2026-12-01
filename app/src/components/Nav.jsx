@@ -7,10 +7,9 @@ import ModeBadge from './ModeBadge'
 
 // Authenticated navigation focuses on account workspaces. Discovery pages stay public by URL.
 const routes = [
-  // A person's bots live in their portfolio; strategies are the public catalog everyone sees.
-  { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' || p.startsWith('/bots') || p.startsWith('/research-partners/') },
+  { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' },
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
-  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/buy-lists') || p.startsWith('/lists') || p.startsWith('/strategies') || p.startsWith('/agents') },
+  { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/lists') || p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ]
 
@@ -89,7 +88,7 @@ export default function Nav() {
                   Admin
                 </Link>
               )}
-              <AccountAvatar user={user} active={location.pathname.startsWith('/u/') || location.pathname.startsWith('/profile')} />
+              <AccountAvatar user={user} active={['/u/', '/profile', '/bots', '/research-partners', '/buy-lists', '/agents', '/schedule'].some(prefix => location.pathname.startsWith(prefix))} />
             </>
           ) : (
             <>

@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { cleanup, render, screen, within } from '@testing-library/react'
+import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
 import { get } from '../../../api/client'
 import PortfolioPage from '../PortfolioPage'
@@ -26,28 +26,22 @@ function mockApi({ bots = [], platform = [] } = {}) {
 
 beforeEach(() => vi.clearAllMocks())
 
-describe('Portfolio holds a person’s bots', () => {
-  it('lists bots with Pause/Resume, one Add bot action, and their activity', async () => {
+describe('Portfolio is the paper account', () => {
+  it('shows activity and leaves program and list management off the page', async () => {
     mockApi({ bots: [spyBot] })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    const section = await screen.findByTestId('portfolio-bots')
-    const row = within(section).getByTestId('bot-card')
-    expect(row).toHaveTextContent('Buys SPY on a fixed schedule')
-    expect(row).toHaveTextContent('−$52.12')
-    expect(within(row).getByRole('link', { name: /^SPY Accumulator/ })).toHaveAttribute('href', '/bots/bot_1')
-    expect(within(row).getByRole('link', { name: 'Edit SPY Accumulator settings' })).toHaveAttribute('href', '/bots/bot_1/edit')
-    expect(within(row).getByRole('button', { name: 'Pause SPY Accumulator' })).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Add program' })).toHaveLength(1)
-    expect(screen.getByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: /My Programs/ })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Add program' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: /My Programs/ })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'New list' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('link', { name: 'Manage' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Schedule' })).not.toBeInTheDocument()
   })
 
-  it('points a new account at the public strategies and keeps an empty activity list', async () => {
+  it('keeps an empty activity list when nothing has been recorded', async () => {
     mockApi()
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    const section = await screen.findByTestId('portfolio-bots')
-    expect(within(section).getByRole('link', { name: 'Browse rules' })).toHaveAttribute('href', '/profiles?group=rules')
-    expect(screen.getByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
     expect(screen.getByText('Nothing has happened yet.')).toBeInTheDocument()
   })
 })
@@ -64,8 +58,8 @@ const landAt = (path) => {
 }
 
 describe('old /bots links', () => {
-  it('send bots to Portfolio and strategies to the strategy list', () => {
-    expect(landAt('/bots')).toBe('/portfolio#bots')
+  it('send programs to the profile and strategies to the strategy list', () => {
+    expect(landAt('/bots')).toBe('/profile/programs')
     expect(landAt('/bots#activity')).toBe('/portfolio#activity')
     expect(landAt('/bots?featured=tmpl_dca')).toBe('/strategies/tmpl_dca')
     expect(landAt('/bots?template=tmpl_dca&ticker=nvda')).toBe('/strategies/tmpl_dca?symbol=NVDA')

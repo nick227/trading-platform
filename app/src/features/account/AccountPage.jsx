@@ -58,6 +58,9 @@ export default function AccountPage() {
           </div>
 
           <div className="tl-account-card__footer" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
+            <Link to="/profile/programs" className="tl-btn tl-btn--secondary tl-btn--sm">Programs</Link>
+            <Link to="/profile/lists" className="tl-btn tl-btn--secondary tl-btn--sm">Lists</Link>
+            <Link to="/schedule" className="tl-btn tl-btn--secondary tl-btn--sm">Schedule</Link>
             <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">
               Public profiles &amp; publishing
             </Link>

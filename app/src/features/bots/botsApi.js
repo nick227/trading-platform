@@ -59,7 +59,7 @@ export async function loadStrategyCatalog() {
   }
 }
 
-/** The signed-in user's bots, with recent activity, for the Portfolio workspace. */
+/** The signed-in user's bots, with recent activity. */
 export async function loadMyBots() {
   const [catalog, bots] = await Promise.all([settle(get('/bots/catalog')), settle(get('/bots'))])
   const templates = catalog.ok

@@ -208,11 +208,11 @@ function LegacyAlgorithmBuilder() {
   if (loadError) {
     return (
       <main className="tl-page tl-builder">
-        <Link to="/portfolio#bots" className="tl-back">← Portfolio</Link>
+        <Link to="/profile/programs" className="tl-back">← Programs</Link>
         <h1 className="tl-title">Unavailable</h1>
         <p className="tl-lede">{loadError}</p>
         <div style={{ marginTop: 20 }}>
-          <Link to="/portfolio#bots" className="tl-btn tl-btn--primary">Go to Portfolio</Link>
+          <Link to="/profile/programs" className="tl-btn tl-btn--primary">Go to Programs</Link>
         </div>
       </main>
     )
@@ -348,7 +348,7 @@ function LegacyAlgorithmBuilder() {
     }
   }
 
-  const cancelPath = isEdit ? `/bots/${botId}` : '/portfolio#bots'
+  const cancelPath = isEdit ? `/bots/${botId}` : '/profile/programs'
   const needsConfirm = !isEdit && mode === 'paper' && !simulated
 
   return (
