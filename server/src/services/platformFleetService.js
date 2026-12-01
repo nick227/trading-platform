@@ -226,13 +226,14 @@ async function createFleetMember(prismaClient, { template, ids, config, rules, s
 }
 
 // ── risk-sized paper variants ────────────────────────────────────────────────────────────────────────
-// One paired variant per fleet strategy: the same template rules, but each buy is sized from Alpha Engine's
-// normal-week range for SPY (POST /api/portfolio/risk, method C): notional = baseNotional x clamp(reference /
-// today's half-width, 0.25, 2). baseNotional is the fixed bot's order size, and the reference is SPY's normal week
+// One paired variant per fleet strategy: the same template rules, but each buy is sized from Alpha Engine's LIVE
+// normal-week range for SPY, fetched for the current session (POST /api/portfolio/risk, method C-sym):
+// notional = baseNotional x clamp(reference / today's half-width, 0.25, 2). The reference is only the budget anchor
+// (the range at which the variant buys exactly what the fixed bot buys); the size moves daily with the live range. baseNotional is the fixed bot's order size, and the reference is SPY's normal week
 // at VIX 18 (its long-run median), so at typical volatility both bots buy the same amount and the comparison
 // isolates sizing. Paper only (internal_sim). Never listed publicly; compared on the admin fleet page.
 export const RISK_VARIANT_SUFFIX = '_risk'
-export const RISK_REFERENCE_HALF_WIDTH_PCT = 0.026   // SPY normal week at VIX 18: (z90 - z10)/2 x 18/1587.45 x sqrt 5, AE constants as of 2026-05-20
+export const RISK_REFERENCE_HALF_WIDTH_PCT = 0.0263  // budget anchor only: SPY normal week at VIX 18 = q x 18/1587.45 x sqrt 5 (AE C-sym q 1.0377, as of 2026-05-20)
 export const RISK_SCALE_BOUNDS = Object.freeze({ min: 0.25, max: 2 })
 
 export function platformRiskVariantIds(templateId) {

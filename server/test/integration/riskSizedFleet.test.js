@@ -54,6 +54,16 @@ describe('risk sizing (pure)', () => {
     await loadRiskRange({ symbol: 'SPY' }, '2026-11-20', { client, today: new Date('2026-11-21') })
     expect(client.getPortfolioRisk).toHaveBeenCalledTimes(1)                         // cached per session and day
     const empty = { getPortfolioRisk: async () => ({ page: {} }) }
+    // resizes daily: a new session (or a new day for the live session) fetches the live range again
+    const live = { getPortfolioRisk: vi.fn(async () => ({ asOfSession: 'x', page: { normalWeek: { halfWidthPct: 0.05 } } })) }
+    const d1 = await loadRiskRange({ symbol: 'SPY' }, null, { client: live, today: new Date('2026-12-02T22:30:00Z') })
+    live.getPortfolioRisk.mockImplementationOnce(async () => ({ asOfSession: 'y', page: { normalWeek: { halfWidthPct: 0.02 } } }))
+    const d2 = await loadRiskRange({ symbol: 'SPY' }, null, { client: live, today: new Date('2026-12-03T22:30:00Z') })
+    expect([d1.halfWidthPct, d2.halfWidthPct]).toEqual([0.05, 0.02])
+    expect(live.getPortfolioRisk).toHaveBeenCalledTimes(2)
+    const s = { referenceHalfWidthPct: 0.026, baseNotional: 1000, minScale: 0.25, maxScale: 2 }
+    expect(riskScaleFrom(s, d1.halfWidthPct)).toBeCloseTo(0.52)                      // wild week: about half size
+    expect(riskScaleFrom(s, d2.halfWidthPct)).toBeCloseTo(1.3)                       // calm week: larger
     await expect(loadRiskRange({ symbol: 'SPY' }, '2026-11-19', { client: empty })).rejects.toThrow(/no normal-week range/)
   })
 })
