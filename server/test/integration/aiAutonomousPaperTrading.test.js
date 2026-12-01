@@ -32,9 +32,10 @@ class ScenarioLlmProvider extends BaseLLMProvider {
     // Simulate real asynchronous network / inference latency
     await new Promise(r => setTimeout(r, 60))
 
-    // Determine session from userPrompt
-    const isOct7 = userPrompt.includes('2026-10-07') || userPrompt.includes('2026-10-09')
+    // Determine session from userPrompt. Later cycles carry earlier sessions in their decision memory
+    // (e.g. "decisionSession":"2026-10-07" inside the 10-14 prompt), so the newest session wins.
     const isOct14 = userPrompt.includes('2026-10-14')
+    const isOct7 = !isOct14 && (userPrompt.includes('2026-10-07') || userPrompt.includes('2026-10-09'))
 
     // A later session's prompt still quotes the buy dates, so the exit day has to win.
     if (isOct7 && !isOct14) {
