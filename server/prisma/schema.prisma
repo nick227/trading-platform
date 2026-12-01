@@ -573,11 +573,15 @@ model LiveQuote {
   bid         Float?
   ask         Float?
   last        Float
-  changePct   Float    @default(0)
-  volume      Int      @default(0)
+  changePct   Float?
+  volume      Float?
   updatedAt   DateTime @default(now())
   source      String   @default("worker") // worker | alpha-engine | manual
   feed        String   @default("alpaca")  // alpaca | yahoo | polygon
+  observedAt  DateTime? // Provider observation; null means legacy timestamp is unverified
+  receivedAt  DateTime?
+  persistedAt DateTime?
+  priceKind   String?  @db.VarChar(32)
   ageMs       Int      @default(0)       // Age from source in milliseconds
 
   @@index([updatedAt])
@@ -1450,4 +1454,44 @@ model ProgramInstallation {
   @@index([userId, status, createdAt])
   @@index([portfolioId, status])
   @@index([packageId, pinnedVersionId])
+}
+
+// Shared coverage policy; ownership remains in portfolios, bots and account watchlists.
+model MarketDataCoverage {
+  ticker String @id @db.VarChar(191)
+  active Boolean @default(true)
+  core Boolean @default(false)
+  holdings Boolean @default(false)
+  programs Boolean @default(false)
+  watchlists Boolean @default(false)
+  historyRequired Boolean @default(false)
+  researchRequired Boolean @default(false)
+  lastAttemptAt DateTime?
+  lastSuccessAt DateTime?
+  nextAttemptAt DateTime?
+  consecutiveFailures Int @default(0)
+  lastError String? @db.Text
+  historyThrough DateTime?
+  historyBars Int @default(0)
+  researchAvailable Boolean @default(false)
+  providerHealth Json?
+  @@index([active, nextAttemptAt])
+}
+
+model SecurityWatchlist {
+  userId String @db.VarChar(191)
+  ticker String @db.VarChar(191)
+  createdAt DateTime @default(now())
+  @@id([userId, ticker])
+  @@index([ticker])
+}
+
+model MarketDataJob {
+  id String @id @db.VarChar(191)
+  leaseOwner String? @db.VarChar(191)
+  engineHealth Json?
+  leaseUntil DateTime?
+  lastStartedAt DateTime?
+  lastSuccessAt DateTime?
+  lastError String? @db.Text
 }

@@ -1,3 +1,4 @@
+import MarketDataHealthPanel from './MarketDataHealthPanel'
 import { useCallback, useEffect, useState } from 'react'
 import {
   fetchAdminAiCycleDetail,
@@ -236,6 +237,7 @@ export default function AdminAiDataPage() {
 
   return (
     <>
+      <MarketDataHealthPanel />
       <header className="tl-admin-page-head">
         <div>
           <h1>Paper bot</h1>

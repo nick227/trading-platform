@@ -587,6 +587,16 @@ export const engineClient = {
   },
 
   // Market data endpoints for Orders.jsx
+  async getMarketDataCore() {
+    return engineFetch('/api/market-data/core', { signal: AbortSignal.timeout(20_000) })
+  },
+  async syncMarketDataCoverage(symbols) {
+    return engineFetch('/api/market-data/coverage', { method: 'PUT', body: JSON.stringify({ symbols }), signal: AbortSignal.timeout(20_000) })
+  },
+  async getMarketDataObservations(symbols) {
+    return engineFetch(`/api/market-data/observations?symbols=${encodeURIComponent(symbols.join(','))}`, { signal: AbortSignal.timeout(20_000) })
+  },
+
   async getTickers(search = '') {
     const query = search ? `?q=${encodeURIComponent(search)}&tenant_id=default` : '?tenant_id=default'
     return engineFetch(`/api/tickers${query}`)

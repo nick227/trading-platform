@@ -23,7 +23,7 @@ vi.mock('../../src/loaders/prisma.js', () => ({
   default: {
     bot: { findMany: vi.fn() },
     execution: { findMany: vi.fn() },
-    liveQuote: { findMany: vi.fn() },
+    liveQuote: { findMany: vi.fn(), findUnique: vi.fn() },
     performanceStats: { findFirst: vi.fn() },
     portfolioSummary: { findFirst: vi.fn() }
   }
@@ -84,29 +84,28 @@ describe('marketRoutes', () => {
 
   describe('GET /api/quote/:symbol', () => {
     it('returns quote data with valid shape', async () => {
-      const quote = { symbol: 'AAPL', price: 150.25, dailyChangePct: 1.5 }
-      engineClient.getQuote.mockResolvedValue(quote)
+      const quote = { ticker: 'AAPL', last: 150.25, changePct: 1.5, observedAt: new Date(Date.now() - 86400000) }
+      prisma.liveQuote.findUnique.mockResolvedValue(quote)
 
       const response = await request(app.server)
         .get('/api/quote/AAPL')
         .expect(200)
 
       expect(response.body.success).toBe(true)
-      expect(response.body.data).toEqual(quote)
+      expect(response.body.data).toMatchObject({ symbol: 'AAPL', price: 150.25, change: 1.5, freshness: 'stale' })
+      expect(engineClient.getQuote).not.toHaveBeenCalled()
       expect(typeof response.body.data.price).toBe('number')
       expect(response.body.data.price).not.toBeNaN()
     })
 
-    it('propagates upstream status codes when provided', async () => {
-      const err = new Error('Alpha Engine 404: not found')
-      err.statusCode = 404
-      engineClient.getQuote.mockRejectedValue(err)
+    it('reports missing data without a provider call', async () => {
+      prisma.liveQuote.findUnique.mockResolvedValue(null)
 
       const response = await request(app.server)
         .get('/api/quote/VIX')
         .expect(404)
 
-      expect(response.body).toEqual({ success: false, error: 'Alpha Engine 404: not found' })
+      expect(response.body).toEqual({ success: false, error: 'Quote not found' })
     })
   })
 

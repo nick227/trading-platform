@@ -1,11 +1,12 @@
+import { startUniverseSubscriptions, stopUniverseSubscriptions } from './market/universeSubscriptions.js'
 import 'dotenv/config'
 import os from 'os'
 import prisma from './db/prisma.js'
 import { AlpacaClient } from './broker/alpacaClient.js'
 import { getMarketDataCredentials } from './market/marketCredentials.js'
 import { startOrderWorker, stopOrderWorker, setInflightMap } from './queues/orderWorker.js'
-import { initDataStream, onQuote, disconnect, ensureConnected, isConnected } from './market/dataStream.js'
-import { startQuoteSync, checkSubscriptionRequests, expireOldSubscriptions } from './market/quoteSync.js'
+import { initDataStream, onQuote, disconnect, ensureConnected, isConnected, dataStreamHealth } from './market/dataStream.js'
+import { startQuoteSync, stopQuoteSync, quoteSyncHealth } from './market/quoteSync.js'
 import { initCalendar, refreshCalendar, onMarketOpen, onMarketClose, getLastCalendarRefreshAt } from './market/calendar.js'
 import { startBotEngine, stopBotEngine, onPriceTick, inflightMap } from './engine/botEngine.js'
 import { log } from './logger.js'
@@ -15,15 +16,6 @@ import { waitForSchema } from './db/schemaGate.js'
 import { decrypt } from './utils/encryption.js'
 import { startBacktestLoop, stopBacktestLoop } from './backtest/backtestLoop.js'
 import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/strategyEvidenceLoop.js'
-
-// Initialize quote sync to server
-startQuoteSync()
-
-// Check for new subscription requests every 10 seconds
-setInterval(checkSubscriptionRequests, 10_000)
-
-// Expire old subscriptions every 5 minutes to reduce write amplification
-setInterval(expireOldSubscriptions, 5 * 60 * 1000)
 
 const WORKER_ID    = `${os.hostname()}-${process.pid}`
 const HEARTBEAT_MS = 5_000
@@ -145,6 +137,8 @@ async function main() {
 
     // Initialize market data stream — single WS connection for all tickers
     initDataStream(streamClient.raw)
+    startQuoteSync()
+    startUniverseSubscriptions()
     onQuote((ticker) => onPriceTick(ticker))
     healthState.alpacaWs = isConnected() ? 'up' : 'starting'
 
@@ -196,7 +190,7 @@ function startHeartbeat() {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
-      const health = { ...healthState, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -233,6 +227,8 @@ async function shutdown(signal) {
   stopOrderWorker()
   stopBotEngine()
   disconnect()
+  stopUniverseSubscriptions()
+  await stopQuoteSync()
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   stopBacktestLoop()
   stopStrategyEvidenceLoop()
