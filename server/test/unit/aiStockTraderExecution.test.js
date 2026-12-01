@@ -5,7 +5,7 @@ import { AI_STOCK_TRADER_STRATEGY_ID, createAiStockTraderConfig } from '../../sr
 const session = '2026-11-25'
 function fixtures() {
   const bot = { id: 'bot-x', userId: 'user-x', portfolioId: 'portfolio-x', enabled: true, templateId: AI_STOCK_TRADER_STRATEGY_ID, config: createAiStockTraderConfig() }
-  const portfolio = { id: 'portfolio-x', userId: 'user-x' }
+  const portfolio = { id: 'portfolio-x', userId: 'user-x', environment: 'internal_sim', cashBalance: 10000 }
   const screening = { asOfSession: session, shortlist: [{ symbol: 'AAPL', eligible: true, inUniverse: true, indicators: { price: 100 } }] }
   const portfolioSnapshot = { asOfSession: session, cash: 10000, positions: [] }
   const research = { ok: true, eventId: 'req-1', decision: {

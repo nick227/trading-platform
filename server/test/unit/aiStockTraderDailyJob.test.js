@@ -14,7 +14,7 @@ const makeBars = () => Array.from({ length: 75 }, (_, i) => {
 function fixtures() {
   const config = createAiStockTraderConfig({ universe: { type: 'curated', symbols: ['AAPL'] } })
   const bot = { id: 'bot-flagship-test', userId: 'platform-user', portfolioId: 'portfolio-flagship', templateId: AI_STOCK_TRADER_STRATEGY_ID, enabled: true, config }
-  const portfolio = { id: bot.portfolioId, userId: bot.userId }
+  const portfolio = { id: bot.portfolioId, userId: bot.userId, environment: 'internal_sim', cashBalance: 10000 }
   const orders = []
   let event
   const prismaClient = {

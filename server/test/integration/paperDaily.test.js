@@ -81,7 +81,7 @@ beforeEach(async () => {
   Object.assign(worker.orderWorkerConfig, { sleep: async () => {}, now: () => new Date(), fillTimeoutMs: 0, fillPollIntervalMs: 0, reconcileIntervalMs: 0, notFoundGraceMs: 60_000, stuckAfterMs: 120_000, cancelPollMs: 0, maxAttempts: 3 })
   eligibilityConfig.maxPriceAgeMs = 5 * 60_000
   await h.db.user.create({ data: { id: 'usr_a', email: 'a@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a' } })
+  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a', environment: 'internal_sim', cashBalance: 100000 } })
   await h.db.bot.create({ data: { id: 'bot_p', userId: 'usr_a', portfolioId: 'por_a', name: 'P', enabled: true, botType: 'rule_based',
     config: { direction: 'buy', tickers: ['SPY'], capitalMode: 'allocated', allocatedAmount: 10_000, maxOrderNotional: 1_000 } } })
   await h.db.botRule.create({ data: { id: 'rule_pt', botId: 'bot_p', name: 'Price', type: 'price_threshold', config: { operator: 'above', price: 100 } } })

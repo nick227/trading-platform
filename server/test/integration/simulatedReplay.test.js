@@ -87,7 +87,7 @@ beforeEach(async () => {
     fillTimeoutMs: 0, fillPollIntervalMs: 0, reconcileIntervalMs: 0, notFoundGraceMs: 60_000, stuckAfterMs: 120_000, cancelPollMs: 0, maxAttempts: 3 })
   eligibilityConfig.maxPriceAgeMs = 5 * 60_000
   await h.db.user.create({ data: { id: 'usr_a', email: 'a@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a' } })
+  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a', environment: 'internal_sim', cashBalance: 100000 } })
   await h.db.bot.create({ data: { id: 'bot_r', userId: 'usr_a', portfolioId: 'por_a', name: 'R', enabled: true, botType: 'rule_based',
     config: { signalSource: 'alpha_research', tickers: ['SPY'], capitalMode: 'allocated', allocatedAmount: 10_000, maxOrderNotional: 5_000, research: { requireEdgeOverBaseline: false } } } })
   await h.db.botRule.create({ data: { id: 'rule_mh', botId: 'bot_r', name: 'Market Hours', type: 'market_hours', config: {} } })
@@ -146,9 +146,9 @@ describe('historical-replay simulator', () => {
 
     const research = await request(app.server).get(`/api/executions/${exe.id}/research`).set(as())
     expect(research.body.data).toMatchObject({ status: 'verified_digest', predictionId: 'pred_spy_buy' })
-    const status = await request(app.server).get('/api/account/broker-credentials').set(as())
+    const status = await request(app.server).get('/api/account/broker-credentials?portfolioId=por_a').set(as())
     expect(status.body).toMatchObject({ connected: true, paper: true, simulated: true, mode: 'historical_replay', session: SESSION, cash: 100000 - 9 * 540.25 })
-    const account = await request(app.server).get('/api/account').set(as())
+    const account = await request(app.server).get('/api/account?portfolioId=por_a').set(as())
     expect(account.body.buying_power).toBeCloseTo(100000 - 9 * 540.25, 2)
   })
 
@@ -230,7 +230,7 @@ describe('risk evaluation uses the Home valuation (same user-scoped model and as
     const { clearRiskSnapshotCache } = await import('../../../worker/src/risk/accountSnapshot.js')
     clearRiskSnapshotCache()
 
-    const home = (await request(app.server).get('/api/account/valuation').set(as())).body.data
+    const home = (await request(app.server).get('/api/account/valuation?portfolioId=por_a').set(as())).body.data
     const state = await riskGateService.getPortfolioState('por_a')
     expect(state.totalValue).toBeCloseTo(home.equity, 2)          // marked at 545.75, not cost
     expect(state.totalValue).toBeCloseTo(100000 - 9 * 540.25 + 9 * 545.75, 2)

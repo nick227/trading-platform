@@ -89,7 +89,7 @@ beforeEach(async () => {
     fillTimeoutMs: 0, fillPollIntervalMs: 0, reconcileIntervalMs: 0, notFoundGraceMs: 60_000, stuckAfterMs: 120_000, cancelPollMs: 0, maxAttempts: 3 })
   eligibilityConfig.maxPriceAgeMs = 5 * 60_000
   await h.db.user.create({ data: { id: 'usr_a', email: 'a@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a' } })
+  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a', environment: 'internal_sim', cashBalance: 100000 } })
   resetCooldownCache()
 })
 
@@ -358,7 +358,7 @@ describe('ownership isolation', () => {
 
   it('another user’s holdings never count: a sell bot with no own position places nothing; a buy bot buys', async () => {
     await h.db.user.create({ data: { id: 'usr_b', email: 'b@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-    await h.db.portfolio.create({ data: { id: 'por_b', userId: 'usr_b' } })
+    await h.db.portfolio.create({ data: { id: 'por_b', userId: 'usr_b', environment: 'internal_sim', cashBalance: 100000 } })
     const at = new Date(Date.now() - 60_000)
     await h.db.execution.create({ data: { id: 'exe_b', userId: 'usr_b', portfolioId: 'por_b', botId: 'bot_of_b', ticker: 'SPY', direction: 'buy', quantity: 50, price: 540.25,
       status: 'filled', filledQuantity: 50, filledPrice: 540.25, fees: 0, commission: 0, origin: 'bot', brokerOrderId: sessionOrder('exe_b'), createdAt: at, filledAt: at } })

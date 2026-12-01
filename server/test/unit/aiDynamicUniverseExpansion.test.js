@@ -123,7 +123,7 @@ describe('Flagship Dynamic Universe Expansion Toggle', () => {
       enabled: true,
       config
     }
-    const portfolio = { id: bot.portfolioId, userId: bot.userId }
+    const portfolio = { id: bot.portfolioId, userId: bot.userId, environment: 'internal_sim', cashBalance: 10000 }
     const orders = []
     let savedEvent = null
 

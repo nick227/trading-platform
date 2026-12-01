@@ -32,26 +32,29 @@ export async function portfolioRiskSnapshot(portfolioId, {
   const hit = useCache ? cache.get(portfolioId) : null
   if (hit && now - hit.at < SNAPSHOT_TTL_MS) return hit.value
 
-  const portfolio = await prismaClient.portfolio.findUnique({ where: { id: portfolioId }, select: { userId: true } })
+  const portfolio = await prismaClient.portfolio.findUnique({ where: { id: portfolioId } })
   if (!portfolio?.userId) throw new Error('portfolio_not_found')
 
   let brokerAccount = null
-  if (!config.enabled) {
+  let fetchBrokerAccount = null
+  if (portfolio.environment === 'alpaca_paper') {
     const broker = await getClient(portfolio.userId)
     if (!broker) throw new Error('broker_account_unavailable')
     brokerAccount = await broker.getAccount()
     // The broker must report its own equity; it is never reconstructed from partial data.
     if (!(num(brokerAccount?.equity) > 0)) throw new Error('broker_account_unavailable')
+    fetchBrokerAccount = async () => brokerAccount
   }
   const v = await valuePortfolio(portfolio.userId, {
-    prismaClient, config, ...(engine ? { engine } : {}),
-    fetchBrokerAccount: async () => brokerAccount,
+    prismaClient, config, portfolioId, ...(engine ? { engine } : {}),
+    fetchBrokerAccount,
   })
   if (v.source === 'none') throw new Error('broker_account_unavailable')
   if (!v.valuationComplete) throw new Error(`price_unavailable:${v.unpricedSymbols.join(',')}`)
   if (v.equity === null || !(v.equity > 0) || v.cash === null) throw new Error('portfolio_valuation_unavailable')
 
   const value = {
+    portfolioId,
     userId: portfolio.userId,
     source: v.source,
     simulated: v.simulated,
@@ -85,7 +88,7 @@ export async function brokerAccountSnapshot(portfolioId, opts = {}) {
  */
 export async function portfolioRiskHistory(snapshot, { prismaClient = prisma, config = simulationConfig(), engine } = {}) {
   if (!config.enabled) return { drawdown: null, sessionLoss: null, peak: null }
-  const h = await valueHistory(snapshot.userId, { prismaClient, config, ...(engine ? { engine } : {}) })
+  const h = await valueHistory(snapshot.userId, { prismaClient, config, portfolioId: snapshot.portfolioId, ...(engine ? { engine } : {}) })
   const values = h.points.map((p) => p.value).filter((v) => v !== null)
   const peak = Math.max(snapshot.startingCash ?? 0, snapshot.equity, ...values)
   const reference = values.length >= 2 ? values[values.length - 2] : snapshot.startingCash

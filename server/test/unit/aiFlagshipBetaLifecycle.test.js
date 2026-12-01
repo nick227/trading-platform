@@ -14,7 +14,7 @@ function harness() {
     templateId: AI_STOCK_TRADER_STRATEGY_ID, enabled: true,
     config: createAiStockTraderAgentConfig({ universe: { type: 'curated', symbols: ['AAPL'] } })
   }
-  const portfolio = { id: bot.portfolioId, userId: bot.userId }
+  const portfolio = { id: bot.portfolioId, userId: bot.userId, environment: 'internal_sim', cashBalance: 10000 }
   const orders = []
   const audits = []
   const events = []

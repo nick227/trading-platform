@@ -25,7 +25,7 @@ beforeEach(() => clearRiskSnapshotCache())
 
 describe('portfolioRiskSnapshot (risk = Home valuation)', () => {
   it('simulator: equity is cash plus holdings marked at the latest close (not cost), with as-of', async () => {
-    const s = await portfolioRiskSnapshot('por_a', { prismaClient: db({ userId: 'u' }, [fill('a', 'AAPL', 5, 349.21)]), config: SIM, engine: engine({ AAPL: 342.56 }) })
+    const s = await portfolioRiskSnapshot('por_a', { prismaClient: db({ id: 'por_a', userId: 'u', environment: 'internal_sim', cashBalance: 100000 }, [fill('a', 'AAPL', 5, 349.21, { portfolioId: 'por_a' })]), config: SIM, engine: engine({ AAPL: 342.56 }) })
     expect(s.cash).toBeCloseTo(100000 - 5 * 349.21, 2)
     expect(s.marketValue).toBeCloseTo(5 * 342.56, 2)
     expect(s.equity).toBeCloseTo(s.cash + s.marketValue, 2)
@@ -34,22 +34,24 @@ describe('portfolioRiskSnapshot (risk = Home valuation)', () => {
   })
 
   it('broker: reads the owner’s account (string fields); holdings still come from FIFO fills', async () => {
-    expect(await brokerAccountSnapshot('por_a', { prismaClient: db({ userId: 'u' }), config: BROKER, getClient: broker({ equity: '25000.5', cash: '9000', buying_power: '18000' }), engine: engine({}) }))
+    expect(await brokerAccountSnapshot('por_a', { prismaClient: db({ id: 'por_a', userId: 'u', environment: 'alpaca_paper' }), config: BROKER, getClient: broker({ equity: '25000.5', cash: '9000', buying_power: '18000' }), engine: engine({}) }))
       .toEqual({ cash: 9000, equity: 25000.5, buyingPower: 18000, simulated: false, pricesAsOf: null })
   })
 
   it('fails closed instead of inventing balances or prices', async () => {
     const opts = (extra) => ({ engine: engine({}), useCache: false, ...extra })
+    const paper = { id: 'x', userId: 'u', environment: 'alpaca_paper' }
+    const internal = { id: 'x', userId: 'u', environment: 'internal_sim', cashBalance: 100000 }
     await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db(null), config: SIM }))).rejects.toThrow('portfolio_not_found')
-    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db({ userId: 'u' }), config: BROKER, getClient: async () => null }))).rejects.toThrow('broker_account_unavailable')
-    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db({ userId: 'u' }), config: BROKER, getClient: broker({ cash: '5' }) }))).rejects.toThrow('broker_account_unavailable')
-    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db({ userId: 'u' }), config: BROKER, getClient: broker({ equity: '0' }) }))).rejects.toThrow('broker_account_unavailable')
+    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db(paper), config: BROKER, getClient: async () => null }))).rejects.toThrow('broker_account_unavailable')
+    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db(paper), config: BROKER, getClient: broker({ cash: '5' }) }))).rejects.toThrow('broker_account_unavailable')
+    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db(paper), config: BROKER, getClient: broker({ equity: '0' }) }))).rejects.toThrow('broker_account_unavailable')
     // A holding without a known close → rejected, never valued at cost or zero.
-    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db({ userId: 'u' }, [fill('a', 'AAPL', 5, 349.21)]), config: SIM }))).rejects.toThrow('price_unavailable:AAPL')
+    await expect(portfolioRiskSnapshot('x', opts({ prismaClient: db(internal, [fill('a', 'AAPL', 5, 349.21, { portfolioId: 'x' })]), config: SIM }))).rejects.toThrow('price_unavailable:AAPL')
   })
 
   it('drawdown and session loss come from the owner’s value history (Home’s chart)', async () => {
-    const opts = { prismaClient: db({ userId: 'u' }, [fill('a', 'AAPL', 5, 349.21)]), config: SIM, engine: engine({ AAPL: 342.56 }) }
+    const opts = { prismaClient: db({ id: 'por_a', userId: 'u', environment: 'internal_sim', cashBalance: 100000 }, [fill('a', 'AAPL', 5, 349.21, { portfolioId: 'por_a' })]), config: SIM, engine: engine({ AAPL: 342.56 }) }
     const snap = await portfolioRiskSnapshot('por_a', opts)
     const h = await portfolioRiskHistory(snap, opts)
     expect(h.peak).toBeCloseTo(100000, 2)
