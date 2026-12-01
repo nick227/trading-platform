@@ -5,7 +5,7 @@ import prisma from '../loaders/prisma.js'
 import alphaEngineService from '../services/alphaEngineService.js'
 import { getAssetMetadata } from '../services/assetMetadataService.js'
 
-const QUOTE_TTL_MS = 30_000 // 30 seconds for UI freshness
+import { presentQuote } from '../services/quotePresentation.js'
 
 export default async function marketRoutes(app) {
   // GET /api/market/assets/:symbol — company name, exchange, tradability (Alpaca, on demand).
@@ -25,37 +25,7 @@ export default async function marketRoutes(app) {
         where: { ticker: ticker.toUpperCase() }
       })
 
-      if (liveQuote) {
-        const ageMs = Date.now() - liveQuote.updatedAt.getTime()
-        if (ageMs < QUOTE_TTL_MS) return reply.send({
-          symbol: ticker,
-          price: liveQuote.last,
-          bid: liveQuote.bid,
-          ask: liveQuote.ask,
-          change: liveQuote.changePct,
-          volume: liveQuote.volume,
-          updatedAt: liveQuote.updatedAt.toISOString(),
-          ageMs,
-          source: 'worker',
-          freshness: ageMs < 5000 ? 'live' : ageMs < 15000 ? 'fresh' : 'stale'
-        })
-      }
-
-      // Fallback to alpha-engine if worker quote unavailable/stale
-      const alphaQuote = await alphaEngineService.getQuote(ticker)
-
-      if (alphaQuote) {
-        return reply.send({
-          symbol: ticker,
-          price: alphaQuote.price,
-          change: alphaQuote.change,
-          volume: alphaQuote.volume,
-          updatedAt: alphaQuote.timestamp,
-          ageMs: 0,
-          source: 'alpha-engine',
-          freshness: 'delayed'
-        })
-      }
+      if (liveQuote) return reply.send(presentQuote(liveQuote))
 
       return reply.code(404).send({ error: 'Quote not found' })
     } catch (error) {
@@ -92,60 +62,9 @@ export default async function marketRoutes(app) {
         liveQuotes.map(q => [q.ticker, q])
       )
 
-      const results = []
-      const now = Date.now()
-
-      for (const ticker of tickerList) {
-        const liveQuote = liveQuoteMap.get(ticker)
-
-        if (liveQuote) {
-          const ageMs = now - liveQuote.updatedAt.getTime()
-          if (ageMs < QUOTE_TTL_MS) {
-            results.push({
-              symbol: ticker,
-              price: liveQuote.last,
-              bid: liveQuote.bid,
-              ask: liveQuote.ask,
-              change: liveQuote.changePct,
-              volume: liveQuote.volume,
-              updatedAt: liveQuote.updatedAt.toISOString(),
-              ageMs,
-              source: 'worker',
-              freshness: ageMs < 5000 ? 'live' : ageMs < 15000 ? 'fresh' : 'stale'
-            })
-            continue
-          }
-        }
-
-        // Fallback to alpha-engine for missing/stale quotes
-        try {
-          const alphaQuote = await alphaEngineService.getQuote(ticker)
-          if (alphaQuote) {
-            results.push({
-              symbol: ticker,
-              price: alphaQuote.price,
-              change: alphaQuote.change,
-              volume: alphaQuote.volume,
-              updatedAt: alphaQuote.timestamp,
-              ageMs: 0,
-              source: 'alpha-engine',
-              freshness: 'delayed'
-            })
-          } else {
-            results.push({
-              symbol: ticker,
-              error: 'Quote not found',
-              source: 'none'
-            })
-          }
-        } catch {
-          results.push({
-            symbol: ticker,
-            error: 'Quote fetch failed',
-            source: 'none'
-          })
-        }
-      }
+      const results = tickerList.map(ticker => liveQuoteMap.has(ticker)
+        ? presentQuote(liveQuoteMap.get(ticker))
+        : { symbol: ticker, price: null, freshness: 'missing', source: 'none', error: 'Quote not found' })
 
       return reply.send({
         quotes: results,
@@ -178,21 +97,7 @@ export default async function marketRoutes(app) {
 
       const bootstrapData = {
         ticker,
-        quote: liveQuote ? (() => {
-          const ageMs = Date.now() - liveQuote.updatedAt.getTime()
-          return {
-            symbol: ticker,
-            price: liveQuote.last,
-            bid: liveQuote.bid,
-            ask: liveQuote.ask,
-            change: liveQuote.changePct,
-            volume: liveQuote.volume,
-            updatedAt: liveQuote.updatedAt.toISOString(),
-            ageMs,
-            source: 'worker',
-            freshness: ageMs < 5000 ? 'live' : 'fresh'
-          }
-        })() : null,
+        quote: liveQuote ? presentQuote(liveQuote) : null,
         stats: stats.status === 'fulfilled' ? stats.value : null,
         company: company.status === 'fulfilled' ? company.value : null,
         history: history.status === 'fulfilled' ? history.value : null,
@@ -223,21 +128,8 @@ export default async function marketRoutes(app) {
         return reply.code(400).send({ error: 'Tickers array required' })
       }
       
-      // For MVP: trigger worker subscription via DB flag
-      // Worker checks this table periodically for new subscriptions
-      const now = new Date()
-      await prisma.$transaction(tickers.map(ticker =>
-        prisma.liveQuoteSubscription.upsert({
-          where:  { ticker: ticker.toUpperCase() },
-          update: { requestedAt: now },
-          create: { ticker: ticker.toUpperCase(), requestedAt: now }
-        })
-      ))
-      
-      return reply.send({ 
-        message: 'Subscription requests queued',
-        tickers: tickers.map(t => t.toUpperCase())
-      })
+      // Browsing does not grow the active universe. Kept for old clients.
+      return reply.send({ message: 'Quotes are maintained by the background universe', tickers: tickers.map(t => String(t).toUpperCase()) })
     } catch (error) {
       request.log?.error?.(error)
       return reply.code(500).send({ error: 'Failed to subscribe' })

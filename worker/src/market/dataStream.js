@@ -20,6 +20,7 @@ export function initDataStream(alpacaRawClient) {
     // Re-subscribe to any tickers that were registered before connect
     if (currentTickers.size > 0) {
       socket.subscribeForQuotes([...currentTickers])
+      socket.subscribeForTrades([...currentTickers])
     }
   })
 
@@ -29,8 +30,17 @@ export function initDataStream(alpacaRawClient) {
     priceCache.set(ticker, {
       bid:  quote.bp ?? quote.BidPrice,
       ask:  quote.ap ?? quote.AskPrice,
-      last: quote.ap ?? quote.AskPrice  // best available proxy for last
+      observedAt: quote.t ?? quote.Timestamp,
+      source: 'alpaca', feed: 'alpaca'
     })
+    if (quoteHandler) quoteHandler(ticker, priceCache.get(ticker))
+  })
+
+  socket.onStockTrade((trade) => {
+    const ticker = trade.S ?? trade.Symbol
+    const observedAt = trade.t ?? trade.Timestamp
+    if (!ticker || !observedAt) return
+    priceCache.set(ticker, { last: trade.p ?? trade.Price, observedAt, source: 'alpaca', feed: 'alpaca', priceKind: 'trade' })
     if (quoteHandler) quoteHandler(ticker, priceCache.get(ticker))
   })
 
@@ -38,7 +48,7 @@ export function initDataStream(alpacaRawClient) {
     const ticker = bar.S ?? bar.Symbol
     if (!ticker) return
     // Mutate last price in-place — avoids spread + object allocation per tick
-    priceCache.updateLast(ticker, bar.c ?? bar.ClosePrice)
+    priceCache.updateLast(ticker, bar.c ?? bar.ClosePrice, { observedAt: bar.t ?? bar.Timestamp, source: 'alpaca', feed: 'alpaca', priceKind: 'bar_close' })
     if (barHandler) barHandler(ticker, bar)
   })
 
@@ -58,14 +68,14 @@ export function initDataStream(alpacaRawClient) {
 export function subscribe(tickers) {
   if (!tickers.length) return
   tickers.forEach(t => currentTickers.add(t))
-  if (socket) socket.subscribeForQuotes(tickers)
+  if (socket && connected) { socket.subscribeForQuotes(tickers); socket.subscribeForTrades(tickers) }
   console.log(`[dataStream] subscribed: ${tickers.join(', ')}`)
 }
 
 export function unsubscribe(tickers) {
   if (!tickers.length) return
   tickers.forEach(t => currentTickers.delete(t))
-  if (socket) socket.unsubscribeFromQuotes(tickers)
+  if (socket && connected) { socket.unsubscribeFromQuotes(tickers); socket.unsubscribeFromTrades(tickers) }
   console.log(`[dataStream] unsubscribed: ${tickers.join(', ')}`)
 }
 
