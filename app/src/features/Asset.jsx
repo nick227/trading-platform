@@ -5,8 +5,6 @@ import PriceChart from './orders/components/PriceChart.jsx'
 import StockIdentity from './assets/StockIdentity'
 import StockStats from './assets/StockStats'
 import StockAnalysis from './assets/StockAnalysis'
-import TradeNow from './assets/TradeNow'
-import ScheduleTrade from './assets/ScheduleTrade'
 import { useStockDetail } from './assets/useStockDetail'
 import './assets/stocks.css'
 
@@ -54,18 +52,6 @@ export default function Asset() {
         pending={detail.profileLoading}
         accuracyPending={detail.accuracyLoading}
       />
-      <div className="tl-trade-grid">
-        <TradeNow
-          symbol={symbol}
-          name={detail.company?.name || detail.company?.companyName}
-          price={detail.price}
-        />
-        <ScheduleTrade
-          symbol={symbol}
-          name={detail.company?.name || detail.company?.companyName}
-          price={detail.price}
-        />
-      </div>
     </main>
   )
 }

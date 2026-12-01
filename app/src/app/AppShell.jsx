@@ -6,6 +6,7 @@ import Welcome from '../features/home/Welcome'
 import AlgorithmBuilder from '../features/bots/builder/AlgorithmBuilder'
 import Asset from '../features/Asset'
 import AssetsIndex from '../features/AssetsIndex'
+import TransactionPage from '../features/trade/TransactionPage'
 import LegacyStocksRedirect from './LegacyStocksRedirect'
 import LegacyBotsRedirect from './LegacyBotsRedirect'
 import BotDashboard from '../features/bots/detail/BotDashboard'
@@ -150,6 +151,7 @@ export function AppShell() {
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
         <Route path="/assets" element={<Protected><AssetsIndex /></Protected>} />
         <Route path="/assets/:ticker" element={<Protected><Asset /></Protected>} />
+        <Route path="/trade/:ticker" element={<Protected><TransactionPage /></Protected>} />
         <Route path="/bots" element={<LegacyBotsRedirect />} />
         {/* Canonical Algorithm Builder for creation and editing */}
         <Route path="/bots/new" element={<Protected><AlgorithmBuilder /></Protected>} />

@@ -24,3 +24,10 @@ export function readyToReview({ quantity, price, when }) {
   if (when === '') return false
   return true
 }
+
+export function orderSpend(quantity, price) {
+  const qty = Number(quantity)
+  const px = Number(price)
+  if (!Number.isFinite(qty) || qty <= 0 || !Number.isFinite(px) || px <= 0) return null
+  return qty * px
+}

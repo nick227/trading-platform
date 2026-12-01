@@ -16,7 +16,10 @@ export default function StockIdentity({ symbol, company, price, change, pending,
         </p>
         {notice && <p className="tl-stock-notice" role="alert">{notice}</p>}
       </div>
-      <Link to="/portfolio#holdings" className="tl-btn tl-btn--secondary tl-btn--sm">Portfolio</Link>
+      <div className="tl-stock-actions">
+        <Link to={`/trade/${encodeURIComponent(symbol)}`} className="tl-btn tl-btn--primary tl-btn--sm">Trade</Link>
+        <Link to="/portfolio#holdings" className="tl-btn tl-btn--secondary tl-btn--sm">Portfolio</Link>
+      </div>
     </header>
   )
 }
