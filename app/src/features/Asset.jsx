@@ -4,7 +4,6 @@ import SmartBack from '../ui/SmartBack'
 import PriceChart from './orders/components/PriceChart.jsx'
 import StockIdentity from './assets/StockIdentity'
 import StockStats from './assets/StockStats'
-import StockHolding from './assets/StockHolding'
 import StockAnalysis from './assets/StockAnalysis'
 import TradeNow from './assets/TradeNow'
 import ScheduleTrade from './assets/ScheduleTrade'
@@ -34,8 +33,7 @@ export default function Asset() {
         company={detail.company}
         price={detail.price}
         change={detail.change}
-        onReload={detail.reload}
-        refreshing={detail.refreshing}
+        pending={detail.profileLoading}
         notice={detail.error}
       />
       <section className="tl-stock-chart" aria-label="Price chart">
@@ -45,20 +43,22 @@ export default function Asset() {
           priceRange={detail.priceRange}
           chartRange={detail.range}
           onRangeChange={detail.setRange}
-          emptyLabel={detail.loaded ? 'No chart data available' : ''}
+          loading={detail.chartLoading && detail.history.length === 0}
         />
       </section>
-      <StockStats stats={detail.stats} company={detail.company} history={detail.history} />
-      <StockHolding symbol={symbol} holding={detail.holding} />
-      <StockAnalysis regime={detail.regime} recommendation={detail.recommendation} accuracy={detail.accuracy} />
+      <StockStats stats={detail.stats} company={detail.company} history={detail.history} pending={detail.profileLoading} chartLoading={detail.chartLoading} />
+      <StockAnalysis
+        regime={detail.regime}
+        recommendation={detail.recommendation}
+        accuracy={detail.accuracy}
+        pending={detail.profileLoading}
+        accuracyPending={detail.accuracyLoading}
+      />
       <div className="tl-trade-grid">
         <TradeNow
           symbol={symbol}
           name={detail.company?.name || detail.company?.companyName}
           price={detail.price}
-          sharesHeld={detail.holding?.quantity ?? null}
-          onRecorded={detail.reload}
-          onStatusChange={detail.reload}
         />
         <ScheduleTrade
           symbol={symbol}

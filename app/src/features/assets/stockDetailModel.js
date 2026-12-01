@@ -48,8 +48,3 @@ export function readRecommendation(recommendation) {
   const thesis = Array.isArray(rec.explanations) ? rec.explanations : Array.isArray(rec.thesis) ? rec.thesis : typeof rec.thesis === 'string' ? [rec.thesis] : []
   return { action: rec.action || null, confidence, thesis: thesis.filter(Boolean).slice(0, 3) }
 }
-
-export function holdingFor(valuation, symbol) {
-  const positions = valuation?.positions || valuation?.data?.positions || []
-  return positions.find(position => String(position.symbol || '').toUpperCase() === symbol) || null
-}

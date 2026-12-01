@@ -131,7 +131,6 @@
   margin-bottom: 20px;
 }
 
-.tl-stock-actions { display: flex; gap: 8px; }
 .tl-stock-notice { margin: 8px 0 0; color: var(--tl-neg); font-size: 13px; }
 
 .tl-stock-symbol { margin: 6px 0 0; color: var(--tl-muted); font-size: 14px; }
@@ -156,13 +155,8 @@
 
 .tl-stock-chart .card { border: 0; box-shadow: none; background: transparent; }
 
-.tl-stock-holding {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px 18px;
-  margin: 0;
-  align-items: baseline;
-}
+.tl-stock-pending { display: inline-block; height: 14px; vertical-align: middle; }
+.tl-stock-price .tl-stock-pending { height: 28px; }
 
 .tl-stock-thesis { margin: 16px 0 0; padding-left: 18px; color: var(--tl-ink-2); }
 .tl-stock-thesis li + li { margin-top: 6px; }
