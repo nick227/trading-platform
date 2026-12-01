@@ -1,6 +1,8 @@
-import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
+import { Fragment, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
+import PaperOrderTicket from '../orders/components/PaperOrderTicket.jsx'
+import { executionToItems } from '../../api/services/botDashboardService'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
 import { loadCommunityCalendar, loadMySyncs, loadOwnedBuyLists } from '../community/communityApi'
@@ -25,23 +27,38 @@ const COLUMNS = [
 ]
 
 /** The account workspace: investments, the bots that trade them, and what those bots have done. */
-async function loadPortfolio() {
+async function loadPortfolio(selectedPortfolioId) {
+  const [accountResult, accountsResult] = await Promise.allSettled([
+    get(selectedPortfolioId ? `/portfolios/${encodeURIComponent(selectedPortfolioId)}` : '/portfolios/paper-default'),
+    get('/portfolios', { limit: 100 })
+  ])
+  const account = accountResult.status === 'fulfilled' ? accountResult.value : null
+  const paper = account?.environment === 'internal_sim'
+  const accounts = accountsResult.status === 'fulfilled' && Array.isArray(accountsResult.value) ? accountsResult.value.filter(p => p.environment === 'internal_sim') : []
+
   const [valuationResult, botsResult, listsResult, syncResult, calendarResult, transactionsResult, agentsResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), loadTransactions(), listResearchPartners()
+    paper ? get('/account/valuation', { portfolioId: account.id }) : Promise.reject(new Error('Select a paper account')), loadMyBots(), loadOwnedBuyLists(), loadMySyncs(), loadCommunityCalendar(), paper ? loadTransactions(null, account.id) : Promise.resolve({ items: [] }), listResearchPartners()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
   const mine = botsResult.status === 'fulfilled' ? botsResult.value : null
+  const transactions = transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
+  const accountBotIds = new Set((mine?.myBots ?? []).filter(bot => bot.portfolioId === account?.id).map(bot => bot.id))
+  const decisions = (mine?.decisions ?? []).filter(item => accountBotIds.has(item.botId))
+  const represented = new Set(decisions.map(item => item.executionId).filter(Boolean))
+  const recordedActivity = transactions.filter(row => !represented.has(row.id)).flatMap(row =>
+    executionToItems(row, { hasCreatedEvent: false }).map(item => ({ ...item, title: `${row.sourceLabel} · ${item.title}`, botId: row.botId, botName: row.botName })))
   return {
+    account: paper ? account : null, accounts,
     valuation,
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
     botsError: mine ? mine.myBotsError : 'Your programs couldn’t be loaded.',
-    decisions: mine?.decisions ?? [],
+    decisions: [...decisions, ...recordedActivity].sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)),
     lists: listsResult.status === 'fulfilled' ? listsResult.value?.buyLists ?? [] : [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
     calendar: calendarResult.status === 'fulfilled' ? calendarResult.value : null,
-    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
+    transactions,
     agents: agentsResult.status === 'fulfilled' && Array.isArray(agentsResult.value) ? agentsResult.value : []
   }
 }
@@ -76,17 +93,24 @@ export default function PortfolioPage() {
   const [open, setOpen] = useState(null)
   const [showAllActivity, setShowAllActivity] = useState(false)
   const [showAllHoldings, setShowAllHoldings] = useState(false)
+  const [selectedPortfolioId, setSelectedPortfolioId] = useState(params.get('portfolioId'))
+  const [tradeSymbol, setTradeSymbol] = useState('')
+  const [symbolInput, setSymbolInput] = useState('')
+  const requestNumber = useRef(0)
 
   const load = useCallback(async () => {
+    const request = ++requestNumber.current
     setState(current => ({ ...current, status: 'loading' }))
     try {
-      const data = await loadPortfolio()
+      const data = await loadPortfolio(selectedPortfolioId)
+      if (request !== requestNumber.current) return
       setState({ status: 'ready', data, error: null })
     } catch (error) {
+      if (request !== requestNumber.current) return
       setState({ status: 'error', data: null, error: error.message || 'Portfolio unavailable' })
     }
-  }, [])
-  useEffect(() => { load() }, [load])
+  }, [selectedPortfolioId])
+  useEffect(() => { load(); return () => { requestNumber.current += 1 } }, [load])
   useEffect(() => {
     const holding = params.get('holding')
     if (holding) setOpen(holding.toUpperCase())
@@ -124,6 +148,21 @@ export default function PortfolioPage() {
     </div>}
 
     {data && <>
+      <section className="tl-section" aria-label="Paper account and manual transactions">
+        <label htmlFor="paper-account">Paper account</label>
+        <select id="paper-account" className="field-input" value={selectedPortfolioId ?? data.account?.id ?? ''} onChange={event => {
+          requestNumber.current += 1; setState({ status: 'loading', data: null, error: null }); setTradeSymbol(''); setSelectedPortfolioId(event.target.value)
+        }}>
+          {!data.account && <option value="">Account unavailable</option>}
+          {[...new Map([...(data.account ? [data.account] : []), ...data.accounts].map(account => [account.id, account])).values()].map(account => <option key={account.id} value={account.id}>{account.name}</option>)}
+        </select>
+        {data.account && <form className="tl-row" onSubmit={event => { event.preventDefault(); const symbol = symbolInput.trim().toUpperCase(); if (/^[A-Z][A-Z0-9.-]{0,19}$/.test(symbol)) setTradeSymbol(symbol) }}>
+          <label htmlFor="paper-symbol">Stock symbol</label>
+          <input id="paper-symbol" className="field-input" value={symbolInput} onChange={event => setSymbolInput(event.target.value)} placeholder="AAPL" required pattern="[A-Za-z][A-Za-z0-9.\-]{0,19}" />
+          <button className="tl-btn tl-btn--primary" type="submit">New paper transaction</button>
+        </form>}
+        {tradeSymbol && data.account && <PaperOrderTicket symbol={tradeSymbol} portfolioId={data.account.id} onRecorded={load} onStatusChange={load} onClose={() => setTradeSymbol('')} />}
+      </section>
       <section aria-labelledby="portfolio-balance-title" className="tl-portfolio-summary">
         <p className="tl-portfolio-overline" id="portfolio-balance-title">Paper account</p>
         <p className="tl-portfolio-valued-at">Account value</p>
@@ -144,7 +183,7 @@ export default function PortfolioPage() {
           No account balance is available. <Link to="/profile">Connect a paper account</Link>.
         </p>}
         {v && v.source !== 'none' && <dl className="tl-portfolio-metrics">
-          <Metric title="Available cash" value={money(v.cash)} />
+          <Metric title="Available cash" value={money(v.availableCash)} />
           <Metric title="Total return" value={hasReturns ? signedPct(v.totalPnlPct) : '0.00%'} />
         </dl>}
       </section>
@@ -160,7 +199,7 @@ export default function PortfolioPage() {
       <section className="tl-section" id="transactions" aria-labelledby="portfolio-transactions-title">
         <h2 className="tl-section-title" id="portfolio-transactions-title">Transactions</h2>
         <TransactionsTable
-          transactions={(data.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
+          transactions={(data.transactions ?? []).filter(row => Number(row.filledQuantity) > 0).map(row => ({
             id: row.id,
             session: String(row.filledAt || row.createdAt || '').slice(0, 10),
             side: String(row.side || '').toLowerCase(),
@@ -168,7 +207,9 @@ export default function PortfolioPage() {
             quantity: row.filledQuantity ?? row.quantity,
             price: row.filledPrice,
             value: Number(row.filledQuantity ?? row.quantity) * Number(row.filledPrice),
-            realizedPnl: null
+            realizedPnl: row.pnl,
+            sourceLabel: row.sourceLabel,
+            sourceName: row.botName
           }))}
           emptyTitle="No transactions yet"
           emptyDescription="Buys and sells on this paper account are listed here."
@@ -214,7 +255,8 @@ export default function PortfolioPage() {
                   </tr>
                   {expanded && <tr><td colSpan={COLUMNS.length} className="tl-portfolio-holding-detail">
                     <div id={`holding-detail-panel-${p.symbol}`}>
-                      <HoldingDetail position={p} bots={data.bots} busy={controls.busy} onToggleBot={controls.toggle} />
+                      <button type="button" className="tl-btn tl-btn--secondary" onClick={() => { setSymbolInput(p.symbol); setTradeSymbol(p.symbol); document.getElementById('paper-symbol')?.scrollIntoView({ block: 'center' }) }}>Trade {p.symbol} in paper account</button>
+                      <HoldingDetail portfolioId={data.account?.id} position={p} bots={data.bots} busy={controls.busy} onToggleBot={controls.toggle} />
                     </div>
                   </td></tr>}
                 </Fragment>

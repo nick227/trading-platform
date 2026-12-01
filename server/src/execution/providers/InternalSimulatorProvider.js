@@ -13,6 +13,9 @@
  *   in legacy global-simulator tests.
  * - Attaches explicit `marketObservation` provenance (`source`, `latencyClass`, `session`, `observedAt`).
  */
+import { buildValuation, loadPriceMarks } from '../../services/portfolioValuationService.js'
+import { isBrokerFill } from '../../services/botAccountingService.js'
+import { microsToDollars, toMicros } from '../../domain/money.js'
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import {
@@ -101,44 +104,22 @@ export class InternalSimulatorProvider extends ExecutionProvider {
     const portfolio = typeof this.db?.portfolio?.findUnique === 'function'
       ? await this.db.portfolio.findUnique({ where: { id: this.portfolioId } }).catch(() => null)
       : null
-    const baseCash = Number(portfolio?.cashBalance) > 0
-      ? Number(portfolio.cashBalance)
-      : Number(this.startingCash) || DEFAULT_PAPER_STARTING_CASH
-
-    const fills = await this.db.execution.findMany({
+    if (!portfolio || portfolio.userId !== this.userId) throw new Error('Portfolio not found')
+    const baseCash = Number(portfolio.cashBalance ?? this.startingCash)
+    const rows = await this.db.execution.findMany({
       where: { userId: this.userId, portfolioId: this.portfolioId, filledQuantity: { gt: 0 } },
-      orderBy: [{ createdAt: 'asc' }, { id: 'asc' }]
+      orderBy: [{ filledAt: 'asc' }, { id: 'asc' }]
     })
-    let cash = baseCash
-    const positions = new Map()
-    for (const e of fills) {
-      const qty = Number(e.filledQuantity) || 0
-      const px = Number(e.filledPrice) || 0
-      if (qty <= 0 || px <= 0) continue
-      const fees = (Number(e.fees) || 0) + (Number(e.commission) || 0)
-      const signed = String(e.direction).toLowerCase() === 'sell' ? -qty : qty
-      cash -= signed * px + fees
-      const p = positions.get(e.ticker) ?? { qty: 0, cost: 0 }
-      p.qty += signed
-      p.cost += signed * px
-      positions.set(e.ticker, p)
-    }
-    const open = [...positions.entries()].filter(([, p]) => Math.abs(p.qty) > 1e-9)
-    const marketValue = open.reduce((s, [, p]) => s + p.cost, 0)
+    const fills = rows.filter(isBrokerFill)
+    const cashEntries = typeof this.db.portfolioCashEntry?.findMany === 'function'
+      ? await this.db.portfolioCashEntry.findMany({ where: { portfolioId: this.portfolioId, entryType: { in: ['external_deposit', 'external_withdrawal', 'dividend', 'adjustment'] } } }) : []
+    const flows = cashEntries.reduce((sum, entry) => sum + BigInt(entry.amountMicros ?? 0), 0n)
+    const marks = await loadPriceMarks([...new Set(fills.map(fill => fill.ticker))], { engine: { getSessionClose: this.sessionClose } })
+    const value = buildValuation({ fills, marks, startingCash: microsToDollars(toMicros(baseCash) + flows), source: 'simulated_paper' })
     return {
-      simulated: true,
-      portfolioId: this.portfolioId,
-      mode: this.config.mode,
-      session: this.config.session ?? null,
-      cash: Number(cash.toFixed(2)),
-      buying_power: Number(Math.max(0, cash).toFixed(2)),
-      non_marginable_buying_power: Number(Math.max(0, cash).toFixed(2)),
-      equity: Number((cash + marketValue).toFixed(2)),
-      positions: open.map(([symbol, p]) => ({
-        symbol,
-        qty: String(p.qty),
-        avg_entry_price: p.qty ? Number((p.cost / p.qty).toFixed(4)) : 0
-      }))
+      simulated: true, portfolioId: this.portfolioId, mode: this.config.mode, session: this.config.session ?? null,
+      cash: value.cash, buying_power: Math.max(0, value.cash), non_marginable_buying_power: Math.max(0, value.cash), equity: value.equity,
+      positions: value.positions.map(p => ({ symbol: p.symbol, qty: String(p.quantity), avg_entry_price: p.avgPrice }))
     }
   }
 
@@ -146,7 +127,7 @@ export class InternalSimulatorProvider extends ExecutionProvider {
     return (await this.getAccount()).positions
   }
 
-  async submitOrder({ ticker, side, qty, clientOrderId, executionModel: overrideModel = null, referenceQuote = null }) {
+  async submitOrder({ ticker, side, qty, clientOrderId, executionModel: overrideModel = null, referenceQuote = null, expectedReferencePrice = null }) {
     if (this.orders.has(clientOrderId) || (await this._fromDb(clientOrderId))) {
       throw wrapError({
         response: { status: 422, data: { message: 'client_order_id must be unique' } },
@@ -216,6 +197,9 @@ export class InternalSimulatorProvider extends ExecutionProvider {
       })
     }
 
+    if (expectedReferencePrice != null && Math.abs(requestedPrice - Number(expectedReferencePrice)) > 0.000001) {
+      throw wrapError({ response: { status: 422, data: { message: 'simulation price changed after reservation' } }, message: '422' })
+    }
     const fillPrice = requestedPrice
     const priceModel = requestedOpen ? 'market_open' : 'daily_close'
     const latencyClass = this.config.mode === 'historical_replay'

@@ -289,7 +289,7 @@ export async function processExecution(execution) {
 
     let order
     try {
-      order = await broker.submitOrder({ ticker: execution.ticker, side: execution.direction, qty: execution.quantity, type: 'market', clientOrderId: execution.clientOrderId, ...(broker.simulated && execution.origin === 'manual' && execution.simSession ? { executionModel: 'daily_close' } : {}) })
+      order = await broker.submitOrder({ ticker: execution.ticker, side: execution.direction, qty: execution.quantity, type: 'market', clientOrderId: execution.clientOrderId, ...(broker.simulated && execution.origin === 'manual' && execution.simSession ? { executionModel: 'daily_close', expectedReferencePrice: execution.price } : {}) })
     } catch (err) {
       if (err instanceof BrokerRejectionError && isDuplicateClientOrderId(err)) {
         await reconcileExecution({ ...execution, submitAttemptedAt: attemptedAt })
@@ -524,7 +524,7 @@ async function settleIfFinal(execution, order) {
 
 async function fillDataFrom(execution, order) {
   let pnl = 0
-  if (String(execution.direction).toLowerCase() === 'sell' && execution.botId && order.filledQty > 0 && order.filledAvgPrice > 0) {
+  if (String(execution.direction).toLowerCase() === 'sell' && (execution.botId || (execution.origin === 'manual' && execution.simSession)) && order.filledQty > 0 && order.filledAvgPrice > 0) {
     try {
       pnl = await calculateFillPnl({ execution, fillPrice: order.filledAvgPrice, fillQty: order.filledQty })
     } catch (err) {

@@ -78,6 +78,7 @@ export function normalizeBot(raw) {
   const config = raw.config && typeof raw.config === 'object' ? raw.config : {}
   return {
     id: raw.id,
+    portfolioId: raw.portfolioId ?? null,
     name: raw.name || 'Untitled bot',
     enabled: raw.enabled === true,
     stopped: Boolean(raw.deletedAt),
@@ -391,9 +392,28 @@ export function refusalReasonOf(x) {
 // Simulator order ids: simreplay_<session>_… (historical replay) or simdaily_<session>_… (paper trading on daily closes).
 const SIM_ORDER = /^sim(replay|daily)_(\d{4}-\d{2}-\d{2})_/
 
+export function executionSourceLabel(execution) {
+  const source = String(execution.sourceType ?? '').toUpperCase()
+  if (source.includes('LIST')) return 'Lists'
+  if (source.includes('SYNC') || execution.origin === 'external' || source === 'EXTERNAL_UNMANAGED') return 'Sync'
+  if (source.startsWith('AI_') || source === 'AGENT') return 'Agents'
+  if (source.includes('RULE') || source === 'TEMPLATE' || execution.bot?.botType === 'rule_based') return 'Rules'
+  if (execution.botId) return 'Agents'
+  if (execution.origin === 'manual' || source === 'MANUAL') return 'Manual'
+  return 'Unattributed'
+}
+
 export function normalizeExecution(x) {
   const sim = typeof x.brokerOrderId === 'string' ? x.brokerOrderId.match(SIM_ORDER) : null
   return {
+    portfolioId: x.portfolioId ?? null,
+    botId: x.botId ?? null,
+    botName: x.bot?.name ?? null,
+    origin: x.origin ?? null,
+    sourceType: x.sourceType ?? null,
+    sourceId: x.sourceId ?? null,
+    sourceLabel: executionSourceLabel(x),
+    pnl: toNumberOrNull(x.pnl),
     brokerOrderId: x.brokerOrderId ?? null,
     replaySession: sim ? sim[2] : null,
     simKind: sim ? (sim[1] === 'daily' ? 'daily' : 'replay') : null,

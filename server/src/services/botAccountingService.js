@@ -294,10 +294,11 @@ export async function calculateFillPnl({ execution, fillPrice, fillQty, prismaCl
   if (!execution) return 0
   const dir = String(execution.direction ?? '').toLowerCase()
   if (dir !== 'sell') return 0
-  if (!execution.botId) return 0
 
   try {
-    const priorFills = await loadBotFills(execution.botId, { prismaClient, excludeExecutionId: execution.id })
+    const priorFills = execution.botId
+      ? await loadBotFills(execution.botId, { prismaClient, excludeExecutionId: execution.id })
+      : await prismaClient.execution.findMany({ where: { userId: execution.userId, portfolioId: execution.portfolioId, botId: null, origin: 'manual', id: { not: execution.id }, filledQuantity: { gt: 0 } }, orderBy: [{ filledAt: 'asc' }, { id: 'asc' }] })
 
     const syntheticCurrent = {
       ...execution,

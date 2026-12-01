@@ -229,8 +229,9 @@ export async function computePortfolioAvailableResourcesTx(tx, portfolio, { simC
   // Available cash ceiling for internal_sim portfolios (derived deterministically from starting cash + fills + external cash flows)
   let availableCashMicros = null
   if (portfolioEnv === PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
-    const rawBalance = Number(portfolio.cashBalance ?? 0)
-    const startingCash = rawBalance > 0
+    const rawBalance = portfolio.cashBalance == null ? NaN : Number(portfolio.cashBalance)
+    const explicitPaper = ['default_simulated_paper', 'simulated_custom'].includes(portfolio.accountKind)
+    const startingCash = Number.isFinite(rawBalance) && (rawBalance > 0 || (explicitPaper && rawBalance === 0))
       ? rawBalance
       : (simConfig.enabled && Number(simConfig.startingCash) > 0 ? Number(simConfig.startingCash) : 10_000)
     let settledCashMicros = toMicros(startingCash)

@@ -48,7 +48,7 @@ export default {
       const duplicate = await tx.execution.findUnique({ where: { id } })
       if (duplicate) return matchExisting(duplicate)
       const portfolio = await tx.portfolio.findUnique({ where: { id: data.portfolioId } })
-      if (!portfolio || portfolio.userId !== data.userId || !isExplicitInternalSimPortfolio(portfolio) || portfolio.environment === 'alpaca_live') {
+      if (!portfolio || portfolio.userId !== data.userId || !isExplicitInternalSimPortfolio(portfolio) || portfolio.environment !== 'internal_sim') {
         throw manualError('PAPER_ONLY', 'An owned internal simulated portfolio is required', 403)
       }
       const marketObservation = buildMarketObservation({ symbol: data.ticker, price, asOfSession: observation.session, source: observation.source ?? 'alpha-engine' })
@@ -62,7 +62,7 @@ export default {
       const execution = await tx.execution.create({ data: {
         id, userId: data.userId, portfolioId: data.portfolioId,
         ticker: data.ticker, direction: data.direction, quantity: data.quantity, price,
-        commission: 0, fees: 0, status: 'queued', origin: 'manual',
+        commission: 0, fees: 0, status: 'queued', origin: 'manual', sourceType: 'MANUAL',
         clientOrderId: buildClientOrderId(id), simSession: observation.session, activeIntentKey: null
       } })
       await tx.executionAudit.create({ data: {
@@ -220,7 +220,7 @@ export default {
       where,
       include: {
         bot: {
-          select: { id: true, name: true, templateId: true }
+          select: { id: true, name: true, templateId: true, botType: true }
         }
       },
       orderBy: [
@@ -245,7 +245,7 @@ export default {
       where: { id },
       include: {
         bot: {
-          select: { id: true, name: true, templateId: true }
+          select: { id: true, name: true, templateId: true, botType: true }
         },
         events: true
       }

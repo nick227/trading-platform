@@ -14,6 +14,7 @@ import { randomUUID } from 'node:crypto'
 import prisma from '../loaders/prisma.js'
 import {
   MICROS_SCALE,
+  divMicros,
   microsTo4Decimals,
   microsToDecimalString,
   microsToDollars,
@@ -48,6 +49,41 @@ export function resolveExecutionLotOwner(exec) {
     return { ownerType: LOT_OWNER_TYPES.BOT, ownerId: String(exec.botId) }
   }
   return { ownerType: LOT_OWNER_TYPES.MANUAL_PLATFORM, ownerId: String(exec.userId || 'manual') }
+}
+
+/** Portfolio totals retain each actor's FIFO lots when manual and automated fills share a symbol. */
+export function calculateOwnedPortfolioAccounting(executions, { currentPrices = {} } = {}) {
+  const groups = new Map()
+  for (const execution of executions) {
+    const owner = resolveExecutionLotOwner(execution)
+    const key = `${owner.ownerType}:${owner.ownerId}`
+    if (!groups.has(key)) groups.set(key, [])
+    groups.get(key).push(execution)
+  }
+  const accounts = [...groups.values()].map(rows => calculateFifoAccounting(rows, { currentPrices }))
+  const positions = {}
+  for (const account of accounts) for (const position of Object.values(account.openPositions)) {
+    const existing = positions[position.ticker] ?? { ticker: position.ticker, qtyMicros: 0n, costMicros: 0n, lots: [] }
+    existing.qtyMicros += toMicros(position.quantity)
+    existing.costMicros += toMicros(position.costBasis)
+    existing.lots.push(...position.lots)
+    positions[position.ticker] = existing
+  }
+  const openPositions = {}
+  for (const p of Object.values(positions)) {
+    const price = Number(currentPrices[p.ticker])
+    const priced = Number.isFinite(price) && price > 0
+    openPositions[p.ticker] = {
+      ticker: p.ticker, quantity: microsTo4Decimals(p.qtyMicros), costBasis: microsToDollars(p.costMicros),
+      avgPrice: p.qtyMicros ? microsTo4Decimals(divMicros(p.costMicros, p.qtyMicros)) : 0,
+      lots: p.lots, currentPrice: priced ? price : null,
+      unrealizedPnl: priced ? microsToDollars(mulMicros(p.qtyMicros, toMicros(price)) - p.costMicros) : null
+    }
+  }
+  const sum = field => microsToDollars(accounts.reduce((total, account) => total + toMicros(account.performance?.[field] ?? 0), 0n))
+  return { openPositions, fillCount: accounts.reduce((sum, account) => sum + account.fillCount, 0),
+    performance: { realizedPnl: sum('realizedPnl'), fees: sum('fees'),
+      unrealizedPnl: Object.values(openPositions).some(p => p.unrealizedPnl === null) ? null : sum('unrealizedPnl') } }
 }
 
 /**

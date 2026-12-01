@@ -16,6 +16,11 @@ export default async function portfoliosRoutes(app) {
   // Enforce authentication across all portfolio endpoints
   app.addHook('preHandler', authenticate)
 
+  app.get('/paper-default', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
+    return { data: await ensureDefaultPaperPortfolio(request.user.id) }
+  })
+
   // GET /api/portfolios/default — returns or creates the authenticated user's default portfolio,
   // keeping simulated paper portfolios strictly separated from external brokerage portfolios.
   app.get('/default', async (request, reply) => {

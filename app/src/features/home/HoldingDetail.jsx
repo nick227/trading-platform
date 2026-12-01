@@ -11,7 +11,7 @@ import { strategyDisplayName } from '../../ui/strategyPresentation'
 const RANGES = ['1M', '3M', '1Y']
 
 /** Inline detail for one holding: price + fills, position, research, bots, and actions. */
-export default function HoldingDetail({ position: p, bots, busy, onToggleBot }) {
+export default function HoldingDetail({ position: p, bots, busy, onToggleBot, portfolioId }) {
   const sym = p.symbol
   const [range, setRange] = useState('3M')
   const [prices, setPrices] = useState({ status: 'loading', points: [] })
@@ -28,11 +28,11 @@ export default function HoldingDetail({ position: p, bots, busy, onToggleBot }) 
 
   useEffect(() => {
     let live = true
-    get('/executions', { ticker: sym, limit: 50 })
+    get('/executions', { ticker: sym, limit: 50, portfolioId })
       .then((rows) => live && setFills((Array.isArray(rows) ? rows : []).map((x) => ({ ...normalizeExecution(x), botId: x.botId })).filter((x) => x.filledQuantity > 0)))
       .catch(() => live && setFills([]))
     return () => { live = false }
-  }, [sym])
+  }, [sym, portfolioId])
 
   const markers = (fills ?? []).map((f) => ({
     t: f.replaySession ?? String(f.filledAt ?? '').slice(0, 10),
@@ -106,7 +106,7 @@ export default function HoldingDetail({ position: p, bots, busy, onToggleBot }) 
           {fills.slice(0, 5).map((f) => (
             <li key={f.id}>
               {f.side === 'sell' ? 'Sold' : 'Bought'} {shares(f.filledQuantity)} @ {money(f.filledPrice)}
-              <span className="tl-muted"> · {f.replaySession ? (f.simKind === 'daily' ? `${sessionDate(f.replaySession)} close` : `replay of ${sessionDate(f.replaySession)}`) : sessionDate(f.filledAt)} · {botName(f.botId)}</span>
+              <span className="tl-muted"> · {f.replaySession ? (f.simKind === 'daily' ? `${sessionDate(f.replaySession)} close` : `replay of ${sessionDate(f.replaySession)}`) : sessionDate(f.filledAt)} · {f.sourceLabel} · {botName(f.botId)}</span>
             </li>
           ))}
           {fills.length > 5 && <li className="tl-muted">+{fills.length - 5} more in Activity</li>}

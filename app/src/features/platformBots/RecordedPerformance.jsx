@@ -79,16 +79,18 @@ export function HoldingsTable({ positions = [] }) {
 }
 
 export function TransactionsTable({ transactions = [], emptyTitle = 'No transactions yet', emptyDescription = 'Every simulated buy and sell this bot records will be listed here.' }) {
+  const showSource = transactions.some(transaction => transaction.sourceLabel)
   if (!transactions.length) return <ContentState title={emptyTitle} description={emptyDescription} testId="transactions-empty" />
   return (
     <div className="tl-internal-scroll">
       <table className="tl-table" data-testid="transactions-table">
-        <thead><tr><th>Session</th><th>Action</th><th className="r">Shares</th><th className="r">Price</th><th className="r">Value</th><th className="r">Realized</th></tr></thead>
+        <thead><tr><th>Session</th><th>Action</th>{showSource && <th>Source</th>}<th className="r">Shares</th><th className="r">Price</th><th className="r">Value</th><th className="r">Realized</th></tr></thead>
         <tbody>
           {transactions.map((t) => (
             <tr key={t.id}>
               <td>{sessionDate(t.session, { year: true })}</td>
               <td><span className={t.side === 'buy' ? 'tl-pos' : 'tl-neg'}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span> {t.symbol}</td>
+              {showSource && <td>{t.sourceLabel}{t.sourceName && <span className="tl-sub">{t.sourceName}</span>}</td>}
               <td className="r">{shares(t.quantity)}</td>
               <td className="r">{money(t.price)}</td>
               <td className="r">{money(t.value)}</td>

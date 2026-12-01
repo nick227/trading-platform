@@ -85,7 +85,7 @@ export async function resolveExecutionProviderForPortfolio({
         cacheKey,
         new InternalSimulatorProvider(userId, {
           portfolioId: portfolio.id,
-          startingCash: Number(portfolio.cashBalance) || 10_000,
+          startingCash: Number(portfolio.cashBalance ?? 10_000),
           prismaClient,
           ...(engine ? { sessionClose: (t, s) => engine.getSessionClose(t, s) } : {})
         })

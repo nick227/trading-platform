@@ -35,12 +35,15 @@ export function normalizeValuation(raw) {
   if (!v || typeof v !== 'object') return null
   const n = toNumberOrNull
   return {
+    portfolioId: v.portfolioId ?? v.defaultPaperPortfolioId ?? null,
+    portfolioName: v.portfolioName ?? null,
     source: v.source ?? null,
     simulated: v.simulated === true,
     session: v.session ?? null,
     simMode: v.simMode ?? null,
     startingCash: n(v.startingCash),
     cash: n(v.cash),
+    availableCash: n(v.availableCash ?? v.cash),
     marketValue: n(v.marketValue),
     equity: n(v.equity),
     totalPnl: n(v.totalPnl),
@@ -95,8 +98,8 @@ export function normalizeBot(raw, activity = null) {
   }
 }
 
-export async function loadTransactions(after = null) {
-  const page = await getPage('/executions', { limit: TRANSACTIONS_PAGE, ...(after ? { after } : {}) })
+export async function loadTransactions(after = null, portfolioId = null) {
+  const page = await getPage('/executions', { limit: TRANSACTIONS_PAGE, ...(portfolioId ? { portfolioId } : {}), ...(after ? { after } : {}) })
   const rows = asArray(page)
   return {
     items: rows.map((x) => ({ ...normalizeExecution(x), botId: x.botId ?? null })),

@@ -64,10 +64,11 @@ export default async function accountRoutes(fastify) {
 
   // GET /api/account/valuation — full portfolio valuation (summary + holdings + bot attribution)
   fastify.get('/valuation', async (request, reply) => {
+    reply.header('Cache-Control', 'private, no-store')
     try {
-      return reply.send({ data: await valuePortfolio(request.user.id, { fetchBrokerAccount: fetchAlpacaAccount }) })
+      return reply.send({ data: await valuePortfolio(request.user.id, { fetchBrokerAccount: fetchAlpacaAccount, portfolioId: request.query?.portfolioId }) })
     } catch (error) {
-      return reply.code(500).send({ error: error.message })
+      return reply.code(error.statusCode ?? 500).send({ error: { code: error.code ?? 'VALUATION_UNAVAILABLE', message: error.message } })
     }
   })
 

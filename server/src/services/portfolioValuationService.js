@@ -11,6 +11,8 @@
  * Simulator mode counts only simulator replay fills, dated by the replayed session.
  * Unavailable values are null, never 0.
  */
+import { computePortfolioAvailableResourcesTx } from '../policy/centralPolicyEngine.js'
+import { calculateOwnedPortfolioAccounting } from './portfolioAccountingService.js'
 import prisma from '../loaders/prisma.js'
 import { calculateFifoAccounting, isBrokerFill } from './botAccountingService.js'
 import { currentSimSession, parseSimOrderId, simulationConfig, isSimulatedOrderId } from './simulationService.js'
@@ -58,7 +60,7 @@ function sortFills(fills) {
 /** The fills that belong to a user's portfolio in the current mode. */
 export async function loadPortfolioFills(userId, { prismaClient = prisma, config = simulationConfig(), modeOverride = null, paperPortfolioId = null } = {}) {
   const rows = await prismaClient.execution.findMany({
-    where: { userId, filledQuantity: { gt: 0 }, filledPrice: { gt: 0 } },
+    where: { userId, ...(paperPortfolioId ? { portfolioId: paperPortfolioId } : {}), filledQuantity: { gt: 0 }, filledPrice: { gt: 0 } },
     orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
   })
   const fills = rows.filter(isBrokerFill)
@@ -66,7 +68,7 @@ export async function loadPortfolioFills(userId, { prismaClient = prisma, config
 
   if (modeOverride === 'simulated_paper') {
     return sortFills(
-      fills.filter((e) => e.portfolioId === expectedPaperPortfolioId || isSimulatedOrderId(e.brokerOrderId))
+      fills.filter((e) => e.portfolioId === expectedPaperPortfolioId)
     )
   }
   if (config.enabled) {
@@ -118,7 +120,7 @@ export function openQuantityByBot(fills) {
  * Pure valuation from fills + marks. `startingCash` null (broker mode) means cash and
  * equity come from the broker instead (`brokerCash`, `brokerEquity`).
  */
-export function buildValuation({ fills, externalUnmanagedLots = [], marks = { prices: {}, sessions: {} }, startingCash = null, brokerCash = null, source, session = null }) {
+export function buildValuation({ fills, externalUnmanagedLots = [], marks = { prices: {}, sessions: {} }, startingCash = null, brokerCash = null, source, session = null, cashAdjustment = 0, netContributions = 0 }) {
   const syntheticExternalBuys = (externalUnmanagedLots ?? [])
     .filter((l) => BigInt(l.remainingQtyMicros ?? 0) > 0n)
     .map((l) => ({
@@ -134,12 +136,14 @@ export function buildValuation({ fills, externalUnmanagedLots = [], marks = { pr
     }))
 
   const combinedFills = syntheticExternalBuys.length ? [...syntheticExternalBuys, ...fills] : fills
-  const accounting = calculateFifoAccounting(combinedFills, { currentPrices: marks.prices })
+  const accounting = ['simulator', 'simulated_paper'].includes(source)
+    ? calculateOwnedPortfolioAccounting(combinedFills, { currentPrices: marks.prices })
+    : calculateFifoAccounting(combinedFills, { currentPrices: marks.prices })
   const botHoldings = openQuantityByBot(fills)
 
   let cash = null
   if (startingCash !== null) {
-    let cashMicros = toMicros(startingCash)
+    let cashMicros = toMicros(startingCash) + toMicros(cashAdjustment)
     for (const f of fills) {
       const qtyMicros = toMicros(f.filledQuantity)
       const pxMicros = toMicros(f.filledPrice)
@@ -196,8 +200,8 @@ export function buildValuation({ fills, externalUnmanagedLots = [], marks = { pr
     marketValue: mv,
     costBasis: round2(positions.reduce((s, p) => s + p.costBasis, 0)),
     equity,
-    totalPnl: equity !== null && startingCash !== null ? round2(equity - startingCash) : null,
-    totalPnlPct: equity !== null && startingCash ? Number((((equity - startingCash) / startingCash) * 100).toFixed(2)) : null,
+    totalPnl: equity !== null && startingCash !== null ? round2(equity - startingCash - netContributions) : null,
+    totalPnlPct: equity !== null && startingCash !== null && startingCash + netContributions > 0 ? Number((((equity - startingCash - netContributions) / (startingCash + netContributions)) * 100).toFixed(2)) : null,
     realizedPnl: perf ? perf.realizedPnl : 0,
     unrealizedPnl: perf ? perf.unrealizedPnl : 0,
     fees: perf ? perf.fees : 0,
@@ -216,7 +220,27 @@ export function buildValuation({ fills, externalUnmanagedLots = [], marks = { pr
  *   broker    → broker cash; holdings from the user's broker fills
  *   none      → no account
  */
-export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null } = {}) {
+export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null, portfolioId = null } = {}) {
+  if (portfolioId) {
+    const portfolio = await prismaClient.portfolio.findFirst({ where: { id: portfolioId, userId } })
+    if (!portfolio) throw Object.assign(new Error('Portfolio not found'), { statusCode: 404, code: 'PORTFOLIO_NOT_FOUND' })
+    if (portfolio.environment !== 'internal_sim' || !['default_simulated_paper', 'simulated_custom'].includes(portfolio.accountKind)) {
+      throw Object.assign(new Error('Select an internal paper portfolio'), { statusCode: 403, code: 'PAPER_ONLY' })
+    }
+    const { fills, cashEntries, availableCash } = await prismaClient.$transaction(async tx => {
+      await tx.$queryRaw`SELECT id FROM Portfolio WHERE id = ${portfolioId} FOR UPDATE`
+      const fills = await loadPortfolioFills(userId, { prismaClient: tx, config, modeOverride: 'simulated_paper', paperPortfolioId: portfolioId })
+      const cashEntries = await tx.portfolioCashEntry.findMany({ where: { portfolioId, entryType: { in: ['external_deposit', 'external_withdrawal', 'dividend', 'adjustment'] } } })
+      const resources = await computePortfolioAvailableResourcesTx(tx, portfolio)
+      return { fills, cashEntries, availableCash: Math.max(0, microsToDollars(resources.availableCashMicros)) }
+    })
+    const marks = await loadPriceMarks([...new Set(fills.map(f => f.ticker))], { engine })
+    const flows = cashEntries.reduce((sum, entry) => sum + BigInt(entry.amountMicros ?? 0), 0n)
+    const startingCash = Number(portfolio.cashBalance ?? 10000)
+    const contributions = cashEntries.filter(entry => entry.entryType !== 'dividend').reduce((sum, entry) => sum + BigInt(entry.amountMicros ?? 0), 0n)
+    const value = buildValuation({ fills, marks, startingCash, cashAdjustment: microsToDollars(flows), netContributions: microsToDollars(contributions), source: 'simulated_paper' })
+    return { ...value, availableCash, portfolioId, portfolioName: portfolio.name, defaultPaperPortfolioId: portfolioId, simMode: 'paper_daily' }
+  }
   if (config.enabled) {
     const fills = await loadPortfolioFills(userId, { prismaClient, config })
     const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
@@ -258,7 +282,7 @@ export async function valuePortfolio(userId, { prismaClient = prisma, config = s
     })
     const tickers = [...new Set(paperFills.map((f) => String(f.ticker).toUpperCase()))]
     const marks = await loadPriceMarks(tickers, { engine })
-    const startingCash = Number(paperPortfolio.cashBalance) || 10_000
+    const startingCash = Number(paperPortfolio.cashBalance ?? 10_000)
     return {
       ...buildValuation({
         fills: paperFills,
@@ -374,7 +398,7 @@ export async function valueHistory(userId, { prismaClient = prisma, config = sim
     if (!paperPortfolio) {
       return { source: 'unavailable', reason: 'Value history is derived from simulator fills; no broker history is stored.', points: [] }
     }
-    const startingCash = Number(paperPortfolio.cashBalance) || 10_000
+    const startingCash = Number(paperPortfolio.cashBalance ?? 10_000)
     const paperFills = await loadPortfolioFills(userId, {
       prismaClient,
       config,

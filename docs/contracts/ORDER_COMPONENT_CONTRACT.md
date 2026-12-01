@@ -96,3 +96,11 @@ Acceptance uses paper fixtures only: no credentials required for internal simula
 - `POST /api/executions`: `{ ticker, direction: 'buy' | 'sell', quantity, price, portfolioId, requestId }`. The price must match the current server simulation close. Request identity is scoped to user and portfolio and retained across unknown outcomes; changing quantity/side/symbol under that identity is rejected.
 - `GET /api/executions/:id` and `POST /api/executions/:id/cancel`: existing authenticated status/cancellation APIs. Queued receipts trigger `onRecorded`; later status/filled-quantity/cancellation updates trigger `onStatusChange`.
 - The shared ticket requires no broker credentials or new React provider. The existing AuthProvider supplies the user identity for browser recovery storage. Hosts must keep the simulated transaction panel distinct from live/delayed market research prices.
+
+## Portfolio-scoped refresh (MR 3)
+
+`GET /api/portfolios/paper-default` resolves the internal paper account independently of broker connections. `GET /api/account/valuation?portfolioId=ID` returns an owned internal account's holdings, cash, available cash after reservations, FIFO performance and identity. `GET /api/executions?portfolioId=ID` scopes recorded activity to that same account. Omitted portfolio ID on the legacy valuation endpoint retains its previous account-selection behavior and must not be used to infer the ticket's selected account.
+
+Cursor's `useStockDetail`/`StockHolding` integration should resolve the default internal account on initial load and pass `receipt.portfolioId` when refreshing holdings from either callback. The shared ticket already uses the internal account; an unscoped stock holdings refresh can otherwise display an external account alongside it. Codex verified Cursor's PaperOrderSlot mounting through Chromium without changing Cursor-owned stock files and posted this follow-up on PR #208.
+
+Portfolio workspace account selection, the ticket, balance/holdings requests and recent transactions share one explicit portfolio ID. Existing Agents, Rules, Sync and Lists sections remain intact. Execution records retain `origin`, `sourceType`, `sourceId` and `botId`; manual admission writes `origin: manual`, `sourceType: MANUAL` and cannot accept caller-supplied attribution. Source labels are presentation only and never change lot ownership.
