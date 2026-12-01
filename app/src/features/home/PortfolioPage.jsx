@@ -32,7 +32,6 @@ async function loadPortfolio() {
     valuation,
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
-    decisions: mine?.decisions ?? [],
     transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
   }
 }
@@ -138,7 +137,7 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
-  const activity = useMemo(() => [...acquisitionActivity(data?.transactions), ...(data?.decisions ?? [])]
+  const activity = useMemo(() => acquisitionActivity(data?.transactions)
     .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
   const chooseSort = column => setSort(current => ({
@@ -189,7 +188,7 @@ export default function PortfolioPage() {
           <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
           {activity.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
         </div>
-        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
+        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
       </section>
 
       <PendingOrders rows={data.transactions ?? []} />

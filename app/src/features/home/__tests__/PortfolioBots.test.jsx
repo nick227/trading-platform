@@ -51,6 +51,9 @@ describe('Portfolio is the paper account', () => {
     }] })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
     expect(await screen.findByText(/Bought 0\.0796 at \$703\.33/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Trades' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Decisions' })).not.toBeInTheDocument()
   })
 
   it('keeps an empty activity list when nothing has been recorded', async () => {
