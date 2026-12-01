@@ -27,42 +27,19 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await page.route('**/public/strategies*', (route) =>
       route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify(strategies) }),
     )
+    await page.route('**/public/profiles*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ profiles: [] }) }),
+    )
+    await page.route('**/public/buy-lists*', (route) =>
+      route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ buyLists: [] }) }),
+    )
     await page.goto('/strategies')
-    const screen = page.getByTestId('strategies-index')
+    await expect(page).toHaveURL(/\/profiles/)
+    const screen = page.getByTestId('community-catalog')
     await expect(screen).toBeVisible()
-    const cards = page.getByTestId('strategy-card')
-    await expect(cards).toHaveCount(2)
+    await expect(page.getByRole('link', { name: strategies[0].name })).toBeVisible()
+    await expect(page.getByRole('link', { name: strategies[1].name })).toBeVisible()
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1)
-    for (const card of await cards.all()) {
-      const bounds = await card.boundingBox()
-      expect(bounds).not.toBeNull()
-      expect(bounds.x).toBeGreaterThanOrEqual(-1)
-      expect(bounds.x + bounds.width).toBeLessThanOrEqual(width + 1)
-      const radius = await card.evaluate((el) => getComputedStyle(el).borderRadius)
-      expect(radius).toBe('12px')
-    }
-    // Tiled cards retain consistent geometry within each grid column.
-    const axes = await cards.evaluateAll((items) => items.map((el) => {
-      const rect = el.getBoundingClientRect()
-      const style = getComputedStyle(el)
-      return {
-        left: rect.left,
-        right: rect.right,
-        paddingLeft: parseFloat(style.paddingLeft),
-        paddingRight: parseFloat(style.paddingRight),
-        radius: parseFloat(style.borderTopLeftRadius),
-      }
-    }))
-    for (const axis of axes.slice(1)) {
-      expect(Math.abs(axis.paddingLeft - axes[0].paddingLeft)).toBeLessThanOrEqual(1)
-      expect(Math.abs(axis.paddingRight - axes[0].paddingRight)).toBeLessThanOrEqual(1)
-    }
-    expect(axes[0].paddingLeft).toBe(0)
-    const columns = width >= 1300 ? 3 : width >= 700 ? 2 : 1
-    const thumbnails = await cards.evaluateAll(items => items.map(el => Math.round(el.querySelector('.tl-strategy-thumbnail').getBoundingClientRect().height)))
-    expect(thumbnails).toEqual([132,132])
-    const firstRow = axes.slice(0, Math.min(columns, axes.length))
-    expect(new Set(firstRow.map(axis => Math.round(axis.left))).size).toBe(firstRow.length)
     await page.screenshot({ path: testInfo.outputPath(`strategies-${width}.png`), fullPage: true })
   })
 }

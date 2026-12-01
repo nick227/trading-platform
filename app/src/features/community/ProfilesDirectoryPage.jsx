@@ -51,7 +51,11 @@ export default function ProfilesDirectoryPage() {
   const load = useCallback(async () => {
     setState(curr => ({ ...curr, status: 'loading', error: null }))
     try {
-      const directory = await loadPublicProfiles()
+      let directoryError = null
+      const directory = await loadPublicProfiles().catch(err => {
+        directoryError = err.serverMessage || err.message || 'Could not load profiles.'
+        return { profiles: [] }
+      })
       const lists = await loadPublishedBuyLists().catch(() => ({ buyLists: [] }))
       let following = []
       let syncs = []
@@ -61,7 +65,7 @@ export default function ProfilesDirectoryPage() {
       }
       setFollowedIds(following.map(profile => profile.id))
       setSyncedHandles(syncs.map(sync => sync.handle))
-      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: null })
+      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: directoryError })
     } catch (err) {
       setState({
         status: 'error',
@@ -109,7 +113,7 @@ export default function ProfilesDirectoryPage() {
       </div>
 
       {state.status === 'loading' && <p role="status">Loading profiles…</p>}
-      {state.status === 'error' && (
+      {state.error && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
