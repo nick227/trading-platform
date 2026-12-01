@@ -23,3 +23,11 @@ it('serves repeated stale and missing requests without provider calls or subscri
     expect((await app.inject({ method: 'POST', url: '/subscribe', payload: { tickers: ['AAPL'] } })).statusCode).toBe(200)
   } finally { await app.close() }
 })
+
+it('requires account authentication before watchlist reads or changes', async () => {
+  const app = Fastify(); await app.register(routes)
+  try {
+    expect((await app.inject('/watchlist')).statusCode).toBe(401)
+    expect((await app.inject({ method: 'PUT', url: '/watchlist', payload: { symbols: ['AAPL'] } })).statusCode).toBe(401)
+  } finally { await app.close() }
+})

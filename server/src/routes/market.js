@@ -1,3 +1,5 @@
+import { normalizeSecurity } from '../services/activeSecurityUniverse.js'
+import { authenticate } from '../middleware/authenticate.js'
 // Market Data Routes - Live quotes from worker cache
 // Bridges worker's real-time price cache to Orders.jsx
 
@@ -8,6 +10,19 @@ import { getAssetMetadata } from '../services/assetMetadataService.js'
 import { presentQuote } from '../services/quotePresentation.js'
 
 export default async function marketRoutes(app) {
+  app.get('/watchlist', { preHandler: [authenticate] }, async request => ({
+    symbols: (await prisma.securityWatchlist.findMany({ where: { userId: request.user.id }, orderBy: { ticker: 'asc' } })).map(r => r.ticker)
+  }))
+  app.put('/watchlist', { preHandler: [authenticate] }, async (request, reply) => {
+    const raw = request.body?.symbols
+    if (!Array.isArray(raw) || raw.length > 200 || raw.some(s => !normalizeSecurity(s))) return reply.code(400).send({ error: 'Expected at most 200 valid symbols' })
+    const symbols = [...new Set(raw.map(normalizeSecurity))]
+    await prisma.$transaction(async tx => {
+      await tx.securityWatchlist.deleteMany({ where: { userId: request.user.id } })
+      if (symbols.length) await tx.securityWatchlist.createMany({ data: symbols.map(ticker => ({ ticker, userId: request.user.id })) })
+    })
+    return { symbols }
+  })
   // GET /api/market/assets/:symbol — company name, exchange, tradability (Alpaca, on demand).
   app.get('/assets/:symbol', async (request, reply) => {
     const data = await getAssetMetadata(request.params.symbol)
@@ -22,7 +37,7 @@ export default async function marketRoutes(app) {
 
       // Try live_quotes table first (worker cache)
       const liveQuote = await prisma.liveQuote.findUnique({
-        where: { ticker: ticker.toUpperCase() }
+        where: { ticker: normalizeSecurity(ticker) ?? '' }
       })
 
       if (liveQuote) return reply.send(presentQuote(liveQuote))
@@ -42,7 +57,7 @@ export default async function marketRoutes(app) {
         return reply.code(400).send({ error: 'Tickers query parameter required' })
       }
 
-      const tickerList = String(tickers).split(',').map(t => t.trim().toUpperCase()).filter(Boolean)
+      const tickerList = [...new Set(String(tickers).split(',').map(normalizeSecurity).filter(Boolean))]
       if (tickerList.length === 0) {
         return reply.code(400).send({ error: 'At least one ticker required' })
       }
@@ -85,7 +100,7 @@ export default async function marketRoutes(app) {
       
       // Get live quote from worker cache
       const liveQuote = await prisma.liveQuote.findUnique({
-        where: { ticker: ticker.toUpperCase() }
+        where: { ticker: normalizeSecurity(ticker) ?? '' }
       })
       
       const [stats, company, history, recommendation] = await Promise.allSettled([

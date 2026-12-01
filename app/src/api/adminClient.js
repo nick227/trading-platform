@@ -144,3 +144,7 @@ export async function pauseAdminPlatformFleet() {
 export async function resumeAdminPlatformFleet() {
   return post('/admin/platform-fleet/resume-all')
 }
+
+export async function fetchAdminMarketDataHealth() {
+  return get('/admin/market-data/health')
+}

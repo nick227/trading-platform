@@ -1,10 +1,11 @@
+import { startUniverseSubscriptions, stopUniverseSubscriptions } from './market/universeSubscriptions.js'
 import 'dotenv/config'
 import os from 'os'
 import prisma from './db/prisma.js'
 import { AlpacaClient } from './broker/alpacaClient.js'
 import { getMarketDataCredentials } from './market/marketCredentials.js'
 import { startOrderWorker, stopOrderWorker, setInflightMap } from './queues/orderWorker.js'
-import { initDataStream, onQuote, disconnect, ensureConnected, isConnected } from './market/dataStream.js'
+import { initDataStream, onQuote, disconnect, ensureConnected, isConnected, dataStreamHealth } from './market/dataStream.js'
 import { startQuoteSync, stopQuoteSync, quoteSyncHealth } from './market/quoteSync.js'
 import { initCalendar, refreshCalendar, onMarketOpen, onMarketClose, getLastCalendarRefreshAt } from './market/calendar.js'
 import { startBotEngine, stopBotEngine, onPriceTick, inflightMap } from './engine/botEngine.js'
@@ -137,6 +138,7 @@ async function main() {
     // Initialize market data stream — single WS connection for all tickers
     initDataStream(streamClient.raw)
     startQuoteSync()
+    startUniverseSubscriptions()
     onQuote((ticker) => onPriceTick(ticker))
     healthState.alpacaWs = isConnected() ? 'up' : 'starting'
 
@@ -188,7 +190,7 @@ function startHeartbeat() {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
-      const health = { marketData: quoteSyncHealth(), ...healthState, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -225,6 +227,7 @@ async function shutdown(signal) {
   stopOrderWorker()
   stopBotEngine()
   disconnect()
+  stopUniverseSubscriptions()
   await stopQuoteSync()
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   stopBacktestLoop()

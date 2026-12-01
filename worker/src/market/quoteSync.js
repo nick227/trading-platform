@@ -1,5 +1,6 @@
 // The existing worker is the live stream writer. Replay cache entries never leave it.
 import prisma from '../db/prisma.js'
+import { normalizeSecurity } from '../../../server/src/services/activeSecurityUniverse.js'
 import { priceCache } from './priceCache.js'
 
 export function createQuoteSync({ db = prisma, cache = priceCache } = {}) {
@@ -7,8 +8,10 @@ export function createQuoteSync({ db = prisma, cache = priceCache } = {}) {
   const persisted = new Map()
   const health = { lastSuccessfulWriteAt: null, lastError: null, lastErrorAt: null }
   const sync = async () => {
-    for (const ticker of cache.tickers()) {
-      const quote = cache.get(ticker)
+    for (const cacheTicker of cache.tickers()) {
+      const ticker = normalizeSecurity(cacheTicker)
+      if (!ticker) continue
+      const quote = cache.get(cacheTicker)
       if (quote?.source !== 'alpaca' || !Number.isFinite(quote.observedAt) || !(quote.last > 0)) continue
       // Snapshot before awaiting: a newer tick must remain pending after this write.
       const row = {

@@ -1,3 +1,4 @@
+import { getMarketDataHealth } from '../services/marketDataHealth.js'
 /**
  * Administrative Routes (/api/admin)
  * 
@@ -39,6 +40,7 @@ import {
 } from '../services/adminService.js'
 
 export default async function adminRoutes(app) {
+  app.get('/market-data/health', { preHandler: [requireAdmin] }, async () => ({ success: true, data: await getMarketDataHealth() }))
   // GET /api/admin/overview — High-level platform health, counts, and pipeline status
   app.get('/overview', { preHandler: [requireAdmin] }, async (request, reply) => {
     try {

@@ -7,7 +7,7 @@ export const priceCache = {
     const previous = cache.get(ticker)
     const receivedAt = Date.now()
     const observedAt = quote.observedAt == null ? receivedAt : new Date(quote.observedAt).getTime()
-    if (!Number.isFinite(observedAt) || observedAt > receivedAt + 60_000) return
+    if (!Number.isFinite(observedAt) || observedAt > receivedAt) return
     if (previous && observedAt < previous.updatedAt) return
     const last = quote.last
     // A bid/ask update is not a new observation of the last trade.

@@ -1,3 +1,4 @@
+import { startMarketDataJob } from './marketDataJob.js'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -83,6 +84,7 @@ async function runBackfillReconciler() {
  *   for the same wall-clock times in America/New_York.
  */
 export async function startSchedulers() {
+  startMarketDataJob()
   applySavedTaskControls()
   if (process.env.ENABLE_AI_SCHEDULER === 'false') {
     console.log('[scheduler] AI scheduler disabled by ENABLE_AI_SCHEDULER=false')

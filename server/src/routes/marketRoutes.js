@@ -1,3 +1,5 @@
+import { presentQuote } from '../services/quotePresentation.js'
+import { normalizeSecurity } from '../services/activeSecurityUniverse.js'
 import { engineClient } from '../clients/engine.js'
 import { route } from './helpers/routeWrapper.js'
 import predictionsService from '../services/predictionsService.js'
@@ -35,8 +37,9 @@ export default async function marketRoutes(fastify, opts) {
 
   const handleQuote = route(async (request, reply) => {
     const { symbol } = request.params
-    const data = await engineClient.getQuote(symbol)
-    return { success: true, data }
+    const row = await prisma.liveQuote.findUnique({ where: { ticker: normalizeSecurity(symbol) ?? '' } })
+    if (!row) return reply.code(404).send({ success: false, error: 'Quote not found' })
+    return { success: true, data: presentQuote(row) }
   })
   fastify.get('/quote/:symbol', handleQuote)
   fastify.get('/api/quote/:symbol', handleQuote)
@@ -56,18 +59,11 @@ export default async function marketRoutes(fastify, opts) {
       return reply.code(400).send({ error: 'Maximum 50 symbols per batch request' })
     }
 
-    // Batch fetch quotes in parallel using engineClient which handles symbol normalization
-    const quotePromises = symbolList.map(symbol =>
-      engineClient.getQuote(symbol).catch(() => null)
-    )
-    const quotes = await Promise.all(quotePromises)
-
-    const results = quotes.map((quote, index) => {
-      if (!quote) {
-        return { symbol: symbolList[index], error: 'Quote not found' }
-      }
-      return { symbol: symbolList[index], ...quote }
-    })
+    const normalized = [...new Set(symbolList.map(normalizeSecurity).filter(Boolean))]
+    const quotes = await prisma.liveQuote.findMany({ where: { ticker: { in: normalized } } })
+    const bySymbol = new Map(quotes.map(q => [q.ticker, q]))
+    const results = normalized.map(symbol => bySymbol.has(symbol) ? presentQuote(bySymbol.get(symbol))
+      : { symbol, price: null, freshness: 'missing', error: 'Quote not found' })
 
     return { success: true, data: results, count: results.length }
   })

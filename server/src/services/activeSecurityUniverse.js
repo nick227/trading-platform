@@ -1,0 +1,33 @@
+// Policy only: no provider calls and no user-specific copies of market observations.
+export function normalizeSecurity(value) {
+  if (typeof value !== 'string') return null
+  const symbol = value.trim().toUpperCase().replaceAll('.', '-')
+  return /^[A-Z][A-Z0-9-]{0,14}$/.test(symbol) ? symbol : null
+}
+export function mergeCoverage({ core = [], holdings = [], programs = [], watchlists = [] }) {
+  const rows = new Map()
+  for (const [reason, symbols] of Object.entries({ core, holdings, programs, watchlists })) {
+    for (const value of symbols) {
+      const ticker = normalizeSecurity(value)
+      if (!ticker) continue
+      const row = rows.get(ticker) ?? { ticker, active: true, core: false, holdings: false, programs: false, watchlists: false }
+      row[reason] = true
+      row.historyRequired = row.core || row.holdings || row.programs
+      row.researchRequired = row.core
+      rows.set(ticker, row)
+    }
+  }
+  return [...rows.values()].sort((a, b) => a.ticker.localeCompare(b.ticker))
+}
+export async function resolveActiveUniverse(db, core) {
+  const portfolios = await db.portfolio.findMany({ where: { environment: { in: ['internal_sim', 'alpaca_paper'] }, status: { not: 'archived' } }, select: { id: true } })
+  const ids = portfolios.map(p => p.id)
+  const [lots, bots, watchlists, activations] = await Promise.all([
+    db.positionLot.findMany({ where: { portfolioId: { in: ids }, status: 'open', remainingQtyMicros: { gt: 0n } }, select: { symbol: true } }),
+    db.bot.findMany({ where: { portfolioId: { in: ids }, enabled: true, deletedAt: null }, select: { config: true } }),
+    db.securityWatchlist.findMany({ select: { ticker: true }, distinct: ['ticker'] }),
+    db.researchPaperActivation.findMany({ where: { status: 'active' }, select: { version: true, strategy: { select: { versions: { select: { version: true, definition: true } } } } } }),
+  ])
+  return mergeCoverage({ core, holdings: lots.map(l => l.symbol), watchlists: watchlists.map(w => w.ticker),
+    programs: [...activations.flatMap(a => a.strategy.versions.find(v => v.version === a.version)?.definition?.universe?.symbols ?? []), ...bots.flatMap(b => [...(Array.isArray(b.config?.tickers) ? b.config.tickers : []), ...(Array.isArray(b.config?.universe?.symbols) ? b.config.universe.symbols : [])])] })
+}

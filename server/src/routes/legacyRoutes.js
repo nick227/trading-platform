@@ -1,3 +1,4 @@
+import { presentQuote } from '../services/quotePresentation.js'
 import prisma from '../loaders/prisma.js'
 import { softRoute } from './helpers/routeWrapper.js'
 
@@ -11,10 +12,7 @@ async function buildLiveQuotePriceMap(limit = 200) {
   for (const row of rows) {
     const ticker = String(row.ticker ?? '').toUpperCase()
     if (!ticker || ticker in priceMap) continue
-    priceMap[ticker] = {
-      price: Number(row.last),
-      change: Number(row.changePct ?? 0)
-    }
+    priceMap[ticker] = presentQuote(row)
   }
 
   return priceMap
