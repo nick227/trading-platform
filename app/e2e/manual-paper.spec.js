@@ -1,6 +1,6 @@
 import { test, expect } from '@playwright/test'
 
-test('Orders previews and records paper trading without broker credentials', async ({ page }) => {
+for (const placement of ['/orders?ticker=AAPL', '/assets/AAPL']) test(`${placement} previews and records paper trading without broker credentials`, async ({ page }) => {
   const errors = []
   page.on('pageerror', error => { errors.push(error.message); console.log('PAGE ERROR:', error.message) })
   const submitted = []
@@ -24,12 +24,12 @@ test('Orders previews and records paper trading without broker credentials', asy
     } else if (path === '/api/executions/paper-execution') data = { ...submitted.at(-1), id: 'paper-execution', status: 'filled', filledQuantity: 2, filledPrice: 100 }
     else if (path === '/api/orders/bootstrap') data = { ticker: url.searchParams.get('ticker'), userOwnership: { currentShares: 0, tradeHistory: [] } }
     else if (path.startsWith('/api/market/')) { data = { quote: { price: 100 }, history: [] }; raw = true }
-    else if (path.startsWith('/api/engine/')) return route.fulfill({ json: { success: true, data: [] } })
+    else if (path.startsWith('/api/engine/')) return route.fulfill({ json: { success: true, data: path.includes('/dashboard') ? { quote: { price: 100 }, company: { name: 'Apple Inc.' } } : [] } })
     else if (path === '/api/bots/catalog') data = { ruleBased: [], strategyBased: [] }
     else if (path === '/api/executions' || path === '/api/bots' || path.includes('/templates')) data = []
     return route.fulfill({ json: raw ? data : { data } })
   })
-  await page.goto('/orders?ticker=AAPL')
+  await page.goto(placement)
   const ticket = page.getByRole('article', { name: 'Paper order for AAPL' })
   await expect(ticket).toBeVisible()
   await ticket.getByLabel('Number of shares').fill('2')
