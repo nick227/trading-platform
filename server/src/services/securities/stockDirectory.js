@@ -1,3 +1,5 @@
+import { presentQuote } from '../quotePresentation.js'
+import { normalizeSecurity } from '../activeSecurityUniverse.js'
 import { DEFAULT_TRADABLE_SYMBOLS } from '../simulationService.js'
 import { describeUniverseSymbol } from '../ai/stockUniverseCatalog.js'
 import { calculateFifoAccounting } from '../botAccountingService.js'
@@ -94,7 +96,7 @@ async function sourceRows({ group, q, watchlist, userId, db }) {
 export async function listDirectory(query, { userId = null, db = prisma } = {}) {
   const parsed = parseDirectoryQuery(query)
   const rows = await sourceRows({ ...parsed, userId, db })
-  const symbols = rows.map(row => row.symbol)
+  const symbols = rows.map(row => normalizeSecurity(row.symbol))
   const [quoteRows, researchRows] = symbols.length
     ? await Promise.all([
       db.liveQuote.findMany({ where: { ticker: { in: symbols } } }),
@@ -116,7 +118,8 @@ export async function listDirectory(query, { userId = null, db = prisma } = {}) 
     ...page,
     group: parsed.q ? 'search' : parsed.group,
     items: page.items.map(row => {
-      const quote = quotes.get(row.symbol)
+      const quote = quotes.get(normalizeSecurity(row.symbol))
+      const observation = quote ? presentQuote(quote) : null
       return {
         symbol: row.symbol,
         name: row.name,
@@ -128,7 +131,11 @@ export async function listDirectory(query, { userId = null, db = prisma } = {}) 
         bid: quote?.bid ?? null,
         ask: quote?.ask ?? null,
         volume: quote?.volume ?? null,
-        quoteAsOf: quote?.updatedAt ?? null,
+        quoteAsOf: observation?.observedAt ?? null,
+        observedAt: observation?.observedAt ?? null,
+        freshness: observation?.freshness ?? 'missing',
+        source: observation?.source ?? null,
+        ageMs: observation?.ageMs ?? null,
         research: research[row.symbol] ?? null
       }
     })

@@ -1,3 +1,4 @@
+import { setWatchlistAccount } from '../utils/watchlist'
 import { createContext, useContext, useState, useEffect } from 'react'
 import {
   getSessionUser,
@@ -19,6 +20,8 @@ export function AuthProvider({ children }) {
   // Distinguishes "not known yet" / "request failed" from "no account connected".
   const [brokerStatusLoading, setBrokerStatusLoading] = useState(true)
   const [brokerStatusError, setBrokerStatusError] = useState(false)
+
+  useEffect(() => { if (!sessionLoading) setWatchlistAccount(user?.id) }, [user?.id, sessionLoading])
 
   const loadBrokerStatus = async () => {
     setBrokerStatusLoading(true)

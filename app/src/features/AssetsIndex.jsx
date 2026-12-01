@@ -19,6 +19,12 @@ export default function AssetsIndex() {
   const [sort, setSort] = useState({ key: 'priority', dir: 'asc' })
   const [directory, setDirectory] = useState(null)
   const [status, setStatus] = useState('loading')
+  const [watchError, setWatchError] = useState(null)
+  useEffect(() => {
+    const handle = event => setWatchError(event.detail)
+    window.addEventListener('watchlist:error', handle)
+    return () => window.removeEventListener('watchlist:error', handle)
+  }, [])
   const [watched, setWatched] = useState(() => loadWatchlist())
 
   useEffect(() => {
@@ -68,6 +74,7 @@ export default function AssetsIndex() {
   return (
     <main className="tl-page tl-stocks" data-testid="stocks-directory">
       <PageIdentity title="Stocks" />
+      {watchError && <p role="alert">{watchError}</p>}
       <label className="tl-stocks-search">
         <span className="tl-visually-hidden">Search stocks</span>
         <input type="search" value={query} placeholder="Search the catalog" onChange={event => { setQuery(event.target.value); setPage(1) }} />

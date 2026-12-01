@@ -22,12 +22,13 @@ export function mergeCoverage({ core = [], holdings = [], programs = [], watchli
 export async function resolveActiveUniverse(db, core) {
   const portfolios = await db.portfolio.findMany({ where: { environment: { in: ['internal_sim', 'alpaca_paper'] }, status: { not: 'archived' } }, select: { id: true } })
   const ids = portfolios.map(p => p.id)
-  const [lots, bots, watchlists, activations] = await Promise.all([
+  const [lots, bots, watchlists, activations, managedCore] = await Promise.all([
     db.positionLot.findMany({ where: { portfolioId: { in: ids }, status: 'open', remainingQtyMicros: { gt: 0n } }, select: { symbol: true } }),
     db.bot.findMany({ where: { portfolioId: { in: ids }, enabled: true, deletedAt: null }, select: { config: true } }),
     db.securityWatchlist.findMany({ select: { ticker: true }, distinct: ['ticker'] }),
     db.researchPaperActivation.findMany({ where: { status: 'active' }, select: { version: true, strategy: { select: { versions: { select: { version: true, definition: true } } } } } }),
+    db.coreSecurity.findMany({ select: { symbol: true } }),
   ])
-  return mergeCoverage({ core, holdings: lots.map(l => l.symbol), watchlists: watchlists.map(w => w.ticker),
+  return mergeCoverage({ core: managedCore.map(row => row.symbol), holdings: lots.map(l => l.symbol), watchlists: watchlists.map(w => w.ticker),
     programs: [...activations.flatMap(a => a.strategy.versions.find(v => v.version === a.version)?.definition?.universe?.symbols ?? []), ...bots.flatMap(b => [...(Array.isArray(b.config?.tickers) ? b.config.tickers : []), ...(Array.isArray(b.config?.universe?.symbols) ? b.config.universe.symbols : [])])] })
 }

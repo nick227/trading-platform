@@ -72,7 +72,7 @@ export default function StockDiscoveryPanel({
                     <td>{symbol ? <Link to={`/assets/${encodeURIComponent(symbol)}`} onClick={() => onOpen?.(symbol)}>{symbol}</Link> : '—'}</td>
                     <td>{rowName(row) || '—'}</td>
                     <td className="tl-muted">{row.sector || '—'}</td>
-                    <td className="is-numeric tl-num">{money(rowPrice(row))}</td>
+                    <td className="is-numeric tl-num" title={`${row.freshness ?? 'unknown'} · ${row.observedAt ?? 'Observation time unavailable'} · ${row.source ?? 'unknown source'}`}>{money(rowPrice(row))}<small className="tl-muted"> {row.freshness ?? 'unknown'}</small></td>
                     <td className={`is-numeric tl-num ${tone(change)}`}>{signedPct(change)}</td>
                     <td className="is-numeric tl-num">{money(row.bid)}</td>
                     <td className="is-numeric tl-num">{money(row.ask)}</td>
