@@ -7,6 +7,7 @@ import {
   DEFAULT_PAPER_STARTING_CASH,
   defaultPaperPortfolioIdForUser
 } from '../services/defaultPaperPortfolioService.js'
+import { applyPasswordReset, changePassword, issuePasswordReset } from '../services/passwordReset.js'
 
 export default async function authRoutes(fastify, opts = {}) {
   const isProduction = process.env.NODE_ENV === 'production'
@@ -143,6 +144,33 @@ export default async function authRoutes(fastify, opts = {}) {
       clientIpTrusted: Boolean(fastify.clientIpTrusted),
       ip: request.ip,
       ips: request.ips ?? null,
+    }
+  })
+
+  fastify.post('/forgot-password', async (request, reply) => {
+    const email = String(request.body?.email ?? '').trim()
+    if (!email) return reply.code(400).send({ error: 'email is required' })
+    const who = { ip: request.ip, email }
+    const wait = throttle.retryAfter('register', who)
+    if (wait > 0) return tooMany(reply, wait, 'Too many reset attempts. Please try again later.')
+    throttle.record('register', who)
+    const result = await issuePasswordReset(email)
+    return result
+  })
+
+  fastify.post('/reset-password', async (request, reply) => {
+    try {
+      return await applyPasswordReset(request.body?.token, request.body?.password)
+    } catch (error) {
+      return reply.code(error.statusCode ?? 400).send({ error: error.message, code: error.code })
+    }
+  })
+
+  fastify.post('/change-password', { preHandler: [authenticate] }, async (request, reply) => {
+    try {
+      return await changePassword(request.user.id, request.body?.currentPassword, request.body?.password)
+    } catch (error) {
+      return reply.code(error.statusCode ?? 400).send({ error: error.message, code: error.code })
     }
   })
 

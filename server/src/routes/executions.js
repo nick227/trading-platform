@@ -1,4 +1,5 @@
 import { isExplicitInternalSimPortfolio } from '../execution/providerRegistry.js'
+import { createPaperOrder, settleDuePaperOrders } from '../services/paperOrder.js'
 import prisma from '../loaders/prisma.js'
 import executionsService from '../services/executionsService.js'
 import { getExecutionResearch } from '../services/executionResearchService.js'
@@ -17,6 +18,7 @@ export default async function executionsRoutes(app) {
 
   // GET /api/executions — authenticated and strictly user-scoped
   app.get('/', { preHandler: [authenticate] }, async (request, reply) => {
+    await settleDuePaperOrders(request.user.id).catch(() => [])
     const result = await executionsService.getExecutions({
       ...request.query,
       userId: request.user.id
@@ -49,7 +51,7 @@ export default async function executionsRoutes(app) {
   app.post('/', {
     preValidation: async (request, reply) => {
       // Reject, rather than silently strip, untrusted broker/strategy metadata.
-      const allowed = new Set(['ticker', 'direction', 'quantity', 'price', 'portfolioId', 'requestId'])
+      const allowed = new Set(['ticker', 'direction', 'quantity', 'price', 'portfolioId', 'requestId', 'instruction'])
       if (!request.body || typeof request.body !== 'object' || Array.isArray(request.body) ||
           Object.keys(request.body).some(key => !allowed.has(key))) {
         return reply.code(400).send({ error: { code: 'INVALID_EXECUTION_FIELDS', message: 'Manual orders cannot specify bot or broker attribution fields' } })
@@ -67,7 +69,8 @@ export default async function executionsRoutes(app) {
           quantity: { type: 'number', exclusiveMinimum: 0 },
           price: { type: 'number', exclusiveMinimum: 0 },
           portfolioId: { type: 'string', minLength: 1 },
-          requestId: { type: 'string', minLength: 16, maxLength: 100, pattern: '^[A-Za-z0-9_-]+$' }
+          requestId: { type: 'string', minLength: 16, maxLength: 100, pattern: '^[A-Za-z0-9_-]+$' },
+          instruction: { type: 'string', enum: ['immediate', 'target', 'conditional'] }
         }
       }
     }
@@ -78,9 +81,13 @@ export default async function executionsRoutes(app) {
     if (!portfolio) return reply.code(404).send({ error: { code: 'PORTFOLIO_NOT_FOUND', message: 'Portfolio not found' } })
     if (portfolio.environment === 'alpaca_live') return reply.code(403).send({ error: { code: 'LIVE_TRADING_DISABLED', message: 'Live execution is disabled' } })
     if (portfolio.status && portfolio.status !== 'active') return reply.code(409).send({ error: { code: 'PORTFOLIO_NOT_ACTIVE', message: 'Portfolio is not active' } })
+    if (request.body.instruction && !isExplicitInternalSimPortfolio(portfolio)) {
+      return reply.code(403).send({ error: { code: 'PAPER_ONLY', message: 'An owned internal simulated portfolio is required' } })
+    }
     if (isExplicitInternalSimPortfolio(portfolio)) {
       try {
-        const execution = await executionsService.createManualSimulatedExecution({
+        const place = request.body.instruction ? createPaperOrder : executionsService.createManualSimulatedExecution
+        const execution = await place({
           ...request.body, ticker: request.body.ticker.toUpperCase(), userId: request.user.id
         })
         return reply.code(201).send({ data: execution })

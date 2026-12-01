@@ -41,6 +41,8 @@ export function normalizeValuation(raw) {
     simMode: v.simMode ?? null,
     startingCash: n(v.startingCash),
     cash: n(v.cash),
+    reservedCash: n(v.reservedCash),
+    availableCash: n(v.availableCash),
     marketValue: n(v.marketValue),
     equity: n(v.equity),
     totalPnl: n(v.totalPnl),

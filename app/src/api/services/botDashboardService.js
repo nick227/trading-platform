@@ -405,6 +405,7 @@ export function normalizeExecution(x) {
     intentPrice: toNumberOrNull(x.price),
     filledPrice: toNumberOrNull(x.filledPrice),
     status: x.status ?? null,
+    sourceId: x.sourceId ?? null,
     cancelReason: x.cancelReason ?? null,
     refusalReason: x.refusalReason ?? null,
     brokerStatus: x.brokerStatus ?? null,

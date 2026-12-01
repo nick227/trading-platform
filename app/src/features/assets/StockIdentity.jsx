@@ -1,9 +1,12 @@
 import { Link } from 'react-router-dom'
+import { useAuth } from '../../app/AuthProvider'
 import { money, signedPct, tone } from '../../ui/format'
 import { PendingValue } from './PendingValue'
 
 export default function StockIdentity({ symbol, company, price, change, pending, notice }) {
+  const { user } = useAuth()
   const name = company?.shortName || company?.longName || company?.name || company?.companyName || symbol
+  const tradeTo = user ? `/trade/${encodeURIComponent(symbol)}` : `/auth?next=${encodeURIComponent(`/trade/${symbol}`)}`
   const sector = [company?.sector, company?.industry].filter(Boolean).join(' · ')
   return (
     <header className="tl-stock-identity">
@@ -17,7 +20,7 @@ export default function StockIdentity({ symbol, company, price, change, pending,
         {notice && <p className="tl-stock-notice" role="alert">{notice}</p>}
       </div>
       <div className="tl-stock-actions">
-        <Link to={`/trade/${encodeURIComponent(symbol)}`} className="tl-btn tl-btn--primary tl-btn--sm">Trade</Link>
+        <Link to={tradeTo} className="tl-btn tl-btn--primary tl-btn--sm">Trade</Link>
         <Link to="/portfolio#holdings" className="tl-btn tl-btn--secondary tl-btn--sm">Portfolio</Link>
       </div>
     </header>

@@ -78,17 +78,29 @@ export const PERSONALITY_PRESETS = Object.freeze({
 })
 
 export function configurationInstructions(content) {
+  const lines = []
   const personality = content?.personality
-  if (!personality) return ''
-  const voice = personality.conversational
-  const analysis = personality.analytical
-  return [
-    'Personality and methodology change emphasis and which questions you pursue.',
-    'They do not add facts, waive uncertainty, or allow a citation that was not supplied.',
-    `Conversational tone ${voice.tone}, humor ${voice.humor}, verbosity ${voice.verbosity}, assertiveness ${voice.assertiveness}, technicality ${voice.technicality}, challenge ${voice.challenge}.`,
-    `Analytical skepticism ${analysis.skepticism}, curiosity ${analysis.curiosity}, contrarian ${analysis.contrarian}, patience ${analysis.patience}, evidence preference ${analysis.evidencePreference}, adaptability ${analysis.adaptability}, decisiveness ${analysis.decisiveness}.`,
-    `Methodology ${content.methodology}.`
-  ].join(' ')
+  if (personality) {
+    const voice = personality.conversational
+    const analysis = personality.analytical
+    lines.push(
+      'Personality and methodology change emphasis and which questions you pursue.',
+      'They do not add facts, waive uncertainty, or allow a citation that was not supplied.',
+      `Conversational tone ${voice.tone}, humor ${voice.humor}, verbosity ${voice.verbosity}, assertiveness ${voice.assertiveness}, technicality ${voice.technicality}, challenge ${voice.challenge}.`,
+      `Analytical skepticism ${analysis.skepticism}, curiosity ${analysis.curiosity}, contrarian ${analysis.contrarian}, patience ${analysis.patience}, evidence preference ${analysis.evidencePreference}, adaptability ${analysis.adaptability}, decisiveness ${analysis.decisiveness}.`,
+      `Methodology ${content.methodology}.`
+    )
+  }
+  if (content?.assets?.symbols?.length) {
+    lines.push(`Configured securities: ${content.assets.symbols.join(', ')}. Stay inside this list.`)
+  }
+  if (Number.isInteger(content?.aggressiveness)) {
+    lines.push(`Aggressiveness ${content.aggressiveness} of 9. A higher setting pursues more of the configured questions.`)
+  }
+  if (Number.isInteger(content?.riskTolerance)) {
+    lines.push(`Risk tolerance ${content.riskTolerance} of 9. A higher setting accepts wider uncertainty and never authorizes a trade.`)
+  }
+  return lines.join(' ')
 }
 
 export function assertDistinctAssessments(left, right) {

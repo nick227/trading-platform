@@ -66,7 +66,7 @@ test('stock research shows actual published ranking fields and no made-up data d
   await expect(picker.getByText('MSFT')).toBeVisible()
   await expect(picker.getByText('Research score 75.5')).toBeVisible()
   await expect(picker.getByText('Publication date unavailable')).toBeVisible()
-  await expect(picker.getByRole('link',{name:/Open stock research/})).toHaveAttribute('href','/research')
+  await expect(picker.getByRole('link',{name:/Open stocks/})).toHaveAttribute('href','/assets')
 })
 
 test('automation section describes planned real-money execution without presenting internal AI stages', async ({page}) => {

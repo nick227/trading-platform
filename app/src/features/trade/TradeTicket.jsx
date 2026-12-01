@@ -1,35 +1,63 @@
 import { useState } from 'react'
 import { useNavigate } from 'react-router-dom'
+import { post } from '../../api/client'
 import { money } from '../../ui/format'
-import { orderSpend, readyToReview, tradeDraft } from '../assets/tradeDraft'
+import { orderSpend } from '../assets/tradeDraft'
 import { SharesField, SideChoice } from '../assets/tradeFields'
 import { PendingValue } from '../assets/PendingValue'
 
-export default function TradeTicket({ symbol, name, price, cash, cashPending }) {
+const INSTRUCTIONS = [
+  ['immediate', 'Now'],
+  ['target', 'Target price'],
+  ['conditional', 'Conditional']
+]
+
+function requestId() {
+  const bytes = crypto.getRandomValues(new Uint8Array(16))
+  return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('')
+}
+
+export default function TradeTicket({ symbol, price, cash, cashPending, portfolioId }) {
   const navigate = useNavigate()
   const [side, setSide] = useState('BUY')
+  const [instruction, setInstruction] = useState('immediate')
   const [quantity, setQuantity] = useState('')
-  const [open, setOpen] = useState(false)
-  const [date, setDate] = useState('')
-  const [time, setTime] = useState('')
-  const when = open ? (date && time ? new Date(`${date}T${time}:00`).toISOString() : '') : null
-  const spend = orderSpend(quantity, price)
+  const [level, setLevel] = useState('')
+  const [error, setError] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [idempotency] = useState(requestId)
+  const trigger = instruction === 'immediate' ? price : Number(level)
+  const spend = orderSpend(quantity, trigger)
   const after = spend == null || cash == null ? null : side === 'BUY' ? cash - spend : cash + spend
+  const ready = Number(quantity) > 0 && Number(trigger) > 0 && Boolean(portfolioId)
   const verb = side === 'BUY' ? 'buy' : 'sell'
-  const ready = readyToReview({ quantity, price, when })
 
-  const review = () => {
-    if (!ready) return
-    navigate('/orders/confirm', {
-      state: { order: tradeDraft({ symbol, name, price, side, quantity, when }) }
-    })
+  const submit = async () => {
+    if (!ready || busy) return
+    setBusy(true)
+    setError('')
+    try {
+      await post('/executions', {
+        portfolioId,
+        ticker: symbol,
+        direction: side.toLowerCase(),
+        quantity: Number(quantity),
+        price: Number(trigger),
+        requestId: idempotency,
+        instruction
+      })
+      navigate('/portfolio#activity')
+    } catch (err) {
+      setError(err.serverMessage || err.message || 'The paper order could not be placed.')
+      setBusy(false)
+    }
   }
 
   return (
     <>
-      <section className="tl-tx-ledger" aria-label="Bankroll">
+      <section className="tl-tx-ledger" aria-label="Available cash">
         <div>
-          <span>Bankroll</span>
+          <span>Available cash</span>
           {cashPending ? <PendingValue width={120} /> : <strong>{money(cash)}</strong>}
         </div>
         <div>
@@ -38,31 +66,31 @@ export default function TradeTicket({ symbol, name, price, cash, cashPending }) 
         </div>
       </section>
       <section className="tl-tx-ticket" aria-label="Buy or sell">
+        <div className="tl-segment" role="group" aria-label="Order kind">
+          {INSTRUCTIONS.map(([id, label]) => (
+            <button key={id} type="button" aria-pressed={instruction === id} onClick={() => setInstruction(id)}>{label}</button>
+          ))}
+        </div>
         <SideChoice side={side} onChange={setSide} />
         <SharesField id={`trade-shares-${symbol}`} value={quantity} onChange={setQuantity} />
+        {instruction !== 'immediate' && (
+          <label className="tl-trade-field" htmlFor={`trade-price-${symbol}`}>
+            {instruction === 'target' ? 'Target price' : 'Trigger price'}
+            <input id={`trade-price-${symbol}`} className="tl-input" type="number" min="0" step="0.01" value={level} onChange={event => setLevel(event.target.value)} />
+          </label>
+        )}
         <p className="tl-tx-spend">
           <span>{side === 'BUY' ? 'Spend' : 'Proceeds'}</span>
           <strong>{spend == null ? '—' : money(spend)}</strong>
         </p>
-        <label className="tl-schedule-check">
-          <input type="checkbox" checked={open} onChange={event => setOpen(event.target.checked)} />
-          Schedule
-        </label>
-        {open && (
-          <div className="tl-tx-when">
-            <label className="tl-trade-field" htmlFor={`schedule-date-${symbol}`}>
-              Date
-              <input id={`schedule-date-${symbol}`} className="tl-input" type="date" value={date} onChange={event => setDate(event.target.value)} />
-            </label>
-            <label className="tl-trade-field" htmlFor={`schedule-time-${symbol}`}>
-              Time
-              <input id={`schedule-time-${symbol}`} className="tl-input" type="time" value={time} onChange={event => setTime(event.target.value)} />
-            </label>
-          </div>
-        )}
-        <p className="tl-tx-caption">{open ? 'Waits until this time, then fills at that day’s close.' : 'Fills at the daily close.'}</p>
-        <button type="button" className={`tl-btn tl-tx-review ${side === 'BUY' ? 'tl-btn--positive' : 'tl-btn--danger-solid'}`} disabled={!ready} onClick={review}>
-          {open ? `Review scheduled ${verb}` : `Review ${verb}`}
+        <p className="tl-tx-caption">
+          {instruction === 'immediate' && 'Fills now at the latest daily close on the paper account.'}
+          {instruction === 'target' && (side === 'BUY' ? 'Buys when the close is at or below this price.' : 'Sells when the close is at or above this price.')}
+          {instruction === 'conditional' && (side === 'BUY' ? 'Buys when the close rises to this price.' : 'Sells when the close falls to this price.')}
+        </p>
+        {error && <p role="alert">{error}</p>}
+        <button type="button" className={`tl-btn tl-tx-review ${side === 'BUY' ? 'tl-btn--positive' : 'tl-btn--danger-solid'}`} disabled={!ready || busy} onClick={submit}>
+          {busy ? 'Placing…' : `Place ${verb}`}
         </button>
       </section>
     </>

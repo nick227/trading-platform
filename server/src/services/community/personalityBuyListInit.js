@@ -9,6 +9,7 @@ import { engineClient } from '../../clients/engine.js'
 import { settleScheduledSimulatedExecution } from '../../execution/executionGateway.js'
 import { computeAiBotForwardEquity } from '../ai/aiBotService.js'
 import { createBuyListService } from './buyListService.js'
+import { capPaperOrder, simulationStance } from './simulationStance.js'
 
 export const PAPER_ORDER_NOTIONAL_CAP = 2000
 
@@ -80,9 +81,17 @@ async function heldShares(db, portfolioId, symbol) {
   return fills.reduce((qty, fill) => qty + Number(fill.filledQuantity ?? 0) * (fill.direction === 'sell' ? -1 : 1), 0)
 }
 
+async function syncStance(db, userId, profileId) {
+  if (!profileId || typeof db.personalitySync?.findUnique !== 'function') return null
+  const row = await db.personalitySync.findUnique({ where: { userId_profileId: { userId, profileId } } })
+  return row ? simulationStance(row.aggressiveness, row.riskTolerance) : null
+}
+
 async function buyProposed(bot, portfolio, list, session, { db, engine }) {
   const placed = []
   let cash = Number(portfolio.cashBalance)
+  const stance = await syncStance(db, bot.userId, list.profileId)
+  const accountValue = Number(portfolio.totalValue) || cash
   for (const line of list.publication.lines) {
     const side = line.side === 'sell' ? 'sell' : 'buy'
     const clientOrderId = (side === 'sell'
@@ -95,7 +104,15 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
     }
     const quote = await engine.getSessionClose(line.symbol, session)
     const price = Number(quote?.close)
-    const proposed = Math.min(Number(line.amount), PAPER_ORDER_NOTIONAL_CAP, side === 'buy' ? cash : Number(line.amount))
+    let proposed = Math.min(Number(line.amount), PAPER_ORDER_NOTIONAL_CAP, side === 'buy' ? cash : Number(line.amount))
+    if (stance) {
+      const capped = capPaperOrder({ accountValue, notional: proposed, confidence: 1, stance })
+      if (!capped.allowed) {
+        placed.push({ symbol: line.symbol, side, status: 'left_in_cash', reason: capped.reason })
+        continue
+      }
+      proposed = capped.notional
+    }
     const wanted = price > 0 ? Math.floor(proposed / price) : 0
     const held = side === 'sell' ? await heldShares(db, portfolio.id, line.symbol) : wanted
     const quantity = side === 'sell' ? Math.min(wanted, Math.floor(held)) : wanted

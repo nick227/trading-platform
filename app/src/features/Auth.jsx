@@ -1,12 +1,16 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
+import PasswordRecovery from './auth/PasswordRecovery'
 
 export default function Auth() {
-  const { login, register, saveAlpacaKeys } = useAuth()
+  const { login, register } = useAuth()
   const navigate  = useNavigate()
+  const [params] = useSearchParams()
+  const next = params.get('next')
+  const resetToken = params.get('token')
 
-  const [mode,     setMode]     = useState('login')  // 'login' | 'register' | 'alpaca'
+  const [mode,     setMode]     = useState(resetToken ? 'reset' : params.get('mode') === 'forgot' ? 'forgot' : 'login')
   const [loading,  setLoading]  = useState(false)
   const [error,    setError]    = useState(null)
 
@@ -15,10 +19,7 @@ export default function Auth() {
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
 
-  // Alpaca fields
-  const [apiKey,    setApiKey]    = useState('')
-  const [apiSecret, setApiSecret] = useState('')
-  const [paper,     setPaper]     = useState(true)
+  const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : '/portfolio'
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault()
@@ -27,7 +28,7 @@ export default function Auth() {
     setLoading(true)
     try {
       await login(email, password)
-      navigate('/')
+      navigate(destination)
     } catch (err) {
       setError(err.message || 'Login failed')
     } finally {
@@ -43,25 +44,9 @@ export default function Auth() {
     setLoading(true)
     try {
       await register(email, password, fullName)
-      setMode('alpaca')
-      setError(null)
+      navigate('/portfolio')
     } catch (err) {
       setError(err.message || 'Registration failed')
-    } finally {
-      setLoading(false)
-    }
-  }
-
-  const handleAlpacaSubmit = async (e) => {
-    e.preventDefault()
-    setError(null)
-    if (!apiKey || !apiSecret) { setError('Both API key and secret are required'); return }
-    setLoading(true)
-    try {
-      await saveAlpacaKeys(apiKey, apiSecret, paper)
-      navigate('/')
-    } catch (err) {
-      setError(err.message || 'Failed to save Alpaca credentials')
     } finally {
       setLoading(false)
     }
@@ -80,7 +65,7 @@ export default function Auth() {
             <span>TradeLoom</span>
           </div>
 
-          {mode !== 'alpaca' && (
+          {mode !== 'forgot' && mode !== 'reset' && (
             <div className="tl-seg" role="tablist">
               <button
                 type="button"
@@ -105,14 +90,13 @@ export default function Auth() {
         <div className="tl-auth-panel__body">
           <div className="tl-auth-panel__intro">
             <h1 className="tl-auth-panel__title">
-              {mode === 'login'    ? 'Sign in' :
-               mode === 'register' ? 'Create your account' :
-                                     'Connect Alpaca account'}
+              {mode === 'login' ? 'Sign in' : mode === 'register' ? 'Create your account' : mode === 'forgot' ? 'Reset your password' : 'Choose a new password'}
             </h1>
             <p className="tl-auth-panel__help">
-              {mode === 'login'    ? 'Sign in to view your simulated trading activity and account.' :
-               mode === 'register' ? 'Create an account to test trading ideas and review recorded results.' :
-                                     'Connect a paper trading account to simulate orders; live trading remains disabled.'}
+              {mode === 'login' ? 'Sign in to your paper account.' :
+               mode === 'register' ? 'Your paper portfolio is created with the account. Brokerage credentials are not required.' :
+               mode === 'forgot' ? 'Enter the email on the account. A reset link is shown here.' :
+               'Set a new password for this account.'}
             </p>
           </div>
 
@@ -168,6 +152,9 @@ export default function Auth() {
                 disabled={loading}
               >
                 {loading ? 'Signing in…' : 'Sign in'}
+              </button>
+              <button type="button" className="tl-btn tl-btn--quiet tl-btn--block" style={{ marginTop: 8 }} onClick={() => { setMode('forgot'); setError(null) }}>
+                Forgot password
               </button>
             </form>
           )}
@@ -234,76 +221,8 @@ export default function Auth() {
             </form>
           )}
 
-          {/* ── Alpaca step ── */}
-          {mode === 'alpaca' && (
-            <form onSubmit={handleAlpacaSubmit}>
-              <div className="tl-field">
-                <label className="tl-label" htmlFor="alpaca-key">Alpaca API Key ID</label>
-                <input
-                  id="alpaca-key"
-                  className="tl-input"
-                  
-                  type="text"
-                  value={apiKey}
-                  onChange={e => setApiKey(e.target.value.trim())}
-                  placeholder="PK..."
-                  autoComplete="off"
-                  disabled={loading}
-                />
-              </div>
-
-              <div className="tl-field" >
-                <label className="tl-label" htmlFor="alpaca-secret">Secret Key</label>
-                <input
-                  id="alpaca-secret"
-                  className="tl-input"
-                  
-                  type="password"
-                  value={apiSecret}
-                  onChange={e => setApiSecret(e.target.value.trim())}
-                  placeholder="Secret key"
-                  autoComplete="off"
-                  disabled={loading}
-                />
-              </div>
-
-              <label style={{
-                marginTop: '16px',
-                display: 'flex',
-                alignItems: 'center',
-                gap: '8px',
-                fontSize: '13.5px',
-                color: 'var(--tl-ink-2)',
-                cursor: 'pointer',
-              }}>
-                <input
-                  type="checkbox"
-                  id="paper"
-                  checked={paper}
-                  onChange={e => setPaper(e.target.checked)}
-                  style={{ accentColor: 'var(--tl-accent)' }}
-                />
-                <span>Paper trading account (recommended)</span>
-              </label>
-
-              <button
-                type="submit"
-                className="tl-btn tl-btn--primary tl-btn--block"
-                
-                disabled={loading}
-              >
-                {loading ? 'Verifying…' : 'Connect & Continue'}
-              </button>
-
-              <button
-                type="button"
-                className="tl-btn tl-btn--block"
-                style={{ marginTop: '8px', height: '36px' }}
-                onClick={() => navigate('/')}
-              >
-                Skip for now
-              </button>
-            </form>
+          {(mode === 'forgot' || mode === 'reset') && (
+            <PasswordRecovery mode={mode} token={resetToken} onDone={() => { setMode('login'); setError(null) }} />
           )}
         </div>
       </div>

@@ -14,6 +14,7 @@ const GROUPS = [
 
 export default function AssetsIndex() {
   const [group, setGroup] = useState('etf')
+  const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState({ key: 'priority', dir: 'asc' })
   const [directory, setDirectory] = useState(null)
@@ -37,12 +38,14 @@ export default function AssetsIndex() {
     }
     setStatus('loading')
     const params = { group, page, sort: sort.key, dir: sort.dir }
+    const needle = query.trim()
+    if (needle) params.q = needle
     if (group === 'watchlist') params.symbols = watchKey
     get('/stocks', params)
       .then(data => { if (live) { setDirectory(data); setStatus('ready') } })
       .catch(() => { if (live) setStatus('error') })
     return () => { live = false }
-  }, [group, page, sort, watchKey])
+  }, [group, page, sort, watchKey, query])
 
   const chooseGroup = next => {
     setGroup(next)
@@ -65,6 +68,10 @@ export default function AssetsIndex() {
   return (
     <main className="tl-page tl-stocks" data-testid="stocks-directory">
       <PageIdentity title="Stocks" />
+      <label className="tl-stocks-search">
+        <span className="tl-visually-hidden">Search stocks</span>
+        <input type="search" value={query} placeholder="Search the catalog" onChange={event => { setQuery(event.target.value); setPage(1) }} />
+      </label>
       <div className="tl-segment" role="tablist" aria-label="Stocks">
         {GROUPS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={group === id} onClick={() => chooseGroup(id)}>{label}</button>

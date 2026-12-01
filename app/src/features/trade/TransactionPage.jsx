@@ -31,7 +31,7 @@ export default function TransactionPage() {
         </p>
         {trade.error && <p className="tl-stock-notice" role="alert">{trade.error}</p>}
       </header>
-      <TradeTicket symbol={symbol} name={trade.name} price={trade.price} cash={trade.cash} cashPending={trade.cashPending} />
+      <TradeTicket symbol={symbol} price={trade.price} cash={trade.cash} cashPending={trade.cashPending} portfolioId={trade.portfolioId} />
     </main>
   )
 }

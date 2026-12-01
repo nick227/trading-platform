@@ -61,6 +61,32 @@ export function sortPortfolioPositions(positions, column, direction = 'desc') {
   })
 }
 
+const PENDING = new Set(['queued', 'processing', 'submitted', 'partially_filled'])
+
+function orderKind(sourceId) {
+  if (sourceId === 'paper-wait:target') return 'Target price'
+  if (sourceId === 'paper-wait:conditional') return 'Conditional'
+  if (sourceId === 'paper-now') return 'Immediate'
+  return 'Pending'
+}
+
+function PendingOrders({ rows }) {
+  const pending = rows.filter(row => PENDING.has(row.status))
+  if (!pending.length) return null
+  return (
+    <section className="tl-section" id="pending" aria-labelledby="portfolio-pending-title">
+      <h2 className="tl-section-title" id="portfolio-pending-title">Pending activity</h2>
+      <ul className="tl-list">
+        {pending.map(row => (
+          <li key={row.id}>
+            {orderKind(row.sourceId)} · {String(row.side || '').toUpperCase()} {shares(row.quantity)} {row.symbol} at {money(row.intentPrice ?? row.price)}
+          </li>
+        ))}
+      </ul>
+    </section>
+  )
+}
+
 function Metric({ title, value }) {
   return <div className="tl-portfolio-metric">
     <dt>{title}</dt><dd className="tl-num">{value}</dd>
@@ -144,7 +170,7 @@ export default function PortfolioPage() {
           No account balance is available. <Link to="/profile">Connect a paper account</Link>.
         </p>}
         {v && v.source !== 'none' && <dl className="tl-portfolio-metrics">
-          <Metric title="Available cash" value={money(v.cash)} />
+          <Metric title="Available cash" value={money(v.availableCash ?? v.cash)} />
           <Metric title="Total return" value={hasReturns ? signedPct(v.totalPnlPct) : '0.00%'} />
         </dl>}
       </section>
@@ -156,6 +182,8 @@ export default function PortfolioPage() {
         </div>
         <ActivityFeed items={data.decisions} limit={showAllActivity ? data.decisions.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
       </section>
+
+      <PendingOrders rows={data.transactions ?? []} />
 
       <section className="tl-section" id="transactions" aria-labelledby="portfolio-transactions-title">
         <h2 className="tl-section-title" id="portfolio-transactions-title">Transactions</h2>

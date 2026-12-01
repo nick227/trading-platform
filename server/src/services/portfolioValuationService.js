@@ -30,6 +30,22 @@ import {
 
 const round2 = (n) => Number(n.toFixed(2))
 
+async function reservedBuyCash(db, portfolioId) {
+  if (typeof db?.execution?.findMany !== 'function') return 0
+  try {
+    const pending = await db.execution.findMany({
+      where: { portfolioId, direction: 'buy', status: { in: ['queued', 'processing', 'submitted', 'partially_filled'] } }
+    })
+    const reserved = pending.reduce((sum, row) => {
+      const openQty = Math.max(0, Number(row.quantity) - Number(row.filledQuantity ?? 0))
+      return sum + openQty * Number(row.price || 0)
+    }, 0)
+    return round2(reserved)
+  } catch {
+    return 0
+  }
+}
+
 /** Market session a fill belongs to: the simulator session for simulator fills, else the fill date (UTC). */
 export function fillSession(exec) {
   const sim = parseSimOrderId(exec?.brokerOrderId)
@@ -259,14 +275,18 @@ export async function valuePortfolio(userId, { prismaClient = prisma, config = s
     const tickers = [...new Set(paperFills.map((f) => String(f.ticker).toUpperCase()))]
     const marks = await loadPriceMarks(tickers, { engine })
     const startingCash = Number(paperPortfolio.cashBalance) || 10_000
+    const valuation = buildValuation({
+      fills: paperFills,
+      marks,
+      startingCash,
+      source: 'simulated_paper',
+      session: null
+    })
+    const reservedCash = await reservedBuyCash(prismaClient, paperPortfolio.id)
     return {
-      ...buildValuation({
-        fills: paperFills,
-        marks,
-        startingCash,
-        source: 'simulated_paper',
-        session: null
-      }),
+      ...valuation,
+      reservedCash,
+      availableCash: valuation.cash == null ? null : round2(Math.max(0, valuation.cash - reservedCash)),
       simMode: 'paper_daily',
       defaultPaperPortfolioId: paperPortfolio.id
     }

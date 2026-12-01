@@ -10,7 +10,7 @@ import {
   resetPassword as resetPasswordAPI,
 } from '../api/profileClient'
 
-const AuthCtx = createContext()
+const AuthCtx = createContext({ user: null })
 
 export function AuthProvider({ children }) {
   const [user,          setUser]          = useState(null)

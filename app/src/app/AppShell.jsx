@@ -1,7 +1,6 @@
 import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Nav from '../components/Nav'
-import Landing from '../features/Landing'
 import Welcome from '../features/home/Welcome'
 import AlgorithmBuilder from '../features/bots/builder/AlgorithmBuilder'
 import Asset from '../features/Asset'
@@ -10,7 +9,6 @@ import TransactionPage from '../features/trade/TransactionPage'
 import LegacyStocksRedirect from './LegacyStocksRedirect'
 import LegacyBotsRedirect from './LegacyBotsRedirect'
 import BotDashboard from '../features/bots/detail/BotDashboard'
-import OrderConfirm from '../features/OrderConfirm'
 import AccountPage from '../features/account/AccountPage'
 import Auth from '../features/Auth'
 import PageSkeleton from '../components/PageSkeleton'
@@ -23,7 +21,6 @@ const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashbo
 const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/ResearchPartnerWorkspace'))
 const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgentPage'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
-const Orders = lazy(() => import('../features/Orders'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
@@ -138,8 +135,7 @@ export function AppShell() {
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomeRoute />} />
-        {/* Former Landing dashboard; secondary research surface (see TRADELOOM_CONSUMER_UX_PLAN.md M6). */}
-        <Route path="/research" element={<Protected><Landing /></Protected>} />
+        <Route path="/research" element={<Navigate to="/assets" replace />} />
         <Route path="/alpha-engine/*" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
@@ -149,8 +145,8 @@ export function AppShell() {
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
-        <Route path="/assets" element={<Protected><AssetsIndex /></Protected>} />
-        <Route path="/assets/:ticker" element={<Protected><Asset /></Protected>} />
+        <Route path="/assets" element={<AssetsIndex />} />
+        <Route path="/assets/:ticker" element={<Asset />} />
         <Route path="/trade/:ticker" element={<Protected><TransactionPage /></Protected>} />
         <Route path="/bots" element={<LegacyBotsRedirect />} />
         {/* Canonical Algorithm Builder for creation and editing */}
@@ -179,18 +175,9 @@ export function AppShell() {
         <Route path="/schedule" element={<Navigate to="/portfolio#schedule" replace />} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />
-        <Route
-          path="/orders"
-          element={
-            <Protected>
-              <Suspense fallback={<PageSkeleton />}>
-                <Orders />
-              </Suspense>
-            </Protected>
-          }
-        />
+        <Route path="/orders" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
-        <Route path="/orders/confirm" element={<Protected><OrderConfirm /></Protected>} />
+        <Route path="/orders/confirm" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
         <Route path="/profile/public" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileStudioPage /></Suspense></Protected>} />
         <Route path="/profile/account" element={<Navigate to="/profile" replace />} />
@@ -205,6 +192,7 @@ export function AppShell() {
             </AdminRoute>
           }
         />
+        <Route path="/auth/reset" element={<AuthScreen />} />
         <Route path="/auth" element={<AuthScreen />} />
         <Route path="/login" element={<AuthScreen />} />
         <Route path="/register" element={<AuthScreen />} />

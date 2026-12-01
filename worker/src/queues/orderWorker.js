@@ -30,7 +30,8 @@ export function isSimulatedOnlyAiExecution(execution) {
     id.startsWith('exec_ai_') ||
     botId === 'bot_canonical_ai_catalyst_momentum' ||
     botId.startsWith('bot_personal_ai_') ||
-    botId === 'bot_platform_ai_stock_trader_v1'
+    botId === 'bot_platform_ai_stock_trader_v1' ||
+    String(execution.sourceId ?? '').startsWith('paper-wait:')
   )
 }
 

@@ -361,6 +361,8 @@ model User {
   role                  String                 @default("user") // user | operator | admin
   status                String                 @default("active") // active | suspended
   riskSettings          Json?                  // User-specific risk limits and preferences
+  passwordResetHash     String?                @db.VarChar(64)
+  passwordResetExpires  DateTime?
   createdAt             DateTime               @default(now())
   subscription          Subscription?
   defaultPaperPortfolio DefaultPaperPortfolio?

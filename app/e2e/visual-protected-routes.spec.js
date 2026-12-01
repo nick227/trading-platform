@@ -71,10 +71,7 @@ const screens = [
   { path: '/bots', label: 'bots' },
   { path: '/bots/new', label: 'builder' },
   { path: '/assets', label: 'assets' },
-  { path: '/orders', label: 'orders' },
-  { path: '/orders/confirm', label: 'order-missing' },
   { path: '/profile', label: 'account' },
-  { path: '/research', label: 'research' },
 ]
 
 // One test per viewport: failures stop quickly instead of retrying each route.
@@ -92,11 +89,7 @@ for (const width of [320, 375, 768, 1024, 1440]) {
       await expect.poll(() => new URL(page.url()).pathname).toBe(screen.path)
       await expect(page.locator('.tl-nav')).toBeVisible({ timeout: 6000 })
       await expect(page.locator('main, .page.container, .l-page').first()).toBeVisible({ timeout: 6000 })
-      if (screen.label === 'research') {
-        await expect(page.locator('main, .page.container, .l-page').first()).toContainText('Performance Today')
-      } else {
-        await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 6000 })
-      }
+      await expect(page.getByRole('heading').first()).toBeVisible({ timeout: 6000 })
       const overflow = await page.evaluate(() => ({
         width: document.documentElement.scrollWidth,
         offenders: [...document.querySelectorAll('body *')].filter((el) => {

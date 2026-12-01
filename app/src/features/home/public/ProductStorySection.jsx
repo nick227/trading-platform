@@ -20,7 +20,7 @@ export default function ProductStorySection() {
       <div className="tl-public-story-grid tl-public-story-grid--features">{CAPABILITIES.map(item=><article className="tl-public-panel tl-public-story" key={item.title}><h3>{item.title}</h3><p>{item.body}</p></article>)}</div>
       <div className="tl-public-feature-links">
         <Link className="tl-public-text-link" to="/strategies">Compare strategies <span aria-hidden="true">↗</span></Link>
-        <Link className="tl-public-text-link" to="/research">Open stock research <span aria-hidden="true">↗</span></Link>
+        <Link className="tl-public-text-link" to="/assets">Open stocks <span aria-hidden="true">↗</span></Link>
       </div>
     </section>
     <section className="tl-public-section tl-public-trust" aria-labelledby="public-trust-title">

@@ -1,5 +1,20 @@
 import prisma from '../loaders/prisma.js'
 
+/** Reads a session when one is present. Public pages keep working without it. */
+export async function attachUser(request) {
+  try {
+    await request.jwtVerify()
+    const user = await prisma.user.findUnique({
+      where: { id: request.user.sub },
+      include: { subscription: true }
+    })
+    if (user && user.status !== 'suspended' && user.subscription?.status === 'ACTIVE') request.user = user
+    else request.user = null
+  } catch {
+    request.user = null
+  }
+}
+
 export async function authenticate(request, reply) {
   try {
     request.log.info({

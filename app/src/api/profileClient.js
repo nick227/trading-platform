@@ -114,7 +114,9 @@ export async function triggerReconcile() {
 // ── Profile updates ──────────────────────────────────────────────────────────
 // These are placeholders — implement the server endpoints when needed.
 
-export async function resetPassword(_currentPassword, _nextPassword) {
-  // TODO: POST /api/auth/change-password
-  throw new Error('Password change not yet implemented')
+export async function resetPassword(currentPassword, nextPassword) {
+  return apiFetch('/auth/change-password', {
+    method: 'POST',
+    body: JSON.stringify({ currentPassword, password: nextPassword })
+  })
 }

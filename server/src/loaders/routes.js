@@ -29,7 +29,7 @@ import adminRoutes from '../routes/adminRoutes.js'
 import adminSecurityRoutes from '../routes/adminSecurities.js'
 import stocksRoutes from '../routes/stocks.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
-import { authenticate } from '../middleware/authenticate.js'
+import { authenticate, attachUser } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
 export default async function registerRoutes(app) {
@@ -44,6 +44,10 @@ export default async function registerRoutes(app) {
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
   await app.register(publicProfileRoutes, { prefix: '/api/public/profiles' })
   await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
+  await app.register(async (directory) => {
+    directory.addHook('preHandler', attachUser)
+    await directory.register(stocksRoutes, { prefix: '/api/stocks' })
+  })
   await app.register(aiStrategyRoutes, { prefix: '/api/ai' })
   await app.register(strategiesRoutes,  { prefix: '/api/strategies' })
   await app.register(predictionsRoutes, { prefix: '/api/predictions' })
@@ -59,7 +63,6 @@ export default async function registerRoutes(app) {
     await secured.register(researchPartnerRoutes, { prefix: '/api/research-partners' })
     await secured.register(backtestRoutes, { prefix: '/api/backtests' })
     await secured.register(communityRoutes, { prefix: '/api/community' })
-    await secured.register(stocksRoutes, { prefix: '/api/stocks' })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })

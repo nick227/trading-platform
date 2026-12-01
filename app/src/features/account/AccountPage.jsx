@@ -1,7 +1,7 @@
 import { PageIdentity } from '../../components/content/ContentBlocks'
 import { useEffect, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
-import { get } from '../../api/client'
+import { get, post } from '../../api/client'
 import { useAuth } from '../../app/AuthProvider'
 import { getTradingMode, isSimulated } from '../../components/ModeBadge'
 import BrokerTab from '../profile/BrokerTab'
@@ -23,6 +23,9 @@ export default function AccountPage() {
   const simulated = isSimulated(brokerStatus)
   const [valuation, setValuation] = useState(null)
   const [signingOut, setSigningOut] = useState(false)
+  const [currentPassword, setCurrentPassword] = useState('')
+  const [nextPassword, setNextPassword] = useState('')
+  const [passwordMessage, setPasswordMessage] = useState('')
   const { stop, clear } = useEmergencyStop()
 
   useEffect(() => {
@@ -71,6 +74,28 @@ export default function AccountPage() {
             </button>
           </div>
         </div>
+        <form className="tl-account-card" style={{ marginTop: 12 }} onSubmit={async event => {
+          event.preventDefault()
+          setPasswordMessage('')
+          try {
+            await post('/auth/change-password', { currentPassword, password: nextPassword })
+            setCurrentPassword('')
+            setNextPassword('')
+            setPasswordMessage('Password updated.')
+          } catch (err) {
+            setPasswordMessage(err.serverMessage || err.message || 'Password was not changed.')
+          }
+        }}>
+          <h3 className="tl-section-title">Password</h3>
+          <label className="tl-trade-field" htmlFor="current-password">Current password
+            <input id="current-password" className="tl-input" type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} />
+          </label>
+          <label className="tl-trade-field" htmlFor="next-password">New password
+            <input id="next-password" className="tl-input" type="password" autoComplete="new-password" minLength={8} value={nextPassword} onChange={event => setNextPassword(event.target.value)} />
+          </label>
+          <button type="submit" className="tl-btn tl-btn--secondary tl-btn--sm">Update password</button>
+          {passwordMessage && <p role="status">{passwordMessage}</p>}
+        </form>
       </section>
 
       <section className="tl-section" aria-labelledby="trading-title">

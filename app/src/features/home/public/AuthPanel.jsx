@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
 import { useAuth } from '../../../app/AuthProvider'
 
 /** Existing session-backed registration and login. Preserve the required fullName contract. */
@@ -24,9 +24,13 @@ export default function AuthPanel() {
     }
     setBusy(true)
     try {
-      if (mode === 'register') await register(email.trim(), password, fullName.trim())
-      else await login(email.trim(), password)
-      navigate('/', { replace: true })
+      if (mode === 'register') {
+        await register(email.trim(), password, fullName.trim())
+        navigate('/portfolio', { replace: true })
+      } else {
+        await login(email.trim(), password)
+        navigate('/portfolio', { replace: true })
+      }
     } catch (err) {
       setError(err?.serverMessage || err?.message || 'Unable to continue. Please try again.')
     } finally {
@@ -54,6 +58,7 @@ export default function AuthPanel() {
         </div>
         {error && <p className="tl-public-form-error" role="alert">{error}</p>}
         <button className="tl-public-button tl-public-button--primary" type="submit" disabled={busy}>{busy ? 'Please wait…' : mode === 'register' ? 'Create beta account' : 'Sign in'}</button>
+        {mode === 'login' && <p className="tl-public-form-footnote"><Link to="/auth?mode=forgot">Forgot password</Link></p>}
       </form>
       <p className="tl-public-form-footnote">Live brokerage orders and deposits are not available during the current beta. Premium subscriptions are planned for a future release.</p>
     </div>

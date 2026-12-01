@@ -1,6 +1,17 @@
-.tl-page.tl-stocks { max-width: none; }
 
 .tl-stocks .tl-content-identity { margin-bottom: 20px; }
+
+.tl-stocks-search { display: block; margin-bottom: 12px; }
+.tl-stocks-search input {
+  width: min(420px, 100%);
+  height: 36px;
+  padding: 0 12px;
+  border: 1px solid var(--tl-line);
+  border-radius: var(--tl-radius);
+  background: var(--tl-surface);
+  color: var(--tl-ink);
+  font: inherit;
+}
 
 .tl-stocks .tl-segment {
   display: inline-flex;

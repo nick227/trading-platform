@@ -19,6 +19,7 @@ export function useTransaction(symbol) {
   const [stats, setStats] = useState(null)
   const [company, setCompany] = useState(null)
   const [cash, setCash] = useState(null)
+  const [portfolioId, setPortfolioId] = useState(null)
   const [pricePending, setPricePending] = useState(Boolean(symbol))
   const [cashPending, setCashPending] = useState(Boolean(symbol))
   const [error, setError] = useState(null)
@@ -29,6 +30,7 @@ export function useTransaction(symbol) {
     setStats(null)
     setCompany(null)
     setCash(null)
+    setPortfolioId(null)
     setError(null)
     setPricePending(Boolean(symbol))
     setCashPending(Boolean(symbol))
@@ -55,12 +57,14 @@ export function useTransaction(symbol) {
     loadOnce('bankroll', () => settle(get('/account/valuation')))
       .then(result => {
         if (!live) return
-        setCash(result.ok ? normalizeValuation(result.value)?.cash ?? null : null)
+        const valuation = result.ok ? normalizeValuation(result.value) : null
+        setCash(valuation?.availableCash ?? valuation?.cash ?? null)
+        setPortfolioId(result.ok ? (result.value?.defaultPaperPortfolioId ?? result.value?.data?.defaultPaperPortfolioId ?? null) : null)
       })
       .finally(() => { if (live) setCashPending(false) })
     return () => { live = false }
   }, [symbol])
 
   const name = company?.name || company?.companyName || company?.shortName || symbol
-  return { ...readPrice(quote, stats), name, cash, pricePending, cashPending, error }
+  return { ...readPrice(quote, stats), name, cash, portfolioId, pricePending, cashPending, error }
 }

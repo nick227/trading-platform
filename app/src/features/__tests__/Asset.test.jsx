@@ -47,7 +47,7 @@ describe('stock detail', () => {
     expect(screen.getByLabelText('Price chart')).toBeInTheDocument()
     expect(screen.getByText('Loading chart data…')).toBeInTheDocument()
     expect(screen.getAllByRole('status', { name: 'Loading' }).length).toBeGreaterThan(0)
-    expect(screen.getByRole('link', { name: 'Trade' })).toHaveAttribute('href', '/trade/LLY')
+    expect(screen.getByRole('link', { name: 'Trade' })).toHaveAttribute('href', '/auth?next=%2Ftrade%2FLLY')
     expect(screen.queryByRole('region', { name: 'Buy or sell' })).not.toBeInTheDocument()
     expect(screen.queryByRole('checkbox', { name: 'Schedule' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Your holding' })).not.toBeInTheDocument()

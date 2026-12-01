@@ -23,7 +23,7 @@ function Candidates() {
   }, [])
 
   if (state.status === 'loading') return <div className="tl-public-panel tl-public-picker-state" role="status">Loading published stock rankings…</div>
-  if (state.status === 'error') return <div className="tl-public-panel tl-public-picker-state" role="status">Stock ranking data is temporarily unavailable. Sign in to access the research workspace.</div>
+  if (state.status === 'error') return <div className="tl-public-panel tl-public-picker-state" role="status">Stock ranking data is temporarily unavailable. The stock directory stays available.</div>
 
   const data = state.data
   const rows = Array.isArray(data?.rankings) ? data.rankings.slice(0, TOP_COUNT) : []
@@ -56,7 +56,7 @@ function Candidates() {
       </ol>
       <div className="tl-public-picker__foot">
         <p>Ranked research observations—not buy orders or predictions of returns. Data quality and trading eligibility can differ from ranking position.</p>
-        <Link to="/research" className="tl-public-text-link">Open stock research <span aria-hidden="true">↗</span></Link>
+        <Link to="/assets" className="tl-public-text-link">Open stocks <span aria-hidden="true">↗</span></Link>
       </div>
     </div>
   )
