@@ -1,10 +1,14 @@
 import { useState } from 'react'
 import { syncPersonality, unsyncPersonality } from '../communityApi'
 
-function SyncButton({ handle, synced, onChange }) {
+function SyncButton({ handle, synced, disabled, signedIn, onNeedAuth, onChange }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const toggle = async () => {
+    if (!signedIn) {
+      onNeedAuth()
+      return
+    }
     setBusy(true)
     setError('')
     try {
@@ -19,16 +23,17 @@ function SyncButton({ handle, synced, onChange }) {
   }
   return (
     <div data-testid="personality-sync">
-      <button className="tl-btn tl-btn--primary" type="button" data-testid="action-sync" disabled={busy} onClick={toggle}>
-        {busy ? 'Saving…' : synced ? 'Unsync' : 'Sync'}
+      <button className={`tl-btn ${synced || disabled ? 'tl-btn--secondary' : 'tl-btn--primary'}`} type="button" data-testid="action-sync" disabled={disabled || busy} title={disabled ? 'Not broadcasting' : synced ? 'Stop syncing' : undefined} onClick={toggle}>
+        {busy ? 'Saving…' : synced ? 'Synced' : 'Sync'}
       </button>
       {error && <p role="alert" className="tl-neg tl-small">{error}</p>}
     </div>
   )
 }
 
-/** Follow and Sync. Save is not a relationship with a person. */
-export default function RelationshipControls({ handle, following, synced, canFollow, canSync, followBusy, onFollow, onSynced }) {
+/** Follow and Sync stay in the same place. Sync is unavailable until the profile is broadcasting. */
+export default function RelationshipControls({ handle, following, synced, canFollow, showSync, syncDisabled, signedIn, followBusy, onFollow, onNeedAuth, onSynced }) {
+  if (!canFollow && !showSync) return null
   return (
     <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Profile actions">
       {canFollow && (
@@ -36,7 +41,9 @@ export default function RelationshipControls({ handle, following, synced, canFol
           {followBusy ? 'Saving…' : following ? 'Following' : 'Follow'}
         </button>
       )}
-      {canSync && <SyncButton handle={handle} synced={synced} onChange={onSynced} />}
+      {showSync && (
+        <SyncButton handle={handle} synced={synced} disabled={syncDisabled} signedIn={signedIn} onNeedAuth={onNeedAuth} onChange={onSynced} />
+      )}
     </div>
   )
 }

@@ -4,7 +4,7 @@ import StatusMark, { broadcastStatus } from './StatusMark'
 import '../list-detail.css'
 
 /** The broadcaster turns sharing on or off. Stopping does not remove trades already recorded. */
-export default function BroadcastControl({ profile, onSaved }) {
+export default function BroadcastControl({ profile, onSaved, variant = 'card' }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
   const on = Boolean(profile.broadcasting)
@@ -24,13 +24,25 @@ export default function BroadcastControl({ profile, onSaved }) {
     }
   }
 
+  const button = (
+    <button type="button" className={`tl-btn ${on ? 'tl-btn--secondary' : 'tl-btn--primary'}`} disabled={busy || (!on && !canStart)} onClick={toggle}>
+      {busy ? 'Saving…' : on ? 'Stop broadcasting' : 'Start broadcasting'}
+    </button>
+  )
+  if (variant === 'inline') {
+    return (
+      <span data-testid="broadcast-control">
+        {button}
+        {!canStart && !on && <p className="tl-meta">A paper portfolio is required.</p>}
+        {error && <p role="alert">{error}</p>}
+      </span>
+    )
+  }
   return (
-    <section className="tl-studio-card tl-list-preview" data-testid="broadcast-control">
+    <section className="tl-card-shell" data-testid="broadcast-control">
       <StatusMark kind={status.kind}>{status.label}</StatusMark>
-      {!canStart && !on && <p className="tl-muted">A paper portfolio is required.</p>}
-      <button type="button" className={`tl-btn tl-list-action ${on ? 'tl-btn--secondary' : 'tl-btn--primary'}`} disabled={busy || (!on && !canStart)} onClick={toggle}>
-        {busy ? 'Saving…' : on ? 'Stop broadcasting' : 'Start broadcasting'}
-      </button>
+      {!canStart && !on && <p className="tl-meta">A paper portfolio is required.</p>}
+      {button}
       {error && <p role="alert">{error}</p>}
     </section>
   )

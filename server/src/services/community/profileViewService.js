@@ -321,7 +321,9 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     curve: perf.curve,
     fees: perf.fees,
     activity,
-    disclosure: DISCLOSURE
+    disclosure: profile.profileKind === 'platform_personality'
+      ? DISCLOSURE
+      : 'Simulated paper trading, including losses. Fills are simulated at Alpha Engine daily prices; no real money or investor accounts are involved. Past results do not predict future results.'
   }
 
   return { simulation, bots: sanitizedBots, activity }
@@ -634,6 +636,7 @@ export async function getPublicProfileDetail(
       personalitySync: {
         available: Boolean(viewerUserId) && profile.visibility === 'public' && profile.status === 'active' && profile.ownerUserId !== viewerUserId && (Boolean(profile.broadcasting) || Boolean(synced)),
         requiresAuth: !viewerUserId,
+        reason: !viewerUserId ? 'sign_in_required' : isOwner ? 'own_profile' : profile.broadcasting || synced ? null : 'not_broadcasting',
         broadcasting: Boolean(profile.broadcasting),
         synced: Boolean(synced),
         paperOnly: true,

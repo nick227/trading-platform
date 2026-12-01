@@ -2,18 +2,20 @@ import { Link } from 'react-router-dom'
 import { moneyWhole, sessionDate } from '../../../ui/format'
 import { listPath } from '../paths'
 
-/** A published list opens its own page. The card is the summary. */
+/** A published list uses the same card as other publications. */
 export default function ProfileLists({ list, authorHandle }) {
   if (!list) return null
-  const symbols = (list.lines || []).map(line => line.symbol).join(', ')
+  const symbols = (list.lines || []).map(line => line.symbol).filter(Boolean)
   return (
-    <section className="tl-studio-card" data-testid="section-buy-list" aria-label="Published lists">
-      <h2>Published lists</h2>
-      <article>
-        <h3><Link to={listPath({ ...list, authorHandle })}>{list.name}</Link></h3>
-        <p className="tl-list-symbols">{list.publishedAt ? sessionDate(list.publishedAt, { year: true }) : '—'}</p>
-        {symbols && <p className="tl-list-symbols">{symbols}</p>}
-        <p className="tl-list-total"><span>Total</span><span>{moneyWhole(list.total)}</span></p>
+    <section data-testid="section-buy-list" aria-label="Published lists">
+      <h2 className="tl-section-title">Published lists</h2>
+      <article className="tl-profile-card">
+        <div className="tl-profile-card__head">
+          <h3 className="tl-profile-card__title"><Link to={listPath({ ...list, authorHandle })}>{list.name}</Link></h3>
+          <span className="tl-meta">{list.publishedAt ? sessionDate(list.publishedAt, { year: true }) : '—'}</span>
+        </div>
+        {symbols.length > 0 && <p className="tl-body">{symbols.join(', ')}</p>}
+        <p className="tl-body">{moneyWhole(list.total)} total</p>
       </article>
     </section>
   )

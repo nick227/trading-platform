@@ -9,7 +9,7 @@ import {
 } from './communityApi'
 import ProfileOwnerFields from './ProfileOwnerFields'
 import RelationshipControls from './relationship/RelationshipControls'
-import BroadcastPanel from './relationship/BroadcastPanel'
+import BroadcastControl from './relationship/BroadcastControl'
 import StatusMark, { broadcastStatus } from './relationship/StatusMark'
 import ProfilePerformance from './profile/ProfilePerformance'
 import ProfileActivity from './profile/ProfileActivity'
@@ -17,8 +17,6 @@ import ProfileLists from './profile/ProfileLists'
 import ProfileSchedule from './profile/ProfileSchedule'
 import ProfilePrograms from './profile/ProfilePrograms'
 import { canonicalHandle, profilePath } from './paths'
-import './list-detail.css'
-import './profile/profile.css'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -104,38 +102,46 @@ export default function PublicProfilePage() {
   const programs = programSlug && matched.length === 0 ? (bots || []) : matched
   const ai = profileAudience(profile) === 'ai' || profile.profileKind === 'platform_personality' || profile.profileKind === 'agent'
   const broadcast = broadcastStatus(profile.broadcasting)
-  const ownerMember = viewerRelationship?.isOwner && profile.profileKind === 'member'
+  const owner = Boolean(viewerRelationship?.isOwner)
+  const ownerMember = owner && profile.profileKind === 'member'
+  const waiting = Boolean(viewerRelationship?.synced) && profile.broadcasting && !(receivedActivity || []).length
+  const followers = Number(profile.followerCount) || 0
+  const syncedCount = Number(profile.syncedCount) || 0
 
   return (
-    <main className="tl-page tl-profile-page" data-testid="public-profile-page">
-      <header className="tl-profile-head">
-        <div className="tl-profile-avatar" aria-hidden="true">{avatarMonogram(profile.displayName, profile.handle)}</div>
+    <main className="tl-page" data-testid="public-profile-page">
+      <header className="tl-profile-banner">
+        <div className="tl-avatar" aria-hidden="true">{avatarMonogram(profile.displayName, profile.handle)}</div>
         <div>
-          <h1 className="tl-profile-name">{profile.displayName}</h1>
-          <p className="tl-profile-handle">
+          <h1>{profile.displayName}</h1>
+          <p className="tl-meta">
             @{profile.handle}
-            {ai && <span className="tl-profile-ai" data-testid="profile-kind-badge">AI</span>}
+            {ai && <span data-testid="profile-kind-badge"> AI</span>}
           </p>
-          {profile.headline && <p className="tl-profile-bio">{profile.headline}</p>}
+          {profile.headline && <p className="tl-body">{profile.headline}</p>}
           {profile.operatedBy && (
-            <p data-testid="profile-operated-by">
+            <p className="tl-meta" data-testid="profile-operated-by">
               Operated by <Link to={profilePath(profile.operatedBy.handle)}>@{profile.operatedBy.handle}</Link>
             </p>
           )}
-          <div className="tl-profile-stats" aria-label="Audience">
-            <span data-testid="profile-follower-count"><strong>{Number(profile.followerCount) || 0}</strong> {Number(profile.followerCount) === 1 ? 'follower' : 'followers'}</span>
-            <span data-testid="profile-synced-count"><strong>{Number(profile.syncedCount) || 0}</strong> synced</span>
+          <div className="tl-profile-banner-meta" aria-label="Audience">
+            <span data-testid="profile-follower-count"><strong>{followers}</strong> {followers === 1 ? 'follower' : 'followers'}</span>
+            <span data-testid="profile-synced-count"><strong>{syncedCount}</strong> synced</span>
+            <StatusMark kind={broadcast.kind}>{broadcast.label}</StatusMark>
+            {waiting && <span>Waiting for activity</span>}
           </div>
-          <StatusMark kind={broadcast.kind}>{broadcast.label}</StatusMark>
-          <div className="tl-profile-actions">
+          <div className="tl-action-row">
             <RelationshipControls
               handle={profile.handle}
               following={viewerRelationship?.isFollowing}
               synced={viewerRelationship?.synced}
               canFollow={capabilities?.follow?.available}
-              canSync={capabilities?.personalitySync?.available}
+              showSync={Boolean(capabilities?.personalitySync) && !owner}
+              syncDisabled={Boolean(viewerRelationship?.authenticated) && !capabilities?.personalitySync?.available && !viewerRelationship?.synced}
+              signedIn={Boolean(viewerRelationship?.authenticated)}
               followBusy={followBusy}
               onFollow={toggleFollow}
+              onNeedAuth={() => navigate('/auth')}
               onSynced={next => setState(curr => curr.data ? ({
                 ...curr,
                 data: {
@@ -149,30 +155,28 @@ export default function PublicProfilePage() {
               }) : curr)}
             />
             {ownerMember && <Link to="/profile/public" className="tl-btn tl-btn--secondary">Edit profile</Link>}
+            {owner && <BroadcastControl profile={profile} onSaved={load} variant="inline" />}
           </div>
           {followError && <p role="alert" className="tl-neg">{followError}</p>}
         </div>
       </header>
 
-      <div className="tl-profile-layout">
-        <div className="tl-profile-main">
-          <ProfilePerformance simulation={simulation} />
-          <ProfileActivity activity={activity?.length ? activity : simulation?.activity} research={publishedResearch} list={buyList} />
+      <div className="tl-stack">
+        <ProfilePerformance simulation={simulation} />
+        <div className="tl-split">
+          <ProfileActivity
+            activity={activity?.length ? activity : simulation?.activity}
+            research={publishedResearch}
+            copies={owner ? [] : receivedActivity}
+          />
           <ProfileLists list={buyList} authorHandle={profile.handle} />
         </div>
-        <div className="tl-profile-side">
-          <BroadcastPanel
-            profile={profile}
-            isOwner={viewerRelationship?.isOwner}
-            synced={viewerRelationship?.synced}
-            receivedActivity={receivedActivity}
-            onSaved={load}
-          />
-          <section className="tl-studio-card" data-testid="section-philosophy" aria-label="Approach">
-            <h2>Approach</h2>
+        <div className="tl-split tl-split--3">
+          <section className="tl-card-shell" data-testid="section-philosophy" aria-label="Approach">
+            <h2 className="tl-section-title">Approach</h2>
             {ownerMember && <ProfileOwnerFields profile={profile} onSaved={load} />}
             {!ownerMember && (profile.philosophy
-              ? <p>{profile.philosophy}</p>
+              ? <p className="tl-body">{profile.philosophy}</p>
               : <ContentState title="No approach yet" description="This profile has not written one." testId="philosophy-empty" />)}
           </section>
           <ProfileSchedule handle={profile.handle} schedules={schedules} runtimeSchedule={runtimeSchedule} />

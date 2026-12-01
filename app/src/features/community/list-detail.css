@@ -12,11 +12,11 @@
 .tl-studio-card {
   background: var(--tl-surface);
   border: 1px solid var(--tl-line);
-  border-radius: 12px;
-  padding: 24px;
-  box-shadow: 0 1px 2px rgba(16, 18, 27, 0.06);
+  border-radius: var(--tl-card-radius);
+  padding: var(--tl-card-padding);
+  box-shadow: var(--tl-shadow-sm);
 }
-.tl-studio-card h2 { margin: 0 0 16px; font-size: 16px; font-weight: 560; }
+.tl-studio-card h2 { margin: 0 0 16px; font-size: var(--tl-text-section); font-weight: 640; }
 .tl-list-table { width: 100%; border-collapse: collapse; }
 .tl-list-table th {
   padding: 0 0 8px; border-bottom: 1px solid var(--tl-line);

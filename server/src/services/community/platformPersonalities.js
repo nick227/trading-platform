@@ -13,7 +13,7 @@ import { PLATFORM_BOT_ID } from '../ai/aiBotService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID } from '../ai/strategies/aiStockTraderStrategy.js'
 import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS } from '../accountDomainService.js'
 import { formatHandle } from './profileDomain.js'
-import { canonicalProfileHandle } from './personalityRoster.js'
+import { canonicalProfileHandle, personalityStarter } from './personalityRoster.js'
 import { publishRecordedProfileResearch } from './platformProfileResearch.js'
 
 // Handles for bots whose natural slug is reserved or unclear. Everything else derives from the template name.
@@ -48,12 +48,14 @@ export function buildPersonalityDraft(bot, template) {
   const definition = isAi ? aiDefinitionFor(bot) : null
   const tags = [isAi ? 'AI research' : 'Rules-based', ...(Array.isArray(template?.tags) ? template.tags : [])]
   const unique = [...new Set(tags.map(t => String(t).trim()).filter(Boolean))].slice(0, 8)
+  const handle = platformHandleFor(bot, template)
+  const starter = personalityStarter(handle)
   return {
-    handle: platformHandleFor(bot, template),
-    displayName: template?.name ?? bot.name,
+    handle,
+    displayName: starter?.name ?? template?.name ?? bot.name,
     profileKind: 'platform_personality',
     visibility: 'public',
-    headline: (template?.description ?? '').slice(0, 240) || null,
+    headline: starter?.personality ?? ((template?.description ?? '').slice(0, 240) || null),
     philosophy: definition ? `${definition.objective}\n\n${definition.philosophy}` : (template?.description ?? null),
     methodologyTags: unique,
     featuredPortfolioId: bot.portfolioId

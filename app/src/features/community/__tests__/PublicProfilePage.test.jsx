@@ -2,6 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PublicProfilePage from '../PublicProfilePage'
+import { buildActivityFeed } from '../profile/ProfileActivity'
 import ProfilesDirectoryPage from '../ProfilesDirectoryPage'
 import * as communityApi from '../communityApi'
 import * as strategiesApi from '../../strategies/strategiesApi'
@@ -54,7 +55,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
         converse: { available: false, reason: 'conversational_runtime_pending', note: 'Pending dialogue runtime' },
         sync: { available: false, reason: 'schedule_dispatch_pending', note: 'Pending schedule dispatch' },
         customize: { available: false, reason: 'agent_configuration_pending', note: 'Pending presets' },
-        publish: { available: false, ownerOnly: true }
+        publish: { available: false, ownerOnly: true },
+        personalitySync: { available: false, broadcasting: false, synced: false, requiresAuth: false, reason: 'not_broadcasting' }
       },
       publishedResearch: [
         {
@@ -156,7 +158,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Evelyn Trend Guard')).toBeInTheDocument()
 
     expect(screen.queryByTestId('action-converse')).not.toBeInTheDocument()
-    expect(screen.queryByTestId('action-sync')).not.toBeInTheDocument()
+    expect(screen.getByTestId('action-sync')).toBeDisabled()
     expect(screen.queryByTestId('action-customize')).not.toBeInTheDocument()
     expect(screen.queryByTestId('action-publish')).not.toBeInTheDocument()
 
@@ -243,5 +245,18 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
     expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
     expect(dirSpy).toHaveBeenCalledTimes(1)
+  })
+
+  it('groups hold reviews and does not describe them as positions', () => {
+    const rows = buildActivityFeed({
+      activity: [
+        { at: '2026-11-25T21:00:00Z', kind: 'decision', summary: '[HOLD] XOM: keep cash' },
+        { at: '2026-11-25T21:00:00Z', kind: 'decision', summary: '[HOLD] SPY: no setup' },
+        { at: '2026-11-25T21:00:00Z', kind: 'order', summary: 'Bought 2 SPY' }
+      ]
+    })
+    expect(rows.some(row => /Held/.test(row.text))).toBe(false)
+    expect(rows.find(row => row.kind === 'Research').text).toBe('Reviewed XOM, SPY. No trade.')
+    expect(rows.find(row => row.kind === 'Trade').text).toBe('Bought 2 SPY')
   })
 })

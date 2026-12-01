@@ -31,7 +31,7 @@ export function PerformanceKpis({ bot }) {
   )
 }
 
-export function PerformanceChart({ bot, caption = true }) {
+export function PerformanceChart({ bot, caption = true, height = 200 }) {
   const points = (bot.curve ?? []).map((p) => ({ t: p.date, v: p.equity }))
   if (points.length < 2) {
     if (!caption) return null
@@ -47,7 +47,7 @@ export function PerformanceChart({ bot, caption = true }) {
         markers={markers}
         baseline={bot.startingCapital}
         baselineLabel={`Start ${moneyWhole(bot.startingCapital)}`}
-        height={200}
+        height={height}
         label={`${strategyDisplayName(bot)} recorded paper portfolio value`}
         minSpan={bot.startingCapital * 0.01}
       />

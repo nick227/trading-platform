@@ -1,35 +1,82 @@
-import { sessionDate } from '../../../ui/format'
+import { money, sessionDate, shares } from '../../../ui/format'
 
-function kindLabel(kind) {
-  if (kind === 'order' || kind === 'Trade') return 'Trade'
-  if (kind === 'List') return 'List'
-  return 'Research'
+function decision(text) {
+  const match = String(text || '').match(/^\[(HOLD|BUY|SELL)\]\s+([A-Z][A-Z0-9.]*)/)
+  return match ? { action: match[1], symbol: match[2] } : null
 }
 
-function compact(text) {
-  const held = String(text || '').match(/^\[(HOLD|BUY|SELL)\]\s+([A-Z][A-Z0-9.]*)/)
-  if (held) return `${held[1] === 'BUY' ? 'Buy' : held[1] === 'SELL' ? 'Sell' : 'Held'} ${held[2]}`
-  const sentence = String(text || '').split(/[:.]/)[0].trim()
-  return sentence.length > 72 ? `${sentence.slice(0, 69)}…` : sentence
+function sentence(text) {
+  const first = String(text || '').split(/[:.]/)[0].trim()
+  return first.length > 110 ? `${first.slice(0, 107)}…` : first
 }
 
-/** Research, simulated trades, and published lists in one feed. */
-export default function ProfileActivity({ activity = [], research = [], list = null }) {
-  const rows = [
-    ...activity.map(item => ({ at: item.at, kind: kindLabel(item.kind), text: compact(item.summary) })),
-    ...research.map(item => ({ at: item.sessionDate, kind: 'Research', text: item.headline })),
-    ...(list ? [{ at: list.publishedAt, kind: 'List', text: list.name }] : [])
-  ].filter(row => row.text).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 8)
+/** Research, trades, and the viewer's own paper copies. A hold is a review, not a position. */
+export function buildActivityFeed({ activity = [], research = [], list = null, copies = [] } = {}) {
+  const holds = new Map()
+  const rows = []
+  for (const item of activity) {
+    if (['started', 'paused'].includes(item.kind)) continue
+    const parsed = decision(item.summary)
+    const plainHold = String(item.summary || '').match(/^([A-Z][A-Z0-9.]*)\s+HOLD\b/)
+    if (parsed?.action === 'HOLD' || item.kind === 'signal_hold' || plainHold) {
+      const day = String(item.at || '').slice(0, 10)
+      const symbols = holds.get(day) || []
+      const symbol = parsed?.symbol || plainHold?.[1]
+      if (symbol && !symbols.includes(symbol)) symbols.push(symbol)
+      holds.set(day, symbols)
+      continue
+    }
+    if (parsed && item.kind !== 'order') {
+      const verb = parsed.action === 'BUY' ? 'Considered buying' : 'Considered selling'
+      rows.push({ at: item.at, kind: 'Research', text: `${verb} ${parsed.symbol}` })
+      continue
+    }
+    rows.push({ at: item.at, kind: item.kind === 'order' ? 'Trade' : 'Research', text: sentence(item.summary) })
+  }
+  for (const item of research) {
+    const plain = String(item.headline || '').match(/^([A-Z][A-Z0-9.]*)\s+HOLD$/)
+    if (plain) {
+      const day = String(item.sessionDate || '').slice(0, 10)
+      const symbols = holds.get(day) || []
+      if (!symbols.includes(plain[1])) symbols.push(plain[1])
+      holds.set(day, symbols)
+      continue
+    }
+    rows.push({ at: item.sessionDate, kind: 'Research', text: item.headline })
+  }
+  for (const [day, symbols] of holds) {
+    rows.push({
+      at: day,
+      kind: 'Research',
+      text: symbols.length ? `Reviewed ${symbols.join(', ')}. No trade.` : 'Reviewed the book. No trade.'
+    })
+  }
+  if (list) rows.push({ at: list.publishedAt, kind: 'List', text: list.name })
+  for (const item of copies) {
+    const side = item.side === 'sell' ? 'Sold' : 'Bought'
+    rows.push({
+      at: item.session || item.filledAt,
+      kind: 'Your account',
+      text: `${side} ${shares(item.quantity)} ${item.symbol} at ${money(item.price)} on your paper account`
+    })
+  }
+  return rows.filter(row => row.text).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 8)
+}
+
+export default function ProfileActivity(props) {
+  const rows = buildActivityFeed(props)
   if (!rows.length) return null
   return (
-    <section className="tl-studio-card" aria-label="Recent activity">
-      <h2>Recent activity</h2>
-      <ol className="tl-profile-feed">
+    <section className="tl-card-shell" aria-label="Recent activity">
+      <h2 className="tl-section-title">Recent activity</h2>
+      <ol className="tl-feed">
         {rows.map(row => (
           <li key={`${row.kind}-${row.at}-${row.text}`}>
             <time>{row.at ? sessionDate(String(row.at).slice(0, 10), { year: true }) : '—'}</time>
-            <span className="tl-profile-kind">{row.kind}</span>
-            <span>{row.text}</span>
+            <div>
+              <p>{row.text}</p>
+              <p className="tl-meta">{row.kind}</p>
+            </div>
           </li>
         ))}
       </ol>

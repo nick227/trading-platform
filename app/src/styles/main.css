@@ -74,7 +74,7 @@ button {
 
 .stage-inner {
   width: 100%;
-  max-width: 1200px;
+  max-width: var(--tl-width);
   margin: 0 auto;
   min-height: 540px;
   animation: stage-fade-in 120ms ease-out;

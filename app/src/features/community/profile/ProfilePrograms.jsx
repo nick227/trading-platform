@@ -6,14 +6,14 @@ import { programPath } from '../paths'
 /** Agents and rules on this profile. Names and status, not engine identifiers. */
 function title(program, profileName) {
   const name = String(program.name || '')
-  if (/platform paper/i.test(name) && profileName) return profileName
-  return name.replace(/\s*\(Platform Paper\)\s*$/i, '')
+  if (/\((platform|tradeloom) paper\)/i.test(name) && profileName) return profileName
+  return name.replace(/\s*\((Platform|TradeLoom) Paper\)\s*$/i, '')
 }
 
 export default function ProfilePrograms({ handle, profileName, programs = [] }) {
   return (
-    <section className="tl-studio-card" data-testid="section-bots" aria-label="Programs">
-      <h2>Programs</h2>
+    <section className="tl-card-shell" data-testid="section-bots" aria-label="Programs">
+      <h2 className="tl-section-title">Programs</h2>
       {!programs.length
         ? <ContentState title="No programs" testId="bots-empty" />
         : programs.map(program => (

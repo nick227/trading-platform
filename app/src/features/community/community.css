@@ -90,8 +90,8 @@
 }
 
 .tl-profile-avatar {
-  width: 72px;
-  height: 72px;
+  width: 80px;
+  height: 80px;
   border-radius: 50%;
   background: var(--tl-surface, #fff);
   border: 1px solid var(--tl-line, rgba(128, 128, 128, 0.25));
