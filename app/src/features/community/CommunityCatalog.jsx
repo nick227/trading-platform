@@ -87,8 +87,8 @@ function Row({ item, user, onFollow, onUnsync }) {
       <td>
         {item.addHref && <Link to={item.addHref} state={FROM_COMMUNITY} className="tl-btn tl-btn--primary tl-btn--sm">{item.addLabel}</Link>}
         {!item.addHref && item.profile?.synced && user && <UnsyncButton handle={item.profile.handle} onUnsync={onUnsync} />}
-        {!item.addHref && item.profile?.starter && !item.profile.synced && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
-        {!item.addHref && item.profile && !item.profile.starter && !item.profile.synced && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
+        {!item.addHref && item.profile?.broadcasting && !item.profile.synced && user && <SyncPersonality handle={item.profile.handle} synced={false} />}
+        {!item.addHref && item.profile && !item.profile.broadcasting && !item.profile.synced && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
       </td>
     </tr>
   )
@@ -177,7 +177,7 @@ export default function CommunityCatalog({
         overview,
         returnPct,
         detailHref: `/u/${encodeURIComponent(profile.handle)}`,
-        action: (profile.synced || synced.has(profile.handle)) ? 'Unsync' : (user && profile.starter ? 'Sync' : (user ? 'Follow' : '')),
+        action: (profile.synced || synced.has(profile.handle)) ? 'Unsync' : (user && profile.broadcasting ? 'Sync' : (user ? 'Follow' : '')),
         profile: { ...profile, synced: synced.has(profile.handle) || profile.synced === true },
         following: followed.has(profile.id)
       }]

@@ -18,10 +18,14 @@ import {
   unfollowPublicProfile
 } from './communityApi'
 import ProfileConversation from './ProfileConversation'
-import SyncPersonality from './SyncPersonality'
 import ProfileCalendar from './ProfileCalendar'
 import ScheduleImport from './ScheduleImport'
 import ProfileOwnerFields from './ProfileOwnerFields'
+import IdentityHeader from './relationship/IdentityHeader'
+import RelationshipControls from './relationship/RelationshipControls'
+import BroadcastPanel from './relationship/BroadcastPanel'
+import BroadcastControl from './relationship/BroadcastControl'
+import ListProposal from './relationship/ListProposal'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -105,7 +109,8 @@ export default function PublicProfilePage() {
     )
   }
 
-  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots, buyList } = state.data
+  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots, buyList, participation, receivedActivity } = state.data
+  const showBroadcast = Boolean(profile.broadcasting || viewerRelationship?.synced || viewerRelationship?.isOwner)
   const kindLabel = AUDIENCE_LABEL[profileAudience(profile)]
 
   return (
@@ -116,38 +121,25 @@ export default function PublicProfilePage() {
             {avatarMonogram(profile.displayName, profile.handle)}
           </div>
           <div style={{ flex: '1 1 320px', minWidth: 0 }}>
-            <h1 className="tl-title" style={{ margin: 0 }}>{profile.displayName}</h1>
-            <div className="tl-profile-meta" data-testid="profile-identity-meta">
-              <span>@{profile.handle}</span>
-              <span aria-hidden="true">·</span>
-              <span data-testid="profile-kind-badge">{kindLabel}</span>
-              {profile.visibility === 'private' && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span className="tl-tag">Private</span>
-                </>
-              )}
+            <IdentityHeader
+              name={profile.displayName}
+              handle={profile.handle}
+              kind={kindLabel}
+              headline={profile.headline}
+              followers={profile.followerCount}
+              synced={profile.syncedCount}
+              broadcasting={profile.broadcasting}
+            >
+              {profile.visibility === 'private' && <span className="tl-tag">Private</span>}
               {profile.operatedBy && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span data-testid="profile-operated-by">
-                    Operated by <Link to={`/u/${encodeURIComponent(profile.operatedBy.handle)}`}>@{profile.operatedBy.handle}</Link>
-                  </span>
-                </>
+                <p className="tl-small" data-testid="profile-operated-by">
+                  Operated by <Link to={`/u/${encodeURIComponent(profile.operatedBy.handle)}`}>@{profile.operatedBy.handle}</Link>
+                </p>
               )}
-              {profile.followerCount > 0 && (
-                <>
-                  <span aria-hidden="true">·</span>
-                  <span data-testid="profile-follower-count">{plural(profile.followerCount, 'follower')}</span>
-                </>
+              {profile.starter && (
+                <p className="tl-small" data-testid="personality-stance">{profile.starter.methodology} · {profile.starter.universe}</p>
               )}
-            </div>
-            {profile.headline && <p className="tl-profile-headline">{profile.headline}</p>}
-            {profile.starter && (
-              <p className="tl-small" data-testid="personality-stance">
-                {`${profile.starter.methodology} · ${profile.starter.universe} · Aggressiveness ${profile.starter.aggressiveness}/9 ${profile.starter.aggressivenessLabel} · Risk tolerance ${profile.starter.riskTolerance}/9 ${profile.starter.riskLabel}`}
-              </p>
-            )}
+            </IdentityHeader>
             {profile.methodologyTags?.length > 0 && (
               <div className="tl-content-tags" aria-label="Analytical methodology">
                 {profile.methodologyTags.map(tag => (
@@ -158,26 +150,29 @@ export default function PublicProfilePage() {
           </div>
         </div>
 
-        {/* Five strictly independent community relationship actions */}
-        <div className="tl-profile-relationships" data-testid="profile-relationships" aria-label="Profile actions">
-          {capabilities?.personalitySync?.available && (
-            <SyncPersonality handle={profile.handle} starter={profile.starter} synced={viewerRelationship?.synced} />
-          )}
-          {capabilities?.follow?.available && (
-            <button
-              type="button"
-              className="tl-btn tl-btn--secondary"
-              data-testid="action-follow"
-              disabled={followBusy}
-              onClick={toggleFollow}
-            >
-              {followBusy ? 'Saving…' : viewerRelationship?.isFollowing ? 'Following' : 'Follow'}
-            </button>
-          )}
-          {capabilities?.publish?.available && profile.profileKind === 'member' && (
-            <Link to="/profile" className="tl-btn tl-btn--secondary tl-btn--sm" data-testid="action-publish">Account</Link>
-          )}
-        </div>
+        <RelationshipControls
+          handle={profile.handle}
+          following={viewerRelationship?.isFollowing}
+          synced={viewerRelationship?.synced}
+          canFollow={capabilities?.follow?.available}
+          canSync={capabilities?.personalitySync?.available}
+          followBusy={followBusy}
+          onFollow={toggleFollow}
+          onSynced={next => setState(curr => curr.data ? ({
+            ...curr,
+            data: {
+              ...curr.data,
+              viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
+              profile: {
+                ...curr.data.profile,
+                syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1))
+              }
+            }
+          }) : curr)}
+        />
+        {capabilities?.publish?.available && profile.profileKind === 'member' && (
+          <Link to="/profile" className="tl-btn tl-btn--secondary tl-btn--sm" data-testid="action-publish">Account</Link>
+        )}
         {capabilities?.sync?.available && <ScheduleImport schedules={schedules} />}
         {followError && <p role="alert" className="tl-neg tl-small">{followError}</p>}
       </header>
@@ -186,6 +181,9 @@ export default function PublicProfilePage() {
         title="Approach"
         testId="section-philosophy"
       >
+        {viewerRelationship?.isOwner && (
+          <BroadcastControl profile={profile} onSaved={load} />
+        )}
         {viewerRelationship?.isOwner && profile.profileKind === 'member' && (
           <ProfileOwnerFields profile={profile} onSaved={load} />
         )}
@@ -220,14 +218,20 @@ export default function PublicProfilePage() {
         <ContentSection title={buyList.listKind === 'sell' ? 'Sell List' : buyList.listKind === 'trade' ? 'Trade List' : 'Buy List'} testId="section-buy-list">
           <h3 className="tl-content-subheading">{buyList.name}</h3>
           {buyList.description && <p>{buyList.description}</p>}
-          <p className="tl-small tl-muted">Proposed list. The positions below are the recorded simulated holdings.</p>
-          <ul>
-            {buyList.lines.map(line => (
-              <li key={`${line.side}-${line.symbol}`}>{line.side === 'sell' ? 'Sell' : 'Buy'} {line.symbol} · {moneyWhole(line.amount)}</li>
-            ))}
-          </ul>
-          <p>Proposed total {moneyWhole(buyList.total)}</p>
+          <p className="tl-small tl-muted">A published proposal. Percentages are within purchases or within sales.</p>
+          <ListProposal lines={buyList.lines} />
         </ContentSection>
+      )}
+
+      {showBroadcast && (
+        <BroadcastPanel
+          isOwner={viewerRelationship?.isOwner}
+          broadcasting={profile.broadcasting}
+          sharedActivity={profile.sharedActivity}
+          receivedActivity={receivedActivity}
+          participation={participation}
+          signedIn={viewerRelationship?.authenticated}
+        />
       )}
 
       <ContentSection

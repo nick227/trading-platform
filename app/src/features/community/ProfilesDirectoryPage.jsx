@@ -57,21 +57,11 @@ export default function ProfilesDirectoryPage() {
       let syncs = []
       if (user) {
         following = (await loadFollowedProfiles())?.profiles ?? []
-        syncs = (await loadMySyncs().catch(() => ({ syncs: [] })))?.syncs ?? []
+        syncs = (await Promise.resolve(loadMySyncs()).catch(() => ({ syncs: [] })))?.syncs ?? []
       }
-      const handles = syncs.map(sync => sync.handle)
-      const followedHandles = new Set(following.map(profile => profile.handle))
-      const syncedPeople = syncs.filter(sync => !followedHandles.has(sync.handle)).map(sync => ({
-        id: `sync-${sync.handle}`,
-        handle: sync.handle,
-        displayName: sync.displayName,
-        headline: sync.headline,
-        profileKind: 'agent',
-        synced: true
-      }))
       setFollowedIds(following.map(profile => profile.id))
-      setSyncedHandles(handles)
-      setState({ status: 'ready', profiles: directory?.profiles ?? [], following: [...following, ...syncedPeople], buyLists: lists?.buyLists ?? [], error: null })
+      setSyncedHandles(syncs.map(sync => sync.handle))
+      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: null })
     } catch (err) {
       setState({
         status: 'error',

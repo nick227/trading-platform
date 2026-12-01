@@ -150,6 +150,21 @@ describe('background paper simulation', () => {
     const skipped = await simulateSyncedPersonalities({ session: SESSION, db: live.db })
     expect(skipped[0].status).toBe('paper_only')
     expect(live.executions.filter(row => row.userId === 'reader')).toHaveLength(0)
+
+    const quietBroadcast = store()
+    quietBroadcast.papers.set('reader', paperAccount())
+    quietBroadcast.syncs.push({
+      id: 'sync_1', userId: 'reader', aggressiveness: 5, riskTolerance: 5,
+      profile: { id: 'prof_1', handle: 'ada', featuredPortfolioId: 'prt_source', broadcasting: false }
+    })
+    quietBroadcast.executions.push({
+      id: 'exe_source', userId: 'ada', portfolioId: 'prt_source', ticker: 'SPY',
+      direction: 'buy', quantity: 40, price: 500, status: 'filled', simSession: SESSION,
+      filledQuantity: 40, filledPrice: 500, sourceId: 'paper-now'
+    })
+    const paused = await simulateSyncedPersonalities({ session: SESSION, db: quietBroadcast.db })
+    expect(paused[0].status).toBe('not_broadcasting')
+    expect(quietBroadcast.executions.filter(row => row.userId === 'reader')).toHaveLength(0)
   })
 
   it('leaves a manual paper order at the requested quantity', async () => {

@@ -29,7 +29,7 @@ describe('personality sync', () => {
   it('stores the reader settings and does not install a schedule or create a bot', async () => {
     const rows = []
     const db = {
-      publicProfile: { findUnique: async () => ({ id: 'prof_1', handle: 'momentum-ai', status: 'active', visibility: 'public', ownerUserId: 'usr_platform' }) },
+      publicProfile: { findUnique: async () => ({ id: 'prof_1', handle: 'momentum-ai', status: 'active', visibility: 'public', ownerUserId: 'usr_platform', broadcasting: true, featuredPortfolioId: 'port_1' }) },
       personalitySync: {
         upsert: async ({ create }) => {
           rows.push(create)
@@ -45,7 +45,15 @@ describe('personality sync', () => {
     expect(saved.executesAutomatically).toBe(true)
     expect(rows[0].maxRiskPerTrade).toBeLessThanOrEqual(0.02)
     expect(rows[0].aggressiveness).toBe(5)
-    expect(rows[0].riskTolerance).toBe(3)
+    expect(rows[0].riskTolerance).toBe(5)
+  })
+
+  it('refuses a profile that is not broadcasting, including a human member', async () => {
+    const db = {
+      publicProfile: { findUnique: async () => ({ id: 'prof_member', handle: 'ada', status: 'active', visibility: 'public', ownerUserId: 'usr_ada', broadcasting: false, featuredPortfolioId: 'port_ada' }) },
+      personalitySync: { upsert: async () => { throw new Error('sync stored') } }
+    }
+    await expect(createPersonalitySyncService({ db }).sync('usr_reader', 'ada')).rejects.toThrow(/not broadcasting/)
   })
 
   it('reports source simulation status from recorded paper activity', async () => {
@@ -54,7 +62,7 @@ describe('personality sync', () => {
         findMany: async () => [{
           aggressiveness: 5,
           riskTolerance: 3,
-          profile: { id: 'prof_1', handle: 'trend-hold', displayName: 'Evelyn', headline: null }
+          profile: { id: 'prof_1', handle: 'trend-hold', displayName: 'Evelyn', headline: null, broadcasting: true }
         }]
       },
       execution: {

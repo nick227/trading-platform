@@ -24,6 +24,7 @@ import {
 } from '../accountDomainService.js'
 import { projectPublishedResearch } from './profileDomain.js'
 import { describeRuntimeSchedule } from './personalitySchedule.js'
+import { participationPreview, receivedPaperActivity, sharedPaperActivity } from './broadcastView.js'
 import { personalityStarter } from './personalityRoster.js'
 import {
   buildRecordedPerformance,
@@ -471,6 +472,7 @@ export async function listPublicProfileDirectory({
       methodologyTags: starter ? [starter.methodology] : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
       operatedBy: profile.profileKind === 'agent' ? (operatorByOwnerId.get(profile.ownerUserId) ?? null) : null,
       hasRecordedSimulation: Boolean(profile.featuredPortfolioId),
+      broadcasting: Boolean(profile.broadcasting),
       followerCount,
       publishedScheduleCount,
       publishedResearchCount: totalPublications,
@@ -500,6 +502,7 @@ export async function getPublicProfileDetail(
 
   const [
     followerCount,
+    syncedCount,
     existingFollow,
     operatorMemberProfile,
     showcasedAgentProfiles,
@@ -508,6 +511,9 @@ export async function getPublicProfileDetail(
     simBundle
   ] = await Promise.all([
     prismaClient.profileFollow.count({ where: { profileId: profile.id } }),
+    typeof prismaClient.personalitySync?.count === 'function'
+      ? prismaClient.personalitySync.count({ where: { profileId: profile.id } })
+      : Promise.resolve(0),
     viewerUserId && !isOwner
       ? prismaClient.profileFollow.findUnique({
           where: { followerUserId_profileId: { followerUserId: viewerUserId, profileId: profile.id } }
@@ -571,10 +577,17 @@ export async function getPublicProfileDetail(
     ? await prismaClient.buyListVersion.findUnique({ where: { id: buyList.publishedVersionId } })
     : null
   const starter = personalityStarter(profile.handle)
-  const synced = starter && viewerUserId && prismaClient.personalitySync
+  const synced = viewerUserId && typeof prismaClient.personalitySync?.findUnique === 'function'
     ? await prismaClient.personalitySync.findUnique({
       where: { userId_profileId: { userId: viewerUserId, profileId: profile.id } }
     })
+    : null
+  const sharedActivity = await sharedPaperActivity(prismaClient, profile.featuredPortfolioId)
+  const receivedActivity = viewerUserId && !isOwner
+    ? await receivedPaperActivity(prismaClient, viewerUserId, profile.id)
+    : []
+  const participation = viewerUserId && !isOwner
+    ? await participationPreview(prismaClient, viewerUserId, sharedActivity[0] ?? null)
     : null
 
   return {
@@ -591,6 +604,9 @@ export async function getPublicProfileDetail(
       hasPublishedAgentSnapshot: Boolean(profile.publishedAgentSnapshotId),
       featuredScheduleId: profile.featuredScheduleId ?? null,
       hasFeaturedPortfolio: Boolean(profile.featuredPortfolioId),
+      broadcasting: Boolean(profile.broadcasting),
+      syncedCount,
+      sharedActivity,
       operatedBy: operatorMemberProfile
         ? { handle: operatorMemberProfile.handle, displayName: operatorMemberProfile.displayName }
         : null,
@@ -614,8 +630,9 @@ export async function getPublicProfileDetail(
     capabilities: {
       ...buildRelationshipCapabilities({ profile, viewerUserId, hasEducationalSchedule }),
       personalitySync: {
-        available: Boolean(viewerUserId) && profile.visibility === 'public' && profile.status === 'active' && profile.ownerUserId !== viewerUserId && Boolean(starter),
+        available: Boolean(viewerUserId) && profile.visibility === 'public' && profile.status === 'active' && profile.ownerUserId !== viewerUserId && (Boolean(profile.broadcasting) || Boolean(synced)),
         requiresAuth: !viewerUserId,
+        broadcasting: Boolean(profile.broadcasting),
         synced: Boolean(synced),
         paperOnly: true,
         followsSourceSimulation: true,
@@ -643,7 +660,9 @@ export async function getPublicProfileDetail(
     } : null,
     simulation: simBundle.simulation,
     bots: simBundle.bots,
-    activity: simBundle.activity
+    activity: simBundle.activity,
+    participation,
+    receivedActivity
   }
 }
 

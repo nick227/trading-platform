@@ -1,29 +1,30 @@
 /**
- * Sync stores the reader's stance for a starter personality.
- * The fleet replays that personality's paper fills onto the reader's paper account.
- * It does not install a schedule or create a bot.
+ * Sync joins the reader's paper account to a profile that is broadcasting.
+ * The fleet replays that profile's future paper fills onto the reader's paper account.
+ * It does not install a schedule, create a bot, or open either private account.
  */
 import prisma from '../../loaders/prisma.js'
+import { broadcastStance } from './broadcastParticipation.js'
 import { CommunityConflictError, CommunityNotFoundError } from './errors.js'
 import { personalityStarter } from './personalityRoster.js'
-import { simulationStance } from './simulationStance.js'
 
 export function createPersonalitySyncService({ db = prisma } = {}) {
   return {
-    async sync(userId, handle, input = {}) {
+    async sync(userId, handle) {
       const profile = await db.publicProfile.findUnique({ where: { handle: String(handle || '').trim() } })
       if (!profile || profile.status !== 'active' || profile.visibility !== 'public') {
         throw new CommunityNotFoundError('Profile not found')
       }
-      const starter = personalityStarter(profile.handle)
-      if (!starter) throw new CommunityNotFoundError('This profile has no starter settings.')
       if (profile.ownerUserId === userId) {
-        throw new CommunityConflictError('A profile owner already runs this personality.')
+        throw new CommunityConflictError('You already operate this profile.')
       }
-      const stance = simulationStance(
-        input.aggressiveness ?? starter.aggressiveness,
-        input.riskTolerance ?? starter.riskTolerance
-      )
+      if (!profile.broadcasting) {
+        throw new CommunityConflictError('This profile is not broadcasting.')
+      }
+      if (!profile.featuredPortfolioId) {
+        throw new CommunityConflictError('This profile has no paper activity to share.')
+      }
+      const stance = broadcastStance()
       const saved = await db.personalitySync.upsert({
         where: { userId_profileId: { userId, profileId: profile.id } },
         create: {
@@ -45,10 +46,6 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
         id: saved.id,
         handle: profile.handle,
         synced: true,
-        aggressiveness: saved.aggressiveness,
-        riskTolerance: saved.riskTolerance,
-        maxRiskPerTrade: saved.maxRiskPerTrade,
-        minConfidence: saved.minConfidence,
         paperOnly: true,
         followsSourceSimulation: true,
         copiesSourceQuantity: false,
@@ -59,7 +56,7 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
     async list(userId) {
       const rows = await db.personalitySync.findMany({
         where: { userId },
-        include: { profile: { select: { id: true, handle: true, displayName: true, headline: true } } },
+        include: { profile: { select: { id: true, handle: true, displayName: true, headline: true, broadcasting: true } } },
         orderBy: { createdAt: 'desc' }
       })
       const activity = typeof db.execution?.findMany === 'function'
@@ -75,9 +72,8 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
           handle: row.profile.handle,
           displayName: starter?.name || row.profile.displayName,
           headline: starter?.personality || row.profile.headline,
-          aggressiveness: row.aggressiveness,
-          riskTolerance: row.riskTolerance,
-          simulationStatus: latest ? 'simulated' : 'waiting_for_source',
+          broadcasting: Boolean(row.profile.broadcasting),
+          simulationStatus: !row.profile.broadcasting ? 'not_broadcasting' : (latest ? 'simulated' : 'waiting_for_source'),
           lastSession: latest?.simSession ?? null,
           lastActivityAt: latest?.filledAt ?? null,
           paperOnly: true,

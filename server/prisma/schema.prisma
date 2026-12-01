@@ -1216,6 +1216,7 @@ model PublicProfile {
   publishedAgentSnapshotId String?   @db.VarChar(64)          // Ref to PublishedAgentSnapshot.id
   featuredScheduleId       String?   @db.VarChar(191)
   featuredPortfolioId      String?   @db.VarChar(191)         // Opaque ref to Portfolio.id
+  broadcasting             Boolean   @default(false)
   status                   String    @default("active") @db.VarChar(16) // active | archived
   revision                 Int       @default(0)
   createdAt                DateTime  @default(now())
@@ -1245,8 +1246,8 @@ model ProfileFollow {
   @@index([followerUserId, createdAt])
 }
 
-// The reader's own paper settings for a starter personality.
-// This does not install the source schedule, create a bot, or copy its trades.
+// A recipient's participation in a profile that has opted in to broadcasting.
+// This does not install a schedule, create a bot, or open the other account.
 model PersonalitySync {
   id              String   @id @default(cuid()) @db.VarChar(191)
   userId          String   @db.VarChar(191)

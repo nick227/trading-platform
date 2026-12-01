@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import { syncPersonality, unsyncPersonality } from './communityApi'
 
-export default function SyncPersonality({ handle, starter, synced }) {
+export default function SyncPersonality({ handle, synced }) {
   const [on, setOn] = useState(Boolean(synced))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState('')
@@ -14,10 +14,7 @@ export default function SyncPersonality({ handle, starter, synced }) {
         await unsyncPersonality(handle)
         setOn(false)
       } else {
-        await syncPersonality(handle, {
-          aggressiveness: starter.aggressiveness,
-          riskTolerance: starter.riskTolerance
-        })
+        await syncPersonality(handle, {})
         setOn(true)
       }
     } catch (err) {

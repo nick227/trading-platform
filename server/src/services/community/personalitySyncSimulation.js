@@ -39,11 +39,15 @@ async function readerPaper(db, userId) {
 export async function simulateSyncedPersonalities({ session, db = prisma, now = new Date() } = {}) {
   if (!session || typeof db.personalitySync?.findMany !== 'function') return []
   const syncs = await db.personalitySync.findMany({
-    include: { profile: { select: { id: true, handle: true, featuredPortfolioId: true } } }
+    include: { profile: { select: { id: true, handle: true, featuredPortfolioId: true, broadcasting: true } } }
   })
   const results = []
   for (const sync of syncs) {
     const profile = sync.profile
+    if (profile?.broadcasting === false) {
+      results.push({ handle: profile.handle, status: 'not_broadcasting', session })
+      continue
+    }
     if (!profile?.featuredPortfolioId) {
       results.push({ handle: profile?.handle ?? null, status: 'no_source_simulation', session })
       continue

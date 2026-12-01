@@ -3,23 +3,14 @@ import { Link, useParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from '../home/homeApi'
 import { useAuth } from '../../app/AuthProvider'
-import { PageIdentity } from '../../components/content/ContentBlocks'
+import { ContentSection, PageIdentity } from '../../components/content/ContentBlocks'
+import ListProposal from './relationship/ListProposal'
 import { moneyWhole, sessionDate } from '../../ui/format'
 import { loadPublishedBuyList } from './communityApi'
 
-const ORDER_CAP = 2000
-
-function coverage(line, valuation) {
-  if (!valuation || valuation.source === 'none') return 'Sign in to a paper account to check this against your own holdings.'
-  if (line.side === 'sell') {
-    const held = (valuation.positions ?? []).find(position => position.symbol === line.symbol)
-    if (!held || Number(held.quantity) < 1) return 'You do not hold this security, so this sale cannot fill.'
-    const room = Math.min(Number(line.amount) || 0, Number(held.marketValue) || 0, ORDER_CAP)
-    return `You hold ${held.quantity} shares. A sale can use up to ${moneyWhole(room)}.`
-  }
-  const cash = Number(valuation.cash) || 0
-  if (cash <= 0) return 'No available cash for this purchase.'
-  return `Available cash can cover up to ${moneyWhole(Math.min(Number(line.amount) || 0, cash, ORDER_CAP))}.`
+function accountNote(valuation) {
+  if (!valuation || valuation.source === 'none') return 'A paper account is required before this list can be checked against your cash and shares.'
+  return `Your paper account has ${moneyWhole(valuation.cash)} available. Purchases stop at that cash. Sales stop at shares you already hold. Reviewing this list does not place a trade.`
 }
 
 export default function PublishedListPage() {
@@ -49,17 +40,14 @@ export default function PublishedListPage() {
       <p>{list.author}{list.authorHandle ? <> · <Link to={`/u/${encodeURIComponent(list.authorHandle)}`}>@{list.authorHandle}</Link></> : null}</p>
       <p className="tl-small tl-muted">Published {list.publishedAt ? sessionDate(list.publishedAt) : '—'}</p>
       {list.description && <p>{list.description}</p>}
-      <ul>
-        {list.lines.map(line => (
-          <li key={`${line.side}-${line.symbol}`}>
-            {line.side === 'sell' ? 'Sell' : 'Buy'} {line.symbol} · {moneyWhole(line.amount)}
-            {user && <span className="tl-small tl-muted"> {coverage(line, state.valuation)}</span>}
-          </li>
-        ))}
-      </ul>
-      <p>Proposed total {moneyWhole(list.total)}</p>
+      <ContentSection title="Proposal" description="Dollars are the author's amounts. A percent is that line's share of the purchases, or of the sales.">
+        <ListProposal lines={list.lines} />
+      </ContentSection>
+      <ContentSection title="On your paper account">
+        <p>{user ? accountNote(state.valuation) : 'Sign in to see this on your paper account.'}</p>
+      </ContentSection>
       <section>
-        <h2 className="tl-content-subheading">Simulated results</h2>
+        <h2 className="tl-content-subheading">Recorded</h2>
         <p className="tl-small tl-muted">Attributed to published version {list.publicationId}. Separate from the proposal.</p>
         {(list.recorded ?? []).length === 0 ? <p>No simulated results for this version.</p> : (
           <ul>

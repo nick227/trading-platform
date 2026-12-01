@@ -50,7 +50,7 @@ const ALLOWED_PROFILE_CREATE_KEYS = new Set([
 
 const ALLOWED_PROFILE_UPDATE_KEYS = new Set([
   'displayName', 'visibility', 'headline', 'philosophy', 'methodologyTags',
-  'publishedAgentSnapshotId', 'featuredScheduleId', 'featuredPortfolioId'
+  'publishedAgentSnapshotId', 'featuredScheduleId', 'featuredPortfolioId', 'broadcasting'
 ])
 
 const HANDLE_PATTERN = /^[a-z0-9](?:[a-z0-9_-]{1,38}[a-z0-9])?$/
@@ -310,6 +310,17 @@ export function validatePublicProfilePatch(rawPatch, existingProfile) {
   }
   if ('featuredScheduleId' in patch) out.featuredScheduleId = optionalOpaqueId(patch.featuredScheduleId, 'featuredScheduleId')
   if ('featuredPortfolioId' in patch) out.featuredPortfolioId = optionalOpaqueId(patch.featuredPortfolioId, 'featuredPortfolioId')
+  if ('broadcasting' in patch) {
+    if (typeof patch.broadcasting !== 'boolean') {
+      throw new CommunityValidationError('broadcasting must be true or false', { field: 'broadcasting' })
+    }
+    out.broadcasting = patch.broadcasting
+  }
+  const willBroadcast = 'broadcasting' in out ? out.broadcasting : Boolean(existingProfile?.broadcasting)
+  const portfolioId = 'featuredPortfolioId' in out ? out.featuredPortfolioId : existingProfile?.featuredPortfolioId
+  if (willBroadcast && !portfolioId) {
+    throw new CommunityValidationError('Choose a paper portfolio on this profile before broadcasting.', { field: 'broadcasting' })
+  }
 
   return freezeDeep(out)
 }
