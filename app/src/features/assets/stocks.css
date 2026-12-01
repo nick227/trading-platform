@@ -82,6 +82,26 @@
   color: var(--tl-ink-inverse);
 }
 
+.tl-stocks-pager {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.tl-stocks-pager button {
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--tl-line);
+  border-radius: var(--tl-control-radius);
+  background: var(--tl-surface);
+  color: var(--tl-ink);
+  font: inherit;
+  cursor: pointer;
+}
+
+.tl-stocks-pager button:disabled { opacity: 0.45; cursor: default; }
+
 .tl-stocks-table-wrap {
   overflow-x: auto;
   border: 1px solid var(--tl-line);

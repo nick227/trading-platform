@@ -6,6 +6,7 @@ import AdminTradingPage from './pages/AdminTradingPage'
 import AdminFleetPage from './pages/AdminFleetPage'
 import AdminAiDataPage from './pages/AdminAiDataPage'
 import AdminSystemPage from './pages/AdminSystemPage'
+import CoreUniversePage from './pages/CoreUniversePage'
 import TasksPage from '../tasks/TasksPage'
 import TaskHistory from '../tasks/TaskHistory'
 import '../../styles/admin.css'
@@ -20,6 +21,7 @@ export default function AdminDashboard() {
         <Route path="trading" element={<AdminTradingPage />} />
         <Route path="fleet" element={<AdminFleetPage />} />
         <Route path="ai" element={<AdminAiDataPage />} />
+        <Route path="securities" element={<CoreUniversePage />} />
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:taskId" element={<TaskHistory />} />
         <Route path="system" element={<AdminSystemPage />} />

@@ -4,10 +4,8 @@ import { Navigate, useLocation } from 'react-router-dom'
 export function resolveLegacyStockDestination(search = '') {
   const params = new URLSearchParams(search)
   const symbol = (params.get('symbol') || params.get('ticker') || '').trim().toUpperCase()
-  const sector = (params.get('sector') || '').trim()
   if (symbol) return `/assets/${encodeURIComponent(symbol)}`
-  if (!sector) return '/assets'
-  return `/assets?sector=${encodeURIComponent(sector)}`
+  return '/assets'
 }
 
 export default function LegacyStocksRedirect() {

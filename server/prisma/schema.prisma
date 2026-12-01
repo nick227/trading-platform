@@ -613,6 +613,19 @@ model DiscoverySymbol {
   @@index([updatedAt])
 }
 
+// Administrator-managed securities the platform features and researches.
+// Search still uses the security catalog; this table is only the core universe.
+model CoreSecurity {
+  symbol    String   @id @db.VarChar(191)
+  name      String   @db.VarChar(191)
+  kind      String   @db.VarChar(16)
+  priority  Int
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+
+  @@index([kind, priority])
+}
+
 // Execution reservations for atomic risk management
 model ExecutionReservation {
   id          String   @id @db.VarChar(191)

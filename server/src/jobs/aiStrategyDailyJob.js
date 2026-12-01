@@ -23,7 +23,8 @@ import {
 } from '../services/ai/aiBotService.js'
 import { generateStrategyEvidence } from '../services/strategyEvidenceService.js'
 import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
-import { validateAndIngestDailyMarketData, DEFAULT_TRADABLE_SYMBOLS } from '../services/ai/aiMarketDataService.js'
+import { validateAndIngestDailyMarketData } from '../services/ai/aiMarketDataService.js'
+import { scheduledCoreSymbols } from '../services/securities/stockDirectory.js'
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
 
 export { getExpectedCompletedExchangeSession }
@@ -158,7 +159,7 @@ export async function runAiStrategyDailyJob({
   try {
     const validation = await validateAndIngestDailyMarketData({
       session: activeSession,
-      symbols: DEFAULT_TRADABLE_SYMBOLS,
+      symbols: await scheduledCoreSymbols(prismaClient),
       engine
     })
     if (!validation.valid && validation.reason !== 'session_is_not_exchange_trading_day') {

@@ -26,6 +26,8 @@ import publicBuyListRoutes from '../routes/publicBuyLists.js'
 import communityRoutes from '../routes/community.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
 import adminRoutes from '../routes/adminRoutes.js'
+import adminSecurityRoutes from '../routes/adminSecurities.js'
+import stocksRoutes from '../routes/stocks.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
@@ -33,6 +35,7 @@ import { engineClient } from '../clients/engine.js'
 export default async function registerRoutes(app) {
   await app.register(authRoutes,        { prefix: '/api/auth' })
   await app.register(adminRoutes,       { prefix: '/api/admin' })
+  await app.register(adminSecurityRoutes, { prefix: '/api/admin' })
   await app.register(alphaEngineConsoleRoutes, { prefix: '/api/alpha-engine/console' })
   // Public, no login: TradeLoom's standardized strategy evidence.
   await app.register(publicStrategyRoutes, { prefix: '/api/public/strategies' })
@@ -56,6 +59,7 @@ export default async function registerRoutes(app) {
     await secured.register(researchPartnerRoutes, { prefix: '/api/research-partners' })
     await secured.register(backtestRoutes, { prefix: '/api/backtests' })
     await secured.register(communityRoutes, { prefix: '/api/community' })
+    await secured.register(stocksRoutes, { prefix: '/api/stocks' })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })

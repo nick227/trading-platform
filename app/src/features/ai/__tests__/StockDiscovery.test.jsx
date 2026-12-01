@@ -1,100 +1,70 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import StockDiscoveryPanel from '../StockDiscoveryPanel'
 import AssetsIndex from '../../AssetsIndex'
 import { get } from '../../../api/client'
-import { alphaFetch } from '../../../api/services/alphaEngineService.js'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 vi.mock('../../../api/client', () => ({ get: vi.fn() }))
-vi.mock('../../../api/services/alphaEngineService.js', () => ({ alphaFetch: vi.fn() }))
 
 beforeEach(() => {
   vi.clearAllMocks()
-  alphaFetch.mockResolvedValue([])
+  localStorage.clear()
 })
 
-const sampleDiscovery = {
-  sectors: [
-    { sector: 'Healthcare' },
-    { sector: 'Technology' }
+const etfs = {
+  items: [
+    { symbol: 'SPY', name: 'SPDR S&P 500 ETF', kind: 'etf', price: 689.81, changePct: 0.4 },
+    { symbol: 'QQQ', name: 'Invesco QQQ Trust', kind: 'etf', price: 608.45, changePct: -0.2 }
   ],
-  discoveries: [
-    {
-      symbol: 'LLY',
-      name: 'Eli Lilly & Co.',
-      sector: 'Healthcare',
-      indicators: { price: 812.4 }
-    },
-    {
-      symbol: 'NVDA',
-      name: 'NVIDIA Corp.',
-      sector: 'Technology',
-      indicators: { price: 144 }
-    }
-  ]
+  total: 2,
+  page: 1,
+  pageSize: 20
 }
 
 describe('Stocks directory', () => {
-  it('lists company, price, and daily change, and filters by sector', () => {
+  it('lists the core index ETFs with price and daily change', () => {
     render(
       <MemoryRouter>
-        <StockDiscoveryPanel
-          rows={sampleDiscovery.discoveries}
-          sectors={sampleDiscovery.sectors}
-          sector="all"
-          quotes={{ LLY: { price: 812.4, dailyChangePct: 1.2 }, NVDA: { price: 144, dailyChangePct: -0.5 } }}
-          onSector={() => {}}
-        />
+        <StockDiscoveryPanel rows={etfs.items} status="ready" total={2} />
       </MemoryRouter>
     )
-
-    expect(screen.getByTestId('stock-row-LLY')).toHaveTextContent('Eli Lilly & Co.')
-    expect(screen.getByTestId('stock-row-LLY')).toHaveTextContent('$812.40')
-    expect(screen.getByTestId('stock-row-LLY')).toHaveTextContent('+1.20%')
-    expect(screen.getByRole('link', { name: 'LLY' })).toHaveAttribute('href', '/assets/LLY')
-    expect(screen.queryByRole('link', { name: /Strategies/ })).not.toBeInTheDocument()
-    expect(screen.queryByText(/strategy/i)).not.toBeInTheDocument()
+    expect(screen.getByTestId('stock-row-SPY')).toHaveTextContent('SPDR S&P 500 ETF')
+    expect(screen.getByTestId('stock-row-SPY')).toHaveTextContent('$689.81')
+    expect(screen.getByTestId('stock-row-SPY')).toHaveTextContent('+0.40%')
+    expect(screen.getByRole('link', { name: 'SPY' })).toHaveAttribute('href', '/assets/SPY')
+    expect(screen.queryByRole('tab', { name: 'Healthcare' })).not.toBeInTheDocument()
   })
 
-  it('loads discovery and searches companies by name', async () => {
-    get.mockResolvedValue(sampleDiscovery)
-    alphaFetch.mockImplementation(url => {
-      if (String(url).includes('/api/tickers')) return Promise.resolve([{ ticker: 'AAPL', name: 'Apple Inc.' }])
-      if (String(url).includes('/api/quotes')) return Promise.resolve([{ symbol: 'AAPL', price: 190.5, dailyChangePct: 0.4 }])
-      return Promise.resolve([])
+  it('loads the core directory and searches the catalog without discovery', async () => {
+    get.mockImplementation((path, params) => {
+      if (params?.q) return Promise.resolve({ items: [{ symbol: 'AAPL', name: 'Apple Inc.', price: 190.5, changePct: 0.4 }], total: 1, page: 1, pageSize: 20 })
+      if (params?.group === 'stock') return Promise.resolve({ items: [{ symbol: 'AAPL', name: 'Apple Inc.', price: 190.5, changePct: 0.4 }], total: 1, page: 1, pageSize: 20 })
+      return Promise.resolve(etfs)
     })
     render(<MemoryRouter><AssetsIndex /></MemoryRouter>)
 
-    expect(await screen.findByTestId('stock-row-LLY')).toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith('/public/ai-stock-trader/discovery?limit=30')
-    fireEvent.click(screen.getByRole('tab', { name: 'Healthcare' }))
-    expect(screen.getByTestId('stock-row-LLY')).toBeInTheDocument()
-    expect(screen.queryByTestId('stock-row-NVDA')).not.toBeInTheDocument()
+    expect(await screen.findByTestId('stock-row-SPY')).toBeInTheDocument()
+    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'etf' }))
+    expect(get.mock.calls.some(call => String(call[0]).includes('discovery'))).toBe(false)
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Stocks' }))
+    expect(await screen.findByTestId('stock-row-AAPL')).toBeInTheDocument()
+    expect(screen.queryByTestId('stock-row-SPY')).not.toBeInTheDocument()
 
     fireEvent.change(screen.getByPlaceholderText('Search company or symbol'), { target: { value: 'Apple' } })
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ q: 'Apple' })))
     expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
-    expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('$190.50')
   })
 
-  it('finds a company by name when the ticker service returns only a symbol', async () => {
-    get.mockResolvedValue({
-      ...sampleDiscovery,
-      discoveries: [
-        ...sampleDiscovery.discoveries,
-        { symbol: 'AAPL', name: 'Apple Inc.', sector: 'Technology', indicators: { price: 190.5 } }
-      ]
-    })
-    alphaFetch.mockImplementation(url => {
-      if (String(url).includes('/api/tickers')) return Promise.resolve({ tickers: ['AAPL'] })
-      if (String(url).includes('/api/quotes')) return Promise.resolve([{ symbol: 'AAPL', price: 190.5, dailyChangePct: 0.4 }])
-      return Promise.resolve([])
-    })
+  it('shows the saved watchlist without another list to maintain', async () => {
+    localStorage.setItem('watchlist_v1', JSON.stringify(['AAPL']))
+    get.mockResolvedValue({ items: [{ symbol: 'AAPL', name: 'Apple Inc.', price: 190.5, changePct: null }], total: 1, page: 1, pageSize: 20 })
     render(<MemoryRouter><AssetsIndex /></MemoryRouter>)
-    await screen.findByTestId('stock-row-LLY')
-    fireEvent.change(screen.getByPlaceholderText('Search company or symbol'), { target: { value: 'apple' } })
+    fireEvent.click(screen.getByRole('tab', { name: 'Watchlist' }))
     expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
-    expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('$190.50')
+    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'watchlist', symbols: 'AAPL' }))
+    expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('—')
   })
 })
