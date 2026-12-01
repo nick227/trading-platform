@@ -60,7 +60,7 @@ describe('manual execution boundary', () => {
       quantity: 1, price: 100, commission: 0, fees: 0
     })
     expect(prisma.portfolio.findFirst).toHaveBeenCalledWith({
-      where: { id: 'pf1', userId: 'u1' }, select: { id: true, accountKind: true }
+      where: { id: 'pf1', userId: 'u1' }
     })
   })
 

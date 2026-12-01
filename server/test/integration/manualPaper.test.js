@@ -67,6 +67,14 @@ describe('manual internal paper boundary', () => {
     await h.db.portfolio.update({ where: { id: 'alice-paper' }, data: { status: 'active', environment: 'alpaca_live' } })
     expect((await submit()).statusCode).toBe(403)
   })
+  it('serves uncached account context with unreserved cash and manually sellable holdings', async () => {
+    await submit({ quantity: 8 })
+    const response = await app.inject('/orders/context?ticker=AAPL&portfolioId=alice-paper')
+    expect(response.statusCode, response.body).toBe(200)
+    expect(response.json().data).toMatchObject({ cash: 1000, availableCash: 200, sellableShares: 0, supportedModes: ['immediate'], observation: { price: 100, model: 'daily_close' } })
+    expect(response.headers['cache-control']).toBe('private, no-store')
+    expect((await app.inject('/orders/context?ticker=AAPL&portfolioId=bob-paper')).statusCode).toBe(404)
+  })
   it('bootstrap isolates users and portfolios and never caches ownership', async () => {
     await h.db.execution.create({ data: { id: 'fill', userId: 'alice', portfolioId: 'alice-paper', ticker: 'AAPL', direction: 'buy', status: 'filled', quantity: 2, filledQuantity: 2, filledPrice: 100, filledAt: new Date(), createdAt: new Date() } })
     const a = await app.inject('/orders/bootstrap?ticker=aapl&portfolioId=alice-paper')
