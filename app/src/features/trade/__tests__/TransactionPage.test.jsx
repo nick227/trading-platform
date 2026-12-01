@@ -28,8 +28,9 @@ describe('transaction page', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'LLY' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Order type' })).toHaveTextContent('daily closes')
-    expect(screen.queryByRole('textbox', { name: 'Date' })).not.toBeInTheDocument()
+    expect(screen.getByText('Fills at the daily close.')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Market' })).not.toBeInTheDocument()
+    expect(screen.queryByLabelText('Date')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Eli Lilly & Co.' })).toBeInTheDocument()
     expect(screen.getByText('$10,000.00')).toBeInTheDocument()
     expect(alphaFetch).toHaveBeenCalledTimes(1)
@@ -38,10 +39,10 @@ describe('transaction page', () => {
 
     fireEvent.change(screen.getByRole('spinbutton', { name: 'Shares' }), { target: { value: '2' } })
     expect(screen.getByText('$1,624.80')).toBeInTheDocument()
-    expect(screen.getByText(/Bankroll after/)).toHaveTextContent('$8,375.20')
+    expect(screen.getByText('$8,375.20')).toBeInTheDocument()
 
     fireEvent.click(screen.getByRole('checkbox', { name: 'Schedule' }))
     expect(screen.getByLabelText('Date')).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Order type' })).toHaveTextContent('waits until the time')
+    expect(screen.getByText('Waits until this time, then fills at that day’s close.')).toBeInTheDocument()
   })
 })

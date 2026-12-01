@@ -4,8 +4,7 @@ import SmartBack from '../../ui/SmartBack'
 import { money, signedPct, tone } from '../../ui/format'
 import { PendingValue } from '../assets/PendingValue'
 import { useTransaction } from './useTransaction'
-import TradeTicket, { MoneyFigure } from './TradeTicket'
-import '../assets/stocks.css'
+import TradeTicket from './TradeTicket'
 import './trade.css'
 
 export default function TransactionPage() {
@@ -24,19 +23,15 @@ export default function TransactionPage() {
   return (
     <main className="tl-page tl-transaction" data-testid="transaction-page">
       <SmartBack href={`/assets/${symbol}`} label={symbol} />
-      <header className="tl-transaction-head">
-        <div>
-          <h1 className="tl-title">{trade.name}</h1>
-          <p className="tl-stock-symbol">{symbol}</p>
-          <p className="tl-stock-price">
-            {trade.pricePending ? <PendingValue width={148} /> : <span className="tl-num">{money(trade.price)}</span>}
-            {trade.pricePending ? <PendingValue width={64} /> : <span className={tone(trade.change)}>{signedPct(trade.change)}</span>}
-          </p>
-          {trade.error && <p className="tl-stock-notice" role="alert">{trade.error}</p>}
-        </div>
-        <MoneyFigure label="Bankroll" pending={trade.cashPending} value={trade.cash} />
+      <header className="tl-tx-asset">
+        <h1 className="tl-title">{trade.name}</h1>
+        <p className="tl-tx-price">
+          {trade.pricePending ? <PendingValue width={148} /> : <span className="tl-num">{money(trade.price)}</span>}
+          {trade.pricePending ? <PendingValue width={64} /> : <span className={tone(trade.change)}>{signedPct(trade.change)}</span>}
+        </p>
+        {trade.error && <p className="tl-stock-notice" role="alert">{trade.error}</p>}
       </header>
-      <TradeTicket symbol={symbol} name={trade.name} price={trade.price} cash={trade.cash} />
+      <TradeTicket symbol={symbol} name={trade.name} price={trade.price} cash={trade.cash} cashPending={trade.cashPending} />
     </main>
   )
 }

@@ -1,48 +1,84 @@
-.tl-transaction { display: grid; gap: 20px; }
-
-.tl-transaction-head {
-  display: flex;
-  justify-content: space-between;
-  align-items: flex-start;
-  gap: 24px;
-}
-
-.tl-bankroll { margin: 0; text-align: right; }
-.tl-bankroll span { display: block; color: var(--tl-muted); font-size: 13px; font-weight: 580; }
-.tl-bankroll strong,
-.tl-bankroll .tl-stock-pending { font-size: 28px; letter-spacing: -0.03em; }
-.tl-bankroll .tl-stock-pending { display: inline-block; height: 28px; }
-
-.tl-transaction-layout {
+.tl-page.tl-transaction {
+  max-width: 560px;
   display: grid;
-  grid-template-columns: minmax(0, 1.1fr) minmax(280px, 0.9fr);
-  gap: 20px;
-  align-items: start;
+  gap: 28px;
 }
 
-.tl-trade-timing {
-  padding: 16px;
+.tl-tx-asset { display: grid; gap: 4px; }
+.tl-tx-asset .tl-title { margin: 0; }
+.tl-tx-price {
+  display: flex;
+  align-items: baseline;
+  gap: 10px;
+  margin: 8px 0 0;
+  font-size: 32px;
+  font-weight: 700;
+  letter-spacing: -0.03em;
+}
+.tl-tx-price span:last-child { font-size: 16px; font-weight: 640; }
+
+.tl-tx-ledger {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  margin: 0;
+  border: 1px solid var(--tl-line);
+  border-radius: var(--tl-card-radius);
+  background: var(--tl-surface-2);
+}
+.tl-tx-ledger > div { display: grid; gap: 4px; padding: 16px 18px; }
+.tl-tx-ledger > div + div { border-left: 1px solid var(--tl-line); }
+.tl-tx-ledger span { color: var(--tl-muted); font-size: 13px; font-weight: 580; }
+.tl-tx-ledger strong { font-size: 22px; letter-spacing: -0.03em; }
+
+.tl-tx-ticket {
+  display: grid;
+  gap: 16px;
+  margin: 0;
+  padding: 20px;
   border: 1px solid var(--tl-line);
   border-radius: var(--tl-card-radius);
   background: var(--tl-surface);
 }
-
-.tl-trade-timing h2 { margin: 0 0 8px; font-size: 16px; }
-.tl-trade-timing p { margin: 0; color: var(--tl-ink-2); font-size: 14px; line-height: 1.5; }
-.tl-trade-timing p + p { margin-top: 8px; }
-
-.tl-trade-spend {
+.tl-tx-ticket .tl-input { max-width: none; }
+.tl-tx-spend {
   display: flex;
-  justify-content: space-between;
   align-items: baseline;
+  justify-content: space-between;
   margin: 0;
+  padding-top: 4px;
+  border-top: 1px solid var(--tl-line);
 }
+.tl-tx-spend span { color: var(--tl-muted); font-size: 14px; font-weight: 580; }
+.tl-tx-spend strong { font-size: 36px; letter-spacing: -0.04em; }
+.tl-tx-when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tl-tx-caption { margin: 0; color: var(--tl-muted); font-size: 13px; }
+.tl-tx-review { width: 100%; }
+.tl-tx-review:disabled { opacity: 0.45; cursor: default; }
 
-.tl-trade-spend span { color: var(--tl-muted); font-size: 14px; font-weight: 580; }
-.tl-trade-spend strong { font-size: 28px; letter-spacing: -0.03em; }
+.tl-schedule-check {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-weight: 580;
+  cursor: pointer;
+}
+.tl-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tl-side button {
+  height: 40px;
+  border: 1px solid var(--tl-line-strong);
+  border-radius: var(--tl-control-radius);
+  background: var(--tl-surface);
+  color: var(--tl-ink);
+  font: inherit;
+  font-weight: 580;
+  cursor: pointer;
+}
+.tl-side button[aria-pressed='true'].is-buy { background: var(--tl-pos); border-color: var(--tl-pos); color: #fff; }
+.tl-side button[aria-pressed='true'].is-sell { background: var(--tl-neg); border-color: var(--tl-neg); color: #fff; }
+.tl-trade-field { display: grid; gap: 6px; font-size: 13px; font-weight: 580; color: var(--tl-ink-2); }
 
-@media (max-width: 800px) {
-  .tl-transaction-head,
-  .tl-transaction-layout { display: grid; grid-template-columns: 1fr; }
-  .tl-bankroll { text-align: left; }
+@media (max-width: 520px) {
+  .tl-tx-ledger { grid-template-columns: 1fr; }
+  .tl-tx-ledger > div + div { border-left: 0; border-top: 1px solid var(--tl-line); }
+  .tl-tx-spend strong { font-size: 28px; }
 }

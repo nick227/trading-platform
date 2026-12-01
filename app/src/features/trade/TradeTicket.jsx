@@ -5,7 +5,7 @@ import { orderSpend, readyToReview, tradeDraft } from '../assets/tradeDraft'
 import { SharesField, SideChoice } from '../assets/tradeFields'
 import { PendingValue } from '../assets/PendingValue'
 
-export default function TradeTicket({ symbol, name, price, cash }) {
+export default function TradeTicket({ symbol, name, price, cash, cashPending }) {
   const navigate = useNavigate()
   const [side, setSide] = useState('BUY')
   const [quantity, setQuantity] = useState('')
@@ -26,26 +26,30 @@ export default function TradeTicket({ symbol, name, price, cash }) {
   }
 
   return (
-    <div className="tl-transaction-layout">
-      <section className="tl-trade-timing" aria-label="Order type">
-        <h2>Market</h2>
-        <p>A market order takes the latest price. This account fills from daily closes, so the price at review can differ from the fill.</p>
-        {open && <p>A scheduled order waits until the time you pick, then fills the same way. Nothing is sent until you review it.</p>}
+    <>
+      <section className="tl-tx-ledger" aria-label="Bankroll">
+        <div>
+          <span>Bankroll</span>
+          {cashPending ? <PendingValue width={120} /> : <strong>{money(cash)}</strong>}
+        </div>
+        <div>
+          <span>After this order</span>
+          <strong>{after == null ? '—' : money(after)}</strong>
+        </div>
       </section>
-      <section className="tl-trade" aria-label="Buy or sell">
+      <section className="tl-tx-ticket" aria-label="Buy or sell">
         <SideChoice side={side} onChange={setSide} />
         <SharesField id={`trade-shares-${symbol}`} value={quantity} onChange={setQuantity} />
-        <p className="tl-trade-spend">
+        <p className="tl-tx-spend">
           <span>{side === 'BUY' ? 'Spend' : 'Proceeds'}</span>
           <strong>{spend == null ? '—' : money(spend)}</strong>
         </p>
-        <p className="tl-trade-note">Bankroll after {after == null ? '—' : money(after)}</p>
         <label className="tl-schedule-check">
           <input type="checkbox" checked={open} onChange={event => setOpen(event.target.checked)} />
           Schedule
         </label>
         {open && (
-          <div className="tl-trade-when">
+          <div className="tl-tx-when">
             <label className="tl-trade-field" htmlFor={`schedule-date-${symbol}`}>
               Date
               <input id={`schedule-date-${symbol}`} className="tl-input" type="date" value={date} onChange={event => setDate(event.target.value)} />
@@ -56,19 +60,11 @@ export default function TradeTicket({ symbol, name, price, cash }) {
             </label>
           </div>
         )}
-        <button type="button" className={`tl-btn ${side === 'BUY' ? 'tl-btn--positive' : 'tl-btn--danger-solid'}`} disabled={!ready} onClick={review}>
+        <p className="tl-tx-caption">{open ? 'Waits until this time, then fills at that day’s close.' : 'Fills at the daily close.'}</p>
+        <button type="button" className={`tl-btn tl-tx-review ${side === 'BUY' ? 'tl-btn--positive' : 'tl-btn--danger-solid'}`} disabled={!ready} onClick={review}>
           {open ? `Review scheduled ${verb}` : `Review ${verb}`}
         </button>
       </section>
-    </div>
-  )
-}
-
-export function MoneyFigure({ label, pending, value }) {
-  return (
-    <p className="tl-bankroll">
-      <span>{label}</span>
-      {pending ? <PendingValue width={120} /> : <strong>{money(value)}</strong>}
-    </p>
+    </>
   )
 }
