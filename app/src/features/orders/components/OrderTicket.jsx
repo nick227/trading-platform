@@ -1,6 +1,5 @@
 import { useState, useMemo } from 'react'
 import { calculateOrderPreview } from '../../../utils/orderPreview.js'
-import DateTimePicker from '../../../components/DateTimePicker.jsx'
 import { usePendingOrders } from '../../../hooks/usePendingOrders.js'
 import { isMarketClosed } from '../../../utils/market.js'
 
@@ -21,8 +20,6 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
   const [orderQuantity, setOrderQuantity] = useState('')
   const [limitPrice, setLimitPrice] = useState('')
   const [stopPrice, setStopPrice] = useState('')
-  const [scheduleForLater, setScheduleForLater] = useState(false)
-  const [scheduledDateTime, setScheduledDateTime] = useState(null)
 
   const { pendingOrders } = usePendingOrders({ enabled: true, pollIntervalMs: 10000 })
 
@@ -47,8 +44,6 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
 
   const handleSubmit = () => {
     if (!selectedStock || !preview) return
-    if (scheduleForLater && !scheduledDateTime) return
-
     onSubmit({
       id: Date.now(),
       type: orderType,
@@ -61,7 +56,7 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
       limitPrice: fillType === 'LIMIT' ? parseFloat(limitPrice) || null : null,
       stopPrice: fillType === 'STOP' ? parseFloat(stopPrice) || null : null,
       timestamp: new Date().toISOString(),
-      scheduledFor: scheduleForLater ? scheduledDateTime : null,
+      scheduledFor: null,
     })
   }
 
@@ -69,7 +64,6 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
   const canSubmit = Boolean(
     preview?.canAfford &&
       hasMeaningfulInput &&
-      (!scheduleForLater || scheduledDateTime) &&
       brokerConnected &&
       !marketIsClosed
   )
@@ -173,32 +167,6 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
             </div>
           </div>
 
-          <div className="stack-sm">
-            <div className="hstack">
-              <input
-                type="checkbox"
-                id="schedule-later"
-                checked={scheduleForLater}
-                onChange={(e) => setScheduleForLater(e.target.checked)}
-              />
-              <label className="text-xs font-600 muted" htmlFor="schedule-later">
-                Schedule for later
-              </label>
-            </div>
-            {scheduleForLater && (
-              <div className="stack-sm">
-                <div className="text-xs muted">Execution Time (ET)</div>
-                <DateTimePicker
-                  value={scheduledDateTime}
-                  onChange={setScheduledDateTime}
-                  minDate={new Date()}
-                  disabled={!scheduleForLater}
-                />
-                <div className="text-xs muted">Orders execute during market hours (9:30 AM – 4:00 PM ET)</div>
-              </div>
-            )}
-          </div>
-
           <div className="subcard">
             <div className="stack-sm">
               <div className="l-row text-sm">
@@ -234,8 +202,7 @@ export default function OrderTicket({ selectedStock, bankBalance, onSubmit, boot
             <div className="alert alert-warn">
               <div className="alert-title">Market currently closed</div>
               <div className="text-sm">
-                Immediate orders are only available during market hours (9:30 AM – 4:00 PM ET). Use the “Trading
-                Options” panel below to schedule this order for later.
+                Immediate orders are only available during market hours (9:30 AM – 4:00 PM ET). Use Schedule to choose a later time.
               </div>
             </div>
           )}

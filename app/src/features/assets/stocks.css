@@ -197,3 +197,47 @@
 .tl-stock-selector-results span { overflow: hidden; color: var(--tl-muted); font-size: 13px; text-overflow: ellipsis; white-space: nowrap; }
 .tl-stock-selector-results small { color: var(--tl-faint); font-size: 12px; }
 .tl-stock-picks { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.tl-trade-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 16px;
+  margin-top: 20px;
+}
+
+.tl-trade {
+  display: grid;
+  align-content: start;
+  gap: 12px;
+  padding: 16px;
+  border: 1px solid var(--tl-line);
+  border-radius: var(--tl-card-radius);
+  background: var(--tl-surface);
+}
+
+.tl-trade h2 { margin: 0; font-size: 18px; letter-spacing: -0.02em; }
+.tl-trade > p { margin: 0; color: var(--tl-muted); font-size: 13px; }
+
+.tl-side { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tl-side button {
+  height: 40px;
+  border: 1px solid var(--tl-line-strong);
+  border-radius: var(--tl-control-radius);
+  background: var(--tl-surface);
+  color: var(--tl-ink);
+  font: inherit;
+  font-weight: 580;
+  cursor: pointer;
+}
+.tl-side button[aria-pressed='true'].is-buy { background: var(--tl-pos); border-color: var(--tl-pos); color: #fff; }
+.tl-side button[aria-pressed='true'].is-sell { background: var(--tl-neg); border-color: var(--tl-neg); color: #fff; }
+
+.tl-trade-field { display: grid; gap: 6px; font-size: 13px; font-weight: 580; color: var(--tl-ink-2); }
+.tl-trade .tl-input { max-width: none; }
+.tl-trade-when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.tl-trade-note { margin: 0; color: var(--tl-muted); font-size: 13px; }
+.tl-trade .tl-btn:disabled { opacity: 0.45; cursor: default; }
+
+@media (max-width: 860px) {
+  .tl-trade-grid { grid-template-columns: 1fr; }
+}

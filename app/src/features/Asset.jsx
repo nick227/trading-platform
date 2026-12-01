@@ -6,7 +6,8 @@ import StockIdentity from './assets/StockIdentity'
 import StockStats from './assets/StockStats'
 import StockHolding from './assets/StockHolding'
 import StockAnalysis from './assets/StockAnalysis'
-import PaperOrderSlot from './assets/PaperOrderSlot'
+import TradeNow from './assets/TradeNow'
+import ScheduleTrade from './assets/ScheduleTrade'
 import { useStockDetail } from './assets/useStockDetail'
 import './assets/stocks.css'
 
@@ -57,12 +58,21 @@ export default function Asset() {
       <StockStats stats={detail.stats} company={detail.company} history={detail.history} />
       <StockHolding symbol={symbol} holding={detail.holding} />
       <StockAnalysis regime={detail.regime} recommendation={detail.recommendation} accuracy={detail.accuracy} />
-      <PaperOrderSlot
-        symbol={symbol}
-        name={detail.company?.name || detail.company?.companyName}
-        onRecorded={detail.reloadHolding}
-        onStatusChange={detail.reloadHolding}
-      />
+      <div className="tl-trade-grid">
+        <TradeNow
+          symbol={symbol}
+          name={detail.company?.name || detail.company?.companyName}
+          price={detail.price}
+          sharesHeld={detail.holding?.quantity ?? null}
+          onRecorded={detail.reloadHolding}
+          onStatusChange={detail.reloadHolding}
+        />
+        <ScheduleTrade
+          symbol={symbol}
+          name={detail.company?.name || detail.company?.companyName}
+          price={detail.price}
+        />
+      </div>
     </main>
   )
 }

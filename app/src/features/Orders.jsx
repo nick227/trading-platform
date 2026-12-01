@@ -461,10 +461,7 @@ export default function Orders() {
               />
             )}
             <OwnershipPanel selectedStock={selectedStock} bootstrapData={bootstrapData} loading={bootstrapLoading} />
-            <SchedulingAndBotsPanel
-              selectedStock={selectedStock}
-              brokerConnected={brokerConnected}
-            />
+            <SchedulingAndBotsPanel selectedStock={selectedStock} />
             {user && <PendingOrdersWidget />}
             <RecentExecutions selectedStock={selectedStock} bootstrapData={bootstrapData} />
 
