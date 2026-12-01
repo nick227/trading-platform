@@ -136,6 +136,7 @@ export default function PriceChart({
   compact = false,
   nextOpen,
   availableRanges = RANGES,
+  emptyLabel = 'No chart data available',
 }) {
   const pricePanelRef = useRef(null)
   const plotRef = useRef(null)
@@ -451,7 +452,7 @@ export default function PriceChart({
             </div>
           </>
         ) : (
-          <div className="panel-empty">No chart data available</div>
+          <div className="panel-empty">{emptyLabel}</div>
         )}
       </div>
 
@@ -470,7 +471,7 @@ export default function PriceChart({
               )}
             </div>
             <div className="chart-footer-kpis">
-              {hasDistinctOHLC ? (
+              {safePriceHistory.length > 0 && (hasDistinctOHLC ? (
                 <>
                   <span>O: ${Number(lastO).toFixed(2)}</span>
                   <span>H: ${Number(lastH).toFixed(2)}</span>
@@ -479,7 +480,7 @@ export default function PriceChart({
                 </>
               ) : (
                 <span>C: ${Number(lastC).toFixed(2)}</span>
-              )}
+              ))}
             </div>
           </>
         )}

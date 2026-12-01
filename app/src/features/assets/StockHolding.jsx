@@ -11,6 +11,8 @@ export default function StockHolding({ symbol, holding }) {
           <span className="tl-num">{money(holding.marketValue)}</span>
           <span className={tone(holding.unrealizedPnl)}>{signedMoney(holding.unrealizedPnl)} ({signedPct(holding.unrealizedPct, 1)})</span>
         </p>
+      ) : holding === undefined ? (
+        <p className="tl-muted">—</p>
       ) : (
         <p className="tl-muted">No shares of {symbol} in this paper account.</p>
       )}

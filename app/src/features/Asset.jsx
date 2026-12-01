@@ -24,27 +24,20 @@ export default function Asset() {
     )
   }
 
-  if (detail.status === 'loading') {
-    return <main className="tl-page tl-stock" aria-busy="true"><p role="status">Loading {symbol}…</p></main>
-  }
-
-  if (detail.status === 'error') {
-    return (
-      <main className="tl-page tl-stock">
-        <SmartBack href="/assets" label="Stocks" />
-        <ContentState tone="error" title={symbol} description={detail.error}>
-          <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" onClick={detail.reload}>Retry</button>
-        </ContentState>
-      </main>
-    )
-  }
-
-  const selectedStock = { symbol, name: detail.company?.name, price: detail.price ?? 0, change: detail.change ?? 0, freshness: 'delayed', ageMs: null }
+  const selectedStock = { symbol, name: detail.company?.name, price: detail.price, change: detail.change, freshness: 'delayed', ageMs: null }
 
   return (
     <main className="tl-page tl-stock" data-testid="stock-detail">
       <SmartBack href="/assets" label="Stocks" />
-      <StockIdentity symbol={symbol} company={detail.company} price={detail.price} change={detail.change} />
+      <StockIdentity
+        symbol={symbol}
+        company={detail.company}
+        price={detail.price}
+        change={detail.change}
+        onReload={detail.reload}
+        refreshing={detail.refreshing}
+        notice={detail.error}
+      />
       <section className="tl-stock-chart" aria-label="Price chart">
         <PriceChart
           selectedStock={selectedStock}
@@ -52,7 +45,7 @@ export default function Asset() {
           priceRange={detail.priceRange}
           chartRange={detail.range}
           onRangeChange={detail.setRange}
-          loading={detail.chartLoading}
+          emptyLabel={detail.loaded ? 'No chart data available' : ''}
         />
       </section>
       <StockStats stats={detail.stats} company={detail.company} history={detail.history} />
@@ -64,8 +57,8 @@ export default function Asset() {
           name={detail.company?.name || detail.company?.companyName}
           price={detail.price}
           sharesHeld={detail.holding?.quantity ?? null}
-          onRecorded={detail.reloadHolding}
-          onStatusChange={detail.reloadHolding}
+          onRecorded={detail.reload}
+          onStatusChange={detail.reload}
         />
         <ScheduleTrade
           symbol={symbol}

@@ -131,6 +131,9 @@
   margin-bottom: 20px;
 }
 
+.tl-stock-actions { display: flex; gap: 8px; }
+.tl-stock-notice { margin: 8px 0 0; color: var(--tl-neg); font-size: 13px; }
+
 .tl-stock-symbol { margin: 6px 0 0; color: var(--tl-muted); font-size: 14px; }
 
 .tl-stock-price {

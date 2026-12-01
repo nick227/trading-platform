@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { fireEvent, render, screen, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import Asset from '../Asset'
 import { get } from '../../api/client'
@@ -21,8 +21,12 @@ function renderStock() {
   )
 }
 
+function calls(part) {
+  return alphaFetch.mock.calls.filter(call => String(call[0]).includes(part))
+}
+
 describe('stock detail', () => {
-  it('shows the company, chart context, statistics, holding, and analysis', async () => {
+  it('shows the page immediately and loads figures only from Reload', async () => {
     alphaFetch.mockImplementation(url => {
       const path = String(url)
       if (path.includes('/history/')) {
@@ -47,21 +51,38 @@ describe('stock detail', () => {
 
     renderStock()
 
+    expect(screen.getByRole('heading', { name: 'LLY' })).toBeInTheDocument()
+    expect(screen.getByText('Market cap')).toBeInTheDocument()
+    expect(screen.getByLabelText('Price chart')).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Buy or sell' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Schedule' })).toBeInTheDocument()
+    expect(screen.queryByText(/Loading/)).not.toBeInTheDocument()
+    expect(alphaFetch).not.toHaveBeenCalled()
+    expect(get).not.toHaveBeenCalled()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Reload' }))
+
     expect(await screen.findByRole('heading', { name: 'Eli Lilly & Co.' })).toBeInTheDocument()
     expect(screen.getByText('LLY · Healthcare · Biopharmaceuticals')).toBeInTheDocument()
     expect(screen.getByText('$812.40')).toBeInTheDocument()
     expect(screen.getByText('+1.20%')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Stocks/ })).toHaveAttribute('href', '/assets')
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('href', '/portfolio#holdings')
-    expect(screen.getByLabelText('Price chart')).toBeInTheDocument()
-    expect(screen.getByText('Market cap')).toBeInTheDocument()
     expect(screen.getByTestId('stock-holding')).toHaveTextContent('4 shares')
     expect(screen.getByTestId('stock-analysis')).toHaveTextContent('WATCH')
     expect(screen.getByTestId('stock-analysis')).toHaveTextContent('70%')
     expect(screen.getByTestId('stock-analysis')).toHaveTextContent('constructive')
-    expect(screen.getByRole('region', { name: 'Buy or sell' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Schedule' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Strategies/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Automate/ })).not.toBeInTheDocument()
+    expect(calls('/dashboard')).toHaveLength(1)
+    expect(calls('/accuracy')).toHaveLength(1)
+    expect(calls('/history/')).toHaveLength(1)
+    expect(get).toHaveBeenCalledTimes(1)
+
+    fireEvent.change(screen.getByRole('combobox', { name: 'Chart range' }), { target: { value: '1M' } })
+    await waitFor(() => expect(calls('range=1M')).toHaveLength(1))
+    expect(calls('/dashboard')).toHaveLength(1)
+    expect(calls('/accuracy')).toHaveLength(1)
+    expect(get).toHaveBeenCalledTimes(1)
   })
 })
