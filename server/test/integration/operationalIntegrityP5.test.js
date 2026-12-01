@@ -116,14 +116,14 @@ describe('P5 — Operational Integrity: Monotonic CAS Recovery, Drift Quarantine
     delete process.env.SIM_REPLAY_SESSION
 
     await h.db.user.create({ data: { id: 'usr_p5_drift', email: 'drift@example.test', riskSettings: null } })
-    await h.db.brokerAccount.create({
+    await h.db.brokerConnection.create({
       data: {
-        id: 'brk_p5_drift',
+        id: 'conn_p5_drift',
         userId: 'usr_p5_drift',
-        broker: 'alpaca',
-        apiKey: encrypt('PK_DRIFT'),
-        apiSecret: encrypt('SK_DRIFT'),
-        paper: true,
+        environment: 'alpaca_paper',
+        externalAccountId: 'acct_p5',
+        encryptedApiKey: encrypt('PK_DRIFT'),
+        encryptedApiSecret: encrypt('SK_DRIFT'),
         status: 'active'
       }
     })
@@ -134,7 +134,8 @@ describe('P5 — Operational Integrity: Monotonic CAS Recovery, Drift Quarantine
         name: 'Brokerage Portfolio',
         accountKind: 'brokerage',
         environment: 'alpaca_paper',
-        status: 'active'
+        status: 'active',
+        brokerConnectionId: 'conn_p5_drift'
       }
     })
 

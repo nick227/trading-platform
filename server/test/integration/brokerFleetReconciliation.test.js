@@ -82,7 +82,7 @@ beforeEach(async () => {
 })
 
 describe('User Broker Reconciliation APIs (/api/account)', () => {
-  it('GET /api/account/reconcile-status returns healthy simulated reconcile status when in simulation mode', async () => {
+  it('GET /api/account/reconcile-status does not invent a simulated reconcile when the user has no external portfolio', async () => {
     process.env.BROKER_MODE = 'simulated'
     process.env.SIM_REPLAY_SESSION = 'latest'
     process.env.SIM_STARTING_CASH = '100000'
@@ -93,15 +93,14 @@ describe('User Broker Reconciliation APIs (/api/account)', () => {
 
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
-      synced: true,
-      lastSyncStatus: 'ok',
-      inSync: true,
-      mismatchCount: 0,
-      positionSource: 'simulated'
+      applicable: false,
+      lastSyncStatus: 'not_applicable',
+      inSync: null,
+      positionSource: 'unavailable'
     })
   })
 
-  it('POST /api/account/reconcile executes simulated reconciliation and returns clean result', async () => {
+  it('POST /api/account/reconcile does not write a simulated checkpoint when the user has no external portfolio', async () => {
     process.env.BROKER_MODE = 'simulated'
     process.env.SIM_REPLAY_SESSION = 'latest'
     process.env.SIM_STARTING_CASH = '100000'
@@ -112,32 +111,38 @@ describe('User Broker Reconciliation APIs (/api/account)', () => {
 
     expect(res.status).toBe(200)
     expect(res.body).toMatchObject({
+      applicable: false,
+      lastSyncStatus: 'not_applicable',
       imported: 0,
-      scannedOrders: 0,
-      inSync: true,
-      mismatchCount: 0,
-      positionSource: 'simulated'
+      inSync: null
     })
 
-    const checkpoint = await h.db.brokerSyncCheckpoint.findUnique({ where: { userId: 'usr_reg' } })
-    expect(checkpoint).toBeDefined()
-    expect(checkpoint.lastSyncStatus).toBe('ok')
-    expect(checkpoint.inSync).toBe(true)
+    const checkpoint = await h.db.brokerSyncCheckpoint.findFirst({ where: { userId: 'usr_reg' } })
+    expect(checkpoint).toBeNull()
   })
 
   it('POST /api/account/reconcile reconciles connected Alpaca credentials when not in simulation mode', async () => {
     delete process.env.BROKER_MODE
     delete process.env.SIM_REPLAY_SESSION
 
-    await h.db.brokerAccount.create({
+    await h.db.brokerConnection.create({
       data: {
-        id: 'brk_reg',
+        id: 'conn_reg',
         userId: 'usr_reg',
-        broker: 'alpaca',
-        apiKey: encrypt('PKTESTKEY12345'),
-        apiSecret: encrypt('testsecretkey12345'),
-        paper: true,
+        environment: 'alpaca_paper',
+        externalAccountId: 'acct_reg',
+        encryptedApiKey: encrypt('PKTESTKEY12345'),
+        encryptedApiSecret: encrypt('testsecretkey12345'),
         status: 'active'
+      }
+    })
+    await h.db.portfolio.create({
+      data: {
+        id: 'prt_reg',
+        userId: 'usr_reg',
+        environment: 'alpaca_paper',
+        status: 'active',
+        brokerConnectionId: 'conn_reg'
       }
     })
 
@@ -154,7 +159,7 @@ describe('User Broker Reconciliation APIs (/api/account)', () => {
       positionSource: 'db'
     })
 
-    const checkpoint = await h.db.brokerSyncCheckpoint.findUnique({ where: { userId: 'usr_reg' } })
+    const checkpoint = await h.db.brokerSyncCheckpoint.findFirst({ where: { portfolioId: 'prt_reg', brokerConnectionId: 'conn_reg' } })
     expect(checkpoint).toBeDefined()
     expect(checkpoint.lastSyncStatus).toBe('ok')
     expect(checkpoint.inSync).toBe(true)
@@ -188,20 +193,17 @@ describe('Admin Broker Fleet Radar (/api/admin/broker/fleet-status)', () => {
 
   it('reports fleet statistics, paper/live distribution, and accounts with position drift', async () => {
     // Seed broker accounts: 1 paper in sync, 1 live with drift
-    await h.db.brokerAccount.create({
+    await h.db.brokerConnection.create({
       data: {
-        id: 'brk_1',
-        userId: 'usr_reg',
-        broker: 'alpaca',
-        apiKey: encrypt('key1'),
-        apiSecret: encrypt('sec1'),
-        paper: true,
-        status: 'active'
+        id: 'conn_1', userId: 'usr_reg', environment: 'alpaca_paper', externalAccountId: 'acct_1',
+        encryptedApiKey: encrypt('key1'), encryptedApiSecret: encrypt('sec1'), status: 'active'
       }
     })
     await h.db.brokerSyncCheckpoint.create({
       data: {
         userId: 'usr_reg',
+        portfolioId: 'prt_reg_paper',
+        brokerConnectionId: 'conn_1',
         lastSyncedAt: new Date(),
         lastSyncStatus: 'ok',
         inSync: true,
@@ -211,20 +213,17 @@ describe('Admin Broker Fleet Radar (/api/admin/broker/fleet-status)', () => {
       }
     })
 
-    await h.db.brokerAccount.create({
+    await h.db.brokerConnection.create({
       data: {
-        id: 'brk_2',
-        userId: 'usr_op',
-        broker: 'alpaca',
-        apiKey: encrypt('key2'),
-        apiSecret: encrypt('sec2'),
-        paper: false,
-        status: 'active'
+        id: 'conn_2', userId: 'usr_op', environment: 'alpaca_live', externalAccountId: 'acct_2',
+        encryptedApiKey: encrypt('key2'), encryptedApiSecret: encrypt('sec2'), status: 'active'
       }
     })
     await h.db.brokerSyncCheckpoint.create({
       data: {
         userId: 'usr_op',
+        portfolioId: 'prt_op_live',
+        brokerConnectionId: 'conn_2',
         lastSyncedAt: new Date(),
         lastSyncStatus: 'error',
         inSync: false,
@@ -289,15 +288,15 @@ describe('Admin Fleet Reconciliation Sweep (/api/admin/broker/reconcile-all)', (
   })
 
   it('triggers sweep across active accounts and records immutable audit log', async () => {
-    await h.db.brokerAccount.create({
+    await h.db.brokerConnection.create({
       data: {
-        id: 'brk_1',
-        userId: 'usr_reg',
-        broker: 'alpaca',
-        apiKey: encrypt('key1'),
-        apiSecret: encrypt('sec1'),
-        paper: true,
-        status: 'active'
+        id: 'conn_sweep', userId: 'usr_reg', environment: 'alpaca_paper', externalAccountId: 'acct_sweep',
+        encryptedApiKey: encrypt('key1'), encryptedApiSecret: encrypt('sec1'), status: 'active'
+      }
+    })
+    await h.db.portfolio.create({
+      data: {
+        id: 'prt_sweep', userId: 'usr_reg', environment: 'alpaca_paper', status: 'active', brokerConnectionId: 'conn_sweep'
       }
     })
 

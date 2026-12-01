@@ -1,13 +1,12 @@
 import prisma from '../loaders/prisma.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
-import { getUserAlpacaCredentialsOrThrow } from './alpacaClockService.js'
-import { simulationConfig } from './simulationService.js'
-import { ensureExternalBrokeragePortfolio } from './defaultPaperPortfolioService.js'
+import { decrypt } from '../utils/encryption.js'
+import { isSimulatedOrderId, simulationConfig } from './simulationService.js'
 import {
   computeNetPositionMapFromExecutions,
   syncExternalUnmanagedPositions
 } from './portfolioAccountingService.js'
-import { PORTFOLIO_STATUSES } from './accountDomainService.js'
+import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS, PORTFOLIO_STATUSES } from './accountDomainService.js'
 
 const OVERLAP_MS = 5 * 60 * 1000
 const LOOKBACK_MS = 30 * 24 * 60 * 60 * 1000
@@ -24,14 +23,6 @@ function mapBrokerStatusToExecutionStatus(status) {
   if (status === 'partially_filled') return 'partially_filled'
   if (status === 'canceled' || status === 'cancelled' || status === 'rejected' || status === 'expired') return 'cancelled'
   return 'submitted'
-}
-
-async function getOrCreateDefaultPortfolioId(userId) {
-  const portfolio = await ensureExternalBrokeragePortfolio(userId, {
-    prismaClient: prisma,
-    generatePortfolioId: () => generateId(ID_PREFIXES.PORTFOLIO)
-  })
-  return portfolio.id
 }
 
 async function fetchAlpacaOrders({ baseUrl, apiKey, apiSecret, after }) {
@@ -72,7 +63,17 @@ async function fetchAlpacaPositions({ baseUrl, apiKey, apiSecret }) {
   return Array.isArray(payload) ? payload : []
 }
 
-async function upsertOrderAsExecution({ userId, portfolioId, order }) {
+function executionsForConnection(rows, portfolioId, connectionId) {
+  const onPortfolio = (rows ?? []).filter((row) => row.portfolioId === portfolioId && !isSimulatedOrderId(row.brokerOrderId))
+  const replaced = onPortfolio.some((row) => row.brokerConnectionId && row.brokerConnectionId !== connectionId)
+  return onPortfolio.filter((row) => {
+    if (row.brokerConnectionId && row.brokerConnectionId !== connectionId) return false
+    if (!row.brokerConnectionId && replaced) return false
+    return true
+  })
+}
+
+async function upsertOrderAsExecution({ userId, portfolioId, connectionId, order, db }) {
   const brokerOrderId = order?.id ? String(order.id) : null
   const clientOrderId = order?.client_order_id ? String(order.client_order_id) : null
   if (!brokerOrderId && !clientOrderId) return null
@@ -86,9 +87,8 @@ async function upsertOrderAsExecution({ userId, portfolioId, order }) {
   const filledAt = toDateSafe(order?.filled_at)
   const status = String(order?.status ?? 'new')
 
-  const existing = await prisma.execution.findFirst({
+  const existing = await db.execution.findFirst({
     where: {
-      userId,
       OR: [
         ...(brokerOrderId ? [{ brokerOrderId }] : []),
         ...(clientOrderId ? [{ clientOrderId }] : [])
@@ -109,7 +109,10 @@ async function upsertOrderAsExecution({ userId, portfolioId, order }) {
   }
 
   if (existing) {
-    return prisma.execution.update({
+    if (existing.portfolioId !== portfolioId) return null
+    if (isSimulatedOrderId(existing.brokerOrderId)) return null
+    if (existing.brokerConnectionId && existing.brokerConnectionId !== connectionId) return null
+    return db.execution.update({
       where: { id: existing.id },
       data: patch
     })
@@ -117,7 +120,7 @@ async function upsertOrderAsExecution({ userId, portfolioId, order }) {
 
   if (!symbol || !Number.isFinite(qty) || qty <= 0) return null
 
-  return prisma.execution.create({
+  return db.execution.create({
     data: {
       id: generateId(ID_PREFIXES.EXECUTION),
       userId,
@@ -130,6 +133,7 @@ async function upsertOrderAsExecution({ userId, portfolioId, order }) {
       fees: 0,
       origin: 'external',
       sourceType: 'UNKNOWN',
+      brokerConnectionId: connectionId,
       ...patch
     }
   })
@@ -161,26 +165,10 @@ function buildBrokerPositionMap(positions) {
   return map
 }
 
-async function detectPositionDrift(userId) {
-  if (simulationConfig().enabled) {
-    return { inSync: true, mismatchCount: 0, mismatchDetails: [], positionSource: 'simulated' }
-  }
-
-  const [executions, broker] = await Promise.all([
-    prisma.execution.findMany({
-      where: { userId },
-      select: { ticker: true, direction: true, quantity: true, filledQuantity: true, status: true }
-    }),
-    prisma.brokerAccount.findUnique({ where: { userId } })
-  ])
-
-  if (!broker) {
-    return { inSync: true, mismatchCount: 0, mismatchDetails: [], positionSource: 'db' }
-  }
-
-  const creds = await getUserAlpacaCredentialsOrThrow(userId)
-  const brokerPositions = await fetchAlpacaPositions(creds)
-  const localMap = buildLocalPositionMap(executions)
+async function detectPositionDrift(portfolio, connectionId, brokerPositions, db) {
+  const executions = await db.execution.findMany({ where: { portfolioId: portfolio.id } })
+  const scoped = executionsForConnection(executions, portfolio.id, connectionId)
+  const localMap = buildLocalPositionMap(scoped)
   const brokerMap = buildBrokerPositionMap(brokerPositions)
 
   const symbols = new Set([...localMap.keys(), ...brokerMap.keys()])
@@ -218,164 +206,196 @@ async function detectPositionDrift(userId) {
   }
 }
 
-export async function getReconcileStatus(userId) {
-  const sim = simulationConfig()
-  const checkpoint = await prisma.brokerSyncCheckpoint.findUnique({ where: { userId } })
-  if (!checkpoint) {
-    if (sim.enabled) {
-      return {
-        synced: true,
-        lastSyncStatus: 'ok',
-        lastSyncedAt: new Date(),
-        lastSyncError: null,
-        inSync: true,
-        mismatchCount: 0,
-        mismatchDetails: [],
-        mismatchSymbols: [],
-        positionSource: 'simulated',
-        sourceOfTruth: {
-          executionHistory: 'db',
-          positionsEquity: 'simulated',
-          stats: 'simulated'
-        }
-      }
-    }
-    return {
-      synced: false,
-      lastSyncStatus: 'never',
-      lastSyncedAt: null,
-      lastSyncError: null,
-      inSync: true,
-      mismatchCount: 0,
-      mismatchDetails: [],
-      mismatchSymbols: [],
-      positionSource: 'db',
-      sourceOfTruth: {
-        executionHistory: 'db',
-        positionsEquity: 'alpaca',
-        stats: 'hybrid'
-      }
-    }
-  }
-
+function notApplicable(reason, portfolio = null) {
   return {
-    synced: Boolean(checkpoint.lastSyncedAt),
-    lastSyncStatus: checkpoint.lastSyncStatus,
-    lastSyncedAt: checkpoint.lastSyncedAt,
-    lastSyncError: checkpoint.lastSyncError,
-    inSync: checkpoint.inSync,
-    mismatchCount: checkpoint.mismatchCount,
-    mismatchDetails: Array.isArray(checkpoint.mismatchDetails) ? checkpoint.mismatchDetails : [],
-    mismatchSymbols: Array.isArray(checkpoint.mismatchDetails)
-      ? checkpoint.mismatchDetails.map((item) => String(item?.symbol ?? '')).filter(Boolean)
-      : [],
-    positionSource: checkpoint.positionSource,
+    applicable: false,
+    reason,
+    synced: false,
+    lastSyncStatus: reason === 'no_external_portfolio' ? 'not_applicable' : 'unavailable',
+    lastSyncedAt: null,
+    lastSyncError: null,
+    inSync: null,
+    mismatchCount: 0,
+    mismatchDetails: [],
+    mismatchSymbols: [],
+    positionSource: 'unavailable',
+    portfolioId: portfolio?.id ?? null,
+    brokerConnectionId: portfolio?.brokerConnectionId ?? null,
+    imported: 0,
+    scannedOrders: 0,
     sourceOfTruth: {
       executionHistory: 'db',
-      positionsEquity: sim.enabled ? 'simulated' : 'alpaca',
-      stats: sim.enabled ? 'simulated' : 'hybrid'
+      positionsEquity: 'unavailable',
+      stats: 'unavailable'
     }
   }
 }
 
-export async function reconcileBrokerActivity(userId) {
-  if (simulationConfig().enabled) {
-    const now = new Date()
-    const saved = await prisma.brokerSyncCheckpoint.upsert({
-      where: { userId },
-      update: {
-        lastSyncedAt: now,
-        lastSyncStatus: 'ok',
-        lastSyncError: null,
-        inSync: true,
-        mismatchCount: 0,
-        mismatchDetails: [],
-        positionSource: 'simulated'
-      },
-      create: {
-        userId,
-        lastSyncedAt: now,
-        lastSyncStatus: 'ok',
-        lastSyncError: null,
-        inSync: true,
-        mismatchCount: 0,
-        mismatchDetails: [],
-        positionSource: 'simulated'
-      }
-    })
+async function externalPortfolios(userId, portfolioId, db) {
+  if (portfolioId) {
+    const portfolio = typeof db.portfolio?.findUnique === 'function'
+      ? await db.portfolio.findUnique({ where: { id: String(portfolioId) } })
+      : null
+    if (!portfolio || String(portfolio.userId) !== String(userId)) return { error: 'not_found' }
+    return { portfolios: [portfolio] }
+  }
+  const rows = typeof db.portfolio?.findMany === 'function'
+    ? await db.portfolio.findMany({ where: { userId: String(userId), environment: PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER } }).catch(() => [])
+    : []
+  return { portfolios: rows }
+}
+
+async function paperCredentials(connection) {
+  if (!connection || connection.status !== 'active' || connection.environment !== PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER) return null
+  if (!connection.encryptedApiKey || !connection.encryptedApiSecret) return null
+  try {
+    const apiKey = decrypt(connection.encryptedApiKey)
+    const apiSecret = decrypt(connection.encryptedApiSecret)
+    if (!apiKey || !apiSecret) return null
     return {
-      imported: 0,
-      scannedOrders: 0,
-      hasMoreOrders: false,
-      lastSyncedAt: saved.lastSyncedAt,
-      lastSyncStatus: saved.lastSyncStatus,
-      inSync: true,
-      mismatchCount: 0,
-      positionSource: 'simulated'
+      apiKey,
+      apiSecret,
+      brokerConnectionId: connection.id,
+      baseUrl: 'https://paper-api.alpaca.markets'
+    }
+  } catch {
+    return null
+  }
+}
+
+async function checkpointFor(db, portfolioId, brokerConnectionId) {
+  if (typeof db.brokerSyncCheckpoint?.findFirst !== 'function') return null
+  return db.brokerSyncCheckpoint.findFirst({ where: { portfolioId, brokerConnectionId } })
+}
+
+async function writeCheckpoint(db, { userId, portfolioId, brokerConnectionId, update, create }) {
+  const existing = await checkpointFor(db, portfolioId, brokerConnectionId)
+  if (existing) return db.brokerSyncCheckpoint.update({ where: { id: existing.id }, data: update })
+  return db.brokerSyncCheckpoint.create({
+    data: { userId, portfolioId, brokerConnectionId, ...create }
+  })
+}
+
+function statusFromCheckpoint(checkpoint, portfolio) {
+  const details = Array.isArray(checkpoint?.mismatchDetails) ? checkpoint.mismatchDetails : []
+  return {
+    applicable: true,
+    synced: Boolean(checkpoint?.lastSyncedAt),
+    lastSyncStatus: checkpoint?.lastSyncStatus ?? 'never',
+    lastSyncedAt: checkpoint?.lastSyncedAt ?? null,
+    lastSyncError: checkpoint?.lastSyncError ?? null,
+    inSync: checkpoint ? checkpoint.inSync : null,
+    mismatchCount: checkpoint?.mismatchCount ?? 0,
+    mismatchDetails: details,
+    mismatchSymbols: details.map((item) => String(item?.symbol ?? '')).filter(Boolean),
+    positionSource: checkpoint?.positionSource ?? 'unavailable',
+    portfolioId: portfolio.id,
+    brokerConnectionId: portfolio.brokerConnectionId ?? null,
+    sourceOfTruth: {
+      executionHistory: 'db',
+      positionsEquity: checkpoint?.positionSource === 'broker' || checkpoint?.positionSource === 'db' ? 'alpaca_paper' : 'unavailable',
+      stats: 'hybrid'
     }
   }
+}
 
-  const creds = await getUserAlpacaCredentialsOrThrow(userId)
-  const portfolioId = await getOrCreateDefaultPortfolioId(userId)
+export async function getReconcileStatus(userId, { portfolioId = null, prismaClient = prisma } = {}) {
+  const selected = await externalPortfolios(userId, portfolioId, prismaClient)
+  if (selected.error) return notApplicable('portfolio_not_found')
+  const targets = []
+  for (const portfolio of selected.portfolios) {
+    const environment = normalizePortfolioEnvironment(portfolio)
+    if (environment !== PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER) {
+      targets.push(notApplicable('internal_sim', portfolio))
+      continue
+    }
+    const checkpoint = await checkpointFor(prismaClient, portfolio.id, portfolio.brokerConnectionId)
+    targets.push(statusFromCheckpoint(checkpoint, portfolio))
+  }
+  if (!targets.length) return notApplicable('no_external_portfolio')
+  if (targets.length === 1) return targets[0]
+  return {
+    applicable: targets.some((row) => row.applicable !== false),
+    portfolios: targets,
+    inSync: targets.some((row) => row.inSync === false) ? false : targets.every((row) => row.inSync === true) ? true : null,
+    mismatchCount: targets.reduce((sum, row) => sum + (row.mismatchCount || 0), 0),
+    positionSource: 'alpaca_paper',
+    lastSyncStatus: targets.some((row) => row.lastSyncStatus === 'unavailable') ? 'unavailable' : 'ok'
+  }
+}
 
-  const checkpoint = await prisma.brokerSyncCheckpoint.findUnique({ where: { userId } })
+async function reconcilePortfolio(userId, portfolio, { prismaClient, fetchOrders, fetchPositions }) {
+  const environment = normalizePortfolioEnvironment(portfolio)
+  if (environment === PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) return notApplicable('internal_sim', portfolio)
+  if (environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE) return notApplicable('live_disabled', portfolio)
+  if (!portfolio.brokerConnectionId) return notApplicable('broker_connection_required', portfolio)
+
+  const connection = typeof prismaClient.brokerConnection?.findUnique === 'function'
+    ? await prismaClient.brokerConnection.findUnique({ where: { id: portfolio.brokerConnectionId } })
+    : null
+  if (!connection || connection.userId !== portfolio.userId) return notApplicable('broker_unavailable', portfolio)
+  const creds = await paperCredentials(connection)
+  if (!creds) return notApplicable(connection.status === 'active' ? 'broker_unavailable' : 'broker_disconnected', portfolio)
+
+  const checkpoint = await checkpointFor(prismaClient, portfolio.id, connection.id)
   const now = Date.now()
   const baseline = checkpoint?.lastSyncedAt
     ? new Date(checkpoint.lastSyncedAt.getTime() - OVERLAP_MS)
     : new Date(now - LOOKBACK_MS)
 
   try {
-    const orders = await fetchAlpacaOrders({
-      baseUrl: creds.baseUrl,
-      apiKey: creds.apiKey,
-      apiSecret: creds.apiSecret,
-      after: baseline
-    })
-
+    const orders = await fetchOrders({ ...creds, after: baseline })
     let imported = 0
     let newestOrderAt = checkpoint?.lastSyncOrderAt ?? null
     const boundedOrders = orders.slice(0, 500)
     for (const order of boundedOrders) {
-      const updated = await upsertOrderAsExecution({ userId, portfolioId, order })
+      const updated = await upsertOrderAsExecution({
+        userId,
+        portfolioId: portfolio.id,
+        connectionId: connection.id,
+        order,
+        db: prismaClient
+      })
       if (updated) imported += 1
       const candidate = toDateSafe(order?.updated_at) ?? toDateSafe(order?.submitted_at)
       if (candidate && (!newestOrderAt || candidate > newestOrderAt)) newestOrderAt = candidate
     }
 
-    const drift = await detectPositionDrift(userId)
-    if (typeof prisma.positionLot?.upsert === 'function') {
-      const [brokerPositions, localExecs] = await Promise.all([
-        fetchAlpacaPositions(creds).catch(() => []),
-        prisma.execution.findMany({ where: { userId, portfolioId } }).catch(() => [])
-      ])
+    const brokerPositions = await fetchPositions(creds)
+    const drift = await detectPositionDrift(portfolio, connection.id, brokerPositions, prismaClient)
+    if (typeof prismaClient.positionLot?.upsert === 'function') {
+      const localExecs = executionsForConnection(
+        await prismaClient.execution.findMany({ where: { portfolioId: portfolio.id } }).catch(() => []),
+        portfolio.id,
+        connection.id
+      )
       await syncExternalUnmanagedPositions({
-        portfolioId,
+        portfolioId: portfolio.id,
         userId,
         brokerPositions,
         localExecutions: localExecs,
-        prismaClient: prisma
+        prismaClient
       }).catch(() => {})
     }
 
-    // Automated Drift Quarantine (P5):
-    // When unexplained brokerage position drift is detected, quarantine the brokerage portfolio
-    // so CentralPolicyEngine & ExecutionGateway halt new automated orders until reconciled clean.
-    if (typeof prisma.portfolio?.updateMany === 'function') {
+    if (typeof prismaClient.portfolio?.updateMany === 'function') {
       if (!drift.inSync && drift.mismatchCount > 0) {
-        await prisma.portfolio.updateMany({
-          where: { id: portfolioId, userId, status: PORTFOLIO_STATUSES.ACTIVE },
+        await prismaClient.portfolio.updateMany({
+          where: { id: portfolio.id, userId, status: PORTFOLIO_STATUSES.ACTIVE },
           data: { status: PORTFOLIO_STATUSES.QUARANTINED_DRIFT }
         }).catch(() => {})
       } else if (drift.inSync) {
-        await prisma.portfolio.updateMany({
-          where: { id: portfolioId, userId, status: PORTFOLIO_STATUSES.QUARANTINED_DRIFT },
+        await prismaClient.portfolio.updateMany({
+          where: { id: portfolio.id, userId, status: PORTFOLIO_STATUSES.QUARANTINED_DRIFT },
           data: { status: PORTFOLIO_STATUSES.ACTIVE }
         }).catch(() => {})
       }
     }
 
-    const saved = await prisma.brokerSyncCheckpoint.upsert({
-      where: { userId },
+    const saved = await writeCheckpoint(prismaClient, {
+      userId,
+      portfolioId: portfolio.id,
+      brokerConnectionId: connection.id,
       update: {
         lastSyncedAt: new Date(),
         lastSyncStatus: 'ok',
@@ -387,7 +407,6 @@ export async function reconcileBrokerActivity(userId) {
         positionSource: drift.positionSource
       },
       create: {
-        userId,
         lastSyncedAt: new Date(),
         lastSyncStatus: 'ok',
         lastSyncError: null,
@@ -398,8 +417,8 @@ export async function reconcileBrokerActivity(userId) {
         positionSource: drift.positionSource
       }
     })
-
     return {
+      applicable: true,
       imported,
       scannedOrders: boundedOrders.length,
       hasMoreOrders: orders.length > boundedOrders.length,
@@ -407,26 +426,46 @@ export async function reconcileBrokerActivity(userId) {
       lastSyncStatus: saved.lastSyncStatus,
       inSync: saved.inSync,
       mismatchCount: saved.mismatchCount,
-      positionSource: saved.positionSource
+      positionSource: saved.positionSource,
+      portfolioId: portfolio.id,
+      brokerConnectionId: connection.id
     }
   } catch (error) {
-    await prisma.brokerSyncCheckpoint.upsert({
-      where: { userId },
-      update: {
-        lastSyncedAt: new Date(),
-        lastSyncStatus: 'error',
-        lastSyncError: error.message,
-        inSync: false
-      },
+    await writeCheckpoint(prismaClient, {
+      userId,
+      portfolioId: portfolio.id,
+      brokerConnectionId: connection.id,
+      update: { lastSyncStatus: 'error', lastSyncError: error.message, positionSource: 'unavailable' },
       create: {
-        userId,
         lastSyncedAt: new Date(),
         lastSyncStatus: 'error',
         lastSyncError: error.message,
-        inSync: false
+        inSync: false,
+        mismatchCount: 0,
+        mismatchDetails: [],
+        positionSource: 'unavailable'
       }
-    })
+    }).catch(() => {})
     throw error
+  }
+}
+
+export async function reconcileBrokerActivity(userId, { portfolioId = null, prismaClient = prisma, fetchOrders = fetchAlpacaOrders, fetchPositions = fetchAlpacaPositions } = {}) {
+  const selected = await externalPortfolios(userId, portfolioId, prismaClient)
+  if (selected.error) return notApplicable('portfolio_not_found')
+  if (!selected.portfolios.length) return notApplicable('no_external_portfolio')
+  const results = []
+  for (const portfolio of selected.portfolios) {
+    results.push(await reconcilePortfolio(userId, portfolio, { prismaClient, fetchOrders, fetchPositions }))
+  }
+  if (results.length === 1) return results[0]
+  return {
+    applicable: results.some((row) => row.applicable !== false),
+    portfolios: results,
+    imported: results.reduce((sum, row) => sum + (row.imported || 0), 0),
+    scannedOrders: results.reduce((sum, row) => sum + (row.scannedOrders || 0), 0),
+    inSync: results.some((row) => row.inSync === false) ? false : results.every((row) => row.inSync === true) ? true : null,
+    mismatchCount: results.reduce((sum, row) => sum + (row.mismatchCount || 0), 0)
   }
 }
 
@@ -434,54 +473,52 @@ export async function reconcileBrokerActivity(userId) {
  * Platform-wide broker fleet status and drift radar for administrator inspection.
  */
 export async function getBrokerFleetStatus({ prismaClient = prisma } = {}) {
-  const sim = simulationConfig()
-  const [accounts, checkpoints, users] = await Promise.all([
-    prismaClient.brokerAccount.findMany({
-      select: { id: true, userId: true, paper: true, status: true, lastVerifiedAt: true, createdAt: true, updatedAt: true }
-    }).catch(() => []),
+  const [connections, checkpoints, users] = await Promise.all([
+    prismaClient.brokerConnection.findMany().catch(() => []),
     prismaClient.brokerSyncCheckpoint.findMany().catch(() => []),
     prismaClient.user.findMany({ select: { id: true, email: true, name: true } }).catch(() => [])
   ])
 
   const userMap = new Map(users.map((u) => [u.id, u]))
-  const checkpointMap = new Map(checkpoints.map((c) => [c.userId, c]))
-
-  const totalConnected = accounts.length
-  const paperCount = accounts.filter((a) => a.paper !== false).length
-  const liveCount = accounts.filter((a) => a.paper === false).length
-
+  const checkpointMap = new Map(checkpoints.filter((row) => row.brokerConnectionId).map((row) => [row.brokerConnectionId, row]))
+  const paperCount = connections.filter((row) => row.environment !== PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE).length
+  const liveCount = connections.filter((row) => row.environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE).length
   let inSyncCount = 0
   let driftedCount = 0
   const driftedAccounts = []
 
-  for (const acc of accounts) {
-    const cp = checkpointMap.get(acc.userId)
-    const user = userMap.get(acc.userId)
-    const inSync = cp ? cp.inSync : true
-    const mismatchCount = cp ? cp.mismatchCount : 0
-
-    if (!inSync || mismatchCount > 0) {
+  for (const connection of connections) {
+    if (connection.status !== 'active') continue
+    const cp = checkpointMap.get(connection.id)
+    const user = userMap.get(connection.userId)
+    const live = connection.environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE
+    const unavailable = !cp || cp.positionSource === 'unavailable' || cp.lastSyncStatus === 'unavailable'
+    const inSync = unavailable ? null : cp.inSync
+    const mismatchCount = unavailable ? 0 : cp.mismatchCount
+    if (inSync === false || mismatchCount > 0) {
       driftedCount += 1
       driftedAccounts.push({
-        userId: acc.userId,
+        userId: connection.userId,
         userEmail: user?.email ?? 'unknown',
-        paper: acc.paper !== false,
+        portfolioId: cp?.portfolioId ?? null,
+        brokerConnectionId: connection.id,
+        paper: !live,
         lastSyncedAt: cp?.lastSyncedAt ?? null,
         lastSyncStatus: cp?.lastSyncStatus ?? 'pending',
         mismatchCount,
         mismatchDetails: Array.isArray(cp?.mismatchDetails) ? cp.mismatchDetails : [],
         positionSource: cp?.positionSource ?? 'unknown'
       })
-    } else {
+    } else if (inSync === true) {
       inSyncCount += 1
     }
   }
 
   return {
     timestamp: new Date().toISOString(),
-    simulatedMode: sim.enabled,
+    simulatedMode: simulationConfig().enabled,
     fleet: {
-      totalAccounts: totalConnected,
+      totalAccounts: connections.length,
       paperAccounts: paperCount,
       liveAccounts: liveCount,
       inSyncAccounts: inSyncCount,
@@ -492,30 +529,23 @@ export async function getBrokerFleetStatus({ prismaClient = prisma } = {}) {
 }
 
 /**
- * Triggers an on-demand reconciliation sweep across all connected broker accounts.
+ * Triggers an on-demand reconciliation sweep across active external paper portfolios.
  */
 export async function reconcileBrokerFleet({ prismaClient = prisma } = {}) {
-  const accounts = await prismaClient.brokerAccount.findMany({
-    where: { status: 'active' },
-    select: { userId: true }
-  }).catch(() => [])
-
-  const results = {
-    total: accounts.length,
-    succeeded: 0,
-    failed: 0,
-    errors: []
-  }
-
-  for (const acc of accounts) {
+  const portfolios = typeof prismaClient.portfolio?.findMany === 'function'
+    ? await prismaClient.portfolio.findMany({ where: { environment: PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER, status: PORTFOLIO_STATUSES.ACTIVE } }).catch(() => [])
+    : []
+  const targets = portfolios.filter((portfolio) => portfolio.brokerConnectionId)
+  const results = { total: targets.length, succeeded: 0, failed: 0, errors: [] }
+  for (const portfolio of targets) {
     try {
-      await reconcileBrokerActivity(acc.userId)
+      const result = await reconcileBrokerActivity(portfolio.userId, { portfolioId: portfolio.id, prismaClient })
+      if (result.applicable === false) continue
       results.succeeded += 1
     } catch (err) {
       results.failed += 1
-      results.errors.push({ userId: acc.userId, error: err.message })
+      results.errors.push({ userId: portfolio.userId, portfolioId: portfolio.id, error: err.message })
     }
   }
-
   return results
 }

@@ -252,6 +252,7 @@ model Execution {
   activeIntentKey String? @unique
   // Broker fields
   brokerOrderId  String?   @unique
+  brokerConnectionId String? @db.VarChar(191)
   brokerStatus   String?
   submittedAt    DateTime?
   // Set before every broker submit. If a submit's outcome is unknown (lost response),
@@ -300,6 +301,7 @@ model Execution {
   @@index([status, filledAt])          // daily loss rule: today's fills
   @@index([createdAt, id])             // cursor pagination
   @@index([userId])
+  @@index([brokerConnectionId])
 }
 
 model ExecutionAudit {
@@ -336,20 +338,24 @@ model BrokerAccount {
 }
 
 model BrokerSyncCheckpoint {
-  id               String    @id @default(cuid()) @db.VarChar(191)
-  userId           String    @unique
-  lastSyncedAt     DateTime?
-  lastSyncStatus   String    @default("never") // never | ok | error
-  lastSyncError    String?
-  lastSyncOrderAt  DateTime?
-  inSync           Boolean   @default(true)
-  mismatchCount    Int       @default(0)
-  mismatchDetails  Json?
-  positionSource   String    @default("db") // db | broker
-  createdAt        DateTime  @default(now())
-  updatedAt        DateTime  @updatedAt
+  id                 String    @id @default(cuid()) @db.VarChar(191)
+  userId             String    @db.VarChar(191)
+  portfolioId        String?   @db.VarChar(191)
+  brokerConnectionId String?   @db.VarChar(191)
+  lastSyncedAt       DateTime?
+  lastSyncStatus     String    @default("never") // never | ok | error | unavailable | not_applicable
+  lastSyncError      String?
+  lastSyncOrderAt    DateTime?
+  inSync             Boolean   @default(true)
+  mismatchCount      Int       @default(0)
+  mismatchDetails    Json?
+  positionSource     String    @default("db") // db | broker | unavailable | internal_sim
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
 
+  @@unique([portfolioId, brokerConnectionId], map: "BrokerSyncCheckpoint_portfolio_connection")
   @@index([userId])
+  @@index([brokerConnectionId])
   @@index([lastSyncedAt])
 }
 

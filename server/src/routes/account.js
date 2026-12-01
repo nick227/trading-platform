@@ -13,7 +13,7 @@ import {
 } from '../services/accountDomainService.js'
 
 function requestedPortfolioId(request) {
-  const id = request.query?.portfolioId
+  const id = request.query?.portfolioId ?? request.body?.portfolioId
   return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
@@ -179,14 +179,14 @@ export default async function accountRoutes(fastify) {
 
   fastify.get('/reconcile-status', async (request, reply) => {
     const userId = request.user.id
-    const status = await getReconcileStatus(String(userId))
+    const status = await getReconcileStatus(String(userId), { portfolioId: requestedPortfolioId(request) })
     return reply.send(status)
   })
 
   fastify.post('/reconcile', async (request, reply) => {
     const userId = request.user.id
     try {
-      const result = await reconcileBrokerActivity(String(userId))
+      const result = await reconcileBrokerActivity(String(userId), { portfolioId: requestedPortfolioId(request) })
       return reply.send(result)
     } catch (error) {
       if (error?.code === 'BROKER_NOT_CONFIGURED' || error?.code === 'BROKER_CREDENTIALS_INVALID') {

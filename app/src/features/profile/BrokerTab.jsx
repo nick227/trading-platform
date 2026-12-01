@@ -239,14 +239,16 @@ export default function BrokerTab() {
           </div>
 
           <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', marginBottom: 8 }}>
-            {reconcileStatus?.inSync ? (
+            {reconcileStatus?.inSync === true ? (
               <span className="tl-tag tl-tag--sim">
                 ✓ Ledger In Sync (0 Mismatches)
               </span>
-            ) : (
+            ) : reconcileStatus?.inSync === false ? (
               <span className="tl-tag" style={{ background: 'var(--tl-negative-surface, rgba(211, 47, 47, 0.1))', color: 'var(--tl-negative, #d32f2f)' }}>
                 ⚠ Position Drift ({reconcileStatus?.mismatchCount || 0} mismatches)
               </span>
+            ) : (
+              <span className="tl-tag">Account observation unavailable</span>
             )}
             <span style={{ fontSize: 12.5, color: 'var(--tl-muted)' }}>
               Source: <strong style={{ color: 'var(--tl-ink)' }}>{reconcileStatus?.positionSource?.toUpperCase() || 'DB'}</strong>

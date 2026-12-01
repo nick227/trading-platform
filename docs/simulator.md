@@ -32,5 +32,7 @@ Registration and the admin seed set `DEFAULT_PAPER_STARTING_CASH` (10,000) only 
 
 `Portfolio.environment` chooses the account read. `internal_sim` is TradeLoom Paper: opening capital is `cashBalance`, current cash adds only external cash entries, and fills are applied once. `initial_funding` and fill cash entries are ledger copies of those figures and are not added again. `alpaca_paper` is a different portfolio. Its cash, equity, and holdings come from that portfolio's `BrokerConnection`. A missing or unreachable connection is unavailable. It is not replaced with the simulator balance or another portfolio's credentials. `alpaca_live` stays unavailable while live execution is disabled.
 
+Reconciliation follows the same boundary. A checkpoint belongs to one portfolio and one paper connection. Internal simulated executions are not compared with an external paper account. A disconnected or replaced connection does not rewrite another connection's executions or checkpoint. If the paper account cannot be observed, the result is unavailable: no simulated balance and no in-sync result are written in its place.
+
 ## Deploys
 The worker waits for the database schema to match its build before starting any loop (`worker/src/db/schemaGate.js`). This makes it safe for Railway to start the worker before the API's pre-deploy `prisma db push`.
