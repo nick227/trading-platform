@@ -1,224 +1,35 @@
-import { useState, useMemo } from 'react'
+import { useId, useState } from 'react'
 import { calculateOrderPreview } from '../../../utils/orderPreview.js'
-import { usePendingOrders } from '../../../hooks/usePendingOrders.js'
-import { isMarketClosed } from '../../../utils/market.js'
 
-/**
- * OrderTicket — self-contained order entry form.
- * Manages form state internally and calls onSubmit(orderData) on confirm.
- *
- * Props:
- *   selectedStock  — { symbol, name, price }
- *   bankBalance    — number
- *   onSubmit       — (orderData) => void
- *   bootstrapData  — optional bootstrap payload (currently unused; available for extensions)
- */
-export default function OrderTicket({ selectedStock, bankBalance, onSubmit, bootstrapData, brokerConnected = true }) {
-  const [orderType, setOrderType] = useState('BUY')
-  const [fillType, setFillType] = useState('MARKET')
-  const [orderAmount, setOrderAmount] = useState('')
-  const [orderQuantity, setOrderQuantity] = useState('')
-  const [limitPrice, setLimitPrice] = useState('')
-  const [stopPrice, setStopPrice] = useState('')
-
-  const { pendingOrders } = usePendingOrders({ enabled: true, pollIntervalMs: 10000 })
-
-  const quantityNum = Number(orderQuantity)
-  const hasMeaningfulInput = Number.isFinite(quantityNum) && quantityNum > 0
-
-  const currentShares = bootstrapData?.userOwnership?.currentShares ?? 0
-
-  const preview = useMemo(
-    () =>
-      calculateOrderPreview({
-        orderType,
-        quantity: orderQuantity,
-        amount: orderAmount,
-        price: selectedStock?.price ?? 0,
-        bankBalance: bankBalance ?? 0,
-        currentShares,
-        pendingOrders,
-      }),
-    [orderType, orderQuantity, orderAmount, selectedStock?.price, bankBalance, currentShares, pendingOrders]
-  )
-
-  const handleSubmit = () => {
-    if (!selectedStock || !preview) return
-    onSubmit({
-      id: Date.now(),
-      type: orderType,
-      asset: selectedStock.symbol,
-      assetName: selectedStock.name,
-      quantity: preview.quantity,
-      amount: preview.totalValue,
-      price: selectedStock.price,
-      fillType,
-      limitPrice: fillType === 'LIMIT' ? parseFloat(limitPrice) || null : null,
-      stopPrice: fillType === 'STOP' ? parseFloat(stopPrice) || null : null,
-      timestamp: new Date().toISOString(),
-      scheduledFor: null,
-    })
-  }
-
-  const marketIsClosed = isMarketClosed()
-  const canSubmit = Boolean(
-    preview?.canAfford &&
-      hasMeaningfulInput &&
-      brokerConnected &&
-      !marketIsClosed
-  )
-  const showInsufficientWarning = Boolean(hasMeaningfulInput && preview?.canAfford === false)
-
-  return (
-    <article className="card card-pad-sm">
-      <div className="panel-header">
-        <h3 className="panel-title">Place Order</h3>
-      </div>
-
-      {!selectedStock ? (
-        <div className="panel-empty">Select a stock to place an order</div>
-      ) : (
-        <div className="stack-md">
-          <div className="stack-sm">
-            <div className="text-xs font-600 muted">Order Type</div>
-            <div className="l-grid-2">
-              {['BUY', 'SELL'].map((side) => (
-                <button
-                  key={side}
-                  className={`btn btn-sm btn-block ${orderType === side ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setOrderType(side)}
-                  type="button"
-                >
-                  {side === 'BUY' ? 'Buy' : 'Sell'}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          <div className="stack-sm">
-            <div className="text-xs font-600 muted">Fill Type</div>
-            <div className="l-grid-3fixed">
-              {['MARKET', 'LIMIT', 'STOP'].map((type) => (
-                <button
-                  key={type}
-                  className={`btn btn-xs btn-block ${fillType === type ? 'btn-primary' : 'btn-ghost'}`}
-                  onClick={() => setFillType(type)}
-                  type="button"
-                >
-                  {type}
-                </button>
-              ))}
-            </div>
-          </div>
-
-          {fillType === 'LIMIT' && (
-            <div className="field">
-              <label className="field-label" htmlFor="limit-price">
-                Limit Price
-              </label>
-              <input
-                id="limit-price"
-                className="field-input"
-                type="number"
-                value={limitPrice}
-                onChange={(e) => setLimitPrice(e.target.value)}
-                placeholder={`$${selectedStock.price?.toFixed(2) ?? '0.00'}`}
-              />
-            </div>
-          )}
-
-          {fillType === 'STOP' && (
-            <div className="field">
-              <label className="field-label" htmlFor="stop-price">
-                Stop Price
-              </label>
-              <input
-                id="stop-price"
-                className="field-input"
-                type="number"
-                value={stopPrice}
-                onChange={(e) => setStopPrice(e.target.value)}
-                placeholder={`$${selectedStock.price?.toFixed(2) ?? '0.00'}`}
-              />
-            </div>
-          )}
-
-          <div className="stack-sm">
-            <div className="text-xs font-600 muted">
-              {orderType === 'BUY' ? 'Number of Shares to Buy' : 'Number of Shares to Sell'}
-            </div>
-            <div className="l-grid-2">
-              <input
-                className="field-input"
-                type="number"
-                value={orderQuantity}
-                onChange={(e) => {
-                  setOrderQuantity(e.target.value)
-                  setOrderAmount('')
-                }}
-                placeholder="0 shares"
-                min={0}
-              />
-              <div className="subcard subcard-sm text-center text-xs muted">
-                {orderType === 'BUY'
-                  ? `Max: ${preview?.maxQuantity ?? '—'} shares`
-                  : `Available: ${preview?.maxQuantity ?? 0} shares`}
-              </div>
-            </div>
-          </div>
-
-          <div className="subcard">
-            <div className="stack-sm">
-              <div className="l-row text-sm">
-                <span className="muted">Est. {orderType === 'BUY' ? 'Cost' : 'Proceeds'}:</span>
-                <span className="font-600">${(preview?.totalValue ?? 0).toFixed(2)}</span>
-              </div>
-
-              {orderType === 'BUY' && preview?.pendingBuyValue > 0 && (
-                <div className="l-row text-xs">
-                  <span className="muted">Pending Orders:</span>
-                  <span className="text-warning font-600">-${preview.pendingBuyValue.toFixed(2)}</span>
-                </div>
-              )}
-
-              <div className="l-row text-sm">
-                <span className="muted">
-                  {orderType === 'BUY' && preview?.pendingBuyValue > 0 ? 'Effective Balance After:' : 'Balance After:'}
-                </span>
-                <span className={`${preview?.canAfford !== false ? 'text-positive' : 'text-negative'} font-600`}>
-                  ${(preview?.afterBalance ?? bankBalance).toFixed(2)}
-                </span>
-              </div>
-            </div>
-          </div>
-
-          {showInsufficientWarning && (
-            <div className="alert alert-error">
-              {orderType === 'BUY' ? 'Insufficient funds for this order' : 'Insufficient shares for this sale'}
-            </div>
-          )}
-
-          {marketIsClosed && (
-            <div className="alert alert-warn">
-              <div className="alert-title">Market currently closed</div>
-              <div className="text-sm">
-                Immediate orders are only available during market hours (9:30 AM – 4:00 PM ET). Use Schedule to choose a later time.
-              </div>
-            </div>
-          )}
-
-          {!brokerConnected && (
-            <div className="alert alert-error">
-              Connect your Alpaca credentials in Profile → Broker before placing orders.
-            </div>
-          )}
-
-          <button className="btn btn-sm btn-primary btn-block" onClick={handleSubmit} disabled={!canSubmit} type="button">
-            Review {orderType === 'BUY' ? 'Buy' : 'Sell'} Order
-          </button>
-        </div>
-      )}
-    </article>
-  )
+/** Pure paper entry form. Account loading, admission and lifecycle belong to PaperOrderTicket. */
+export default function OrderTicket({ selectedStock, bankBalance, currentShares = 0, initialSide = 'buy', initialMode = 'immediate', supportedModes = ['immediate'], onSubmit }) {
+  const id = useId()
+  const [side, setSide] = useState(initialSide)
+  const [mode, setMode] = useState(initialMode)
+  const [quantity, setQuantity] = useState('')
+  const numericQty = Number(quantity)
+  const supported = supportedModes.includes(mode) && mode === 'immediate'
+  const preview = calculateOrderPreview({ orderType: side.toUpperCase(), quantity, price: selectedStock.price, bankBalance, currentShares })
+  const validQuantity = Number.isFinite(numericQty) && numericQty > 0 && /^\d+(\.\d{1,4})?$/.test(quantity)
+  const valid = supported && validQuantity && Number.isFinite(preview?.totalValue) && preview?.canAfford
+  return <form className="stack-md" onSubmit={event => { event.preventDefault(); if (valid) onSubmit({ side, mode, quantity: numericQty, preview }) }}>
+    <label htmlFor={`${id}-side`}>Transaction</label>
+    <select id={`${id}-side`} className="field-input" value={side} onChange={event => setSide(event.target.value)}>
+      <option value="buy">Buy</option><option value="sell">Sell</option>
+    </select>
+    <label htmlFor={`${id}-mode`}>Paper transaction mode</label>
+    <select id={`${id}-mode`} className="field-input" value={mode} onChange={event => setMode(event.target.value)}>
+      <option value="immediate">Immediate simulation</option>
+      <option value="target_price" disabled>Target price — unavailable</option>
+      <option value="conditional" disabled>Conditional — unavailable</option>
+    </select>
+    {!supported && <p role="alert">This paper transaction mode is not supported yet. Choose immediate simulation.</p>}
+    <label htmlFor={`${id}-quantity`}>Number of shares</label>
+    <input id={`${id}-quantity`} className="field-input" inputMode="decimal" type="number" min="0.0001" step="0.0001" value={quantity} onChange={event => setQuantity(event.target.value)} />
+    <p>Available cash: ${bankBalance.toFixed(2)} · Sellable manual shares: {currentShares}</p>
+    {validQuantity && <p>Estimated {side === 'buy' ? 'cost' : 'proceeds'}: ${preview?.totalValue?.toFixed(2) ?? '—'}</p>}
+    {quantity && !validQuantity && <p role="alert">Enter a positive quantity with at most four decimal places.</p>}
+    {validQuantity && !preview?.canAfford && <p role="alert">{side === 'buy' ? 'Insufficient available cash.' : 'Insufficient manually owned shares.'}</p>}
+    <button className="btn btn-primary" type="submit" disabled={!valid}>Review {side === 'buy' ? 'buy' : 'sell'} order</button>
+  </form>
 }
-

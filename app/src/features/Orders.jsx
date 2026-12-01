@@ -1,19 +1,18 @@
 import { PageIdentity } from '../components/content/ContentBlocks'
-import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
+import { useLocation, useSearchParams } from 'react-router-dom'
 import { useState, useEffect, useMemo, useRef, useCallback } from 'react'
-import { useApp } from '../app/AppProvider'
 import { get } from '../api/client.js'
 import { getAvailableStocks } from '../services/marketData.js'
 import { useOrderBootstrap } from '../hooks/useOrderBootstrap.js'
 import { useChartHistory } from '../hooks/useChartHistory.js'
-import { formatETNextOpen, isMarketClosed, getQuoteFreshness } from '../utils/market.js'
+import { isMarketClosed, getQuoteFreshness } from '../utils/market.js'
 
 import SearchableDropdown from './orders/components/SearchableDropdown.jsx'
 import PriceChart from './orders/components/PriceChart.jsx'
 import AlphaPanel from './orders/components/AlphaPanel.jsx'
 import CompanyPanel from './orders/components/CompanyPanel.jsx'
 import TickerStatsPanel from './orders/components/TickerStatsPanel.jsx'
-import OrderTicket from './orders/components/OrderTicket.jsx'
+import PaperOrderTicket from './orders/components/PaperOrderTicket.jsx'
 import OwnershipPanel from './orders/components/OwnershipPanel.jsx'
 import RecentExecutions from './orders/components/RecentExecutions.jsx'
 import SchedulingAndBotsPanel from './orders/components/SchedulingAndBotsPanel.jsx'
@@ -22,7 +21,6 @@ import ResearchPanel from './orders/components/ResearchPanel.jsx'
 import RecommendationPanel from './orders/components/RecommendationPanel.jsx'
 import EngineSignalsPanel from './orders/components/EngineSignalsPanel.jsx'
 import PendingOrdersWidget from '../components/PendingOrdersWidget.jsx'
-import TimezoneClock from '../components/TimezoneClock.jsx'
 import { useAuth } from '../app/AuthProvider'
 import PageSkeleton from '../components/PageSkeleton.jsx'
 import ErrorState from '../components/ErrorState.jsx'
@@ -30,10 +28,8 @@ import usePageData from '../hooks/usePageData.js'
 import pageTitleService from '../services/pageTitleService.js'
 
 export default function Orders() {
-  const navigate = useNavigate()
   const location = useLocation()
   const [searchParams] = useSearchParams()
-  const { dispatch } = useApp()
 
   // ── Stock list ──────────────────────────────────────────────────────────────
   const [stocks, setStocks] = useState([])
@@ -41,14 +37,16 @@ export default function Orders() {
   const [stocksLoading, setStocksLoading] = useState(true)
   const [chartRange, setChartRange] = useState('1Y')
 
-  // ── Alpaca account (loaded once) ────────────────────────────────────────────
-  const [alpacaAccount, setAlpacaAccount] = useState(null)
-  const [marketClock, setMarketClock] = useState(null)
+  // ── Internal paper account ────────────────────────────────────────────
+  const [paperContext, setPaperContext] = useState(null)
+  const [ownershipData, setOwnershipData] = useState(null)
+  const marketStatus = isMarketClosed() ? 'CLOSED' : 'OPEN'
+  const nextOpen = null
   const [pageInitError, setPageInitError] = useState(null)
 
   // ── Bootstrap data (via hook — AbortController-based race protection) ───────
   const {
-    bootstrapData, loading: bootstrapLoading, error: bootstrapError,
+    bootstrapData: marketBootstrapData, loading: bootstrapLoading, error: bootstrapError,
     refresh: refreshBootstrap,
   } = useOrderBootstrap(selectedStock?.symbol, '1Y', setSelectedStock)
 
@@ -194,15 +192,23 @@ export default function Orders() {
     }
   }, [selectedStock?.symbol, setSelectedStock])
 
-  // ── Derived account values ──────────────────────────────────────────────────
-  const bankBalance = alpacaAccount?.buyingPower ?? 0
-  const bankConnected = !!alpacaAccount
-  const accountNumber = alpacaAccount?.accountNumber
-    ? `...${String(alpacaAccount.accountNumber).slice(-4)}` : '———'
-  const buyingPower = alpacaAccount?.buyingPower ?? 0
-  const patternDayTrader = alpacaAccount?.patternDayTrader ?? false
-  const marketStatus = marketClock ? (marketClock.isOpen ? 'OPEN' : 'CLOSED') : '—'
-  const nextOpen = formatETNextOpen(marketClock?.nextOpen)
+  const accountRequest = useRef(0)
+  const refreshPaperAccount = useCallback(async () => {
+    const request = ++accountRequest.current
+    setPaperContext(null)
+    setOwnershipData(null)
+    if (!selectedStock?.symbol) return
+    const symbol = selectedStock.symbol
+    const [context, ownership] = await Promise.allSettled([
+      get('/orders/context', { ticker: symbol }),
+      get('/orders/bootstrap', { ticker: symbol })
+    ])
+    if (request !== accountRequest.current) return
+    setPaperContext(context.status === 'fulfilled' ? context.value : null)
+    setOwnershipData(ownership.status === 'fulfilled' ? ownership.value : null)
+  }, [selectedStock?.symbol])
+  useEffect(() => { refreshPaperAccount(); return () => { accountRequest.current += 1 } }, [refreshPaperAccount])
+  const bootstrapData = { ...marketBootstrapData, userOwnership: ownershipData?.ticker === selectedStock?.symbol ? ownershipData?.userOwnership : null }
 
   // ── Load stock list ─────────────────────────────────────────────────────────
   const fetchOrdersPage = useCallback(async () => {
@@ -210,13 +216,11 @@ export default function Orders() {
     try {
       setPageInitError(null)
       setStocksLoading(true)
-      const [stocksResult, accountRes, clockRes] = await Promise.allSettled([
+      const [stocksResult] = await Promise.allSettled([
         getAvailableStocks(),
-        get('/alpaca/account'),
-        get('/alpaca/market-clock'),
       ])
 
-      console.log('fetchOrdersPage results:', { stocksResult: stocksResult.status, accountRes: accountRes.status, clockRes: clockRes.status })
+
 
       if (stocksResult.status === 'fulfilled') {
         const stockList = Array.isArray(stocksResult.value) ? stocksResult.value : []
@@ -233,8 +237,7 @@ export default function Orders() {
         throw loadError
       }
 
-      if (accountRes.status === 'fulfilled') setAlpacaAccount(accountRes.value)
-      if (clockRes.status === 'fulfilled') setMarketClock(clockRes.value)
+
 
       return true
     } finally {
@@ -260,11 +263,6 @@ export default function Orders() {
     if (match) setSelectedStock(match)
   }, [searchParams, stocks])
 
-  // ── Navigate to order confirmation ──────────────────────────────────────────
-  const handleSubmit = (orderData) => {
-    dispatch({ type: 'SELECT_ORDER', payload: orderData.id })
-    navigate('/orders/confirm', { state: { order: orderData } })
-  }
   const { user, brokerStatus } = useAuth()
   const brokerConnected = Boolean(brokerStatus?.connected)
 
@@ -279,55 +277,10 @@ export default function Orders() {
       <div className="container orders">
         <PageIdentity title="Trade stocks" description="Choose a stock, review the available balance and inspect the order details before submitting. Prices and execution times may change." />
 
-        {/* Account header */}
         <header className="orders-header">
-          <div className="orders-header-left meta-kpis">
-            {pageLoading ? (
-              <>
-                <div className="meta-kpi">
-                  <div className="meta-label">Account</div>
-                  <div className="skeleton-block" style={{ height: 20, width: 120 }} />
-                </div>
-                <div className="meta-kpi">
-                  <div className="meta-label">Cash available</div>
-                  <div className="skeleton-block" style={{ height: 28, width: 150 }} />
-                </div>
-                <div className="meta-kpi">
-                  <div className="meta-label">Available to trade</div>
-                  <div className="skeleton-block" style={{ height: 20, width: 100 }} />
-                </div>
-              </>
-            ) : (
-              <>
-                <div className="meta-kpi">
-                  <div className="meta-label">Account</div>
-                  <div className="meta-value">Individual {accountNumber}</div>
-                </div>
-                <div className="meta-kpi">
-                  <div className="meta-label">Available Funds</div>
-                  <div className="meta-value-lg text-positive">${bankBalance.toLocaleString()}</div>
-                </div>
-                <div className="meta-kpi">
-                  <div className="meta-label">Buying Power</div>
-                  <div className="meta-value">${buyingPower.toLocaleString()}</div>
-                </div>
-              </>
-            )}
-          </div>
-
-          <div className="orders-header-right">
-            <div className="row text-sm">
-              {bankConnected ? '' : 'Connecting...'}
-              <TimezoneClock />
-            </div>
-          </div>
+          <p>{paperContext?.portfolio?.name ?? 'Simulated paper account'} · no real money</p>
+          <p>Available cash: {paperContext ? `$${paperContext.availableCash.toFixed(2)}` : '—'}</p>
         </header>
-
-        {!brokerConnected && (
-          <div className="alert alert-error mb-4">
-            Alpaca is not connected. Go to Profile → Broker to add credentials before trading or creating bots.
-          </div>
-        )}
 
         {/* 2-column layout */}
         <div className="orders-grid">
@@ -452,12 +405,11 @@ export default function Orders() {
                 <div className="skeleton-block" style={{ height: 200, width: '100%' }} />
               </article>
             ) : (
-              <OrderTicket
-                selectedStock={selectedStock}
-                bankBalance={bankBalance}
-                onSubmit={handleSubmit}
-                bootstrapData={bootstrapData}
-                brokerConnected={brokerConnected}
+              <PaperOrderTicket
+                symbol={selectedStock.symbol}
+                name={selectedStock.name}
+                onRecorded={refreshPaperAccount}
+                onStatusChange={refreshPaperAccount}
               />
             )}
             <OwnershipPanel selectedStock={selectedStock} bootstrapData={bootstrapData} loading={bootstrapLoading} />
