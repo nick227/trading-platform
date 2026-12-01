@@ -28,7 +28,4 @@
   border-bottom: 1px solid var(--tl-line);
 }
 .tl-manage-row p { margin: 2px 0 0; }
-.tl-proposal-group + .tl-proposal-group { margin-top: 16px; }
-.tl-proposal-group h3 { margin: 0 0 6px; font-size: 14px; }
-.tl-proposal-group li { display: flex; justify-content: space-between; gap: 12px; padding: 6px 0; }
 .tl-proposal-weight { color: var(--tl-muted); font-variant-numeric: tabular-nums; }

@@ -2,6 +2,7 @@ import prisma from '../loaders/prisma.js'
 import { createBuyListService } from '../services/community/buyListService.js'
 import { CommunityNotFoundError } from '../services/community/errors.js'
 import { personalityStarter } from '../services/community/personalityRoster.js'
+import { PAPER_ORDER_NOTIONAL_CAP } from '../services/community/personalityBuyListInit.js'
 
 const KIND_LABEL = { buy: 'Buy List', sell: 'Sell List', trade: 'Trade List' }
 
@@ -65,7 +66,7 @@ export default async function publicBuyListRoutes(app) {
         select: { ticker: true, direction: true, filledQuantity: true, filledPrice: true, simSession: true }
       })
       reply.header('Cache-Control', 'public, max-age=60')
-      return { data: { ...view, publicationId: found.publication.id, recorded } }
+      return { data: { ...view, orderCap: PAPER_ORDER_NOTIONAL_CAP, recorded } }
     } catch (err) {
       return sendCommunityError(reply, err)
     }

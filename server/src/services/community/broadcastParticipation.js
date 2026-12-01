@@ -4,7 +4,7 @@
  */
 import { simulationStance } from './simulationStance.js'
 
-export const PARTICIPATION_LIMIT = 'A mirrored trade is a paper fill on your account. It uses a portion of your account, never their share count, and never your whole account. A sale cannot exceed shares you already hold. Their balance stays private, and yours stays private.'
+export const PARTICIPATION_LIMIT = 'A synced paper fill uses a portion of your account. It does not copy their share count, and a sale cannot exceed shares you already hold.'
 
 export function broadcastStance() {
   return simulationStance(5, 5)

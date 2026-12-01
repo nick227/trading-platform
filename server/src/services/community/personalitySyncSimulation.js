@@ -11,6 +11,12 @@ import { simOrderId } from '../simulationService.js'
 import { generateId, ID_PREFIXES } from '../../utils/idGenerator.js'
 import { capPaperOrder, simulationStance } from './simulationStance.js'
 
+function fillTime(fill) {
+  if (fill.filledAt) return new Date(fill.filledAt).getTime()
+  if (fill.simSession) return new Date(`${fill.simSession}T00:00:00Z`).getTime()
+  return 0
+}
+
 function onSession(fill, session) {
   if (fill.simSession === session) return true
   const filled = fill.filledAt ? new Date(fill.filledAt).toISOString().slice(0, 10) : ''
@@ -39,7 +45,7 @@ async function readerPaper(db, userId) {
 export async function simulateSyncedPersonalities({ session, db = prisma, now = new Date() } = {}) {
   if (!session || typeof db.personalitySync?.findMany !== 'function') return []
   const syncs = await db.personalitySync.findMany({
-    include: { profile: { select: { id: true, handle: true, featuredPortfolioId: true, broadcasting: true } } }
+    include: { profile: { select: { id: true, handle: true, featuredPortfolioId: true, broadcasting: true, broadcastingSince: true } } }
   })
   const results = []
   for (const sync of syncs) {
@@ -60,8 +66,11 @@ export async function simulateSyncedPersonalities({ session, db = prisma, now = 
     const recorded = await db.execution.findMany({
       where: { portfolioId: profile.featuredPortfolioId, status: 'filled' }
     })
+    const since = profile.broadcasting === true
+      ? (profile.broadcastingSince ? new Date(profile.broadcastingSince).getTime() : Number.POSITIVE_INFINITY)
+      : 0
     const sourceFills = recorded
-      .filter(fill => fill.userId !== sync.userId && onSession(fill, session) && !String(fill.sourceId ?? '').startsWith('paper-sync:'))
+      .filter(fill => fill.userId !== sync.userId && onSession(fill, session) && fillTime(fill) >= since && !String(fill.sourceId ?? '').startsWith('paper-sync:'))
       .sort((a, b) => new Date(a.filledAt ?? 0) - new Date(b.filledAt ?? 0))
     if (!sourceFills.length) {
       results.push({ handle: profile.handle, status: 'waiting_for_source', session })

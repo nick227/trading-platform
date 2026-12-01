@@ -157,3 +157,15 @@ export function loadPublishedBuyList(id) {
 export function loadMySyncs() {
   return get('/community/syncs')
 }
+
+export function loadSavedLists() {
+  return get('/community/saved-buy-lists')
+}
+
+export function savePublishedList(id) {
+  return post(`/community/buy-lists/${encodeURIComponent(id)}/save`, {})
+}
+
+export function unsavePublishedList(id) {
+  return del(`/community/buy-lists/${encodeURIComponent(id)}/save`)
+}

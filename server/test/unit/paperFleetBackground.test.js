@@ -167,6 +167,36 @@ describe('background paper simulation', () => {
     expect(quietBroadcast.executions.filter(row => row.userId === 'reader')).toHaveLength(0)
   })
 
+  it('does not replay a fill from before broadcasting resumed, and does not repeat a later fill', async () => {
+    const { db, executions, syncs, papers } = store()
+    papers.set('reader', paperAccount())
+    syncs.push({
+      id: 'sync_1', userId: 'reader', aggressiveness: 5, riskTolerance: 5,
+      profile: {
+        id: 'prof_1', handle: 'ada', featuredPortfolioId: 'prt_source',
+        broadcasting: true, broadcastingSince: '2026-11-27T20:00:00Z'
+      }
+    })
+    executions.push(
+      {
+        id: 'exe_paused', userId: 'ada', portfolioId: 'prt_source', ticker: 'SPY',
+        direction: 'buy', quantity: 2, price: 500, status: 'filled', simSession: SESSION,
+        filledQuantity: 2, filledPrice: 500, filledAt: '2026-11-27T15:00:00Z', sourceId: 'paper-now'
+      },
+      {
+        id: 'exe_live', userId: 'ada', portfolioId: 'prt_source', ticker: 'QQQ',
+        direction: 'buy', quantity: 3, price: 400, status: 'filled', simSession: SESSION,
+        filledQuantity: 3, filledPrice: 400, filledAt: '2026-11-27T21:00:00Z', sourceId: 'paper-now'
+      }
+    )
+    const first = await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:30:00Z') })
+    const reader = executions.filter(row => row.userId === 'reader')
+    expect(first[0].status).toBe('simulated')
+    expect(reader.map(row => row.ticker)).toEqual(['QQQ'])
+    await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:40:00Z') })
+    expect(executions.filter(row => row.userId === 'reader')).toHaveLength(1)
+  })
+
   it('leaves a manual paper order at the requested quantity', async () => {
     const { db, papers } = store()
     papers.set('reader', paperAccount())

@@ -1217,6 +1217,7 @@ model PublicProfile {
   featuredScheduleId       String?   @db.VarChar(191)
   featuredPortfolioId      String?   @db.VarChar(191)         // Opaque ref to Portfolio.id
   broadcasting             Boolean   @default(false)
+  broadcastingSince        DateTime?
   status                   String    @default("active") @db.VarChar(16) // active | archived
   revision                 Int       @default(0)
   createdAt                DateTime  @default(now())
@@ -1291,6 +1292,7 @@ model BuyList {
 
   profile          PublicProfile?   @relation(fields: [profileId], references: [id], onDelete: Restrict)
   versions         BuyListVersion[]
+  saves            SavedBuyList[]
   publishedVersion BuyListVersion?  @relation("PublishedBuyList", fields: [publishedVersionId], references: [id], onDelete: Restrict)
 
   @@index([ownerUserId, status, createdAt])
@@ -1318,6 +1320,18 @@ model BuyListVersion {
 
   @@unique([buyListId, version])
   @@index([contentHash])
+}
+
+model SavedBuyList {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  buyListId String   @db.VarChar(191)
+  createdAt DateTime @default(now())
+
+  buyList BuyList @relation(fields: [buyListId], references: [id], onDelete: Restrict)
+
+  @@unique([userId, buyListId])
+  @@index([userId, createdAt])
 }
 
 // Immutable, content-addressed, portable snapshot of a published ResearchPartner +

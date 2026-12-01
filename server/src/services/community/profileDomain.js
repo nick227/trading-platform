@@ -315,6 +315,7 @@ export function validatePublicProfilePatch(rawPatch, existingProfile) {
       throw new CommunityValidationError('broadcasting must be true or false', { field: 'broadcasting' })
     }
     out.broadcasting = patch.broadcasting
+    if (patch.broadcasting === true && !existingProfile?.broadcasting) out.broadcastingSince = new Date()
   }
   const willBroadcast = 'broadcasting' in out ? out.broadcasting : Boolean(existingProfile?.broadcasting)
   const portfolioId = 'featuredPortfolioId' in out ? out.featuredPortfolioId : existingProfile?.featuredPortfolioId

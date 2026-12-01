@@ -118,6 +118,7 @@ function AppLayout() {
     const pageName = routeNameMap[location.pathname] ||
       (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
        location.pathname.startsWith('/admin/tasks/') ? 'Admin — Task history' :
+       location.pathname.startsWith('/lists/') ? 'List' :
        location.pathname.startsWith('/u/') ? 'Public Profile' :
        location.pathname.startsWith('/strategies/') ? 'Community' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :

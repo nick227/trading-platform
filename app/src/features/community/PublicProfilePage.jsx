@@ -25,7 +25,7 @@ import IdentityHeader from './relationship/IdentityHeader'
 import RelationshipControls from './relationship/RelationshipControls'
 import BroadcastPanel from './relationship/BroadcastPanel'
 import BroadcastControl from './relationship/BroadcastControl'
-import ListProposal from './relationship/ListProposal'
+import './list-detail.css'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -215,12 +215,10 @@ export default function PublicProfilePage() {
       </ContentSection>
 
       {buyList && (
-        <ContentSection title={buyList.listKind === 'sell' ? 'Sell List' : buyList.listKind === 'trade' ? 'Trade List' : 'Buy List'} testId="section-buy-list">
-          <h3 className="tl-content-subheading">{buyList.name}</h3>
-          {buyList.description && <p>{buyList.description}</p>}
-          <p className="tl-small tl-muted">A published proposal. Percentages are within purchases or within sales.</p>
-          <ListProposal lines={buyList.lines} />
-        </ContentSection>
+        <section className="tl-studio-card" data-testid="section-buy-list">
+          <h2><Link to={`/lists/${buyList.id}`}>{buyList.name}</Link></h2>
+          <p className="tl-list-total"><span>Total</span><span>{moneyWhole(buyList.total)}</span></p>
+        </section>
       )}
 
       {showBroadcast && (

@@ -3,9 +3,10 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
-import { loadMySyncs } from '../community/communityApi'
+import { loadMySyncs, loadSavedLists } from '../community/communityApi'
 import { loadTransactions } from './homeApi'
-import MirroringSection from './MirroringSection'
+import SyncedSection from './SyncedSection'
+import SavedListsSection from './SavedListsSection'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
 import ActivityFeed from '../../ui/ActivityFeed'
@@ -24,8 +25,8 @@ const COLUMNS = [
 
 /** The paper account: value, holdings, pending orders, and completed transactions. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult, transactionsResult, syncResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadTransactions(), loadMySyncs()
+  const [valuationResult, botsResult, transactionsResult, syncResult, savedResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadTransactions(), loadMySyncs(), loadSavedLists()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -35,6 +36,7 @@ async function loadPortfolio() {
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
+    savedLists: savedResult.status === 'fulfilled' ? savedResult.value?.buyLists ?? [] : [],
     transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
   }
 }
@@ -194,13 +196,14 @@ export default function PortfolioPage() {
         <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
       </section>
 
-      <MirroringSection
+      <SyncedSection
         syncs={data.syncs ?? []}
         onUnsync={handle => setState(current => current.data ? {
           ...current,
           data: { ...current.data, syncs: current.data.syncs.filter(sync => sync.handle !== handle) }
         } : current)}
       />
+      <SavedListsSection lists={data.savedLists ?? []} />
 
       <PendingOrders rows={data.transactions ?? []} />
 

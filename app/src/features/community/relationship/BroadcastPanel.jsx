@@ -1,28 +1,29 @@
-import { ContentSection } from '../../../components/content/ContentBlocks'
 import ActivityHistory from './ActivityHistory'
 import PaperPreview from './PaperPreview'
+import StatusMark, { broadcastStatus } from './StatusMark'
+import '../list-detail.css'
 
-/** Both sides of a broadcast: what is shared, and what it means on your account. */
+/** Shared activity and the reader's own recorded participation. */
 export default function BroadcastPanel({ isOwner, broadcasting, sharedActivity, receivedActivity, participation, signedIn }) {
-  const sharingTitle = isOwner ? 'Paper activity you are sharing' : 'Paper activity they are sharing'
+  const status = broadcastStatus(broadcasting)
   return (
-    <div data-testid="broadcast-panel">
-      <ContentSection title={sharingTitle} description={isOwner
-        ? 'People who sync receive a corresponding paper trade on their own account. They never see your balance.'
-        : 'This is the activity a sync participates in. It is not an order on your account until it is mirrored.'}>
-        <ActivityHistory items={broadcasting ? sharedActivity : []} empty={broadcasting ? 'No paper trades have been shared yet.' : 'Broadcasting is off, so nothing further is being shared.'} />
-      </ContentSection>
-      {!isOwner && (
-        <ContentSection title="On your paper account">
-          {broadcasting
-            ? <PaperPreview participation={participation} signedIn={signedIn} />
-            : <p>Broadcasting is off. No new paper trades will arrive. Trades already on your account stay there.</p>}
-        </ContentSection>
+    <div data-testid="broadcast-panel" className="tl-list-main">
+      <section className="tl-studio-card">
+        <h2>{isOwner ? 'Shared paper activity' : 'Paper activity'}</h2>
+        <StatusMark kind={status.kind}>{status.label}</StatusMark>
+        {broadcasting && <ActivityHistory items={sharedActivity} empty="No paper trades yet." />}
+      </section>
+      {!isOwner && broadcasting && (
+        <section className="tl-studio-card">
+          <h2>Your paper account</h2>
+          <PaperPreview participation={participation} signedIn={signedIn} />
+        </section>
       )}
       {!isOwner && (
-        <ContentSection title="Recorded on your account">
-          <ActivityHistory items={receivedActivity} empty="Nothing from this broadcast is on your paper account yet." />
-        </ContentSection>
+        <section className="tl-studio-card">
+          <h2>Recorded</h2>
+          <ActivityHistory items={receivedActivity} empty="No paper trades from this broadcast." />
+        </section>
       )}
     </div>
   )

@@ -39,7 +39,8 @@ describe('Portfolio is the paper account', () => {
     expect(screen.queryByRole('link', { name: 'New list' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Manage' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Schedule' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: 'Synced' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Synced' })).toBeInTheDocument()
+    expect(screen.getByText('No synced profiles.')).toBeInTheDocument()
   })
 
   it('records a holding’s acquisition in recent activity', async () => {

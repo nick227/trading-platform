@@ -1,0 +1,41 @@
+.tl-list-detail { max-width: 1080px; }
+.tl-list-title { margin: 0 0 12px; font-size: 32px; font-weight: 560; letter-spacing: -0.03em; }
+.tl-list-by { display: flex; align-items: center; gap: 10px; color: var(--tl-muted); font-size: 14px; }
+.tl-list-avatar {
+  width: 28px; height: 28px; border-radius: 50%;
+  display: inline-flex; align-items: center; justify-content: center;
+  background: var(--tl-surface-2); border: 1px solid var(--tl-line);
+  color: var(--tl-ink); font-size: 11px; font-weight: 600;
+}
+.tl-list-layout { display: grid; grid-template-columns: minmax(0, 1fr) 300px; gap: 24px; align-items: start; margin-top: 24px; }
+.tl-list-main { display: flex; flex-direction: column; gap: 24px; }
+.tl-studio-card {
+  background: var(--tl-surface);
+  border: 1px solid var(--tl-line);
+  border-radius: 12px;
+  padding: 24px;
+  box-shadow: 0 1px 2px rgba(16, 18, 27, 0.06);
+}
+.tl-studio-card h2 { margin: 0 0 16px; font-size: 16px; font-weight: 560; }
+.tl-list-table { width: 100%; border-collapse: collapse; }
+.tl-list-table th {
+  padding: 0 0 8px; border-bottom: 1px solid var(--tl-line);
+  color: var(--tl-muted); font-size: 12px; font-weight: 560; text-align: left;
+}
+.tl-list-table td { padding: 12px 0; border-bottom: 1px solid var(--tl-line); font-size: 14px; }
+.tl-list-table th.is-num, .tl-list-table td.is-num { text-align: right; font-variant-numeric: tabular-nums; }
+.tl-list-total { display: flex; justify-content: flex-end; gap: 16px; margin: 12px 0 0; font-variant-numeric: tabular-nums; }
+.tl-list-preview { display: flex; flex-direction: column; gap: 16px; }
+.tl-list-stat { display: flex; justify-content: space-between; gap: 12px; margin: 0; font-size: 14px; }
+.tl-list-stat dt, .tl-list-stat dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tl-list-action { width: 100%; justify-content: center; }
+.tl-list-preview-lines { margin: 0; padding: 0; list-style: none; }
+.tl-list-preview-lines li { display: flex; justify-content: space-between; padding: 8px 0; border-top: 1px solid var(--tl-line); font-variant-numeric: tabular-nums; }
+.tl-list-disclosure { margin: 0; color: var(--tl-muted); font-size: 12px; }
+.tl-status { font-size: 13px; color: var(--tl-muted); }
+.tl-status--on { color: var(--tl-pos); }
+.tl-status--wait { color: var(--tl-warn); }
+.tl-synced-list { display: flex; flex-direction: column; gap: 12px; }
+@media (max-width: 800px) {
+  .tl-list-layout { grid-template-columns: 1fr; }
+}

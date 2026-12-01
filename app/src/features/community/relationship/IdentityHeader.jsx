@@ -1,4 +1,5 @@
 import './relationship.css'
+import StatusMark, { broadcastStatus } from './StatusMark'
 
 /** Name, handle, and the two audiences: followers and synced participants. */
 export default function IdentityHeader({ name, handle, kind, headline, followers = 0, synced = 0, broadcasting = false, children }) {
@@ -15,7 +16,7 @@ export default function IdentityHeader({ name, handle, kind, headline, followers
         <span data-testid="profile-follower-count"><strong>{followerCount}</strong> {followerCount === 1 ? 'follower' : 'followers'}</span>
         <span data-testid="profile-synced-count"><strong>{syncedCount}</strong> synced</span>
       </div>
-      <p className="tl-small tl-broadcast-state">{broadcasting ? 'Broadcasting paper activity' : 'Not broadcasting'}</p>
+      <StatusMark kind={broadcastStatus(broadcasting).kind}>{broadcastStatus(broadcasting).label}</StatusMark>
       {headline && <p className="tl-profile-headline">{headline}</p>}
       {children}
     </div>
