@@ -159,8 +159,8 @@ export default async function marketRoutes(fastify, opts) {
   fastify.get('/ticker/:symbol/dashboard', route(async (request, reply) => {
     const { symbol } = request.params
     const { range = '1Y', interval = '1D' } = request.query
-    const data = await engineClient.getBootstrapData(symbol, range, interval)
-    return { success: true, data }
+    const [data, row] = await Promise.all([engineClient.getBootstrapData(symbol, range, interval), prisma.liveQuote.findUnique({ where: { ticker: normalizeSecurity(symbol) ?? '' } })])
+    return { success: true, data: { ...data, quote: row ? presentQuote(row) : null } }
   }))
 
   fastify.get('/signals/active', route(async (request, reply) => {

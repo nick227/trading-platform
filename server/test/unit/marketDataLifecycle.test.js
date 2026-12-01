@@ -23,6 +23,7 @@ function harness() {
         Object.assign(job, data); return { count: 1 }
       }),
     },
+    coreSecurity: { findMany: vi.fn(async () => [{ symbol: 'AAPL' }]) },
     portfolio: { findMany: vi.fn(async () => [{ id: 'paper' }]) },
     positionLot: { findMany: vi.fn(async () => [{ symbol: 'AAPL' }, { symbol: 'AAPL' }]) },
     bot: { findMany: vi.fn(async () => [{ config: { tickers: ['AAPL'], universe: { symbols: ['MSFT'] } } }]) },
@@ -74,4 +75,13 @@ describe('shared background coverage', () => {
     await expect(persistObservation(h.db, { symbol: 'X', price: 1 })).rejects.toThrow()
     await expect(persistObservation(h.db, { symbol: 'X', price: 1, observedAt: '2099-01-01' })).rejects.toThrow()
   })
+})
+
+it('uses the administrator core rather than treating the engine catalog as application policy', async () => {
+  const h = harness()
+  h.db.coreSecurity.findMany.mockResolvedValue([{ symbol: 'NEWCORE' }])
+  const rows = await resolveActiveUniverse(h.db, ['ENGINEONLY'])
+  expect(rows.find(r => r.ticker === 'NEWCORE')).toMatchObject({ core: true, researchRequired: true })
+  expect(rows.find(r => r.ticker === 'ENGINEONLY')).toBeUndefined()
+  expect(rows.find(r => r.ticker === 'AAPL')).toMatchObject({ core: false, holdings: true })
 })

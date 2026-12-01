@@ -14,6 +14,7 @@ export default async function marketRoutes(app) {
     symbols: (await prisma.securityWatchlist.findMany({ where: { userId: request.user.id }, orderBy: { ticker: 'asc' } })).map(r => r.ticker)
   }))
   app.put('/watchlist', { preHandler: [authenticate] }, async (request, reply) => {
+    if (request.body?.accountId && request.body.accountId !== request.user.id) return reply.code(409).send({ error: 'Watchlist account changed; reload before saving' })
     const raw = request.body?.symbols
     if (!Array.isArray(raw) || raw.length > 200 || raw.some(s => !normalizeSecurity(s))) return reply.code(400).send({ error: 'Expected at most 200 valid symbols' })
     const symbols = [...new Set(raw.map(normalizeSecurity))]

@@ -51,3 +51,8 @@ describe('stock directory', () => {
     expect(pageRows(ordered, 1, 2).items.map(row => row.symbol)).toEqual(['AAPL', 'SPY'])
   })
 })
+
+it('does not present legacy write time as a verified quote observation', async () => {
+  const page = await listDirectory({ group: 'etf' }, { db: dbFor() })
+  expect(page.items[0]).toMatchObject({ quoteAsOf: null, observedAt: null, freshness: 'unknown' })
+})

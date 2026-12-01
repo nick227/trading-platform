@@ -21,7 +21,7 @@ export default function Asset() {
     )
   }
 
-  const selectedStock = { symbol, name: detail.company?.name, price: detail.price, change: detail.change, freshness: 'delayed', ageMs: null }
+  const selectedStock = { symbol, name: detail.company?.name, price: detail.price, change: detail.change, freshness: detail.quote?.freshness ?? 'unknown', ageMs: detail.quote?.ageMs ?? null }
 
   return (
     <main className="tl-page tl-stock" data-testid="stock-detail">
@@ -31,6 +31,7 @@ export default function Asset() {
         company={detail.company}
         price={detail.price}
         change={detail.change}
+        quote={detail.quote}
         pending={detail.profileLoading}
         notice={detail.error}
       />
@@ -49,6 +50,7 @@ export default function Asset() {
         regime={detail.regime}
         recommendation={detail.recommendation}
         accuracy={detail.accuracy}
+        quote={detail.quote}
         pending={detail.profileLoading}
         accuracyPending={detail.accuracyLoading}
       />

@@ -95,6 +95,7 @@ export function useStockDetail(symbol) {
 
   return {
     ...readNumbers(quote, stats),
+    quote,
     stats,
     company,
     regime,
