@@ -1,46 +1,12 @@
 /**
- * Sync stores the reader's own paper settings for a starter personality.
- * It does not install the source schedule, create a bot, or copy trades.
+ * Sync stores the reader's stance for a starter personality.
+ * The fleet replays that personality's paper fills onto the reader's paper account.
+ * It does not install a schedule or create a bot.
  */
 import prisma from '../../loaders/prisma.js'
 import { CommunityConflictError, CommunityNotFoundError } from './errors.js'
 import { personalityStarter } from './personalityRoster.js'
-import { capPaperOrder, simulationStance } from './simulationStance.js'
-
-export function universeTicker(universe) {
-  const symbol = String(universe || '').trim().toUpperCase()
-  return /^[A-Z][A-Z0-9.]{0,9}$/.test(symbol) ? symbol : null
-}
-
-export async function paperSyncCeiling(db, userId, symbol, accountValue) {
-  if (typeof db?.personalitySync?.findMany !== 'function') return null
-  const rows = await db.personalitySync.findMany({
-    where: { userId },
-    include: { profile: { select: { handle: true } } }
-  })
-  let ceiling = null
-  for (const row of rows) {
-    const starter = personalityStarter(row.profile?.handle)
-    if (universeTicker(starter?.universe) !== symbol) continue
-    const stance = simulationStance(row.aggressiveness, row.riskTolerance)
-    const capped = capPaperOrder({ accountValue, notional: accountValue, confidence: 1, stance })
-    const next = capped.allowed ? capped.notional : 0
-    ceiling = ceiling == null ? next : Math.min(ceiling, next)
-  }
-  return ceiling
-}
-
-async function accountValueFor(db, userId) {
-  if (typeof db.defaultPaperPortfolio?.findUnique !== 'function') return null
-  const row = await db.defaultPaperPortfolio.findUnique({
-    where: { userId },
-    include: { portfolio: { select: { totalValue: true, cashBalance: true } } }
-  })
-  const total = Number(row?.portfolio?.totalValue)
-  const cash = Number(row?.portfolio?.cashBalance)
-  if (total > 0) return total
-  return cash > 0 ? cash : null
-}
+import { simulationStance } from './simulationStance.js'
 
 export function createPersonalitySyncService({ db = prisma } = {}) {
   return {
@@ -84,34 +50,40 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
         maxRiskPerTrade: saved.maxRiskPerTrade,
         minConfidence: saved.minConfidence,
         paperOnly: true,
-        replicatesTrades: false,
-        executesAutomatically: false
+        followsSourceSimulation: true,
+        copiesSourceQuantity: false,
+        executesAutomatically: true
       }
     },
 
     async list(userId) {
       const rows = await db.personalitySync.findMany({
         where: { userId },
-        include: { profile: { select: { handle: true, displayName: true, headline: true } } },
+        include: { profile: { select: { id: true, handle: true, displayName: true, headline: true } } },
         orderBy: { createdAt: 'desc' }
       })
-      const accountValue = await accountValueFor(db, userId)
+      const activity = typeof db.execution?.findMany === 'function'
+        ? await db.execution.findMany({
+          where: { userId, status: 'filled', sourceId: { startsWith: 'paper-sync:' } },
+          orderBy: { filledAt: 'desc' }
+        })
+        : []
       return rows.map(row => {
         const starter = personalityStarter(row.profile.handle)
-        const stance = simulationStance(row.aggressiveness, row.riskTolerance)
-        const capped = accountValue == null ? null : capPaperOrder({ accountValue, notional: accountValue, confidence: 1, stance })
+        const latest = activity.find(fill => fill.sourceId === `paper-sync:${row.profile.id}`)
         return {
           handle: row.profile.handle,
           displayName: starter?.name || row.profile.displayName,
           headline: starter?.personality || row.profile.headline,
           aggressiveness: row.aggressiveness,
           riskTolerance: row.riskTolerance,
-          symbol: universeTicker(starter?.universe),
-          paperBudget: capped?.allowed ? capped.notional : null,
-          maxRiskPerTrade: stance.maxRiskPerTrade,
-          minConfidence: stance.minConfidence,
-          replicatesTrades: false,
-          executesAutomatically: false,
+          simulationStatus: latest ? 'simulated' : 'waiting_for_source',
+          lastSession: latest?.simSession ?? null,
+          lastActivityAt: latest?.filledAt ?? null,
+          paperOnly: true,
+          followsSourceSimulation: true,
+          copiesSourceQuantity: false,
+          executesAutomatically: true,
           followsPublishedList: false
         }
       })

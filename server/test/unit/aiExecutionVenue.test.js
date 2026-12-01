@@ -127,7 +127,7 @@ describe('AI execution venue', () => {
       templateId: AI_STOCK_TRADER_STRATEGY_ID, enabled: true, deletedAt: null,
       config: { mode: 'paper' }
     }
-    const result = await runAiPaperFleet({
+    const result = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'open',
       now: new Date('2026-11-25T14:50:00Z'),
       listBots: async () => [

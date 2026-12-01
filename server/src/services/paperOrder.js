@@ -4,7 +4,6 @@ import { isExplicitInternalSimPortfolio } from '../execution/providerRegistry.js
 import prisma from '../loaders/prisma.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
 import { simOrderId } from './simulationService.js'
-import { paperSyncCeiling } from './community/personalitySync.js'
 import {
   AUTHORIZATION_MODES,
   buildAuthorizationEnvelope,
@@ -121,13 +120,7 @@ export async function createPaperOrder(data, deps = {}) {
     if (duplicate) return duplicate
     const portfolio = await tx.portfolio.findUnique({ where: { id: data.portfolioId } })
     assertPaperPortfolio(portfolio, data.userId)
-    const accountValue = Number(portfolio.totalValue) > 0 ? Number(portfolio.totalValue) : Number(portfolio.cashBalance)
-    const ceiling = await paperSyncCeiling(tx, data.userId, String(data.ticker).toUpperCase(), accountValue)
-    let quantity = Number(data.quantity)
-    if (ceiling != null && reference * quantity > ceiling) {
-      quantity = Math.floor(ceiling / reference)
-      if (!(quantity >= 1)) throw fail('ORDER_REFUSED', 'Synced paper risk budget is below one share')
-    }
+    const quantity = Number(data.quantity)
     const marketObservation = buildMarketObservation({
       symbol: data.ticker, price: close.price, asOfSession: close.session, source: close.source
     })
@@ -195,7 +188,11 @@ export async function settleDuePaperOrders(userId, deps = {}) {
   const finalize = deps.finalize ?? finalizeReservationForExecution
   const now = deps.now ? deps.now() : new Date()
   const waiting = await db.execution.findMany({
-    where: { userId, status: 'queued', sourceId: { in: ['paper-wait:target', 'paper-wait:conditional'] } }
+    where: {
+      status: 'queued',
+      sourceId: { in: ['paper-wait:target', 'paper-wait:conditional'] },
+      ...(userId ? { userId } : {})
+    }
   })
   const settled = []
   for (const execution of waiting) {

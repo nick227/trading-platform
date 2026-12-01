@@ -43,7 +43,7 @@ describe('transaction page', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Target price' }))
     expect(screen.getByLabelText('Target price')).toBeInTheDocument()
     expect(screen.getByText(/Buys if that close is at or below this price/)).toBeInTheDocument()
-    expect(screen.getByText(/checked when the portfolio or the activity list is opened/)).toBeInTheDocument()
+    expect(screen.getByText(/evaluates this after that close, with the browser closed/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Conditional' }))
     expect(screen.getByText(/Buys if that close is at or above this price/)).toBeInTheDocument()
   })

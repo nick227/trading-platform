@@ -1,0 +1,118 @@
+/**
+ * Each fleet pass replays the source personality's paper fills for that session
+ * onto the reader's internal paper account. Size follows the saved stance.
+ * A published list is not read. A live portfolio is never written.
+ */
+import { createHash } from 'node:crypto'
+import prisma from '../../loaders/prisma.js'
+import { isExplicitInternalSimPortfolio } from '../../execution/providerRegistry.js'
+import { ensureDefaultPaperPortfolio } from '../defaultPaperPortfolioService.js'
+import { simOrderId } from '../simulationService.js'
+import { generateId, ID_PREFIXES } from '../../utils/idGenerator.js'
+import { capPaperOrder, simulationStance } from './simulationStance.js'
+
+function onSession(fill, session) {
+  if (fill.simSession === session) return true
+  const filled = fill.filledAt ? new Date(fill.filledAt).toISOString().slice(0, 10) : ''
+  return filled === session
+}
+
+function heldShares(fills, ticker) {
+  return fills.reduce((qty, fill) => {
+    if (fill.ticker !== ticker || fill.status !== 'filled') return qty
+    const signed = fill.direction === 'sell' ? -1 : 1
+    return qty + Number(fill.filledQuantity ?? fill.quantity ?? 0) * signed
+  }, 0)
+}
+
+async function readerPaper(db, userId) {
+  if (typeof db.defaultPaperPortfolio?.findUnique === 'function') {
+    const link = await db.defaultPaperPortfolio.findUnique({
+      where: { userId },
+      include: { portfolio: true }
+    })
+    if (link?.portfolio) return link.portfolio
+  }
+  return ensureDefaultPaperPortfolio(userId, { prismaClient: db })
+}
+
+export async function simulateSyncedPersonalities({ session, db = prisma, now = new Date() } = {}) {
+  if (!session || typeof db.personalitySync?.findMany !== 'function') return []
+  const syncs = await db.personalitySync.findMany({
+    include: { profile: { select: { id: true, handle: true, featuredPortfolioId: true } } }
+  })
+  const results = []
+  for (const sync of syncs) {
+    const profile = sync.profile
+    if (!profile?.featuredPortfolioId) {
+      results.push({ handle: profile?.handle ?? null, status: 'no_source_simulation', session })
+      continue
+    }
+    const paper = await readerPaper(db, sync.userId)
+    if (!paper || paper.environment === 'alpaca_live' || !isExplicitInternalSimPortfolio(paper)) {
+      results.push({ handle: profile.handle, status: 'paper_only', session })
+      continue
+    }
+    const recorded = await db.execution.findMany({
+      where: { portfolioId: profile.featuredPortfolioId, status: 'filled' }
+    })
+    const sourceFills = recorded
+      .filter(fill => fill.userId !== sync.userId && onSession(fill, session) && !String(fill.sourceId ?? '').startsWith('paper-sync:'))
+      .sort((a, b) => new Date(a.filledAt ?? 0) - new Date(b.filledAt ?? 0))
+    if (!sourceFills.length) {
+      results.push({ handle: profile.handle, status: 'waiting_for_source', session })
+      continue
+    }
+    const accountValue = Number(paper.totalValue) > 0 ? Number(paper.totalValue) : Number(paper.cashBalance)
+    const stance = simulationStance(sync.aggressiveness, sync.riskTolerance)
+    const sized = capPaperOrder({ accountValue, notional: accountValue, confidence: 1, stance })
+    const readerFills = await db.execution.findMany({ where: { userId: sync.userId, portfolioId: paper.id, status: 'filled' } })
+    let wrote = 0
+    for (const source of sourceFills) {
+      const clientOrderId = `psync_${createHash('sha256').update([sync.id, session, source.id, source.ticker, source.direction].join('|')).digest('hex').slice(0, 40)}`
+      const prior = await db.execution.findFirst({ where: { clientOrderId } })
+      if (prior) {
+        wrote += 1
+        continue
+      }
+      const price = Number(source.filledPrice)
+      const budgetQty = price > 0 && sized.allowed ? Math.floor((sized.notional / price) * 10000) / 10000 : 0
+      const quantity = source.direction === 'sell' ? Math.min(budgetQty, heldShares(readerFills, source.ticker)) : budgetQty
+      if (!(quantity > 0)) continue
+      const id = generateId(ID_PREFIXES.EXECUTION)
+      const created = await db.execution.create({
+        data: {
+          id,
+          userId: sync.userId,
+          portfolioId: paper.id,
+          ticker: source.ticker,
+          direction: source.direction,
+          quantity,
+          price,
+          commission: 0,
+          fees: 0,
+          pnl: 0,
+          status: 'filled',
+          origin: 'bot',
+          sourceType: 'UNKNOWN',
+          sourceId: `paper-sync:${profile.id}`,
+          clientOrderId,
+          simSession: session,
+          filledQuantity: quantity,
+          filledPrice: price,
+          filledAt: now,
+          brokerOrderId: simOrderId({ mode: 'paper_daily' }, session, clientOrderId)
+        }
+      })
+      readerFills.push(created)
+      wrote += 1
+    }
+    results.push({
+      handle: profile.handle,
+      status: wrote > 0 ? 'simulated' : 'below_one_share',
+      session,
+      activity: wrote
+    })
+  }
+  return results
+}

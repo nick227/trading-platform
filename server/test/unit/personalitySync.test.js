@@ -40,27 +40,39 @@ describe('personality sync', () => {
       programInstallation: { create: async () => { throw new Error('schedule installed') } }
     }
     const saved = await createPersonalitySyncService({ db }).sync('usr_reader', 'momentum-ai', {})
-    expect(saved.replicatesTrades).toBe(false)
-    expect(saved.executesAutomatically).toBe(false)
+    expect(saved.followsSourceSimulation).toBe(true)
+    expect(saved.copiesSourceQuantity).toBe(false)
+    expect(saved.executesAutomatically).toBe(true)
     expect(rows[0].maxRiskPerTrade).toBeLessThanOrEqual(0.02)
     expect(rows[0].aggressiveness).toBe(5)
     expect(rows[0].riskTolerance).toBe(3)
   })
 
-  it('recomputes the paper budget from the saved stance without following a list', async () => {
-    const syncRow = (aggressiveness, riskTolerance) => ({
-      aggressiveness, riskTolerance, profile: { handle: 'trend-hold', displayName: 'Evelyn', headline: null }
-    })
-    const dbFor = (aggressiveness, riskTolerance) => ({
-      personalitySync: { findMany: async () => [syncRow(aggressiveness, riskTolerance)] },
-      defaultPaperPortfolio: { findUnique: async () => ({ portfolio: { totalValue: 100000, cashBalance: 100000 } }) }
-    })
-    const [low] = await createPersonalitySyncService({ db: dbFor(2, 2) }).list('usr_reader')
-    const [high] = await createPersonalitySyncService({ db: dbFor(8, 8) }).list('usr_reader')
-    expect(low.followsPublishedList).toBe(false)
-    expect(low.executesAutomatically).toBe(false)
-    expect(low.replicatesTrades).toBe(false)
-    expect(low.symbol).toBe('SPY')
-    expect(low.paperBudget).toBeLessThan(high.paperBudget)
+  it('reports source simulation status from recorded paper activity', async () => {
+    const db = {
+      personalitySync: {
+        findMany: async () => [{
+          aggressiveness: 5,
+          riskTolerance: 3,
+          profile: { id: 'prof_1', handle: 'trend-hold', displayName: 'Evelyn', headline: null }
+        }]
+      },
+      execution: {
+        findMany: async () => [{
+          sourceId: 'paper-sync:prof_1',
+          simSession: '2026-11-27',
+          filledAt: '2026-11-27T21:00:00Z',
+          status: 'filled'
+        }]
+      }
+    }
+    const [row] = await createPersonalitySyncService({ db }).list('usr_reader')
+    expect(row.followsPublishedList).toBe(false)
+    expect(row.followsSourceSimulation).toBe(true)
+    expect(row.copiesSourceQuantity).toBe(false)
+    expect(row.executesAutomatically).toBe(true)
+    expect(row.simulationStatus).toBe('simulated')
+    expect(row.lastSession).toBe('2026-11-27')
+    expect(row.paperBudget).toBeUndefined()
   })
 })

@@ -1,7 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createPaperOrder, paperConditionMet, settleDuePaperOrders } from '../../src/services/paperOrder.js'
 import { isSimulatedOnlyAiExecution } from '../../../worker/src/queues/orderWorker.js'
-import { capPaperOrder, simulationStance } from '../../src/services/community/simulationStance.js'
 import { applyConfigurationBehavior } from '../../src/services/ai/agentConfigurationBehavior.js'
 
 const CLOSE = { close: 100, session: '2026-11-28', source: 'test' }
@@ -122,27 +121,4 @@ describe('paper account orders', () => {
     expect(active.decisions[0].action).toBe('BUY')
   })
 
-  it('sizes a synced paper order from the saved stance and leaves other symbols unchanged', async () => {
-    const { db } = memory()
-    db.portfolio.findUnique = async () => ({
-      id: 'paper', userId: 'user-1', accountKind: 'default_simulated_paper', environment: 'internal_sim',
-      totalValue: 100000, cashBalance: 100000
-    })
-    db.personalitySync = {
-      findMany: async () => [{ aggressiveness: 2, riskTolerance: 2, profile: { handle: 'trend-hold' } }]
-    }
-    const sized = await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-sync-1',
-      ticker: 'SPY', direction: 'buy', quantity: 50, price: 90, instruction: 'immediate'
-    }, deps(db))
-    expect(sized.quantity).toBeLessThan(50)
-    expect(sized.quantity * sized.filledPrice).toBeLessThanOrEqual(
-      capPaperOrder({ accountValue: 100000, notional: 100000, confidence: 1, stance: simulationStance(2, 2) }).notional
-    )
-    const other = await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-sync-2',
-      ticker: 'AAPL', direction: 'buy', quantity: 10, price: 90, instruction: 'immediate'
-    }, deps(db))
-    expect(other.quantity).toBe(10)
-  })
 })

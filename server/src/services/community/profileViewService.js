@@ -618,8 +618,9 @@ export async function getPublicProfileDetail(
         requiresAuth: !viewerUserId,
         synced: Boolean(synced),
         paperOnly: true,
-        replicatesTrades: false,
-        executesAutomatically: false
+        followsSourceSimulation: true,
+        copiesSourceQuantity: false,
+        executesAutomatically: true
       }
     },
     runtimeSchedule,

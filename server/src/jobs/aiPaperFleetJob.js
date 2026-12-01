@@ -17,6 +17,8 @@ import { runAiStrategyDailyJob } from './aiStrategyDailyJob.js'
 import { runStockTraderDailyJob } from './aiStockTraderDailyJob.js'
 import { runPersonalAiTraderCycle } from '../services/ai/personalAiTraderService.js'
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
+import { settleDuePaperOrders } from '../services/paperOrder.js'
+import { simulateSyncedPersonalities } from '../services/community/personalitySyncSimulation.js'
 
 const AI_TEMPLATES = [MOMENTUM_TEMPLATE_ID, AI_STOCK_TRADER_STRATEGY_ID]
 
@@ -88,14 +90,22 @@ export async function runAiPaperFleet({
     error: ctx.error.message,
     prismaClient: ctx.prismaClient
   }),
-  runScheduledResearch = null
+  runScheduledResearch = null,
+  settlePaperOrders = null,
+  simulateSyncs = null
 } = {}) {
   if (pass !== 'open' && pass !== 'close') throw new Error('AI fleet pass must be open or close')
   const session = pass === 'open'
     ? now.toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
     : getExpectedCompletedExchangeSession(now)
+  const settleWaiting = settlePaperOrders || (() => settleDuePaperOrders(null, { db: prismaClient, sessionClose: (ticker) => engine.getSessionClose(ticker) }))
+  const simulateSources = simulateSyncs || (() => simulateSyncedPersonalities({ session, db: prismaClient, now }))
+  const [paperOrders, syncs] = await Promise.all([
+    settleWaiting(session).catch(error => ({ ok: false, error: error.message })),
+    simulateSources(session).catch(error => ({ ok: false, error: error.message }))
+  ])
   if (pass === 'open' && !isExchangeTradingDay(session)) {
-    return { ok: true, pass, skipped: true, reason: 'market_closed', session, bots: [] }
+    return { ok: true, pass, skipped: true, reason: 'market_closed', session, bots: [], paperOrders, syncs }
   }
   const bots = byResearchOrder((await listBots()).filter(isSchedulableAiBot))
   const results = []
@@ -132,5 +142,5 @@ export async function runAiPaperFleet({
     })
     scheduled = await runDue().catch(error => ({ ok: false, error: error.message, admitted: [] }))
   }
-  return { ok: results.every(row => row.ok !== false), pass, session, bots: results, scheduled }
+  return { ok: results.every(row => row.ok !== false) && paperOrders?.ok !== false && syncs?.ok !== false, pass, session, bots: results, scheduled, paperOrders, syncs }
 }

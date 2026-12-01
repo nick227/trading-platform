@@ -24,7 +24,7 @@ function bot(overrides) {
 describe('AI paper fleet', () => {
   it('researches an enabled personal bot from the close pass', async () => {
     const calls = []
-    const report = await runAiPaperFleet({
+    const report = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close',
       now: CLOSE,
       listBots: async () => [bot()],
@@ -38,7 +38,7 @@ describe('AI paper fleet', () => {
   })
 
   it('treats a second close on the same session as a no-op when research was already claimed', async () => {
-    const report = await runAiPaperFleet({
+    const report = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close',
       now: CLOSE,
       listBots: async () => [bot()],
@@ -54,7 +54,7 @@ describe('AI paper fleet', () => {
 
   it('settles a paused bot and does not research it', async () => {
     let researched = false
-    const report = await runAiPaperFleet({
+    const report = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close',
       now: CLOSE,
       listBots: async () => [bot({ enabled: false })],
@@ -74,7 +74,7 @@ describe('AI paper fleet', () => {
       templateId: MOMENTUM_TEMPLATE_ID,
       config: {}
     })
-    await runAiPaperFleet({
+    await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close',
       now: CLOSE,
       listBots: async () => [bot(), momentum],
@@ -95,7 +95,7 @@ describe('AI paper fleet', () => {
 
   it('does not research on the open pass', async () => {
     let researched = false
-    const report = await runAiPaperFleet({
+    const report = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'open',
       now: OPEN,
       listBots: async () => [bot()],
@@ -117,7 +117,7 @@ describe('AI paper fleet', () => {
 
   it('does not research a customer copy of the momentum template', async () => {
     let researched = false
-    const report = await runAiPaperFleet({
+    const report = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close',
       now: CLOSE,
       listBots: async () => [bot({
@@ -138,10 +138,10 @@ describe('AI paper fleet', () => {
   it('dispatches educational research on the close pass only', async () => {
     const passes = []
     const hook = async () => { passes.push('close'); return { admitted: [{ executed: true }] } }
-    const close = await runAiPaperFleet({
+    const close = await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'close', now: CLOSE, listBots: async () => [], runScheduledResearch: hook, recordFailure: async () => {}
     })
-    await runAiPaperFleet({
+    await runAiPaperFleet({ settlePaperOrders: async () => [], simulateSyncs: async () => [],
       pass: 'open', now: OPEN, listBots: async () => [bot()], settle: async () => {},
       runScheduledResearch: async () => { passes.push('open'); return { admitted: [] } },
       recordFailure: async () => {}

@@ -13,7 +13,7 @@ const INSTRUCTIONS = [
 ]
 
 function orderCaption(instruction, side) {
-  const checked = 'The latest completed session close is used, which can be up to five days old and is not the quote on this page. Waiting orders are checked when the portfolio or the activity list is opened.'
+  const checked = 'The latest completed session close is used, which can be up to five days old and is not the quote on this page. The paper simulation evaluates this after that close, with the browser closed.'
   if (instruction === 'immediate') {
     return 'Fills when the order is accepted, at the latest completed session close. That close can be up to five days old and is not the quote on this page.'
   }
