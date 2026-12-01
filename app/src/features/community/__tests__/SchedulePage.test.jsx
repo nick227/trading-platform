@@ -48,10 +48,11 @@ describe('SchedulePage', () => {
     await waitFor(() => expect(spy).toHaveBeenLastCalledWith('2026-12'))
   })
 
-  it('shows an honest empty state when nothing exists to schedule', async () => {
+  it('shows the month when nothing is scheduled', async () => {
     vi.spyOn(api, 'loadCommunityCalendar').mockResolvedValue(calendar({ programs: { aiBots: 0, ruleBots: 0, pausedBots: 0, researchAgents: 0, importedSchedules: 0, activeMonitors: 0, pendingProposals: 0 } }))
     renderPage()
-    expect(await screen.findByTestId('cal-empty')).toBeInTheDocument()
+    expect(await screen.findByTestId('section-calendar')).toBeInTheDocument()
+    expect(screen.getByText('November 2026')).toBeInTheDocument()
   })
 
   it('pauses an imported schedule and opens completed research', async () => {

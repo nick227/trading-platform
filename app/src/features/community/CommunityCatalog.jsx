@@ -5,7 +5,7 @@ import { catalogOverview, strategyCategoryMeta } from '../strategies/strategyCat
 import { mainEvidenceWindow } from '../strategies/StrategyCard'
 import { pctText, loadPublicStrategies } from '../strategies/strategiesApi'
 import { moneyWhole } from '../../ui/format'
-import { followPublicProfile, unfollowPublicProfile } from './communityApi'
+import { followPublicProfile, unfollowPublicProfile, unsyncPersonality } from './communityApi'
 import SyncPersonality from './SyncPersonality'
 
 const FROM_COMMUNITY = { from: { href: '/profiles', label: 'Community' } }
@@ -46,6 +46,20 @@ function catalogReturn(row) {
   return summary?.status === 'ok' && Number.isFinite(value) ? value : null
 }
 
+function UnsyncButton({ handle, onUnsync }) {
+  const [busy, setBusy] = useState(false)
+  const unsync = async () => {
+    setBusy(true)
+    try {
+      await unsyncPersonality(handle)
+      onUnsync(handle)
+    } finally {
+      setBusy(false)
+    }
+  }
+  return <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" disabled={busy} onClick={unsync}>{busy ? 'Saving…' : 'Unsync'}</button>
+}
+
 function FollowButton({ handle, following, onChange }) {
   const [busy, setBusy] = useState(false)
   const toggle = async () => {
@@ -61,7 +75,7 @@ function FollowButton({ handle, following, onChange }) {
   return <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" disabled={busy} onClick={toggle}>{busy ? 'Saving…' : following ? 'Following' : 'Follow'}</button>
 }
 
-function Row({ item, user, onFollow }) {
+function Row({ item, user, onFollow, onUnsync }) {
   return (
     <tr className="tl-catalog-row" data-testid="community-catalog-row" data-kind={item.kind}>
       <td>{item.kindLabel}</td>
@@ -72,8 +86,9 @@ function Row({ item, user, onFollow }) {
       <td className="tl-catalog__return">{item.returnPct == null ? '—' : pctText(item.returnPct)}</td>
       <td>
         {item.addHref && <Link to={item.addHref} state={FROM_COMMUNITY} className="tl-btn tl-btn--primary tl-btn--sm">{item.addLabel}</Link>}
-        {!item.addHref && item.profile?.starter && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
-        {!item.addHref && item.profile && !item.profile.starter && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
+        {!item.addHref && item.profile?.synced && user && <UnsyncButton handle={item.profile.handle} onUnsync={onUnsync} />}
+        {!item.addHref && item.profile?.starter && !item.profile.synced && user && <SyncPersonality handle={item.profile.handle} starter={item.profile.starter} synced={false} />}
+        {!item.addHref && item.profile && !item.profile.starter && !item.profile.synced && user && <FollowButton handle={item.profile.handle} following={item.following} onChange={onFollow} />}
       </td>
     </tr>
   )
@@ -112,13 +127,16 @@ export default function CommunityCatalog({
   lists = [],
   user = null,
   followedIds = [],
+  syncedHandles = [],
   sort = 'return',
   onSort,
-  onFollow
+  onFollow,
+  onUnsync
 }) {
   const state = useCommunityCatalog()
   const needle = query.trim().toLowerCase()
   const followed = useMemo(() => new Set(followedIds), [followedIds])
+  const synced = useMemo(() => new Set(syncedHandles), [syncedHandles])
   const rows = useMemo(() => {
     const catalog = (kind === 'person' || kind === 'list' || kind === 'following') ? [] : state.rows.flatMap(row => {
       const itemKind = strategyCategoryMeta(row).isAiOrResearch ? 'bot' : 'rule'
@@ -159,8 +177,8 @@ export default function CommunityCatalog({
         overview,
         returnPct,
         detailHref: `/u/${encodeURIComponent(profile.handle)}`,
-        action: user && profile.starter ? 'Sync' : (user ? 'Follow' : ''),
-        profile,
+        action: (profile.synced || synced.has(profile.handle)) ? 'Unsync' : (user && profile.starter ? 'Sync' : (user ? 'Follow' : '')),
+        profile: { ...profile, synced: synced.has(profile.handle) || profile.synced === true },
         following: followed.has(profile.id)
       }]
     }) : []
@@ -180,7 +198,7 @@ export default function CommunityCatalog({
       }]
     }) : []
     return [...catalog, ...personal, ...people, ...listRows].sort(bySort(sort))
-  }, [followed, kind, lists, needle, profiles, sort, state.rows, symbol, user])
+  }, [followed, kind, lists, needle, profiles, sort, state.rows, symbol, synced, user])
 
   if ((kind === 'all' || kind === 'rule' || kind === 'bot') && state.status === 'loading') return <p role="status">Loading Community…</p>
   if (state.status === 'error' && !profiles.length && !lists.length) return <p role="alert">Community could not be loaded.</p>
@@ -223,7 +241,7 @@ export default function CommunityCatalog({
           </tr>
         </thead>
         <tbody>
-          {rows.map(item => <Row key={item.id} item={item} user={user} onFollow={next => onFollow?.(item.profile?.id, next)} />)}
+          {rows.map(item => <Row key={item.id} item={item} user={user} onFollow={next => onFollow?.(item.profile?.id, next)} onUnsync={onUnsync} />)}
         </tbody>
       </table>
     </div>

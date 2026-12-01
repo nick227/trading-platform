@@ -3,13 +3,11 @@ import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
-import { loadMySyncs } from '../community/communityApi'
 import { loadTransactions } from './homeApi'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
 import ActivityFeed from '../../ui/ActivityFeed'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
-import { PortfolioSyncs } from './PortfolioWorkspace'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
@@ -24,8 +22,8 @@ const COLUMNS = [
 
 /** The paper account: value, holdings, pending orders, and completed transactions. */
 async function loadPortfolio() {
-  const [valuationResult, botsResult, syncResult, transactionsResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadMySyncs(), loadTransactions()
+  const [valuationResult, botsResult, transactionsResult] = await Promise.allSettled([
+    get('/account/valuation'), loadMyBots(), loadTransactions()
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -35,9 +33,23 @@ async function loadPortfolio() {
     valuationError: valuationResult.status === 'rejected' ? 'Portfolio figures are temporarily unavailable.' : null,
     bots: mine?.myBots ?? [],
     decisions: mine?.decisions ?? [],
-    syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
     transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
   }
+}
+
+function acquisitionActivity(transactions) {
+  return (transactions ?? []).filter(row => row.status === 'filled' && Number(row.filledQuantity) > 0).map(row => {
+    const sell = String(row.side).toLowerCase() === 'sell'
+    return {
+      id: `fill:${row.id}`,
+      at: row.filledAt || row.createdAt,
+      kind: 'trade',
+      category: 'fill',
+      title: `${sell ? 'Sold' : 'Bought'} ${shares(row.filledQuantity)} at ${money(row.filledPrice)}`,
+      symbol: row.symbol,
+      simulated: true
+    }
+  })
 }
 
 export function sortPortfolioPositions(positions, column, direction = 'desc') {
@@ -126,6 +138,8 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
+  const activity = useMemo(() => [...acquisitionActivity(data?.transactions), ...(data?.decisions ?? [])]
+    .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
   const chooseSort = column => setSort(current => ({
     column, direction: current.column === column && current.direction === 'desc' ? 'asc' : 'desc',
@@ -173,9 +187,9 @@ export default function PortfolioPage() {
       <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
         <div className="tl-section-head">
           <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
-          {data.decisions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
+          {activity.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
         </div>
-        <ActivityFeed items={data.decisions} limit={showAllActivity ? data.decisions.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
+        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
       </section>
 
       <PendingOrders rows={data.transactions ?? []} />
@@ -246,8 +260,6 @@ export default function PortfolioPage() {
           </table>
         </div>
       </section>}
-      <PortfolioSyncs syncs={data.syncs} />
-
       <p className="tl-portfolio-disclaimer">
         {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :
           'Balances and prices are provided by your connected account.'}

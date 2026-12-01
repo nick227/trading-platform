@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
-import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
+import { loadFollowedProfiles, loadMySyncs, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
 import './community.css'
 
@@ -45,6 +45,7 @@ export default function ProfilesDirectoryPage() {
   const [sort, setSort] = useState('return')
   const [query, setQuery] = useState('')
   const [followedIds, setFollowedIds] = useState([])
+  const [syncedHandles, setSyncedHandles] = useState([])
   const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
 
   const load = useCallback(async () => {
@@ -53,9 +54,24 @@ export default function ProfilesDirectoryPage() {
       const directory = await loadPublicProfiles()
       const lists = await loadPublishedBuyLists().catch(() => ({ buyLists: [] }))
       let following = []
-      if (user) following = (await loadFollowedProfiles())?.profiles ?? []
+      let syncs = []
+      if (user) {
+        following = (await loadFollowedProfiles())?.profiles ?? []
+        syncs = (await loadMySyncs().catch(() => ({ syncs: [] })))?.syncs ?? []
+      }
+      const handles = syncs.map(sync => sync.handle)
+      const followedHandles = new Set(following.map(profile => profile.handle))
+      const syncedPeople = syncs.filter(sync => !followedHandles.has(sync.handle)).map(sync => ({
+        id: `sync-${sync.handle}`,
+        handle: sync.handle,
+        displayName: sync.displayName,
+        headline: sync.headline,
+        profileKind: 'agent',
+        synced: true
+      }))
       setFollowedIds(following.map(profile => profile.id))
-      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: null })
+      setSyncedHandles(handles)
+      setState({ status: 'ready', profiles: directory?.profiles ?? [], following: [...following, ...syncedPeople], buyLists: lists?.buyLists ?? [], error: null })
     } catch (err) {
       setState({
         status: 'error',
@@ -117,6 +133,11 @@ export default function ProfilesDirectoryPage() {
           lists={group === 'lists' || group === 'all' ? visibleLists : []}
           user={user}
           followedIds={followedIds}
+          syncedHandles={syncedHandles}
+          onUnsync={handle => {
+            setSyncedHandles(current => current.filter(item => item !== handle))
+            setState(current => ({ ...current, following: current.following.filter(profile => profile.handle !== handle || !String(profile.id).startsWith('sync-')) }))
+          }}
           sort={sort}
           onSort={setSort}
           onFollow={(id, next) => setFollowedIds(current => next ? [...current, id] : current.filter(item => item !== id))}

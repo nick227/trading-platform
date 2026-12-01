@@ -43,7 +43,6 @@ export default function SchedulePage() {
 
   const data = state.data
   const programs = data?.programs
-  const empty = programs && !programs.aiBots && !programs.ruleBots && !programs.researchAgents && !programs.importedSchedules && !programs.pausedBots
 
   return (
     <main className="tl-page" data-testid="schedule-page">
@@ -88,20 +87,7 @@ export default function SchedulePage() {
           {!data.schedulerOn && (
             <div className="tl-notice tl-notice--warn" role="status">The research scheduler is switched off, so no AI research cycles are projected.</div>
           )}
-          {empty ? (
-            <ContentState
-              title="Nothing scheduled"
-              description="Research from My Agents, or import a schedule from Community, shows up here."
-              testId="cal-empty"
-            >
-              <span style={{ marginTop: 10, display: 'flex', gap: 8 }}>
-                <Link to="/my-agents" className="tl-btn tl-btn--sm">My Agents</Link>
-                <Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Community</Link>
-              </span>
-            </ContentState>
-          ) : (
-            <ActivityCalendar days={data.days} month={data.month} today={data.today} loading={state.status === 'loading'} onMonth={load} mode="personal" />
-          )}
+          <ActivityCalendar days={data.days} month={data.month} today={data.today} loading={state.status === 'loading'} onMonth={load} mode="personal" />
           <p className="tl-small tl-muted" data-testid="cal-gate-note">
             Imported research runs at 6:30 p.m. ET. A later pass does not ask the model again.
           </p>

@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { cleanup, render, screen } from '@testing-library/react'
 import { MemoryRouter, Route, Routes, useLocation } from 'react-router-dom'
-import { get } from '../../../api/client'
+import { get, getPage } from '../../../api/client'
 import PortfolioPage from '../PortfolioPage'
 import LegacyBotsRedirect from '../../../app/LegacyBotsRedirect'
 import PlatformResults from '../../strategies/PlatformResults'
@@ -24,7 +24,10 @@ function mockApi({ bots = [], platform = [] } = {}) {
   })
 }
 
-beforeEach(() => vi.clearAllMocks())
+beforeEach(() => {
+  vi.clearAllMocks()
+  getPage.mockResolvedValue({ data: [] })
+})
 
 describe('Portfolio is the paper account', () => {
   it('shows activity and leaves program and list management off the page', async () => {
@@ -36,6 +39,18 @@ describe('Portfolio is the paper account', () => {
     expect(screen.queryByRole('link', { name: 'New list' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Manage' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Schedule' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: 'Synced' })).not.toBeInTheDocument()
+  })
+
+  it('records a holding’s acquisition in recent activity', async () => {
+    mockApi()
+    getPage.mockResolvedValue({ data: [{
+      id: 'exe_spy', ticker: 'SPY', direction: 'buy', status: 'filled',
+      quantity: 0.0796, filledQuantity: 0.0796, filledPrice: 703.33, price: 703.33,
+      filledAt: '2026-11-25T21:30:00.000Z'
+    }] })
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
+    expect(await screen.findByText(/Bought 0\.0796 at \$703\.33/)).toBeInTheDocument()
   })
 
   it('keeps an empty activity list when nothing has been recorded', async () => {
