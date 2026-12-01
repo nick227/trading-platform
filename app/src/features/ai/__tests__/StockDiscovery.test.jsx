@@ -1,5 +1,5 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import StockDiscoveryPanel from '../StockDiscoveryPanel'
 import AssetsIndex from '../../AssetsIndex'
@@ -37,25 +37,21 @@ describe('Stocks directory', () => {
     expect(screen.queryByRole('tab', { name: 'Healthcare' })).not.toBeInTheDocument()
   })
 
-  it('loads the core directory and searches the catalog without discovery', async () => {
+  it('loads the core directory without discovery or a search box', async () => {
     get.mockImplementation((path, params) => {
-      if (params?.q) return Promise.resolve({ items: [{ symbol: 'AAPL', name: 'Apple Inc.', price: 190.5, changePct: 0.4 }], total: 1, page: 1, pageSize: 20 })
       if (params?.group === 'stock') return Promise.resolve({ items: [{ symbol: 'AAPL', name: 'Apple Inc.', price: 190.5, changePct: 0.4 }], total: 1, page: 1, pageSize: 20 })
       return Promise.resolve(etfs)
     })
     render(<MemoryRouter><AssetsIndex /></MemoryRouter>)
 
     expect(await screen.findByTestId('stock-row-SPY')).toBeInTheDocument()
+    expect(screen.queryByPlaceholderText('Search company or symbol')).not.toBeInTheDocument()
     expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'etf' }))
     expect(get.mock.calls.some(call => String(call[0]).includes('discovery'))).toBe(false)
 
     fireEvent.click(screen.getByRole('tab', { name: 'Stocks' }))
     expect(await screen.findByTestId('stock-row-AAPL')).toBeInTheDocument()
     expect(screen.queryByTestId('stock-row-SPY')).not.toBeInTheDocument()
-
-    fireEvent.change(screen.getByPlaceholderText('Search company or symbol'), { target: { value: 'Apple' } })
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ q: 'Apple' })))
-    expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
   })
 
   it('shows the saved watchlist without another list to maintain', async () => {

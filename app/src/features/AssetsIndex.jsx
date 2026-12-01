@@ -3,7 +3,6 @@ import { get } from '../api/client'
 import { PageIdentity } from '../components/content/ContentBlocks'
 import { loadWatchlist, toggleWatchlist, saveWatchlist } from '../utils/watchlist'
 import StockDiscoveryPanel from './ai/StockDiscoveryPanel'
-import { useDebounced } from './assets/utils.js'
 import './assets/stocks.css'
 
 const GROUPS = [
@@ -15,13 +14,11 @@ const GROUPS = [
 
 export default function AssetsIndex() {
   const [group, setGroup] = useState('etf')
-  const [query, setQuery] = useState('')
   const [page, setPage] = useState(1)
   const [sort, setSort] = useState({ key: 'priority', dir: 'asc' })
   const [directory, setDirectory] = useState(null)
   const [status, setStatus] = useState('loading')
   const [watched, setWatched] = useState(() => loadWatchlist())
-  const debounced = useDebounced(query, 120)
 
   useEffect(() => {
     const onWatch = event => setWatched(Array.isArray(event.detail) ? event.detail : loadWatchlist())
@@ -33,22 +30,19 @@ export default function AssetsIndex() {
 
   useEffect(() => {
     let live = true
-    const q = debounced.trim()
-    if (group === 'watchlist' && !q && watchKey.length === 0) {
+    if (group === 'watchlist' && watchKey.length === 0) {
       setDirectory({ items: [], total: 0, page: 1, pageSize: 20 })
       setStatus('ready')
       return undefined
     }
     setStatus('loading')
-    const params = { page, sort: sort.key, dir: sort.dir }
-    if (q) params.q = q
-    else params.group = group
+    const params = { group, page, sort: sort.key, dir: sort.dir }
     if (group === 'watchlist') params.symbols = watchKey
     get('/stocks', params)
       .then(data => { if (live) { setDirectory(data); setStatus('ready') } })
       .catch(() => { if (live) setStatus('error') })
     return () => { live = false }
-  }, [group, debounced, page, sort, watchKey])
+  }, [group, page, sort, watchKey])
 
   const chooseGroup = next => {
     setGroup(next)
@@ -71,18 +65,6 @@ export default function AssetsIndex() {
   return (
     <main className="tl-page tl-stocks" data-testid="stocks-directory">
       <PageIdentity title="Stocks" />
-      <div className="tl-directory-bar">
-        <label className="tl-directory-search">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
-          <span className="tl-visually-hidden">Search stocks</span>
-          <input
-            type="search"
-            value={query}
-            placeholder="Search company or symbol"
-            onChange={event => { setQuery(event.target.value); setPage(1) }}
-          />
-        </label>
-      </div>
       <div className="tl-segment" role="tablist" aria-label="Stocks">
         {GROUPS.map(([id, label]) => (
           <button key={id} type="button" role="tab" aria-selected={group === id} onClick={() => chooseGroup(id)}>{label}</button>

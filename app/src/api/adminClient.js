@@ -1,4 +1,4 @@
-import { get, post, put, del } from './client'
+import { get, post, put } from './client'
 
 export async function fetchAdminOverview() {
   return get('/admin/overview')
@@ -147,16 +147,4 @@ export async function resumeAdminPlatformFleet() {
 
 export async function fetchCoreSecurities() {
   return get('/admin/securities')
-}
-
-export async function addCoreSecurity(symbol) {
-  return post('/admin/securities', { symbol })
-}
-
-export async function removeCoreSecurity(symbol) {
-  return del(`/admin/securities/${encodeURIComponent(symbol)}`)
-}
-
-export async function reorderCoreSecurities(symbols) {
-  return put('/admin/securities/order', { symbols })
 }
