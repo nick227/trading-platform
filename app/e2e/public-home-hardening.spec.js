@@ -12,7 +12,7 @@ test('public homepage survives all evidence endpoint failures without blocking r
   await expect(home.getByRole('heading',{name:'Automated trading with integrated research, strategy testing, and portfolio management.'})).toBeVisible()
   await expect(home.getByRole('button',{name:'Create beta account'})).toBeVisible()
   await page.locator('#public-live-evidence').scrollIntoViewIfNeeded()
-  await expect(page.locator('#public-live-evidence')).toContainText('Bot performance data is temporarily unavailable.')
+  await expect(page.locator('#public-live-evidence')).toContainText('Performance data is temporarily unavailable.')
   await page.locator('#public-stock-research').scrollIntoViewIfNeeded()
   await expect(page.locator('#public-stock-research')).toContainText('Stock ranking data is temporarily unavailable.')
   await page.locator('#public-automation').scrollIntoViewIfNeeded()

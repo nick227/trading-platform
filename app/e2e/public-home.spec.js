@@ -103,7 +103,7 @@ test('product and trust copy links to real workflows with no unsupported checkou
   await expect(page.getByRole('heading',{name:'Register for the TradeLoom beta.'})).toBeVisible()
   await expect(page.getByRole('navigation',{name:'Public homepage links'})).toBeVisible()
   await expect(page.getByText('Are stock research rankings buy recommendations?')).toBeVisible()
-  await expect(page.getByRole('link',{name:'Inspect strategies without signing in'})).toHaveAttribute('href','/strategies')
+  await expect(page.getByRole('link',{name:'Browse Community without signing in'})).toHaveAttribute('href','/profiles')
 })
 
 test('original first-viewport composition and section pacing are preserved', async ({page}) => {
