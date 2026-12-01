@@ -46,4 +46,21 @@ describe('personality sync', () => {
     expect(rows[0].aggressiveness).toBe(5)
     expect(rows[0].riskTolerance).toBe(3)
   })
+
+  it('recomputes the paper budget from the saved stance without following a list', async () => {
+    const syncRow = (aggressiveness, riskTolerance) => ({
+      aggressiveness, riskTolerance, profile: { handle: 'trend-hold', displayName: 'Evelyn', headline: null }
+    })
+    const dbFor = (aggressiveness, riskTolerance) => ({
+      personalitySync: { findMany: async () => [syncRow(aggressiveness, riskTolerance)] },
+      defaultPaperPortfolio: { findUnique: async () => ({ portfolio: { totalValue: 100000, cashBalance: 100000 } }) }
+    })
+    const [low] = await createPersonalitySyncService({ db: dbFor(2, 2) }).list('usr_reader')
+    const [high] = await createPersonalitySyncService({ db: dbFor(8, 8) }).list('usr_reader')
+    expect(low.followsPublishedList).toBe(false)
+    expect(low.executesAutomatically).toBe(false)
+    expect(low.replicatesTrades).toBe(false)
+    expect(low.symbol).toBe('SPY')
+    expect(low.paperBudget).toBeLessThan(high.paperBudget)
+  })
 })

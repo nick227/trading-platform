@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { createPaperOrder, paperConditionMet, settleDuePaperOrders } from '../../src/services/paperOrder.js'
 import { isSimulatedOnlyAiExecution } from '../../../worker/src/queues/orderWorker.js'
 import { capPaperOrder, simulationStance } from '../../src/services/community/simulationStance.js'
-import { configurationInstructions } from '../../src/services/ai/agentPersonality.js'
+import { applyConfigurationBehavior } from '../../src/services/ai/agentConfigurationBehavior.js'
 
 const CLOSE = { close: 100, session: '2026-11-28', source: 'test' }
 
@@ -93,18 +93,56 @@ describe('paper account orders', () => {
     expect(conditionalFilled.map(row => row.ticker)).toEqual(['NVDA'])
   })
 
-  it('keeps agent settings, sync risk, and a published list as different effects', () => {
-    const cautious = configurationInstructions({ assets: { symbols: ['SPY'] }, aggressiveness: 2, riskTolerance: 2 })
-    const active = configurationInstructions({ assets: { symbols: ['QQQ', 'AAPL'] }, aggressiveness: 8, riskTolerance: 8 })
-    expect(cautious).toContain('SPY')
-    expect(cautious).not.toContain('AAPL')
-    expect(active).toContain('Aggressiveness 8')
-    const low = simulationStance(2, 2)
-    const high = simulationStance(8, 8)
-    const lowOrder = capPaperOrder({ accountValue: 100000, notional: 4000, confidence: 1, stance: low })
-    const highOrder = capPaperOrder({ accountValue: 100000, notional: 4000, confidence: 1, stance: high })
-    expect(lowOrder.notional).toBeLessThan(highOrder.notional)
-    expect(low.replicatesSourceTrades).toBe(false)
-    expect(high.executesAutomatically).toBe(false)
+  it('changes research limits from saved agent settings', () => {
+    const subject = {
+      watchlist: ['SPY', 'AAPL'],
+      requests: [{ id: 1, purpose: 'verify' }, { id: 2, purpose: 'challenge' }, { id: 3, purpose: 'verify' }],
+      findings: [
+        { symbol: 'SPY', confidence: 0.5 },
+        { symbol: 'AAPL', confidence: 0.99 },
+        { symbol: 'SPY', confidence: 0.95 }
+      ],
+      decisions: [{ symbol: 'AAPL', action: 'BUY', confidence: 0.99, targetAllocationPct: 10 }]
+    }
+    const cautious = applyConfigurationBehavior(
+      { assets: { symbols: ['SPY'] }, aggressiveness: 2, riskTolerance: 2, methodology: 'evidence_first' },
+      subject
+    )
+    const active = applyConfigurationBehavior(
+      { assets: { symbols: ['QQQ', 'AAPL'] }, aggressiveness: 8, riskTolerance: 8, methodology: 'evidence_first' },
+      subject
+    )
+    expect(cautious.watchlist).toEqual(['SPY'])
+    expect(cautious.requests).toHaveLength(1)
+    expect(cautious.findings.map(row => row.confidence)).toEqual([0.95])
+    expect(cautious.decisions[0].action).toBe('HOLD')
+    expect(active.watchlist).toEqual(['AAPL'])
+    expect(active.requests.length).toBeGreaterThan(cautious.requests.length)
+    expect(active.findings.map(row => row.symbol)).toEqual(['AAPL'])
+    expect(active.decisions[0].action).toBe('BUY')
+  })
+
+  it('sizes a synced paper order from the saved stance and leaves other symbols unchanged', async () => {
+    const { db } = memory()
+    db.portfolio.findUnique = async () => ({
+      id: 'paper', userId: 'user-1', accountKind: 'default_simulated_paper', environment: 'internal_sim',
+      totalValue: 100000, cashBalance: 100000
+    })
+    db.personalitySync = {
+      findMany: async () => [{ aggressiveness: 2, riskTolerance: 2, profile: { handle: 'trend-hold' } }]
+    }
+    const sized = await createPaperOrder({
+      userId: 'user-1', portfolioId: 'paper', requestId: 'request-sync-1',
+      ticker: 'SPY', direction: 'buy', quantity: 50, price: 90, instruction: 'immediate'
+    }, deps(db))
+    expect(sized.quantity).toBeLessThan(50)
+    expect(sized.quantity * sized.filledPrice).toBeLessThanOrEqual(
+      capPaperOrder({ accountValue: 100000, notional: 100000, confidence: 1, stance: simulationStance(2, 2) }).notional
+    )
+    const other = await createPaperOrder({
+      userId: 'user-1', portfolioId: 'paper', requestId: 'request-sync-2',
+      ticker: 'AAPL', direction: 'buy', quantity: 10, price: 90, instruction: 'immediate'
+    }, deps(db))
+    expect(other.quantity).toBe(10)
   })
 })

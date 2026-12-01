@@ -28,7 +28,7 @@ describe('transaction page', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'LLY' })).toBeInTheDocument()
-    expect(screen.getByText('Fills now at the latest daily close on the paper account.')).toBeInTheDocument()
+    expect(screen.getByText(/Fills when the order is accepted, at the latest completed session close/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Date')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Eli Lilly & Co.' })).toBeInTheDocument()
     expect(screen.getByText('$10,000.00')).toBeInTheDocument()
@@ -42,8 +42,9 @@ describe('transaction page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Target price' }))
     expect(screen.getByLabelText('Target price')).toBeInTheDocument()
-    expect(screen.getByText('Buys when the close is at or below this price.')).toBeInTheDocument()
+    expect(screen.getByText(/Buys if that close is at or below this price/)).toBeInTheDocument()
+    expect(screen.getByText(/checked when the portfolio or the activity list is opened/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Conditional' }))
-    expect(screen.getByText('Buys when the close rises to this price.')).toBeInTheDocument()
+    expect(screen.getByText(/Buys if that close is at or above this price/)).toBeInTheDocument()
   })
 })

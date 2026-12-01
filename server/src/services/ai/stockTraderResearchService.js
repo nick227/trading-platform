@@ -17,6 +17,7 @@ import { buildResearchBundle, storedDecision, storedSnapshot, toolExchangesFromI
 import { informationAccessForBot } from './agentConfiguration.js'
 import { intelligenceInstructions, latestHypotheses, validateAnalyticalReview } from './analyticalIntelligence.js'
 import { configurationInstructions } from './agentPersonality.js'
+import { applyConfigurationBehavior } from './agentConfigurationBehavior.js'
 
 export async function runStockTraderResearch({
   bot,
@@ -166,6 +167,7 @@ export async function runStockTraderResearch({
         ...(toolRegistry ? { toolRegistry } : {}),
         ...(informationAccess ? { permittedTools: informationAccess.tools } : {}),
         ...(configurationNote ? { configurationNote } : {}),
+        configuration: informationAccess,
         invokeModel
       })
       response = guided.response
@@ -177,6 +179,13 @@ export async function runStockTraderResearch({
       })
     }
     const decision = validateStockTraderDecision(response.structured, snapshot)
+    const boundedDecisions = applyConfigurationBehavior(informationAccess, { decisions: decision.decisions })
+    if (boundedDecisions.decisions) {
+      decision.decisions = boundedDecisions.decisions
+      decision.actionable = boundedDecisions.decisions
+        .filter(row => row.action !== 'HOLD')
+        .sort((a, b) => b.confidence - a.confidence || a.symbol.localeCompare(b.symbol))
+    }
     decision.analyticalReview = validateAnalyticalReview(response.structured.analyticalReview, {
       scope: bot.id, previous: latestHypotheses(decisionMemory?.history),
       evidenceIds: [ ...screening.shortlist.map(r => `market:${r.symbol}`),

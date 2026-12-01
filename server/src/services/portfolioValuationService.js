@@ -238,7 +238,19 @@ export async function valuePortfolio(userId, { prismaClient = prisma, config = s
     const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
     const marks = await loadPriceMarks(tickers, { engine })
     const session = config.mode === 'paper_daily' ? await currentSimSession({ config, engine }).catch(() => null) : config.session
-    return { ...buildValuation({ fills, marks, startingCash: config.startingCash, source: 'simulator', session }), simMode: config.mode }
+    const valuation = buildValuation({ fills, marks, startingCash: config.startingCash, source: 'simulator', session })
+    const paperPortfolio = typeof prismaClient?.portfolio?.upsert === 'function'
+      ? await ensureDefaultPaperPortfolio(userId, { prismaClient }).catch(() => null)
+      : null
+    if (!paperPortfolio) return { ...valuation, simMode: config.mode }
+    const reservedCash = await reservedBuyCash(prismaClient, paperPortfolio.id)
+    return {
+      ...valuation,
+      simMode: config.mode,
+      reservedCash,
+      availableCash: valuation.cash == null ? null : round2(Math.max(0, valuation.cash - reservedCash)),
+      defaultPaperPortfolioId: paperPortfolio.id
+    }
   }
 
   const broker = fetchBrokerAccount ? await fetchBrokerAccount(userId) : null

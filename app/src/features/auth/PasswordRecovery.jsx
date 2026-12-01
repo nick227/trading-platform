@@ -1,11 +1,9 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
 import { post } from '../../api/client'
 
 export default function PasswordRecovery({ mode, token, onDone }) {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
-  const [resetPath, setResetPath] = useState('')
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [done, setDone] = useState(false)
@@ -16,8 +14,7 @@ export default function PasswordRecovery({ mode, token, onDone }) {
     setError('')
     try {
       if (mode === 'forgot') {
-        const result = await post('/auth/forgot-password', { email: email.trim() })
-        setResetPath(result?.resetPath || '')
+        await post('/auth/forgot-password', { email: email.trim() })
         setDone(true)
       } else {
         await post('/auth/reset-password', { token, password })
@@ -37,8 +34,7 @@ export default function PasswordRecovery({ mode, token, onDone }) {
   if (done) {
     return (
       <div>
-        <p>{resetPath ? 'Use this link to choose a new password. It expires in 30 minutes.' : 'If that email has an account, a reset link is issued for it.'}</p>
-        {resetPath && <p><Link to={resetPath}>Choose a new password</Link></p>}
+        <p>If that email has an account, this page does not show a reset link. Sign in and change the password from Account.</p>
         <button type="button" className="tl-btn" onClick={onDone}>Back to sign in</button>
       </div>
     )

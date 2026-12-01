@@ -12,15 +12,25 @@ function fail(code, message, statusCode) {
   return Object.assign(new Error(message), { code, statusCode })
 }
 
-export async function issuePasswordReset(email, { db = prisma, now = Date.now() } = {}) {
+export async function issuePasswordReset(email, { db = prisma, now = Date.now(), deliver = null } = {}) {
   const user = await db.user.findUnique({ where: { email } })
-  if (!user || user.status === 'suspended') return { ok: true, resetPath: null }
+  if (!user || user.status === 'suspended' || typeof deliver !== 'function') return { ok: true }
   const token = randomBytes(32).toString('hex')
+  const expiresAt = new Date(now + RESET_TTL_MS)
   await db.user.update({
     where: { id: user.id },
-    data: { passwordResetHash: hashToken(token), passwordResetExpires: new Date(now + RESET_TTL_MS) }
+    data: { passwordResetHash: hashToken(token), passwordResetExpires: expiresAt }
   })
-  return { ok: true, resetPath: `/auth/reset?token=${token}` }
+  try {
+    await deliver({ email: user.email, token, expiresAt: expiresAt.toISOString() })
+  } catch (error) {
+    await db.user.update({
+      where: { id: user.id },
+      data: { passwordResetHash: null, passwordResetExpires: null }
+    })
+    throw error
+  }
+  return { ok: true }
 }
 
 export async function applyPasswordReset(token, password, { db = prisma, now = Date.now() } = {}) {

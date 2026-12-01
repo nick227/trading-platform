@@ -76,6 +76,7 @@ function PendingOrders({ rows }) {
   return (
     <section className="tl-section" id="pending" aria-labelledby="portfolio-pending-title">
       <h2 className="tl-section-title" id="portfolio-pending-title">Pending activity</h2>
+      <p className="tl-muted">Waiting orders use the latest completed session close. They are checked when the portfolio or the activity list is opened.</p>
       <ul className="tl-list">
         {pending.map(row => (
           <li key={row.id}>

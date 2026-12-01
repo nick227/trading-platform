@@ -95,7 +95,7 @@ export default function Auth() {
             <p className="tl-auth-panel__help">
               {mode === 'login' ? 'Sign in to your paper account.' :
                mode === 'register' ? 'Your paper portfolio is created with the account. Brokerage credentials are not required.' :
-               mode === 'forgot' ? 'Enter the email on the account. A reset link is shown here.' :
+               mode === 'forgot' ? 'Enter the email on the account. A reset link is not shown here.' :
                'Set a new password for this account.'}
             </p>
           </div>

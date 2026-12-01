@@ -12,6 +12,21 @@ const INSTRUCTIONS = [
   ['conditional', 'Conditional']
 ]
 
+function orderCaption(instruction, side) {
+  const checked = 'The latest completed session close is used, which can be up to five days old and is not the quote on this page. Waiting orders are checked when the portfolio or the activity list is opened.'
+  if (instruction === 'immediate') {
+    return 'Fills when the order is accepted, at the latest completed session close. That close can be up to five days old and is not the quote on this page.'
+  }
+  if (instruction === 'target') {
+    return side === 'BUY'
+      ? `Buys if that close is at or below this price. ${checked}`
+      : `Sells if that close is at or above this price. ${checked}`
+  }
+  return side === 'BUY'
+    ? `Buys if that close is at or above this price. ${checked}`
+    : `Sells if that close is at or below this price. ${checked}`
+}
+
 function requestId() {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
   return [...bytes].map(value => value.toString(16).padStart(2, '0')).join('')
@@ -83,11 +98,7 @@ export default function TradeTicket({ symbol, price, cash, cashPending, portfoli
           <span>{side === 'BUY' ? 'Spend' : 'Proceeds'}</span>
           <strong>{spend == null ? '—' : money(spend)}</strong>
         </p>
-        <p className="tl-tx-caption">
-          {instruction === 'immediate' && 'Fills now at the latest daily close on the paper account.'}
-          {instruction === 'target' && (side === 'BUY' ? 'Buys when the close is at or below this price.' : 'Sells when the close is at or above this price.')}
-          {instruction === 'conditional' && (side === 'BUY' ? 'Buys when the close rises to this price.' : 'Sells when the close falls to this price.')}
-        </p>
+        <p className="tl-tx-caption">{orderCaption(instruction, side)}</p>
         {error && <p role="alert">{error}</p>}
         <button type="button" className={`tl-btn tl-tx-review ${side === 'BUY' ? 'tl-btn--positive' : 'tl-btn--danger-solid'}`} disabled={!ready || busy} onClick={submit}>
           {busy ? 'Placing…' : `Place ${verb}`}

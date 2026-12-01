@@ -8,6 +8,7 @@ import { createDefaultAiResearchTools, AiResearchToolError } from './researchToo
 import { toolInstructionLines } from './agentInformationCatalog.js'
 import { evidenceManifest, selectivePlanInstructions, validateSelectivePlan } from './analyticalIntelligence.js'
 import { buildStockTraderPrompts } from './strategies/stockTraderDecision.js'
+import { applyConfigurationBehavior } from './agentConfigurationBehavior.js'
 
 export const STOCK_TRADER_AGENT_REASONING_VERSION = '2.0.0'
 export const MAX_AGENT_TOOL_REQUESTS = 3
@@ -74,7 +75,8 @@ export async function runToolGuidedStockResearch({
   snapshot, definition, invokeModel, engine = null,
   toolRegistry = createDefaultAiResearchTools(),
   permittedTools = null,
-  configurationNote = '', methodology = 'evidence_first', evidenceLoader = null, allowedEvidenceSources = [], decisionPrompts = null
+  configurationNote = '', methodology = 'evidence_first', evidenceLoader = null, allowedEvidenceSources = [], decisionPrompts = null,
+  configuration = null
 }) {
   if (definition.researchMode !== 'tool_guided' || definition.maxModelCalls < 2) {
     throw new Error('AI tool-guided research requires an authorized two-call definition')
@@ -88,6 +90,7 @@ export async function runToolGuidedStockResearch({
     maxTokens: 500
   })
   const plan = validateSelectivePlan(planResponse.structured, tools, methodology)
+  plan.requests = applyConfigurationBehavior(configuration, { requests: plan.requests }).requests
   const session = toolRegistry.createSession({
     permittedTools: tools,
     maxCalls: MAX_AGENT_TOOL_REQUESTS,

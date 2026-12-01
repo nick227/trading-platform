@@ -54,6 +54,7 @@ export function PortfolioSyncs({ syncs }) {
           {syncs.map(sync => (
             <li key={sync.handle}>
               <Link to={`/u/${encodeURIComponent(sync.handle)}`}>{sync.displayName}</Link>
+              <span className="tl-small tl-muted"> Paper simulation{sync.symbol ? ` · ${sync.symbol}` : ''}{sync.paperBudget != null ? ` · ${moneyWhole(sync.paperBudget)} risk budget` : ''}</span>
               {sync.headline && <span className="tl-small tl-muted"> {sync.headline}</span>}
             </li>
           ))}

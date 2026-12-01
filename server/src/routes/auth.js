@@ -154,8 +154,8 @@ export default async function authRoutes(fastify, opts = {}) {
     const wait = throttle.retryAfter('register', who)
     if (wait > 0) return tooMany(reply, wait, 'Too many reset attempts. Please try again later.')
     throttle.record('register', who)
-    const result = await issuePasswordReset(email)
-    return result
+    await issuePasswordReset(email)
+    return { ok: true }
   })
 
   fastify.post('/reset-password', async (request, reply) => {

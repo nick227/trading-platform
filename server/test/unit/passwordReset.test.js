@@ -27,15 +27,30 @@ function users() {
 }
 
 describe('password recovery', () => {
-  it('issues a reset link and replaces the password once', async () => {
+  it('returns no credential, and a delivered token works once', async () => {
     const { db, rows } = users()
-    const issued = await issuePasswordReset('ada@example.test', { db, now: 1_000 })
-    expect(issued.resetPath).toMatch(/^\/auth\/reset\?token=/)
-    const token = issued.resetPath.split('token=')[1]
-    await applyPasswordReset(token, 'new-password', { db, now: 1_000 })
+    let delivered = null
+    const issued = await issuePasswordReset('ada@example.test', {
+      db, now: 1_000, deliver: async message => { delivered = message }
+    })
+    const unknown = await issuePasswordReset('missing@example.test', {
+      db, now: 1_000, deliver: async () => { throw new Error('should not deliver') }
+    })
+    expect(issued).toEqual({ ok: true })
+    expect(unknown).toEqual({ ok: true })
+    expect(JSON.stringify(issued)).not.toMatch(/token|resetPath/)
+    expect(delivered.token).toMatch(/^[a-f0-9]{64}$/)
+    await applyPasswordReset(delivered.token, 'new-password', { db, now: 1_000 })
     expect(rows.get('ada@example.test').passwordResetHash).toBeNull()
     expect(await bcrypt.compare('new-password', rows.get('ada@example.test').passwordHash)).toBe(true)
-    await expect(applyPasswordReset(token, 'another-password', { db, now: 1_000 })).rejects.toMatchObject({ code: 'INVALID_RESET' })
+    await expect(applyPasswordReset(delivered.token, 'another-password', { db, now: 1_000 })).rejects.toMatchObject({ code: 'INVALID_RESET' })
+  })
+
+  it('does not store a reset credential when no delivery channel is configured', async () => {
+    const { db, rows } = users()
+    const issued = await issuePasswordReset('ada@example.test', { db, now: 1_000 })
+    expect(issued).toEqual({ ok: true })
+    expect(rows.get('ada@example.test').passwordResetHash).toBeNull()
   })
 
   it('changes the password for a signed-in user who knows the current one', async () => {

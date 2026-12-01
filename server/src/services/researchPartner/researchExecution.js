@@ -10,6 +10,7 @@ import { persistResearchHypotheses } from './researchThesis.js'
  */
 import { getProvider } from '../ai/providers/providerRegistry.js'
 import { configurationInstructions } from '../ai/agentPersonality.js'
+import { applyConfigurationBehavior } from '../ai/agentConfigurationBehavior.js'
 import { engineClient } from '../../clients/engine.js'
 import { collectAnalyticalToolEvidence } from './researchAnalyticalTools.js'
 import { planResearchInvestigation } from './researchPlanner.js'
@@ -31,6 +32,12 @@ export async function executeQueuedResearch({
   if (claimed.count !== 1) throw new ResearchPartnerConflictError('Session already claimed')
   try {
     const context = await loadContext()
+    const mandateContent = {
+      ...context.mandateContent,
+      watchlist: applyConfigurationBehavior(context.configurationContent, {
+        watchlist: context.mandateContent?.watchlist || []
+      }).watchlist
+    }
     const personality = configurationInstructions(context.configurationContent)
     const model = env.RESEARCH_PARTNER_MODEL || 'gpt-4o-mini'
     const cutoff = clock()
@@ -42,17 +49,25 @@ export async function executeQueuedResearch({
     const plan = access || (audience === 'owner' && env.ENABLE_RESEARCH_PARTNER_PLANNING === 'true')
       ? await planResearchInvestigation({
         userId: billedUserId, partnerId, sessionId: session.id, question: session.question,
-        mandate: context.mandateContent, governor, provider, model,
+        mandate: mandateContent, governor, provider, model,
         tools: access?.tools || null, methodology, memory
       }) : null
+    if (plan) {
+      const boundedPlan = applyConfigurationBehavior(context.configurationContent, {
+        requests: plan.requests,
+        symbols: plan.symbols
+      })
+      if (boundedPlan.requests) plan.requests = boundedPlan.requests
+      if (boundedPlan.symbols) plan.symbols = boundedPlan.symbols
+    }
     const evidenceSnapshot = access
       ? { records: [], unavailable: [], asOfSession: cutoff.toISOString().slice(0, 10) }
-      : await evidenceCollector({ mandate: context.mandateContent, question: session.question, plan })
+      : await evidenceCollector({ mandate: mandateContent, question: session.question, plan })
     const analytical = await collectAnalyticalToolEvidence({
-      configuration: context.configurationContent, mandate: context.mandateContent,
+      configuration: context.configurationContent, mandate: mandateContent,
       asOfSession: evidenceSnapshot.asOfSession, engine, requests: plan?.requests || [],
-      evidenceLoader: (sourceId, symbol) => evidenceCollector({ mandate: context.mandateContent, question: session.question,
-        plan: { symbols: symbol ? [symbol] : context.mandateContent.watchlist, sourceIds: [sourceId] }, allowedSources: access.sources })
+      evidenceLoader: (sourceId, symbol) => evidenceCollector({ mandate: mandateContent, question: session.question,
+        plan: { symbols: symbol ? [symbol] : mandateContent.watchlist, sourceIds: [sourceId] }, allowedSources: access.sources })
     })
     const sources = [...new Map([...evidenceSnapshot.records, ...analytical.records, ...(context.extraEvidence || [])].map(r => [r.id, r])).values()]
     const evidenceFingerprint = createHash('sha256').update(JSON.stringify(sources)).digest('hex')
@@ -76,7 +91,7 @@ export async function executeQueuedResearch({
           audience === 'viewer' ? VIEWER_BOUNDARY : ''
         ].filter(Boolean).join(' '),
         userPrompt: JSON.stringify({
-          mandate: context.mandateContent,
+          mandate: mandateContent,
           researchQuestion: session.question,
           evidence: sources,
           investigationPlan: plan,
@@ -98,9 +113,15 @@ export async function executeQueuedResearch({
       previous: seedHypotheses, scope: audience === 'owner' ? partnerId : `${partnerId}:${billedUserId}`, evidenceIds: sources.map(s => s.id)
     })
     const validatedReport = context.validateReport(response.structured, sources)
-    const allowedSymbols = [...(context.mandateContent.watchlist || []), ...analytical.results.flatMap(r => r.result?.authorizedResearchSymbols || [])]
-    validatedReport.findings = validatedReport.findings.map((f, i) => ({ ...f,
-      ...validateConclusionAttributes(response.structured.findings[i], allowedSymbols) }))
+    const allowedSymbols = [...(mandateContent.watchlist || []), ...analytical.results.flatMap(r => r.result?.authorizedResearchSymbols || [])]
+    const rawFindings = response.structured.findings || []
+    const kept = rawFindings.flatMap((raw, index) => (
+      applyConfigurationBehavior(context.configurationContent, { findings: [raw] }).findings.length ? [index] : []
+    ))
+    validatedReport.findings = kept.map(index => ({
+      ...validatedReport.findings[index],
+      ...validateConclusionAttributes(rawFindings[index], allowedSymbols)
+    }))
     const report = {
       analyticalReview, methodology, investigation: analytical,
       memorySessionIds: memory.history.map(h => h.sessionId), usage: response.usage || null,
