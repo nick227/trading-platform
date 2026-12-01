@@ -1,7 +1,7 @@
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
-import { normalizeValuation } from './homeApi'
+import { normalizeValuation, portfolioTypeLabel } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
 import { loadMySyncs, loadSavedLists } from '../community/communityApi'
 import { loadTransactions } from './homeApi'
@@ -23,10 +23,11 @@ const COLUMNS = [
   { id: 'unrealizedPnl', label: 'Gain / loss', numeric: true },
 ]
 
-/** The paper account: value, holdings, pending orders, and completed transactions. */
-async function loadPortfolio() {
-  const [valuationResult, botsResult, transactionsResult, syncResult, savedResult] = await Promise.allSettled([
-    get('/account/valuation'), loadMyBots(), loadTransactions(), loadMySyncs(), loadSavedLists()
+/** The selected portfolio: value, holdings, pending orders, and completed transactions. */
+async function loadPortfolio(portfolioId) {
+  const query = portfolioId ? { portfolioId } : {}
+  const [valuationResult, botsResult, transactionsResult, syncResult, savedResult, portfoliosResult] = await Promise.allSettled([
+    get('/account/valuation', query), loadMyBots(portfolioId), loadTransactions(null, portfolioId), loadMySyncs(), loadSavedLists(), get('/portfolios')
   ])
   const valuation = valuationResult.status === 'fulfilled'
     ? normalizeValuation(valuationResult.value) : null
@@ -37,11 +38,12 @@ async function loadPortfolio() {
     bots: mine?.myBots ?? [],
     syncs: syncResult.status === 'fulfilled' ? syncResult.value?.syncs ?? [] : [],
     savedLists: savedResult.status === 'fulfilled' ? savedResult.value?.buyLists ?? [] : [],
-    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : []
+    transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
+    portfolios: portfoliosResult.status === 'fulfilled' && Array.isArray(portfoliosResult.value) ? portfoliosResult.value : [],
   }
 }
 
-function acquisitionActivity(transactions) {
+function acquisitionActivity(transactions, simulated) {
   return (transactions ?? []).filter(row => row.status === 'filled' && Number(row.filledQuantity) > 0).map(row => {
     const sell = String(row.side).toLowerCase() === 'sell'
     return {
@@ -51,7 +53,7 @@ function acquisitionActivity(transactions) {
       category: 'fill',
       title: `${sell ? 'Sold' : 'Bought'} ${shares(row.filledQuantity)} at ${money(row.filledPrice)}`,
       symbol: row.symbol,
-      simulated: true
+      simulated
     }
   })
 }
@@ -105,7 +107,7 @@ function Metric({ title, value }) {
 }
 
 export default function PortfolioPage() {
-  const [params] = useSearchParams()
+  const [params, setParams] = useSearchParams()
   const location = useLocation()
   const { stop, clear } = useEmergencyStop()
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
@@ -114,15 +116,16 @@ export default function PortfolioPage() {
   const [showAllActivity, setShowAllActivity] = useState(false)
   const [showAllHoldings, setShowAllHoldings] = useState(false)
 
+  const selectedId = params.get('portfolio')
   const load = useCallback(async () => {
     setState(current => ({ ...current, status: 'loading' }))
     try {
-      const data = await loadPortfolio()
+      const data = await loadPortfolio(selectedId)
       setState({ status: 'ready', data, error: null })
     } catch (error) {
       setState({ status: 'error', data: null, error: error.message || 'Portfolio unavailable' })
     }
-  }, [])
+  }, [selectedId])
   useEffect(() => { load() }, [load])
   useEffect(() => {
     const holding = params.get('holding')
@@ -142,8 +145,10 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
-  const activity = useMemo(() => acquisitionActivity(data?.transactions)
+  const activity = useMemo(() => acquisitionActivity(data?.transactions, data?.valuation?.simulated === true)
     .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
+  const portfolios = data?.portfolios ?? []
+  const accountLabel = v?.environment ? portfolioTypeLabel(v.environment) : (v?.simulated ? 'TradeLoom Paper' : 'Portfolio')
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
   const chooseSort = column => setSort(current => ({
     column, direction: current.column === column && current.direction === 'desc' ? 'asc' : 'desc',
@@ -164,13 +169,24 @@ export default function PortfolioPage() {
 
     {data && <>
       <section aria-labelledby="portfolio-balance-title" className="tl-portfolio-summary">
-        <p className="tl-portfolio-overline" id="portfolio-balance-title">Paper account</p>
+        {portfolios.length > 1 && <div className="tl-portfolio-books">
+          {portfolios.map(portfolio => (
+            <button key={portfolio.id} type="button" className={portfolio.id === (selectedId || v?.portfolioId) ? 'tl-btn tl-btn--sm' : 'tl-btn tl-btn--quiet tl-btn--sm'}
+              onClick={() => setParams(current => { const next = new URLSearchParams(current); next.set('portfolio', portfolio.id); return next })}>
+              {portfolioTypeLabel(portfolio.environment)}
+            </button>
+          ))}
+        </div>}
+        <p className="tl-portfolio-overline" id="portfolio-balance-title">{accountLabel}</p>
         <p className="tl-portfolio-valued-at">Account value</p>
         <div className="tl-portfolio-equity tl-num" data-testid="balance-equity">{v?.source !== 'none' && v?.equity != null ? money(v.equity) : '—'}</div>
         {hasReturns && <p className={`tl-portfolio-return ${tone(v.totalPnl)}`} data-testid="portfolio-total-pnl">
           {signedMoney(v.totalPnl)} ({signedPct(v.totalPnlPct)}) <span>total return</span>
         </p>}
-        {v?.fillCount === 0 && v.source !== 'none' && <p className="tl-portfolio-no-trades" data-testid="portfolio-all-cash">
+        {v?.source === 'unavailable' && <p className="tl-portfolio-valued-at" data-testid="portfolio-unavailable">
+          {accountLabel} account information is unavailable.
+        </p>}
+        {v?.fillCount === 0 && v.source !== 'none' && v.source !== 'unavailable' && <p className="tl-portfolio-no-trades" data-testid="portfolio-all-cash">
           All cash — no trades yet.
         </p>}
         {v?.pricesAsOf && v.fillCount > 0 && <p className="tl-portfolio-valued-at" data-testid="as-of">
@@ -274,8 +290,10 @@ export default function PortfolioPage() {
         </div>
       </section>}
       <p className="tl-portfolio-disclaimer">
-        {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :
-          'Balances and prices are provided by your connected account.'}
+        {v?.environment === 'alpaca_paper'
+          ? 'Alpaca Paper · Reported by the connected paper account. Not a TradeLoom simulated balance.'
+          : v?.simulated ? 'TradeLoom Paper · Simulated account. Not a real-money brokerage balance.'
+          : 'Balances and prices are provided by your connected account.'}
       </p>
     </>}
   </main>

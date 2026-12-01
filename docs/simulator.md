@@ -26,7 +26,11 @@ TradeLoom bots trade simulated money in an internal simulator (`BROKER_MODE=simu
 
 Registration and the admin seed set `DEFAULT_PAPER_STARTING_CASH` (10,000) only when the portfolio row is first created. An existing balance is not rewritten. Backtests pass their own `startingCash`. That figure is not a portfolio balance.
 
-`SIM_STARTING_CASH` remains only for the legacy simulator that is not bound to a portfolio: `simulatedAccount()` and `SimulatedBroker`. That path still applies one process-wide balance to a user's simulator fills. `BROKER_MODE` and `SIM_REPLAY_SESSION` still select the replay session, the daily-close fill model, and the tradable-symbol list.
+`SIM_STARTING_CASH` remains only for the legacy simulator that is not bound to a portfolio: `simulatedAccount()` and `SimulatedBroker`. That path still applies one process-wide balance to a user's simulator fills. `BROKER_MODE` and `SIM_REPLAY_SESSION` still select the replay session, the daily-close fill model, and the tradable-symbol list. They do not choose which portfolio a read displays.
+
+## Account reads
+
+`Portfolio.environment` chooses the account read. `internal_sim` is TradeLoom Paper: opening capital is `cashBalance`, current cash adds only external cash entries, and fills are applied once. `initial_funding` and fill cash entries are ledger copies of those figures and are not added again. `alpaca_paper` is a different portfolio. Its cash, equity, and holdings come from that portfolio's `BrokerConnection`. A missing or unreachable connection is unavailable. It is not replaced with the simulator balance or another portfolio's credentials. `alpaca_live` stays unavailable while live execution is disabled.
 
 ## Deploys
 The worker waits for the database schema to match its build before starting any loop (`worker/src/db/schemaGate.js`). This makes it safe for Railway to start the worker before the API's pre-deploy `prisma db push`.

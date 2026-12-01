@@ -205,11 +205,16 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
     // 2. External brokerage mode: sees ONLY MSFT + external Alpaca cash/equity, never AAPL paper fills
     const brokerVal = await valuePortfolio(user.id, {
       prismaClient: prisma,
-      config: { enabled: false },
+      config: { enabled: false, startingCash: 100000 },
       engine: mockEngine,
-      fetchBrokerAccount: async () => ({ cash: '22000.00', equity: '25200.00' })
+      portfolioId: brokerPortfolio.id,
+      fetchBrokerAccount: async (portfolio) => portfolio.id === brokerPortfolio.id
+        ? { cash: '22000.00', equity: '25200.00' }
+        : null
     })
-    expect(brokerVal.source).toBe('broker')
+    expect(brokerVal.source).toBe('alpaca_paper')
+    expect(brokerVal.environment).toBe('alpaca_paper')
+    expect(brokerVal.openingCash).toBeNull()
     expect(brokerVal.simulated).toBe(false)
     expect(brokerVal.positions.map((p) => p.symbol)).toEqual(['MSFT'])
     expect(brokerVal.cash).toBe(22000)

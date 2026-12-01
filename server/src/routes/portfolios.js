@@ -1,11 +1,7 @@
 import prisma from '../loaders/prisma.js'
 import portfoliosService from '../services/portfoliosService.js'
 import { authenticate } from '../middleware/authenticate.js'
-import { simulationConfig } from '../services/simulationService.js'
-import {
-  ensureDefaultPaperPortfolio,
-  ensureExternalBrokeragePortfolio
-} from '../services/defaultPaperPortfolioService.js'
+import { ensureDefaultPaperPortfolio } from '../services/defaultPaperPortfolioService.js'
 import {
   AccountDomainError,
   createIndependentPortfolio,
@@ -22,16 +18,6 @@ export default async function portfoliosRoutes(app) {
     const userId = request.user?.id
     if (!userId) {
       return reply.code(401).send({ error: 'User authentication required' })
-    }
-
-    if (!simulationConfig().enabled) {
-      const externalBroker = await prisma.brokerAccount.findUnique({
-        where: { userId: String(userId) }
-      })
-      if (externalBroker) {
-        const brokerPortfolio = await ensureExternalBrokeragePortfolio(userId, { prismaClient: prisma })
-        return reply.send({ data: brokerPortfolio })
-      }
     }
 
     const paperPortfolio = await ensureDefaultPaperPortfolio(userId, { prismaClient: prisma })

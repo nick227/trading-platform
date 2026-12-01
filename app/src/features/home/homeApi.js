@@ -29,6 +29,13 @@ async function settle(promise) {
   }
 }
 
+export function portfolioTypeLabel(environment) {
+  if (environment === 'alpaca_paper') return 'Alpaca Paper'
+  if (environment === 'alpaca_live') return 'Alpaca Live'
+  if (environment === 'internal_sim') return 'TradeLoom Paper'
+  return 'Portfolio'
+}
+
 /** Server valuation → Home's portfolio model. Unavailable stays null. */
 export function normalizeValuation(raw) {
   const v = raw?.data ?? raw
@@ -37,6 +44,11 @@ export function normalizeValuation(raw) {
   return {
     source: v.source ?? null,
     simulated: v.simulated === true,
+    environment: v.environment ?? null,
+    portfolioId: v.portfolioId ?? null,
+    portfolioName: v.portfolioName ?? null,
+    openingCash: n(v.openingCash),
+    reason: v.reason ?? null,
     session: v.session ?? null,
     simMode: v.simMode ?? null,
     startingCash: n(v.startingCash),
@@ -97,8 +109,8 @@ export function normalizeBot(raw, activity = null) {
   }
 }
 
-export async function loadTransactions(after = null) {
-  const page = await getPage('/executions', { limit: TRANSACTIONS_PAGE, ...(after ? { after } : {}) })
+export async function loadTransactions(after = null, portfolioId = null) {
+  const page = await getPage('/executions', { limit: TRANSACTIONS_PAGE, ...(after ? { after } : {}), ...(portfolioId ? { portfolioId } : {}) })
   const rows = asArray(page)
   return {
     items: rows.map((x) => ({ ...normalizeExecution(x), botId: x.botId ?? null })),

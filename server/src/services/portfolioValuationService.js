@@ -2,14 +2,16 @@
  * Portfolio valuation — the single authoritative model behind every portfolio figure
  * (account summary, holdings, value history, bot P/L).
  *
- *   cash        = persisted portfolio cash − Σ(signed fill notional) − fees − commission
- *   holdings    = FIFO lots from broker-reported fills (botAccountingService)
+ *   openingCash = Portfolio.cashBalance for an internal book, including zero
+ *   startingCash = opening cash + external cash entries (not fills, not ledger copies of them)
+ *   cash        = starting cash − Σ(signed fill notional) − fees − commission
+ *   holdings    = FIFO lots from that portfolio's fills (botAccountingService)
  *   prices      = Alpha Engine daily close, latest known session ("marks")
  *   equity      = cash + Σ quantity × mark          (null when any holding is unpriced)
  *   total P/L   = equity − starting cash             (null when equity is null)
  *
- * Simulator mode counts only simulator replay fills, dated by the replayed session.
- * Unavailable values are null, never 0.
+ * Portfolio.environment chooses the book. An Alpaca paper book uses that connection's
+ * reported cash and equity. A missing connection stays unavailable, never a simulated balance.
  */
 import prisma from '../loaders/prisma.js'
 import { calculateFifoAccounting, isBrokerFill } from './botAccountingService.js'
@@ -20,7 +22,14 @@ import {
   ensureDefaultPaperPortfolio,
   findDefaultPaperPortfolio
 } from './defaultPaperPortfolioService.js'
-import { internalBookCash } from './internalPortfolioCash.js'
+import { internalBookCash, persistedInternalCash } from './internalPortfolioCash.js'
+import { AlpacaPaperProvider } from '../execution/providers/AlpacaPaperProvider.js'
+import {
+  AccountDomainError,
+  normalizePortfolioEnvironment,
+  PORTFOLIO_ENVIRONMENTS,
+  resolvePortfolioBrokerCredentials,
+} from './accountDomainService.js'
 import {
   divMicros,
   microsTo4Decimals,
@@ -89,6 +98,12 @@ export async function loadPortfolioFills(userId, { prismaClient = prisma, config
 
   if (modeOverride === 'simulated_paper') {
     return sortFills(fills.filter((e) => onInternalBook(e, expectedPaperPortfolioId)))
+  }
+  if (modeOverride === 'broker') {
+    return sortFills(fills.filter((e) => {
+      if (isSimulatedOrderId(e.brokerOrderId)) return false
+      return paperPortfolioId ? e.portfolioId === paperPortfolioId : e.portfolioId !== expectedPaperPortfolioId
+    }))
   }
   if (config.enabled) {
     return sortFills(fills.filter((e) => {
@@ -235,18 +250,11 @@ export function buildValuation({ fills, externalUnmanagedLots = [], marks = { pr
   }
 }
 
-/**
- * The user's portfolio valuation in the current mode.
- *   simulator → starting cash + simulator fills
- *   broker    → broker cash; holdings from the user's broker fills
- *   none      → no account
- */
-async function resolveInternalPortfolio(userId, prismaClient, portfolioId) {
+async function selectPortfolio(userId, prismaClient, portfolioId) {
   if (portfolioId) {
     if (typeof prismaClient?.portfolio?.findUnique !== 'function') return null
     const portfolio = await prismaClient.portfolio.findUnique({ where: { id: String(portfolioId) } })
     if (!portfolio || String(portfolio.userId) !== String(userId)) return null
-    if (portfolio.environment && portfolio.environment !== 'internal_sim') return null
     return portfolio
   }
   if (typeof prismaClient?.portfolio?.upsert === 'function') {
@@ -255,83 +263,173 @@ async function resolveInternalPortfolio(userId, prismaClient, portfolioId) {
   return findDefaultPaperPortfolio(userId, { prismaClient })
 }
 
-export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null, portfolioId = null } = {}) {
-  if (config.enabled) {
-    const paperPortfolio = await resolveInternalPortfolio(userId, prismaClient, portfolioId)
-    if (!paperPortfolio) {
-      return { ...buildValuation({ fills: [], source: 'none' }), simMode: config.mode }
-    }
-    const startingCash = await internalBookCash(paperPortfolio, prismaClient)
-    const fills = await loadPortfolioFills(userId, { prismaClient, config, paperPortfolioId: paperPortfolio.id })
-    const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
-    const marks = await loadPriceMarks(tickers, { engine })
-    const session = config.mode === 'paper_daily' ? await currentSimSession({ config, engine }).catch(() => null) : config.session
-    const valuation = buildValuation({ fills, marks, startingCash, source: 'simulator', session })
-    const reservedCash = await reservedBuyCash(prismaClient, paperPortfolio.id)
+async function resolveInternalPortfolio(userId, prismaClient, portfolioId) {
+  const portfolio = await selectPortfolio(userId, prismaClient, portfolioId)
+  if (!portfolio || normalizePortfolioEnvironment(portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) return null
+  return portfolio
+}
+
+function unavailableAccount(portfolio, reason) {
+  return {
+    ...buildValuation({ fills: [], source: 'unavailable' }),
+    simulated: false,
+    environment: normalizePortfolioEnvironment(portfolio),
+    portfolioId: portfolio.id,
+    portfolioName: portfolio.name ?? null,
+    openingCash: null,
+    startingCash: null,
+    cash: null,
+    equity: null,
+    marketValue: null,
+    totalPnl: null,
+    totalPnlPct: null,
+    valuationComplete: false,
+    reason,
+  }
+}
+
+function positionsFromAlpaca(rows) {
+  return (rows ?? []).map((row) => {
+    const quantity = Number(row.qty ?? row.quantity)
+    const price = Number(row.current_price ?? row.currentPrice)
+    const avgPrice = Number(row.avg_entry_price ?? row.avgPrice)
+    const marketValue = Number(row.market_value ?? row.marketValue)
+    const unrealizedPnl = Number(row.unrealized_pl ?? row.unrealizedPnl)
     return {
-      ...valuation,
-      simMode: config.mode,
-      reservedCash,
-      availableCash: valuation.cash == null ? null : round2(Math.max(0, valuation.cash - reservedCash)),
-      defaultPaperPortfolioId: paperPortfolio.id
+      symbol: String(row.symbol ?? '').toUpperCase(),
+      quantity: Number.isFinite(quantity) ? quantity : null,
+      avgPrice: Number.isFinite(avgPrice) ? avgPrice : null,
+      costBasis: Number.isFinite(quantity) && Number.isFinite(avgPrice) ? round2(quantity * avgPrice) : null,
+      price: Number.isFinite(price) ? price : null,
+      priceSession: null,
+      marketValue: Number.isFinite(marketValue) ? round2(marketValue) : null,
+      unrealizedPnl: Number.isFinite(unrealizedPnl) ? round2(unrealizedPnl) : null,
+      unrealizedPct: null,
+      bots: [],
     }
-  }
+  }).filter((row) => row.symbol && row.quantity)
+}
 
-  const broker = fetchBrokerAccount ? await fetchBrokerAccount(userId) : null
-  if (broker) {
-    const fills = await loadPortfolioFills(userId, { prismaClient, config })
-    const externalLots = typeof prismaClient?.positionLot?.findMany === 'function'
-      ? await prismaClient.positionLot.findMany({
-          where: { userId: String(userId), ownerType: 'external_unmanaged', status: 'open' }
-        }).catch(() => [])
-      : []
-    const tickers = [...new Set([
-      ...fills.map((f) => String(f.ticker).toUpperCase()),
-      ...externalLots.map((l) => String(l.symbol).toUpperCase())
-    ])]
-    const marks = await loadPriceMarks(tickers, { engine })
-    const v = buildValuation({ fills, externalUnmanagedLots: externalLots, marks, brokerCash: broker.cash, source: 'broker' })
-    const brokerEquity = Number(broker.equity)
-    return { ...v, equity: Number.isFinite(brokerEquity) ? round2(brokerEquity) : v.equity }
-  }
-
-  // If the user explicitly connected a live/invalid broker row, do not mask it with simulated paper
-  const hasExternalBrokerRow = typeof prismaClient?.brokerAccount?.findUnique === 'function'
-    ? Boolean(await prismaClient.brokerAccount.findUnique({ where: { userId: String(userId) } }).catch(() => null))
-    : false
-
-  if (!hasExternalBrokerRow && typeof prismaClient?.portfolio?.upsert === 'function') {
-    const paperPortfolio = await ensureDefaultPaperPortfolio(userId, { prismaClient })
-    const paperFills = await loadPortfolioFills(userId, {
-      prismaClient,
-      config,
-      modeOverride: 'simulated_paper',
-      paperPortfolioId: paperPortfolio.id
+async function observeExternalPaper(portfolio, { prismaClient, fetchBrokerAccount, alpacaClientFactory }) {
+  if (typeof fetchBrokerAccount === 'function') return fetchBrokerAccount(portfolio)
+  if (!portfolio.brokerConnectionId) return null
+  try {
+    const creds = await resolvePortfolioBrokerCredentials(portfolio, { prismaClient })
+    if (!creds?.apiKey || creds.paper !== true || creds.brokerConnectionId !== portfolio.brokerConnectionId) return null
+    const provider = new AlpacaPaperProvider({
+      apiKey: creds.apiKey,
+      apiSecret: creds.apiSecret,
+      brokerConnectionId: creds.brokerConnectionId,
+      externalAccountId: creds.externalAccountId,
+      clientFactory: alpacaClientFactory,
     })
-    const tickers = [...new Set(paperFills.map((f) => String(f.ticker).toUpperCase()))]
-    const marks = await loadPriceMarks(tickers, { engine })
-    const startingCash = await internalBookCash(paperPortfolio, prismaClient)
-    const valuation = buildValuation({
-      fills: paperFills,
-      marks,
-      startingCash,
-      source: 'simulated_paper',
-      session: null
-    })
-    const reservedCash = await reservedBuyCash(prismaClient, paperPortfolio.id)
-    return {
-      ...valuation,
-      reservedCash,
-      availableCash: valuation.cash == null ? null : round2(Math.max(0, valuation.cash - reservedCash)),
-      simMode: 'paper_daily',
-      defaultPaperPortfolioId: paperPortfolio.id
-    }
+    const [account, positions] = await Promise.all([
+      provider.getAccount(),
+      provider.getPositions().catch(() => []),
+    ])
+    return { ...account, positions }
+  } catch (err) {
+    if (err instanceof AccountDomainError || err instanceof Error) return null
+    throw err
   }
+}
 
-  const fills = await loadPortfolioFills(userId, { prismaClient, config })
+async function valueInternalBook(userId, portfolio, { prismaClient, config, engine }) {
+  const openingCash = persistedInternalCash(portfolio)
+  const startingCash = await internalBookCash(portfolio, prismaClient)
+  const replay = config.enabled === true
+  const fills = await loadPortfolioFills(userId, {
+    prismaClient,
+    config,
+    modeOverride: replay ? null : 'simulated_paper',
+    paperPortfolioId: portfolio.id,
+  })
   const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
   const marks = await loadPriceMarks(tickers, { engine })
-  return { ...buildValuation({ fills, marks, source: 'none' }), cash: null, equity: null, totalPnl: null, totalPnlPct: null }
+  const session = replay
+    ? (config.mode === 'paper_daily' ? await currentSimSession({ config, engine }).catch(() => null) : config.session)
+    : null
+  const valuation = buildValuation({
+    fills,
+    marks,
+    startingCash,
+    source: replay ? 'simulator' : 'simulated_paper',
+    session,
+  })
+  const reservedCash = await reservedBuyCash(prismaClient, portfolio.id)
+  return {
+    ...valuation,
+    environment: PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM,
+    portfolioId: portfolio.id,
+    portfolioName: portfolio.name ?? null,
+    openingCash,
+    startingCash,
+    simMode: replay ? config.mode : 'paper_daily',
+    reservedCash,
+    availableCash: valuation.cash == null ? null : round2(Math.max(0, valuation.cash - reservedCash)),
+    defaultPaperPortfolioId: portfolio.id,
+  }
+}
+
+async function valueExternalPaper(userId, portfolio, { prismaClient, config, engine, fetchBrokerAccount, alpacaClientFactory }) {
+  const observed = await observeExternalPaper(portfolio, { prismaClient, fetchBrokerAccount, alpacaClientFactory })
+  const reportedCash = Number(observed?.cash)
+  const reportedEquity = Number(observed?.equity)
+  if (!observed || (!Number.isFinite(reportedCash) && !Number.isFinite(reportedEquity))) {
+    return unavailableAccount(portfolio, portfolio.brokerConnectionId ? 'broker_unavailable' : 'broker_connection_required')
+  }
+  const fills = await loadPortfolioFills(userId, {
+    prismaClient,
+    config,
+    modeOverride: 'broker',
+    paperPortfolioId: portfolio.id,
+  })
+  const externalLots = typeof prismaClient?.positionLot?.findMany === 'function'
+    ? await prismaClient.positionLot.findMany({
+        where: { portfolioId: portfolio.id, ownerType: 'external_unmanaged', status: 'open' },
+      }).catch(() => [])
+    : []
+  const tickers = [...new Set([
+    ...fills.map((f) => String(f.ticker).toUpperCase()),
+    ...externalLots.map((lot) => String(lot.symbol).toUpperCase()),
+  ])]
+  const marks = await loadPriceMarks(tickers, { engine })
+  const valuation = buildValuation({
+    fills,
+    externalUnmanagedLots: externalLots,
+    marks,
+    brokerCash: Number.isFinite(reportedCash) ? reportedCash : null,
+    source: 'alpaca_paper',
+  })
+  const positions = !fills.length && !externalLots.length
+    ? positionsFromAlpaca(observed.positions)
+    : valuation.positions
+  const buyingPower = Number(observed.buying_power ?? observed.buyingPower)
+  return {
+    ...valuation,
+    simulated: false,
+    environment: PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER,
+    portfolioId: portfolio.id,
+    portfolioName: portfolio.name ?? null,
+    openingCash: null,
+    startingCash: null,
+    positions,
+    equity: Number.isFinite(reportedEquity) ? round2(reportedEquity) : valuation.equity,
+    buyingPower: Number.isFinite(buyingPower) ? round2(buyingPower) : null,
+    totalPnl: null,
+    totalPnlPct: null,
+  }
+}
+
+export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null, alpacaClientFactory = null, portfolioId = null } = {}) {
+  const portfolio = await selectPortfolio(userId, prismaClient, portfolioId)
+  if (!portfolio) return { ...buildValuation({ fills: [], source: 'none' }), simMode: config.mode }
+  const environment = normalizePortfolioEnvironment(portfolio)
+  if (environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE) return unavailableAccount(portfolio, 'live_disabled')
+  if (environment === PORTFOLIO_ENVIRONMENTS.ALPACA_PAPER) {
+    return valueExternalPaper(userId, portfolio, { prismaClient, config, engine, fetchBrokerAccount, alpacaClientFactory })
+  }
+  return valueInternalBook(userId, portfolio, { prismaClient, config, engine })
 }
 
 /**
@@ -395,7 +493,45 @@ async function loadCloses(tickers, range, engine) {
   return closesByTicker
 }
 
+async function externalValueHistory(userId, portfolio, prismaClient) {
+  if (typeof prismaClient?.portfolioDailySnapshot?.findMany === 'function') {
+    const snaps = await prismaClient.portfolioDailySnapshot.findMany({
+      where: { userId: String(userId), portfolioId: portfolio.id },
+      orderBy: { sessionDate: 'asc' },
+    }).catch(() => [])
+    if (snaps.length > 0) {
+      return {
+        source: 'portfolio_snapshots',
+        environment: normalizePortfolioEnvironment(portfolio),
+        portfolioId: portfolio.id,
+        priceSource: 'Authoritative PortfolioDailySnapshot ledger',
+        points: snaps.map((s) => ({
+          date: s.sessionDate,
+          value: Number(s.equityDecimal),
+          cash: Number(s.cashDecimal),
+          netCashFlow: Number(s.netExternalCashFlowDecimal ?? 0),
+          fills: 0,
+        })),
+      }
+    }
+  }
+  return {
+    source: 'unavailable',
+    environment: normalizePortfolioEnvironment(portfolio),
+    portfolioId: portfolio.id,
+    reason: 'external_history_unavailable',
+    points: [],
+  }
+}
+
 export async function valueHistory(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, range = '3M', portfolioId = null } = {}) {
+  if (portfolioId) {
+    const selected = await selectPortfolio(userId, prismaClient, portfolioId)
+    if (!selected) return { source: 'unavailable', reason: 'portfolio_not_found', points: [] }
+    if (normalizePortfolioEnvironment(selected) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
+      return externalValueHistory(userId, selected, prismaClient)
+    }
+  }
   if (!config.enabled) {
     // Serve authoritative persisted PortfolioDailySnapshot rows when recorded for this user/portfolio
     if (typeof prismaClient?.portfolioDailySnapshot?.findMany === 'function') {
@@ -421,12 +557,9 @@ export async function valueHistory(userId, { prismaClient = prisma, config = sim
       }
     }
 
-    const hasExternalBrokerRow = typeof prismaClient?.brokerAccount?.findUnique === 'function'
-      ? Boolean(await prismaClient.brokerAccount.findUnique({ where: { userId: String(userId) } }).catch(() => null))
-      : false
-    const paperPortfolio = !hasExternalBrokerRow
-      ? await findDefaultPaperPortfolio(userId, { prismaClient })
-      : null
+    const paperPortfolio = portfolioId
+      ? await selectPortfolio(userId, prismaClient, portfolioId)
+      : await findDefaultPaperPortfolio(userId, { prismaClient })
     if (!paperPortfolio) {
       return { source: 'unavailable', reason: 'Value history is derived from simulator fills; no broker history is stored.', points: [] }
     }

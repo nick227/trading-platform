@@ -60,8 +60,11 @@ export async function loadStrategyCatalog() {
 }
 
 /** The signed-in user's bots, with recent activity. */
-export async function loadMyBots() {
-  const [catalog, bots] = await Promise.all([settle(get('/bots/catalog')), settle(get('/bots'))])
+export async function loadMyBots(portfolioId = null) {
+  const [catalog, bots] = await Promise.all([
+    settle(get('/bots/catalog')),
+    settle(get('/bots', portfolioId ? { portfolioId } : {})),
+  ])
   const templates = catalog.ok
     ? (Array.isArray(catalog.value) ? catalog.value : [...(catalog.value?.ruleBased ?? []), ...(catalog.value?.strategyBased ?? [])])
     : []

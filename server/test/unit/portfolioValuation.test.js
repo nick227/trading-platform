@@ -117,6 +117,74 @@ describe('portfolio valuation (authoritative model)', () => {
     expect(empty.positions).toEqual([])
   })
 
+  it('keeps opening cash, external cash, and fills from being counted twice', async () => {
+    const portfolio = { id: 'paper', userId: 'user-1', environment: 'internal_sim', cashBalance: 10000, name: 'TradeLoom' }
+    const prismaClient = {
+      portfolio: { findUnique: async () => portfolio },
+      portfolioCashEntry: {
+        findMany: async () => [
+          { entryType: 'initial_funding', amountMicros: 10_000_000_000n },
+          { entryType: 'fill_debit', amountMicros: -100_000_000n },
+          { entryType: 'external_deposit', amountMicros: 500_000_000n },
+        ],
+      },
+      execution: {
+        findMany: async () => [fill('a', 'AAPL', 'buy', 1, 100, { portfolioId: 'paper' })],
+      },
+    }
+    const valued = await valuePortfolio('user-1', {
+      prismaClient,
+      config: SIM,
+      engine: { getSessionClose: async () => ({ close: 110, session: '2026-11-20' }) },
+      portfolioId: 'paper',
+    })
+    expect(valued.openingCash).toBe(10000)
+    expect(valued.startingCash).toBe(10500)
+    expect(valued.cash).toBeCloseTo(10400, 2)
+    expect(valued.equity).toBeCloseTo(10510, 2)
+  })
+
+  it('reads each Alpaca paper portfolio from its own connection and leaves a missing connection unavailable', async () => {
+    const portfolios = {
+      loom: { id: 'loom', userId: 'user-1', environment: 'internal_sim', cashBalance: 10000, name: 'TradeLoom Paper' },
+      alpha: { id: 'alpha', userId: 'user-1', environment: 'alpaca_paper', cashBalance: 0, brokerConnectionId: 'conn-a', name: 'Alpaca A' },
+      beta: { id: 'beta', userId: 'user-1', environment: 'alpaca_paper', cashBalance: 0, brokerConnectionId: 'conn-b', name: 'Alpaca B' },
+      open: { id: 'open', userId: 'user-1', environment: 'alpaca_paper', cashBalance: 0, brokerConnectionId: null, name: 'Unconnected' },
+      live: { id: 'live', userId: 'user-1', environment: 'alpaca_live', cashBalance: 0, name: 'Live' },
+    }
+    const seen = []
+    const prismaClient = {
+      portfolio: { findUnique: async ({ where }) => portfolios[where.id] ?? null },
+      execution: { findMany: async () => [fill('a', 'AAPL', 'buy', 1, 100, { portfolioId: 'loom' })] },
+    }
+    const fetchBrokerAccount = async (portfolio) => {
+      seen.push(portfolio.id)
+      if (portfolio.brokerConnectionId === 'conn-a') {
+        return { cash: '400.00', equity: '450.00', buying_power: '400.00', positions: [{ symbol: 'IBM', qty: '2', current_price: '25', avg_entry_price: '20', market_value: '50', unrealized_pl: '10' }] }
+      }
+      if (portfolio.brokerConnectionId === 'conn-b') return { cash: '900.00', equity: '900.00' }
+      return { cash: '100000.00', equity: '100000.00' }
+    }
+    const engine = { getSessionClose: async () => ({ close: 110, session: '2026-11-20' }) }
+    const loom = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'loom', fetchBrokerAccount })
+    const alpha = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'alpha', fetchBrokerAccount })
+    const beta = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'beta', fetchBrokerAccount })
+    const open = await valuePortfolio('user-1', { prismaClient, config: { enabled: true, startingCash: 100000 }, portfolioId: 'open' })
+    const live = await valuePortfolio('user-1', { prismaClient, config: SIM, portfolioId: 'live', fetchBrokerAccount })
+    const history = await valueHistory('user-1', { prismaClient, config: SIM, portfolioId: 'alpha' })
+
+    expect(loom.cash).toBeCloseTo(9900, 2)
+    expect(seen).toEqual(['alpha', 'beta'])
+    expect(alpha).toMatchObject({ source: 'alpaca_paper', environment: 'alpaca_paper', cash: 400, equity: 450, openingCash: null, simulated: false })
+    expect(alpha.positions).toEqual([expect.objectContaining({ symbol: 'IBM', quantity: 2 })])
+    expect(alpha.positions.some((position) => position.symbol === 'AAPL')).toBe(false)
+    expect(beta).toMatchObject({ cash: 900, equity: 900, portfolioId: 'beta' })
+    expect(open).toMatchObject({ source: 'unavailable', cash: null, equity: null, simulated: false, reason: 'broker_connection_required' })
+    expect(live).toMatchObject({ source: 'unavailable', reason: 'live_disabled', cash: null, equity: null })
+    expect(history).toMatchObject({ source: 'unavailable', portfolioId: 'alpha', points: [] })
+    expect(history.startingCash).toBeUndefined()
+  })
+
   it('valueHistory returns nothing (not invented data) outside the simulator', async () => {
     const h = await valueHistory('u', { config: { enabled: false } })
     expect(h.points).toEqual([])

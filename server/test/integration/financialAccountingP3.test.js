@@ -164,14 +164,17 @@ describe('P3 — Fixed-Point Monetary Precision, Owned Lots, Cash Flows & Snapsh
     // Portfolio valuation includes ALL 14 AAPL + 5 VOO while attributing only 4 AAPL to botId
     const val = await valuePortfolio(user.id, {
       prismaClient: prisma,
-      config: { enabled: false },
+      config: { enabled: false, startingCash: 100000 },
+      portfolioId: portfolio.id,
       engine: {
         getSessionClose: async (sym) => ({
           close: sym === 'AAPL' ? 210 : 510,
           session: '2026-11-25'
         })
       },
-      fetchBrokerAccount: async () => ({ cash: '5000.00', equity: '10490.00' })
+      fetchBrokerAccount: async (selected) => selected.id === portfolio.id
+        ? { cash: '5000.00', equity: '10490.00' }
+        : null
     })
     const aaplPos = val.positions.find((p) => p.symbol === 'AAPL')
     const vooPos = val.positions.find((p) => p.symbol === 'VOO')

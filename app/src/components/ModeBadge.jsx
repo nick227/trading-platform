@@ -41,10 +41,15 @@ function replayLabel(session) {
 export default function ModeBadge({ brokerStatus, loading = false, error = false }) {
   const mode = getTradingMode(brokerStatus, { loading, error })
   const simulated = mode === 'paper' && isSimulated(brokerStatus)
-  const full = simulated
+  const typed = brokerStatus?.environment === 'internal_sim'
+    ? 'TradeLoom Paper'
+    : brokerStatus?.environment === 'alpaca_paper'
+      ? 'Alpaca Paper'
+      : null
+  const full = typed ?? (simulated
     ? brokerStatus.mode === 'paper_daily' ? 'Simulated · daily closes' : `Simulated · ${replayLabel(brokerStatus.session)} replay`
-    : LABELS[mode]
-  const short = simulated ? 'Simulated' : SHORT_LABELS[mode]
+    : LABELS[mode])
+  const short = typed ?? (simulated ? 'Simulated' : SHORT_LABELS[mode])
   return (
     <span
       className={`mode-badge mode-badge--${mode}`}

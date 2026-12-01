@@ -7,6 +7,7 @@ import { getTradingMode, isSimulated } from '../../components/ModeBadge'
 import BrokerTab from '../profile/BrokerTab'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate } from '../../ui/format'
+import { portfolioTypeLabel } from '../home/homeApi'
 
 function initials(user) {
   const name = String(user?.fullName ?? user?.name ?? user?.email ?? '').trim()
@@ -22,6 +23,7 @@ export default function AccountPage() {
   const mode = getTradingMode(brokerStatus, { loading: brokerStatusLoading, error: brokerStatusError })
   const simulated = isSimulated(brokerStatus)
   const [valuation, setValuation] = useState(null)
+  const [portfolios, setPortfolios] = useState([])
   const [signingOut, setSigningOut] = useState(false)
   const [currentPassword, setCurrentPassword] = useState('')
   const [nextPassword, setNextPassword] = useState('')
@@ -29,9 +31,9 @@ export default function AccountPage() {
   const { stop, clear } = useEmergencyStop()
 
   useEffect(() => {
-    if (!simulated) return
     get('/account/valuation').then(setValuation).catch(() => setValuation(false))
-  }, [simulated])
+    get('/portfolios').then(rows => setPortfolios(Array.isArray(rows) ? rows : [])).catch(() => setPortfolios([]))
+  }, [])
 
   const signOut = async () => {
     setSigningOut(true)
@@ -108,7 +110,7 @@ export default function AccountPage() {
         ) : simulated ? (
           <div className="tl-account-card" data-testid="simulator-status">
             <div className="tl-account-card__mode">
-              <span style={{ fontWeight: 640, fontSize: 15, color: 'var(--tl-ink)' }}>Simulated Account</span>
+              <span style={{ fontWeight: 640, fontSize: 15, color: 'var(--tl-ink)' }}>{brokerStatus.environment === 'internal_sim' ? 'TradeLoom Paper' : 'Simulated Account'}</span>
               <span className="tl-tag tl-tag--sim">Simulated</span>
             </div>
             <p className="tl-small tl-muted" style={{ margin: '0 0 16px', lineHeight: 1.5 }}>
@@ -119,15 +121,30 @@ export default function AccountPage() {
             <dl className="tl-facts tl-facts--left tl-account-card__facts">
               <dt>Portfolio equity</dt><dd>{valuation ? money(valuation.equity) : valuation === false ? 'Unavailable' : '…'}</dd>
               <dt>Cash available</dt><dd>{valuation ? money(valuation.cash) : valuation === false ? 'Unavailable' : '…'}</dd>
-              <dt>Starting cash</dt><dd>{valuation ? money(valuation.startingCash) : '…'}</dd>
+              <dt>Opening capital</dt><dd>{valuation ? money(valuation.openingCash ?? valuation.startingCash) : '…'}</dd>
             </dl>
           </div>
         ) : (
           <div style={{ marginTop: 12 }}>
             {mode === 'live-disabled' && <div className="tl-notice tl-notice--warn" role="status" style={{ marginBottom: 12 }}>Your connected account is a live account. Live trading is disabled, so bots won’t run on it.</div>}
+            {brokerStatus?.environment === 'alpaca_paper' && <div className="tl-account-card" data-testid="alpaca-paper-status">
+              <span style={{ fontWeight: 640, fontSize: 15, color: 'var(--tl-ink)' }}>Alpaca Paper</span>
+              <p className="tl-small tl-muted">{brokerStatus.status === 'unavailable' ? 'Alpaca Paper account information is unavailable.' : 'Reported by the connected paper account.'}</p>
+              <dl className="tl-facts tl-facts--left tl-account-card__facts">
+                <dt>Portfolio equity</dt><dd>{money(brokerStatus.equity)}</dd>
+                <dt>Cash</dt><dd>{money(brokerStatus.cash)}</dd>
+              </dl>
+            </div>}
             <BrokerTab />
           </div>
         )}
+        {portfolios.length > 0 && <ul className="tl-list">
+          {portfolios.map(portfolio => (
+            <li key={portfolio.id}>
+              <Link to={`/portfolio?portfolio=${portfolio.id}`}>{portfolioTypeLabel(portfolio.environment)}{portfolio.name ? ` · ${portfolio.name}` : ''}</Link>
+            </li>
+          ))}
+        </ul>}
       </section>
     </main>
   )

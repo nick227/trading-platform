@@ -2,40 +2,19 @@ import prisma from '../loaders/prisma.js'
 import { authenticate } from '../middleware/authenticate.js'
 import { encrypt } from '../utils/encryption.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
-import { getUserAlpacaCredentialsOrThrow } from '../services/alpacaClockService.js'
 import { getReconcileStatus, reconcileBrokerActivity } from '../services/brokerReconciliationService.js'
 import { DEFAULT_TRADABLE_SYMBOLS, simulationConfig } from '../services/simulationService.js'
 import { valuePortfolio, valueHistory } from '../services/portfolioValuationService.js'
 import { settleDuePaperOrders } from '../services/paperOrder.js'
-import { ensureDefaultPaperPortfolio } from '../services/defaultPaperPortfolioService.js'
 import {
   AccountDomainError,
   connectOrRotateBrokerAccount,
   disconnectUserBrokerConnections
 } from '../services/accountDomainService.js'
 
-async function fetchAlpacaAccount(userId) {
-  // Simulator mode never contacts Alpaca.
-  if (simulationConfig().enabled) return null
-  let creds
-  try {
-    creds = await getUserAlpacaCredentialsOrThrow(userId)
-  } catch {
-    return null
-  }
-
-  try {
-    const res = await fetch(`${creds.baseUrl}/v2/account`, {
-      headers: {
-        'APCA-API-KEY-ID': creds.apiKey,
-        'APCA-API-SECRET-KEY': creds.apiSecret
-      }
-    })
-    if (!res.ok) return null
-    return res.json()
-  } catch {
-    return null
-  }
+function requestedPortfolioId(request) {
+  const id = request.query?.portfolioId
+  return typeof id === 'string' && id.trim() ? id.trim() : null
 }
 
 export default async function accountRoutes(fastify) {
@@ -46,7 +25,7 @@ export default async function accountRoutes(fastify) {
   fastify.get('/', async (request, reply) => {
     try {
       const userId = request.user.id
-      const v = await valuePortfolio(userId, { fetchBrokerAccount: fetchAlpacaAccount })
+      const v = await valuePortfolio(userId, { portfolioId: requestedPortfolioId(request) })
       return reply.send({
         equity:         v.equity,
         buying_power:   v.cash !== null ? Math.max(0, v.cash) : null,
@@ -67,7 +46,7 @@ export default async function accountRoutes(fastify) {
   fastify.get('/valuation', async (request, reply) => {
     try {
       await settleDuePaperOrders(request.user.id).catch(() => [])
-      return reply.send({ data: await valuePortfolio(request.user.id, { fetchBrokerAccount: fetchAlpacaAccount }) })
+      return reply.send({ data: await valuePortfolio(request.user.id, { portfolioId: requestedPortfolioId(request) }) })
     } catch (error) {
       return reply.code(500).send({ error: error.message })
     }
@@ -77,7 +56,7 @@ export default async function accountRoutes(fastify) {
   fastify.get('/value-history', async (request, reply) => {
     try {
       const range = ['1M', '3M', '6M', '1Y'].includes(request.query?.range) ? request.query.range : '3M'
-      return reply.send({ data: await valueHistory(request.user.id, { range }) })
+      return reply.send({ data: await valueHistory(request.user.id, { range, portfolioId: requestedPortfolioId(request) }) })
     } catch (error) {
       return reply.code(500).send({ error: error.message })
     }
@@ -86,7 +65,7 @@ export default async function accountRoutes(fastify) {
   // GET /api/account/positions — open holdings valued at the latest known close
   fastify.get('/positions', async (request, reply) => {
     try {
-      const v = await valuePortfolio(request.user.id, { fetchBrokerAccount: fetchAlpacaAccount })
+      const v = await valuePortfolio(request.user.id, { portfolioId: requestedPortfolioId(request) })
       return reply.send(v.positions.map((p) => ({
         symbol:         p.symbol,
         quantity:       p.quantity,
@@ -158,45 +137,36 @@ export default async function accountRoutes(fastify) {
   fastify.get('/broker-credentials', async (request, reply) => {
     const userId = request.user.id
     const sim = simulationConfig()
-    if (sim.enabled) {
-      const v = await valuePortfolio(userId)
+    const v = await valuePortfolio(userId, { portfolioId: requestedPortfolioId(request) })
+    const environment = v.environment ?? 'internal_sim'
+    if (environment === 'alpaca_live' || v.reason === 'live_disabled') {
       return reply.send({
-        connected: true, paper: true, simulated: true, mode: sim.mode, session: v.session ?? sim.session, status: 'simulated',
-        ...(sim.tradableSymbols ? { tradableSymbols: sim.tradableSymbols } : {}),
-        lastVerifiedAt: null, accountNumber: null, equity: v.equity, cash: v.cash, buyingPower: v.cash !== null ? Math.max(0, v.cash) : null,
+        connected: false, paper: false, simulated: false, environment: 'alpaca_live',
+        portfolioId: v.portfolioId ?? null, portfolioName: v.portfolioName ?? null,
+        status: 'live_disabled', equity: null, cash: null, buyingPower: null,
       })
     }
-    const broker = await prisma.brokerAccount.findUnique({ where: { userId: String(userId) } })
-    if (!broker) {
-      const paperPortfolio = await ensureDefaultPaperPortfolio(userId, { prismaClient: prisma })
-      const v = await valuePortfolio(userId, { prismaClient: prisma, fetchBrokerAccount: null })
+    if (environment === 'alpaca_paper') {
+      const unavailable = v.source === 'unavailable' || v.cash == null
       return reply.send({
-        connected: true,
-        paper: true,
-        simulated: true,
-        mode: 'paper_daily',
-        session: v.pricesAsOf ?? null,
-        status: 'default_simulated_paper',
-        portfolioId: paperPortfolio.id,
-        tradableSymbols: DEFAULT_TRADABLE_SYMBOLS,
-        lastVerifiedAt: null,
-        accountNumber: null,
-        equity: v.equity,
-        cash: v.cash,
-        buyingPower: v.cash !== null ? Math.max(0, v.cash) : null,
+        connected: !unavailable, paper: true, simulated: false, environment,
+        portfolioId: v.portfolioId ?? null, portfolioName: v.portfolioName ?? null,
+        status: unavailable ? 'unavailable' : 'alpaca_paper',
+        equity: unavailable ? null : v.equity,
+        cash: unavailable ? null : v.cash,
+        buyingPower: unavailable ? null : (v.buyingPower ?? null),
+        lastVerifiedAt: null, accountNumber: null,
       })
     }
-
-    const alpaca = await fetchAlpacaAccount(userId)
     return reply.send({
-      connected: true,
-      paper: broker.paper,
-      status: broker.status,
-      lastVerifiedAt: broker.lastVerifiedAt,
-      accountNumber: alpaca?.account_number ?? null,
-      equity: alpaca ? parseFloat(alpaca.equity) : null,
-      cash: alpaca ? parseFloat(alpaca.cash) : null,
-      buyingPower: alpaca ? parseFloat(alpaca.buying_power) : null,
+      connected: true, paper: true, simulated: true, environment: 'internal_sim',
+      portfolioId: v.portfolioId ?? v.defaultPaperPortfolioId ?? null,
+      portfolioName: v.portfolioName ?? null,
+      mode: v.simMode ?? sim.mode, session: v.session ?? sim.session, status: 'tradeloom_paper',
+      tradableSymbols: sim.tradableSymbols ?? DEFAULT_TRADABLE_SYMBOLS,
+      lastVerifiedAt: null, accountNumber: null,
+      equity: v.equity, cash: v.cash, openingCash: v.openingCash ?? null,
+      buyingPower: v.cash !== null ? Math.max(0, v.cash) : null,
     })
   })
 
