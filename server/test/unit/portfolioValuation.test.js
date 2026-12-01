@@ -77,21 +77,44 @@ describe('portfolio valuation (authoritative model)', () => {
     expect(series.at(-1).value).toBeCloseTo(v.equity, 2)
   })
 
-  it('valuePortfolio counts only simulator fills of the requesting user in simulator mode', async () => {
-    let where = null
+  it('values each internal portfolio from its own cash, ignoring the process-wide starting cash', async () => {
+    const portfolios = {
+      paper: { id: 'paper', userId: 'user-1', environment: 'internal_sim', cashBalance: 10000 },
+      other: { id: 'other', userId: 'user-1', environment: 'internal_sim', cashBalance: 25000 },
+      empty: { id: 'empty', userId: 'user-1', environment: 'internal_sim', cashBalance: 0 },
+    }
+    const rows = [
+      fill('a', 'AAPL', 'buy', 1, 100, { portfolioId: 'paper' }),
+      { ...fill('b', 'AAPL', 'buy', 1, 100, { portfolioId: 'paper' }), brokerOrderId: 'alpaca-123' },
+      fill('c', 'MSFT', 'buy', 1, 50, { portfolioId: 'other' }),
+    ]
+    const queries = []
     const prismaClient = {
+      portfolio: { findUnique: async ({ where: query }) => portfolios[query.id] ?? null },
       execution: {
         findMany: async (args) => {
-          where = args.where
-          return [fill('a', 'AAPL', 'buy', 1, 100), { ...fill('b', 'AAPL', 'buy', 1, 100), brokerOrderId: 'alpaca-123' }]
+          queries.push(args.where)
+          return rows
         },
       },
     }
     const engine = { getSessionClose: async () => ({ close: 110, session: '2026-11-20' }) }
-    const v = await valuePortfolio('user-1', { prismaClient, config: SIM, engine })
-    expect(where.userId).toBe('user-1')
-    expect(v.positions[0].quantity).toBe(1)
-    expect(v.equity).toBeCloseTo(100000 - 100 + 110, 2)
+    const paper = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'paper' })
+    expect(queries.some((query) => query.userId === 'user-1')).toBe(true)
+    expect(paper.startingCash).toBe(10000)
+    expect(paper.positions).toEqual([expect.objectContaining({ symbol: 'AAPL', quantity: 1 })])
+    expect(paper.equity).toBeCloseTo(10000 - 100 + 110, 2)
+
+    const other = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'other' })
+    expect(other.startingCash).toBe(25000)
+    expect(other.positions).toEqual([expect.objectContaining({ symbol: 'MSFT', quantity: 1 })])
+    expect(other.cash).toBeCloseTo(24950, 2)
+
+    const empty = await valuePortfolio('user-1', { prismaClient, config: SIM, engine, portfolioId: 'empty' })
+    expect(empty.startingCash).toBe(0)
+    expect(empty.cash).toBe(0)
+    expect(empty.equity).toBe(0)
+    expect(empty.positions).toEqual([])
   })
 
   it('valueHistory returns nothing (not invented data) outside the simulator', async () => {

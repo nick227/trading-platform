@@ -3,6 +3,7 @@ import { readFileSync } from 'fs'
 import { fileURLToPath } from 'url'
 import { dirname, join } from 'path'
 import bcrypt from 'bcryptjs'
+import { ensureDefaultPaperPortfolio } from '../src/services/defaultPaperPortfolioService.js'
 
 const prisma = new PrismaClient()
 const __dir  = dirname(fileURLToPath(import.meta.url))
@@ -89,6 +90,9 @@ async function main() {
     }
   })
   console.log(`[seed] ensured admin user: ${adminUser.email} (role: ${adminUser.role})`)
+
+  const adminPortfolio = await ensureDefaultPaperPortfolio(adminUser.id, { prismaClient: prisma })
+  console.log(`[seed] ensured default paper portfolio ${adminPortfolio.id} for ${adminUser.email}`)
 
   const flagship = await prisma.bot.findUnique({ where: { id: 'bot_platform_ai_stock_trader_v1' } })
   if (flagship && !flagship.deletedAt && flagship.templateId == null &&

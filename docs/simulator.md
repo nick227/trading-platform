@@ -20,5 +20,13 @@ TradeLoom bots trade simulated money in an internal simulator (`BROKER_MODE=simu
 - **Risk policy in the simulator:** execution confidence scores only the inputs that have real data. On daily data that usually means liquidity, plus signal confidence for research bots, and regime and win rate once known. Unknown inputs (signal confidence for rule bots, spread, regime, win rate) are "not applicable" instead of a neutral 50. If no input is known, the score stays 50, so the order is restricted. Thresholds, weights and `RISK_RESTRICT_MODE=block` are unchanged, and weak research is still not approved. Outside the simulator, unknown inputs still count as 50.
 - **Stop-loss semantics:** stop-loss rules evaluate on daily closing prices and fill at the next session's open. They do not trigger intraday and cannot guarantee execution at the exact stop price when the market gaps down overnight.
 
+## Portfolio cash
+
+`Portfolio.cashBalance` is the opening cash of an internal portfolio, including zero. Portfolio valuation, central policy, and a portfolio-bound internal simulator use that stored balance, that portfolio's fills, and its external cash entries. They do not read `SIM_STARTING_CASH`.
+
+Registration and the admin seed set `DEFAULT_PAPER_STARTING_CASH` (10,000) only when the portfolio row is first created. An existing balance is not rewritten. Backtests pass their own `startingCash`. That figure is not a portfolio balance.
+
+`SIM_STARTING_CASH` remains only for the legacy simulator that is not bound to a portfolio: `simulatedAccount()` and `SimulatedBroker`. That path still applies one process-wide balance to a user's simulator fills. `BROKER_MODE` and `SIM_REPLAY_SESSION` still select the replay session, the daily-close fill model, and the tradable-symbol list.
+
 ## Deploys
 The worker waits for the database schema to match its build before starting any loop (`worker/src/db/schemaGate.js`). This makes it safe for Railway to start the worker before the API's pre-deploy `prisma db push`.

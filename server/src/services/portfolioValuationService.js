@@ -2,7 +2,7 @@
  * Portfolio valuation — the single authoritative model behind every portfolio figure
  * (account summary, holdings, value history, bot P/L).
  *
- *   cash        = starting cash − Σ(signed fill notional) − fees − commission
+ *   cash        = persisted portfolio cash − Σ(signed fill notional) − fees − commission
  *   holdings    = FIFO lots from broker-reported fills (botAccountingService)
  *   prices      = Alpha Engine daily close, latest known session ("marks")
  *   equity      = cash + Σ quantity × mark          (null when any holding is unpriced)
@@ -20,6 +20,7 @@ import {
   ensureDefaultPaperPortfolio,
   findDefaultPaperPortfolio
 } from './defaultPaperPortfolioService.js'
+import { internalBookCash } from './internalPortfolioCash.js'
 import {
   divMicros,
   microsTo4Decimals,
@@ -59,6 +60,12 @@ function signedQty(exec) {
   return String(exec.direction).toLowerCase() === 'sell' ? -qty : qty
 }
 
+function onInternalBook(execution, portfolioId) {
+  if (portfolioId && execution.portfolioId === portfolioId) return true
+  if (!isSimulatedOrderId(execution.brokerOrderId)) return false
+  return execution.portfolioId == null || execution.portfolioId === portfolioId
+}
+
 function sortFills(fills) {
   return [...fills].sort((a, b) => {
     const sa = fillSession(a) ?? ''
@@ -81,12 +88,14 @@ export async function loadPortfolioFills(userId, { prismaClient = prisma, config
   const expectedPaperPortfolioId = paperPortfolioId || (userId ? defaultPaperPortfolioIdForUser(userId) : null)
 
   if (modeOverride === 'simulated_paper') {
-    return sortFills(
-      fills.filter((e) => e.portfolioId === expectedPaperPortfolioId || isSimulatedOrderId(e.brokerOrderId))
-    )
+    return sortFills(fills.filter((e) => onInternalBook(e, expectedPaperPortfolioId)))
   }
   if (config.enabled) {
-    return sortFills(fills.filter((e) => isSimulatedOrderId(e.brokerOrderId)))
+    return sortFills(fills.filter((e) => {
+      if (!isSimulatedOrderId(e.brokerOrderId)) return false
+      if (!paperPortfolioId) return true
+      return e.portfolioId == null || e.portfolioId === paperPortfolioId
+    }))
   }
   // External brokerage mode strictly excludes simulated paper fills and the default paper portfolio
   return sortFills(
@@ -232,17 +241,32 @@ export function buildValuation({ fills, externalUnmanagedLots = [], marks = { pr
  *   broker    → broker cash; holdings from the user's broker fills
  *   none      → no account
  */
-export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null } = {}) {
+async function resolveInternalPortfolio(userId, prismaClient, portfolioId) {
+  if (portfolioId) {
+    if (typeof prismaClient?.portfolio?.findUnique !== 'function') return null
+    const portfolio = await prismaClient.portfolio.findUnique({ where: { id: String(portfolioId) } })
+    if (!portfolio || String(portfolio.userId) !== String(userId)) return null
+    if (portfolio.environment && portfolio.environment !== 'internal_sim') return null
+    return portfolio
+  }
+  if (typeof prismaClient?.portfolio?.upsert === 'function') {
+    return ensureDefaultPaperPortfolio(userId, { prismaClient }).catch(() => null)
+  }
+  return findDefaultPaperPortfolio(userId, { prismaClient })
+}
+
+export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null, portfolioId = null } = {}) {
   if (config.enabled) {
-    const fills = await loadPortfolioFills(userId, { prismaClient, config })
+    const paperPortfolio = await resolveInternalPortfolio(userId, prismaClient, portfolioId)
+    if (!paperPortfolio) {
+      return { ...buildValuation({ fills: [], source: 'none' }), simMode: config.mode }
+    }
+    const startingCash = await internalBookCash(paperPortfolio, prismaClient)
+    const fills = await loadPortfolioFills(userId, { prismaClient, config, paperPortfolioId: paperPortfolio.id })
     const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
     const marks = await loadPriceMarks(tickers, { engine })
     const session = config.mode === 'paper_daily' ? await currentSimSession({ config, engine }).catch(() => null) : config.session
-    const valuation = buildValuation({ fills, marks, startingCash: config.startingCash, source: 'simulator', session })
-    const paperPortfolio = typeof prismaClient?.portfolio?.upsert === 'function'
-      ? await ensureDefaultPaperPortfolio(userId, { prismaClient }).catch(() => null)
-      : null
-    if (!paperPortfolio) return { ...valuation, simMode: config.mode }
+    const valuation = buildValuation({ fills, marks, startingCash, source: 'simulator', session })
     const reservedCash = await reservedBuyCash(prismaClient, paperPortfolio.id)
     return {
       ...valuation,
@@ -286,7 +310,7 @@ export async function valuePortfolio(userId, { prismaClient = prisma, config = s
     })
     const tickers = [...new Set(paperFills.map((f) => String(f.ticker).toUpperCase()))]
     const marks = await loadPriceMarks(tickers, { engine })
-    const startingCash = Number(paperPortfolio.cashBalance) || 10_000
+    const startingCash = await internalBookCash(paperPortfolio, prismaClient)
     const valuation = buildValuation({
       fills: paperFills,
       marks,
@@ -406,7 +430,7 @@ export async function valueHistory(userId, { prismaClient = prisma, config = sim
     if (!paperPortfolio) {
       return { source: 'unavailable', reason: 'Value history is derived from simulator fills; no broker history is stored.', points: [] }
     }
-    const startingCash = Number(paperPortfolio.cashBalance) || 10_000
+    const startingCash = await internalBookCash(paperPortfolio, prismaClient)
     const paperFills = await loadPortfolioFills(userId, {
       prismaClient,
       config,
@@ -422,14 +446,17 @@ export async function valueHistory(userId, { prismaClient = prisma, config = sim
       points: buildValueSeries({ fills: paperFills, closesByTicker, startingCash }),
     }
   }
-  const fills = await loadPortfolioFills(userId, { prismaClient, config })
-  if (!fills.length) return { source: 'simulator', startingCash: config.startingCash, points: [] }
+  const paperPortfolio = await resolveInternalPortfolio(userId, prismaClient, portfolioId)
+  if (!paperPortfolio) return { source: 'simulator', startingCash: null, points: [] }
+  const startingCash = await internalBookCash(paperPortfolio, prismaClient)
+  const fills = await loadPortfolioFills(userId, { prismaClient, config, paperPortfolioId: paperPortfolio.id })
+  if (!fills.length) return { source: 'simulator', startingCash, points: [] }
   const closesByTicker = await loadCloses([...new Set(fills.map((f) => String(f.ticker).toUpperCase()))], range, engine)
   return {
     source: 'simulator',
-    startingCash: config.startingCash,
+    startingCash,
     priceSource: 'Alpha Engine daily close',
-    points: buildValueSeries({ fills, closesByTicker, startingCash: config.startingCash }),
+    points: buildValueSeries({ fills, closesByTicker, startingCash }),
   }
 }
 

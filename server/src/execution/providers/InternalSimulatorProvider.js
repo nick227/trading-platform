@@ -26,6 +26,7 @@ import {
 } from '../../services/simulationService.js'
 import { wrapError } from '../../../../worker/src/broker/alpacaClient.js'
 import { DEFAULT_PAPER_STARTING_CASH } from '../../services/defaultPaperPortfolioService.js'
+import { internalBookCash } from '../../services/internalPortfolioCash.js'
 import {
   EXECUTION_PROVIDER_TYPES,
   ExecutionProvider,
@@ -99,11 +100,10 @@ export class InternalSimulatorProvider extends ExecutionProvider {
       return simulatedAccount(this.userId, { prismaClient: this.db, config: this.config })
     }
     const portfolio = typeof this.db?.portfolio?.findUnique === 'function'
-      ? await this.db.portfolio.findUnique({ where: { id: this.portfolioId } }).catch(() => null)
+      ? await this.db.portfolio.findUnique({ where: { id: this.portfolioId } })
       : null
-    const baseCash = Number(portfolio?.cashBalance) > 0
-      ? Number(portfolio.cashBalance)
-      : Number(this.startingCash) || DEFAULT_PAPER_STARTING_CASH
+    if (!portfolio) throw new Error('Portfolio cashBalance is required')
+    const baseCash = await internalBookCash(portfolio, this.db)
 
     const fills = await this.db.execution.findMany({
       where: { userId: this.userId, portfolioId: this.portfolioId, filledQuantity: { gt: 0 } },

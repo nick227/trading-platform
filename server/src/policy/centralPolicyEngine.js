@@ -27,8 +27,8 @@ import {
   PORTFOLIO_ENVIRONMENTS,
   PORTFOLIO_STATUSES
 } from '../services/accountDomainService.js'
-import { simulationConfig } from '../services/simulationService.js'
 import { computeOwnedPortfolioLots } from '../services/portfolioAccountingService.js'
+import { persistedInternalCash } from '../services/internalPortfolioCash.js'
 import { isBrokerFill } from '../services/botAccountingService.js'
 import { MARKET_LATENCY_CLASSES } from '../execution/providers/ExecutionProvider.js'
 
@@ -183,7 +183,7 @@ function validateMarketObservation(obs, { symbol, portfolioEnv, executionTiming,
 /**
  * Computes unreserved cash and owned shares for `portfolio` inside an already-locked transaction `tx`.
  */
-export async function computePortfolioAvailableResourcesTx(tx, portfolio, { simConfig = simulationConfig() } = {}) {
+export async function computePortfolioAvailableResourcesTx(tx, portfolio) {
   const portfolioEnv = normalizePortfolioEnvironment(portfolio)
 
   const [executions, activeReservations, cashEntries, externalLots] = await Promise.all([
@@ -229,11 +229,7 @@ export async function computePortfolioAvailableResourcesTx(tx, portfolio, { simC
   // Available cash ceiling for internal_sim portfolios (derived deterministically from starting cash + fills + external cash flows)
   let availableCashMicros = null
   if (portfolioEnv === PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
-    const rawBalance = Number(portfolio.cashBalance ?? 0)
-    const startingCash = rawBalance > 0
-      ? rawBalance
-      : (simConfig.enabled && Number(simConfig.startingCash) > 0 ? Number(simConfig.startingCash) : 10_000)
-    let settledCashMicros = toMicros(startingCash)
+    let settledCashMicros = toMicros(persistedInternalCash(portfolio))
 
     for (const f of executions) {
       if (!isBrokerFill(f)) continue

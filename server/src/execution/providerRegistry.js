@@ -18,6 +18,7 @@ import {
   PORTFOLIO_STATUSES,
   resolvePortfolioBrokerCredentials
 } from '../services/accountDomainService.js'
+import { persistedInternalCash } from '../services/internalPortfolioCash.js'
 import { InternalSimulatorProvider } from './providers/InternalSimulatorProvider.js'
 import { AlpacaPaperProvider } from './providers/AlpacaPaperProvider.js'
 import { AlpacaLiveProvider } from './providers/AlpacaLiveProvider.js'
@@ -85,7 +86,7 @@ export async function resolveExecutionProviderForPortfolio({
         cacheKey,
         new InternalSimulatorProvider(userId, {
           portfolioId: portfolio.id,
-          startingCash: Number(portfolio.cashBalance) || 10_000,
+          startingCash: persistedInternalCash(portfolio),
           prismaClient,
           ...(engine ? { sessionClose: (t, s) => engine.getSessionClose(t, s) } : {})
         })
