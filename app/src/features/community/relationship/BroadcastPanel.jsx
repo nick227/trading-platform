@@ -1,30 +1,20 @@
 import ActivityHistory from './ActivityHistory'
-import PaperPreview from './PaperPreview'
+import BroadcastControl from './BroadcastControl'
 import StatusMark, { broadcastStatus } from './StatusMark'
-import '../list-detail.css'
 
-/** Shared activity and the reader's own recorded participation. */
-export default function BroadcastPanel({ isOwner, broadcasting, sharedActivity, receivedActivity, participation, signedIn }) {
-  const status = broadcastStatus(broadcasting)
+/** One card for broadcasting status, the viewer's relationship, and recorded paper activity. */
+export default function BroadcastPanel({ profile, isOwner, synced, receivedActivity = [], onSaved }) {
+  const status = broadcastStatus(profile.broadcasting)
+  const recorded = isOwner ? (profile.broadcasting ? profile.sharedActivity : []) : receivedActivity
+  const waiting = synced && profile.broadcasting && !recorded?.length
   return (
-    <div data-testid="broadcast-panel" className="tl-list-main">
-      <section className="tl-studio-card">
-        <h2>{isOwner ? 'Shared paper activity' : 'Paper activity'}</h2>
-        <StatusMark kind={status.kind}>{status.label}</StatusMark>
-        {broadcasting && <ActivityHistory items={sharedActivity} empty="No paper trades yet." />}
-      </section>
-      {!isOwner && broadcasting && (
-        <section className="tl-studio-card">
-          <h2>Your paper account</h2>
-          <PaperPreview participation={participation} signedIn={signedIn} />
-        </section>
-      )}
-      {!isOwner && (
-        <section className="tl-studio-card">
-          <h2>Recorded</h2>
-          <ActivityHistory items={receivedActivity} empty="No paper trades from this broadcast." />
-        </section>
-      )}
-    </div>
+    <section className="tl-studio-card" data-testid="broadcast-panel" aria-label="Broadcasting">
+      <h2>Broadcasting</h2>
+      <StatusMark kind={status.kind}>{status.label}</StatusMark>
+      {synced && <StatusMark kind="on">Synced</StatusMark>}
+      {waiting && <StatusMark kind="wait">Waiting for activity</StatusMark>}
+      {isOwner && <BroadcastControl profile={profile} onSaved={onSaved} />}
+      {recorded?.length > 0 && <ActivityHistory items={recorded} empty="" />}
+    </section>
   )
 }

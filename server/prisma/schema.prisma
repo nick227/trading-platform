@@ -1274,6 +1274,7 @@ model BuyList {
   ownerUserId        String    @db.VarChar(191)
   profileId          String?   @db.VarChar(191)
   name               String    @db.VarChar(120)
+  slug               String?   @unique @db.VarChar(80)
   description        String    @db.VarChar(600)
   listKind           String    @default("buy") @db.VarChar(8) // buy | sell | trade
   publisherKind      String    @db.VarChar(16) // member | personality | site

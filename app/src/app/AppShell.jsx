@@ -17,6 +17,7 @@ import PageSkeleton from '../components/PageSkeleton'
 import AdminRoute from '../features/admin/AdminRoute'
 import { useAuth } from './AuthProvider'
 import pageTitleService from '../services/pageTitleService'
+import { canonicalHandle, LEGACY_PROFILE_HANDLES, profilePath } from '../features/community/paths'
 
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
@@ -32,6 +33,13 @@ const CreateAgentPage = lazy(() => import('../features/community/CreateAgentPage
 const BuyListPage = lazy(() => import('../features/community/BuyListPage'))
 const PublishedListPage = lazy(() => import('../features/community/PublishedListPage'))
 const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
+
+function ProfileGate() {
+  const { handle } = useParams()
+  const next = canonicalHandle(handle)
+  if (next !== String(handle || '').toLowerCase()) return <Navigate to={profilePath(next)} replace />
+  return <PublicProfilePage />
+}
 
 function LegacyTaskRedirect() {
   const { taskId } = useParams()
@@ -118,7 +126,7 @@ function AppLayout() {
     const pageName = routeNameMap[location.pathname] ||
       (location.pathname.startsWith('/alpha-engine') ? 'Alpha Engine' :
        location.pathname.startsWith('/admin/tasks/') ? 'Admin — Task history' :
-       location.pathname.startsWith('/lists/') ? 'List' :
+       location.pathname.includes('/lists/') ? 'List' :
        location.pathname.startsWith('/u/') ? 'Public Profile' :
        location.pathname.startsWith('/strategies/') ? 'Community' :
        location.pathname.startsWith('/assets/') ? 'Stock Overview' :
@@ -173,9 +181,14 @@ export function AppShell() {
         {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
         <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />
         <Route path="/lists/:id" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
+        {Object.entries(LEGACY_PROFILE_HANDLES).map(([from, to]) => (
+          <Route key={from} path={`/${from}`} element={<Navigate to={profilePath(to)} replace />} />
+        ))}
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
-        <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><PublicProfilePage /></Suspense>} />
+        <Route path="/u/:handle/lists/:listSlug" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
+        <Route path="/u/:handle/programs/:programSlug" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
+        <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
         <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />

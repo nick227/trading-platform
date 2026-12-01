@@ -12,5 +12,5 @@ export function broadcastStatus(on) {
 export function syncStatus(sync) {
   if (sync.broadcasting === false || sync.simulationStatus === 'not_broadcasting') return { kind: 'off', label: 'Not broadcasting' }
   if (sync.simulationStatus === 'simulated') return { kind: 'on', label: 'Synced' }
-  return { kind: 'wait', label: 'Waiting' }
+  return { kind: 'wait', label: 'Waiting for activity' }
 }

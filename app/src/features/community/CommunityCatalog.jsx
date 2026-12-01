@@ -7,6 +7,7 @@ import { pctText, loadPublicStrategies } from '../strategies/strategiesApi'
 import { moneyWhole } from '../../ui/format'
 import { followPublicProfile, unfollowPublicProfile, unsyncPersonality } from './communityApi'
 import SyncPersonality from './SyncPersonality'
+import { listPath, profilePath } from './paths'
 
 const FROM_COMMUNITY = { from: { href: '/profiles', label: 'Community' } }
 
@@ -176,7 +177,7 @@ export default function CommunityCatalog({
         name,
         overview,
         returnPct,
-        detailHref: `/u/${encodeURIComponent(profile.handle)}`,
+        detailHref: profilePath(profile.handle),
         action: (profile.synced || synced.has(profile.handle)) ? 'Unsync' : (user && profile.broadcasting ? 'Sync' : (user ? 'Follow' : '')),
         profile: { ...profile, synced: synced.has(profile.handle) || profile.synced === true },
         following: followed.has(profile.id)
@@ -194,7 +195,7 @@ export default function CommunityCatalog({
         overview,
         returnPct: null,
         action: '',
-        detailHref: `/lists/${list.id}`
+        detailHref: listPath(list)
       }]
     }) : []
     return [...catalog, ...personal, ...people, ...listRows].sort(bySort(sort))

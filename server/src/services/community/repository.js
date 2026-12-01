@@ -25,7 +25,7 @@ import {
 import {
   buildPortableAgentSnapshot,
   buildPublicResearchPublication,
-  normalizeHandle,
+  lookupHandle,
   toPublicPortableAgentBundle,
   validatePublicProfileInput,
   validatePublicProfilePatch
@@ -238,7 +238,7 @@ export function createCommunityRepository(db = prisma, options = {}) {
     },
 
     async getPublicProfileByHandle(rawHandle) {
-      const handle = normalizeHandle(rawHandle)
+      const handle = lookupHandle(rawHandle)
       const profile = await db.publicProfile.findUnique({ where: { handle } })
       if (!profile || profile.status !== 'active' || profile.visibility !== 'public') {
         throw new CommunityNotFoundError('Public profile not found')

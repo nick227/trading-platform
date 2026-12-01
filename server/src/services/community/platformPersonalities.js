@@ -12,7 +12,8 @@ import { isPlatformUserId, platformFleetIds, PLATFORM_FLEET_TEMPLATE_IDS } from 
 import { PLATFORM_BOT_ID } from '../ai/aiBotService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID } from '../ai/strategies/aiStockTraderStrategy.js'
 import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS } from '../accountDomainService.js'
-import { normalizeHandle } from './profileDomain.js'
+import { formatHandle } from './profileDomain.js'
+import { canonicalProfileHandle } from './personalityRoster.js'
 import { publishRecordedProfileResearch } from './platformProfileResearch.js'
 
 // Handles for bots whose natural slug is reserved or unclear. Everything else derives from the template name.
@@ -32,9 +33,8 @@ const slugify = text => String(text ?? '')
 
 export function platformHandleFor(bot, template) {
   const override = HANDLE_OVERRIDES[bot.templateId]
-  if (override) return normalizeHandle(override)
-  const slug = slugify(template?.name ?? bot.name) || slugify(bot.templateId?.replace(/^tmpl_/, ''))
-  return normalizeHandle(slug)
+  const slug = override || slugify(template?.name ?? bot.name) || slugify(bot.templateId?.replace(/^tmpl_/, ''))
+  return formatHandle(canonicalProfileHandle(slug))
 }
 
 function aiDefinitionFor(bot) {

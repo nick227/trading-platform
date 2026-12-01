@@ -7,7 +7,7 @@ import { PERSONALITY_PRESETS, validateMethodology, validatePersonality } from '.
 import { listPersonalityRoster } from '../community/personalityRoster.js'
 
 const CONTENT_KEYS = ['sources', 'tools', 'personality', 'methodology', 'starter', 'assets', 'aggressiveness', 'riskTolerance']
-const STARTERS = new Set(listPersonalityRoster().map(row => row.handle))
+const STARTERS = new Set(listPersonalityRoster().map(row => row.key))
 const METHOD_PRESET = {
   evidence_first: 'balanced',
   contradiction_seeking: 'skeptical',

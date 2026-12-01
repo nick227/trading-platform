@@ -31,9 +31,10 @@ export function PerformanceKpis({ bot }) {
   )
 }
 
-export function PerformanceChart({ bot }) {
+export function PerformanceChart({ bot, caption = true }) {
   const points = (bot.curve ?? []).map((p) => ({ t: p.date, v: p.equity }))
   if (points.length < 2) {
+    if (!caption) return null
     return <p className="tl-chart-caption" data-testid="recorded-chart-empty">The value chart appears after the bot has recorded two sessions.</p>
   }
   const markers = (bot.transactions ?? []).map((t) => ({ t: t.session, kind: t.side, label: `${t.side === 'buy' ? 'Bought' : 'Sold'} ${shares(t.quantity)} ${t.symbol} at ${money(t.price)}` }))
@@ -50,7 +51,7 @@ export function PerformanceChart({ bot }) {
         label={`${strategyDisplayName(bot)} recorded paper portfolio value`}
         minSpan={bot.startingCapital * 0.01}
       />
-      <p className="tl-chart-caption">Portfolio value at each session’s close, compared with putting the same starting capital in {bot.benchmark?.symbol ?? 'SPY'} on the bot’s first session.</p>
+      {caption && <p className="tl-chart-caption">Portfolio value at each session’s close, compared with putting the same starting capital in {bot.benchmark?.symbol ?? 'SPY'} on the bot’s first session.</p>}
     </div>
   )
 }

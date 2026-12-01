@@ -34,7 +34,8 @@ import {
   RESULT_TYPE,
   summarizeActivity
 } from '../platformResultsService.js'
-import { normalizeHandle } from './profileDomain.js'
+import { lookupHandle } from './profileDomain.js'
+import { publicSlug } from './publicSlug.js'
 import { CANONICAL_PLATFORM_BOT_IDS } from './platformPersonalities.js'
 import { CommunityNotFoundError, CommunityValidationError } from './errors.js'
 
@@ -275,6 +276,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
         : [],
     allocatedCapital: Number(b.config?.allocatedAmount) > 0 ? Number(b.config.allocatedAmount) : null,
     fillCount: fillCountByBot.get(b.id) ?? 0,
+    slug: publicSlug(b.name, 'program'),
     rules: (b.rules ?? []).map(r => ({ id: r.id, name: r.name, type: r.type })),
     startedAt: b.createdAt
   }))
@@ -488,7 +490,7 @@ export async function getPublicProfileDetail(
   rawHandle,
   { viewerUserId = null, prismaClient = prisma, engine = engineClient, now = new Date() } = {}
 ) {
-  const handle = normalizeHandle(rawHandle)
+  const handle = lookupHandle(rawHandle)
   const profile = await prismaClient.publicProfile.findUnique({ where: { handle } })
   if (!profile || profile.status !== 'active') {
     throw new CommunityNotFoundError('Profile not found')
@@ -651,6 +653,7 @@ export async function getPublicProfileDetail(
       sourceKind: buyListVersion.sourceKind,
       snapshotAt: buyListVersion.snapshotAt,
       publishedAt: buyList.publishedAt,
+      slug: buyList.slug || publicSlug(buyListVersion.name || buyList.name, 'list'),
       total: Number(buyListVersion.totalValueMicros) / 1_000_000,
       lines: (buyListVersion.lines || []).map(line => ({
         symbol: line.symbol,

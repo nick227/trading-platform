@@ -9,6 +9,7 @@ import { engineClient } from '../../clients/engine.js'
 import { settleScheduledSimulatedExecution } from '../../execution/executionGateway.js'
 import { computeAiBotForwardEquity } from '../ai/aiBotService.js'
 import { createBuyListService } from './buyListService.js'
+import { canonicalProfileHandle } from './personalityRoster.js'
 export const PAPER_ORDER_NOTIONAL_CAP = 2000
 
 export const PERSONALITY_PROPOSALS = Object.freeze([
@@ -153,7 +154,7 @@ export async function initializePersonalityBuyLists({
   const session = await latestSession(engine)
   const results = []
   for (const proposal of PERSONALITY_PROPOSALS.filter(row => handles.includes(row.handle))) {
-    const profile = await db.publicProfile.findUnique({ where: { handle: proposal.handle } })
+    const profile = await db.publicProfile.findUnique({ where: { handle: canonicalProfileHandle(proposal.handle) } })
     if (!profile?.featuredPortfolioId) {
       results.push({ handle: proposal.handle, status: 'skipped', reason: 'profile_missing' })
       continue

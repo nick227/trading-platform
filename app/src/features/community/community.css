@@ -90,16 +90,17 @@
 }
 
 .tl-profile-avatar {
-  width: 52px;
-  height: 52px;
+  width: 72px;
+  height: 72px;
   border-radius: 50%;
-  background: var(--tl-surface-2, rgba(128, 128, 128, 0.12));
+  background: var(--tl-surface, #fff);
   border: 1px solid var(--tl-line, rgba(128, 128, 128, 0.25));
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-weight: 680;
-  font-size: 18px;
+  font-weight: 560;
+  font-size: 22px;
+  letter-spacing: -0.03em;
   color: var(--tl-ink);
   flex-shrink: 0;
 }

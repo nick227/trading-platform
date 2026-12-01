@@ -2,6 +2,7 @@ import { useCallback, useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { loadOwnedBuyLists } from '../community/communityApi'
 import { moneyWhole, sessionDate } from '../../ui/format'
+import { listPath } from '../community/paths'
 
 const KIND = { buy: 'Buy List', sell: 'Sell List', trade: 'Trade List' }
 
@@ -44,7 +45,7 @@ export default function ListsPage() {
             <li key={list.id}>
               <Link to={`/buy-lists/${list.id}`} state={{ from: { href: '/profile/lists', label: 'Lists' } }}>{list.name}</Link>
               <span className="tl-small tl-muted"> {usage(list)}</span>
-              {list.status === 'published' && <> <Link to={`/lists/${list.id}`}>On the site</Link></>}
+              {list.status === 'published' && <> <Link to={listPath(list)}>On the site</Link></>}
             </li>
           ))}
         </ul>

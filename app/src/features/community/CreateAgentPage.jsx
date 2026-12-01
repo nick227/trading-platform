@@ -25,14 +25,14 @@ export default function CreateAgentPage() {
       .then(data => {
         const rows = data?.personalities ?? []
         setPersonalities(rows)
-        const first = rows.find(row => row.handle === 'momentum-ai') || rows[0]
+        const first = rows.find(row => row.key === 'momentum-ai') || rows[0]
         if (first) choose(first)
       })
       .catch(err => setError(err.serverMessage || err.message || 'Personalities could not be loaded.'))
   }, [])
 
   const choose = next => {
-    setHandle(next.handle)
+    setHandle(next.key)
     setAsset(assetKindForUniverse(next.universe))
     setSymbols('')
     setAggressiveness(next.aggressiveness)
@@ -44,7 +44,7 @@ export default function CreateAgentPage() {
 
   const start = async event => {
     event.preventDefault()
-    const person = personalities.find(row => row.handle === handle)
+    const person = personalities.find(row => row.key === handle)
     const chosen = symbolsFor(asset, symbols)
     if (!person || !chosen.length || !sources.length) return
     setBusy(true)
@@ -64,7 +64,7 @@ export default function CreateAgentPage() {
           sources,
           tools: toolsFor(sources),
           methodology: method,
-          starter: person.handle,
+          starter: person.key,
           assets: { kind: asset, symbols: chosen },
           aggressiveness,
           riskTolerance: risk
@@ -77,7 +77,7 @@ export default function CreateAgentPage() {
     }
   }
 
-  const person = personalities.find(row => row.handle === handle)
+  const person = personalities.find(row => row.key === handle)
   const ready = person && sources.length > 0 && symbolsFor(asset, symbols).length > 0
 
   return (
@@ -89,7 +89,7 @@ export default function CreateAgentPage() {
       <form className="tl-studio-form" onSubmit={start}>
         <fieldset className="tl-segment" aria-label="Personality">
           {personalities.map(row => (
-            <button key={row.handle} type="button" aria-pressed={handle === row.handle} onClick={() => choose(row)}>{row.name}</button>
+            <button key={row.key} type="button" aria-pressed={handle === row.key} onClick={() => choose(row)}>{row.name}</button>
           ))}
         </fieldset>
         {person && <p className="tl-small tl-muted">{person.personality}</p>}

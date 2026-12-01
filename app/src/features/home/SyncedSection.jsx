@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { unsyncPersonality } from '../community/communityApi'
 import ManagementRow from '../community/relationship/ManagementRow'
 import StatusMark, { syncStatus } from '../community/relationship/StatusMark'
+import { profilePath } from '../community/paths'
 
 function Unsync({ handle, onDone }) {
   const [busy, setBusy] = useState(false)
@@ -32,7 +33,7 @@ export default function SyncedSection({ syncs, onUnsync }) {
                 key={sync.handle}
                 title={sync.displayName || sync.handle}
                 meta={<StatusMark kind={status.kind}>{status.label}</StatusMark>}
-                href={`/u/${encodeURIComponent(sync.handle)}`}
+                href={profilePath(sync.handle)}
                 action={<Unsync handle={sync.handle} onDone={onUnsync} />}
               />
             )

@@ -1,11 +1,12 @@
 import { useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from '../home/homeApi'
 import { useAuth } from '../../app/AuthProvider'
 import { money, moneyWhole, sessionDate, shares } from '../../ui/format'
 import { loadPublishedBuyList, loadSavedLists, savePublishedList, unsavePublishedList } from './communityApi'
 import { companyName, previewLines, withWeights } from './listPreview'
+import { listPath, profilePath } from './paths'
 import './list-detail.css'
 
 function initials(name) {
@@ -19,7 +20,9 @@ function Direction({ side }) {
 }
 
 export default function PublishedListPage() {
-  const { id } = useParams()
+  const params = useParams()
+  const id = params.listSlug || params.id
+  const location = useLocation()
   const navigate = useNavigate()
   const { user } = useAuth()
   const [state, setState] = useState({ status: 'loading' })
@@ -35,13 +38,19 @@ export default function PublishedListPage() {
       user ? loadSavedLists().catch(() => ({ buyLists: [] })) : Promise.resolve({ buyLists: [] })
     ]).then(([list, valuation, savedLists]) => {
       if (!active) return
-      setSaved((savedLists.buyLists ?? []).some(row => row.id === id))
+      setSaved((savedLists.buyLists ?? []).some(row => row.id === list.id))
       setState({ status: 'ready', list, valuation })
     }).catch(err => {
       if (active) setState({ status: 'error', error: err.serverMessage || err.message })
     })
     return () => { active = false }
   }, [id, user])
+
+  useEffect(() => {
+    if (state.status !== 'ready') return
+    const canonical = listPath(state.list)
+    if (canonical && location.pathname !== canonical) navigate(canonical, { replace: true })
+  }, [state, location.pathname, navigate])
 
   if (state.status === 'loading') return <main className="tl-page"><p role="status">Loading list…</p></main>
   if (state.status === 'error') return <main className="tl-page"><p role="alert">{state.error}</p></main>
@@ -86,7 +95,7 @@ export default function PublishedListPage() {
       <div className="tl-list-by">
         <span className="tl-list-avatar" aria-hidden="true">{initials(list.author)}</span>
         {list.authorHandle
-          ? <Link to={`/u/${encodeURIComponent(list.authorHandle)}`}>{list.author}</Link>
+          ? <Link to={profilePath(list.authorHandle)}>{list.author}</Link>
           : <span>{list.author}</span>}
         <span>{list.publishedAt ? sessionDate(list.publishedAt, { year: true }) : '—'}</span>
       </div>

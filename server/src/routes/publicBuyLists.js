@@ -58,7 +58,8 @@ export default async function publicBuyListRoutes(app) {
   app.get('/:id', async (request, reply) => {
     try {
       const rows = await buyLists.listPublished()
-      const found = rows.find(row => row.id === String(request.params.id))
+      const key = String(request.params.id)
+      const found = rows.find(row => row.id === key || row.slug === key)
       if (!found?.publication) throw new CommunityNotFoundError('Buy List not found')
       const [view] = await withAuthors([publishedView(found)])
       const recorded = await prisma.execution.findMany({

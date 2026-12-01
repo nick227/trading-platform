@@ -19,7 +19,7 @@ function SyncButton({ handle, synced, onChange }) {
   }
   return (
     <div data-testid="personality-sync">
-      <button className="tl-btn" type="button" data-testid="action-sync" disabled={busy} onClick={toggle}>
+      <button className="tl-btn tl-btn--primary" type="button" data-testid="action-sync" disabled={busy} onClick={toggle}>
         {busy ? 'Saving…' : synced ? 'Unsync' : 'Sync'}
       </button>
       {error && <p role="alert" className="tl-neg tl-small">{error}</p>}

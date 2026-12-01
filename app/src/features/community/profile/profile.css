@@ -1,0 +1,38 @@
+.tl-profile-page { max-width: 1240px; }
+.tl-profile-head { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 24px; }
+.tl-profile-name { margin: 0; font-size: 36px; font-weight: 560; letter-spacing: -0.03em; line-height: 1.1; }
+.tl-profile-handle { margin: 6px 0 0; color: var(--tl-muted); font-size: 14px; }
+.tl-profile-ai { margin-left: 8px; font-size: 12px; letter-spacing: 0.04em; }
+.tl-profile-bio { margin: 10px 0 0; max-width: 42rem; }
+.tl-profile-stats { display: flex; gap: 16px; margin: 12px 0; font-size: 14px; }
+.tl-profile-stats strong { font-weight: 560; }
+.tl-profile-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 12px; }
+.tl-profile-actions .tl-btn { min-width: 112px; min-height: 40px; justify-content: center; }
+.tl-profile-layout {
+  display: grid;
+  grid-template-columns: minmax(0, 1.85fr) minmax(280px, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.tl-profile-main, .tl-profile-side { display: flex; flex-direction: column; gap: 24px; min-width: 0; }
+.tl-perf-value { margin: 0; font-size: 40px; font-weight: 560; letter-spacing: -0.03em; font-variant-numeric: tabular-nums; }
+.tl-perf-return { margin: 4px 0 0; font-size: 18px; font-variant-numeric: tabular-nums; }
+.tl-perf-bench { margin: 2px 0 16px; color: var(--tl-muted); font-size: 14px; }
+.tl-perf-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px 16px; margin: 16px 0 0; }
+.tl-perf-grid div { display: flex; flex-direction: column; gap: 2px; }
+.tl-perf-grid dt { color: var(--tl-muted); font-size: 12px; }
+.tl-perf-grid dd { margin: 0; font-variant-numeric: tabular-nums; }
+.tl-profile-feed { list-style: none; margin: 0; padding: 0; }
+.tl-profile-feed li { display: grid; grid-template-columns: 92px 72px minmax(0, 1fr); gap: 12px; padding: 10px 0; border-top: 1px solid var(--tl-line); font-size: 14px; }
+.tl-profile-kind { color: var(--tl-muted); }
+.tl-upcoming { list-style: none; margin: 0; padding: 0; }
+.tl-upcoming li { display: flex; justify-content: space-between; gap: 12px; padding: 8px 0; border-top: 1px solid var(--tl-line); font-size: 14px; }
+.tl-program-card + .tl-program-card { margin-top: 12px; }
+.tl-list-symbols { margin: 8px 0 0; color: var(--tl-muted); font-size: 13px; }
+@media (max-width: 860px) {
+  .tl-profile-layout { grid-template-columns: 1fr; }
+  .tl-profile-name { font-size: 30px; }
+  .tl-perf-value { font-size: 32px; }
+  .tl-perf-grid { grid-template-columns: 1fr 1fr; }
+  .tl-profile-feed li { grid-template-columns: 72px 64px minmax(0, 1fr); }
+}

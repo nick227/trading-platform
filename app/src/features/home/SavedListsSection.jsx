@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import ManagementRow from '../community/relationship/ManagementRow'
+import { listPath } from '../community/paths'
 import '../community/list-detail.css'
 
 const KIND = { buy: 'Buy List', sell: 'Sell List', trade: 'Trade List' }
@@ -16,8 +17,8 @@ export default function SavedListsSection({ lists }) {
             key={list.id}
             title={list.name}
             meta={KIND[list.listKind] || 'Buy List'}
-            href={`/lists/${list.id}`}
-            action={<Link to={`/lists/${list.id}`} className="tl-btn tl-btn--secondary tl-btn--sm">Open</Link>}
+            href={listPath(list)}
+            action={<Link to={listPath(list)} className="tl-btn tl-btn--secondary tl-btn--sm">Open</Link>}
           />
         ))}
       </div>

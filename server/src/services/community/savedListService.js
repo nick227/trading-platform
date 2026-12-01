@@ -9,6 +9,7 @@ function view(row) {
   return {
     id: row.buyList.id,
     name: row.buyList.name,
+    slug: row.buyList.slug,
     listKind: row.buyList.listKind,
     authorHandle: null,
     savedAt: row.createdAt

@@ -5,6 +5,7 @@
 import prisma from '../../loaders/prisma.js'
 import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS } from '../accountDomainService.js'
 import { CommunityNotFoundError } from './errors.js'
+import { lookupHandle } from './profileDomain.js'
 import { recordCalendarActivity } from './calendarRecords.js'
 import { runtimeSlots, shownBots } from './personalitySchedule.js'
 import {
@@ -17,7 +18,7 @@ import {
 const etDate = value => new Date(value).toLocaleDateString('en-CA', { timeZone: 'America/New_York' })
 
 export async function getProfileCalendar(handle, { month, now = new Date(), prismaClient = prisma } = {}) {
-  const profile = await prismaClient.publicProfile.findUnique({ where: { handle: String(handle || '').trim() } })
+  const profile = await prismaClient.publicProfile.findUnique({ where: { handle: lookupHandle(String(handle || '')) } })
   if (!profile || profile.status !== 'active' || profile.visibility !== 'public') {
     throw new CommunityNotFoundError('Profile not found')
   }

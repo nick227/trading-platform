@@ -6,12 +6,12 @@
 import prisma from '../../loaders/prisma.js'
 import { broadcastStance } from './broadcastParticipation.js'
 import { CommunityConflictError, CommunityNotFoundError } from './errors.js'
-import { personalityStarter } from './personalityRoster.js'
+import { canonicalProfileHandle, personalityStarter } from './personalityRoster.js'
 
 export function createPersonalitySyncService({ db = prisma } = {}) {
   return {
     async sync(userId, handle) {
-      const profile = await db.publicProfile.findUnique({ where: { handle: String(handle || '').trim() } })
+      const profile = await db.publicProfile.findUnique({ where: { handle: canonicalProfileHandle(handle) } })
       if (!profile || profile.status !== 'active' || profile.visibility !== 'public') {
         throw new CommunityNotFoundError('Profile not found')
       }
@@ -86,7 +86,7 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
     },
 
     async unsync(userId, handle) {
-      const profile = await db.publicProfile.findUnique({ where: { handle: String(handle || '').trim() } })
+      const profile = await db.publicProfile.findUnique({ where: { handle: canonicalProfileHandle(handle) } })
       if (!profile) throw new CommunityNotFoundError('Profile not found')
       await db.personalitySync.deleteMany({ where: { userId, profileId: profile.id } })
       return { handle: profile.handle, synced: false, replicatesTrades: false, executesAutomatically: false }

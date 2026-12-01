@@ -95,13 +95,13 @@ describe('platform personality adoption', () => {
     expect(db.created).toHaveLength(0)
     const byBot = Object.fromEntries(dry.results.map(r => [r.botId, r]))
     expect(byBot.bot_platform_spy_trend_filter).toMatchObject({ status: 'would_create', handle: 'spy-trend-filter' })
-    expect(byBot.bot_platform_ai_stock_trader_v1).toMatchObject({ status: 'would_create', handle: 'stock-trader-ai' })
+    expect(byBot.bot_platform_ai_stock_trader_v1).toMatchObject({ status: 'would_create', handle: 'maya' })
     expect(byBot.bot_platform_live).toMatchObject({ status: 'skipped', reason: 'not_platform_internal_sim' })
     expect(byBot.bot_secondary_test_1).toMatchObject({ status: 'skipped', reason: 'not_canonical_platform_bot' })
 
     const applied = await adoptPlatformPersonalities({ prismaClient: db, apply: true })
     expect(applied.results.filter(r => r.status === 'created')).toHaveLength(2)
-    const ai = db.created.find(c => c.handle === 'stock-trader-ai')
+    const ai = db.created.find(c => c.handle === 'maya')
     expect(ai.profileKind).toBe('platform_personality')
     expect(ai.featuredPortfolioId).toBe('port_platform_ai_stock_trader_v1')
     expect(ai.philosophy).toMatch(/generalist investor/i)
@@ -117,7 +117,7 @@ describe('platform personality adoption', () => {
     const db = adoptionDb({ profiles: [{ handle: 'spy-trend-filter', featuredPortfolioId: 'port_platform_spy_trend_filter' }] })
     const out = await adoptPlatformPersonalities({ prismaClient: db, apply: true })
     expect(out.results.find(r => r.botId === 'bot_platform_spy_trend_filter').status).toBe('exists')
-    expect(db.created.map(c => c.handle)).toEqual(['stock-trader-ai'])
+    expect(db.created.map(c => c.handle)).toEqual(['maya'])
   })
 
   it('builds rule-bot philosophy only from the template description', () => {

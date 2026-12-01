@@ -17,6 +17,7 @@ import { validateMandate, validatePartnerName } from '../researchPartner/mandate
 import { validateAgentConfiguration } from '../ai/agentConfiguration.js'
 import { replayStoredResearchCycle } from '../ai/researchBundle.js'
 import { isPlatformUserId } from '../platformFleetService.js'
+import { canonicalProfileHandle, LEGACY_PROFILE_HANDLES } from './personalityRoster.js'
 import { CommunityForbiddenError, CommunityValidationError } from './errors.js'
 
 export const PROFILE_KINDS = Object.freeze(['platform_personality', 'member', 'agent'])
@@ -32,7 +33,10 @@ export const RESERVED_PROFILE_HANDLES = Object.freeze(new Set([
   'profile', 'profiles', 'public', 'register', 'research', 'research-partners',
   'root', 'schedule', 'schedules', 'search', 'settings', 'signin', 'signup',
   'strategies', 'support', 'sync', 'system', 'tasks', 'templates', 'tradeloom',
-  'traders', 'u', 'user', 'users'
+  'traders', 'u', 'user', 'users',
+  'julian', 'maya', 'evelyn', 'marcus', 'claire', 'adrian', 'victor', 'eleanor',
+  'momentum-ai', 'stock-trader-ai', 'trend-hold', 'buy-with-a-stop', 'price-trigger',
+  'rise-and-exit', 'alpha-research-follower', 'scheduled-buy'
 ]))
 
 const FORBIDDEN_AGENT_CONFIG_KEYS = new Set([
@@ -166,7 +170,7 @@ function optionalOpaqueId(value, field, pattern = OPAQUE_ID_PATTERN) {
   return value.trim()
 }
 
-export function normalizeHandle(rawHandle) {
+export function formatHandle(rawHandle) {
   if (typeof rawHandle !== 'string') {
     throw new CommunityValidationError('Profile handle must be a string', { field: 'handle' })
   }
@@ -177,6 +181,12 @@ export function normalizeHandle(rawHandle) {
       { code: 'INVALID_HANDLE', field: 'handle' }
     )
   }
+  return cleaned
+}
+
+/** A handle a person may register. Platform names and their old URLs are reserved. */
+export function normalizeHandle(rawHandle) {
+  const cleaned = formatHandle(rawHandle)
   if (RESERVED_PROFILE_HANDLES.has(cleaned)) {
     throw new CommunityValidationError(
       `Handle "${cleaned}" is reserved`,
@@ -184,6 +194,11 @@ export function normalizeHandle(rawHandle) {
     )
   }
   return cleaned
+}
+
+/** Public lookup. A legacy personality handle resolves to the current one. */
+export function lookupHandle(rawHandle) {
+  return canonicalProfileHandle(formatHandle(rawHandle))
 }
 
 function validateMethodologyTags(rawTags) {
@@ -202,6 +217,17 @@ export function isPlatformPersonaPrincipal(userId) {
   return typeof userId === 'string' && (isPlatformUserId(userId) || userId.startsWith('usr_persona_'))
 }
 
+function assertCreatableHandle(handle, profileKind) {
+  const legacy = Object.prototype.hasOwnProperty.call(LEGACY_PROFILE_HANDLES, handle)
+  const personalityName = Object.values(LEGACY_PROFILE_HANDLES).includes(handle)
+  if (legacy || (RESERVED_PROFILE_HANDLES.has(handle) && !(personalityName && profileKind === 'platform_personality'))) {
+    throw new CommunityValidationError(
+      `Handle "${handle}" is reserved`,
+      { code: 'RESERVED_HANDLE', field: 'handle' }
+    )
+  }
+}
+
 export function validatePublicProfileInput(rawInput, { ownerUserId, actorIsPlatform = false } = {}) {
   const ownerId = optionalOpaqueId(ownerUserId, 'ownerUserId')
   if (!ownerId) {
@@ -210,9 +236,10 @@ export function validatePublicProfileInput(rawInput, { ownerUserId, actorIsPlatf
   const data = assertRecord(rawInput, 'profile')
   assertAllowedKeys(data, ALLOWED_PROFILE_CREATE_KEYS, 'PublicProfile')
 
-  const handle = normalizeHandle(data.handle)
+  const handle = formatHandle(data.handle)
   const displayName = requiredTrimmedText(data.displayName, 'displayName', 120)
   const profileKind = String(data.profileKind ?? '').trim()
+  assertCreatableHandle(handle, profileKind)
   if (!PROFILE_KINDS.includes(profileKind)) {
     throw new CommunityValidationError(
       `profileKind must be one of: ${PROFILE_KINDS.join(', ')}`,

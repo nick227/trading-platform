@@ -5,6 +5,7 @@
 import { microsToDollars } from '../../domain/money.js'
 import { CommunityConflictError, CommunityForbiddenError, CommunityNotFoundError, CommunityValidationError } from './errors.js'
 import { asDraft, buyListContentHash, buyListVersionId, validateBuyList } from './buyList.js'
+import { publicSlug } from './publicSlug.js'
 
 function dollars(micros) {
   return microsToDollars(BigInt(micros))
@@ -18,6 +19,7 @@ function present(row, version) {
   return {
     id: row.id,
     name: row.name,
+    slug: row.slug || publicSlug(row.name, 'list'),
     description: row.description,
     ownerUserId: row.ownerUserId,
     profileId: row.profileId,
@@ -72,7 +74,7 @@ export function createBuyListService({ db } = {}) {
         }
       }
       const saved = await db.buyList.create({
-        data: { ...draft, ownerUserId: actorUserId, status: 'draft', currentVersion: 0, revision: 0 }
+        data: { ...draft, slug: publicSlug(draft.name, 'list'), ownerUserId: actorUserId, status: 'draft', currentVersion: 0, revision: 0 }
       })
       return present(saved, null)
     },
