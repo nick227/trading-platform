@@ -8,6 +8,7 @@
  * Accounting reuses the canonical FIFO engine (botAccountingService.calculateFifoAccounting) at
  * each session's closes, so positions and realized/unrealized P&L match every other bot view.
  */
+import { isRiskVariantBot } from './platformFleetService.js'
 import prisma from '../loaders/prisma.js'
 import { engineClient } from '../clients/engine.js'
 import { calculateFifoAccounting, isBrokerFill, loadBotFills } from './botAccountingService.js'
@@ -181,11 +182,51 @@ async function loadCloses(engine, symbols, start, end) {
   return closes
 }
 
-async function platformBots(prismaClient) {
-  return prismaClient.bot.findMany({
+/** Public platform bots: risk-sized paper variants are internal comparisons and never listed. */
+async function platformBots(prismaClient, { includeVariants = false } = {}) {
+  const bots = await prismaClient.bot.findMany({
     where: { userId: { startsWith: 'usr_platform_' }, deletedAt: null, templateId: { not: null } },
     orderBy: { createdAt: 'asc' }
   })
+  return includeVariants ? bots : bots.filter((b) => !isRiskVariantBot(b))
+}
+
+/**
+ * Admin: each fleet strategy's fixed-size bot next to its risk-sized paper variant (recorded paper results,
+ * same method as the public results), plus how the variant sized its buys.
+ */
+export async function compareRiskSizing({ prismaClient = prisma, engine = engineClient, now = new Date() } = {}) {
+  const today = now.toISOString().slice(0, 10)
+  const all = await platformBots(prismaClient, { includeVariants: true })
+  const byId = new Map(all.map((b) => [b.id, b]))
+  const pairs = []
+  for (const variant of all.filter(isRiskVariantBot)) {
+    const fixed = byId.get(variant.config?.pairedBotId)
+    const [v, f, sizing] = await Promise.all([
+      computeBot(variant, { prismaClient, engine, today, detail: false }),
+      fixed ? computeBot(fixed, { prismaClient, engine, today, detail: false }) : null,
+      sizingStats(variant.id, prismaClient)
+    ])
+    const pick = (r) => r && ({ botId: r.botId, status: r.status, sessionsTracked: r.sessionsTracked, historyState: r.historyState,
+      returnPct: r.returnPct, maxDrawdownPct: r.maxDrawdownPct, transactionCount: r.transactionCount, equity: r.equity,
+      benchmark: r.benchmark })
+    pairs.push({ templateId: variant.templateId, name: v.name, fixed: pick(f), riskSized: { ...pick(v), sizing } })
+  }
+  return { resultType: RESULT_TYPE, method: 'risk-sized paper variants vs fixed-size fleet bots (recorded paper trading)',
+    note: 'Paper only. Sizing uses Alpha Engine normal-week ranges; neither bot is a recommendation.', pairs }
+}
+
+async function sizingStats(botId, prismaClient) {
+  const events = await prismaClient.botEvent.findMany({
+    where: { botId, type: { in: ['execution_created', 'execution_skipped'] } },
+    orderBy: { createdAt: 'desc' }, take: 500, select: { type: true, metadata: true }
+  })
+  const sized = events.filter((e) => e.type === 'execution_created' && e.metadata?.riskSizing)
+  const scales = sized.map((e) => Number(e.metadata.riskSizing.scale)).filter(Number.isFinite)
+  const unavailable = events.filter((e) => e.type === 'execution_skipped' && e.metadata?.reason === 'risk_range_unavailable').length
+  return { sizedOrders: sized.length, rangeUnavailableSkips: unavailable,
+    scale: scales.length ? { min: Math.min(...scales), max: Math.max(...scales),
+      mean: scales.reduce((a, b) => a + b, 0) / scales.length, last: scales[0] } : null }
 }
 
 async function computeBot(bot, { prismaClient, engine, today, detail }) {

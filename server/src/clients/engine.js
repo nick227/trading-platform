@@ -394,6 +394,14 @@ export const engineClient = {
     return engineFetch('/api/market/research-context?' + params.toString())
   },
 
+  /** Portfolio risk (alpha-engine-portfolio-risk/v1) for one request; positions are not stored by the engine. */
+  async getPortfolioRisk(positions, session = null) {
+    return engineFetch('/api/portfolio/risk', {
+      method: 'POST',
+      body: JSON.stringify(session ? { positions, session } : { positions })
+    })
+  },
+
   /** Alpha Engine operational health check. */
   async getHealth() {
     return engineFetch('/health')

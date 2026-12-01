@@ -408,6 +408,17 @@ export default async function adminRoutes(app) {
     }
   })
 
+  // GET /api/admin/platform-fleet/risk-sizing — fixed-size fleet bots vs their risk-sized paper variants
+  app.get('/platform-fleet/risk-sizing', { preHandler: [requireAdmin] }, async (request, reply) => {
+    try {
+      const { compareRiskSizing } = await import('../services/platformResultsService.js')
+      return reply.send({ success: true, data: await compareRiskSizing() })
+    } catch (err) {
+      app.log.error(err, 'Failed to compare risk-sized fleet variants')
+      return reply.code(500).send({ success: false, error: { code: 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message } })
+    }
+  })
+
   // POST /api/admin/platform-fleet/pause-all | resume-all — every platform bot at once
   for (const [path, enabled] of [['pause-all', false], ['resume-all', true]]) {
     app.post(`/platform-fleet/${path}`, { preHandler: [adminOnly] }, async (request, reply) => {

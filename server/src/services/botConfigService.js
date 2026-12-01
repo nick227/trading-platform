@@ -95,6 +95,14 @@ export function assertValidConfig(config) {
       if (err) throw invalid(err, { field: 'exit' })
     }
   }
+  if (config.riskSizing !== undefined) {
+    const r = config.riskSizing
+    const ok = isPlain(r) && positive(r.baseNotional) && positive(r.referenceHalfWidthPct) && r.referenceHalfWidthPct < 1 &&
+      positive(r.minScale ?? 0.25) && positive(r.maxScale ?? 2) && Number(r.minScale ?? 0.25) <= Number(r.maxScale ?? 2) &&
+      (r.symbol === undefined || (typeof r.symbol === 'string' && r.symbol.trim()))
+    if (!ok) throw invalid('Risk sizing needs a positive base order size, reference range and scale bounds.', { field: 'riskSizing' })
+    if (config.direction !== 'buy' && !isResearchDriven({ config })) throw invalid('Risk sizing applies to buy bots.', { field: 'riskSizing' })
+  }
   if (isResearchDriven({ config })) {
     const resolved = resolveResearchPolicy(config)
     if (!resolved.ok) throw invalid(`Invalid research settings (${resolved.reason}).`, { field: 'research' })

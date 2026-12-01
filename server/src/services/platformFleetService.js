@@ -57,7 +57,8 @@ export function isPlatformUserId(userId) {
 
 /** Every platform-owned account that exists: the AI canonical user plus the fleet users. */
 export async function listPlatformUsers({ prismaClient = prisma } = {}) {
-  const ids = [PLATFORM_USER_ID, ...PLATFORM_FLEET_TEMPLATE_IDS.map((t) => platformFleetIds(t).userId)]
+  const ids = [PLATFORM_USER_ID, ...PLATFORM_FLEET_TEMPLATE_IDS.flatMap((t) => [platformFleetIds(t).userId,
+    platformRiskVariantIds(t).userId])]
   return prismaClient.user.findMany({ where: { id: { in: ids } }, select: { id: true, riskSettings: true } })
 }
 
@@ -143,74 +144,171 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
       const startingCash = Number(config.allocatedAmount) > 0 ? Number(config.allocatedAmount) : DEFAULT_STARTING_CASH
       const rules = Array.isArray(template.rules) ? template.rules : []
 
-      await prismaClient.$transaction(async (tx) => {
-        await tx.user.upsert({
-          where: { id: ids.userId },
-          update: {},
-          create: {
-            id: ids.userId,
-            email: ids.email,
-            fullName: `TradeLoom Strategy · ${template.name}`,
-            passwordHash: LOCKED_PASSWORD,
-            ...(platformStop.active
-              ? { riskSettings: { emergencyStop: { active: true, activatedAt: platformStop.activatedAt, reason: platformStop.reason } } }
-              : {})
-          }
-        })
-        await tx.portfolio.upsert({
-          where: { id: ids.portfolioId },
-          update: {},
-          create: {
-            id: ids.portfolioId,
-            userId: ids.userId,
-            name: `${template.name} · TradeLoom paper`,
-            accountKind: 'platform_strategy',
-            environment: 'internal_sim',
-            status: 'active',
-            cashBalance: startingCash,
-            totalValue: startingCash
-          }
-        })
-        await tx.bot.create({
-          data: {
-            id: ids.botId,
-            userId: ids.userId,
-            portfolioId: ids.portfolioId,
-            templateId: template.id,
-            botType: 'rule_based',
-            name: `${template.name} (TradeLoom paper)`,
-            enabled: !platformStop.active,
-            config
-          }
-        })
-        for (const [i, r] of rules.entries()) {
-          await tx.botRule.create({
-            data: {
-              id: `rule_platform_${slugOf(templateId)}_${i}`,
-              botId: ids.botId,
-              name: r.name ?? r.type,
-              type: r.type,
-              config: r.config ?? {},
-              enabled: r.enabled ?? true
-            }
-          })
-        }
-        await tx.botEvent.create({
-          data: {
-            id: `evt_platform_start_${slugOf(templateId)}`,
-            botId: ids.botId,
-            portfolioId: ids.portfolioId,
-            type: platformStop.active ? 'bot_paused' : 'bot_resumed',
-            detail: platformStop.active
-              ? `TradeLoom paper bot created paused (platform emergency stop) for ${template.name}`
-              : `TradeLoom paper bot started for ${template.name}`,
-            metadata: { platformFleet: true, templateId, startingCash, rules: rules.length }
-          }
-        })
-      })
+      await createFleetMember(prismaClient, { template, ids, config, rules, startingCash, platformStop,
+        botName: `${template.name} (TradeLoom paper)`, portfolioName: `${template.name} · TradeLoom paper`,
+        userName: `TradeLoom Strategy · ${template.name}`, slug: slugOf(templateId),
+        startDetail: `TradeLoom paper bot started for ${template.name}`, metadata: { platformFleet: true, templateId } })
       results.push({ templateId, botId: ids.botId, status: 'created', startingCash, enabled: !platformStop.active })
     } catch (err) {
       log.error?.(`[platform_fleet] ${templateId} provisioning failed: ${err?.message ?? err}`)
+      results.push({ templateId, botId: ids.botId, status: 'error', error: err?.message ?? String(err) })
+    }
+  }
+  return results
+}
+
+/** One fleet member (locked system user, internal_sim portfolio, bot, rules, start event) in one transaction. */
+async function createFleetMember(prismaClient, { template, ids, config, rules, startingCash, platformStop, botName,
+  portfolioName, userName, slug, startDetail, metadata }) {
+  await prismaClient.$transaction(async (tx) => {
+    await tx.user.upsert({
+      where: { id: ids.userId },
+      update: {},
+      create: {
+        id: ids.userId,
+        email: ids.email,
+        fullName: userName,
+        passwordHash: LOCKED_PASSWORD,
+        ...(platformStop.active
+          ? { riskSettings: { emergencyStop: { active: true, activatedAt: platformStop.activatedAt, reason: platformStop.reason } } }
+          : {})
+      }
+    })
+    await tx.portfolio.upsert({
+      where: { id: ids.portfolioId },
+      update: {},
+      create: {
+        id: ids.portfolioId,
+        userId: ids.userId,
+        name: portfolioName,
+        accountKind: 'platform_strategy',
+        environment: 'internal_sim',
+        status: 'active',
+        cashBalance: startingCash,
+        totalValue: startingCash
+      }
+    })
+    await tx.bot.create({
+      data: {
+        id: ids.botId,
+        userId: ids.userId,
+        portfolioId: ids.portfolioId,
+        templateId: template.id,
+        botType: 'rule_based',
+        name: botName,
+        enabled: !platformStop.active,
+        config
+      }
+    })
+    for (const [i, r] of rules.entries()) {
+      await tx.botRule.create({
+        data: {
+          id: `rule_platform_${slug}_${i}`,
+          botId: ids.botId,
+          name: r.name ?? r.type,
+          type: r.type,
+          config: r.config ?? {},
+          enabled: r.enabled ?? true
+        }
+      })
+    }
+    await tx.botEvent.create({
+      data: {
+        id: `evt_platform_start_${slug}`,
+        botId: ids.botId,
+        portfolioId: ids.portfolioId,
+        type: platformStop.active ? 'bot_paused' : 'bot_resumed',
+        detail: platformStop.active ? `${startDetail.replace(' started', ' created paused (platform emergency stop)')}` : startDetail,
+        metadata: { ...metadata, startingCash, rules: rules.length }
+      }
+    })
+  })
+}
+
+// ── risk-sized paper variants ────────────────────────────────────────────────────────────────────────
+// One paired variant per fleet strategy: the same template rules, but each buy is sized from Alpha Engine's
+// normal-week range for SPY (POST /api/portfolio/risk, method C): notional = baseNotional x clamp(reference /
+// today's half-width, 0.25, 2). baseNotional is the fixed bot's order size, and the reference is SPY's normal week
+// at VIX 18 (its long-run median), so at typical volatility both bots buy the same amount and the comparison
+// isolates sizing. Paper only (internal_sim). Never listed publicly; compared on the admin fleet page.
+export const RISK_VARIANT_SUFFIX = '_risk'
+export const RISK_REFERENCE_HALF_WIDTH_PCT = 0.026   // SPY normal week at VIX 18: (z90 - z10)/2 x 18/1587.45 x sqrt 5, AE constants as of 2026-05-20
+export const RISK_SCALE_BOUNDS = Object.freeze({ min: 0.25, max: 2 })
+
+export function platformRiskVariantIds(templateId) {
+  const slug = `${slugOf(templateId)}${RISK_VARIANT_SUFFIX}`
+  return {
+    userId: `usr_platform_${slug}`,
+    portfolioId: `port_platform_${slug}`,
+    botId: `bot_platform_${slug}`,
+    email: `fleet-${slug.replace(/_/g, '-')}@tradeloom.internal`
+  }
+}
+
+export const RISK_VARIANT_BOT_IDS = new Set(PLATFORM_FLEET_TEMPLATE_IDS.map((t) => platformRiskVariantIds(t).botId))
+
+/** True for a risk-sized paper variant (kept off public surfaces). */
+export function isRiskVariantBot(bot) {
+  return RISK_VARIANT_BOT_IDS.has(bot?.id) || Boolean(bot?.config?.riskSizing)
+}
+
+/** The fixed bot's per-order notional, which the variant scales. */
+export function fixedOrderNotional(config) {
+  const allocated = Number(config?.allocatedAmount ?? 0)
+  const exposure = Number(config?.riskOnExposure ?? 1)
+  const cap = Number(config?.maxOrderNotional)
+  const base = allocated * exposure
+  return Number.isFinite(cap) && cap > 0 ? Math.min(base, cap) : base
+}
+
+export function riskVariantConfig(templateConfig, pairedBotId) {
+  const config = { ...(templateConfig ?? {}) }
+  const base = fixedOrderNotional(config)
+  return {
+    ...config,
+    maxOrderNotional: Math.round(base * RISK_SCALE_BOUNDS.max),
+    variant: 'risk_sized',
+    pairedBotId,
+    riskSizing: {
+      source: 'alpha_engine_portfolio_risk',
+      symbol: 'SPY',
+      baseNotional: base,
+      referenceHalfWidthPct: RISK_REFERENCE_HALF_WIDTH_PCT,
+      minScale: RISK_SCALE_BOUNDS.min,
+      maxScale: RISK_SCALE_BOUNDS.max
+    }
+  }
+}
+
+/** Creates any missing risk-sized variant (never modifies an existing one). Opt-in: ENABLE_PLATFORM_RISK_VARIANTS. */
+export async function ensurePlatformRiskVariants({ prismaClient = prisma, log = console } = {}) {
+  const results = []
+  const platformStop = await getPlatformEmergencyStop({ prismaClient })
+  for (const templateId of PLATFORM_FLEET_TEMPLATE_IDS) {
+    const ids = platformRiskVariantIds(templateId)
+    try {
+      const template = await prismaClient.botTemplate.findUnique({ where: { id: templateId } })
+      if (!template || template.botType !== 'rule_based') {
+        results.push({ templateId, status: template ? 'not_rule_based' : 'template_missing' })
+        continue
+      }
+      if (await prismaClient.bot.findUnique({ where: { id: ids.botId } })) {
+        results.push({ templateId, botId: ids.botId, status: 'exists' })
+        continue
+      }
+      const config = riskVariantConfig(template.config, platformFleetIds(templateId).botId)
+      assertValidConfig(config)
+      const startingCash = Number(config.allocatedAmount) > 0 ? Number(config.allocatedAmount) : DEFAULT_STARTING_CASH
+      const rules = Array.isArray(template.rules) ? template.rules : []
+      await createFleetMember(prismaClient, { template, ids, config, rules, startingCash, platformStop,
+        botName: `${template.name} · risk-sized (TradeLoom paper)`,
+        portfolioName: `${template.name} · risk-sized · TradeLoom paper`,
+        userName: `TradeLoom Strategy · ${template.name} (risk-sized)`, slug: `${slugOf(templateId)}${RISK_VARIANT_SUFFIX}`,
+        startDetail: `TradeLoom risk-sized paper bot started for ${template.name}`,
+        metadata: { platformFleet: true, templateId, variant: 'risk_sized', pairedBotId: config.pairedBotId } })
+      results.push({ templateId, botId: ids.botId, status: 'created', baseNotional: config.riskSizing.baseNotional })
+    } catch (err) {
+      log.error?.(`[platform_fleet] ${templateId} risk variant provisioning failed: ${err?.message ?? err}`)
       results.push({ templateId, botId: ids.botId, status: 'error', error: err?.message ?? String(err) })
     }
   }

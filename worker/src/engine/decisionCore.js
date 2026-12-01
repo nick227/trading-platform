@@ -22,10 +22,37 @@ export function deriveDirection(bot) {
   return null
 }
 
-/** Shares a buy may take at `price` under the bot's capital settings. */
-export function computeBuyQuantity({ bot, price: rawPrice }) {
+/**
+ * Risk sizing (paper variants): scale = referenceHalfWidthPct / today's normal-week half-width, clamped to
+ * [minScale, maxScale]. The half-width is Alpha Engine's 80% normal-week range for the sizing symbol
+ * (POST /api/portfolio/risk). Returns null when either input is missing: risk-sized bots never fall back
+ * to fixed size.
+ */
+export function riskScaleFrom(riskSizing, halfWidthPct) {
+  const ref = Number(riskSizing?.referenceHalfWidthPct)
+  const hw = Number(halfWidthPct)
+  if (!Number.isFinite(ref) || ref <= 0 || !Number.isFinite(hw) || hw <= 0) return null
+  const lo = Number(riskSizing?.minScale ?? 0.25)
+  const hi = Number(riskSizing?.maxScale ?? 2)
+  return Math.min(hi, Math.max(lo, ref / hw))
+}
+
+/** Shares a buy may take at `price` under the bot's capital settings. Risk-sized bots (config.riskSizing)
+ *  need `riskScale` and size baseNotional x riskScale; without it they take 0 shares. */
+export function computeBuyQuantity({ bot, price: rawPrice, riskScale = null }) {
   const price = Number(rawPrice ?? 0)
   if (!Number.isFinite(price) || price <= 0) return 0
+  const riskSizing = bot.config?.riskSizing
+  if (riskSizing) {
+    const scale = Number(riskScale)
+    const base = Number(riskSizing.baseNotional)
+    const allocated = Number(bot.config?.allocatedAmount ?? 0)
+    const cap = Number(bot.config?.maxOrderNotional ?? Infinity)
+    if (!Number.isFinite(scale) || scale <= 0 || !Number.isFinite(base) || base <= 0 || !(allocated > 0)) return 0
+    const notional = Math.min(base * scale, allocated, cap)
+    const shares = Math.floor(notional / price)
+    return shares > 0 ? shares : 0
+  }
 
   const allocated = bot.config?.allocatedAmount ?? bot.config?.capital
   const capitalMode = bot.config?.capitalMode

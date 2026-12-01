@@ -21,7 +21,7 @@ import { engineClient } from '../../../server/src/clients/engine.js'
 import { fetchVerifiedResearchTrace, recordResearchDecision } from '../../../server/src/services/researchTraceService.js'
 import { linkResearchDecisionToExecution } from '../../../server/src/services/executionResearchService.js'
 import { calculateFifoAccounting, loadBotFills } from '../../../server/src/services/botAccountingService.js'
-import { computeBuyQuantity as coreBuyQuantity, deriveDirection, entryGate, exitQuantity, exitRulesOf, lastSellPrice, runExitRules, runRulePipeline, sellableFrom } from './decisionCore.js'
+import { computeBuyQuantity as coreBuyQuantity, riskScaleFrom, deriveDirection, entryGate, exitQuantity, exitRulesOf, lastSellPrice, runExitRules, runRulePipeline, sellableFrom } from './decisionCore.js'
 import { priceChangeDecision, relativeVolumeDecision, stopLossDecision, takeProfitDecision } from './rules/marketConditions.js'
 import { isResearchDriven, resolveResearchPolicy, evaluateResearchDecision } from './researchDecision.js'
 import { currentSimSession, simulationConfig } from '../../../server/src/services/simulationService.js'
@@ -552,8 +552,26 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
   const inflightKey = `${bot.id}:${ticker}`
   const activeIntentKey = buildActiveIntentKey(bot.id, ticker, direction)
 
+  // Risk-sized paper variants: size from Alpha Engine's normal-week range for the sizing symbol. Fail closed.
+  let riskSizingMeta = null
+  if (direction === 'buy' && bot.config?.riskSizing) {
+    const sizingSim = simulationConfig()
+    const sizingSession = sizingSim.enabled ? await simSessionOrNull(sizingSim) : null
+    const range = await loadRiskRange(bot.config.riskSizing, sizingSession).catch((err) => ({ error: err?.message ?? String(err) }))
+    const scale = riskScaleFrom(bot.config.riskSizing, range?.halfWidthPct)
+    if (scale == null) {
+      await logBotEvent(bot, 'execution_skipped', `Risk range unavailable for sizing ${ticker}`, ticker, {
+        reason: 'risk_range_unavailable', detail: range?.error ?? null, session: sizingSession
+      })
+      return
+    }
+    riskSizingMeta = { symbol: range.symbol, halfWidthPct: range.halfWidthPct, scale, asOfSession: range.asOfSession,
+      method: range.method, baseNotional: bot.config.riskSizing.baseNotional,
+      referenceHalfWidthPct: bot.config.riskSizing.referenceHalfWidthPct }
+  }
+
   let quantity = direction === 'buy'
-    ? computeBuyQuantity({ bot, quote: tick })
+    ? computeBuyQuantity({ bot, quote: tick, riskScale: riskSizingMeta?.scale ?? null })
     : evaluationResult.exit ? exitQuantity({ bot, price: tick?.last ?? tick?.ask, held: currentQty }) : currentQty
 
   if (!Number.isFinite(quantity) || quantity <= 0) {
@@ -801,6 +819,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
     metadata,
     riskScore: riskEvaluation.riskScore,
     riskDecision: riskRecord,
+    ...(riskSizingMeta ? { riskSizing: riskSizingMeta } : {}),
     ...(linkedResearch ? { research: linkedResearch } : {})
   })
 
@@ -1057,8 +1076,25 @@ function getPositionQty(positions, ticker) {
   return 0
 }
 
-function computeBuyQuantity({ bot, quote }) {
-  return coreBuyQuantity({ bot, price: quote?.last ?? quote?.ask ?? 0 })
+function computeBuyQuantity({ bot, quote, riskScale = null }) {
+  return coreBuyQuantity({ bot, price: quote?.last ?? quote?.ask ?? 0, riskScale })
+}
+
+const riskRangeCache = new Map()
+
+/** The sizing symbol's 80% normal-week half-width from Alpha Engine (portfolio-risk, method C), cached per
+ *  session and UTC day. Throws when the engine has no range: callers skip the order, never guess. */
+export async function loadRiskRange(riskSizing, session = null, { client = engineClient, today = new Date() } = {}) {
+  const symbol = String(riskSizing?.symbol ?? 'SPY').toUpperCase()
+  const key = `${symbol}:${session ?? 'latest'}:${today.toISOString().slice(0, 10)}`
+  if (riskRangeCache.has(key)) return riskRangeCache.get(key)
+  const r = await client.getPortfolioRisk([{ ticker: symbol, shares: 1 }], session)
+  const halfWidthPct = Number(r?.page?.normalWeek?.halfWidthPct)
+  if (!Number.isFinite(halfWidthPct) || halfWidthPct <= 0) throw new Error('no normal-week range in portfolio-risk response')
+  const out = { symbol, halfWidthPct, asOfSession: r?.asOfSession ?? null, method: r?.details?.portfolio?.method ?? null }
+  if (riskRangeCache.size > 50) riskRangeCache.clear()
+  riskRangeCache.set(key, out)
+  return out
 }
 
 async function logBotEvent(bot, type, detail, ticker, metadata = {}) {

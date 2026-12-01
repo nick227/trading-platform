@@ -4,7 +4,7 @@ import registerRoutes from './loaders/routes.js'
 import prisma from './loaders/prisma.js'
 import { startSchedulers } from './jobs/scheduler.js'
 import { warmCache } from './clients/engine.js'
-import { ensurePlatformFleet } from './services/platformFleetService.js'
+import { ensurePlatformFleet, ensurePlatformRiskVariants } from './services/platformFleetService.js'
 
 async function start() {
   const app = await createApp()
@@ -17,6 +17,12 @@ async function start() {
     ensurePlatformFleet()
       .then((r) => console.log('[platform_fleet]', JSON.stringify(r.map(({ templateId, status }) => ({ templateId, status })))))
       .catch((err) => console.error('[platform_fleet] provisioning failed:', err?.message ?? err))
+  }
+  // Risk-sized paper variants of the fleet (sized from Alpha Engine's normal-week range). Separate opt-in.
+  if (process.env.ENABLE_PLATFORM_FLEET === 'true' && process.env.ENABLE_PLATFORM_RISK_VARIANTS === 'true') {
+    ensurePlatformRiskVariants()
+      .then((r) => console.log('[platform_fleet:risk]', JSON.stringify(r.map(({ templateId, status }) => ({ templateId, status })))))
+      .catch((err) => console.error('[platform_fleet:risk] provisioning failed:', err?.message ?? err))
   }
 
   const signals = ['SIGINT', 'SIGTERM']
