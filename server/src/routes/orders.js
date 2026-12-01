@@ -4,6 +4,7 @@
 import alphaEngineService from '../services/alphaEngineService.js'
 import { calculateFifoAccounting } from '../services/botAccountingService.js'
 import { authenticate } from '../middleware/authenticate.js'
+import { getManualPaperContext } from '../services/manualPaperContext.js'
 import prisma from '../loaders/prisma.js'
 import { ensureDefaultPaperPortfolio } from '../services/defaultPaperPortfolioService.js'
 
@@ -107,6 +108,18 @@ async function getUserOwnershipData(ticker, userId, portfolioId) {
 
 export default async function ordersRoutes(app) {
   app.addHook('preHandler', authenticate)
+  app.get('/context', async (request, reply) => {
+    const ticker = String(request.query?.ticker ?? '').trim().toUpperCase()
+    if (!/^[A-Z][A-Z0-9.-]{0,19}$/.test(ticker)) return reply.code(400).send({ error: 'A valid ticker is required' })
+    reply.header('Cache-Control', 'private, no-store')
+    try {
+      return { data: await getManualPaperContext(request.user.id, { ticker, portfolioId: request.query?.portfolioId }) }
+    } catch (error) {
+      if (error.statusCode) return reply.code(error.statusCode).send({ error: { code: error.code, message: error.message } })
+      throw error
+    }
+  })
+
   // GET /api/orders/bootstrap
   app.get('/bootstrap', async (request, reply) => {
     try {

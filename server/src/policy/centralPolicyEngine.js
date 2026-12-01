@@ -183,7 +183,7 @@ function validateMarketObservation(obs, { symbol, portfolioEnv, executionTiming,
 /**
  * Computes unreserved cash and owned shares for `portfolio` inside an already-locked transaction `tx`.
  */
-async function computePortfolioAvailableResourcesTx(tx, portfolio, { simConfig = simulationConfig() } = {}) {
+export async function computePortfolioAvailableResourcesTx(tx, portfolio, { simConfig = simulationConfig() } = {}) {
   const portfolioEnv = normalizePortfolioEnvironment(portfolio)
 
   const [executions, activeReservations, cashEntries, externalLots] = await Promise.all([
