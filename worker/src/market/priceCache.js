@@ -34,5 +34,6 @@ export const priceCache = {
     return entry && positive(entry.last) && Date.now() - entry.updatedAt <= maxAgeMs ? entry : null
   },
   updateLast(ticker, last, metadata = {}) { this.set(ticker, { last, ...metadata }) },
-  tickers() { return [...cache.keys()] }
+  tickers() { return [...cache.keys()] },
+  clear() { cache.clear() }
 }

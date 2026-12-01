@@ -45,9 +45,10 @@ describe('Nav', () => {
   })
 
   it('marks canonical automation and portfolio destinations', () => {
-    // A person's bots live in their portfolio; Strategies is the public catalog.
+    // Programs sit with the account; Portfolio is the paper account.
     renderNav('/bots/bot_1')
-    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('link', { name: 'Your profile' })).toHaveClass('is-active')
     cleanup()
     renderNav('/portfolio')
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')

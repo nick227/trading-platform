@@ -108,7 +108,7 @@ describe('website integration', () => {
   it('home section degrades to a notice when results are unavailable', async () => {
     get.mockImplementation(async () => { throw new Error('down') })
     render(<MemoryRouter><LiveBotsSection /></MemoryRouter>)
-    expect(await screen.findByText(/Bot performance data is temporarily unavailable/)).toBeInTheDocument()
+    expect(await screen.findByText(/Performance data is temporarily unavailable/)).toBeInTheDocument()
   })
 
   it('strategy cards carry the recorded line, and strategies without a bot say so', async () => {

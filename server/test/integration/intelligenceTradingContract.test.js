@@ -98,7 +98,13 @@ vi.mock('../../src/loaders/prisma.js', () => ({
       findFirst: vi.fn(async () => null)
     },
     liveQuote: {
-      findMany: vi.fn(async () => [])
+      findMany: vi.fn(async () => []),
+      findUnique: vi.fn(async ({ where }) => where?.ticker === 'AAPL' ? {
+        ticker: 'AAPL', last: 180.25, bid: null, ask: null, changePct: 1.5, volume: null,
+        updatedAt: new Date('2026-11-25T21:00:00.000Z'), source: 'alpha-engine', feed: 'price_bars',
+        observedAt: new Date('2026-11-25T21:00:00.000Z'), receivedAt: new Date('2026-11-25T21:00:01.000Z'),
+        persistedAt: new Date('2026-11-25T21:00:01.000Z'), priceKind: 'daily_close', ageMs: 0
+      } : null)
     }
   }
 }))

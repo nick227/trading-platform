@@ -112,6 +112,7 @@ afterAll(async () => {
 
 beforeEach(async () => {
   vi.setSystemTime(T0)
+  priceCache.clear()
   h.db.reset()
   h.brokers.clear()
   h.risk.approved = true

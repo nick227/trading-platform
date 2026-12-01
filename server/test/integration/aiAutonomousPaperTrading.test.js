@@ -36,7 +36,8 @@ class ScenarioLlmProvider extends BaseLLMProvider {
     const isOct7 = userPrompt.includes('2026-10-07') || userPrompt.includes('2026-10-09')
     const isOct14 = userPrompt.includes('2026-10-14')
 
-    if (isOct7) {
+    // A later session's prompt still quotes the buy dates, so the exit day has to win.
+    if (isOct7 && !isOct14) {
       return {
         model: 'scenario-llm-v1',
         provider: 'scenario_llm',
