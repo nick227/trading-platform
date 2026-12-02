@@ -371,6 +371,45 @@ async function latestRows(prismaClient, versionId) {
   return { endDate: latest.endDate, rows }
 }
 
+function summarizeRuleCadence(template) {
+  if (template.botType === 'strategy_based') {
+    return { label: 'Daily', detail: 'Evaluated after close' }
+  }
+  const rules = Array.isArray(template.rules) ? template.rules : []
+  if (template.id === 'tmpl_spy_trend_filter' || rules.some(r => r?.type === 'trend_filter')) {
+    return { label: 'Daily', detail: 'Evaluated at close' }
+  }
+  const cooldown = rules.find(r => r?.type === 'cooldown')?.config
+  const hours = Number(cooldown?.cooldownHours)
+  const windowMs = Number(cooldown?.windowMs)
+  if (Number.isFinite(hours) && hours >= 720) return { label: 'Every 30 days', detail: 'Rule cooldown' }
+  if (Number.isFinite(hours) && hours >= 120) return { label: 'At most weekly', detail: 'Rule cooldown' }
+  if (Number.isFinite(hours) && hours >= 24) return { label: 'Daily', detail: 'Max 1 order / day' }
+  if ((Number.isFinite(hours) && hours === 1) || windowMs === 3_600_000) return { label: 'Hourly', detail: 'Market hours' }
+  return { label: 'Market hours', detail: 'Evaluated intraday' }
+}
+
+export function summarizeTemplateDefaults(template) {
+  const cfg = template?.config && typeof template.config === 'object' ? template.config : {}
+  const allocated = Number(cfg.allocatedAmount)
+  const maxOrder = Number(cfg.maxOrderNotional ?? cfg.execution?.maxOrderNotional)
+  const rawTickers = Array.isArray(cfg.tickers)
+    ? cfg.tickers
+    : Array.isArray(cfg.universe?.symbols)
+      ? cfg.universe.symbols
+      : []
+  const tickers = [...new Set(rawTickers.map(s => String(s || '').trim().toUpperCase()).filter(Boolean))]
+  return {
+    allocatedAmount: Number.isFinite(allocated) && allocated > 0 ? allocated : null,
+    maxOrderNotional: Number.isFinite(maxOrder) && maxOrder > 0 ? maxOrder : null,
+    tickers,
+    botType: template.botType ?? 'rule_based',
+    direction: cfg.direction ?? null,
+    hasExitRules: Boolean(cfg.exit?.rules?.length),
+    evaluationCadence: summarizeRuleCadence(template)
+  }
+}
+
 export async function listPublicStrategies({ prismaClient = prisma } = {}) {
   const allTemplates = await prismaClient.botTemplate.findMany({ orderBy: { id: 'asc' } })
   const templates = allTemplates.filter((t) => t.id !== 'tmpl_ai_stock_trader' && !isUnpublishedTemplate(t.id))
@@ -380,6 +419,7 @@ export async function listPublicStrategies({ prismaClient = prisma } = {}) {
     const byWindow = (w) => summarize(rows.filter((r) => r.window === w))
     return {
       templateId: t.id, name: t.name, description: t.description, tags: t.tags ?? [], workshopAvailable: t.botType === 'rule_based',
+      defaults: summarizeTemplateDefaults(t),
       version: version ? { id: version.id, firstSession: version.firstSession, backtestable: version.backtestable, reason: version.reason } : null,
       asOf: endDate,
       windows: Object.fromEntries(['5Y', '1Y', 'forward', 'development', 'holdout'].map((w) => [w, byWindow(w)]).filter(([w, x]) => x.status !== 'pending' || ['5Y', '1Y', 'forward'].includes(w))),

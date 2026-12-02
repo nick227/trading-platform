@@ -46,11 +46,58 @@ function sendCommunityError(reply, err) {
   return reply.code(status).send({ error: { code: err.code || 'COMMUNITY_ERROR', message: err.message } })
 }
 
+async function withRecordedSummaries(rows, prismaClient = prisma) {
+  const publicationIds = [...new Set(rows.map(row => row.publication?.id).filter(Boolean))]
+  const fills = publicationIds.length && typeof prismaClient.execution?.findMany === 'function'
+    ? await prismaClient.execution.findMany({
+        where: { sourceType: 'BUY_LIST', status: 'filled', sourceId: { in: publicationIds } },
+        select: { sourceId: true, filledQuantity: true, filledPrice: true, filledAt: true, simSession: true, createdAt: true }
+      })
+    : []
+
+  const byPublication = new Map()
+  for (const fill of fills) {
+    const entry = byPublication.get(fill.sourceId) ?? {
+      count: 0,
+      notional: 0,
+      lastFilledAt: null,
+      lastFilledSession: null,
+      bestMs: -1
+    }
+    entry.count += 1
+    const qty = Number(fill.filledQuantity ?? 0)
+    const price = Number(fill.filledPrice ?? 0)
+    if (Number.isFinite(qty) && Number.isFinite(price)) {
+      entry.notional += qty * price
+    }
+    const ts = fill.filledAt || fill.createdAt || (fill.simSession ? `${fill.simSession}T21:00:00Z` : null)
+    const ms = ts ? new Date(ts).getTime() : -1
+    if (Number.isFinite(ms) && ms > entry.bestMs) {
+      entry.bestMs = ms
+      entry.lastFilledAt = fill.filledAt || fill.createdAt || null
+      entry.lastFilledSession = fill.simSession ?? null
+    }
+    byPublication.set(fill.sourceId, entry)
+  }
+
+  return rows.map(row => {
+    const stats = row.publication?.id ? byPublication.get(row.publication.id) : null
+    return {
+      ...row,
+      recordedFillCount: stats?.count ?? 0,
+      recordedNotional: stats ? Math.round(stats.notional * 100) / 100 : 0,
+      lastFilledAt: stats?.lastFilledAt ?? null,
+      lastFilledSession: stats?.lastFilledSession ?? null
+    }
+  })
+}
+
 export default async function publicBuyListRoutes(app) {
   const buyLists = createBuyListService({ db: prisma })
 
   app.get('/', async (_request, reply) => {
-    const data = await withAuthors((await buyLists.listPublished()).map(publishedView))
+    const published = (await buyLists.listPublished()).map(publishedView)
+    const data = await withRecordedSummaries(await withAuthors(published))
     reply.header('Cache-Control', 'public, max-age=60')
     return { data: { buyLists: data } }
   })

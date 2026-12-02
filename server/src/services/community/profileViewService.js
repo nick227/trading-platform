@@ -394,6 +394,386 @@ export async function listFollowedProfiles(userId, { prismaClient = prisma } = {
   return listed
 }
 
+const TICKER_TOKEN = /^[A-Z]{1,5}$/
+
+function shortScheduleCadence(cadence) {
+  if (!cadence || typeof cadence !== 'object') return null
+  const win = WINDOW_LABELS[cadence.windowEt] ?? ''
+  switch (cadence.kind) {
+    case 'every_session':
+      return { label: 'Daily', detail: win ? `${win} · Research` : 'Research schedule' }
+    case 'weekly_day': {
+      const day = WEEKDAY_LABELS[cadence.weekday] ?? cadence.weekday ?? 'Weekly'
+      return { label: 'Weekly', detail: win ? `${day} · ${win}` : day }
+    }
+    case 'monthly_session':
+      return { label: 'Monthly', detail: win ? `${win} · Research` : 'Research schedule' }
+    case 'intraday_continuous':
+      return { label: 'Market hours', detail: 'Research schedule' }
+    default:
+      return { label: 'Scheduled', detail: 'Research schedule' }
+  }
+}
+
+function summarizeBotsCadence(bots) {
+  if (!Array.isArray(bots) || !bots.length) return null
+  if (bots.some(b => b.botType === 'strategy_based')) {
+    return { label: 'Daily', detail: 'Open & after close' }
+  }
+  if (bots.some(b => b.templateId === 'tmpl_spy_trend_filter')) {
+    return { label: 'Daily', detail: 'Evaluated at close' }
+  }
+  return { label: 'Market hours', detail: 'Evaluated intraday' }
+}
+
+function computeOpenSymbolsFromFills(fills) {
+  const net = new Map()
+  for (const f of fills) {
+    const sym = String(f.ticker || '').trim().toUpperCase()
+    if (!sym) continue
+    const qty = Number(f.filledQuantity ?? f.quantity ?? 0)
+    if (!(qty > 0)) continue
+    const delta = String(f.direction).toLowerCase() === 'sell' ? -qty : qty
+    net.set(sym, (net.get(sym) ?? 0) + delta)
+  }
+  return [...net.entries()].filter(([, qty]) => qty > 1e-9).map(([sym]) => sym)
+}
+
+function collectBotSymbols(bots) {
+  const out = []
+  for (const b of bots) {
+    const list = Array.isArray(b.config?.tickers)
+      ? b.config.tickers
+      : Array.isArray(b.config?.universe?.symbols)
+        ? b.config.universe.symbols
+        : []
+    for (const sym of list) {
+      const clean = String(sym || '').trim().toUpperCase()
+      if (clean && !out.includes(clean)) out.push(clean)
+    }
+  }
+  return out
+}
+
+function scheduleCapitalFromVersion(version) {
+  if (!version) return null
+  const micros = Number(version.defaultCapitalMicros)
+  if (Number.isFinite(micros) && micros > 0) return Math.round(micros / 1_000_000)
+  const rec = Number(version.manifest?.recommendedCapital)
+  return Number.isFinite(rec) && rec > 0 ? rec : null
+}
+
+function scheduleCadenceFromVersion(version) {
+  const slots = Array.isArray(version?.manifest?.slots) ? version.manifest.slots : []
+  if (!slots.length) return null
+  return shortScheduleCadence(slots[0].cadence)
+}
+
+function latestTimestamp(items, getDate) {
+  let bestMs = -1
+  let best = null
+  for (const item of items) {
+    const val = getDate(item)
+    if (!val) continue
+    const ms = new Date(val).getTime()
+    if (Number.isFinite(ms) && ms > bestMs) {
+      bestMs = ms
+      best = val
+    }
+  }
+  return best
+}
+
+async function loadDirectoryMetadata(profiles, prismaClient) {
+  const profileIds = profiles.map(p => p.id)
+  const canBatch = typeof prismaClient.profileFollow?.groupBy === 'function'
+
+  if (canBatch) {
+    const [followGroups, publicSchedules, publications] = await Promise.all([
+      prismaClient.profileFollow.groupBy({
+        by: ['profileId'],
+        where: { profileId: { in: profileIds } },
+        _count: { _all: true }
+      }),
+      typeof prismaClient.schedulePackage?.findMany === 'function'
+        ? prismaClient.schedulePackage.findMany({
+            where: { profileId: { in: profileIds }, visibility: 'public', status: 'active' },
+            orderBy: { updatedAt: 'desc' },
+            select: { id: true, profileId: true, latestVersionId: true, updatedAt: true }
+          })
+        : [],
+      typeof prismaClient.publicResearchPublication?.findMany === 'function'
+        ? prismaClient.publicResearchPublication.findMany({
+            where: { profileId: { in: profileIds } },
+            orderBy: [{ sessionDate: 'desc' }, { publishedAt: 'desc' }],
+            select: { id: true, profileId: true, sessionDate: true, headline: true, publishedAt: true }
+          })
+        : []
+    ])
+
+    const versionIds = [...new Set(publicSchedules.map(s => s.latestVersionId).filter(Boolean))]
+    const versions = versionIds.length && typeof prismaClient.scheduleVersion?.findMany === 'function'
+      ? await prismaClient.scheduleVersion.findMany({
+          where: { id: { in: versionIds } },
+          select: { id: true, defaultCapitalMicros: true, manifest: true }
+        })
+      : []
+    const versionById = new Map(versions.map(v => [v.id, v]))
+
+    const followerCountById = new Map(followGroups.map(g => [g.profileId, g._count?._all ?? 0]))
+    const schedulesByProfile = new Map()
+    for (const s of publicSchedules) {
+      const list = schedulesByProfile.get(s.profileId) ?? []
+      list.push(s)
+      schedulesByProfile.set(s.profileId, list)
+    }
+    const pubsByProfile = new Map()
+    for (const pub of publications) {
+      const list = pubsByProfile.get(pub.profileId) ?? []
+      list.push(pub)
+      pubsByProfile.set(pub.profileId, list)
+    }
+
+    return new Map(profiles.map(profile => {
+      const scheds = schedulesByProfile.get(profile.id) ?? []
+      const featured = (profile.featuredScheduleId && scheds.find(s => s.id === profile.featuredScheduleId)) || scheds[0] || null
+      const featuredVersion = featured?.latestVersionId ? (versionById.get(featured.latestVersionId) ?? null) : null
+      const pubs = pubsByProfile.get(profile.id) ?? []
+      const latest = pubs[0]
+        ? { id: pubs[0].id, sessionDate: pubs[0].sessionDate, headline: pubs[0].headline, publishedAt: pubs[0].publishedAt ?? null }
+        : null
+      return [profile.id, {
+        followerCount: followerCountById.get(profile.id) ?? 0,
+        publishedScheduleCount: scheds.length,
+        defaultAllocation: scheduleCapitalFromVersion(featuredVersion),
+        scheduleCadence: scheduleCadenceFromVersion(featuredVersion),
+        publishedResearchCount: pubs.length,
+        latestResearch: latest
+      }]
+    }))
+  }
+
+  const entries = await Promise.all(profiles.map(async profile => {
+    const [followerCount, publishedScheduleCount, publications] = await Promise.all([
+      prismaClient.profileFollow?.count ? prismaClient.profileFollow.count({ where: { profileId: profile.id } }) : 0,
+      prismaClient.schedulePackage?.count
+        ? prismaClient.schedulePackage.count({ where: { profileId: profile.id, visibility: 'public', status: 'active' } })
+        : 0,
+      prismaClient.publicResearchPublication?.findMany
+        ? prismaClient.publicResearchPublication.findMany({
+            where: { profileId: profile.id },
+            orderBy: [{ sessionDate: 'desc' }, { publishedAt: 'desc' }],
+            take: 1,
+            select: { id: true, sessionDate: true, headline: true, publishedAt: true }
+          })
+        : []
+    ])
+    const totalPublications = publications.length && prismaClient.publicResearchPublication?.count
+      ? await prismaClient.publicResearchPublication.count({ where: { profileId: profile.id } })
+      : publications.length
+    let defaultAllocation = null
+    let scheduleCadence = null
+    if (publishedScheduleCount > 0 && typeof prismaClient.schedulePackage?.findMany === 'function') {
+      const scheds = await prismaClient.schedulePackage.findMany({
+        where: { profileId: profile.id, visibility: 'public', status: 'active' },
+        orderBy: { updatedAt: 'desc' },
+        take: 5
+      }).catch(() => [])
+      const featured = (profile.featuredScheduleId && scheds.find(s => s.id === profile.featuredScheduleId)) || scheds[0] || null
+      if (featured?.latestVersionId && typeof prismaClient.scheduleVersion?.findMany === 'function') {
+        const versions = await prismaClient.scheduleVersion.findMany({ where: { id: { in: [featured.latestVersionId] } } }).catch(() => [])
+        const ver = versions.find(v => v.id === featured.latestVersionId) ?? null
+        defaultAllocation = scheduleCapitalFromVersion(ver)
+        scheduleCadence = scheduleCadenceFromVersion(ver)
+      }
+    }
+    const latest = publications[0]
+      ? { id: publications[0].id, sessionDate: publications[0].sessionDate, headline: publications[0].headline, publishedAt: publications[0].publishedAt ?? null }
+      : null
+    return [profile.id, {
+      followerCount,
+      publishedScheduleCount,
+      defaultAllocation,
+      scheduleCadence,
+      publishedResearchCount: totalPublications,
+      latestResearch: latest
+    }]
+  }))
+
+  return new Map(entries)
+}
+
+async function loadDirectorySimulations(profiles, prismaClient) {
+  const withPortfolio = profiles.filter(p => Boolean(p.featuredPortfolioId))
+  if (!withPortfolio.length) return new Map()
+
+  const portfolioIds = [...new Set(withPortfolio.map(p => p.featuredPortfolioId))]
+  const rawPortfolios = typeof prismaClient.portfolio?.findMany === 'function'
+    ? await prismaClient.portfolio.findMany({ where: { id: { in: portfolioIds } } })
+    : typeof prismaClient.portfolio?.findUnique === 'function'
+      ? (await Promise.all(portfolioIds.map(id => prismaClient.portfolio.findUnique({ where: { id } })))).filter(Boolean)
+      : []
+
+  const portfolioById = new Map(rawPortfolios.map(p => [p.id, p]))
+  const verifiedByProfileId = new Map()
+  for (const profile of withPortfolio) {
+    const portfolio = portfolioById.get(profile.featuredPortfolioId)
+    // Strictly enforce owner match and internal_sim environment: never expose brokerage accounts.
+    if (
+      portfolio &&
+      portfolio.userId === profile.ownerUserId &&
+      normalizePortfolioEnvironment(portfolio) === PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM
+    ) {
+      verifiedByProfileId.set(profile.id, portfolio)
+    }
+  }
+
+  const validPortfolioIds = [...new Set([...verifiedByProfileId.values()].map(p => p.id))]
+  if (!validPortfolioIds.length) return new Map()
+
+  const canBatch = typeof prismaClient.profileFollow?.groupBy === 'function'
+  let botsByPortfolio = new Map()
+  let fundingByPortfolio = new Map()
+  let execsByPortfolio = new Map()
+  let eventsByPortfolio = new Map()
+
+  if (canBatch) {
+    const [bots, cashEntries, executions, eventGroups] = await Promise.all([
+      typeof prismaClient.bot?.findMany === 'function'
+        ? prismaClient.bot.findMany({
+            where: { portfolioId: { in: validPortfolioIds }, deletedAt: null },
+            orderBy: { createdAt: 'asc' },
+            select: { id: true, userId: true, portfolioId: true, templateId: true, botType: true, name: true, enabled: true, config: true, createdAt: true }
+          })
+        : [],
+      typeof prismaClient.portfolioCashEntry?.findMany === 'function'
+        ? prismaClient.portfolioCashEntry.findMany({
+            where: { portfolioId: { in: validPortfolioIds }, entryType: 'initial_funding' },
+            orderBy: { effectiveAt: 'asc' },
+            select: { portfolioId: true, amountDecimal: true }
+          })
+        : [],
+      typeof prismaClient.execution?.findMany === 'function'
+        ? prismaClient.execution.findMany({
+            where: { portfolioId: { in: validPortfolioIds }, status: 'filled' },
+            orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }],
+            select: { id: true, userId: true, portfolioId: true, botId: true, ticker: true, direction: true, filledQuantity: true, filledPrice: true, sourceType: true, filledAt: true, createdAt: true, simSession: true }
+          })
+        : [],
+      typeof prismaClient.botEvent?.groupBy === 'function'
+        ? prismaClient.botEvent.groupBy({
+            by: ['portfolioId', 'botId'],
+            where: { portfolioId: { in: validPortfolioIds }, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped'] } },
+            _max: { createdAt: true }
+          })
+        : typeof prismaClient.botEvent?.findMany === 'function'
+          ? prismaClient.botEvent.findMany({
+              where: { portfolioId: { in: validPortfolioIds }, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped'] } },
+              orderBy: { createdAt: 'desc' },
+              take: 500,
+              select: { portfolioId: true, botId: true, createdAt: true }
+            })
+          : []
+    ])
+
+    for (const b of bots) {
+      const list = botsByPortfolio.get(b.portfolioId) ?? []
+      list.push(b)
+      botsByPortfolio.set(b.portfolioId, list)
+    }
+    for (const entry of cashEntries) {
+      if (!fundingByPortfolio.has(entry.portfolioId) && Number(entry.amountDecimal) > 0) {
+        fundingByPortfolio.set(entry.portfolioId, Number(entry.amountDecimal))
+      }
+    }
+    for (const ex of executions) {
+      const list = execsByPortfolio.get(ex.portfolioId) ?? []
+      list.push(ex)
+      execsByPortfolio.set(ex.portfolioId, list)
+    }
+    for (const row of eventGroups) {
+      const createdAt = row._max ? row._max.createdAt : row.createdAt
+      if (!createdAt) continue
+      const list = eventsByPortfolio.get(row.portfolioId) ?? []
+      list.push({ botId: row.botId, createdAt })
+      eventsByPortfolio.set(row.portfolioId, list)
+    }
+  } else {
+    await Promise.all([...verifiedByProfileId.values()].map(async portfolio => {
+      const [bots, funding, executions, events] = await Promise.all([
+        typeof prismaClient.bot?.findMany === 'function'
+          ? prismaClient.bot.findMany({ where: { portfolioId: portfolio.id, userId: portfolio.userId, deletedAt: null }, orderBy: { createdAt: 'asc' } })
+          : [],
+        typeof prismaClient.portfolioCashEntry?.findFirst === 'function'
+          ? prismaClient.portfolioCashEntry.findFirst({ where: { portfolioId: portfolio.id, entryType: 'initial_funding' }, orderBy: { effectiveAt: 'asc' } }).catch(() => null)
+          : null,
+        typeof prismaClient.execution?.findMany === 'function'
+          ? prismaClient.execution.findMany({ where: { portfolioId: portfolio.id, userId: portfolio.userId, status: 'filled' }, orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }] })
+          : [],
+        typeof prismaClient.botEvent?.findMany === 'function'
+          ? prismaClient.botEvent.findMany({ where: { portfolioId: portfolio.id }, orderBy: { createdAt: 'desc' }, take: 50, select: { botId: true, type: true, createdAt: true } })
+          : []
+      ])
+      botsByPortfolio.set(portfolio.id, bots)
+      if (funding && Number(funding.amountDecimal) > 0) fundingByPortfolio.set(portfolio.id, Number(funding.amountDecimal))
+      execsByPortfolio.set(portfolio.id, executions)
+      eventsByPortfolio.set(
+        portfolio.id,
+        events.filter(e => !['bot_paused', 'bot_resumed', 'bot_stopped'].includes(e.type))
+      )
+    }))
+  }
+
+  const summaries = new Map()
+  for (const profile of withPortfolio) {
+    const portfolio = verifiedByProfileId.get(profile.id)
+    if (!portfolio) continue
+    const portfolioBots = (botsByPortfolio.get(portfolio.id) ?? []).filter(b => b.userId === profile.ownerUserId)
+    const canonical = portfolioBots.filter(b => CANONICAL_PLATFORM_BOT_IDS.has(b.id))
+    const shown = profile.profileKind === 'platform_personality' && canonical.length ? canonical : portfolioBots
+    const shownIds = new Set(shown.map(b => b.id))
+
+    const rawExecs = (execsByPortfolio.get(portfolio.id) ?? []).filter(f => f.userId === profile.ownerUserId)
+    const scopedExecs = profile.profileKind === 'platform_personality'
+      ? rawExecs.filter(f => shownIds.has(f.botId))
+      : rawExecs
+    const fills = scopedExecs.filter(f => isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
+
+    const initialFunding = fundingByPortfolio.get(portfolio.id) ?? null
+    const botAllocSum = shown.reduce((sum, b) => {
+      const a = Number(b.config?.allocatedAmount)
+      return Number.isFinite(a) && a > 0 ? sum + a : sum
+    }, 0)
+    const cash = Number(portfolio.cashBalance)
+    const simulatedCapital = initialFunding
+      ?? (botAllocSum > 0 ? botAllocSum : (Number.isFinite(cash) && cash > 0 ? cash : DEFAULT_STARTING_CAPITAL))
+
+    const openSymbols = computeOpenSymbolsFromFills(fills)
+    const configuredSymbols = collectBotSymbols(shown)
+    const filledSymbols = [...new Set(fills.map(f => String(f.ticker || '').trim().toUpperCase()).filter(Boolean))]
+    const combinedSymbols = []
+    for (const sym of [...openSymbols, ...configuredSymbols, ...filledSymbols]) {
+      if (sym && !combinedSymbols.includes(sym)) combinedSymbols.push(sym)
+    }
+
+    const rawEvents = eventsByPortfolio.get(portfolio.id) ?? []
+    const scopedEvents = profile.profileKind === 'platform_personality'
+      ? rawEvents.filter(e => shownIds.has(e.botId))
+      : rawEvents
+
+    summaries.set(profile.id, {
+      simulatedCapital,
+      openPositions: openSymbols.length,
+      symbols: combinedSymbols,
+      transactionCount: fills.length,
+      cadence: summarizeBotsCadence(shown),
+      lastTransactionAt: latestTimestamp(fills, f => f.filledAt || f.createdAt),
+      lastEvaluationAt: latestTimestamp(scopedEvents, e => e.createdAt)
+    })
+  }
+  return summaries
+}
+
 export async function listPublicProfileDirectory({
   kind = null,
   ids = null,
@@ -433,57 +813,59 @@ export async function listPublicProfileDirectory({
     : []
   const operatorByOwnerId = new Map(ownerMemberProfiles.map(p => [p.ownerUserId, { handle: p.handle, displayName: p.displayName }]))
 
-  const enriched = await Promise.all(profiles.map(async profile => {
-    const [followerCount, publishedScheduleCount, publications] = await Promise.all([
-      prismaClient.profileFollow.count({ where: { profileId: profile.id } }),
-      prismaClient.schedulePackage.count({
-        where: { profileId: profile.id, visibility: 'public', status: 'active' }
-      }),
-      prismaClient.publicResearchPublication.findMany({
-        where: { profileId: profile.id },
-        orderBy: [{ sessionDate: 'desc' }, { publishedAt: 'desc' }],
-        take: 1,
-        select: { id: true, sessionDate: true, headline: true }
-      })
-    ])
-    const totalPublications = publications.length
-      ? await prismaClient.publicResearchPublication.count({ where: { profileId: profile.id } })
-      : 0
+  const [metadataById, simById] = await Promise.all([
+    loadDirectoryMetadata(profiles, prismaClient),
+    loadDirectorySimulations(profiles, prismaClient)
+  ])
 
-    const starter = personalityStarter(profile.handle)
-    let returnPct = null
-    if (profile.featuredPortfolioId) {
-      try {
-        const sim = await computeProfileSimulation(profile, {
-          prismaClient,
-          engine: engineClient,
-          today: new Date().toISOString().slice(0, 10)
-        })
-        const value = Number(sim.simulation?.returnPct)
-        returnPct = Number.isFinite(value) ? value : null
-      } catch {
-        returnPct = null
-      }
+  const enriched = profiles.map(profile => {
+    const meta = metadataById.get(profile.id) ?? {
+      followerCount: 0,
+      publishedScheduleCount: 0,
+      defaultAllocation: null,
+      scheduleCadence: null,
+      publishedResearchCount: 0,
+      latestResearch: null
     }
+    const sim = simById.get(profile.id) ?? null
+    const starter = personalityStarter(profile.handle)
+    const starterUniverse = starter?.universe ? String(starter.universe).trim() : ''
+    const starterTicker = TICKER_TOKEN.test(starterUniverse) ? starterUniverse : null
+    const symbols = sim?.symbols?.length
+      ? sim.symbols
+      : starterTicker
+        ? [starterTicker]
+        : []
+    const universeLabel = !symbols.length && starterUniverse ? starterUniverse : null
+
     return {
       id: profile.id,
       handle: profile.handle,
       displayName: starter?.name ?? profile.displayName,
       profileKind: profile.profileKind,
       headline: starter?.personality ?? profile.headline ?? null,
-      returnPct,
+      returnPct: null,
       starter: starter ? { aggressiveness: starter.aggressiveness, riskTolerance: starter.riskTolerance } : null,
       methodologyTags: starter ? [starter.methodology] : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
       operatedBy: profile.profileKind === 'agent' ? (operatorByOwnerId.get(profile.ownerUserId) ?? null) : null,
-      hasRecordedSimulation: Boolean(profile.featuredPortfolioId),
+      hasRecordedSimulation: Boolean(sim),
+      simulatedCapital: sim ? sim.simulatedCapital : null,
+      defaultAllocation: sim ? null : meta.defaultAllocation,
+      symbols,
+      universeLabel,
+      openPositions: sim ? sim.openPositions : null,
+      transactionCount: sim ? sim.transactionCount : null,
+      evaluationCadence: sim?.cadence ?? meta.scheduleCadence ?? null,
+      lastTransactionAt: sim?.lastTransactionAt ?? null,
+      lastEvaluationAt: sim?.lastEvaluationAt ?? null,
       broadcasting: Boolean(profile.broadcasting),
-      followerCount,
-      publishedScheduleCount,
-      publishedResearchCount: totalPublications,
-      latestResearch: publications[0] ?? null,
+      followerCount: meta.followerCount,
+      publishedScheduleCount: meta.publishedScheduleCount,
+      publishedResearchCount: meta.publishedResearchCount,
+      latestResearch: meta.latestResearch,
       createdAt: profile.createdAt
     }
-  }))
+  })
 
   return { profiles: enriched }
 }
