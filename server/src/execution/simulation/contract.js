@@ -151,3 +151,6 @@ export function assertSimulationTransition(execution, nextStatus) {
   requireValue(readSimulationInstructions(execution) != null, 'Legacy execution cannot enter the versioned lifecycle')
   requireValue(Object.hasOwn(TRANSITIONS, execution.status) && TRANSITIONS[execution.status].includes(nextStatus), `Invalid simulation transition: ${execution.status} -> ${nextStatus}`)
 }
+
+// Reused by calendar and observation validation; none reads the process clock.
+export { timestamp as parseSimulationTimestamp, sessionDate as parseSimulationSession, price as simulationPrice }

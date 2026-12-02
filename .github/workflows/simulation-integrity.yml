@@ -4,6 +4,8 @@ on:
   pull_request:
     paths:
       - 'server/src/execution/**'
+      - 'server/src/utils/marketCalendar.js'
+      - 'server/src/domain/money.js'
       - 'server/prisma/**'
       - 'server/test/**'
       - '.github/workflows/simulation-integrity.yml'
@@ -45,6 +47,12 @@ jobs:
       - run: npx prisma generate --schema=server/prisma/schema.prisma
       # Intentionally no db push: the test executes the real ALTER migration on
       # the pre-MR1 table and checks all original columns before/after.
-      - name: Migration preservation and deterministic contract
+      - name: Migration preservation and deterministic daily simulation
         working-directory: server
-        run: npx vitest run test/unit/simulationContract.test.js test/integration/simulationContractMigration.test.js
+        run: >-
+          npx vitest run
+          test/unit/simulationContract.test.js
+          test/unit/simulationCalendar.test.js
+          test/unit/simulationEligibility.test.js
+          test/unit/marketCalendar.test.js
+          test/integration/simulationContractMigration.test.js
