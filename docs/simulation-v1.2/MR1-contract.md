@@ -1,5 +1,7 @@
 # TradeLoom v1.2 — Deterministic Simulation Integrity: MR1
 
+Review: [MR1 / PR #218](https://github.com/nick227/trading-platform/pull/218).
+
 Status: persisted contract foundation. No operational producer is switched to v1 in
 this MR. Existing order submission, brokerage routing and live-execution containment
 are unchanged. The release remains incomplete until all six MRs pass acceptance.
