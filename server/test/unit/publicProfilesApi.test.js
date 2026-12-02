@@ -531,5 +531,13 @@ describe('Unified Public Profile Service & Capability Gates', () => {
     expect(agent.defaultAllocation).toBe(25000)
     expect(agent.evaluationCadence).toEqual({ label: 'Weekly', detail: 'Wednesday · After close' })
     expect(agent.latestResearch.headline).toBe('Note')
+
+    for (const item of res.profiles) {
+      expect(item.returnPct).toBeNull()
+      expect(item).not.toHaveProperty('ownerUserId')
+      expect(item).not.toHaveProperty('revision')
+      expect(item).not.toHaveProperty('researchPartnerId')
+      expect(item).not.toHaveProperty('featuredPortfolioId')
+    }
   })
 })

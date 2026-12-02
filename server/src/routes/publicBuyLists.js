@@ -29,14 +29,40 @@ async function withAuthors(rows) {
 }
 
 function publishedView(row) {
-  if (!row.publication) return row
+  const pub = row.publication
+  const safePub = pub
+    ? {
+        id: pub.id,
+        version: pub.version,
+        name: pub.name,
+        description: pub.description,
+        listKind: pub.listKind || row.listKind,
+        lines: pub.lines,
+        total: pub.total,
+        sourceKind: pub.sourceKind,
+        snapshotAt: pub.snapshotAt,
+        createdAt: pub.createdAt
+      }
+    : null
   return {
-    ...row,
-    name: row.publication.name,
-    description: row.publication.description,
-    listKind: row.publication.listKind || row.listKind,
-    lines: row.publication.lines,
-    total: row.publication.total
+    id: row.id,
+    name: safePub?.name ?? row.name,
+    slug: row.slug,
+    description: safePub?.description ?? row.description,
+    profileId: row.profileId,
+    publisherKind: row.publisherKind,
+    listKind: safePub?.listKind || row.listKind,
+    sourceKind: safePub?.sourceKind ?? row.sourceKind,
+    snapshotAt: safePub?.snapshotAt ?? row.snapshotAt,
+    lines: safePub?.lines ?? row.lines,
+    total: safePub?.total ?? row.total,
+    status: row.status,
+    createdAt: row.createdAt,
+    publishedAt: row.publishedAt,
+    author: row.author,
+    authorHandle: row.authorHandle,
+    listLabel: row.listLabel,
+    publication: safePub
   }
 }
 
@@ -96,8 +122,8 @@ export default async function publicBuyListRoutes(app) {
   const buyLists = createBuyListService({ db: prisma })
 
   app.get('/', async (_request, reply) => {
-    const published = (await buyLists.listPublished()).map(publishedView)
-    const data = await withRecordedSummaries(await withAuthors(published))
+    const authored = await withAuthors(await buyLists.listPublished())
+    const data = await withRecordedSummaries(authored.map(publishedView))
     reply.header('Cache-Control', 'public, max-age=60')
     return { data: { buyLists: data } }
   })
@@ -108,7 +134,8 @@ export default async function publicBuyListRoutes(app) {
       const key = String(request.params.id)
       const found = rows.find(row => row.id === key || row.slug === key)
       if (!found?.publication) throw new CommunityNotFoundError('Buy List not found')
-      const [view] = await withAuthors([publishedView(found)])
+      const [authored] = await withAuthors([found])
+      const view = publishedView(authored)
       const recorded = await prisma.execution.findMany({
         where: { sourceId: found.publication.id, sourceType: 'BUY_LIST', status: 'filled' },
         select: { ticker: true, direction: true, filledQuantity: true, filledPrice: true, simSession: true }

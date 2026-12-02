@@ -382,10 +382,10 @@ function summarizeRuleCadence(template) {
   const cooldown = rules.find(r => r?.type === 'cooldown')?.config
   const hours = Number(cooldown?.cooldownHours)
   const windowMs = Number(cooldown?.windowMs)
-  if (Number.isFinite(hours) && hours >= 720) return { label: 'Every 30 days', detail: 'Rule cooldown' }
-  if (Number.isFinite(hours) && hours >= 120) return { label: 'At most weekly', detail: 'Rule cooldown' }
-  if (Number.isFinite(hours) && hours >= 24) return { label: 'Daily', detail: 'Max 1 order / day' }
-  if ((Number.isFinite(hours) && hours === 1) || windowMs === 3_600_000) return { label: 'Hourly', detail: 'Market hours' }
+  if (Number.isFinite(hours) && hours >= 720) return { label: 'Every 30 days', detail: 'Evaluated intraday' }
+  if (Number.isFinite(hours) && hours >= 120) return { label: 'At most weekly', detail: 'Evaluated intraday' }
+  if (Number.isFinite(hours) && hours >= 24) return { label: 'Daily', detail: 'Evaluated intraday' }
+  if ((Number.isFinite(hours) && hours === 1) || windowMs === 3_600_000) return { label: 'Hourly', detail: 'Evaluated intraday' }
   return { label: 'Market hours', detail: 'Evaluated intraday' }
 }
 

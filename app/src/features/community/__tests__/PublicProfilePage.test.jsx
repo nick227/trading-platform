@@ -399,6 +399,78 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Profile Detail')).toBeInTheDocument()
   })
 
+  it('sorts numerically by Trades and Amount, chronologically by Last activity and Frequency, and keeps missing values last', async () => {
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
+    vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
+    vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
+      profiles: [
+        {
+          id: 'p_1', handle: 'alpha', displayName: 'Alpha', profileKind: 'member',
+          hasRecordedSimulation: true, simulatedCapital: 2000, symbols: ['SPY'], openPositions: 1,
+          transactionCount: 2, evaluationCadence: { label: 'Weekly', detail: 'Research schedule' },
+          lastTransactionAt: '2026-11-20T15:00:00Z'
+        },
+        {
+          id: 'p_2', handle: 'bravo', displayName: 'Bravo', profileKind: 'platform_personality',
+          hasRecordedSimulation: true, simulatedCapital: 25000, symbols: ['QQQ'], openPositions: 1,
+          transactionCount: 14, evaluationCadence: { label: 'Market hours', detail: 'Evaluated intraday' },
+          lastTransactionAt: '2026-11-28T15:00:00Z'
+        },
+        {
+          id: 'p_3', handle: 'charlie', displayName: 'Charlie', profileKind: 'member',
+          hasRecordedSimulation: true, simulatedCapital: 10000, symbols: ['AAPL'], openPositions: 0,
+          transactionCount: 0, evaluationCadence: { label: 'Daily', detail: 'Evaluated at close' },
+          lastEvaluationAt: '2026-11-25T21:00:00Z'
+        },
+        {
+          id: 'p_4', handle: 'delta', displayName: 'Delta', profileKind: 'member',
+          hasRecordedSimulation: false, simulatedCapital: null, defaultAllocation: null,
+          symbols: [], openPositions: null, transactionCount: null, evaluationCadence: null
+        }
+      ]
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/profiles']}>
+        <ProfilesDirectoryPage />
+      </MemoryRouter>
+    )
+
+    await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
+    const rowNames = () => screen.getAllByTestId('community-catalog-row').map(r => r.querySelector('.tl-community-name').textContent)
+
+    // Default sort: Trades desc (missing always last)
+    expect(rowNames()).toEqual(['Bravo', 'Alpha', 'Charlie', 'Delta'])
+
+    // Trades asc (still keeps Delta missing last)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Trades' }))
+    expect(rowNames()).toEqual(['Charlie', 'Alpha', 'Bravo', 'Delta'])
+
+    // Amount defaults to desc on first click, then asc on second (Delta missing last in both)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Amount' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Amount' }))
+    expect(rowNames()).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta'])
+
+    // Last activity defaults to desc (newest -> oldest -> No activity)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Last activity' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Last activity' }))
+    expect(rowNames()).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta'])
+
+    // Frequency sorts chronologically by cadence rank (asc: Market hours < Daily < Weekly; missing last)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Frequency' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+
+    // Missing data renders cleanly without returns or fabricated zeros
+    const deltaRow = screen.getByText('Delta').closest('tr')
+    expect(deltaRow).toHaveTextContent('No public sim')
+    expect(deltaRow).toHaveTextContent('No activity')
+    expect(screen.getByTestId('community-catalog')).not.toHaveTextContent('%')
+  })
+
   it('groups hold reviews and does not describe them as positions', () => {
     const rows = buildActivityFeed({
       activity: [

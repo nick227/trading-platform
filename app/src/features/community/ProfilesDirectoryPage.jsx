@@ -30,6 +30,8 @@ const SEARCH_COPY = {
   lists: 'Search lists, symbols, or authors'
 }
 
+const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
+
 function normalizeInitialTab(requested) {
   if (requested === 'people' || requested === 'person') return 'people'
   if (requested === 'agents' || requested === 'bots') return 'agents'
@@ -178,7 +180,12 @@ export default function ProfilesDirectoryPage() {
           lists={tab === 'lists' ? visibleLists : []}
           followedIds={followedIds}
           sort={sort}
-          onSort={column => setSort(current => ({ column, direction: current.column === column && current.direction === 'asc' ? 'desc' : 'asc' }))}
+          onSort={column => setSort(current => ({
+            column,
+            direction: current.column === column
+              ? (current.direction === 'asc' ? 'desc' : 'asc')
+              : (DESC_DEFAULT_COLUMNS.has(column) ? 'desc' : 'asc')
+          }))}
         />
       )}
     </main>

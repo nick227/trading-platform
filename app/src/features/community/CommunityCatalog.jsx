@@ -16,25 +16,52 @@ const RULE_MECHANISMS = Object.freeze({
 
 const PERSONAL_AGENT_SYMBOLS = ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'JPM', 'XOM', 'META']
 
+const FREQUENCY_RANK = Object.freeze({
+  'Market hours': 1,
+  Hourly: 2,
+  Daily: 3,
+  Weekly: 4,
+  'At most weekly': 4,
+  Monthly: 5,
+  'Every 30 days': 5,
+  Scheduled: 6,
+  'One-time': 7
+})
+
 const COLUMNS = [
   { id: 'name', label: 'Name', colClass: 'tl-community-col--name', numeric: false, value: row => row.name },
   { id: 'securities', label: 'Securities', colClass: 'tl-community-col--securities', numeric: false, value: row => row.securitiesSort },
   { id: 'amount', label: 'Amount', colClass: 'tl-community-col--amount', numeric: true, value: row => row.amountSort },
-  { id: 'frequency', label: 'Frequency', colClass: 'tl-community-col--frequency', numeric: false, value: row => row.frequencySort },
+  { id: 'frequency', label: 'Frequency', colClass: 'tl-community-col--frequency', numeric: true, value: row => row.frequencySort },
   { id: 'trades', label: 'Trades', colClass: 'tl-community-col--trades', numeric: true, value: row => row.tradesSort },
   { id: 'lastActivity', label: 'Last activity', colClass: 'tl-community-col--activity', numeric: true, value: row => row.activitySort }
 ]
 
+function frequencyRank(label) {
+  return label ? (FREQUENCY_RANK[label] ?? 99) : null
+}
+
 function sortCommunityRows(rows, columns, sort) {
   const column = columns.find(col => col.id === sort.column)
   if (!column) return rows
+  const dir = sort.direction === 'asc' ? 1 : -1
   return [...rows].sort((a, b) => {
     const av = column.value ? column.value(a) : a[column.id]
     const bv = column.value ? column.value(b) : b[column.id]
-    if (av == null || av === '') return bv == null || bv === '' ? 0 : 1
-    if (bv == null || bv === '') return -1
-    const comparison = column.numeric ? Number(av) - Number(bv) : String(av).localeCompare(String(bv))
-    return comparison * (sort.direction === 'asc' ? 1 : -1)
+    const aMissing = av == null || av === ''
+    const bMissing = bv == null || bv === ''
+    if (aMissing && !bMissing) return 1
+    if (bMissing && !aMissing) return -1
+    if (!aMissing && !bMissing) {
+      const comparison = column.numeric ? Number(av) - Number(bv) : String(av).localeCompare(String(bv))
+      if (comparison !== 0) return comparison * dir
+    }
+    const aAct = a.activitySort
+    const bAct = b.activitySort
+    if (aAct == null && bAct != null) return 1
+    if (bAct == null && aAct != null) return -1
+    if (aAct != null && bAct != null && aAct !== bAct) return bAct - aAct
+    return a.name.localeCompare(b.name)
   })
 }
 
@@ -158,7 +185,7 @@ function mapProfileRow(profile, isAgentTab) {
     amountSort: amt.sort,
     frequencyPrimary: profile.evaluationCadence?.label || DASH,
     frequencySecondary: profile.evaluationCadence?.detail || null,
-    frequencySort: profile.evaluationCadence?.label || '',
+    frequencySort: frequencyRank(profile.evaluationCadence?.label),
     tradesPrimary: hasTrades ? String(tradeCount) : DASH,
     tradesSecondary: hasTrades ? (tradeCount === 1 ? 'Paper fill' : 'Paper fills') : 'No public sim',
     tradesSort: tradeCount,
@@ -213,7 +240,7 @@ function mapPlatformAgentRow(strategy, bot, symbolQuery) {
     amountSort: amtValue,
     frequencyPrimary: freqPrimary,
     frequencySecondary: freqSecondary,
-    frequencySort: freqPrimary,
+    frequencySort: frequencyRank(freqPrimary),
     tradesPrimary: hasBot ? String(tradeCount) : DASH,
     tradesSecondary: hasBot ? (tradeCount === 1 ? 'Paper fill' : 'Paper fills') : 'No public sim',
     tradesSort: tradeCount,
@@ -242,7 +269,7 @@ function personalAgentRow() {
     amountSort: 10000,
     frequencyPrimary: 'Daily',
     frequencySecondary: 'Evaluated after close',
-    frequencySort: 'Daily',
+    frequencySort: frequencyRank('Daily'),
     tradesPrimary: DASH,
     tradesSecondary: 'Per-user setup',
     tradesSort: null,
@@ -305,7 +332,7 @@ function mapRuleRow(strategy, bot, symbolQuery) {
     amountSort,
     frequencyPrimary: cadence?.label || 'Market hours',
     frequencySecondary: cadence?.detail || 'Evaluated intraday',
-    frequencySort: cadence?.label || '',
+    frequencySort: frequencyRank(cadence?.label || 'Market hours'),
     tradesPrimary: hasBot ? String(tradeCount) : DASH,
     tradesSecondary: hasBot ? (tradeCount === 1 ? 'Paper fill' : 'Paper fills') : 'No public sim',
     tradesSort: tradeCount,
@@ -362,7 +389,7 @@ function mapListRow(list) {
     amountSort: hasTotal ? total : null,
     frequencyPrimary: 'One-time',
     frequencySecondary: list.sourceKind === 'recorded_snapshot' ? 'Dated snapshot' : 'Proposal',
-    frequencySort: 'One-time',
+    frequencySort: frequencyRank('One-time'),
     tradesPrimary: String(fills),
     tradesSecondary: fills === 1 ? 'Paper fill' : 'Paper fills',
     tradesSort: fills,

@@ -480,6 +480,38 @@
   .tl-directory-controls { grid-column: 1; justify-self: stretch; justify-content: flex-start; }
 }
 
+@media (max-width: 640px) {
+  .tl-community-table {
+    min-width: 780px;
+  }
+  .tl-community-col--name { width: 204px; }
+  .tl-community-col--securities { width: 148px; }
+  .tl-community-col--amount { width: 120px; }
+  .tl-community-col--frequency { width: 120px; }
+  .tl-community-col--trades { width: 84px; }
+  .tl-community-col--activity { width: 104px; }
+  .tl-community-table th button,
+  .tl-community-table tbody td {
+    padding-left: 12px;
+    padding-right: 12px;
+  }
+  .tl-community-table th:first-child,
+  .tl-community-table td:first-child {
+    position: sticky;
+    left: 0;
+    z-index: 1;
+    background: var(--tl-surface);
+    box-shadow: inset -1px 0 0 var(--tl-line);
+  }
+  .tl-community-table th:first-child {
+    z-index: 2;
+    background: var(--tl-surface-2);
+  }
+  .tl-community-row:hover td:first-child {
+    background: var(--tl-surface-2);
+  }
+}
+
 .tl-profile-card--person { box-shadow: inset 3px 0 0 #5b6b7a; }
 .tl-profile-card--ai { box-shadow: inset 3px 0 0 #6c5ce7; }
 .tl-profile-card--rules { box-shadow: inset 3px 0 0 #1f8a4c; }

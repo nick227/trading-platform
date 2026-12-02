@@ -179,6 +179,7 @@ describe('Buy List domain', () => {
       }
     ])
 
+    const spyUser = vi.spyOn(prisma.user, 'findMany').mockResolvedValue([])
     const app = fastify()
     await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
     const res = await app.inject({ method: 'GET', url: '/api/public/buy-lists' })
@@ -187,12 +188,19 @@ describe('Buy List domain', () => {
     expect(body.data.buyLists).toHaveLength(1)
     expect(body.data.buyLists[0]).toMatchObject({
       id: 'bl_pub_1',
+      author: 'TradeLoom',
       total: 5000,
       recordedFillCount: 1,
       recordedNotional: 2000,
       lastFilledSession: '2026-11-28'
     })
+    expect(body.data.buyLists[0]).not.toHaveProperty('ownerUserId')
+    expect(body.data.buyLists[0]).not.toHaveProperty('revision')
+    expect(body.data.buyLists[0]).not.toHaveProperty('unpublishedEdits')
+    expect(body.data.buyLists[0]).not.toHaveProperty('totalValueMicros')
+    expect(body.data.buyLists[0].publication).not.toHaveProperty('createdBy')
 
+    spyUser.mockRestore()
     spyList.mockRestore()
     spyVer.mockRestore()
     spyExec.mockRestore()
