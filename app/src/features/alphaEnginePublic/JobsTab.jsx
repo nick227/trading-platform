@@ -6,7 +6,7 @@ import { pct } from './rules'
 import { Chip, Section, Stats } from './parts'
 
 /**
- * Admin monitor, from the existing console proxy (GET /api/alpha-engine/console/*), live data only.
+ * Jobs tab (admins): how the nightly run went, from the existing console proxy (GET /api/alpha-engine/console/*), live data only.
  * Status comes from the engine's own cycle record, never from a count computed here.
  */
 
@@ -150,48 +150,130 @@ function Flow({ runs, summary }) {
   )
 }
 
-function JobTable({ tasks }) {
+const JOB_DOES = {
+  market_data: 'Downloads closing prices and US economic data (FRED) for the tracked universe.',
+  live_bars: 'Fills in the latest session\'s closing prices.',
+  discovery: 'Runs the stock screens over the new prices.',
+  predictions: 'Records each strategy\'s picks for later scoring.',
+  ranges: 'Computes 80% and 50% weekly and monthly ranges.',
+  evaluation: 'Scores earlier ranges and picks against what happened.',
+  research_publisher: 'Publishes the research feed TradeLoom reads.',
+  daily_pipeline: 'Old combined pipeline, replaced by the stages above.',
+  live: 'Old intraday loop. Not used by TradeLoom.',
+  replay: 'Old replay loop. Not used by TradeLoom.',
+  optimizer: 'Old optimizer loop. Not used by TradeLoom.',
+}
+const humanKey = (k) => String(k).replace(/_/g, ' ')
+const scalar = (v) => v == null || ['string', 'number', 'boolean'].includes(typeof v)
+const fmt = (v) => (typeof v === 'number' ? (Number.isInteger(v) ? v.toLocaleString('en-US') : v.toFixed(3)) : typeof v === 'boolean' ? (v ? 'yes' : 'no') : v == null ? '—' : String(v))
+
+/** The job's status file, flattened one level: scalars, small objects as "k: v", lists as counts. */
+function StatusFacts({ file }) {
+  if (!file || typeof file !== 'object') return null
+  const rows = []
+  for (const [k, v] of Object.entries(file)) {
+    if (scalar(v)) rows.push([humanKey(k), fmt(v)])
+    else if (Array.isArray(v)) {
+      const sample = v.slice(0, 4).map((x) => (scalar(x) ? fmt(x) : x?.id ?? x?.symbol ?? x?.ticker ?? x?.name ?? null)).filter(Boolean)
+      rows.push([humanKey(k), `${v.length.toLocaleString('en-US')}${sample.length ? ` · ${sample.join(', ')}${v.length > sample.length ? ' …' : ''}` : ''}`])
+    } else {
+      const inner = Object.entries(v).filter(([, x]) => scalar(x)).slice(0, 6).map(([a, x]) => `${humanKey(a)} ${fmt(x)}`)
+      const nested = Object.keys(v).length - inner.length
+      rows.push([humanKey(k), inner.length ? `${inner.join(' · ')}${nested > 0 ? ` · +${nested} more` : ''}` : `${Object.keys(v).length} items`])
+    }
+  }
   return (
-    <div className="aep-scroll">
-      <table className="tl-table">
-        <thead><tr><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">Last run (UTC)</th><th scope="col">Result</th><th scope="col" className="r">Runs</th><th scope="col">Data</th><th scope="col">Enabled</th></tr></thead>
-        <tbody>
-          {tasks.map((t) => {
-            const legacy = !CORE.has(t.id)
-            const bad = t.last_result && !good(t.last_result)
-            return (
-              <tr key={t.id}>
-                <th scope="row">{JOB_NAME[t.id] ?? t.id}<small className="aep-id">{t.id}</small></th>
-                <td className="aep-nowrap">{t.schedule ?? '—'}</td>
-                <td className="tl-num aep-nowrap">{t.last_run ? `${day(t.last_run)} ${hhmm(t.last_run)}` : '—'}</td>
-                <td>{t.last_result ? <Chip tone={bad ? (legacy ? 'muted' : 'neg') : 'pos'}>{word(t.last_result)}</Chip> : '—'}</td>
-                <td className="r">{t.total_runs ?? '—'}</td>
-                <td>{t.dataset_status ? <Chip tone={t.dataset_status === 'current' ? 'pos' : legacy ? 'muted' : 'warn'}>{word(t.dataset_status)}</Chip> : '—'}</td>
-                <td>{t.enabled ? 'Yes' : 'No'}</td>
-              </tr>
-            )
-          })}
-        </tbody>
-      </table>
+    <dl className="aep-kv">
+      {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+    </dl>
+  )
+}
+
+function JobDetail({ id }) {
+  const [state, setState] = useState({ loading: true, data: null })
+  useEffect(() => {
+    let live = true
+    get(`/alpha-engine/console/tasks/${id}`, { limit: 10 })
+      .then((d) => live && setState({ loading: false, data: d }))
+      .catch(() => live && setState({ loading: false, data: null }))
+    return () => { live = false }
+  }, [id])
+  if (state.loading) return <div className="aep-skeleton" aria-hidden="true" />
+  const d = state.data
+  if (!d) return <p className="tl-section-note">No run detail from the engine for this job.</p>
+  const runs = d.runs?.rows ?? []
+  const secs = runs.map((r) => (r.started_at && r.finished_at ? (new Date(r.finished_at) - new Date(r.started_at)) / 1000 : null))
+  const max = Math.max(1, ...secs.filter((x) => x != null))
+  return (
+    <div className="aep-job__detail">
+      {runs.length ? (
+        <>
+          <h4 className="aep-h4">Last {runs.length} runs{typeof d.runs?.total === 'number' ? ` of ${d.runs.total.toLocaleString('en-US')}` : ''}</h4>
+          <div className="aep-scroll">
+            <table className="tl-table aep-runs">
+              <thead><tr><th scope="col">Session</th><th scope="col">Started (UTC)</th><th scope="col">Finished</th><th scope="col" className="r">Took</th><th scope="col">Result</th><th scope="col" className="r">Attempt</th><th scope="col">Reason</th></tr></thead>
+              <tbody>
+                {runs.map((r, i) => (
+                  <tr key={r.id ?? i}>
+                    <td className="tl-num">{r.market_session ?? '—'}</td>
+                    <td className="tl-num aep-nowrap">{day(r.started_at)} {hhmm(r.started_at)}</td>
+                    <td className="tl-num">{hhmm(r.finished_at)}</td>
+                    <td className="r aep-nowrap">
+                      <span className="aep-dur"><span style={{ width: `${secs[i] == null ? 0 : Math.max(4, (secs[i] / max) * 100)}%` }} /></span>
+                      {took(r.started_at, r.finished_at) ?? '—'}
+                    </td>
+                    <td><Chip tone={good(r.state) ? 'pos' : r.state === 'partial' ? 'warn' : 'neg'}>{word(r.state)}</Chip></td>
+                    <td className="r">{r.attempt ?? '—'}</td>
+                    <td className="tl-muted">{r.reason ?? ''}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </>
+      ) : <p className="tl-section-note">This job keeps no run history.</p>}
+      {d.status_file ? (<><h4 className="aep-h4">Latest status file{d.status_file.finished_at ? ` · ${day(d.status_file.finished_at)} ${hhmm(d.status_file.finished_at)} UTC` : ''}</h4><StatusFacts file={d.status_file} /></>) : null}
+      {Array.isArray(d.task?.results) && d.task.results.length ? <p className="tl-section-note">Writes: {d.task.results.map((r) => r.dataset).join(', ')}</p> : null}
     </div>
+  )
+}
+
+function JobCard({ t }) {
+  const [open, setOpen] = useState(false)
+  const legacy = !CORE.has(t.id)
+  const bad = t.last_result && !good(t.last_result)
+  return (
+    <details className={`aep-job${legacy ? ' is-legacy' : ''}`} onToggle={(e) => setOpen(e.currentTarget.open)}>
+      <summary>
+        <span className="aep-job__name"><strong>{JOB_NAME[t.id] ?? t.id}</strong><small className="aep-id">{t.id}</small></span>
+        <span className="aep-job__does tl-muted">{JOB_DOES[t.id] ?? ''}</span>
+        <span className="aep-job__meta tl-num">{t.schedule ?? '—'}</span>
+        <span className="aep-job__meta tl-num">{t.last_run ? `${day(t.last_run)} ${hhmm(t.last_run)}` : 'never'}</span>
+        <span>{t.last_result ? <Chip tone={bad ? (legacy ? 'muted' : 'neg') : 'pos'}>{word(t.last_result)}</Chip> : <Chip tone="muted">—</Chip>}</span>
+        <span className="aep-job__meta tl-num">{t.total_runs ?? '—'} runs</span>
+        <span>{t.dataset_status ? <Chip tone={t.dataset_status === 'current' ? 'pos' : legacy ? 'muted' : 'warn'}>{word(t.dataset_status)}</Chip> : null}</span>
+        <span className="aep-job__meta">{t.enabled ? 'Enabled' : 'Off'}</span>
+      </summary>
+      {open ? <JobDetail id={t.id} /> : null}
+    </details>
   )
 }
 
 function Jobs() {
   const tasks = useConsoleSection('tasks', {})
   return (
-    <Section id="jobs" title="Scheduled jobs" state={asState(tasks)}>
+    <Section id="jobs" title="Scheduled jobs" state={asState(tasks)} lede="Open a job for its last 10 runs, run times and latest status file.">
       {(d) => {
         const all = d.tasks ?? []
         const core = all.filter((t) => CORE.has(t.id))
         const old = all.filter((t) => !CORE.has(t.id))
         return (
           <>
-            <JobTable tasks={core} />
+            <div className="aep-jobs">{core.map((t) => <JobCard key={t.id} t={t} />)}</div>
             {old.length ? (
               <details className="aep-legacy">
                 <summary>Old jobs, not used by TradeLoom ({old.length}){old.some((t) => t.enabled) ? ` · ${old.filter((t) => t.enabled).length} still enabled` : ''}</summary>
-                <JobTable tasks={old} />
+                <div className="aep-jobs">{old.map((t) => <JobCard key={t.id} t={t} />)}</div>
               </details>
             ) : null}
           </>
@@ -249,7 +331,7 @@ function Inventory({ reads }) {
   )
 }
 
-export default function AdminTab() {
+export default function JobsTab() {
   const reads = {}
   /* eslint-disable react-hooks/rules-of-hooks */
   for (const s of SECTIONS) reads[s] = useConsoleSection(s, { limit: 1 })

@@ -1,0 +1,105 @@
+{
+ "note": "Alpha Engine's tested ingredient combinations ('potions'). Real methods and measured results, dated. Moves to the engine's GET /api/capabilities (#71) when it exists. status: live | ready | shadow | failed.",
+ "updated": "2026-12-02",
+ "potions": [
+  {
+   "id": "weekly_range",
+   "name": "Weekly price range",
+   "status": "live",
+   "method": "price_range/v2",
+   "makes": "80% and 50% weekly and monthly price ranges for about 140 US stocks",
+   "ingredients": [
+    "Stock's daily volatility, last 63 sessions",
+    "Stock's daily volatility, last 252 sessions (blended 50/50)",
+    "How far all stocks actually moved, scaled by their volatility"
+   ],
+   "usedBy": ["Stop prices", "Share counts", "Asset page range"],
+   "evidence": { "kind": "Backtest, replayed day by day", "window": "2025-11-26 – 2026-11-30", "testDates": 51, "result": "79.2% of weekly ranges held", "target": "80%" },
+   "next": "Being replaced by 'Wider after big moves' on deploy; kept running as a scored shadow.",
+   "due": null
+  },
+  {
+   "id": "wider_after_big_moves",
+   "name": "Wider after big moves",
+   "status": "ready",
+   "method": "price_range/v2-cluster/v1",
+   "makes": "Weekly range that widens after an unusually large daily move",
+   "ingredients": [
+    "Weekly price range (above)",
+    "Today's move ÷ the stock's average daily move",
+    "Ridge model refitted every day on stored history"
+   ],
+   "usedBy": ["Stop prices", "Share counts", "Asset page range"],
+   "evidence": { "kind": "Pre-declared test, run once on unseen data", "window": "2026-05-28 – 2026-11-27", "testDates": null, "result": "After 2.5× moves: 81.9% held (was 71.8%). Worst move-size gap from 80%: 8.2 → 3.1 points", "target": "80%" },
+   "next": "Deploy as the served weekly range. Live check at 12 independent weeks; revert to the weekly price range if the worst move-size gap isn't smaller.",
+   "due": "about March 2027"
+  },
+  {
+   "id": "portfolio_bad_week",
+   "name": "Portfolio bad week",
+   "status": "live",
+   "method": "portfolio_range/C-sym",
+   "makes": "A portfolio's 80% weekly range in dollars, and each holding's share of risk",
+   "ingredients": [
+    "Each stock's beta to SPY, last 63 sessions",
+    "Each stock's own volatility beyond the market",
+    "Previous session's VIX"
+   ],
+   "usedBy": ["Portfolio risk", "Risk-sized paper bots (pending #212)"],
+   "evidence": { "kind": "Backtest on random 5–15 stock portfolios", "window": null, "testDates": 187, "result": "78% of weeks held; 69% in big-move weeks", "target": "80%" },
+   "next": "Constants date from 2026-05-20; refresh with a lab rerun.",
+   "due": null
+  },
+  {
+   "id": "etf_range",
+   "name": "ETF weekly range",
+   "status": "shadow",
+   "method": "price_range/v2-etf-shadow/v1",
+   "makes": "Weekly ranges for 13 ETFs, recorded and scored but not shown",
+   "ingredients": [
+    "ETF's own volatility",
+    "Market-wide volatility (VIX)"
+   ],
+   "usedBy": [],
+   "evidence": { "kind": "Live shadow scoring", "window": "from 2026-12-02", "testDates": null, "result": "Not scored yet", "target": "80%" },
+   "next": "Confirm rows after the 2026-12-02 run; compare with the two-part ETF shadow once enough weeks are scored.",
+   "due": null
+  },
+  {
+   "id": "vix_for_stocks",
+   "name": "Market jitters for single stocks",
+   "status": "failed",
+   "method": null,
+   "makes": "Weekly range widened when VIX is high",
+   "ingredients": ["Weekly price range", "VIX"],
+   "usedBy": [],
+   "evidence": { "kind": "Comparison on 1,000 stocks over 9 months", "window": null, "testDates": null, "result": "About 5% better for index funds, no gain for single stocks", "target": null },
+   "next": "Kept as an ETF idea only.",
+   "due": null
+  },
+  {
+   "id": "nearest_past",
+   "name": "Nearest past situations",
+   "status": "failed",
+   "method": null,
+   "makes": "Weekly range copied from the most similar past days",
+   "ingredients": ["Today's market state", "20 years of index, currency and commodity history"],
+   "usedBy": [],
+   "evidence": { "kind": "Screened on 20 years, then one pre-declared stock test", "window": null, "testDates": null, "result": "About 3% better for index funds and commodities, 2% worse for single stocks", "target": null },
+   "next": "Parked as a low-priority ETF idea.",
+   "due": null
+  },
+  {
+   "id": "chronos",
+   "name": "AI time-series model",
+   "status": "failed",
+   "method": null,
+   "makes": "Weekly range from a pretrained forecasting model (Chronos)",
+   "ingredients": ["Stock's price history"],
+   "usedBy": [],
+   "evidence": { "kind": "Model trained before the test period", "window": null, "testDates": null, "result": "Worse than the weekly price range alone; added nothing when blended", "target": null },
+   "next": "Closed.",
+   "due": null
+  }
+ ]
+}

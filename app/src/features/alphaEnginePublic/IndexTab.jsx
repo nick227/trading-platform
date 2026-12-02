@@ -1,10 +1,12 @@
 import { useAuth } from '../../app/AuthProvider'
-import MyStocksTab from './MyStocksTab'
-import LookupTab from './LookupTab'
+import { isEngineAdmin } from './AlphaEngineLayout'
+import AdminRoute from '../admin/AdminRoute'
+import JobsTab from './JobsTab'
+import PotionsTab from './PotionsTab'
 
-/** /alpha-engine: My stocks when signed in, Stock lookup for guests. */
+/** /alpha-engine: Jobs for admins and operators, Potions for everyone else. */
 export default function IndexTab() {
   const { user, sessionLoading } = useAuth() ?? {}
   if (sessionLoading) return <div className="aep-skeleton" aria-hidden="true" />
-  return user ? <MyStocksTab /> : <LookupTab />
+  return isEngineAdmin(user) ? <AdminRoute><JobsTab /></AdminRoute> : <PotionsTab />
 }
