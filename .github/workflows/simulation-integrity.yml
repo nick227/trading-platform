@@ -1,0 +1,50 @@
+name: Simulation integrity
+
+on:
+  pull_request:
+    paths:
+      - 'server/src/execution/**'
+      - 'server/prisma/**'
+      - 'server/test/**'
+      - '.github/workflows/simulation-integrity.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  persisted-contract:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      DATABASE_URL: mysql://ci:ci_password@127.0.0.1:3306/tradeloom_simulation_migration_test
+      SIMULATION_MIGRATION_DATABASE_URL: mysql://ci:ci_password@127.0.0.1:3306/tradeloom_simulation_migration_test
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root_password
+          MYSQL_DATABASE: tradeloom_simulation_migration_test
+          MYSQL_USER: ci
+          MYSQL_PASSWORD: ci_password
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -u ci -pci_password"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - run: npx prisma validate --schema=server/prisma/schema.prisma
+      - run: npx prisma generate --schema=server/prisma/schema.prisma
+      # Intentionally no db push: the test executes the real ALTER migration on
+      # the pre-MR1 table and checks all original columns before/after.
+      - name: Migration preservation and deterministic contract
+        working-directory: server
+        run: npx vitest run test/unit/simulationContract.test.js test/integration/simulationContractMigration.test.js
