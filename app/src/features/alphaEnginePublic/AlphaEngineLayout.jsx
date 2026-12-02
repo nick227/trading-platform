@@ -2,6 +2,7 @@ import { NavLink, Outlet } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useSection } from './useSection'
 import { loadAccuracy } from './data'
+import { shortDate } from './parts'
 import './alphaEnginePublic.css'
 
 export const isEngineAdmin = (user) => user?.role === 'admin' || user?.role === 'operator'
@@ -13,7 +14,6 @@ export function tabsFor(user) {
     ...(admin ? [{ to: '/alpha-engine', label: 'Jobs', end: true }, { to: '/alpha-engine/findings', label: 'Findings' }] : []),
     admin ? { to: '/alpha-engine/potions', label: 'Potions' } : { to: '/alpha-engine', label: 'Potions', end: true },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
-    { to: '/alpha-engine/research', label: 'Research' },
   ]
 }
 
@@ -25,10 +25,9 @@ export default function AlphaEngineLayout() {
       <header className="aep-intro">
         <div className="aep-intro__top">
           <h1 className="tl-title">Alpha Engine</h1>
-          {acc.data?.session ? <span className="aep-updated">Prices through {acc.data.session}</span> : null}
+          {acc.data?.session ? <span className="aep-updated">Prices up to {shortDate(acc.data.session)}</span> : null}
         </div>
-        <p className="tl-lede aep-intro__line">Every night after the US close, Alpha Engine sets each stock's 80% weekly range: where the price ends 8 weeks in 10.</p>
-        <p className="tl-lede aep-intro__line aep-hide-sm">This page shows how it runs, what it has found, and how well its ranges hold. Stop prices and share counts are on Stocks and Portfolio.</p>
+        <p className="tl-lede aep-intro__line">Our risk engine. Every night it works out how far each stock usually moves in a week.</p>
       </header>
       <nav className="aep-tabs" aria-label="Alpha Engine">
         {tabsFor(user).map((t) => (

@@ -33,7 +33,6 @@ const { default: Layout } = await import('../AlphaEngineLayout')
 const { default: PotionsTab } = await import('../PotionsTab')
 const { default: FindingsTab } = await import('../FindingsTab')
 const { default: AccuracyTab } = await import('../AccuracyTab')
-const { default: ResearchTab } = await import('../ResearchTab')
 
 function renderAt(path) {
   return render(
@@ -44,7 +43,6 @@ function renderAt(path) {
           <Route path="potions" element={<PotionsTab />} />
           <Route path="findings" element={<FindingsTab />} />
           <Route path="accuracy" element={<AccuracyTab />} />
-          <Route path="research" element={<ResearchTab />} />
         </Route>
       </Routes>
     </MemoryRouter>,
@@ -55,35 +53,36 @@ const tabs = () => within(screen.getByRole('navigation', { name: 'Alpha Engine' 
 beforeEach(() => { auth = { user: null }; api.fail = new Set() })
 
 describe('/alpha-engine tabs', () => {
-  it('everyone: Potions, Accuracy, Research; no My stocks or Stock lookup', () => {
+  it('everyone: Potions and Accuracy', () => {
     renderAt('/alpha-engine')
-    expect(tabs()).toEqual(['Potions', 'Accuracy', 'Research'])
+    expect(tabs()).toEqual(['Potions', 'Accuracy'])
   })
 
   it('admins: Jobs and Findings first', () => {
     auth = { user: { id: 'a', role: 'admin' } }
-    renderAt('/alpha-engine/research')
-    expect(tabs()).toEqual(['Jobs', 'Findings', 'Potions', 'Accuracy', 'Research'])
+    renderAt('/alpha-engine/accuracy')
+    expect(tabs()).toEqual(['Jobs', 'Findings', 'Potions', 'Accuracy'])
   })
 })
 
 describe('Potions', () => {
   it('shelves potions by status with ingredients and results', async () => {
     renderAt('/alpha-engine')
-    expect(await screen.findByText('Potions in use')).toBeInTheDocument()
-    expect(screen.getByText('On the shelf')).toBeInTheDocument()
-    expect(screen.getByText('Ready to serve')).toBeInTheDocument()
-    expect(screen.getByText('Wider after big moves')).toBeInTheDocument()
+    expect(await screen.findByText('Which recipes does the engine use?')).toBeInTheDocument()
+    expect(screen.getByText('2 in use')).toBeInTheDocument()
+    expect(screen.getByText('In use', { selector: 'h2' })).toBeInTheDocument()
+    expect(screen.getByText('Rejected', { selector: 'h2' })).toBeInTheDocument()
+    expect(screen.getAllByText('Wikipedia attention').length).toBeGreaterThan(0)
+    expect(screen.getByText('Wider after big moves', { selector: 'h3' })).toBeInTheDocument()
     expect(screen.getByText("Today's move ÷ the stock's average daily move")).toBeInTheDocument()
-    expect(screen.queryByText('Next step')).toBeNull()
+    expect(screen.queryByText('Next')).toBeNull()
   })
 
-  it('admins also see method, next step and decision due', async () => {
+  it('admins also see the next step and when it is due', async () => {
     auth = { user: { id: 'a', role: 'admin' } }
     renderAt('/alpha-engine/potions')
-    expect((await screen.findAllByText('Next step')).length).toBeGreaterThan(0)
-    expect(screen.getByText('price_range/v2-cluster/v1')).toBeInTheDocument()
-    expect(screen.getByText('about March 2027')).toBeInTheDocument()
+    expect((await screen.findAllByText('Next')).length).toBeGreaterThan(0)
+    expect(screen.getByText(/Due about March 2027/)).toBeInTheDocument()
   })
 })
 
@@ -91,12 +90,12 @@ describe('Findings', () => {
   it('leads with verified results and shows every test, the publication and unvalidated results with reasons', async () => {
     auth = { user: { id: 'a', role: 'admin' } }
     renderAt('/alpha-engine/findings')
-    expect(await screen.findByText('Results that passed the engine\'s validation rule')).toBeInTheDocument()
-    expect(screen.getByText('research cycle for 2026-12-01 incomplete')).toBeInTheDocument()
-    expect(screen.getByText('short-term reversal (5d)')).toBeInTheDocument()
-    expect(screen.getByText('no proven edge')).toBeInTheDocument()
-    expect(screen.getByText('insufficient independent periods (1 < 15)')).toBeInTheDocument()
-    expect(screen.getByText('no forward result or publication has passed validation yet')).toBeInTheDocument()
+    expect(await screen.findByText('Has the engine found anything reliable?')).toBeInTheDocument()
+    expect(screen.getByText(/proven ways to pick winning stocks/)).toBeInTheDocument()
+    expect(screen.getAllByText('short-term reversal (5d)').length).toBeGreaterThan(0)
+    expect(screen.getByText('No edge', { selector: 'dd' })).toBeInTheDocument()
+    expect(screen.getByText(/Needs 15 test periods, has 1/)).toBeInTheDocument()
+    expect(screen.getByText('No forward result or publication has passed validation yet.')).toBeInTheDocument()
   })
 
   it('renders nothing when the engine is down', async () => {
@@ -104,33 +103,30 @@ describe('Findings', () => {
     api.fail.add('/alpha-engine/console/summary')
     const { container } = renderAt('/alpha-engine/findings')
     await screen.findByText('Prices through 2026-12-01')
-    expect(container.querySelector('#headline')).toBeNull()
+    expect(container.querySelector('#ideas')).toBeNull()
   })
 })
 
-describe('Accuracy and Research', () => {
+describe('Accuracy', () => {
   it('accuracy: weekly leads with test dates; live backlog; by move size', async () => {
     renderAt('/alpha-engine/accuracy')
-    expect(await screen.findByText('79.2%')).toBeInTheDocument()
-    expect(screen.getByText(/51 test dates/)).toBeInTheDocument()
+    expect(await screen.findByText('How often are the ranges right?')).toBeInTheDocument()
+    expect(screen.getByText('79%')).toBeInTheDocument()
+    expect(screen.getByText(/Checked on 51 weeks/)).toBeInTheDocument()
     expect(screen.getByText('1,112')).toBeInTheDocument()
   })
 
   it('accuracy hides when the engine is down', async () => {
     api.fail.add('/alpha-engine/public/accuracy')
     renderAt('/alpha-engine/accuracy')
-    expect(await screen.findByText('Ranges held, by move size on the day made')).toBeInTheDocument()
-    expect(screen.queryByText('Do the ranges hold?')).toBeNull()
+    expect(await screen.findByText('After big moves')).toBeInTheDocument()
+    expect(screen.queryByText('How often are the ranges right?')).toBeNull()
   })
 
-  it('research: passed count leads', async () => {
-    renderAt('/alpha-engine/research')
-    expect(await screen.findByText('Ideas that passed')).toBeInTheDocument()
-  })
 
   it('no sample data and no judgement labels', async () => {
     const { container } = renderAt('/alpha-engine')
-    await screen.findByText('Potions in use')
+    await screen.findByText('2 in use')
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })

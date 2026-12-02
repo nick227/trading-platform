@@ -1,156 +1,175 @@
 import { useConsoleSection } from '../alphaEngine/useConsoleSection'
 import { pct } from './rules'
-import { Chip, Hero, Section, Stats } from './parts'
+import { Chip, Details, Section, Stats, TabIntro, shortDate } from './parts'
 
 /**
- * Findings tab (admins): what the engine has and hasn't shown, from console summary (live).
- * Nothing here is a validated directional result unless the engine marks it verified; unverified results
- * always carry the engine's own validation reason.
+ * Findings (admins): has the engine found anything reliable? Live console summary. Layout: CONTENT.md.
+ * Nothing is presented as proven unless the engine marks it verified; unproven results carry the engine's reason.
  */
-const KIND = { lifecycle: 'Run', research_publication: 'Publication', forward_evidence: 'Live picks', ml: 'ML', price_range: 'Ranges' }
 const num = (x, d = 3) => (typeof x === 'number' ? x.toFixed(d) : '—')
 
-function Headline({ s }) {
-  const h = s.headline ?? {}
-  const verified = (h.items ?? []).length
-  const findings = s.latest_findings ?? []
+/** "insufficient_independent_periods (1 < 15)" → "Needs 15 test periods, has 1" */
+function why(validation) {
+  const v = String(validation ?? '')
+  const m = v.match(/insufficient_independent_periods \((\d+) < (\d+)\)/)
+  if (m) return `Needs ${m[2]} test periods, has ${m[1]}`
+  if (/hit_rate_not_above_baseline/.test(v)) return 'Not better than always guessing "up"'
+  return v.replace(/_/g, ' ')
+}
+/** Plain names for the pre-registered tests (engine names stay in Technical details). */
+const IDEA = {
+  'short-term reversal (5d)': "Last week's losers bounce back",
+  '1-day reversal': "Yesterday's losers bounce back",
+  '1-month reversal': "Last month's losers bounce back",
+  '12-1 momentum': "Last year's winners keep winning",
+  '6-month momentum': "Last 6 months' winners keep winning",
+  'low volatility': 'Steadier stocks do better',
+  'low idiosyncratic volatility': 'Stocks that move less on their own do better',
+  'lottery (MAX) effect': 'Stocks with one huge recent day do worse',
+  'low beta': 'Stocks that move less with the market do better',
+  'RSI(14) mean reversion': 'Oversold stocks bounce back',
+  'proximity to 126-day high': 'Stocks near a 6-month high keep rising',
+  'defensive + reversal composite': 'Steady stocks plus bounce-backs, combined',
+  'ridge on within-date ranks': 'A simple model combining all of the above',
+  'gradient boosting on within-date ranks': 'A machine-learning model combining all of the above',
+}
+const ahead = (n) => (n <= 5 ? '1 week ahead' : n <= 21 ? '1 month ahead' : `${n} trading days ahead`)
+/** "discovery:balance_sheet_survivor 1s" → "Stock screen: balance sheet survivor, 1 day" */
+function plainName(label) {
+  let s = String(label).replace(/^discovery:/, 'Stock screen: ').replace(/_/g, ' ').replace(/-v\d+/g, '').replace(/^technical-/, 'Technical signal: ').replace(/^ml-/, 'Machine learning: ')
+  s = s.replace(/ (\d+)s$/, (m, n) => `, ${n} day${n === '1' ? '' : 's'}`).replace(/ (\d+) sessions$/, (m, n) => `, ${n} days`)
+    .replace(/ (\d+)m$/, (m, n) => `, ${n} minutes`).replace(/ (\d+)d$/, (m, n) => `, ${n} days`)
+  return s
+}
+const NOT_YET = {
+  verified_headline: ['Proven results', "Nothing has passed the engine's checks yet."],
+  forward_forecast_error: ['Size of predicted moves', 'No live strategy predicts how far a stock will move yet.'],
+  ml_out_of_sample_validation: ['Machine-learning checks', 'These run in the research lab, not on the live engine.'],
+  legacy_prediction_excess_vs_spy: ['Old picks vs the market', 'Old picks never stored how they did against the market.'],
+  consensus_and_recommendation_performance: ['Combined recommendations', 'There are no proven strategies to combine yet.'],
+}
+
+function Answer({ s }) {
+  const verified = (s.headline?.items ?? []).length
+  const tests = s.research_lab?.tests ?? (s.research_lab?.hypotheses ?? []).length
   return (
-    <Section id="headline" title="Verified results">
+    <TabIntro question="Has the engine found anything reliable?" value={String(verified)}
+              answer={`proven ways to pick winning stocks. ${tests} ideas tested so far.`}>
+      <span>The engine's price ranges are tested separately; see Accuracy.</span>
+    </TabIntro>
+  )
+}
+
+function Ideas({ s }) {
+  const rows = s.research_lab?.hypotheses ?? []
+  if (!rows.length) return null
+  const sorted = [...rows].sort((a, b) => (a.p_holm ?? 1) - (b.p_holm ?? 1))
+  return (
+    <Section id="ideas" title="Ideas tested" lede={`Each idea was written down before testing, then checked on ${s.research_lab?.panel?.dates ?? 'past'} trading days.`}>
       {() => (
-        <>
-          <Hero label="Results that passed the engine's validation rule" value={verified.toLocaleString('en-US')}>
-            <span className="tl-muted">{h.status === 'no_verified_result' ? 'No result has passed yet.' : h.status}</span>
-          </Hero>
-          {h.rule ? <p className="tl-section-note">Rule: {h.rule}.</p> : null}
-          <ul className="aep-findings">
-            {findings.map((f, i) => (
-              <li key={i}>
-                <Chip tone={f.verified ? 'pos' : 'muted'}>{KIND[f.kind] ?? f.kind}</Chip>
-                <span className="aep-findings__text">{f.finding}</span>
-                <span className="aep-findings__meta tl-num">{f.as_of ? String(f.as_of).slice(0, 10) : ''}{f.evidence ? ` · ${f.evidence.replace(/_/g, ' ')}` : ''}</span>
-              </li>
-            ))}
-          </ul>
-        </>
+        <ul className="aep-plainlist">
+          {sorted.map((h) => (
+            <li key={h.id}>
+              <span className="aep-plainlist__name">{IDEA[h.name] ?? h.name}</span>
+              <span><Chip tone={h.supported ? 'pos' : 'muted'}>{h.supported ? 'Works' : 'No edge'}</Chip></span>
+              <span className="aep-plainlist__why">Checked {ahead(h.horizon_sessions)}.</span>
+            </li>
+          ))}
+        </ul>
       )}
     </Section>
   )
 }
 
-function Register({ s }) {
-  const lab = s.research_lab
-  if (!lab?.hypotheses?.length) return null
-  const rows = [...lab.hypotheses].sort((a, b) => (a.p_holm ?? 1) - (b.p_holm ?? 1))
-  const supported = (lab.supported ?? []).length
-  return (
-    <Section id="register" title="Pre-registered research tests"
-             lede={`Registered ${lab.registered}. ${lab.note ? `${lab.note[0].toUpperCase()}${lab.note.slice(1)}.` : ''}`}>
-      {() => (
-        <>
-          <Stats cols={4} items={[
-            ['Tests', String(lab.tests ?? rows.length)],
-            ['Supported', String(supported), 'after adjusting p-values', supported ? 'pos' : null],
-            lab.panel ? ['Panel', `${lab.panel.dates?.toLocaleString('en-US')} dates × ${Math.round(lab.panel.names_per_date ?? 0).toLocaleString('en-US')} stocks`, `${lab.panel.first} – ${lab.panel.last}`] : null,
-            lab.panel?.later_delisted_share != null ? ['Includes later-delisted stocks', pct(lab.panel.later_delisted_share, 1), 'no survivorship bias'] : null,
-          ]} />
-          <div className="aep-scroll">
-            <table className="tl-table">
-              <thead><tr><th scope="col">Test</th><th scope="col" className="r">Days</th><th scope="col" className="r">Independent dates</th><th scope="col" className="r">Rank IC</th><th scope="col" className="r">Smallest IC it could detect</th><th scope="col" className="r">Adjusted p</th><th scope="col">Result</th></tr></thead>
-              <tbody>
-                {rows.map((h) => (
-                  <tr key={h.id}>
-                    <th scope="row">{h.name}<small className="aep-id">{h.id}</small></th>
-                    <td className="r">{h.horizon_sessions}</td>
-                    <td className="r">{h.nonoverlapping_dates ?? '—'}</td>
-                    <td className="r">{num(h.rank_ic)}</td>
-                    <td className="r">{num(h.min_detectable_ic_80pct_power)}</td>
-                    <td className="r">{num(h.p_holm, 2)}</td>
-                    <td><Chip tone={h.supported ? 'pos' : 'muted'}>{h.supported ? 'Supported' : 'Not supported'}</Chip></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
-        </>
-      )}
-    </Section>
-  )
-}
-
-function Publication({ s }) {
+function Feed({ s }) {
   const p = s.research_publication
   if (!p) return null
   return (
-    <Section id="publication" title="Research publication vs its baseline" lede="The research feed TradeLoom reads, scored on a holdout it never saw.">
+    <Section id="feed" title="The research feed" lede="The picks TradeLoom receives, scored on data the engine never saw.">
       {() => (
-        <Stats cols={4} items={[
-          ['Holdout hit rate', pct(p.holdout_hit_rate, 1), `${p.holdout_signals?.toLocaleString('en-US')} signals`],
-          ['Always-up baseline', pct(p.baseline_always_up, 1), 'same windows'],
-          ['Verdict', String(p.verdict ?? '—').replace(/_/g, ' '), p.strategy, p.verdict === 'no_proven_edge' ? 'warn' : null],
-          p.holdout_window ? ['Holdout', `${p.holdout_window[0]} – ${p.holdout_window[1]}`, p.evidence?.replace(/_/g, ' ')] : null,
+        <Stats cols={3} items={[
+          ['Picks that went up', pct(p.holdout_hit_rate, 1), `${p.holdout_signals?.toLocaleString('en-US')} picks`],
+          ['Always guessing "up"', pct(p.baseline_always_up, 1), 'the bar to beat'],
+          ['Result', p.verdict === 'no_proven_edge' ? 'No edge' : String(p.verdict).replace(/_/g, ' '), null, p.verdict === 'no_proven_edge' ? 'warn' : null],
         ]} />
       )}
     </Section>
   )
 }
 
-function Experimental({ s }) {
-  const rows = s.strongest_experimental ?? []
+function Closest({ s }) {
+  // Only results that beat always guessing "up"; pre-registered tests are covered by "Ideas tested".
+  const rows = (s.strongest_experimental ?? []).filter((r) => (r.edge_vs_baseline ?? 0) > 0 && !/^H\d\d /.test(r.label) && /insufficient_independent_periods/.test(r.validation ?? '')).slice(0, 5)
   if (!rows.length) return null
   return (
-    <Section id="experimental" title="Strongest unvalidated results" lede="Shown for monitoring only. None has passed validation; the reason is next to each.">
+    <Section id="closest" title="Closest to proven" lede="Promising results that need more time before anyone can rely on them.">
       {() => (
+        <ul className="aep-plainlist">
+          {rows.map((r) => (
+            <li key={r.label}>
+              <span className="aep-plainlist__name">{plainName(r.label)}</span>
+              <span className="tl-num">Right {pct(r.hit_rate)} of {r.n?.toLocaleString('en-US')} picks</span>
+              <span className="aep-plainlist__why">{why(r.validation)}. Always guessing "up": {pct(r.baseline_always_up)}.</span>
+            </li>
+          ))}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function NotYet({ s }) {
+  const rows = s.unavailable ?? []
+  if (!rows.length) return null
+  const cap = (t) => t[0].toUpperCase() + t.slice(1)
+  return (
+    <Section id="not-yet" title="Not measured yet" lede="What the engine can't report yet, and why.">
+      {() => (
+        <ul className="aep-plainlist aep-plainlist--two">
+          {rows.map((u) => {
+            const [name, reason] = NOT_YET[u.metric] ?? [cap(String(u.metric).replace(/_/g, ' ')), `${cap(u.reason)}.`]
+            return <li key={u.metric}><span className="aep-plainlist__name">{name}</span><span className="aep-plainlist__why">{reason}</span></li>
+          })}
+        </ul>
+      )}
+    </Section>
+  )
+}
+
+function Technical({ s }) {
+  const lab = s.research_lab
+  const q = lab?.data_quality
+  return (
+    <Details>
+      {s.headline?.rule ? <p className="tl-section-note">Validation rule: {s.headline.rule}.</p> : null}
+      {lab?.hypotheses?.length ? (
         <div className="aep-scroll">
           <table className="tl-table">
-            <thead><tr><th scope="col">Result</th><th scope="col" className="r">n</th><th scope="col" className="r">Hit rate</th><th scope="col" className="r">Always-up</th><th scope="col">Evidence</th><th scope="col">Why it isn't validated</th></tr></thead>
+            <caption className="aep-h4">Pre-registered tests (registered {lab.registered}; p-values Holm-adjusted)</caption>
+            <thead><tr><th scope="col">ID</th><th scope="col">Test</th><th scope="col" className="r">Horizon</th><th scope="col" className="r">Non-overlapping dates</th><th scope="col" className="r">Rank IC</th><th scope="col" className="r">Min detectable IC</th><th scope="col" className="r">p (Holm)</th></tr></thead>
             <tbody>
-              {rows.map((r) => (
-                <tr key={r.label}>
-                  <th scope="row">{r.label}</th>
-                  <td className="r">{r.n?.toLocaleString('en-US')}</td>
-                  <td className="r">{pct(r.hit_rate, 1)}{r.hit_rate_ci95 ? <small className="aep-id">{pct(r.hit_rate_ci95[0])}–{pct(r.hit_rate_ci95[1])}</small> : null}</td>
-                  <td className="r">{pct(r.baseline_always_up, 1)}</td>
-                  <td>{String(r.evidence ?? '').replace(/_/g, ' ')}</td>
-                  <td className="aep-warn">{String(r.validation ?? '').replace(/_/g, ' ')}</td>
-                </tr>
+              {lab.hypotheses.map((h) => (
+                <tr key={h.id}><td>{h.id}</td><td>{h.name}</td><td className="r">{h.horizon_sessions}</td><td className="r">{h.nonoverlapping_dates ?? '—'}</td>
+                  <td className="r">{num(h.rank_ic)}</td><td className="r">{num(h.min_detectable_ic_80pct_power)}</td><td className="r">{num(h.p_holm, 2)}</td></tr>
               ))}
             </tbody>
           </table>
         </div>
-      )}
-    </Section>
-  )
-}
-
-function NotMeasured({ s }) {
-  const rows = s.unavailable ?? []
-  if (!rows.length) return null
-  return (
-    <Section id="unmeasured" title="Not measured yet">
-      {() => (
-        <dl className="aep-kv aep-kv--wide">
-          {rows.map((u) => <div key={u.metric}><dt>{humanize(u.metric)}</dt><dd>{u.reason}</dd></div>)}
-        </dl>
-      )}
-    </Section>
-  )
-}
-const humanize = (k) => { const t = String(k).replace(/_/g, ' '); return t[0].toUpperCase() + t.slice(1) }
-
-function DataQuality({ s }) {
-  const q = s.research_lab?.data_quality
-  if (!q) return null
-  return (
-    <Section id="data-quality" title="Research data quality">
-      {() => (
-        <Stats cols={4} items={[
-          ['Source', q.source],
-          ['Sessions', q.sessions?.toLocaleString('en-US'), `${q.first} – ${q.last}`],
-          ['Missing sessions', String(q.missing_sessions_vs_independent_calendar ?? '—'), 'vs an independent calendar'],
-          ['Delisted stocks kept', q.delisted_in_window?.toLocaleString('en-US'), `${q.delisted_with_bars?.toLocaleString('en-US')} with prices`],
-        ]} />
-      )}
-    </Section>
+      ) : null}
+      {s.research_publication ? <p className="tl-section-note">Publication: {s.research_publication.strategy}, holdout {s.research_publication.holdout_window?.join(' – ')}, {s.research_publication.evidence}.</p> : null}
+      {(s.latest_findings ?? []).length ? (
+        <ul className="aep-plainlist aep-plainlist--two">
+          {s.latest_findings.map((f, i) => <li key={i}><span className="aep-plainlist__name">{f.kind} · {f.as_of ? shortDate(f.as_of) : '—'}</span><span className="aep-plainlist__why">{f.finding}</span></li>)}
+        </ul>
+      ) : null}
+      {(s.strongest_experimental ?? []).length ? (
+        <ul className="aep-plainlist aep-plainlist--two">
+          {s.strongest_experimental.map((r) => <li key={r.label}><span className="aep-plainlist__name"><code>{r.label}</code></span><span className="aep-plainlist__why">{r.family} · {r.evidence} · n {r.n} · hit {pct(r.hit_rate, 1)} vs always-up {pct(r.baseline_always_up, 1)} · {r.validation}</span></li>)}
+        </ul>
+      ) : null}
+      {(s.unavailable ?? []).map((u) => <p key={u.metric} className="tl-section-note"><code>{u.metric}</code>: {u.reason}</p>)}
+      {q ? <p className="tl-section-note">Research data: {q.source}; {q.sessions} sessions {q.first} – {q.last}; {q.missing_sessions_vs_independent_calendar} missing sessions; {q.delisted_in_window} delisted stocks kept.</p> : null}
+    </Details>
   )
 }
 
@@ -161,12 +180,12 @@ export default function FindingsTab() {
   const s = summary.data
   return (
     <>
-      <Headline s={s} />
-      <Register s={s} />
-      <Publication s={s} />
-      <Experimental s={s} />
-      <NotMeasured s={s} />
-      <DataQuality s={s} />
+      <Answer s={s} />
+      <Ideas s={s} />
+      <Feed s={s} />
+      <Closest s={s} />
+      <NotYet s={s} />
+      <Technical s={s} />
     </>
   )
 }

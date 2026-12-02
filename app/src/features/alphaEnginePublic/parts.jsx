@@ -46,3 +46,34 @@ export function Stats({ items, cols = 4 }) {
 export function Chip({ tone, children }) {
   return <span className={`aep-chip aep-chip--${tone}`}>{children}</span>
 }
+
+/** Every tab opens with its question and the answer, number first. See CONTENT.md. */
+export function TabIntro({ question, value, tone, answer, children }) {
+  return (
+    <section className="aep-tabintro" aria-label={question}>
+      <h2 className="aep-tabintro__q">{question}</h2>
+      <div className="aep-tabintro__a">
+        <span className={`aep-tabintro__n${tone ? ` aep-${tone}` : ''}`}>{value}</span>
+        <span className="aep-tabintro__s">{answer}</span>
+      </div>
+      {children ? <div className="aep-tabintro__more">{children}</div> : null}
+    </section>
+  )
+}
+
+/** Always last on a tab: the technical detail, collapsed. */
+export function Details({ children }) {
+  return (
+    <details className="tl-section aep-details">
+      <summary>Technical details</summary>
+      <div className="aep-details__body">{children}</div>
+    </details>
+  )
+}
+
+const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
+/** 2026-12-01 → Dec 1 */
+export const shortDate = (iso) => {
+  const m = String(iso ?? '').match(/^(\d{4})-(\d{2})-(\d{2})/)
+  return m ? `${MONTHS[Number(m[2]) - 1]} ${Number(m[3])}` : '—'
+}
