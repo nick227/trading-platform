@@ -1,6 +1,5 @@
 /* Public Alpha Engine page + RangeCard. Token-based; see app/src/styles/CONVENTIONS.md. */
 
-
 .aep-lede { margin: 12px 0 18px; color: var(--tl-muted); max-width: 680px; }
 .aep-h3 { margin: 0 0 10px; font-size: 16px; font-weight: 620; color: var(--tl-ink); }
 .aep-skeleton {
@@ -95,7 +94,6 @@
 .aep-updated { font-size: 13px; color: var(--tl-muted); font-variant-numeric: tabular-nums; }
 .aep-tabs { display: flex; gap: 4px; border-bottom: 1px solid var(--tl-line); overflow-x: auto; }
 .aep-body { display: flex; flex-direction: column; gap: var(--tl-gap-card, 16px); }
-.aep-signin { display: flex; align-items: center; gap: 16px; flex-wrap: wrap; }
 
 /* chips */
 .aep-chip { display: inline-block; font-size: 12px; font-weight: 650; padding: 2px 9px; border-radius: var(--tl-radius-pill); white-space: nowrap; }
@@ -104,28 +102,7 @@
 .aep-chip--warn { background: color-mix(in srgb, var(--tl-warn) 12%, var(--tl-surface)); color: var(--tl-warn); }
 .aep-chip--accent { background: var(--tl-accent-soft); color: var(--tl-accent-ink); }
 .aep-chip--muted { background: var(--tl-surface-2); color: var(--tl-muted); }
-.aep-neg { color: var(--tl-neg); }
 .aep-warn { color: var(--tl-warn); }
-
-/* check a stock */
-.aep-check { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 18px; }
-.aep-field { display: flex; flex-direction: column; gap: 4px; font-size: 12px; color: var(--tl-muted); font-weight: 560; }
-.aep-input--ticker { text-transform: uppercase; font-weight: 650; }
-.aep-try { display: inline-flex; gap: 6px; margin-left: 4px; }
-.aep-try__btn { border: 1px solid var(--tl-line); background: var(--tl-surface-2); color: var(--tl-ink-2); border-radius: var(--tl-radius-pill);
-  padding: 4px 10px; font: inherit; font-size: 13px; font-weight: 600; cursor: pointer; }
-.aep-try__btn:hover { border-color: var(--tl-line-strong); color: var(--tl-ink); }
-.aep-stopbar svg { display: block; max-width: 100%; }
-.aep-stopbar__r50 { fill: color-mix(in srgb, var(--tl-accent) 42%, var(--tl-surface)); }
-.aep-stopbar__close { stroke: var(--tl-ink); stroke-width: 2; }
-.aep-stopbar__stop { stroke: var(--tl-neg); stroke-width: 2; stroke-dasharray: 3 2; }
-.aep-stopbar__label { font-size: 11px; fill: var(--tl-ink-2); font-variant-numeric: tabular-nums; }
-.aep-stopbar__label--stop { fill: var(--tl-neg); font-weight: 650; }
-.aep-legend { display: flex; align-items: center; gap: 6px; margin: 4px 0 0; font-size: 12px; color: var(--tl-muted); }
-.aep-key { display: inline-block; width: 14px; height: 8px; border-radius: 2px; margin-left: 8px; }
-.aep-key:first-child { margin-left: 0; }
-.aep-key--r80 { background: color-mix(in srgb, var(--tl-accent) 18%, var(--tl-surface)); }
-.aep-key--r50 { background: color-mix(in srgb, var(--tl-accent) 42%, var(--tl-surface)); }
 
 /* inventory */
 .aep-scroll { overflow-x: auto; }
@@ -152,7 +129,6 @@
 .aep-intro { margin-bottom: 4px; }
 .aep-nowrap { white-space: nowrap; }
 .aep-strong { font-weight: 700; }
-.aep-holdings td, .aep-holdings th { white-space: nowrap; }
 .aep-flow { list-style: none; margin: 0; padding: 0; counter-reset: none; }
 .aep-flow__step { display: grid; grid-template-columns: 32px 1fr; gap: 12px; position: relative; padding-bottom: 18px; }
 .aep-flow__step::before { content: ''; position: absolute; left: 15px; top: 32px; bottom: 0; width: 2px; background: var(--tl-line); }
@@ -174,35 +150,18 @@
 .aep-hero .tl-hero-value { font-variant-numeric: tabular-nums; }
 .aep-stats-strip { margin: 4px 0 8px; }
 .aep-stats-strip dd small { display: block; font-weight: 450; font-size: 12px; color: var(--tl-muted); margin-top: 2px; }
-.aep-pos { color: var(--tl-pos); }
 .aep-tabs .aep-tabs__link { padding: 10px 14px; color: var(--tl-muted); font-weight: 600; text-decoration: none; white-space: nowrap;
   border-bottom: 2px solid transparent; margin-bottom: -1px; scroll-snap-align: start; }
 .aep-tabs .aep-tabs__link:hover { color: var(--tl-ink); }
 .aep-tabs .aep-tabs__link.active { color: var(--tl-ink); border-bottom-color: var(--tl-accent); }
 .aep-tabs { scroll-snap-type: x proximity; }
-.aep-input--money { width: 120px; }
-.aep-input--ticker { width: 120px; }
-.aep-sym { font-weight: 650; text-align: left; }
-.aep-holdings th[scope='row'], .aep-holdings th:first-child { position: sticky; left: 0; background: var(--tl-surface, #fff); z-index: 1; }
 .aep-id { display: block; font-size: 11px; font-weight: 400; color: var(--tl-muted); font-family: var(--tl-font-mono, ui-monospace, monospace); }
 .tl-table th[scope='row'] { font-weight: 600; text-align: left; }
-.aep-defs, .aep-legacy { margin-top: 14px; font-size: 13px; }
-.aep-defs summary, .aep-legacy summary { cursor: pointer; color: var(--tl-accent-ink); font-weight: 600; }
-.aep-defs dl { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 8px 24px; margin: 10px 0 0; }
-.aep-defs dl > div { display: block; }
-.aep-defs dt { font-weight: 650; }
-.aep-defs dd { margin: 1px 0 0; color: var(--tl-muted); }
 .aep-legacy[open] summary { margin-bottom: 8px; }
 .aep-status { margin-bottom: 4px; }
 .aep-status div { margin-top: 4px; font-size: 14px; }
 .aep-flow__session { font-size: 12px; color: var(--tl-muted); }
 .aep-flow__note { margin: 4px 0 0; font-size: 13px; color: var(--tl-muted); }
-.aep-stopbar { margin: 6px 0 4px; }
-.aep-stopbar svg { display: block; max-width: 100%; }
-.aep-stopbar__r80 { fill: var(--tl-accent-soft); stroke: var(--tl-accent); stroke-width: 1; }
-.aep-stopbar__label { font-size: 12px; }
-.aep-stopbar__label--muted { fill: var(--tl-muted); }
-.aep-key--stop { background: var(--tl-neg); height: 2px; }
 .aep-meter { margin: 6px 0 18px; max-width: 720px; }
 .aep-meter__track { position: relative; height: 12px; border-radius: 6px; background: var(--tl-surface-2); }
 .aep-meter__ci { position: absolute; top: 0; bottom: 0; background: color-mix(in srgb, var(--tl-accent) 22%, var(--tl-surface)); border-radius: 6px; }
@@ -218,9 +177,55 @@
 .aep-proportion__passed { background: var(--tl-accent); }
 .aep-proportion__testing { background: var(--tl-warn); }
 .aep-proportion__did_not_help { background: var(--tl-line-strong); }
-.aep-try__btn[aria-pressed='true'] { border-color: var(--tl-accent); color: var(--tl-accent-ink); }
 @media (max-width: 560px) {
   .aep-hide-sm { display: none; }
   .aep-tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
   .aep-tabs .aep-tabs__link { padding: 10px 8px; font-size: 14px; }
+}
+
+/* ── v5: Jobs, Findings, Potions ───────────────────────────────────────── */
+.aep-h4 { margin: 14px 0 6px; font-size: 13px; font-weight: 650; color: var(--tl-ink-2); }
+.aep-kv { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 6px 20px; margin: 8px 0 0; font-size: 13px; }
+.aep-kv > div { display: block; min-width: 0; }
+.aep-kv dt { color: var(--tl-muted); font-size: 12px; text-transform: capitalize; }
+.aep-kv dd { margin: 1px 0 0; overflow-wrap: anywhere; font-variant-numeric: tabular-nums; }
+.aep-kv--wide { grid-template-columns: 1fr; }
+.aep-kv--wide > div { display: grid; grid-template-columns: minmax(180px, 240px) 1fr; gap: 12px; }
+.aep-kv--wide dt { text-transform: none; font-weight: 600; color: var(--tl-ink); font-size: 13px; }
+.aep-jobs { display: flex; flex-direction: column; border-top: 1px solid var(--tl-line); }
+.aep-job { border-bottom: 1px solid var(--tl-line); }
+.aep-job > summary { display: grid; grid-template-columns: minmax(150px, 1.1fr) minmax(200px, 2fr) 150px 120px 80px 70px 80px 64px;
+  align-items: center; gap: 10px; padding: 10px 2px; cursor: pointer; list-style: none; font-size: 13.5px; }
+.aep-job > summary::-webkit-details-marker { display: none; }
+.aep-job > summary::before { content: none; }
+.aep-job[open] > summary { background: var(--tl-surface-2); }
+.aep-job__name strong { display: block; }
+.aep-job__meta { color: var(--tl-ink-2); white-space: nowrap; }
+.aep-job.is-legacy .aep-job__name strong { color: var(--tl-muted); }
+.aep-job__detail { padding: 4px 2px 16px; }
+.aep-runs td, .aep-runs th { padding-top: 8px; padding-bottom: 8px; font-size: 13px; }
+.aep-dur { display: inline-block; width: 60px; height: 6px; margin-right: 8px; border-radius: 3px; background: var(--tl-surface-2); vertical-align: middle; }
+.aep-dur span { display: block; height: 100%; border-radius: 3px; background: var(--tl-accent); }
+.aep-findings { list-style: none; margin: 12px 0 0; padding: 0; border-top: 1px solid var(--tl-line); }
+.aep-findings li { display: grid; grid-template-columns: 100px 1fr auto; gap: 12px; align-items: baseline; padding: 10px 2px; border-bottom: 1px solid var(--tl-line); font-size: 14px; }
+.aep-findings__meta { font-size: 12px; color: var(--tl-muted); white-space: nowrap; }
+.aep-shelf { margin-top: 18px; }
+.aep-shelf__note { font-size: 13px; font-weight: 450; margin-left: 6px; }
+.aep-potions { display: grid; grid-template-columns: repeat(auto-fill, minmax(320px, 1fr)); gap: 14px; }
+.aep-potion { border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px); padding: 16px; background: var(--tl-surface); }
+.aep-potion--live { border-color: color-mix(in srgb, var(--tl-pos) 40%, var(--tl-line)); }
+.aep-potion--ready { border-color: color-mix(in srgb, var(--tl-accent) 40%, var(--tl-line)); }
+.aep-potion--failed { background: var(--tl-surface-2); }
+.aep-potion__head { display: flex; align-items: center; gap: 10px; }
+.aep-potion__name { margin: 0; font-size: 16px; font-weight: 650; }
+.aep-potion__makes { margin: 6px 0 10px; font-size: 14px; color: var(--tl-ink-2); }
+.aep-potion__ingredients { margin: 0 0 6px; padding: 0; list-style: none; display: flex; flex-wrap: wrap; gap: 6px; counter-reset: ing; }
+.aep-potion__ingredients li { counter-increment: ing; font-size: 12.5px; padding: 3px 10px 3px 6px; border-radius: var(--tl-radius-pill); background: var(--tl-surface-2); border: 1px solid var(--tl-line); }
+.aep-potion__ingredients li::before { content: counter(ing); display: inline-grid; place-items: center; width: 16px; height: 16px; margin-right: 6px;
+  border-radius: 50%; background: var(--tl-accent-soft); color: var(--tl-accent-ink); font-size: 10px; font-weight: 700; }
+.aep-potion .aep-kv { grid-template-columns: 1fr; }
+@media (max-width: 900px) {
+  .aep-job > summary { grid-template-columns: 1fr auto; }
+  .aep-job > summary > :not(.aep-job__name):not(:nth-child(5)) { display: none; }
+  .aep-findings li { grid-template-columns: 1fr; gap: 4px; }
 }

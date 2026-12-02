@@ -6,16 +6,15 @@ import './alphaEnginePublic.css'
 
 export const isEngineAdmin = (user) => user?.role === 'admin' || user?.role === 'operator'
 
-/** Signed in: My stocks first. Guests land on Stock lookup, which works without an account. */
+/** Admins and operators land on Jobs; everyone else on Potions. */
 export function tabsFor(user) {
-  const common = [
+  const admin = isEngineAdmin(user)
+  return [
+    ...(admin ? [{ to: '/alpha-engine', label: 'Jobs', end: true }, { to: '/alpha-engine/findings', label: 'Findings' }] : []),
+    admin ? { to: '/alpha-engine/potions', label: 'Potions' } : { to: '/alpha-engine', label: 'Potions', end: true },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
     { to: '/alpha-engine/research', label: 'Research' },
-    ...(isEngineAdmin(user) ? [{ to: '/alpha-engine/admin', label: 'Admin' }] : []),
   ]
-  return user
-    ? [{ to: '/alpha-engine', label: 'My stocks', end: true }, { to: '/alpha-engine/lookup', label: 'Stock lookup' }, ...common]
-    : [{ to: '/alpha-engine', label: 'Stock lookup', end: true }, { to: '/alpha-engine/my-stocks', label: 'My stocks' }, ...common]
 }
 
 export default function AlphaEngineLayout() {
@@ -29,7 +28,7 @@ export default function AlphaEngineLayout() {
           {acc.data?.session ? <span className="aep-updated">Prices through {acc.data.session}</span> : null}
         </div>
         <p className="tl-lede aep-intro__line">Every night after the US close, Alpha Engine sets each stock's 80% weekly range: where the price ends 8 weeks in 10.</p>
-        <p className="tl-lede aep-intro__line aep-hide-sm">TradeLoom turns it into a stop price and a share count for your weekly loss limit.</p>
+        <p className="tl-lede aep-intro__line aep-hide-sm">This page shows how it runs, what it has found, and how well its ranges hold. Stop prices and share counts are on Stocks and Portfolio.</p>
       </header>
       <nav className="aep-tabs" aria-label="Alpha Engine">
         {tabsFor(user).map((t) => (

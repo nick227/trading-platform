@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { render, screen } from '@testing-library/react'
+import { render, screen, fireEvent } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
@@ -33,16 +33,29 @@ vi.mock('../../../api/client', () => ({
   }),
 }))
 
-const { default: AdminTab } = await import('../AdminTab')
+const { default: JobsTab } = await import('../JobsTab')
 
-describe('Admin tab', () => {
+describe('Jobs tab', () => {
   it('reports the engine cycle status, a Prices session behind, disk room, and groups old jobs', async () => {
-    render(<MemoryRouter><AdminTab /></MemoryRouter>)
+    render(<MemoryRouter><JobsTab /></MemoryRouter>)
     expect(await screen.findByText('Session 2026-12-01: cycle incomplete')).toBeInTheDocument()
     expect(await screen.findByText(/Prices loaded session 2026-11-30/)).toBeInTheDocument()
     expect(screen.getByText(/session 2026-11-30 \(behind\)/)).toBeInTheDocument()
     expect(screen.getByText('390 MB')).toBeInTheDocument()
     expect(await screen.findByText(/Old jobs, not used by TradeLoom \(1\) · 1 still enabled/)).toBeInTheDocument()
     expect(screen.queryByText(/5 of 5/)).toBeNull()
+  })
+})
+
+describe('Jobs tab: job detail', () => {
+  it('opening a job loads its run history and status file', async () => {
+    const { container } = render(<MemoryRouter><JobsTab /></MemoryRouter>)
+    await screen.findByText(/Old jobs, not used by TradeLoom/)
+    const card = container.querySelector('.aep-job')
+    card.open = true
+    fireEvent(card, new Event('toggle'))
+    expect(await screen.findByText('Last 1 runs')).toBeInTheDocument()
+    expect(screen.getByText(/Latest status file/)).toBeInTheDocument()
+    expect(screen.getAllByText('2m 42s').length).toBeGreaterThan(0)
   })
 })
