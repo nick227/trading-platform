@@ -1,0 +1,81 @@
+{
+ "note": "Fixture. holdings/watchlist come from TradeLoom (portfolio positions, existing lists); portfolioRisk is POST /api/portfolio/risk (alpha-engine-portfolio-risk/v1) for the holdings; per-ticker data is research-context v1.2.",
+ "weeklyLossBudget": 500,
+ "holdings": [
+  {
+   "ticker": "AAPL",
+   "shares": 40,
+   "stop": 345.0
+  },
+  {
+   "ticker": "NVDA",
+   "shares": 120,
+   "stop": null
+  },
+  {
+   "ticker": "MSFT",
+   "shares": 15,
+   "stop": 470.0
+  },
+  {
+   "ticker": "VRTX",
+   "shares": 10,
+   "stop": null
+  }
+ ],
+ "watchlist": [
+  "SMCI",
+  "AMD"
+ ],
+ "portfolioRisk": {
+  "contract": "alpha-engine-portfolio-risk/v1",
+  "asOfSession": "2026-12-01",
+  "currency": "USD",
+  "page": {
+   "normalWeek": {
+    "halfWidthDollars": 2310.0,
+    "halfWidthPct": 0.052,
+    "lowerDollars": -2310.0,
+    "upperDollars": 2310.0
+   },
+   "concentration": [
+    {
+     "ticker": "NVDA",
+     "valueShare": 0.31,
+     "riskShare": 0.52,
+     "flag": true
+    }
+   ]
+  },
+  "details": {
+   "portfolio": {
+    "riskContribution": [
+     {
+      "ticker": "AAPL",
+      "valueShare": 0.32,
+      "riskShare": 0.22,
+      "flag": false
+     },
+     {
+      "ticker": "NVDA",
+      "valueShare": 0.31,
+      "riskShare": 0.52,
+      "flag": true
+     },
+     {
+      "ticker": "MSFT",
+      "valueShare": 0.17,
+      "riskShare": 0.1,
+      "flag": false
+     },
+     {
+      "ticker": "VRTX",
+      "valueShare": 0.2,
+      "riskShare": 0.16,
+      "flag": false
+     }
+    ]
+   }
+  }
+ }
+}

@@ -160,8 +160,8 @@
    "tableAsOf": "2026-05-27",
    "state": {
     "move1": {
-     "value": 2.9,
-     "bucket": ">=2.5"
+     "value": 1.4,
+     "bucket": "1..2.5"
     },
     "volst": {
      "value": 61.0,
@@ -204,7 +204,7 @@
      }
     }
    ],
-   "summary": "Historically, after days with a similar move (60 independent episodes) stocks moved 1.2\u00d7 more than their usual 5-session range; the average outcome was not different from normal."
+   "summary": "Historically, after days with a similar move (60 independent episodes) stocks moved 1.2× more than their usual 5-session range; the average outcome was not different from normal."
   }
  },
  "VRTX": {
@@ -307,5 +307,311 @@
    ],
    "summary": "Historically, situations like today's (31 independent episodes) were followed by a rise 51% of the time over 5 sessions; no reliable difference from a normal week."
   }
+ },
+ "MSFT": {
+  "contract": "alpha-engine-market-research/v1.2",
+  "symbol": "MSFT",
+  "asOfSession": "2026-12-01",
+  "status": "available",
+  "metrics": {
+   "entry_price": 512.4
+  },
+  "priceRange": {
+   "method": "price_range/v2",
+   "featureSession": "2026-12-01",
+   "availableAt": "2026-12-01T22:13:35Z",
+   "close": 512.4,
+   "horizons": {
+    "5": {
+     "lower80": 491.39,
+     "upper80": 533.41,
+     "lower50": 502.15,
+     "upper50": 522.65,
+     "width80Pct": 0.082,
+     "width50Pct": 0.04
+    }
+   }
+  },
+  "rangeReliability": {
+   "scope": "pooled across the forecast universe; not specific to this ticker",
+   "target": {
+    "coverage80": 0.8,
+    "coverage50": 0.5
+   },
+   "historicalSimulation": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.79,
+     "coverage50": 0.49,
+     "n": 6557,
+     "asOf": "2026-12-01T22:13:35Z",
+     "testWindow": [
+      "2025-11-24",
+      "2026-12-01"
+     ]
+    }
+   ]
+  },
+  "marketState": {
+   "asOfSession": "2026-12-01",
+   "vixClose": 19.3,
+   "vixToVix3m": 0.93,
+   "spyRealizedVol21": 0.162
+  },
+  "directionalSignal": {
+   "status": "none_validated",
+   "validatedStrategies": 0,
+   "method": "forward_eval/v1.2"
+  },
+  "baseRates": {
+   "status": "available",
+   "tableAsOf": "2026-05-27",
+   "state": {
+    "move1": {
+     "value": -0.6,
+     "bucket": "placeholder"
+    },
+    "volst": {
+     "value": 24.6,
+     "bucket": "normal"
+    },
+    "dhigh": {
+     "value": 1.0,
+     "bucket": ">=0.95"
+    },
+    "mkt": {
+     "value": 19.3,
+     "bucket": "15-25"
+    }
+   },
+   "views": [
+    {
+     "view": "full",
+     "horizons": {
+      "5": {
+       "n": 4000,
+       "episodes": 33,
+       "label": "no reliable difference",
+       "pct_up": 0.53,
+       "median": 0.002,
+       "p10": -0.06,
+       "p90": 0.07,
+       "mean": 0.002,
+       "diff_from_normal": 0.0005,
+       "diff_ci95": [
+        -0.004,
+        0.005
+       ]
+      }
+     }
+    }
+   ],
+   "summary": null
+  },
+  "_fixture": "placeholder numbers"
+ },
+ "SMCI": {
+  "contract": "alpha-engine-market-research/v1.2",
+  "symbol": "SMCI",
+  "asOfSession": "2026-12-01",
+  "status": "available",
+  "metrics": {
+   "entry_price": 33.95
+  },
+  "priceRange": {
+   "method": "price_range/v2",
+   "featureSession": "2026-12-01",
+   "availableAt": "2026-12-01T22:13:35Z",
+   "close": 33.95,
+   "horizons": {
+    "5": {
+     "lower80": 28.69,
+     "upper80": 39.21,
+     "lower50": 31.4,
+     "upper50": 36.5,
+     "width80Pct": 0.31,
+     "width50Pct": 0.15
+    }
+   }
+  },
+  "rangeReliability": {
+   "scope": "pooled across the forecast universe; not specific to this ticker",
+   "target": {
+    "coverage80": 0.8,
+    "coverage50": 0.5
+   },
+   "historicalSimulation": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.79,
+     "coverage50": 0.49,
+     "n": 6557,
+     "asOf": "2026-12-01T22:13:35Z",
+     "testWindow": [
+      "2025-11-24",
+      "2026-12-01"
+     ]
+    }
+   ]
+  },
+  "marketState": {
+   "asOfSession": "2026-12-01",
+   "vixClose": 19.3,
+   "vixToVix3m": 0.93,
+   "spyRealizedVol21": 0.162
+  },
+  "directionalSignal": {
+   "status": "none_validated",
+   "validatedStrategies": 0,
+   "method": "forward_eval/v1.2"
+  },
+  "baseRates": {
+   "status": "available",
+   "tableAsOf": "2026-05-27",
+   "state": {
+    "move1": {
+     "value": -3.1,
+     "bucket": "placeholder"
+    },
+    "volst": {
+     "value": 24.6,
+     "bucket": "normal"
+    },
+    "dhigh": {
+     "value": 1.0,
+     "bucket": ">=0.95"
+    },
+    "mkt": {
+     "value": 19.3,
+     "bucket": "15-25"
+    }
+   },
+   "views": [
+    {
+     "view": "full",
+     "horizons": {
+      "5": {
+       "n": 4000,
+       "episodes": 33,
+       "label": "no reliable difference",
+       "pct_up": 0.53,
+       "median": 0.002,
+       "p10": -0.06,
+       "p90": 0.07,
+       "mean": 0.002,
+       "diff_from_normal": 0.0005,
+       "diff_ci95": [
+        -0.004,
+        0.005
+       ]
+      }
+     }
+    }
+   ],
+   "summary": null
+  },
+  "_fixture": "placeholder numbers"
+ },
+ "AMD": {
+  "contract": "alpha-engine-market-research/v1.2",
+  "symbol": "AMD",
+  "asOfSession": "2026-12-01",
+  "status": "available",
+  "metrics": {
+   "entry_price": 168.2
+  },
+  "priceRange": {
+   "method": "price_range/v2",
+   "featureSession": "2026-12-01",
+   "availableAt": "2026-12-01T22:13:35Z",
+   "close": 168.2,
+   "horizons": {
+    "5": {
+     "lower80": 154.74,
+     "upper80": 181.66,
+     "lower50": 161.64,
+     "upper50": 174.76,
+     "width80Pct": 0.16,
+     "width50Pct": 0.078
+    }
+   }
+  },
+  "rangeReliability": {
+   "scope": "pooled across the forecast universe; not specific to this ticker",
+   "target": {
+    "coverage80": 0.8,
+    "coverage50": 0.5
+   },
+   "historicalSimulation": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.79,
+     "coverage50": 0.49,
+     "n": 6557,
+     "asOf": "2026-12-01T22:13:35Z",
+     "testWindow": [
+      "2025-11-24",
+      "2026-12-01"
+     ]
+    }
+   ]
+  },
+  "marketState": {
+   "asOfSession": "2026-12-01",
+   "vixClose": 19.3,
+   "vixToVix3m": 0.93,
+   "spyRealizedVol21": 0.162
+  },
+  "directionalSignal": {
+   "status": "none_validated",
+   "validatedStrategies": 0,
+   "method": "forward_eval/v1.2"
+  },
+  "baseRates": {
+   "status": "available",
+   "tableAsOf": "2026-05-27",
+   "state": {
+    "move1": {
+     "value": 1.2,
+     "bucket": "placeholder"
+    },
+    "volst": {
+     "value": 24.6,
+     "bucket": "normal"
+    },
+    "dhigh": {
+     "value": 1.0,
+     "bucket": ">=0.95"
+    },
+    "mkt": {
+     "value": 19.3,
+     "bucket": "15-25"
+    }
+   },
+   "views": [
+    {
+     "view": "full",
+     "horizons": {
+      "5": {
+       "n": 4000,
+       "episodes": 33,
+       "label": "no reliable difference",
+       "pct_up": 0.53,
+       "median": 0.002,
+       "p10": -0.06,
+       "p90": 0.07,
+       "mean": 0.002,
+       "diff_from_normal": 0.0005,
+       "diff_ci95": [
+        -0.004,
+        0.005
+       ]
+      }
+     }
+    }
+   ],
+   "summary": null
+  },
+  "_fixture": "placeholder numbers"
  }
 }

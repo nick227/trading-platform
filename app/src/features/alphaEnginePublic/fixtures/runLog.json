@@ -1,0 +1,67 @@
+{
+ "note": "Fixture for the planned GET /api/run-log (alpha-engine-run-log/v1): last nightly run, one entry per stage.",
+ "contract": "alpha-engine-run-log/v1",
+ "session": "2026-12-01",
+ "status": "completed_with_failures",
+ "startedAt": "2026-12-01T21:30:02Z",
+ "finishedAt": "2026-12-01T22:13:37Z",
+ "stages": [
+  {
+   "stage": "market_data",
+   "label": "Prices",
+   "startedAt": "2026-12-01T21:30:02Z",
+   "finishedAt": "2026-12-01T22:12:41Z",
+   "status": "partial",
+   "count": 4842,
+   "unit": "symbols",
+   "failed": 37,
+   "error": "37 symbols returned no bar (delisted or halted)"
+  },
+  {
+   "stage": "discovery",
+   "label": "Discovery",
+   "startedAt": "2026-12-01T22:12:44Z",
+   "finishedAt": "2026-12-01T22:13:30Z",
+   "status": "succeeded",
+   "count": 7,
+   "unit": "strategies"
+  },
+  {
+   "stage": "predictions",
+   "label": "Predictions",
+   "startedAt": "2026-12-01T22:13:30Z",
+   "finishedAt": "2026-12-01T22:13:33Z",
+   "status": "succeeded",
+   "count": 412,
+   "unit": "predictions"
+  },
+  {
+   "stage": "ranges",
+   "label": "Ranges",
+   "startedAt": "2026-12-01T22:13:33Z",
+   "finishedAt": "2026-12-01T22:13:36Z",
+   "status": "succeeded",
+   "count": 278,
+   "unit": "ranges"
+  },
+  {
+   "stage": "etf_shadow",
+   "label": "ETF ranges (shadow)",
+   "startedAt": "2026-12-01T22:13:36Z",
+   "finishedAt": "2026-12-01T22:13:36Z",
+   "status": "failed",
+   "count": 0,
+   "unit": "ranges",
+   "error": "no ETF bars for 2026-12-01"
+  },
+  {
+   "stage": "evaluation",
+   "label": "Scoring",
+   "startedAt": "2026-12-01T22:13:36Z",
+   "finishedAt": "2026-12-01T22:13:37Z",
+   "status": "succeeded",
+   "count": 695,
+   "unit": "ranges scored"
+  }
+ ]
+}

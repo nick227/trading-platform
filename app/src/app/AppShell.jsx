@@ -25,7 +25,11 @@ const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/
 const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgentPage'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
-const AlphaEnginePublicPage = lazy(() => import('../features/alphaEnginePublic/AlphaEnginePublicPage'))
+const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/AlphaEngineLayout'))
+const AlphaEngineToday = lazy(() => import('../features/alphaEnginePublic/TodayTab'))
+const AlphaEngineLastNight = lazy(() => import('../features/alphaEnginePublic/LastNightTab'))
+const AlphaEngineTrackRecord = lazy(() => import('../features/alphaEnginePublic/TrackRecordTab'))
+const AlphaEngineInventory = lazy(() => import('../features/alphaEnginePublic/InventoryTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
@@ -155,8 +159,13 @@ export function AppShell() {
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/research" element={<Navigate to="/assets" replace />} />
-        <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEnginePublicPage /></Suspense>} />
-        <Route path="/alpha-engine/*" element={<LegacyEngineConsoleRedirect />} />
+        <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense>}>
+          <Route index element={<Suspense fallback={null}><AlphaEngineToday /></Suspense>} />
+          <Route path="last-night" element={<Suspense fallback={null}><AlphaEngineLastNight /></Suspense>} />
+          <Route path="track-record" element={<Suspense fallback={null}><AlphaEngineTrackRecord /></Suspense>} />
+          <Route path="inventory" element={<Suspense fallback={null}><AlphaEngineInventory /></Suspense>} />
+          <Route path="*" element={<LegacyEngineConsoleRedirect />} />
+        </Route>
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
         <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />

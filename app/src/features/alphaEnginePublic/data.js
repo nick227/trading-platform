@@ -1,45 +1,47 @@
 /**
- * Data for the public Alpha Engine page. Every section has its own loader and fails on its own.
+ * Data for /alpha-engine. One loader per section; a rejected or empty result hides only that section.
  *
- * SOURCE is 'fixture' until the engine endpoints are wired (research-context v1.2, portfolio risk, and a
- * /api/track-record endpoint that does not exist yet). Swapping a loader to the live API changes nothing else:
- * each returns the same shape as the endpoint, and a rejected or empty result hides only its own section.
+ * Until the engine endpoints are wired, loaders read fixtures in the endpoints' exact shapes:
+ *   research-context v1.2 (live) · POST /api/portfolio/risk v1 (live) · GET /api/track-record (#70)
+ *   GET /api/run-log (queued) · GET /api/capabilities (queued)
+ * Fixtures are never served in a production build: there every fixture loader rejects, so its section hides.
  */
-import marketWeather from './fixtures/marketWeather.json'
 import rangeContexts from './fixtures/rangeContexts.json'
+import today from './fixtures/today.json'
 import trackRecord from './fixtures/trackRecord.json'
 import whatWeTested from './fixtures/whatWeTested.json'
-import engineHealth from './fixtures/engineHealth.json'
+import runLog from './fixtures/runLog.json'
+import capabilities from './fixtures/capabilities.json'
 
 export const SOURCE = 'fixture'
+const FIXTURES_ALLOWED = !import.meta.env.PROD
 
 export const VERDICT = { shipped: 'Shipped', passed: 'Passed', did_not_help: "Didn't help", testing: 'Still testing' }
+/** The public page's three chips. */
+export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed', testing: 'testing' }
 
-const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 0))
+const fixture = (value) =>
+  FIXTURES_ALLOWED
+    ? new Promise((resolve) => setTimeout(() => resolve(value), 0))
+    : Promise.reject(new Error('fixtures are not served in production'))
 
-/** SPY: research-context (market state, sentence) + portfolio risk for one share (the normal-week range). */
-export function loadMarketWeather() {
-  return later(marketWeather)
-}
-
-/** research-context v1.2 for one ticker; resolves null when the engine has no context for it. */
+/** research-context v1.2; null when the engine has no context for the ticker. */
 export function loadRangeContext(ticker) {
   const symbol = String(ticker ?? '').trim().toUpperCase()
-  return later(rangeContexts[symbol] ?? null)
+  return fixture(rangeContexts[symbol] ?? null)
 }
 
-export const SAMPLE_TICKERS = Object.keys(rangeContexts)
+export const SAMPLE_TICKERS = ['AAPL', 'NVDA', 'SMCI']
 
-/** Shape of the planned /api/track-record: { weekly: [{week, promised, actual, n}], byBand: [{band, coverage, n}],
- *  misses: [{symbol, date, range: [low, high], actual}] }. */
-export function loadTrackRecord() {
-  return later(trackRecord)
+/** Holdings + watchlist (TradeLoom), portfolio risk for the holdings, and research-context for every ticker. */
+export async function loadToday() {
+  const base = await fixture(today)
+  const tickers = [...base.holdings.map((h) => h.ticker), ...base.watchlist]
+  const contexts = Object.fromEntries(tickers.map((t) => [t, rangeContexts[t] ?? null]))
+  return { ...base, contexts }
 }
 
-export function loadWhatWeTested() {
-  return later(whatWeTested)
-}
-
-export function loadEngineHealth() {
-  return later(engineHealth)
-}
+export const loadTrackRecord = () => fixture(trackRecord)
+export const loadWhatWeTested = () => fixture(whatWeTested)
+export const loadRunLog = () => fixture(runLog)
+export const loadCapabilities = () => fixture(capabilities)

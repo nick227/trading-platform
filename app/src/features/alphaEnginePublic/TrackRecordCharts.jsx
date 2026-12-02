@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 
 /** The container's width in CSS pixels, so the SVG draws 1:1 and its text stays readable at any size. */
-function useWidth(initial = 720) {
+export function useWidth(initial = 720) {
   const ref = useRef(null)
   const [width, setWidth] = useState(initial)
   useEffect(() => {
