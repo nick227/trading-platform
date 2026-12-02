@@ -24,7 +24,9 @@
     "test:app": "npm test --workspace=app",
     "test:server": "npm test --workspace=server",
     "e2e": "npm run e2e --workspace=app",
-    "install:all": "npm install && npm install --workspace=app && npm install --workspace=server && npm install --workspace=worker"
+    "install:all": "npm install && npm install --workspace=app && npm install --workspace=server && npm install --workspace=worker",
+    "workspace:install": "node scripts/install-workspace-runner.mjs",
+    "workspace:check": "node scripts/install-workspace-runner.mjs --check"
   },
   "devDependencies": {
     "concurrently": "^9.2.1"
