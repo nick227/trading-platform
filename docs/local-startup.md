@@ -3,7 +3,10 @@
 Run `npm run dev` from the parent `alpha-trading-platform` directory. Its local
 runner starts Alpha Engine, the TradeLoom API, the separate worker and Vite.
 `dev:all` additionally starts the optional Streamlit dashboard. The parent
-runner is outside this Git repository.
+runner is installed outside this Git repository from the versioned
+`scripts/workspace/package.json` here. Run `npm run workspace:install` from
+TradeLoom to install/update it; `npm run workspace:check` verifies it matches.
+The installer preserves unrelated parent scripts and rejects unrelated workspaces.
 
 The API listens immediately. Cache warm-up probes engine health with a five-second
 timeout, retries failed initialization with bounded backoff (ten attempts, at most
