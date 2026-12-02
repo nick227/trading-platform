@@ -395,8 +395,8 @@ export const engineClient = {
   },
 
   /** Alpha Engine operational health check. */
-  async getHealth() {
-    return engineFetch('/health')
+  async getHealth(options = {}) {
+    return engineFetch('/health', options)
   },
 
   /** Retrieve a verified research publication record by ID directly from Alpha Engine. */
@@ -961,30 +961,47 @@ export const engineClient = {
   }
 }
 
-// Cache warming function - call at server boot
-export async function warmCache() {
-  console.log('[cache_warm] Starting cache warm-up...')
-  const startTime = Date.now()
-
-  try {
-    // Prime rankings (canonical cache)
-    await engineClient.getTopRankings(50)
-    console.log('[cache_warm] Rankings cache primed')
-
-    // Prime movers
-    await engineClient.getRankingMovers(50)
-    console.log('[cache_warm] Movers cache primed')
-
-    // Prime major quotes
-    const majors = ['SPY', 'QQQ', 'IWM', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'NVDA', 'META']
-    await Promise.all(majors.map(ticker => engineClient.getQuote(ticker).catch(() => null)))
-    console.log('[cache_warm] Major quotes cache primed')
-
-    const elapsed = Date.now() - startTime
-    console.log(`[cache_warm] Complete in ${elapsed}ms`)
-  } catch (error) {
-    console.error('[cache_warm] Failed:', error.message)
+// Best-effort boot warm-up: the API can start before the engine. Retry only
+// unfinished entries, with bounded backoff; never report swallowed quote failures
+// as a successfully primed cache.
+export async function warmCache({
+  attempts = 10,
+  retryDelayMs = 2000,
+  sleep = ms => new Promise(resolve => {
+    const timer = setTimeout(resolve, ms)
+    timer.unref?.()
+  }),
+} = {}) {
+  const majors = ['SPY', 'QQQ', 'IWM', 'AAPL', 'MSFT', 'GOOGL', 'AMZN', 'TSLA', 'NVDA', 'META']
+  const pending = new Map([
+    ['rankings', () => engineClient.getTopRankings(50)],
+    ['movers', () => engineClient.getRankingMovers(50)],
+    ...majors.map(ticker => [ticker, () => engineClient.getQuote(ticker)]),
+  ])
+  for (let attempt = 1; attempt <= attempts; attempt++) {
+    try {
+      const health = await engineClient.getHealth({ signal: AbortSignal.timeout(5000) })
+      if (health?.status !== 'ok') throw new Error('Alpha Engine is not ready')
+      await Promise.all([...pending].map(async ([key, prime]) => {
+        try {
+          await prime()
+          pending.delete(key)
+        } catch {
+          // Keep this entry pending; successful entries are not fetched again.
+        }
+      }))
+      if (!pending.size) {
+        console.log('[cache_warm] Complete')
+        return true
+      }
+      console.warn(`[cache_warm] Attempt ${attempt}/${attempts}: pending ${[...pending.keys()].join(', ')}`)
+    } catch {
+      console.warn(`[cache_warm] Attempt ${attempt}/${attempts}: waiting for Alpha Engine readiness`)
+    }
+    if (attempt < attempts) await sleep(Math.min(retryDelayMs * 2 ** (attempt - 1), 30000))
   }
+  console.warn('[cache_warm] Retry budget exhausted; request-time cache loading remains available')
+  return false
 }
 
 // Get cache metrics for monitoring
