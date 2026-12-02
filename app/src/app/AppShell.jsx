@@ -25,7 +25,13 @@ const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/
 const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgentPage'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
-const AlphaEnginePage = lazy(() => import('../features/alphaEngine/AlphaEnginePage'))
+const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/AlphaEngineLayout'))
+const AlphaEngineIndex = lazy(() => import('../features/alphaEnginePublic/IndexTab'))
+const AlphaEngineMyStocks = lazy(() => import('../features/alphaEnginePublic/MyStocksTab'))
+const AlphaEngineLookup = lazy(() => import('../features/alphaEnginePublic/LookupTab'))
+const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
+const AlphaEngineResearch = lazy(() => import('../features/alphaEnginePublic/ResearchTab'))
+const AlphaEngineAdmin = lazy(() => import('../features/alphaEnginePublic/AdminTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
@@ -105,6 +111,7 @@ function AppLayout() {
       '/opportunities': 'Stocks',
       '/ops': 'Operations',
       '/alpha-engine': 'Alpha Engine',
+      '/admin/alpha-engine': 'Admin — Engine console',
       '/admin': 'Admin — Today',
       '/admin/users': 'Admin — Customers',
       '/admin/trading': 'Admin — Orders',
@@ -142,13 +149,27 @@ function AppLayout() {
   )
 }
 
+/** The engine console moved under /admin; old deep links keep working for admins. */
+function LegacyEngineConsoleRedirect() {
+  const location = useLocation()
+  return <Navigate to={`/admin${location.pathname}${location.search}`} replace />
+}
+
 export function AppShell() {
   return (
     <Routes>
       <Route element={<AppLayout />}>
         <Route path="/" element={<HomeRoute />} />
         <Route path="/research" element={<Navigate to="/assets" replace />} />
-        <Route path="/alpha-engine/*" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEnginePage /></Suspense></Protected>} />
+        <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense>}>
+          <Route index element={<Suspense fallback={null}><AlphaEngineIndex /></Suspense>} />
+          <Route path="my-stocks" element={<Suspense fallback={null}><AlphaEngineMyStocks /></Suspense>} />
+          <Route path="lookup" element={<Suspense fallback={null}><AlphaEngineLookup /></Suspense>} />
+          <Route path="accuracy" element={<Suspense fallback={null}><AlphaEngineAccuracy /></Suspense>} />
+          <Route path="research" element={<Suspense fallback={null}><AlphaEngineResearch /></Suspense>} />
+          <Route path="admin" element={<AdminRoute><Suspense fallback={null}><AlphaEngineAdmin /></Suspense></AdminRoute>} />
+          <Route path="*" element={<LegacyEngineConsoleRedirect />} />
+        </Route>
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
         <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />

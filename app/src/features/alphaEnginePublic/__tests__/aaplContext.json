@@ -1,0 +1,103 @@
+{
+ "AAPL": {
+  "contract": "alpha-engine-market-research/v1.2",
+  "symbol": "AAPL",
+  "asOfSession": "2026-12-01",
+  "status": "available",
+  "metrics": {
+   "entry_price": 351.19
+  },
+  "priceRange": {
+   "method": "price_range/v2",
+   "featureSession": "2026-12-01",
+   "availableAt": "2026-12-01T22:13:35Z",
+   "close": 351.19,
+   "horizons": {
+    "5": {
+     "lower80": 334.6,
+     "upper80": 369.67,
+     "lower50": 343.29,
+     "upper50": 359.97,
+     "width80Pct": 0.0999,
+     "width50Pct": 0.0475
+    }
+   }
+  },
+  "rangeReliability": {
+   "scope": "pooled across the forecast universe; not specific to this ticker",
+   "target": {
+    "coverage80": 0.8,
+    "coverage50": 0.5
+   },
+   "historicalSimulation": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.79,
+     "coverage50": 0.49,
+     "n": 6557,
+     "asOf": "2026-12-01T22:13:35Z",
+     "testWindow": [
+      "2025-11-24",
+      "2026-12-01"
+     ]
+    }
+   ]
+  },
+  "marketState": {
+   "asOfSession": "2026-12-01",
+   "vixClose": 19.3,
+   "vixToVix3m": 0.93,
+   "spyRealizedVol21": 0.162
+  },
+  "directionalSignal": {
+   "status": "none_validated",
+   "validatedStrategies": 0,
+   "method": "forward_eval/v1.2"
+  },
+  "baseRates": {
+   "status": "available",
+   "tableAsOf": "2026-05-27",
+   "state": {
+    "move1": {
+     "value": 0.45,
+     "bucket": "-1..1"
+    },
+    "volst": {
+     "value": 24.6,
+     "bucket": "normal"
+    },
+    "dhigh": {
+     "value": 1.0,
+     "bucket": ">=0.95"
+    },
+    "mkt": {
+     "value": 19.3,
+     "bucket": "15-25"
+    }
+   },
+   "views": [
+    {
+     "view": "full",
+     "horizons": {
+      "5": {
+       "n": 4000,
+       "episodes": 33,
+       "label": "no reliable difference",
+       "pct_up": 0.53,
+       "median": 0.002,
+       "p10": -0.06,
+       "p90": 0.07,
+       "mean": 0.002,
+       "diff_from_normal": 0.0005,
+       "diff_ci95": [
+        -0.004,
+        0.005
+       ]
+      }
+     }
+    }
+   ],
+   "summary": "Historically, situations like today's (33 independent episodes) were followed by a rise 53% of the time over 5 sessions; no reliable difference from a normal week."
+  }
+ }
+}
