@@ -4,19 +4,19 @@
   "source": "pre-declared band-calibration test on held-out stock data (2026-05-28 to 2026-11-27, 122,877 stock-weeks); one-time measurement, not live",
   "rows": [
    {
-    "band": "Quiet day (under 1× usual move)",
+    "band": "Under 1× average daily move",
     "v2": 0.781,
     "adjusted": 0.769,
     "n": 89045
    },
    {
-    "band": "Busy day (1–2.5× usual)",
+    "band": "1–2.5× average daily move",
     "v2": 0.758,
     "adjusted": 0.789,
     "n": 30978
    },
    {
-    "band": "Big move (2.5× usual or more)",
+    "band": "2.5× average or more",
     "v2": 0.718,
     "adjusted": 0.819,
     "n": 2854

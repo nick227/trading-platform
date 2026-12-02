@@ -1,7 +1,7 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import rangeContexts from '../fixtures/rangeContexts.json'
+import rangeContexts from './aaplContext.json'
 import RangeCard from '../RangeCard'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))

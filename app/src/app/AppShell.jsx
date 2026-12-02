@@ -26,10 +26,11 @@ const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgent
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/AlphaEngineLayout'))
-const AlphaEngineToday = lazy(() => import('../features/alphaEnginePublic/TodayTab'))
-const AlphaEngineLastNight = lazy(() => import('../features/alphaEnginePublic/LastNightTab'))
-const AlphaEngineTrackRecord = lazy(() => import('../features/alphaEnginePublic/TrackRecordTab'))
-const AlphaEngineInventory = lazy(() => import('../features/alphaEnginePublic/InventoryTab'))
+const AlphaEngineMyStocks = lazy(() => import('../features/alphaEnginePublic/MyStocksTab'))
+const AlphaEngineLookup = lazy(() => import('../features/alphaEnginePublic/LookupTab'))
+const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
+const AlphaEngineResearch = lazy(() => import('../features/alphaEnginePublic/ResearchTab'))
+const AlphaEngineAdmin = lazy(() => import('../features/alphaEnginePublic/AdminTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
@@ -160,10 +161,11 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         <Route path="/research" element={<Navigate to="/assets" replace />} />
         <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense>}>
-          <Route index element={<Suspense fallback={null}><AlphaEngineToday /></Suspense>} />
-          <Route path="last-night" element={<Suspense fallback={null}><AlphaEngineLastNight /></Suspense>} />
-          <Route path="track-record" element={<Suspense fallback={null}><AlphaEngineTrackRecord /></Suspense>} />
-          <Route path="inventory" element={<Suspense fallback={null}><AlphaEngineInventory /></Suspense>} />
+          <Route index element={<Suspense fallback={null}><AlphaEngineMyStocks /></Suspense>} />
+          <Route path="lookup" element={<Suspense fallback={null}><AlphaEngineLookup /></Suspense>} />
+          <Route path="accuracy" element={<Suspense fallback={null}><AlphaEngineAccuracy /></Suspense>} />
+          <Route path="research" element={<Suspense fallback={null}><AlphaEngineResearch /></Suspense>} />
+          <Route path="admin" element={<AdminRoute><Suspense fallback={null}><AlphaEngineAdmin /></Suspense></AdminRoute>} />
           <Route path="*" element={<LegacyEngineConsoleRedirect />} />
         </Route>
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />

@@ -1,6 +1,6 @@
 import { useConsoleSection } from './useConsoleSection'
 import staticData from './consoleStatic.json'
-import whatWeTested from '../alphaEnginePublic/fixtures/whatWeTested.json'
+import whatWeTested from '../alphaEnginePublic/researchLedger.json'
 import { VERDICT } from '../alphaEnginePublic/data'
 import '../alphaEnginePublic/alphaEnginePublic.css'
 import './console.css'
@@ -33,7 +33,7 @@ function Panel({ title, note, state, children }) {
   )
 }
 
-function PipelineHealth() {
+export function PipelineHealth() {
   const summary = useConsoleSection('summary', {})
   const market = useConsoleSection('market', { limit: 1 })
   const foundation = useConsoleSection('foundation', {})
@@ -79,7 +79,7 @@ function PipelineHealth() {
   )
 }
 
-function RangeCoverage() {
+export function RangeCoverage() {
   const summary = useConsoleSection('summary', {})
   const band = staticData.coverageByMoveSize
   const live = staticData.liveCheck

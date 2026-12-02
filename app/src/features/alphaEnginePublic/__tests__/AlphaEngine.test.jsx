@@ -1,148 +1,151 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
-import rangeContexts from '../fixtures/rangeContexts.json'
-import today from '../fixtures/today.json'
-import { checkStock, decide, todaysMoves, portfolioRisk, stopBelowRange, weekRange } from '../rules'
+import aapl from './aaplContext.json'
+import { holdingRows, portfolioSummary, sizePosition, stopBelowRange, range } from '../rules'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 let auth = { user: null }
 vi.mock('../../../app/AuthProvider', () => ({ useAuth: () => auth }))
-const fail = { run: false, track: false, caps: false }
-vi.mock('../data', async (orig) => {
-  const real = await orig()
-  return {
-    ...real,
-    loadRunLog: () => (fail.run ? Promise.reject(new Error('down')) : real.loadRunLog()),
-    loadTrackRecord: () => (fail.track ? Promise.reject(new Error('down')) : real.loadTrackRecord()),
-    loadCapabilities: () => (fail.caps ? Promise.reject(new Error('down')) : real.loadCapabilities()),
+const api = { fail: new Set() }
+vi.mock('../../../api/client', () => ({ get: vi.fn((path) => respond(path)) }))
+
+const CTX = aapl.AAPL
+const ctxFor = (t, move = 0.45) => ({ ...CTX, symbol: t, baseRates: { ...CTX.baseRates, state: { ...CTX.baseRates.state, move1: { value: move } } } })
+const RISK = { page: { normalWeek: { lowerDollars: -812.4, upperDollars: 812.4, halfWidthPct: 0.052 } },
+  details: { portfolio: { riskContribution: [
+    { ticker: 'AAPL', valueShare: 0.6, riskShare: 0.45 }, { ticker: 'NVDA', valueShare: 0.3, riskShare: 0.5 }, { ticker: 'SMCI', valueShare: 0.1, riskShare: 0.05 }] },
+  reliability: { portfolioRanges: { coverage80: 0.78 } } } }
+const MY = { session: '2026-12-01', holdings: [{ ticker: 'AAPL', shares: 10 }, { ticker: 'NVDA', shares: 20 }, { ticker: 'SMCI', shares: 5 }, { ticker: 'ZZZZ', shares: 1 }],
+  contexts: { AAPL: ctxFor('AAPL'), NVDA: ctxFor('NVDA', 1.2), SMCI: ctxFor('SMCI', -3.1) }, portfolioRisk: RISK }
+const ACC = { session: '2026-12-01', target: 0.8, live: [], backtest: [
+  { horizonSessions: 5, coverage80: 0.792, ci95: [0.705, 0.806], forecasts: 6295, testWindow: ['2025-11-24', '2026-12-01'] },
+  { horizonSessions: 21, coverage80: 0.748, ci95: [0.59, 0.80], forecasts: 1264 }] }
+
+function respond(path) {
+  const key = path.split('?')[0]
+  if (api.fail.has(key)) return Promise.reject(Object.assign(new Error('HTTP 503'), { status: 503 }))
+  if (key === '/alpha-engine/public/accuracy') return Promise.resolve(ACC)
+  if (key === '/alpha-engine/public/my-stocks') return Promise.resolve(MY)
+  if (key.startsWith('/alpha-engine/public/stock/')) {
+    const t = key.split('/').pop()
+    return t === 'ZZZZ' ? Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 })) : Promise.resolve(ctxFor(t))
   }
-})
+  return Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 }))
+}
 
 const { default: Layout } = await import('../AlphaEngineLayout')
-const { default: TodayTab } = await import('../TodayTab')
-const { default: LastNightTab } = await import('../LastNightTab')
-const { default: TrackRecordTab } = await import('../TrackRecordTab')
-const { default: InventoryTab } = await import('../InventoryTab')
+const { default: MyStocksTab } = await import('../MyStocksTab')
+const { default: LookupTab } = await import('../LookupTab')
+const { default: AccuracyTab } = await import('../AccuracyTab')
+const { default: ResearchTab } = await import('../ResearchTab')
 
 function renderAt(path) {
   return render(
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/alpha-engine" element={<Layout />}>
-          <Route index element={<TodayTab />} />
-          <Route path="last-night" element={<LastNightTab />} />
-          <Route path="track-record" element={<TrackRecordTab />} />
-          <Route path="inventory" element={<InventoryTab />} />
+          <Route index element={<MyStocksTab />} />
+          <Route path="lookup" element={<LookupTab />} />
+          <Route path="accuracy" element={<AccuracyTab />} />
+          <Route path="research" element={<ResearchTab />} />
         </Route>
       </Routes>
     </MemoryRouter>,
   )
 }
 
-beforeEach(() => {
-  auth = { user: null }
-  Object.assign(fail, { run: false, track: false, caps: false })
-})
+beforeEach(() => { auth = { user: null }; api.fail = new Set() })
 
 describe('rules', () => {
-  const ctx = (sym) => rangeContexts[sym]
-  const withMove = (sym, v) => ({ ...ctx(sym), baseRates: { ...ctx(sym).baseRates, state: { move1: { value: v } } } })
-
-  it('Wait beats every other rule when today moved 2.5× usual or more', () => {
-    const r = decide({ ticker: 'AAPL', held: true, stop: 345 }, withMove('AAPL', -2.6), { valueShare: 0.1, riskShare: 0.5 }, 500)
-    expect(r).toMatchObject({ action: 'Wait', number: '2.6×' })
+  it('holdings: Wait first, then Trim, else Hold; uncovered tickers listed apart', () => {
+    const { rows, uncovered } = holdingRows(MY)
+    expect(rows.map((r) => [r.ticker, r.action])).toEqual([['AAPL', 'Hold'], ['NVDA', 'Trim'], ['SMCI', 'Wait']])
+    expect(uncovered).toEqual(['ZZZZ'])
+    expect(rows[0].stop).toBe(334.5)
+    expect(rows[0].lossAtStop).toBeCloseTo(10 * (351.19 - 334.5))
   })
-  it('Stop when the existing stop sits inside the 50% range, suggesting one below the 80% range', () => {
-    const r = decide({ ticker: 'AAPL', held: true, stop: 345 }, ctx('AAPL'), null, 500)
-    expect(r).toMatchObject({ action: 'Stop', number: '$334.50' })
-  })
-  it('Trim when risk share is over 1.5× money share; Hold otherwise', () => {
-    expect(decide({ ticker: 'AAPL', held: true }, ctx('AAPL'), { valueShare: 0.2, riskShare: 0.31 }, 500).action).toBe('Trim')
-    expect(decide({ ticker: 'AAPL', held: true }, ctx('AAPL'), { valueShare: 0.2, riskShare: 0.29 }, 500).action).toBe('Hold')
-  })
-  it('reasons stay within six words', () => {
-    const rows = todaysMoves({ ...today, contexts: rangeContexts })
-    expect(rows.map((r) => r.action)).toEqual(['Stop', 'Trim', 'Hold', 'Hold', 'Wait', 'Size'])
-    for (const r of rows) expect(r.reason.split(/\s+/).length).toBeLessThanOrEqual(6)
-  })
-  it('max shares keep a stopped-out loss within the budget', () => {
-    const res = checkStock(ctx('AAPL'), 500)
-    expect(res.stop).toBe(stopBelowRange(weekRange(ctx('AAPL'))))
-    expect(res.shares * (res.range.close - res.stop)).toBeLessThanOrEqual(500)
+  it('position size keeps a stopped-out loss within the budget', () => {
+    const res = sizePosition(CTX, 500)
+    expect(res.stop).toBe(stopBelowRange(range(CTX)))
+    expect(res.lossAtStop).toBeLessThanOrEqual(500)
     expect((res.shares + 1) * (res.range.close - res.stop)).toBeGreaterThan(500)
-    expect(res.stop).toBeLessThan(res.range.lower80)
   })
-  it('portfolio risk: bad-week dollars and the biggest risk driver', () => {
-    expect(portfolioRisk(today.portfolioRisk)).toEqual({ badWeek: -2310, driver: { ticker: 'NVDA', riskShare: 0.52 } })
-    expect(portfolioRisk({})).toBeNull()
+  it('portfolio summary', () => {
+    expect(portfolioSummary(RISK)).toMatchObject({ badWeek: -812.4, top: { ticker: 'NVDA' }, coverage: 0.78 })
+    expect(portfolioSummary({})).toBeNull()
   })
 })
 
-describe('/alpha-engine page', () => {
-  it('signed out: intro, four tabs, sign-in prompts in place of moves and risk, and Check a stock', async () => {
+describe('/alpha-engine', () => {
+  it('signed out: direct intro, four tabs (no Admin), sign-in in place of holdings', async () => {
     renderAt('/alpha-engine')
-    expect(screen.getByRole('heading', { name: 'Alpha Engine' })).toBeInTheDocument()
     const tabs = within(screen.getByRole('navigation', { name: 'Alpha Engine' })).getAllByRole('link')
-    expect(tabs.map((t) => t.textContent)).toEqual(['Today', 'Last night', 'Track record', 'Inventory'])
-    expect(screen.getAllByRole('link', { name: 'Sign in' })).toHaveLength(2)
-    expect(await screen.findByText('max shares')).toBeInTheDocument()
-    expect(screen.queryByText('Your moves today', { selector: 'table *' })).toBeNull()
+    expect(tabs.map((t) => t.textContent)).toEqual(['My stocks', 'Stock lookup', 'Accuracy', 'Research'])
+    expect(await screen.findByText('Prices through 2026-12-01')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('signed in: one row per holding and watchlist stock, and the portfolio bad week', async () => {
-    auth = { user: { id: 'u1' } }
+  it('admins also get the Admin tab', () => {
+    auth = { user: { id: 'a', role: 'admin' } }
+    renderAt('/alpha-engine/research')
+    expect(within(screen.getByRole('navigation', { name: 'Alpha Engine' })).getByRole('link', { name: 'Admin' })).toBeInTheDocument()
+  })
+
+  it('signed in: portfolio numbers and one row per covered holding', async () => {
+    auth = { user: { id: 'u1', role: 'user' } }
     renderAt('/alpha-engine')
-    const table = await screen.findByRole('table')
-    expect(within(table).getAllByRole('row')).toHaveLength(1 + 6)
-    expect(await screen.findByText('−$2,310')).toBeInTheDocument()
-    expect(screen.getByText('of that risk is NVDA')).toBeInTheDocument()
+    expect(await screen.findByText('−$812')).toBeInTheDocument()
+    const table = screen.getByRole('table')
+    expect(within(table).getAllByRole('row')).toHaveLength(1 + 3)
+    expect(within(table).getAllByText('$334.50')).toHaveLength(3)
+    expect(screen.getByText(/No weekly range for ZZZZ/)).toBeInTheDocument()
   })
 
-  it('Check a stock: looks up a ticker with a budget, and says when there is no range', async () => {
-    renderAt('/alpha-engine')
-    await screen.findByText('max shares')
-    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'smci' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
-    expect(await screen.findByText(/unusual/)).toBeInTheDocument()
-    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'ZZZZ' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Check' }))
-    expect(await screen.findByText('No range for ZZZZ.')).toBeInTheDocument()
-  })
-
-  it('Last night: a timeline with counts, failures marked', async () => {
-    renderAt('/alpha-engine/last-night')
-    expect(await screen.findByText('Ranges')).toBeInTheDocument()
-    expect(screen.getByText(/^Failed · /)).toBeInTheDocument()
-    expect(screen.getByText(/^37 failed · /)).toBeInTheDocument()
-  })
-
-  it('Track record: one number and the weekly chart', async () => {
-    renderAt('/alpha-engine/track-record')
-    expect(await screen.findByText('of weekly ranges held · target 80%')).toBeInTheDocument()
-    expect(screen.getByText('Show as table')).toBeInTheDocument()
-  })
-
-  it('Inventory: capabilities from the manifest and tests with verdict chips', async () => {
-    renderAt('/alpha-engine/inventory')
-    expect(await screen.findByText('Weekly price range')).toBeInTheDocument()
-    expect(screen.getAllByText('Failed').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Passed').length).toBeGreaterThan(0)
-    expect(screen.getAllByText('Testing').length).toBeGreaterThan(0)
-  })
-
-  it('sections hide themselves when their data fails, with no error text', async () => {
-    Object.assign(fail, { run: true, track: true, caps: true })
-    renderAt('/alpha-engine/inventory')
-    expect(await screen.findByText("What's being tested")).toBeInTheDocument()
-    expect(screen.queryByText('Capabilities')).toBeNull()
-    expect(screen.queryByText(/down|error/i)).toBeNull()
-  })
-
-  it('has no judgement labels', async () => {
-    auth = { user: { id: 'u1' } }
+  it('signed in but the engine is down: holdings sections hide, no error text', async () => {
+    auth = { user: { id: 'u1', role: 'user' } }
+    api.fail.add('/alpha-engine/public/my-stocks')
     const { container } = renderAt('/alpha-engine')
-    await screen.findByText('−$2,310')
-    expect(container.textContent).not.toMatch(/\b(calm|quiet day|elevated|stressed)\b/i)
+    await screen.findByText('Prices through 2026-12-01')
+    expect(screen.queryByRole('table')).toBeNull()
+    expect(container.textContent).not.toMatch(/503|error/i)
+  })
+
+  it('stock lookup: size, stop and engine data; a clear line when there is none', async () => {
+    renderAt('/alpha-engine/lookup')
+    expect(await screen.findByText('Max shares')).toBeInTheDocument()
+    expect(screen.getByText('Engine data for AAPL')).toBeInTheDocument()
+    expect(screen.getByText('Weekly range (80%)')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Ticker'), { target: { value: 'zzzz' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Calculate' }))
+    expect(await screen.findByText(/No engine data for ZZZZ/)).toBeInTheDocument()
+  })
+
+  it('accuracy: backtest per horizon, live pending, and by move size', async () => {
+    renderAt('/alpha-engine/accuracy')
+    expect(await screen.findByText('79.2%')).toBeInTheDocument()
+    expect(screen.getByText('74.8%')).toBeInTheDocument()
+    expect(screen.getByText(/0 live ranges have finished/)).toBeInTheDocument()
+    expect(screen.getByText('2.5× average or more')).toBeInTheDocument()
+  })
+
+  it('accuracy hides when the engine is down', async () => {
+    api.fail.add('/alpha-engine/public/accuracy')
+    renderAt('/alpha-engine/accuracy')
+    expect(await screen.findByText('Accuracy by size of today\'s move')).toBeInTheDocument()
+    expect(screen.queryByText('Do the ranges hold?')).toBeNull()
+  })
+
+  it('research: counts and chips', async () => {
+    renderAt('/alpha-engine/research')
+    expect(await screen.findByText('ideas tested')).toBeInTheDocument()
+    expect(screen.getAllByText('Failed').length).toBeGreaterThan(0)
+  })
+
+  it('no sample data and no judgement labels anywhere', async () => {
+    auth = { user: { id: 'u1', role: 'user' } }
+    const { container } = renderAt('/alpha-engine')
+    await screen.findByText('−$812')
+    expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })

@@ -52,7 +52,7 @@ describe('admin engine console', () => {
     const coverage = screen.getByRole('region', { name: 'Range coverage' })
     expect(within(coverage).getByText('79.2%')).toBeInTheDocument()
     expect(within(coverage).getByText(/No live coverage yet/)).toBeInTheDocument()
-    expect(within(coverage).getByText('Big move (2.5× usual or more)')).toBeInTheDocument()
+    expect(within(coverage).getByText('2.5× average or more')).toBeInTheDocument()
     expect(within(coverage).getByText('Not started')).toBeInTheDocument()
     const ledger = screen.getByRole('region', { name: 'Research ledger' })
     expect(within(ledger).getByText('Wider ranges after big moves')).toBeInTheDocument()

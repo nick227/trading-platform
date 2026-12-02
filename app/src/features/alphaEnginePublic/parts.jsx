@@ -1,18 +1,17 @@
 import { Link } from 'react-router-dom'
-import { SOURCE } from './data'
 import { useWidth } from './TrackRecordCharts'
 import { money } from './rules'
 
 /** A section that hides itself when its data is missing. */
-export function Section({ id, title, state, children, aside }) {
+export function Section({ id, title, lede, state, children, aside }) {
   if (state && state.status === 'hidden') return null
   return (
     <section id={id} className="card card-pad-md aep-section" aria-labelledby={`${id}-title`}>
       <header className="aep-section__head">
         <h2 id={`${id}-title`} className="aep-section__title">{title}</h2>
         {aside}
-        {SOURCE === 'fixture' ? <span className="aep-sample">Sample data</span> : null}
       </header>
+      {lede ? <p className="aep-section__lede">{lede}</p> : null}
       {state && state.status === 'loading' ? <div className="aep-skeleton" aria-hidden="true" /> : null}
       {!state || state.status === 'ready' ? children(state?.data) : null}
     </section>
