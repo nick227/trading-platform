@@ -25,4 +25,3 @@ ALTER TABLE `Execution` ADD COLUMN `simulationAcceptedAt` DATETIME(3) NULL,
 
 -- CreateIndex
 CREATE INDEX `Execution_simulation_due_idx` ON `Execution`(`simulationContractVersion`, `status`, `simulationEligibleAt`);
-
