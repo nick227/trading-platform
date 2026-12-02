@@ -47,7 +47,11 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
       if (!s) return unavailable(reply)
       const ctx = await context(ticker, s)
       if (!ctx || ctx.status !== 'available') return reply.code(404).send({ error: 'no_engine_data', ticker })
-      return { data: ctx }
+      // The engine's own unusual-move flag (today's return vs the stock's 80% daily band) comes from
+      // portfolio risk; a one-share request returns it for this ticker alone.
+      const unusual = await remember(`um:${s}:${ticker}`, () => engine.getPortfolioRisk([{ ticker, shares: 1 }])
+        .then((r) => r?.details?.positions?.[0]?.unusualMove ?? null).catch(() => null))
+      return { data: { ...ctx, unusualMove: unusual } }
     } catch {
       return unavailable(reply)
     }
@@ -59,9 +63,15 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
       const f = s?.price_range_forecasts
       if (!f) return unavailable(reply)
       const pick = (c) => ({ horizonSessions: c.horizon_sessions, coverage80: c.coverage80, ci95: c.coverage80_ci95 ?? null,
-        forecasts: c.forecasts ?? null, testWindow: c.test_window ?? null, computedAt: c.computed_at ?? null, status: c.status ?? null })
+        testDates: c.test_dates ?? null, forecasts: c.forecasts ?? null, testWindow: c.test_window ?? null,
+        coverage50: c.coverage50 ?? null, meanWidth80Pct: c.mean_width80_pct ?? null, computedAt: c.computed_at ?? null,
+        status: c.status ?? null })
+      // Live scoring backlog: ranges published but not yet a full week old (from the ranges job's status file).
+      const scoring = await remember('ranges-task', () => engine.getResearchTask('ranges', { limit: 1 })
+        .then((t) => t?.status_file?.evaluated ?? null).catch(() => null))
       return { data: { session: s.lifecycle?.market_session ?? null, target: 0.8,
-        backtest: (f.historical_simulation ?? []).map(pick), live: (f.forward ?? []).map(pick) } }
+        backtest: (f.historical_simulation ?? []).map(pick), live: (f.forward ?? []).map(pick),
+        liveScoring: scoring && typeof scoring.pending === 'number' ? { scored: scoring.evaluated ?? 0, waiting: scoring.pending } : null } }
     } catch {
       return unavailable(reply)
     }

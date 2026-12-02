@@ -2,28 +2,28 @@ import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { useSection } from './useSection'
 import { loadMyStocks } from './data'
-import { RULES, dollars, holdingRows, money, pct, portfolioSummary } from './rules'
-import { Chip, Section, SignInPrompt } from './parts'
-
-const ACTION_TONE = { Wait: 'warn', Trim: 'neg', Hold: 'muted' }
-const signedX = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}×`)
+import { RULES, dollars, holdingRows, money, pct, portfolioSummary, signedPct } from './rules'
+import { Chip, Hero, Section, SignInPrompt, Stats } from './parts'
 
 function Portfolio({ my }) {
   const p = portfolioSummary(my.portfolioRisk)
   if (!p) return null
+  const m = p.byMarket
   return (
     <Section id="portfolio" title="Your portfolio this week">
       {() => (
-        <div className="aep-stats">
-          <div className="aep-stat"><span className="aep-stat__n aep-neg">{dollars(p.badWeek)}</span><span className="aep-stat__l">Bad week (1 week in 10 is worse)</span></div>
-          <div className="aep-stat"><span className="aep-stat__n aep-pos">+{dollars(p.goodWeek)}</span><span className="aep-stat__l">Good week (1 week in 10 is better)</span></div>
-          <div className="aep-stat"><span className="aep-stat__n">±{pct(p.halfWidthPct, 1)}</span><span className="aep-stat__l">Normal weekly swing</span></div>
-          {p.top ? (
-            <div className="aep-stat"><span className="aep-stat__n">{p.top.ticker} {pct(p.top.riskShare)}</span>
-              <span className="aep-stat__l">Largest share of risk ({pct(p.top.valueShare)} of value)</span></div>
-          ) : null}
-          {p.coverage != null ? <div className="aep-stat"><span className="aep-stat__n">{pct(p.coverage)}</span><span className="aep-stat__l">of weeks stayed in this range in testing</span></div> : null}
-        </div>
+        <>
+          <Hero label="Bad week · 1 week in 10 ends worse" value={dollars(p.badWeek)}>
+            <span>Good week +{dollars(p.goodWeek)}</span>
+            <span className="tl-muted">80% weekly range ±{pct(p.halfWidthPct, 1)} of value</span>
+          </Hero>
+          <Stats cols={4} items={[
+            p.top ? [`Share of risk: ${p.top.ticker}`, pct(p.top.riskShare), `${pct(p.top.valueShare)} of value`] : null,
+            p.diversification ? ['Diversification', dollars(p.diversification.saved), `${dollars(p.diversification.standalone)} as separate stocks → ${dollars(p.diversification.combined)} together`] : null,
+            p.beta != null ? ['Beta to SPY', p.beta.toFixed(2), `SPY −1% → portfolio about −${p.beta.toFixed(1)}%`] : null,
+            p.held != null ? ['Portfolio ranges held in testing', pct(p.held), `target 80%${m ? ` · big-move weeks ${pct(m.bigMoveWeeksInHindsight)} · down weeks ${pct(m.downWeeks)}` : ''}`] : null,
+          ]} />
+        </>
       )}
     </Section>
   )
@@ -32,47 +32,59 @@ function Portfolio({ my }) {
 function Holdings({ my }) {
   const { rows, uncovered } = holdingRows(my)
   return (
-    <Section id="holdings" title="Your holdings" aside={my.session ? <span className="aep-aside">Engine session {my.session}</span> : null}>
+    <Section id="holdings" title="Your holdings" aside={my.session ? <span className="tl-section-note">Prices through {my.session}</span> : null}>
       {() => (
         <>
           {rows.length ? (
             <div className="aep-scroll">
-              <table className="aep-table aep-holdings">
+              <table className="tl-table aep-holdings">
+                <caption className="tl-visually-hidden">Your holdings with stop prices</caption>
                 <thead>
                   <tr>
-                    <th>Stock</th><th className="tl-num">Shares</th><th className="tl-num">Close</th>
-                    <th className="tl-num">Weekly range (80%)</th><th className="tl-num">Stop price</th><th className="tl-num">Loss at stop</th>
-                    <th className="tl-num">Today</th><th className="tl-num">% of value</th><th className="tl-num">% of risk</th><th>Action</th><th>Why</th>
+                    <th scope="col">Stock</th>
+                    <th scope="col" className="r">Stop price</th>
+                    <th scope="col" className="r">Loss if stop hit</th>
+                    <th scope="col">Today</th>
+                    <th scope="col" className="r">Risk ÷ value</th>
+                    <th scope="col" className="r">Shares</th>
+                    <th scope="col" className="r tl-hide-sm">Close</th>
+                    <th scope="col" className="r tl-hide-sm">80% weekly range</th>
+                    <th scope="col" className="r tl-hide-sm">Today's move</th>
+                    <th scope="col" className="r tl-hide-sm">Share of value</th>
+                    <th scope="col" className="r tl-hide-sm">Share of risk</th>
                   </tr>
                 </thead>
                 <tbody>
                   {rows.map((r) => (
                     <tr key={r.ticker}>
-                      <td className="aep-table__sym"><Link to={`/assets/${r.ticker}`}>{r.ticker}</Link></td>
-                      <td className="tl-num">{r.shares.toLocaleString('en-US')}</td>
-                      <td className="tl-num">{money(r.close)}</td>
-                      <td className="tl-num aep-nowrap">{money(r.lower80)} – {money(r.upper80)}</td>
-                      <td className="tl-num aep-strong">{money(r.stop)}</td>
-                      <td className="tl-num aep-neg">{dollars(-r.lossAtStop)}</td>
-                      <td className="tl-num">{signedX(r.move)}</td>
-                      <td className="tl-num">{r.valueShare == null ? '—' : pct(r.valueShare)}</td>
-                      <td className="tl-num">{r.riskShare == null ? '—' : pct(r.riskShare)}</td>
-                      <td><Chip tone={ACTION_TONE[r.action]}>{r.action}</Chip></td>
-                      <td className="tl-muted aep-nowrap">{r.why}</td>
+                      <th scope="row" className="aep-sym"><Link to={`/assets/${r.ticker}`}>{r.ticker}</Link></th>
+                      <td className="r aep-strong">{money(r.stop)}</td>
+                      <td className="r aep-neg">{dollars(-r.lossIfStopHit)}</td>
+                      <td>{r.wait ? <Chip tone="warn">Wait</Chip> : <span className="tl-muted">—</span>}</td>
+                      <td className={`r${r.ratioFlag ? ' aep-warn aep-strong' : ''}`}>{r.ratio == null ? '—' : `${r.ratio.toFixed(1)}×`}</td>
+                      <td className="r">{r.shares.toLocaleString('en-US')}</td>
+                      <td className="r tl-hide-sm">{money(r.close)}</td>
+                      <td className="r tl-hide-sm aep-nowrap">{money(r.lower80)} – {money(r.upper80)}</td>
+                      <td className="r tl-hide-sm aep-nowrap">{r.today ? `${signedPct(r.today.return1d)} (band ${signedPct(r.today.band80[0])} to ${signedPct(r.today.band80[1])})` : '—'}</td>
+                      <td className="r tl-hide-sm">{r.valueShare == null ? '—' : pct(r.valueShare)}</td>
+                      <td className="r tl-hide-sm">{r.riskShare == null ? '—' : pct(r.riskShare)}</td>
                     </tr>
                   ))}
                 </tbody>
               </table>
             </div>
           ) : null}
-          {uncovered.length ? <p className="tl-small tl-muted">No weekly range for {uncovered.join(', ')}: ranges cover single stocks only. {uncovered.length > 1 ? 'They are' : 'It is'} still counted in the portfolio numbers above.</p> : null}
-          <dl className="aep-defs">
-            <div><dt>Weekly range (80%)</dt><dd>The price stays inside it in 8 of 10 weeks.</dd></div>
-            <div><dt>Stop price</dt><dd>Just below the weekly range, so normal moves don't trigger it.</dd></div>
-            <div><dt>Today</dt><dd>Today's move divided by the stock's average daily move.</dd></div>
-            <div><dt>Wait</dt><dd>Today moved {RULES.waitAtMoveX}× average or more. Let it settle before acting.</dd></div>
-            <div><dt>Trim</dt><dd>Its share of risk is over {RULES.trimAtRiskRatio}× its share of value.</dd></div>
-          </dl>
+          {uncovered.length ? <p className="tl-section-note">{uncovered.join(', ')}: no weekly range (ETFs and funds aren't covered). Included in the portfolio numbers above.</p> : null}
+          <details className="aep-defs">
+            <summary>What the columns mean</summary>
+            <dl>
+              <div><dt>80% weekly range</dt><dd>The price ends the week inside it 8 weeks in 10.</dd></div>
+              <div><dt>Stop price</dt><dd>Just below the 80% weekly range. About 1 week in 10 ends below it.</dd></div>
+              <div><dt>Loss if stop hit</dt><dd>Shares × (close − stop). Gaps can fill below the stop, so it isn't a maximum.</dd></div>
+              <div><dt>Wait</dt><dd>Today's move is outside the stock's 80% daily band. Let it settle before adding or cutting.</dd></div>
+              <div><dt>Risk ÷ value</dt><dd>Share of the portfolio's risk divided by share of its value. Above {RULES.riskRatioFlag}× is marked.</dd></div>
+            </dl>
+          </details>
         </>
       )}
     </Section>
@@ -84,15 +96,15 @@ export default function MyStocksTab() {
   const my = useSection(() => (user ? loadMyStocks() : Promise.resolve(null)), [user?.id])
   if (sessionLoading) return <div className="aep-skeleton" aria-hidden="true" />
   if (!user) {
-    return <SignInPrompt id="holdings" title="Your holdings" what="Sign in to see a stop price, a loss at stop and an action for every stock you own." />
+    return <SignInPrompt id="holdings" title="Your holdings" what="Sign in to see a stop price and a loss if stop hit for every stock you own." />
   }
   if (my.status === 'loading') return <div className="aep-skeleton" aria-hidden="true" />
   if (my.status !== 'ready') return null
   if (!my.data.holdings.length) {
     return (
-      <section className="card card-pad-md aep-section">
-        <h2 className="aep-section__title">Your holdings</h2>
-        <p className="tl-muted">No holdings yet. Use <Link to="/alpha-engine/lookup">Stock lookup</Link> to size a first position.</p>
+      <section className="tl-section aep-section">
+        <h2 className="tl-section-title">Your holdings</h2>
+        <p className="tl-section-note">0 holdings. Use <Link to="/alpha-engine/lookup">Stock lookup</Link> to size a first position.</p>
       </section>
     )
   }

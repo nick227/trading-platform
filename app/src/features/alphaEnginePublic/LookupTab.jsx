@@ -1,92 +1,80 @@
 import { useState } from 'react'
 import { useSection } from './useSection'
 import { EXAMPLE_TICKERS, loadStock } from './data'
-import { dollars, money, moveSigned, pct, range, sizePosition } from './rules'
-import { Section, StopBar } from './parts'
-
-const signedPct = (x) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(1)}%`
+import { dollars, money, pct, range, signedPct, sizePosition } from './rules'
+import { Chip, Hero, Section, Stats, StopBar } from './parts'
 
 function EngineData({ context }) {
   const w = range(context, '5')
   const m = range(context, '21')
-  const move = moveSigned(context)
-  const base = context.baseRates?.views?.[0]?.horizons?.['5']
   const rel = (context.rangeReliability?.historicalSimulation ?? []).find((r) => r.horizonSessions === 5)
-  const facts = [
-    ['Close', `${money(w.close)}`, `session ${context.asOfSession}`],
-    ['Weekly range (80%)', `${money(w.lower80)} – ${money(w.upper80)}`, `±${pct(w.width80Pct / 2, 1)}`],
-    ['Weekly range (50%)', `${money(w.lower50)} – ${money(w.upper50)}`, `±${pct(w.width50Pct / 2, 1)}`],
-    m ? ['Monthly range (80%)', `${money(m.lower80)} – ${money(m.upper80)}`, `±${pct(m.width80Pct / 2, 1)}`] : null,
-    move != null ? ['Today\'s move', `${move > 0 ? '+' : move < 0 ? '−' : ''}${Math.abs(move).toFixed(1)}× average`, 'vs. its average daily move'] : null,
-    base ? ['After days like today', `up in ${pct(base.pct_up)} of weeks`, `median ${signedPct(base.median)}${base.episodes ? ` · ${base.episodes} past episodes` : ''}`] : null,
-    base ? ['Typical week after', `${signedPct(base.p10)} to ${signedPct(base.p90)}`, '10th to 90th percentile'] : null,
-    typeof context.marketState?.vixClose === 'number' ? ['Market volatility (VIX)', context.marketState.vixClose.toFixed(1), `session ${context.marketState.asOfSession ?? context.asOfSession}`] : null,
-    rel ? ['Weekly ranges held in testing', pct(rel.coverage80), `${rel.n.toLocaleString('en-US')} ranges, all stocks`] : null,
-    context.directionalSignal ? ['Direction signal', context.directionalSignal.validatedStrategies ? `${context.directionalSignal.validatedStrategies} validated` : 'None validated', 'The engine measures size of moves, not direction'] : null,
-  ].filter(Boolean)
+  const today = context.unusualMove
+  const vix = context.marketState?.vixClose
   return (
-    <dl className="aep-facts">
-      {facts.map(([k, v, sub]) => (
-        <div key={k}><dt>{k}</dt><dd>{v}</dd>{sub ? <dd className="aep-facts__sub">{sub}</dd> : null}</div>
-      ))}
-    </dl>
+    <Stats cols={4} items={[
+      ['80% weekly range', `${money(w.lower80)} – ${money(w.upper80)}`, `±${pct(w.width80Pct / 2, 1)}`],
+      ['50% weekly range', `${money(w.lower50)} – ${money(w.upper50)}`, `±${pct(w.width50Pct / 2, 1)}`],
+      m ? ['80% monthly range', `${money(m.lower80)} – ${money(m.upper80)}`, `±${pct(m.width80Pct / 2, 1)}`] : null,
+      today?.band80 ? ["Today's move", signedPct(today.return1d), `80% daily band ${signedPct(today.band80[0])} to ${signedPct(today.band80[1])}`] : null,
+      rel ? ['Weekly ranges held in testing', pct(rel.coverage80), `target 80% · all covered stocks`] : null,
+      typeof vix === 'number' ? ['VIX', vix.toFixed(1), `on ${context.marketState.asOfSession ?? context.asOfSession}`] : null,
+      ['Direction forecasts', `${context.directionalSignal?.validatedStrategies ?? 0} validated`, 'Ranges measure size, not direction'],
+    ]} />
   )
 }
 
 export default function LookupTab() {
-  const [query, setQuery] = useState({ ticker: EXAMPLE_TICKERS[0], budget: 500 })
-  const [draft, setDraft] = useState({ ticker: EXAMPLE_TICKERS[0], budget: '500' })
+  const [query, setQuery] = useState({ ticker: EXAMPLE_TICKERS[0], limit: 500 })
+  const [draft, setDraft] = useState({ ticker: EXAMPLE_TICKERS[0], limit: '500' })
   const ctx = useSection(() => loadStock(query.ticker).then((c) => c ?? { missing: true }), [query.ticker])
   const submit = (e) => {
     e.preventDefault()
-    const budget = Math.max(0, Number(String(draft.budget).replace(/[$,]/g, '')) || 0)
-    setQuery({ ticker: draft.ticker.trim().toUpperCase(), budget })
+    const limit = Math.max(0, Number(String(draft.limit).replace(/[$,]/g, '')) || 0)
+    setQuery({ ticker: draft.ticker.trim().toUpperCase(), limit })
   }
   return (
-    <Section id="lookup" title="Stock lookup" lede="Enter a stock and the most you're willing to lose in a week. You get a share count and a stop price." state={ctx}>
+    <Section id="lookup" title="Stock lookup" lede="Enter a ticker and your weekly loss limit. You get a share count and a stop price." state={ctx}>
       {(context) => {
-        const res = context && !context.missing ? sizePosition(context, query.budget) : null
+        const res = context && !context.missing ? sizePosition(context, query.limit) : null
         return (
           <>
             <form className="aep-check" onSubmit={submit}>
               <label className="aep-field">
-                <span>Ticker</span>
+                <span className="tl-field-label">Ticker</span>
                 <input value={draft.ticker} onChange={(e) => setDraft({ ...draft, ticker: e.target.value })}
-                       className="aep-input aep-input--ticker" autoComplete="off" spellCheck="false" />
+                       className="tl-input aep-input--ticker" autoComplete="off" spellCheck="false" />
               </label>
               <label className="aep-field">
-                <span>Max loss per week</span>
-                <span className="aep-input-wrap"><span aria-hidden="true">$</span>
-                  <input value={draft.budget} onChange={(e) => setDraft({ ...draft, budget: e.target.value })}
-                         className="aep-input" inputMode="decimal" aria-label="Max loss per week in dollars" />
+                <span className="tl-field-label">Weekly loss limit</span>
+                <span className="tl-input-prefix"><span aria-hidden="true">$</span>
+                  <input value={draft.limit} onChange={(e) => setDraft({ ...draft, limit: e.target.value })}
+                         className="tl-input aep-input--money" inputMode="decimal" aria-label="Weekly loss limit in dollars" />
                 </span>
               </label>
               <button type="submit" className="tl-btn tl-btn--primary">Calculate</button>
-              <span className="aep-try">
+              <span className="aep-try" role="group" aria-label="Examples">
                 {EXAMPLE_TICKERS.map((t) => (
-                  <button key={t} type="button" className="aep-try__btn"
+                  <button key={t} type="button" className="aep-try__btn" aria-pressed={query.ticker === t}
                           onClick={() => { setDraft({ ...draft, ticker: t }); setQuery({ ...query, ticker: t }) }}>{t}</button>
                 ))}
               </span>
             </form>
             {res ? (
               <>
-                <div className="aep-stats aep-stats--grid">
-                  <div className="aep-stat"><span className="aep-stat__n">{res.shares.toLocaleString('en-US')}</span><span className="aep-stat__l">Max shares</span></div>
-                  <div className="aep-stat"><span className="aep-stat__n">{dollars(res.cost)}</span><span className="aep-stat__l">Cost at {money(res.range.close)}</span></div>
-                  <div className="aep-stat"><span className="aep-stat__n">{money(res.stop)}</span><span className="aep-stat__l">Stop price</span></div>
-                  <div className="aep-stat"><span className="aep-stat__n aep-neg">{dollars(-res.lossAtStop)}</span><span className="aep-stat__l">Loss if the stop is hit</span></div>
-                  <div className="aep-stat">
-                    <span className={`aep-stat__n${res.unusual ? ' aep-warn' : ''}`}>{res.moveX != null ? `${res.moveX.toFixed(1)}×` : '—'}</span>
-                    <span className="aep-stat__l">Today's move vs. average{res.unusual ? ' · wait' : ''}</span>
-                  </div>
-                </div>
+                <Hero label={`Max shares of ${context.symbol}`} value={res.shares.toLocaleString('en-US')}>
+                  <span>{dollars(res.cost)} at {money(res.range.close)}</span>
+                  <span>Stop {money(res.stop)}</span>
+                  <span className="aep-neg">{dollars(-res.lossIfStopHit)} if stop hit ({money(res.perShare)}/share)</span>
+                  {res.today?.flag ? <Chip tone="warn">Wait: today's move is outside its 80% daily band</Chip> : null}
+                </Hero>
                 <StopBar range={res.range} stop={res.stop} />
-                <h3 className="aep-h3 aep-h3--gap">Engine data for {context.symbol}</h3>
+                <h3 className="aep-h3">Engine data for {context.symbol} · prices through {context.asOfSession}</h3>
                 <EngineData context={context} />
               </>
+            ) : context && !context.missing ? (
+              <p className="tl-section-note">{context.symbol}: no weekly range (ETFs and funds aren't covered). The engine covers about 140 US stocks.</p>
             ) : (
-              <p className="tl-muted aep-empty">No engine data for {query.ticker || 'that ticker'}. The engine covers about 140 US stocks with weekly ranges.</p>
+              <p className="tl-section-note">{query.ticker || 'That ticker'}: no engine data. The engine covers about 140 US stocks.</p>
             )}
           </>
         )

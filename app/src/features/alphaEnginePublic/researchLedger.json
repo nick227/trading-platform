@@ -4,7 +4,7 @@
   {
    "name": "Wider ranges after big moves",
    "claim": "After a stock makes an unusually large move, its next week tends to swing wider than usual, so the range should widen.",
-   "test": "Pre-declared, then run once on six months of data we had never looked at: does each size of move (under 1×, 1–2.5×, 2.5× usual or more) land close to the promised 80%?",
+   "test": "Pre-declared, then run once on six months of data we had never looked at: does each size of move (under 1×, 1–2.5×, 2.5× average or more) land close to the 80% target?",
    "verdict": "passed",
    "result": "After big moves, ranges held 82% of weeks instead of 72%, with no loss of accuracy overall. Goes live next, with a 12-week live check.",
    "date": "2026-12-01"

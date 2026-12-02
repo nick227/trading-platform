@@ -3,86 +3,59 @@ import { Link } from 'react-router-dom'
 import { get } from '../../api/client'
 import { useConsoleSection } from '../alphaEngine/useConsoleSection'
 import { pct } from './rules'
-import { Chip, Section } from './parts'
+import { Chip, Section, Stats } from './parts'
 
 /**
- * Admin monitor: what the engine did, step by step, and everything it stores. Live console data only
- * (GET /api/alpha-engine/console/*). Each block hides when its read fails.
+ * Admin monitor, from the existing console proxy (GET /api/alpha-engine/console/*), live data only.
+ * Status comes from the engine's own cycle record, never from a count computed here.
  */
 
-const STAGES = [
-  { id: 'market_data', name: 'Prices', does: 'Downloads the day\'s closing prices for every tracked stock, ETF and index, plus FRED macro series.', makes: 'Price bars' },
-  { id: 'discovery', name: 'Discovery', does: 'Runs the stock-screening strategies over the new prices.', makes: 'Candidate lists' },
-  { id: 'predictions', name: 'Predictions', does: 'Records each strategy\'s picks so they can be scored later.', makes: 'Predictions' },
-  { id: 'ranges', name: 'Ranges', does: 'Computes each stock\'s weekly and monthly price range. TradeLoom\'s stop prices and sizes come from these.', makes: 'Price ranges' },
-  { id: 'evaluation', name: 'Scoring', does: 'Checks earlier ranges and picks against what actually happened.', makes: 'Accuracy scores' },
+const STEPS = [
+  { id: 'market_data', name: 'Prices', does: 'Downloads closing prices for every tracked stock, ETF and index, plus US economic data (FRED).', makes: 'Price bars' },
+  { id: 'live_bars', name: 'Latest closes', does: 'Fills in the latest session\'s closing prices.', makes: 'Price bars', helper: true },
+  { id: 'discovery', name: 'Stock screens', does: 'Runs the stock-screening strategies over the new prices.', makes: 'Screen picks' },
+  { id: 'predictions', name: 'Picks', does: 'Records each strategy\'s picks so they can be scored later.', makes: 'Recorded picks' },
+  { id: 'ranges', name: 'Ranges', does: 'Computes each stock\'s 80% and 50% weekly and monthly ranges. TradeLoom\'s stop prices and share counts come from these.', makes: 'Price ranges' },
+  { id: 'evaluation', name: 'Scoring', does: 'Scores earlier ranges and picks against what happened.', makes: 'Scores' },
 ]
-
-const JOB_INFO = {
-  market_data: 'Nightly prices (stage 1)',
-  discovery: 'Stock screens (stage 2)',
-  predictions: 'Records picks (stage 3)',
-  ranges: 'Price ranges (stage 4)',
-  evaluation: 'Scores results (stage 5)',
-  research_publisher: 'Publishes the research feed TradeLoom reads',
-  live_bars: 'Refreshes the latest daily bars',
-  daily_pipeline: 'Old combined pipeline, replaced by stages 1–5',
-  live: 'Old intraday loop, not used by TradeLoom',
-  replay: 'Old replay loop, not used by TradeLoom',
-  optimizer: 'Old optimizer loop, not used by TradeLoom',
+const CORE = new Set(['market_data', 'discovery', 'predictions', 'ranges', 'evaluation', 'research_publisher', 'live_bars'])
+const JOB_NAME = {
+  market_data: 'Prices', live_bars: 'Latest closes', discovery: 'Stock screens', predictions: 'Picks', ranges: 'Ranges',
+  evaluation: 'Scoring', research_publisher: 'Research feed to TradeLoom', daily_pipeline: 'Old combined pipeline',
+  live: 'Old intraday loop', replay: 'Old replay loop', optimizer: 'Old optimizer loop',
 }
 
-/** Datasets per console section, with a one-line description. Unknown datasets still list, without one. */
 const SECTIONS = ['market', 'forecasts', 'discovery', 'predictions', 'strategies', 'consensus', 'ml', 'foundation', 'brief']
-const DATASET_INFO = {
+const USED = {
   'market.prices': 'Latest close for every tracked symbol',
   'market.bars': 'Daily price history',
-  'market.timeframes': 'Intraday timeframes (unused)',
-  'forecasts.latest': 'Weekly and monthly ranges published last night',
-  'discovery.candidates': 'Stocks each screen picked, every day',
-  'discovery.outcomes': 'What those picks did afterwards',
-  'discovery.stats': 'Hit rates per screen',
-  'discovery.strategies': 'Screen definitions',
-  'predictions.records': 'Recorded picks with their scores',
-  'predictions.runs': 'Prediction runs',
-  'predictions.scores': 'Older prediction scores',
-  'predictions.series': 'Predicted vs actual series',
-  'strategies.definitions': 'Strategy definitions',
-  'strategies.forward_performance': 'Live results of each strategy',
-  'strategies.performance': 'Older backtest results',
-  'strategies.regimes': 'Results by market regime',
-  'strategies.stability': 'Result stability',
-  'strategies.evolution': 'Strategy versions',
-  'consensus.signals': 'Combined signals',
-  'consensus.rankings': 'Combined rankings',
-  'consensus.recommendations': 'Combined recommendations',
-  'ml.models': 'Trained ML models (none are served)',
-  'foundation.heartbeats': 'Job heartbeats',
-  'foundation.coverage': 'Price coverage by month',
-  'brief.publication': 'Latest research publication',
-  'brief.discovery': 'Discovery brief',
-  'brief.strategies': 'Strategy brief',
-  'brief.scores': 'Score brief',
+  'forecasts.latest': 'Ranges published last night',
+  'discovery.candidates': 'Screen picks, every day',
+  'discovery.outcomes': 'What screen picks did afterwards',
+  'predictions.records': 'Recorded picks with scores',
+  'strategies.forward_performance': 'Live strategy results',
+  'brief.publication': 'Research publication TradeLoom reads',
 }
-const STATUS_TONE = { current: 'pos', stale: 'warn', empty: 'muted', inactive: 'muted', missing: 'neg' }
+const STATUS_WORD = { succeeded: 'OK', HEALTHY: 'OK', ok: 'OK', completed: 'OK', current: 'Current', stale: 'Stale', empty: 'Empty',
+  inactive: 'Off', partial: 'Partial', failed: 'Failed' }
+const word = (s) => STATUS_WORD[s] ?? (s ? String(s) : '—')
+const good = (s) => ['succeeded', 'HEALTHY', 'ok', 'completed'].includes(s)
 
 const hhmm = (iso) => (iso ? new Date(iso).toISOString().slice(11, 16) : '—')
 const day = (iso) => (iso ? String(iso).slice(0, 10) : '—')
 function took(a, b) {
-  if (!a || !b) return '—'
+  if (!a || !b) return null
   const s = Math.max(0, Math.round((new Date(b) - new Date(a)) / 1000))
   return s >= 60 ? `${Math.floor(s / 60)}m ${s % 60}s` : `${s}s`
 }
-const ok = (state) => state === 'succeeded' || state === 'HEALTHY' || state === 'ok' || state === 'completed'
 const asState = (s) => (s.error ? { status: 'hidden' } : s.loading && !s.data ? { status: 'loading' } : { status: 'ready', data: s.data })
 
-/** Latest run row for each stage (GET console/tasks/:id). */
-function useStageRuns() {
+function useStepRuns() {
   const [runs, setRuns] = useState(null)
   useEffect(() => {
     let live = true
-    Promise.all(STAGES.map((st) => get(`/alpha-engine/console/tasks/${st.id}`, { limit: 1 })
-      .then((d) => [st.id, { row: d?.runs?.rows?.[0] ?? null, status: d?.status_file ?? null }])
+    Promise.all(STEPS.map((st) => get(`/alpha-engine/console/tasks/${st.id}`, { limit: 1 })
+      .then((d) => [st.id, { row: d?.runs?.rows?.[0] ?? null, file: d?.status_file ?? null, task: d?.task ?? null }])
       .catch(() => [st.id, null])))
       .then((pairs) => { if (live) setRuns(Object.fromEntries(pairs)) })
     return () => { live = false }
@@ -90,85 +63,83 @@ function useStageRuns() {
   return runs
 }
 
-function datasetsOf(section, payload) {
-  const rows = []
-  for (const [key, v] of Object.entries(payload ?? {})) {
-    if (!v || typeof v !== 'object' || Array.isArray(v)) continue
-    if (!('dataset_status' in v) && !('total' in v)) continue
-    rows.push({ id: `${section}.${key}`, section, key, status: v.dataset_status ?? 'unknown', asOf: v.as_of ?? null,
-      total: typeof v.total === 'number' ? v.total : Array.isArray(v.rows) && !('total' in v) ? null : null })
-  }
-  if (section === 'forecasts' && payload?.dataset_status && !rows.length) rows.push({ id: 'forecasts', section, key: 'forecasts', status: payload.dataset_status })
-  return rows
+function StatusLine({ summary, runs }) {
+  const life = summary.data?.lifecycle
+  if (!life) return null
+  const prices = runs?.market_data?.row
+  const behind = prices?.market_session && prices.market_session !== life.market_session
+  const finished = Object.values(life.stages ?? {}).map((s) => s.last_finished_at).filter(Boolean).sort().pop()
+  const tone = life.complete ? 'success' : 'warn'
+  return (
+    <div className={`tl-notice tl-notice--${tone} aep-status`} role="status">
+      <strong>{life.complete ? `Session ${life.market_session}: cycle complete` : `Session ${life.market_session}: cycle incomplete`}</strong>
+      {finished ? <span> · last stage finished {hhmm(finished)} UTC</span> : null}
+      {behind ? <div>Prices loaded session {prices.market_session}. Session {life.market_session} closes came from Latest closes{runs?.live_bars?.task?.last_run ? ` at ${hhmm(runs.live_bars.task.last_run)} UTC` : ''}.</div> : null}
+      {runs?.market_data?.file?.state && runs.market_data.file.state !== 'succeeded' ? <div>Prices status file: {word(runs.market_data.file.state)}.</div> : null}
+    </div>
+  )
 }
 
-function AtAGlance({ summary, market, foundation, forecasts, runs }) {
-  const life = summary.data?.lifecycle
-  // A stage counts as succeeded from its own run history, else from the lifecycle record (market data is
-  // started by the scheduler, so its lifecycle entry can be empty while its run succeeded).
-  const stages = life ? STAGES.map((st) => {
-    const r = runs?.[st.id]?.row
-    const l = life.stages?.[st.id]
-    return { state: r?.state ?? l?.last_state ?? null, finished: r?.finished_at ?? l?.last_finished_at ?? null }
-  }) : []
-  const done = stages.filter((s) => s.state === 'succeeded').length
-  const finished = stages.map((s) => s.finished).filter(Boolean).sort().pop()
-  const prices = foundation.data?.health?.prices
+function Health({ summary, market, foundation, forecasts, runs }) {
+  const md = runs?.market_data?.row?.summary
+  const tiers = md?.freshness?.tiers
+  const budget = md?.budget
+  const ranges = runs?.ranges?.file
+  const preds = runs?.predictions?.file
   const week = (summary.data?.price_range_forecasts?.historical_simulation ?? []).find((c) => c.horizon_sessions === 5)
-  const ranges = forecasts.data?.latest?.total
-  const run1 = runs?.market_data?.row
-  const tiles = [
-    finished ? [hhmm(finished) + ' UTC', `Last run finished · session ${life.market_session}`] : null,
-    life ? [`${done} of ${stages.length}`, 'nightly stages succeeded', done < stages.length ? 'warn' : null] : null,
-    market.data?.prices?.total ? [market.data.prices.total.toLocaleString('en-US'), `symbols priced · as of ${day(market.data.prices.as_of)}`] : null,
-    prices ? [`${prices.fresh} of ${prices.expected}`, 'core price series fresh', prices.fresh < prices.expected ? 'warn' : null] : null,
-    typeof ranges === 'number' ? [ranges.toLocaleString('en-US'), 'price ranges published last night'] : null,
-    week ? [pct(week.coverage80, 1), 'weekly ranges held in testing · target 80%'] : null,
-    run1 ? [took(run1.started_at, run1.finished_at), 'to download prices'] : null,
-  ].filter(Boolean)
-  if (!tiles.length) return null
+  const prices = foundation.data?.health?.prices
+  const skipped = Array.isArray(preds?.skipped_strategies) ? preds.skipped_strategies.length : null
+  const totalStrat = typeof preds?.strategies === 'number' ? preds.strategies : Array.isArray(preds?.strategies) ? preds.strategies.length : null
   return (
-    <Section id="glance" title="Last night at a glance">
+    <Section id="health" title="Engine health">
       {() => (
-        <div className="aep-stats aep-stats--grid">
-          {tiles.map(([n, l, tone]) => (
-            <div key={l} className="aep-stat"><span className={`aep-stat__n${tone ? ` aep-${tone}` : ''}`}>{n}</span><span className="aep-stat__l">{l}</span></div>
-          ))}
-        </div>
+        <Stats cols={4} items={[
+          market.data?.prices?.total ? ['Symbols priced', market.data.prices.total.toLocaleString('en-US'), `through ${day(market.data.prices.as_of)}`] : null,
+          prices ? ['Key price series up to date', `${prices.fresh} of ${prices.expected}`, null, prices.fresh < prices.expected ? 'warn' : null] : null,
+          tiers ? ['Price coverage by tier', `active ${pct(tiers.active?.coverage ?? 0, 1)}`, `broad ${pct(tiers.broad?.coverage ?? 0, 1)} · macro ${pct(tiers.macro?.coverage ?? 0)}`] : null,
+          typeof forecasts.data?.latest?.total === 'number' ? ['Ranges published', forecasts.data.latest.total.toLocaleString('en-US'), `${Array.isArray(ranges?.tickers) ? ranges.tickers.length : typeof ranges?.tickers === 'number' ? ranges.tickers : '—'} stocks × weekly + monthly`] : null,
+          ranges?.evaluated ? ['Live ranges waiting to be scored', ranges.evaluated.pending.toLocaleString('en-US'), `${ranges.evaluated.evaluated} scored so far`] : null,
+          week ? ['Weekly ranges held (backtest)', pct(week.coverage80, 1), `target 80% · ${week.test_dates} test dates`] : null,
+          budget ? ['Disk room above the floor', `${Math.round(budget.allowed_growth_mb).toLocaleString('en-US')} MB`, `${budget.free_mb.toLocaleString('en-US')} MB free, floor ${budget.floor_mb.toLocaleString('en-US')} MB`, budget.allowed_growth_mb < 1024 ? 'warn' : null] : null,
+          skipped != null ? ['Pick strategies skipped', `${skipped}${totalStrat ? ` of ${totalStrat + skipped}` : ''}`, preds.skipped_strategies[0]?.reason ?? null] : null,
+        ]} />
       )}
     </Section>
   )
 }
 
 function Flow({ runs, summary }) {
-  const life = summary.data?.lifecycle?.stages ?? {}
-  if (!runs && !summary.data) return null
+  const life = summary.data?.lifecycle
+  if (!runs && !life) return null
   return (
-    <Section id="flow" title="The nightly run, step by step"
-             lede="Runs after the US close. Each step feeds the next. Times are UTC.">
+    <Section id="flow" title="The nightly run, step by step" lede="Runs after the US close. Each step feeds the next. Times are UTC.">
       {() => (
         <ol className="aep-flow">
-          {STAGES.map((st, i) => {
+          {STEPS.map((st) => {
             const r = runs?.[st.id]?.row
-            const state = r?.state ?? life[st.id]?.last_state ?? null
-            const errors = runs?.[st.id]?.status?.errors
-            const bad = state && !ok(state)
-            const scheduled = !r && !life[st.id]?.attempts
+            const file = runs?.[st.id]?.file
+            const task = runs?.[st.id]?.task
+            const state = file?.state ?? r?.state ?? task?.last_result ?? life?.stages?.[st.id]?.last_state ?? null
+            const session = r?.market_session ?? null
+            const off = session && life?.market_session && session !== life.market_session
+            const errors = Array.isArray(file?.errors) ? file.errors : []
+            const tone = !state ? 'muted' : good(state) ? 'pos' : state === 'partial' ? 'warn' : 'neg'
+            const when = r ? `${hhmm(r.started_at)} → ${hhmm(r.finished_at)}${took(r.started_at, r.finished_at) ? ` · ${took(r.started_at, r.finished_at)}` : ''}`
+              : task?.last_run ? `${hhmm(task.last_run)}` : ''
             return (
-              <li key={st.id} className={`aep-flow__step${bad ? ' is-bad' : ''}`}>
-                <span className="aep-flow__n">{i + 1}</span>
+              <li key={st.id} className={`aep-flow__step${tone === 'neg' ? ' is-bad' : ''}`}>
+                <span className="aep-flow__n">{st.helper ? '+' : STEPS.filter((s) => !s.helper).indexOf(st) + 1}</span>
                 <div className="aep-flow__body">
                   <div className="aep-flow__head">
                     <strong>{st.name}</strong>
-                    {state ? <Chip tone={bad ? 'neg' : 'pos'}>{state}</Chip> : scheduled ? <Chip tone="muted">run by the scheduler</Chip> : null}
-                    <span className="aep-flow__time tl-num">
-                      {r ? `${hhmm(r.started_at)} → ${hhmm(r.finished_at)} · ${took(r.started_at, r.finished_at)}` : life[st.id]?.last_finished_at ? `finished ${hhmm(life[st.id].last_finished_at)}` : ''}
-                    </span>
+                    <Chip tone={tone}>{state ? word(state) : 'Not run'}</Chip>
+                    {session ? <span className={`aep-flow__session${off ? ' aep-warn' : ''}`}>session {session}{off ? ' (behind)' : ''}</span> : null}
+                    <span className="aep-flow__time tl-num">{when}</span>
                   </div>
                   <p className="aep-flow__does">{st.does}</p>
-                  <p className="aep-flow__makes">Produces: {st.makes}{r?.market_session ? ` · session ${r.market_session}` : ''}{r?.attempt > 1 ? ` · attempt ${r.attempt}` : ''}</p>
+                  <p className="aep-flow__makes">Produces: {st.makes}{r?.attempt > 1 ? ` · attempt ${r.attempt}` : ''}</p>
                   {r?.reason ? <p className="aep-flow__err">{r.reason}</p> : null}
-                  {Array.isArray(errors) && errors.length ? <p className="aep-flow__err">{errors.length} errors: {errors.slice(0, 3).map((e) => (typeof e === 'string' ? e : e?.symbol ?? e?.message ?? JSON.stringify(e))).join(' · ')}</p> : null}
+                  {errors.length ? <p className="aep-flow__note">{errors.length} errors: {errors.slice(0, 3).map((e) => (typeof e === 'string' ? e : e?.symbol ?? e?.message ?? JSON.stringify(e))).join(' · ')}</p> : null}
                 </div>
               </li>
             )
@@ -179,69 +150,99 @@ function Flow({ runs, summary }) {
   )
 }
 
+function JobTable({ tasks }) {
+  return (
+    <div className="aep-scroll">
+      <table className="tl-table">
+        <thead><tr><th scope="col">Job</th><th scope="col">Schedule</th><th scope="col">Last run (UTC)</th><th scope="col">Result</th><th scope="col" className="r">Runs</th><th scope="col">Data</th><th scope="col">Enabled</th></tr></thead>
+        <tbody>
+          {tasks.map((t) => {
+            const legacy = !CORE.has(t.id)
+            const bad = t.last_result && !good(t.last_result)
+            return (
+              <tr key={t.id}>
+                <th scope="row">{JOB_NAME[t.id] ?? t.id}<small className="aep-id">{t.id}</small></th>
+                <td className="aep-nowrap">{t.schedule ?? '—'}</td>
+                <td className="tl-num aep-nowrap">{t.last_run ? `${day(t.last_run)} ${hhmm(t.last_run)}` : '—'}</td>
+                <td>{t.last_result ? <Chip tone={bad ? (legacy ? 'muted' : 'neg') : 'pos'}>{word(t.last_result)}</Chip> : '—'}</td>
+                <td className="r">{t.total_runs ?? '—'}</td>
+                <td>{t.dataset_status ? <Chip tone={t.dataset_status === 'current' ? 'pos' : legacy ? 'muted' : 'warn'}>{word(t.dataset_status)}</Chip> : '—'}</td>
+                <td>{t.enabled ? 'Yes' : 'No'}</td>
+              </tr>
+            )
+          })}
+        </tbody>
+      </table>
+    </div>
+  )
+}
+
 function Jobs() {
   const tasks = useConsoleSection('tasks', {})
   return (
-    <Section id="jobs" title="All scheduled jobs" state={asState(tasks)} lede="Every job the engine runs, including old ones that no longer feed TradeLoom.">
-      {(d) => (
-        <div className="aep-scroll">
-          <table className="aep-table">
-            <thead><tr><th>Job</th><th>What it does</th><th>Schedule</th><th>Last run (UTC)</th><th>Result</th><th className="tl-num">Runs</th><th>Data</th><th>On</th></tr></thead>
-            <tbody>
-              {(d.tasks ?? []).map((t) => {
-                const bad = t.last_result && !ok(t.last_result)
-                return (
-                  <tr key={t.id} className={bad ? 'is-bad' : ''}>
-                    <td className="aep-table__sym">{t.id}</td>
-                    <td className="tl-muted">{JOB_INFO[t.id] ?? '—'}</td>
-                    <td className="aep-nowrap">{t.schedule ?? '—'}</td>
-                    <td className="tl-num aep-nowrap">{t.last_run ? `${day(t.last_run)} ${hhmm(t.last_run)}` : '—'}</td>
-                    <td>{t.last_result ? <Chip tone={bad ? 'neg' : 'pos'}>{t.last_result}</Chip> : '—'}</td>
-                    <td className="tl-num">{t.total_runs ?? '—'}</td>
-                    <td>{t.dataset_status ? <Chip tone={STATUS_TONE[t.dataset_status] ?? 'muted'}>{t.dataset_status}</Chip> : '—'}</td>
-                    <td>{t.enabled ? 'Yes' : 'No'}</td>
-                  </tr>
-                )
-              })}
-            </tbody>
-          </table>
-        </div>
-      )}
+    <Section id="jobs" title="Scheduled jobs" state={asState(tasks)}>
+      {(d) => {
+        const all = d.tasks ?? []
+        const core = all.filter((t) => CORE.has(t.id))
+        const old = all.filter((t) => !CORE.has(t.id))
+        return (
+          <>
+            <JobTable tasks={core} />
+            {old.length ? (
+              <details className="aep-legacy">
+                <summary>Old jobs, not used by TradeLoom ({old.length}){old.some((t) => t.enabled) ? ` · ${old.filter((t) => t.enabled).length} still enabled` : ''}</summary>
+                <JobTable tasks={old} />
+              </details>
+            ) : null}
+          </>
+        )
+      }}
     </Section>
+  )
+}
+
+function datasetsOf(section, payload) {
+  return Object.entries(payload ?? {})
+    .filter(([, v]) => v && typeof v === 'object' && !Array.isArray(v) && ('dataset_status' in v || 'total' in v))
+    .map(([key, v]) => ({ id: `${section}.${key}`, section, key, status: v.dataset_status ?? 'unknown', asOf: v.as_of ?? null,
+      total: typeof v.total === 'number' ? v.total : null }))
+}
+
+function DataTable({ rows, describe }) {
+  return (
+    <div className="aep-scroll">
+      <table className="tl-table">
+        <thead><tr><th scope="col">Dataset</th>{describe ? <th scope="col">What it is</th> : null}<th scope="col">Status</th><th scope="col">As of</th><th scope="col" className="r">Rows</th></tr></thead>
+        <tbody>
+          {rows.map((r) => (
+            <tr key={r.id}>
+              <th scope="row">{r.key}<small className="aep-id">{r.section}</small></th>
+              {describe ? <td className="tl-muted">{USED[r.id] ?? '—'}</td> : null}
+              <td><Chip tone={r.status === 'current' ? 'pos' : describe ? 'warn' : 'muted'}>{word(r.status)}</Chip></td>
+              <td className="tl-num aep-nowrap">{day(r.asOf)}</td>
+              <td className="r">{r.total == null ? '—' : r.total.toLocaleString('en-US')}</td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+    </div>
   )
 }
 
 function Inventory({ reads }) {
   const rows = SECTIONS.flatMap((s) => datasetsOf(s, reads[s]?.data))
   if (!rows.length) return null
-  const count = (k) => rows.filter((r) => r.status === k).length
+  const used = rows.filter((r) => USED[r.id])
+  const other = rows.filter((r) => !USED[r.id])
   return (
-    <Section id="inventory" title="Everything the engine stores" lede="Each dataset, how fresh it is, and how many rows it holds.">
+    <Section id="inventory" title="What the engine stores" lede={`${rows.length} datasets. ${used.length} feed TradeLoom; the rest are older or internal.`}>
       {() => (
         <>
-          <div className="aep-stats">
-            <div className="aep-stat"><span className="aep-stat__n">{rows.length}</span><span className="aep-stat__l">datasets</span></div>
-            <div className="aep-stat"><span className="aep-stat__n aep-pos">{count('current')}</span><span className="aep-stat__l">current</span></div>
-            <div className="aep-stat"><span className="aep-stat__n aep-warn">{count('stale')}</span><span className="aep-stat__l">stale</span></div>
-            <div className="aep-stat"><span className="aep-stat__n">{rows.length - count('current') - count('stale')}</span><span className="aep-stat__l">empty or other</span></div>
-          </div>
-          <div className="aep-scroll">
-            <table className="aep-table">
-              <thead><tr><th>Area</th><th>Dataset</th><th>What it is</th><th>Status</th><th>As of</th><th className="tl-num">Rows</th></tr></thead>
-              <tbody>
-                {rows.map((r) => (
-                  <tr key={r.id}>
-                    <td className="tl-muted">{r.section}</td>
-                    <td className="aep-table__sym">{r.key}</td>
-                    <td className="tl-muted">{DATASET_INFO[r.id] ?? '—'}</td>
-                    <td><Chip tone={STATUS_TONE[r.status] ?? 'muted'}>{r.status}</Chip></td>
-                    <td className="tl-num aep-nowrap">{day(r.asOf)}</td>
-                    <td className="tl-num">{r.total == null ? '—' : r.total.toLocaleString('en-US')}</td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-          </div>
+          <DataTable rows={used} describe />
+          <details className="aep-legacy">
+            <summary>Other datasets ({other.length}) · {other.filter((r) => r.status === 'stale').length} stale</summary>
+            <DataTable rows={other} />
+          </details>
         </>
       )}
     </Section>
@@ -249,19 +250,20 @@ function Inventory({ reads }) {
 }
 
 export default function AdminTab() {
-  const reads = Object.fromEntries(SECTIONS.map((s) => [s, null]))
+  const reads = {}
   /* eslint-disable react-hooks/rules-of-hooks */
   for (const s of SECTIONS) reads[s] = useConsoleSection(s, { limit: 1 })
   /* eslint-enable react-hooks/rules-of-hooks */
   const summary = useConsoleSection('summary', {})
-  const runs = useStageRuns()
+  const runs = useStepRuns()
   return (
     <>
-      <AtAGlance summary={summary} market={reads.market} foundation={reads.foundation} forecasts={reads.forecasts} runs={runs} />
+      <StatusLine summary={summary} runs={runs} />
+      <Health summary={summary} market={reads.market} foundation={reads.foundation} forecasts={reads.forecasts} runs={runs} />
       <Flow runs={runs} summary={summary} />
       <Jobs />
       <Inventory reads={reads} />
-      <p className="tl-small tl-muted">Detailed engine console: <Link to="/admin/alpha-engine">/admin/alpha-engine</Link> · job controls: <Link to="/admin/tasks">/admin/tasks</Link></p>
+      <p className="tl-section-note">Full engine console: <Link to="/admin/alpha-engine">open</Link> · Job controls: <Link to="/admin/tasks">open</Link></p>
     </>
   )
 }

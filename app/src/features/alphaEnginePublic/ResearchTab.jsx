@@ -1,34 +1,35 @@
 import { useSection } from './useSection'
-import { CHIP, loadResearch } from './data'
-import { Chip, Section } from './parts'
+import { loadResearch } from './data'
+import { Chip, Hero, Section } from './parts'
 
-const CHIP_LABEL = { passed: 'Passed', failed: 'Failed', testing: 'Testing' }
-const CHIP_TONE = { passed: 'pos', failed: 'muted', testing: 'warn' }
+const CHIP = { shipped: ['Live', 'pos'], passed: ['Passed', 'accent'], did_not_help: ["Didn't help", 'muted'], testing: ['Testing', 'warn'] }
 
 export default function ResearchTab() {
   const ledger = useSection(loadResearch, [])
   return (
     <Section id="research" title="What we tested" state={ledger}
-             lede="Every idea is tested on data the model never saw before it can change the numbers above.">
+             lede="Each idea is tested on data the model never saw. Only passes change the ranges.">
       {(d) => {
         const ideas = [...d.ideas].sort((a, b) => String(b.date).localeCompare(String(a.date)))
-        const count = (k) => ideas.filter((i) => (CHIP[i.verdict] ?? 'testing') === k).length
+        const n = (k) => ideas.filter((i) => i.verdict === k).length
+        const passed = n('shipped') + n('passed')
         return (
           <>
-            <div className="aep-stats">
-              <div className="aep-stat"><span className="aep-stat__n">{ideas.length}</span><span className="aep-stat__l">ideas tested</span></div>
-              <div className="aep-stat"><span className="aep-stat__n aep-pos">{count('passed')}</span><span className="aep-stat__l">passed</span></div>
-              <div className="aep-stat"><span className="aep-stat__n">{count('failed')}</span><span className="aep-stat__l">failed</span></div>
-              <div className="aep-stat"><span className="aep-stat__n aep-warn">{count('testing')}</span><span className="aep-stat__l">still testing</span></div>
+            <Hero label="Ideas that passed" value={`${passed} of ${ideas.length}`}>
+              <span>{n('shipped')} live · {n('passed')} passed, not live yet</span>
+              <span className="tl-muted">{n('did_not_help')} didn't help · {n('testing')} testing</span>
+            </Hero>
+            <div className="aep-proportion" aria-hidden="true">
+              {['shipped', 'passed', 'testing', 'did_not_help'].map((k) => (n(k) ? <span key={k} className={`aep-proportion__${k}`} style={{ flexGrow: n(k) }} /> : null))}
             </div>
             <ul className="aep-tests">
               {ideas.map((i) => {
-                const chip = CHIP[i.verdict] ?? 'testing'
+                const [label, tone] = CHIP[i.verdict] ?? CHIP.testing
                 return (
                   <li key={i.name}>
                     <details className="aep-test">
                       <summary>
-                        <Chip tone={CHIP_TONE[chip]}>{CHIP_LABEL[chip]}</Chip>
+                        <Chip tone={tone}>{label}</Chip>
                         <span className="aep-test__name">{i.name}</span>
                         <span className="aep-test__date tl-num">{i.date}</span>
                       </summary>

@@ -1,86 +1,64 @@
 /**
- * Action rules for "My stocks". One place, so they are easy to change.
- * Inputs are engine outputs only: research-context v1.2 (5-session ranges, today's move in average-move units)
- * and portfolio risk v1 (each holding's share of value and of risk).
+ * Numbers for /alpha-engine, from engine outputs only:
+ * research-context v1.2 (weekly ranges) and portfolio risk v1 (value/risk shares, unusual-move flag).
  *
- *   Wait  today's move is at least 2.5× the stock's average daily move
- *   Trim  the holding's share of portfolio risk is more than 1.5× its share of portfolio value
- *   Hold  neither
- * Wait is checked first. Every row also gets a stop price below the 80% weekly range.
+ *   Wait            the engine flags today's move as unusual: outside the stock's 80% daily band
+ *   Risk ÷ value    a holding's share of portfolio risk divided by its share of value; flagged above 1.5×
+ *   Stop price      just below the 80% weekly range: about 1 week in 10 ends below it
  */
-export const RULES = {
-  waitAtMoveX: 2.5,
-  trimAtRiskRatio: 1.5,
-}
+export const RULES = { riskRatioFlag: 1.5 }
 
 export const money = (x) => `$${Number(x).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 export const dollars = (x) => `${x < 0 ? '−' : ''}$${Math.abs(Math.round(x)).toLocaleString('en-US')}`
 export const pct = (x, d = 0) => `${(x * 100).toFixed(d)}%`
-
-/** |today's move| in average-daily-move units (baseRates.state.move1), or null. */
-export function moveX(context) {
-  const v = context?.baseRates?.state?.move1?.value
-  return typeof v === 'number' ? Math.abs(v) : null
-}
-
-/** Signed today's move in average-move units, or null. */
-export function moveSigned(context) {
-  const v = context?.baseRates?.state?.move1?.value
-  return typeof v === 'number' ? v : null
-}
+export const signedPct = (x, d = 1) => `${x > 0 ? '+' : x < 0 ? '−' : ''}${Math.abs(x * 100).toFixed(d)}%`
 
 export function range(context, horizon = '5') {
   const h = context?.priceRange?.horizons?.[horizon]
   const close = context?.priceRange?.close
-  return h && typeof close === 'number' ? { close, ...h } : null
+  return h && typeof close === 'number' && typeof h.lower80 === 'number' ? { close, ...h } : null
 }
 
-/** A stop just below the 80% weekly range: rounded down to $0.50 (price ≥ $100) or $0.05. */
+/** Just below the 80% weekly range: rounded down to $0.50 (price ≥ $100) or $0.05. */
 export function stopBelowRange(r) {
   const step = r.close >= 100 ? 0.5 : 0.05
   return Math.round(Math.floor(r.lower80 / step) * step * 100) / 100
 }
 
-/** Most shares whose loss, if the stop is hit, stays within the budget. */
-export function maxShares(budget, r, stop = stopBelowRange(r)) {
+/** Most shares whose loss, if the stop is hit, stays within the limit. */
+export function maxShares(limit, r, stop = stopBelowRange(r)) {
   const perShare = r.close - stop
-  return perShare > 0 && budget > 0 ? Math.floor(budget / perShare) : 0
+  return perShare > 0 && limit > 0 ? Math.floor(limit / perShare) : 0
 }
 
-/** Stock lookup: position size from a loss budget. Null without a weekly range. */
-export function sizePosition(context, budget) {
+/** Stock lookup. Null without a weekly range. */
+export function sizePosition(context, limit) {
   const r = range(context)
   if (!r) return null
   const stop = stopBelowRange(r)
-  const shares = maxShares(budget, r, stop)
-  const x = moveX(context)
-  return { range: r, stop, shares, cost: shares * r.close, lossAtStop: shares * (r.close - stop), moveX: x,
-    unusual: x != null && x >= RULES.waitAtMoveX }
+  const shares = maxShares(limit, r, stop)
+  return { range: r, stop, shares, cost: shares * r.close, perShare: r.close - stop, lossIfStopHit: shares * (r.close - stop),
+    today: context.unusualMove ?? null }
 }
 
-/** One row per holding the engine covers; uncovered holdings are listed separately. */
+/** One row per holding with a weekly range; the rest are listed apart. */
 export function holdingRows(my) {
-  const contributions = Object.fromEntries(
-    (my?.portfolioRisk?.details?.portfolio?.riskContribution ?? []).map((c) => [c.ticker, c]))
+  const risk = my?.portfolioRisk
+  const contributions = Object.fromEntries((risk?.details?.portfolio?.riskContribution ?? []).map((c) => [c.ticker, c]))
+  const unusual = Object.fromEntries((risk?.details?.positions ?? []).map((p) => [p.ticker, p.unusualMove ?? null]))
   const rows = []
   const uncovered = []
   for (const h of my?.holdings ?? []) {
-    const ctx = my.contexts?.[h.ticker]
-    const r = range(ctx)
+    const r = range(my.contexts?.[h.ticker])
     if (!r) { uncovered.push(h.ticker); continue }
     const stop = stopBelowRange(r)
-    const x = moveX(ctx)
     const c = contributions[h.ticker] ?? null
-    let action = 'Hold'
-    let why = 'No rule triggered'
-    if (x != null && x >= RULES.waitAtMoveX) {
-      action = 'Wait'; why = `Today moved ${x.toFixed(1)}× average`
-    } else if (c && c.riskShare > RULES.trimAtRiskRatio * c.valueShare) {
-      action = 'Trim'; why = `${pct(c.valueShare)} of value, ${pct(c.riskShare)} of risk`
-    }
+    const today = unusual[h.ticker] ?? null
+    const ratio = c && c.valueShare > 0 ? c.riskShare / c.valueShare : null
     rows.push({ ticker: h.ticker, shares: h.shares, close: r.close, lower80: r.lower80, upper80: r.upper80, stop,
-      lossAtStop: h.shares * (r.close - stop), move: moveSigned(ctx), valueShare: c?.valueShare ?? null,
-      riskShare: c?.riskShare ?? null, action, why })
+      lossIfStopHit: h.shares * (r.close - stop), today, wait: Boolean(today?.flag),
+      valueShare: c?.valueShare ?? null, riskShare: c?.riskShare ?? null, ratio,
+      ratioFlag: ratio != null && ratio > RULES.riskRatioFlag })
   }
   return { rows, uncovered }
 }
@@ -90,6 +68,12 @@ export function portfolioSummary(risk) {
   const nw = risk?.page?.normalWeek
   if (typeof nw?.lowerDollars !== 'number') return null
   const top = [...(risk?.details?.portfolio?.riskContribution ?? [])].sort((a, b) => b.riskShare - a.riskShare)[0] ?? null
-  return { badWeek: nw.lowerDollars, goodWeek: nw.upperDollars, halfWidthPct: nw.halfWidthPct, top,
-    coverage: risk?.details?.reliability?.portfolioRanges?.coverage80 ?? null }
+  const standalone = (risk?.page?.positions ?? []).reduce((s, p) => s + (p.normalWeek?.dollarMove80 ?? 0), 0)
+  const rel = risk?.details?.reliability?.portfolioRanges ?? null
+  return {
+    badWeek: nw.lowerDollars, goodWeek: nw.upperDollars, halfWidthPct: nw.halfWidthPct, top,
+    beta: risk?.details?.portfolio?.betaToSpy ?? null,
+    diversification: standalone > 0 ? { standalone, combined: nw.halfWidthDollars, saved: standalone - nw.halfWidthDollars } : null,
+    held: rel?.coverage80 ?? null, testDates: rel?.testDates ?? null, byMarket: rel?.byMarketState ?? null,
+  }
 }

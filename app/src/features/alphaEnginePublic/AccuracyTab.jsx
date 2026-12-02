@@ -1,30 +1,28 @@
 import { useSection } from './useSection'
 import { loadAccuracy } from './data'
 import { pct } from './rules'
-import { Section } from './parts'
+import { Hero, Section, Stats } from './parts'
 import staticData from '../alphaEngine/consoleStatic.json'
 
-const NAME = { 5: 'Weekly range (5 trading days)', 21: 'Monthly range (21 trading days)' }
+const NAME = { 5: 'Weekly range', 21: 'Monthly range' }
+const LO = 0.5
 
-function Horizon({ c, target }) {
-  const off = c.coverage80 - target
+/** 50–100% scale: fill = held, light band = likely true rate, line = target. */
+function Meter({ value, ci, target }) {
+  const at = (v) => `${Math.max(0, Math.min(100, ((v - LO) / (1 - LO)) * 100))}%`
   return (
-    <div className="aep-acc">
-      <h3 className="aep-h3">{NAME[c.horizonSessions] ?? `${c.horizonSessions}-day range`}</h3>
-      <div className="aep-acc__n">{pct(c.coverage80, 1)}</div>
-      <div className="aep-acc__l">of ranges held · target {pct(target)} · {off >= 0 ? '+' : '−'}{Math.abs(off * 100).toFixed(1)} pts</div>
-      <div className="aep-meter" aria-hidden="true">
-        <span className="aep-meter__fill" style={{ width: `${Math.min(100, c.coverage80 * 100)}%` }} />
-        <span className="aep-meter__target" style={{ left: `${target * 100}%` }} />
+    <div className="aep-meter" role="img" aria-label={`${pct(value, 1)} held, target ${pct(target)}`}>
+      <div className="aep-meter__track">
+        {ci ? <span className="aep-meter__ci" style={{ left: at(ci[0]), width: `calc(${at(ci[1])} - ${at(ci[0])})` }} /> : null}
+        <span className="aep-meter__fill" style={{ width: at(value) }} />
+        <span className="aep-meter__target" style={{ left: at(target) }} />
       </div>
-      <dl className="aep-facts aep-facts--tight">
-        {c.ci95 ? <div><dt>95% interval</dt><dd>{pct(c.ci95[0], 1)} – {pct(c.ci95[1], 1)}</dd></div> : null}
-        {c.forecasts != null ? <div><dt>Ranges tested</dt><dd>{c.forecasts.toLocaleString('en-US')}</dd></div> : null}
-        {c.testWindow ? <div><dt>Test period</dt><dd>{c.testWindow[0]} – {c.testWindow[1]}</dd></div> : null}
-      </dl>
+      <div className="aep-meter__scale"><span>50%</span><span style={{ left: at(target) }}>target {pct(target)}</span><span>100%</span></div>
     </div>
   )
 }
+
+const under = (v, t) => `${Math.abs((v - t) * 100).toFixed(1)} pts ${v < t ? 'under' : 'over'} target`
 
 export default function AccuracyTab() {
   const acc = useSection(loadAccuracy, [])
@@ -32,31 +30,57 @@ export default function AccuracyTab() {
   return (
     <>
       <Section id="accuracy" title="Do the ranges hold?" state={acc}
-               lede="An 80% range should contain the price 8 times in 10. This is how often it did.">
-        {(d) => (
-          <>
-            <h3 className="aep-h3">Backtest: the last year, replayed day by day</h3>
-            <div className="aep-acc-grid">{d.backtest.map((c) => <Horizon key={c.horizonSessions} c={c} target={d.target} />)}</div>
-            <h3 className="aep-h3 aep-h3--gap">Live: ranges published since launch</h3>
-            {d.live.length
-              ? <div className="aep-acc-grid">{d.live.map((c) => <Horizon key={c.horizonSessions} c={c} target={d.target} />)}</div>
-              : <p className="tl-muted">0 live ranges have finished their week yet. The first results appear once enough have matured.</p>}
-          </>
-        )}
+               lede="An 80% range should hold the week-end price 8 weeks in 10. Backtest: the last year, replayed day by day.">
+        {(d) => {
+          const week = d.backtest.find((c) => c.horizonSessions === 5)
+          const month = d.backtest.find((c) => c.horizonSessions === 21)
+          return (
+            <>
+              {week ? (
+                <>
+                  <Hero label="Weekly ranges held" value={pct(week.coverage80, 1)}>
+                    <span>{under(week.coverage80, d.target)}</span>
+                    {week.testDates ? <span className="tl-muted">{week.testDates} test dates · {week.forecasts?.toLocaleString('en-US')} ranges</span> : null}
+                  </Hero>
+                  <Meter value={week.coverage80} ci={week.ci95} target={d.target} />
+                </>
+              ) : null}
+              <Stats cols={4} items={[
+                week?.ci95 ? ['Likely true rate (weekly)', `${pct(week.ci95[0], 1)} – ${pct(week.ci95[1], 1)}`, '95% confidence'] : null,
+                week?.coverage50 != null ? ['50% weekly ranges held', pct(week.coverage50, 1), 'target 50%'] : null,
+                week?.meanWidth80Pct != null ? ['Average 80% weekly range', `±${pct(week.meanWidth80Pct / 2, 1)}`, 'of price'] : null,
+                month ? ['Monthly ranges held', pct(month.coverage80, 1), `${under(month.coverage80, d.target)}${month.testDates ? ` · ${month.testDates} test dates` : ''}`] : null,
+                week?.testWindow ? ['Test period', `${week.testWindow[0]} – ${week.testWindow[1]}`] : null,
+              ]} />
+              <h3 className="aep-h3">Live: ranges published since launch</h3>
+              {d.live.length ? (
+                <Stats items={d.live.map((c) => [`${NAME[c.horizonSessions] ?? c.horizonSessions} held (live)`, pct(c.coverage80, 1), `${c.testDates ?? '—'} test dates`])} />
+              ) : (
+                <Stats items={[
+                  ['Live ranges scored', (d.liveScoring?.scored ?? 0).toLocaleString('en-US'), 'each is scored once its week is over'],
+                  d.liveScoring ? ['Waiting to be scored', d.liveScoring.waiting.toLocaleString('en-US'), 'published, week not over yet'] : null,
+                ]} />
+              )}
+            </>
+          )
+        }}
       </Section>
-      <Section id="by-move" title="Accuracy by size of today's move" lede={`Measured ${band.measured} on 6 months of data the model never saw.`}>
+      <Section id="by-move" title="Ranges held, by move size on the day made" lede={`Measured ${band.measured} on 6 months of data the model never saw. Target 80%.`}>
         {() => (
-          <table className="aep-table">
-            <thead><tr><th>Today's move</th><th className="tl-num">Current range</th><th className="tl-num">Wider after big moves (next)</th><th className="tl-num">Stock-weeks</th></tr></thead>
+          <table className="tl-table">
+            <thead><tr><th scope="col">Move on the day made</th><th scope="col" className="r">Live model</th><th scope="col" className="r">Next model: wider after big moves</th><th scope="col" className="r">Ranges tested</th></tr></thead>
             <tbody>
-              {band.rows.map((r) => (
-                <tr key={r.band}>
-                  <td>{r.band}</td>
-                  <td className="tl-num">{pct(r.v2, 1)}</td>
-                  <td className="tl-num">{pct(r.adjusted, 1)}</td>
-                  <td className="tl-num">{r.n.toLocaleString('en-US')}</td>
-                </tr>
-              ))}
+              {band.rows.map((r) => {
+                const better = Math.abs(r.adjusted - 0.8) < Math.abs(r.v2 - 0.8) ? 'adjusted' : 'v2'
+                return (
+                  <tr key={r.band}>
+                    <td>{r.band}</td>
+                    <td className={`r${better === 'v2' ? ' aep-strong' : ''}`}>{pct(r.v2, 1)}</td>
+                    <td className={`r${better === 'adjusted' ? ' aep-strong' : ''}`}>{pct(r.adjusted, 1)}</td>
+                    <td className="r">{r.n.toLocaleString('en-US')}</td>
+                  </tr>
+                )
+              })}
             </tbody>
           </table>
         )}

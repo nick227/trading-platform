@@ -13,7 +13,7 @@ const { default: routes, cache } = await import('../../src/routes/alphaEnginePub
 const SUMMARY = {
   lifecycle: { market_session: '2026-12-01' },
   price_range_forecasts: {
-    historical_simulation: [{ horizon_sessions: 5, coverage80: 0.792, coverage80_ci95: [0.70, 0.81], forecasts: 6295, status: 'calibrated' }],
+    historical_simulation: [{ horizon_sessions: 5, coverage80: 0.792, coverage80_ci95: [0.70, 0.81], test_dates: 51, forecasts: 6295, status: 'calibrated' }],
     forward: [],
   },
 }
@@ -27,7 +27,9 @@ function build({ positions = [], missing = [] } = {}) {
       if (missing.includes(t)) { const e = new Error('nf'); e.statusCode = 404; throw e }
       return CTX(t)
     }),
-    getPortfolioRisk: vi.fn(async (p) => ({ contract: 'alpha-engine-portfolio-risk/v1', positions: p })),
+    getPortfolioRisk: vi.fn(async (p) => ({ contract: 'alpha-engine-portfolio-risk/v1', positions: p,
+      details: { positions: p.map((x) => ({ ticker: x.ticker, unusualMove: { flag: x.ticker === 'NVDA', return1d: 0.05, band80: [-0.02, 0.02] } })) } })),
+    getResearchTask: vi.fn(async () => ({ status_file: { evaluated: { evaluated: 0, pending: 1112 } } })),
   }
   const app = fastify()
   app.register(routes, { engine, valuePortfolio: async () => ({ positions }), cache: cache() })
@@ -40,6 +42,7 @@ describe('/api/alpha-engine/public', () => {
     const ok = await app.inject({ url: '/stock/aapl' })
     expect(ok.statusCode).toBe(200)
     expect(ok.json().data.symbol).toBe('AAPL')
+    expect(ok.json().data.unusualMove).toMatchObject({ flag: false, band80: [-0.02, 0.02] })
     expect((await app.inject({ url: '/stock/ZZZZ' })).statusCode).toBe(404)
     expect((await app.inject({ url: '/stock/a%20b' })).statusCode).toBe(400)
   })
@@ -54,7 +57,8 @@ describe('/api/alpha-engine/public', () => {
     const { app } = build()
     const r = (await app.inject({ url: '/accuracy' })).json().data
     expect(r).toMatchObject({ session: '2026-12-01', target: 0.8, live: [] })
-    expect(r.backtest[0]).toMatchObject({ horizonSessions: 5, coverage80: 0.792, forecasts: 6295 })
+    expect(r.backtest[0]).toMatchObject({ horizonSessions: 5, coverage80: 0.792, testDates: 51, forecasts: 6295 })
+    expect(r.liveScoring).toEqual({ scored: 0, waiting: 1112 })
   })
 
   it('my-stocks: needs a login; returns holdings, contexts for covered tickers, and portfolio risk', async () => {
@@ -66,7 +70,7 @@ describe('/api/alpha-engine/public', () => {
     const r = (await app.inject({ url: '/my-stocks', headers: { 'x-test-user': 'u1' } })).json().data
     expect(r.holdings.map((h) => h.ticker)).toEqual(['AAPL', 'ZZZZ'])
     expect(Object.keys(r.contexts)).toEqual(['AAPL'])
-    expect(engine.getPortfolioRisk).toHaveBeenCalledWith([{ ticker: 'AAPL', shares: 10 }, { ticker: 'ZZZZ', shares: 2 }])
+    expect(engine.getPortfolioRisk).toHaveBeenLastCalledWith([{ ticker: 'AAPL', shares: 10 }, { ticker: 'ZZZZ', shares: 2 }])
     expect(r.portfolioRisk.contract).toBe('alpha-engine-portfolio-risk/v1')
   })
 
