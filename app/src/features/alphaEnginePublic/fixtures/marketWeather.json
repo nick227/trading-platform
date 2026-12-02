@@ -1,0 +1,32 @@
+{
+ "researchContext": {
+  "symbol": "SPY",
+  "asOfSession": "2026-12-01",
+  "metrics": {
+   "entry_price": 739.05
+  },
+  "marketState": {
+   "asOfSession": "2026-12-01",
+   "vixClose": 19.3,
+   "vixToVix3m": 0.93,
+   "spyRealizedVol21": 0.162
+  },
+  "baseRates": {
+   "status": "available",
+   "summary": "Historically, situations like today's (33 independent episodes) were followed by a rise 48% of the time over 5 sessions; no reliable difference from a normal week."
+  }
+ },
+ "portfolioRisk": {
+  "contract": "alpha-engine-portfolio-risk/v1",
+  "asOfSession": "2026-12-01",
+  "page": {
+   "normalWeek": {
+    "halfWidthDollars": 19.2,
+    "halfWidthPct": 0.026,
+    "lowerDollars": -19.2,
+    "upperDollars": 19.2
+   },
+   "honestyLine": "Portfolio ranges like this held about 78% of the time in testing (fewer in sharp market drops)."
+  }
+ }
+}

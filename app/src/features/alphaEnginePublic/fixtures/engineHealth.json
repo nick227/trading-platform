@@ -1,0 +1,11 @@
+{
+ "status": "healthy",
+ "asOfSession": "2026-12-01",
+ "lastRun": "2026-12-01T22:13:37Z",
+ "stocksCovered": 139,
+ "stages": {
+  "market data": "ok",
+  "forecasts": "ok",
+  "evaluation": "ok"
+ }
+}

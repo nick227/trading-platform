@@ -1,4 +1,6 @@
+import { Suspense, lazy } from 'react'
 import { Navigate, Route, Routes } from 'react-router-dom'
+import PageSkeleton from '../../components/PageSkeleton'
 import AdminLayout from './AdminLayout'
 import AdminOverviewPage from './pages/AdminOverviewPage'
 import AdminUsersPage from './pages/AdminUsersPage'
@@ -9,6 +11,8 @@ import AdminSystemPage from './pages/AdminSystemPage'
 import TasksPage from '../tasks/TasksPage'
 import TaskHistory from '../tasks/TaskHistory'
 import '../../styles/admin.css'
+
+const AlphaEngineConsole = lazy(() => import('../alphaEngine/AlphaEnginePage'))
 
 export default function AdminDashboard() {
   return (
@@ -23,6 +27,7 @@ export default function AdminDashboard() {
         <Route path="tasks" element={<TasksPage />} />
         <Route path="tasks/:taskId" element={<TaskHistory />} />
         <Route path="system" element={<AdminSystemPage />} />
+        <Route path="alpha-engine/*" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineConsole /></Suspense>} />
         <Route path="*" element={<Navigate to="/admin" replace />} />
       </Route>
     </Routes>

@@ -8,12 +8,13 @@ import DataPage from './DataPage'
 import { useConsoleSection } from './useConsoleSection'
 import './console.css'
 
+// Admin-only engine console (moved from /alpha-engine; the public page lives there now).
 const LINKS = [
-  { to: '/alpha-engine', label: 'Overview', end: true },
-  { to: '/alpha-engine/predictions', label: 'Predictions' },
-  { to: '/alpha-engine/performance', label: 'Performance' },
-  { to: '/alpha-engine/research', label: 'Research' },
-  { to: '/alpha-engine/data', label: 'Data' },
+  { to: '/admin/alpha-engine', label: 'Overview', end: true },
+  { to: '/admin/alpha-engine/predictions', label: 'Predictions' },
+  { to: '/admin/alpha-engine/performance', label: 'Performance' },
+  { to: '/admin/alpha-engine/research', label: 'Research' },
+  { to: '/admin/alpha-engine/data', label: 'Data' },
 ]
 
 export default function AlphaEnginePage() {
@@ -35,9 +36,9 @@ export default function AlphaEnginePage() {
           <Route path="performance" element={<PerformancePage summary={summary.data} />} />
           <Route path="research" element={<ResearchPage summary={summary.data} />} />
           <Route path="data" element={<DataPage summary={summary.data} />} />
-          <Route path="results" element={<Navigate to="/alpha-engine/predictions" replace />} />
-          <Route path="records" element={<Navigate to="/alpha-engine/predictions" replace />} />
-          <Route path="*" element={<Navigate to="/alpha-engine" replace />} />
+          <Route path="results" element={<Navigate to="/admin/alpha-engine/predictions" replace />} />
+          <Route path="records" element={<Navigate to="/admin/alpha-engine/predictions" replace />} />
+          <Route path="*" element={<Navigate to="/admin/alpha-engine" replace />} />
         </Routes>
       ) : null}
     </main>

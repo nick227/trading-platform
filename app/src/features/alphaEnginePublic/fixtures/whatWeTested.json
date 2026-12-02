@@ -1,0 +1,54 @@
+{
+  "note": "Static content: edit freely. verdict is one of shipped | did_not_help | testing.",
+  "ideas": [
+    {
+      "name": "Wider ranges after big moves",
+      "claim": "After a stock makes an unusually large move, its next week tends to swing wider than usual, so the range should widen.",
+      "test": "Pre-declared, then run once on six months of data we had never looked at: does each type of day (quiet, busy, big move) land close to the promised 80%?",
+      "verdict": "shipped",
+      "result": "After big moves, ranges held 82% of weeks instead of 72%, with no loss of accuracy overall."
+    },
+    {
+      "name": "Market-wide jitters (VIX) for single stocks",
+      "claim": "When the market is nervous, every stock's range should widen.",
+      "test": "Compared against our standard range on 1,000 stocks over 9 months, including companies that later delisted.",
+      "verdict": "did_not_help",
+      "result": "It helps index funds (about 5% better) but not individual stocks: a single stock's own news matters more."
+    },
+    {
+      "name": "Wikipedia attention",
+      "claim": "A spike in a company's Wikipedia page views signals news, and bigger moves ahead.",
+      "test": "Five pre-declared versions, scored against our standard range and against chance.",
+      "verdict": "did_not_help",
+      "result": "No version beat the standard range. The one early 'hit' reversed on the full test."
+    },
+    {
+      "name": "Better volatility formulas",
+      "claim": "Using each day's high and low, not just the close, gives sharper ranges.",
+      "test": "Four textbook estimators and their average, on the same stocks and weeks.",
+      "verdict": "did_not_help",
+      "result": "Close, but none beat the standard range by enough to trust."
+    },
+    {
+      "name": "An AI time-series model",
+      "claim": "A large pretrained forecasting model gives better ranges with no tuning.",
+      "test": "Amazon's Chronos model, trained before our test period so it couldn't have seen the answers.",
+      "verdict": "did_not_help",
+      "result": "Clearly worse than the standard range on its own, and it added nothing when blended in."
+    },
+    {
+      "name": "Your portfolio's normal week",
+      "claim": "A portfolio's range can be calibrated as honestly as a single stock's.",
+      "test": "187,000 random portfolios of 5–15 stocks, scored week by week.",
+      "verdict": "shipped",
+      "result": "Held about 78% of weeks, after we fixed a version that only held 71%."
+    },
+    {
+      "name": "Picking winners",
+      "claim": "Seven discovery strategies can tell which stocks will beat the market.",
+      "test": "Scored live, every day, against the average stock. A strategy must hold up over 15 separate periods before we call it validated.",
+      "verdict": "testing",
+      "result": "None validated yet. The earliest possible date is around late February 2027."
+    }
+  ]
+}
