@@ -137,8 +137,9 @@
 .aep-idea__k { display: block; font-size: 11px; font-weight: 600; letter-spacing: 0.05em; text-transform: uppercase; color: var(--tl-muted); }
 .aep-verdict { font-size: 12px; font-weight: 600; padding: 2px 8px; border-radius: var(--tl-radius-pill); white-space: nowrap; }
 .aep-verdict--shipped { background: color-mix(in srgb, var(--tl-pos) 12%, var(--tl-surface)); color: var(--tl-pos); }
+.aep-verdict--passed { background: var(--tl-accent-soft); color: var(--tl-accent-ink); }
 .aep-verdict--did_not_help { background: var(--tl-surface-2); color: var(--tl-muted); }
-.aep-verdict--testing { background: var(--tl-accent-soft); color: var(--tl-accent-ink); }
+.aep-verdict--testing { background: color-mix(in srgb, var(--tl-warn) 10%, var(--tl-surface)); color: var(--tl-warn); }
 
 /* Powers */
 .aep-powers { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: var(--tl-gap-card, 16px); margin-top: 16px; }

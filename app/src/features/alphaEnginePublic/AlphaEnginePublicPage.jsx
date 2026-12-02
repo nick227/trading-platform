@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import RangeCard, { marketLabel } from './RangeCard'
 import { BandChart, MissesTable, WeeklyCoverageChart } from './TrackRecordCharts'
-import { SAMPLE_TICKERS, SOURCE, loadEngineHealth, loadMarketWeather, loadRangeContext, loadTrackRecord,
+import { SAMPLE_TICKERS, SOURCE, VERDICT, loadEngineHealth, loadMarketWeather, loadRangeContext, loadTrackRecord,
   loadWhatWeTested } from './data'
 import { useSection } from './useSection'
 import './alphaEnginePublic.css'
@@ -120,7 +120,6 @@ function TrackRecord() {
   )
 }
 
-const VERDICT = { shipped: 'Shipped', did_not_help: "Didn't help", testing: 'Still testing' }
 
 function WhatWeTested() {
   const state = useSection(loadWhatWeTested)

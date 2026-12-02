@@ -13,6 +13,8 @@ import engineHealth from './fixtures/engineHealth.json'
 
 export const SOURCE = 'fixture'
 
+export const VERDICT = { shipped: 'Shipped', passed: 'Passed', did_not_help: "Didn't help", testing: 'Still testing' }
+
 const later = (value) => new Promise((resolve) => setTimeout(() => resolve(value), 0))
 
 /** SPY: research-context (market state, sentence) + portfolio risk for one share (the normal-week range). */

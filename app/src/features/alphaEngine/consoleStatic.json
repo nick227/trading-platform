@@ -1,0 +1,33 @@
+{
+ "coverageByMoveSize": {
+  "measured": "2026-12-01",
+  "source": "pre-declared band-calibration test on held-out stock data (2026-05-28 to 2026-11-27, 122,877 stock-weeks); one-time measurement, not live",
+  "rows": [
+   {
+    "band": "Quiet day (under 1× usual move)",
+    "v2": 0.781,
+    "adjusted": 0.769,
+    "n": 89045
+   },
+   {
+    "band": "Busy day (1–2.5× usual)",
+    "v2": 0.758,
+    "adjusted": 0.789,
+    "n": 30978
+   },
+   {
+    "band": "Big move (2.5× usual or more)",
+    "v2": 0.718,
+    "adjusted": 0.819,
+    "n": 2854
+   }
+  ]
+ },
+ "liveCheck": {
+  "status": "not_started",
+  "method": "price_range/v2-cluster/v1 vs price_range/v2 (shadow)",
+  "rule": "At 12 independent weeks after the band-adjusted range is served, compare the worst move-size band's distance from 80%; revert to v2 if it isn't better.",
+  "due": "about 12 weeks after deploy (early March 2027 if deployed in early December)",
+  "detail": "The band-adjusted range isn't deployed yet."
+ }
+}

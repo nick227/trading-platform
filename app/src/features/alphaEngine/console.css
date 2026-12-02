@@ -98,3 +98,19 @@ main.ae-page[data-testid='alpha-engine-console'] { max-width: 1520px; gap: 20px;
   .ae-compare { grid-template-columns: 1fr auto auto auto; }
   .ae-track { display: none; }
 }
+
+/* Engine console (three panels) */
+.aec-page { display: flex; flex-direction: column; gap: var(--tl-gap-card, 16px); }
+.aec-header { margin-bottom: 8px; }
+.aec-panel__head { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; margin-bottom: 10px; }
+.aec-panel__title { margin: 0; font-size: 18px; font-weight: 640; }
+.aec-h3 { margin: 22px 0 6px; font-size: 15px; font-weight: 620; }
+.aec-status { display: flex; align-items: center; gap: 8px; margin: 0 0 8px; font-weight: 560; }
+.aec-dot { width: 8px; height: 8px; border-radius: 50%; }
+.aec-dot--ok { background: var(--tl-pos); }
+.aec-dot--warn { background: var(--tl-warn); }
+.aec-facts { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: 10px 20px; margin: 14px 0 8px; }
+.aec-facts dt { font-size: 12px; color: var(--tl-muted); }
+.aec-facts dd { margin: 2px 0 0; font-weight: 600; }
+.aec-ledger td { vertical-align: top; }
+.aec-ledger__name { font-weight: 600; min-width: 180px; }
