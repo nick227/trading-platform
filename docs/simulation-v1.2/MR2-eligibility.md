@@ -160,6 +160,13 @@ Local evidence on 2026-12-02:
 - Syntax checks pass for each new module. The dedicated CI workflow includes the
   new suites and the legacy calendar checks alongside the MySQL 8 migration gate.
 
+The initial hosted run exposed two date-dependent legacy lifecycle tests: their
+fixed November 28 close became stale as the runner clock advanced. Those tests now
+pin their fixture clock, and an additional explicit test confirms the original
+five-day staleness rejection still applies. The legacy service is unchanged.
+All 121 targeted tests pass after this correction; hosted regression is rerun on
+the corrected head.
+
 MR1's [MySQL 8 contract/migration run](https://github.com/nick227/trading-platform/actions/runs/46924935577)
 passed, as did its hosted backend/worker and AI contract jobs. Integration into main
 is still gated by the [frontend verification failure](https://github.com/nick227/trading-platform/actions/runs/46923638144/job/143612207039).

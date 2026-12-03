@@ -55,4 +55,5 @@ jobs:
           test/unit/simulationCalendar.test.js
           test/unit/simulationEligibility.test.js
           test/unit/marketCalendar.test.js
+          test/unit/paperOrderLifecycle.test.js
           test/integration/simulationContractMigration.test.js
