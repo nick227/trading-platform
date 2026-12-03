@@ -1,5 +1,7 @@
 # TradeLoom v1.2 — MR3: durable operational processing
 
+Review: [MR3 / PR #220](https://github.com/nick227/trading-platform/pull/220).
+
 Stacked on MR2 (#219), which depends on MR1 (#218). This change provides the
 operational persistence and settlement boundary. MR4 still owns producer
 admission/consolidation, source adapters, and removal of page-triggered legacy
@@ -94,3 +96,9 @@ that suite before initializing the full disposable operational schema.
 
 Merge in dependency order. The existing Alpha Engine frontend failures remain a
 release gate; this change does not bypass checks or include unrelated UI fixes.
+
+Local validation on December 2, 2026: 20 new real-database operational cases pass;
+3 actual-migration preservation cases pass. The full backend/worker run passed
+1,115 tests with 4 skips (three opt-in migration cases run separately and one
+existing skip), followed by the added microshare test and shared reservation suite
+(22 cases passing). Hosted checks run on the final branch head.

@@ -18,4 +18,3 @@ CREATE TABLE `SimulationObservation` (
     UNIQUE INDEX `SimulationObservation_symbol_session_modelVersion_key`(`symbol`, `session`, `modelVersion`),
     PRIMARY KEY (`id`)
 ) DEFAULT CHARACTER SET utf8mb4 COLLATE utf8mb4_unicode_ci;
-
