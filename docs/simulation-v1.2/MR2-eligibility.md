@@ -1,5 +1,7 @@
 # TradeLoom v1.2 — MR2: deterministic daily simulation eligibility
 
+Review: [MR2 / PR #219](https://github.com/nick227/trading-platform/pull/219).
+
 Depends on [MR1 / PR #218](https://github.com/nick227/trading-platform/pull/218).
 This MR adds pure session, clock, observation and outcome rules. It does not submit
 orders, update accounts, start jobs, or switch existing producers to the new model.
