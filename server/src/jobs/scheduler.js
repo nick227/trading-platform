@@ -1,3 +1,4 @@
+import { startSimulationProcessingJob } from './simulationProcessingJob.js'
 import { startMarketDataJob } from './marketDataJob.js'
 import { mkdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
@@ -85,6 +86,7 @@ async function runBackfillReconciler() {
  */
 export async function startSchedulers() {
   startMarketDataJob()
+  startSimulationProcessingJob()
   applySavedTaskControls()
   if (process.env.ENABLE_AI_SCHEDULER === 'false') {
     console.log('[scheduler] AI scheduler disabled by ENABLE_AI_SCHEDULER=false')
