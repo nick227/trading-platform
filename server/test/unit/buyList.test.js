@@ -1,8 +1,11 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
+import fastify from 'fastify'
 import { CommunityForbiddenError, CommunityValidationError } from '../../src/services/community/errors.js'
 import { validateBuyList } from '../../src/services/community/buyList.js'
 import { reconcileUnbackedPaperBalance } from '../../src/services/community/personalityBuyListInit.js'
 import { assertBuyListVersionUntouched, createBuyListService } from '../../src/services/community/buyListService.js'
+import prisma from '../../src/loaders/prisma.js'
+import publicBuyListRoutes from '../../src/routes/publicBuyLists.js'
 
 const proposal = {
   name: 'Broad market',
@@ -125,5 +128,82 @@ describe('Buy List domain', () => {
     db.execution.count = async () => 1
     const kept = await reconcileUnbackedPaperBalance({ id: 'port', cashBalance: '8000', totalValue: '9000' }, 10000, db)
     expect(kept.reason).toBe('ledger_present')
+  })
+
+  it('aggregates recorded BUY_LIST fills in the public buy-lists directory route', async () => {
+    const spyList = vi.spyOn(prisma.buyList, 'findMany').mockResolvedValue([
+      {
+        id: 'bl_pub_1',
+        name: 'Broad Market',
+        slug: 'broad-market',
+        description: 'Broad market ETFs',
+        ownerUserId: 'usr_admin',
+        profileId: null,
+        publisherKind: 'site',
+        listKind: 'buy',
+        sourceKind: 'proposal',
+        snapshotAt: null,
+        lines: [{ symbol: 'SPY', side: 'buy', allocationMicros: '5000000000' }],
+        totalValueMicros: '5000000000',
+        status: 'published',
+        revision: 1,
+        publishedVersionId: 'blv_1',
+        publishedAt: new Date('2026-11-26T12:00:00Z'),
+        createdAt: new Date('2026-11-26T12:00:00Z')
+      }
+    ])
+    const spyVer = vi.spyOn(prisma.buyListVersion, 'findMany').mockResolvedValue([
+      {
+        id: 'blv_1',
+        buyListId: 'bl_pub_1',
+        version: 1,
+        contentHash: 'hash_1',
+        name: 'Broad Market',
+        description: 'Broad market ETFs',
+        listKind: 'buy',
+        lines: [{ symbol: 'SPY', side: 'buy', allocationMicros: '5000000000' }],
+        totalValueMicros: '5000000000',
+        sourceKind: 'proposal',
+        snapshotAt: null,
+        createdAt: new Date('2026-11-26T12:00:00Z')
+      }
+    ])
+    const spyExec = vi.spyOn(prisma.execution, 'findMany').mockResolvedValue([
+      {
+        sourceId: 'blv_1',
+        filledQuantity: 4,
+        filledPrice: 500,
+        filledAt: new Date('2026-11-28T15:00:00Z'),
+        simSession: '2026-11-28',
+        createdAt: new Date('2026-11-28T15:00:00Z')
+      }
+    ])
+
+    const spyUser = vi.spyOn(prisma.user, 'findMany').mockResolvedValue([])
+    const app = fastify()
+    await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
+    const res = await app.inject({ method: 'GET', url: '/api/public/buy-lists' })
+    expect(res.statusCode).toBe(200)
+    const body = res.json()
+    expect(body.data.buyLists).toHaveLength(1)
+    expect(body.data.buyLists[0]).toMatchObject({
+      id: 'bl_pub_1',
+      author: 'TradeLoom',
+      total: 5000,
+      recordedFillCount: 1,
+      recordedNotional: 2000,
+      lastFilledSession: '2026-11-28'
+    })
+    expect(body.data.buyLists[0]).not.toHaveProperty('ownerUserId')
+    expect(body.data.buyLists[0]).not.toHaveProperty('revision')
+    expect(body.data.buyLists[0]).not.toHaveProperty('unpublishedEdits')
+    expect(body.data.buyLists[0]).not.toHaveProperty('totalValueMicros')
+    expect(body.data.buyLists[0].publication).not.toHaveProperty('createdBy')
+
+    spyUser.mockRestore()
+    spyList.mockRestore()
+    spyVer.mockRestore()
+    spyExec.mockRestore()
+    await app.close()
   })
 })
