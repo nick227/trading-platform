@@ -2,17 +2,17 @@ import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
-import { loadFollowedProfiles, loadMySyncs, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
+import { loadPlatformBots } from '../platformBots/platformBotsApi'
+import { loadPublicStrategies } from '../strategies/strategiesApi'
+import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
 import './community.css'
 
-const GROUPS = [
-  { id: 'all', label: 'All' },
+const TABS = [
+  { id: 'people', label: 'People' },
+  { id: 'agents', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
-  { id: 'bots', label: 'Bots' },
-  { id: 'lists', label: 'Lists' },
-  { id: 'person', label: 'People' },
-  { id: 'following', label: 'Following' }
+  { id: 'lists', label: 'Lists' }
 ]
 
 const LIST_FILTERS = [
@@ -22,6 +22,23 @@ const LIST_FILTERS = [
   { id: 'trade', label: 'Trade' },
   { id: 'grab', label: 'Grab bags' }
 ]
+
+const SEARCH_COPY = {
+  people: 'Search people, handles, or symbols',
+  agents: 'Search agents or symbols',
+  rules: 'Search rules or symbols',
+  lists: 'Search lists, symbols, or authors'
+}
+
+const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
+
+function normalizeInitialTab(requested) {
+  if (requested === 'people' || requested === 'person') return 'people'
+  if (requested === 'agents' || requested === 'bots') return 'agents'
+  if (requested === 'rules') return 'rules'
+  if (requested === 'lists') return 'lists'
+  return 'people'
+}
 
 function Segment({ label, value, onChange, items }) {
   return (
@@ -40,37 +57,52 @@ export default function ProfilesDirectoryPage() {
   const [params] = useSearchParams()
   const symbol = (params.get('symbol') || '').trim().toUpperCase() || null
   const requested = params.get('group')
-  const [group, setGroup] = useState(GROUPS.some(item => item.id === requested) ? requested : 'all')
+  const [tab, setTab] = useState(() => normalizeInitialTab(requested))
+  const [followingOnly, setFollowingOnly] = useState(() => Boolean(user && requested === 'following'))
   const [listFilter, setListFilter] = useState('all')
-  const [sort, setSort] = useState('return')
+  const [sort, setSort] = useState({ column: 'trades', direction: 'desc' })
   const [query, setQuery] = useState('')
   const [followedIds, setFollowedIds] = useState([])
-  const [syncedHandles, setSyncedHandles] = useState([])
-  const [state, setState] = useState({ status: 'loading', profiles: [], following: [], error: null })
+  const [state, setState] = useState({
+    status: 'loading',
+    profiles: [],
+    strategies: [],
+    platformBots: [],
+    buyLists: [],
+    error: null
+  })
 
   const load = useCallback(async () => {
     setState(curr => ({ ...curr, status: 'loading', error: null }))
     try {
       let directoryError = null
-      const directory = await loadPublicProfiles().catch(err => {
-        directoryError = err.serverMessage || err.message || 'Could not load profiles.'
-        return { profiles: [] }
-      })
-      const lists = await loadPublishedBuyLists().catch(() => ({ buyLists: [] }))
-      let following = []
-      let syncs = []
-      if (user) {
-        following = (await loadFollowedProfiles())?.profiles ?? []
-        syncs = (await Promise.resolve(loadMySyncs()).catch(() => ({ syncs: [] })))?.syncs ?? []
-      }
+      const [directory, lists, strategies, platformBotsRes, followingRes] = await Promise.all([
+        loadPublicProfiles().catch(err => {
+          directoryError = err.serverMessage || err.message || 'Could not load profiles.'
+          return { profiles: [] }
+        }),
+        loadPublishedBuyLists().catch(() => ({ buyLists: [] })),
+        loadPublicStrategies().catch(() => []),
+        Promise.resolve(loadPlatformBots()).catch(() => ({ bots: [] })),
+        user ? Promise.resolve(loadFollowedProfiles()).catch(() => ({ profiles: [] })) : Promise.resolve({ profiles: [] })
+      ])
+      const following = followingRes?.profiles ?? []
       setFollowedIds(following.map(profile => profile.id))
-      setSyncedHandles(syncs.map(sync => sync.handle))
-      setState({ status: 'ready', profiles: directory?.profiles ?? [], following, buyLists: lists?.buyLists ?? [], error: directoryError })
+      setState({
+        status: 'ready',
+        profiles: directory?.profiles ?? [],
+        strategies: Array.isArray(strategies) ? strategies : [],
+        platformBots: platformBotsRes?.bots ?? [],
+        buyLists: lists?.buyLists ?? [],
+        error: directoryError
+      })
     } catch (err) {
       setState({
         status: 'error',
         profiles: [],
-        following: [],
+        strategies: [],
+        platformBots: [],
+        buyLists: [],
         error: err.serverMessage || err.message || 'Could not load profiles.'
       })
     }
@@ -78,18 +110,23 @@ export default function ProfilesDirectoryPage() {
 
   useEffect(() => { load() }, [load])
 
-  const catalogKind = group === 'rules' ? 'rule' : group === 'bots' ? 'bot' : group === 'lists' ? 'list' : group === 'person' ? 'person' : group === 'following' ? 'following' : 'all'
-  const profileRows = group === 'following' ? state.following : state.profiles
+  const handleTabChange = nextTab => {
+    setTab(nextTab)
+    if (nextTab === 'lists') {
+      setSort({ column: 'lastActivity', direction: 'desc' })
+    } else {
+      setSort({ column: 'trades', direction: 'desc' })
+    }
+  }
+
   const visibleLists = useMemo(() => {
-    const needle = query.trim().toLowerCase()
     return (state.buyLists ?? []).filter(list => {
       const kind = list.publisherKind === 'site' ? 'grab' : (list.listKind || 'buy')
-      const matchesKind = listFilter === 'all' || kind === listFilter
-      return matchesKind && (!needle || `${list.name} ${list.description} ${list.author}`.toLowerCase().includes(needle))
+      return listFilter === 'all' || kind === listFilter
     })
-  }, [listFilter, query, state.buyLists])
+  }, [listFilter, state.buyLists])
 
-  const groups = user ? GROUPS : GROUPS.filter(item => item.id !== 'following')
+  const searchLabel = SEARCH_COPY[tab] || 'Search Community'
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
@@ -98,21 +135,34 @@ export default function ProfilesDirectoryPage() {
       <div className="tl-directory-bar">
         <label className="tl-directory-search">
           <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
-          <span className="tl-visually-hidden">Search Community</span>
+          <span className="tl-visually-hidden">{searchLabel}</span>
           <input
             type="search"
             value={query}
-            placeholder="Search Community"
+            placeholder={searchLabel}
             onChange={event => setQuery(event.target.value)}
           />
         </label>
-        <Segment label="Community" value={group} onChange={setGroup} items={groups} />
-        {state.status === 'ready' && group === 'lists' && (
-          <Segment label="List types" value={listFilter} onChange={setListFilter} items={LIST_FILTERS} />
-        )}
+        <div className="tl-directory-controls">
+          <Segment label="Community" value={tab} onChange={handleTabChange} items={TABS} />
+          {state.status === 'ready' && user && (tab === 'people' || tab === 'agents') && (
+            <Segment
+              label="Following filter"
+              value={followingOnly ? 'following' : 'all'}
+              onChange={next => setFollowingOnly(next === 'following')}
+              items={[
+                { id: 'all', label: tab === 'people' ? 'All people' : 'All agents' },
+                { id: 'following', label: 'Following' }
+              ]}
+            />
+          )}
+          {state.status === 'ready' && tab === 'lists' && (
+            <Segment label="List types" value={listFilter} onChange={setListFilter} items={LIST_FILTERS} />
+          )}
+        </div>
       </div>
 
-      {state.status === 'loading' && <p role="status">Loading profiles…</p>}
+      {state.status === 'loading' && <p role="status">Loading Community…</p>}
       {state.error && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
@@ -120,21 +170,22 @@ export default function ProfilesDirectoryPage() {
       )}
       {state.status === 'ready' && (
         <CommunityCatalog
-          kind={catalogKind}
+          tab={tab}
           query={query}
           symbol={symbol}
-          profiles={profileRows}
-          lists={group === 'lists' || group === 'all' ? visibleLists : []}
-          user={user}
+          followingOnly={Boolean(user && followingOnly)}
+          profiles={state.profiles}
+          strategies={state.strategies}
+          platformBots={state.platformBots}
+          lists={tab === 'lists' ? visibleLists : []}
           followedIds={followedIds}
-          syncedHandles={syncedHandles}
-          onUnsync={handle => {
-            setSyncedHandles(current => current.filter(item => item !== handle))
-            setState(current => ({ ...current, following: current.following.filter(profile => profile.handle !== handle || !String(profile.id).startsWith('sync-')) }))
-          }}
           sort={sort}
-          onSort={setSort}
-          onFollow={(id, next) => setFollowedIds(current => next ? [...current, id] : current.filter(item => item !== id))}
+          onSort={column => setSort(current => ({
+            column,
+            direction: current.column === column
+              ? (current.direction === 'asc' ? 'desc' : 'asc')
+              : (DESC_DEFAULT_COLUMNS.has(column) ? 'desc' : 'asc')
+          }))}
         />
       )}
     </main>

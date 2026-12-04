@@ -55,8 +55,8 @@ describe('Jobs tab: job detail', () => {
     const card = container.querySelector('.aep-job')
     card.open = true
     fireEvent(card, new Event('toggle'))
-    expect(await screen.findByText('Last 1 runs')).toBeInTheDocument()
+    expect(await screen.findByText('Recent runs (1)')).toBeInTheDocument()
     expect(screen.getByText(/Problems in the last report: MMC/)).toBeInTheDocument()
-        expect(screen.getAllByText(/2 min 42 s/).length).toBeGreaterThan(0)
+    expect(screen.getAllByText(/2 min 42 s/).length).toBeGreaterThan(0)
   })
 })
