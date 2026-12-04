@@ -1,11 +1,12 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor, cleanup } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, cleanup, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import PublicProfilePage from '../PublicProfilePage'
 import { buildActivityFeed } from '../profile/ProfileActivity'
 import ProfilesDirectoryPage from '../ProfilesDirectoryPage'
 import * as communityApi from '../communityApi'
 import * as strategiesApi from '../../strategies/strategiesApi'
+import * as platformBotsApi from '../../platformBots/platformBotsApi'
 
 const authState = { user: { id: 'usr_viewer', fullName: 'Viewer' }, sessionLoading: false }
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
@@ -210,10 +211,75 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('bots-empty')).toBeInTheDocument()
   })
 
-  it('filters directory profiles across participant kinds', async () => {
-    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
-    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
-    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
+  it('renders unified 6-column quantitative directory across People, Agents, Rules, and Lists without All tab, returns, or Action column', async () => {
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({
+      profiles: [{ id: 'prof_1', handle: 'maya' }]
+    })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({
+      buyLists: [
+        {
+          id: 'bl_1',
+          name: 'Broad Market',
+          slug: 'broad-market',
+          author: 'TradeLoom',
+          publisherKind: 'site',
+          listKind: 'buy',
+          listLabel: 'Grab Bag',
+          sourceKind: 'proposal',
+          total: 5000,
+          lines: [{ symbol: 'SPY', side: 'buy', amount: 5000 }],
+          recordedFillCount: 2,
+          lastFilledSession: '2026-11-28',
+          publishedAt: '2026-11-25T12:00:00Z'
+        }
+      ]
+    })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([
+      {
+        templateId: 'tmpl_loss_guard',
+        name: 'Buy with a stop',
+        workshopAvailable: true,
+        tags: ['risk', 'exit'],
+        asOf: '2026-11-28',
+        defaults: {
+          allocatedAmount: 10000,
+          maxOrderNotional: 2000,
+          tickers: ['SPY'],
+          botType: 'rule_based',
+          evaluationCadence: { label: 'Every 30 days', detail: 'Rule cooldown' }
+        }
+      },
+      {
+        templateId: 'tmpl_ai_catalyst_momentum',
+        name: 'AI Momentum & Technical Breakout',
+        workshopAvailable: false,
+        tags: ['ai'],
+        asOf: '2026-11-28',
+        defaults: {
+          allocatedAmount: 10000,
+          maxOrderNotional: 2000,
+          tickers: ['SPY', 'QQQ', 'AAPL'],
+          botType: 'strategy_based',
+          evaluationCadence: { label: 'Daily', detail: 'Evaluated after close' }
+        }
+      }
+    ])
+    vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({
+      bots: [
+        {
+          templateId: 'tmpl_loss_guard',
+          startingCapital: 10000,
+          transactionCount: 6,
+          lastTransactionAt: '2026-11-24T15:00:00Z'
+        },
+        {
+          templateId: 'tmpl_ai_catalyst_momentum',
+          startingCapital: 10000,
+          transactionCount: 9,
+          lastEvaluationAt: '2026-11-28T21:00:00Z'
+        }
+      ]
+    })
     const dirSpy = vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
       profiles: [
         {
@@ -221,11 +287,147 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
           handle: 'maya',
           displayName: 'Maya Chen',
           profileKind: 'member',
-          headline: 'Macro researcher',
-          methodologyTags: ['Macro'],
-          publishedScheduleCount: 1,
+          hasRecordedSimulation: false,
+          simulatedCapital: null,
+          defaultAllocation: 15000,
+          symbols: ['QQQ'],
+          openPositions: null,
+          transactionCount: null,
+          evaluationCadence: { label: 'Weekly', detail: 'Wednesday · After close' },
           publishedResearchCount: 2,
+          latestResearch: { sessionDate: '2026-11-25' },
           followerCount: 4
+        },
+        {
+          id: 'prof_2',
+          handle: 'evelyn',
+          displayName: 'Evelyn',
+          profileKind: 'platform_personality',
+          hasRecordedSimulation: true,
+          simulatedCapital: 10000,
+          symbols: ['SPY'],
+          openPositions: 1,
+          transactionCount: 14,
+          evaluationCadence: { label: 'Daily', detail: 'Evaluated at close' },
+          lastTransactionAt: '2026-11-28T15:00:00Z',
+          broadcasting: true,
+          followerCount: 10
+        },
+        {
+          id: 'prof_3',
+          handle: 'maya-freight-agent',
+          displayName: 'Freight Margin Scout',
+          profileKind: 'agent',
+          operatedBy: { handle: 'maya', displayName: 'Maya Chen' },
+          hasRecordedSimulation: false,
+          simulatedCapital: null,
+          defaultAllocation: 5000,
+          symbols: ['UNP', 'CSX'],
+          transactionCount: null,
+          evaluationCadence: { label: 'Daily', detail: 'Research schedule' },
+          latestResearch: { sessionDate: '2026-11-26' }
+        }
+      ]
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/profiles']}>
+        <Routes>
+          <Route path="/profiles" element={<ProfilesDirectoryPage />} />
+          <Route path="/u/:handle" element={<div>Profile Detail</div>} />
+        </Routes>
+      </MemoryRouter>
+    )
+
+    await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
+    expect(dirSpy).toHaveBeenCalledTimes(1)
+
+    // Primary tabs: People (default), Agents, Rules, Lists — no All or Following primary tabs
+    const primaryTabs = screen.getByRole('tablist', { name: 'Community' })
+    expect(within(primaryTabs).queryByRole('tab', { name: 'All' })).not.toBeInTheDocument()
+    expect(within(primaryTabs).queryByRole('tab', { name: 'Following' })).not.toBeInTheDocument()
+    expect(within(primaryTabs).getByRole('tab', { name: 'People' })).toHaveAttribute('aria-selected', 'true')
+    expect(within(primaryTabs).getByRole('tab', { name: 'Agents' })).toBeInTheDocument()
+    expect(within(primaryTabs).getByRole('tab', { name: 'Rules' })).toBeInTheDocument()
+    expect(within(primaryTabs).getByRole('tab', { name: 'Lists' })).toBeInTheDocument()
+
+    // Exact 6 headers, no Type or Action header
+    const headers = screen.getAllByRole('columnheader').map(h => h.textContent.replace(/[↑↓↕]/g, '').trim())
+    expect(headers).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades', 'Last activity'])
+
+    // People tab includes human + AI personality (with AI mark) and excludes user agent & returns
+    expect(screen.getByText('Evelyn')).toBeInTheDocument()
+    expect(screen.getByTestId('community-ai-mark')).toHaveTextContent('AI')
+    expect(screen.getByText('Maya Chen')).toBeInTheDocument()
+    expect(screen.getByText('Simulated capital')).toBeInTheDocument()
+    expect(screen.queryByText('Freight Margin Scout')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /follow|sync|view/i })).not.toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Search people, handles, or symbols')).toBeInTheDocument()
+
+    // Contextual Following filter on People
+    const followingBar = screen.getByRole('tablist', { name: 'Following filter' })
+    fireEvent.click(within(followingBar).getByRole('tab', { name: 'Following' }))
+    expect(screen.getByText('Maya Chen')).toBeInTheDocument()
+    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
+    fireEvent.click(within(followingBar).getByRole('tab', { name: 'All people' }))
+
+    // Agents tab includes user agent + platform AI agents, excludes Evelyn personality
+    fireEvent.click(screen.getByRole('tab', { name: 'Agents' }))
+    expect(screen.getByPlaceholderText('Search agents or symbols')).toBeInTheDocument()
+    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
+    expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
+    expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
+    expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
+
+    // Rules tab shows rule templates with order amount and recorded paper fills
+    fireEvent.click(screen.getByRole('tab', { name: 'Rules' }))
+    expect(screen.getByPlaceholderText('Search rules or symbols')).toBeInTheDocument()
+    expect(screen.getByText('Buy with a stop')).toBeInTheDocument()
+    expect(screen.getByText('Every 30 days')).toBeInTheDocument()
+    expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
+
+    // Lists tab shows proposed total and recorded paper fills separately
+    fireEvent.click(screen.getByRole('tab', { name: 'Lists' }))
+    expect(screen.getByPlaceholderText('Search lists, symbols, or authors')).toBeInTheDocument()
+    expect(screen.getByText('Broad Market')).toBeInTheDocument()
+    expect(screen.getByText('Proposed total')).toBeInTheDocument()
+    expect(screen.getByText('One-time')).toBeInTheDocument()
+
+    // Back to People and click a row to navigate to profile detail
+    fireEvent.click(screen.getByRole('tab', { name: 'People' }))
+    fireEvent.click(screen.getByText('Evelyn').closest('tr'))
+    expect(screen.getByText('Profile Detail')).toBeInTheDocument()
+  })
+
+  it('sorts numerically by Trades and Amount, chronologically by Last activity and Frequency, and keeps missing values last', async () => {
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
+    vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
+    vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
+      profiles: [
+        {
+          id: 'p_1', handle: 'alpha', displayName: 'Alpha', profileKind: 'member',
+          hasRecordedSimulation: true, simulatedCapital: 2000, symbols: ['SPY'], openPositions: 1,
+          transactionCount: 2, evaluationCadence: { label: 'Weekly', detail: 'Research schedule' },
+          lastTransactionAt: '2026-11-20T15:00:00Z'
+        },
+        {
+          id: 'p_2', handle: 'bravo', displayName: 'Bravo', profileKind: 'platform_personality',
+          hasRecordedSimulation: true, simulatedCapital: 25000, symbols: ['QQQ'], openPositions: 1,
+          transactionCount: 14, evaluationCadence: { label: 'Market hours', detail: 'Evaluated intraday' },
+          lastTransactionAt: '2026-11-28T15:00:00Z'
+        },
+        {
+          id: 'p_3', handle: 'charlie', displayName: 'Charlie', profileKind: 'member',
+          hasRecordedSimulation: true, simulatedCapital: 10000, symbols: ['AAPL'], openPositions: 0,
+          transactionCount: 0, evaluationCadence: { label: 'Daily', detail: 'Evaluated at close' },
+          lastEvaluationAt: '2026-11-25T21:00:00Z'
+        },
+        {
+          id: 'p_4', handle: 'delta', displayName: 'Delta', profileKind: 'member',
+          hasRecordedSimulation: false, simulatedCapital: null, defaultAllocation: null,
+          symbols: [], openPositions: null, transactionCount: null, evaluationCadence: null
         }
       ]
     })
@@ -237,14 +439,36 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     )
 
     await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
-    expect(screen.getByText('Maya Chen')).toBeInTheDocument()
+    const rowNames = () => screen.getAllByTestId('community-catalog-row').map(r => r.querySelector('.tl-community-name').textContent)
 
-    fireEvent.click(screen.getByRole('tab', { name: 'People' }))
-    expect(screen.getByText('Maya Chen')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: 'Bots' }))
-    expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
-    expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
-    expect(dirSpy).toHaveBeenCalledTimes(1)
+    // Default sort: Trades desc (missing always last)
+    expect(rowNames()).toEqual(['Bravo', 'Alpha', 'Charlie', 'Delta'])
+
+    // Trades asc (still keeps Delta missing last)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Trades' }))
+    expect(rowNames()).toEqual(['Charlie', 'Alpha', 'Bravo', 'Delta'])
+
+    // Amount defaults to desc on first click, then asc on second (Delta missing last in both)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Amount' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Amount' }))
+    expect(rowNames()).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta'])
+
+    // Last activity defaults to desc (newest -> oldest -> No activity)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Last activity' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Last activity' }))
+    expect(rowNames()).toEqual(['Alpha', 'Charlie', 'Bravo', 'Delta'])
+
+    // Frequency sorts chronologically by cadence rank (asc: Market hours < Daily < Weekly; missing last)
+    fireEvent.click(screen.getByRole('button', { name: 'Sort by Frequency' }))
+    expect(rowNames()).toEqual(['Bravo', 'Charlie', 'Alpha', 'Delta'])
+
+    // Missing data renders cleanly without returns or fabricated zeros
+    const deltaRow = screen.getByText('Delta').closest('tr')
+    expect(deltaRow).toHaveTextContent('No public sim')
+    expect(deltaRow).toHaveTextContent('No activity')
+    expect(screen.getByTestId('community-catalog')).not.toHaveTextContent('%')
   })
 
   it('groups hold reviews and does not describe them as positions', () => {
