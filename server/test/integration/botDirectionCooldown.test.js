@@ -2,15 +2,17 @@
  * Execution integrity (review of c43d5ca + f860c93): a bot's direction is never overwritten
  * by existing holdings, SELL behaviour is unchanged, duplicate/concurrent evaluations place one
  * order, cooldowns hold after fills, across restarts and at their boundaries, and risk checks
- * still gate every order. Runs on the isolated simulator harness (no broker).
+ * still gate every order. Uses an isolated scripted broker and memory database.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import http from 'node:http'
 import { readFileSync } from 'node:fs'
 import request from 'supertest'
+import { FakeBroker } from '../support/fakePaperBroker.js'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
 
-const h = vi.hoisted(() => ({ db: null, alpacaConstructed: 0, risk: null }))
+const h = vi.hoisted(() => ({ db: null, alpacaConstructed: 0, risk: null, broker: null }))
+vi.mock('../../../worker/src/broker/clientCache.js', () => ({ getBrokerClient: async () => h.broker }))
 vi.mock('../../../worker/src/db/prisma.js', () => ({ default: new Proxy({}, { get: (_, k) => h.db[k] }) }))
 vi.mock('../../src/loaders/prisma.js', () => ({ default: new Proxy({}, { get: (_, k) => h.db[k] }) }))
 vi.mock('../../src/services/metricsService.js', () => ({ default: { processExecutionFill: async () => {} } }))
@@ -48,7 +50,7 @@ const server = http.createServer((req, res) => {
 await new Promise((r) => server.listen(0, '127.0.0.1', r))
 Object.assign(process.env, {
   ENGINE_URL: `http://127.0.0.1:${server.address().port}`, INTERNAL_READ_KEY: KEY, RESEARCH_INDEX_TTL_MS: '0',
-  BROKER_MODE: 'simulated', SIM_REPLAY_SESSION: SESSION, SIM_STARTING_CASH: '100000',
+  BROKER_MODE: 'alpaca', SIM_REPLAY_SESSION: SESSION, SIM_STARTING_CASH: '100000',
 })
 
 const { getBrokerClient } = await import('../../../worker/src/broker/clientCache.js')
@@ -75,6 +77,7 @@ afterAll(async () => { vi.useRealTimers(); await app.close(); await new Promise(
 beforeEach(async () => {
   h.db.reset()
   h.alpacaConstructed = 0
+  h.broker = new FakeBroker('direction')
   clearSimulatedBrokers()
   engine.stopBotEngine()
   engine.inflightMap.clear()
@@ -89,7 +92,7 @@ beforeEach(async () => {
     fillTimeoutMs: 0, fillPollIntervalMs: 0, reconcileIntervalMs: 0, notFoundGraceMs: 60_000, stuckAfterMs: 120_000, cancelPollMs: 0, maxAttempts: 3 })
   eligibilityConfig.maxPriceAgeMs = 5 * 60_000
   await h.db.user.create({ data: { id: 'usr_a', email: 'a@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a', environment: 'internal_sim', cashBalance: 100000 } })
+  await h.db.portfolio.create({ data: { id: 'por_a', userId: 'usr_a', environment: 'alpaca_paper', cashBalance: 100000 } })
   resetCooldownCache()
 })
 
@@ -104,6 +107,7 @@ async function mkBot(id, config, rules = [{ type: 'market_hours' }]) {
 }
 async function holding(botId, qty, id = `exe_hold_${botId}`) {
   const at = new Date(Date.now() - 60_000)
+  h.broker.positions.set('SPY', (h.broker.positions.get('SPY') ?? 0) + qty)
   await h.db.execution.create({ data: { id, userId: 'usr_a', portfolioId: 'por_a', botId, ticker: 'SPY', direction: 'buy', quantity: qty, price: 540.25,
     status: 'filled', filledQuantity: qty, filledPrice: 540.25, fees: 0, commission: 0, origin: 'bot', brokerOrderId: sessionOrder(id), createdAt: at, filledAt: at } })
 }
@@ -112,7 +116,11 @@ async function tick(id) {
   const bot = await loadBot(id)
   return replayTick({ session: SESSION, onTick: async () => engine.evaluateBot(bot, 'SPY') })
 }
-async function drain() { for (let i = 0; i < 20; i++) if (!(await worker.runOnce())) return }
+async function drain() {
+  await worker.runOnce()
+  for (const [id, order] of h.broker.orders) if (order.status !== 'filled') h.broker.fill(id, order.qty, ae.closes[order.ticker].close)
+  for (let i = 0; i < 20; i++) if (!(await worker.runOnce())) return
+}
 const ordersOf = (botId) => h.db.execution.findMany({ where: { botId } })
 const eventsOf = async (botId, type) => (await h.db.botEvent.findMany({ where: { botId } })).filter((e) => !type || e.type === type)
 const restart = () => { resetCooldownCache(); engine.inflightMap.clear() }
@@ -358,7 +366,7 @@ describe('ownership isolation', () => {
 
   it('another user’s holdings never count: a sell bot with no own position places nothing; a buy bot buys', async () => {
     await h.db.user.create({ data: { id: 'usr_b', email: 'b@example.test', riskSettings: null, subscription: { status: 'ACTIVE' } } })
-    await h.db.portfolio.create({ data: { id: 'por_b', userId: 'usr_b', environment: 'internal_sim', cashBalance: 100000 } })
+    await h.db.portfolio.create({ data: { id: 'por_b', userId: 'usr_b', environment: 'alpaca_paper', cashBalance: 100000 } })
     const at = new Date(Date.now() - 60_000)
     await h.db.execution.create({ data: { id: 'exe_b', userId: 'usr_b', portfolioId: 'por_b', botId: 'bot_of_b', ticker: 'SPY', direction: 'buy', quantity: 50, price: 540.25,
       status: 'filled', filledQuantity: 50, filledPrice: 540.25, fees: 0, commission: 0, origin: 'bot', brokerOrderId: sessionOrder('exe_b'), createdAt: at, filledAt: at } })

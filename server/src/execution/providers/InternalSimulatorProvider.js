@@ -1,9 +1,9 @@
 /**
  * InternalSimulatorProvider (P2 — Consolidated Deterministic Simulation Provider)
  *
- * Consolidates all operational simulated execution (rule-based paper_daily / historical_replay bots,
- * manual simulated orders, Personal AI Trader, Approved Copilot Proposals, and Flagship AI Trader)
- * behind the single ExecutionProvider contract.
+ * Retains legacy order/account reads. Persisted orders cannot be submitted here.
+ * New operational execution uses the versioned daily lifecycle; new research uses
+ * the isolated replay book. Legacy unbound hypothetical calculations remain local.
  *
  * Key guarantees:
  * - Zero external brokerage calls or credentials.
@@ -148,7 +148,7 @@ export class InternalSimulatorProvider extends ExecutionProvider {
 
   async submitOrder({ ticker, side, qty, clientOrderId, executionModel: overrideModel = null, referenceQuote = null }) {
     const persisted = await this.db.execution.findFirst({ where: { clientOrderId, userId: this.userId } })
-    if (this.portfolioId || persisted?.simulationContractVersion != null || (persisted && this.config.mode !== 'historical_replay')) {
+    if (this.portfolioId || persisted) {
       throw Object.assign(new Error('Operational simulation orders require the shared lifecycle'), { code: 'SIMULATION_LIFECYCLE_REQUIRED' })
     }
     if (this.orders.has(clientOrderId) || (await this._fromDb(clientOrderId))) {

@@ -1,3 +1,5 @@
+import { createDailyReplayBook } from '../../../server/src/execution/simulation/replay.js'
+import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 /**
  * Historical backtest of one bot over past daily sessions. Pure over its inputs: no database,
  * no broker, no network. Hypothetical orders and fills live only in the returned result —
@@ -34,6 +36,7 @@ import { riskCapsDecision } from '../risk/riskCaps.js'
 import { avgVolume20 } from './priceData.js'
 
 export const EXECUTION_MODELS = Object.freeze({
+  daily_session_v1: { realistic: true, label: 'Versioned daily model: next eligible opening, completed evidence confirmation' },
   next_open: { realistic: true, label: 'Decides at each close; fills at the next session’s open' },
   same_close: { realistic: false, label: 'Simulator parity: fills at the same close it observed (optimistic)' },
 })
@@ -70,7 +73,11 @@ function regimeAt(points, date) {
 export async function runBacktest({ bot, symbols, start, end, executionModel = 'next_open', startingCash = 100_000, riskSettings = {}, restrictMode = 'block', data }) {
   if (!EXECUTION_MODELS[executionModel]) throw new Error(`unknown execution model: ${executionModel}`)
   const settings = { ...DEFAULT_RISK_SETTINGS, ...riskSettings }
-  const sessions = data.calendar.filter((d) => d >= start && d <= end)
+  const versioned = executionModel === 'daily_session_v1'
+  if (versioned && (!Array.isArray(data.observations) || !data.observations.length)) throw new Error('Versioned replay requires frozen observations with explicit provenance and modeled availability')
+  const sessions = data.calendar.filter((d) => d >= start && d <= end && (!versioned || simulationSession(d)))
+  const replay = versioned && sessions.length ? createDailyReplayBook({ at: simulationSession(sessions[0]).openAt, startingCash }) : null
+  let replaySequence = 0
   const index = {} // T -> Map(date -> bar index)
   for (const t of symbols) index[t] = new Map((data.bars[t] ?? []).map((b, i) => [b[0], i]))
   const barOn = (t, d) => { const i = index[t].get(d); return i === undefined ? null : data.bars[t][i] }
@@ -109,11 +116,36 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
   }
 
   for (const d of sessions) {
-    const now = sessionClock(d)
+    const now = versioned ? new Date(simulationSession(d).closeAt) : sessionClock(d)
     for (const t of symbols) { const b = barOn(t, d); if (b) lastClose[t] = b[4] }
 
     // 1. Realistic model: pending orders fill at this session's open.
-    if (pending.length) {
+    if (replay) {
+      // Advance through explicitly declared receipts before evaluating the close.
+      const priorAt = replay.snapshot().clock.at
+      for (const observation of [...data.observations].sort((a,b) => a.availableAt.localeCompare(b.availableAt))) {
+        if (observation.availableAt < priorAt || observation.availableAt > now.toISOString()) continue
+        replay.advance(observation.availableAt)
+        replay.observe(observation)
+      }
+      const book = replay.advance(now)
+      const still = []
+      for (const order of pending) {
+        const settled = book.orders.find(row => row.id === order.replayId)
+        if (settled.status === 'filled') {
+          fills.push({ id: `bt_${++seq}`, ticker: order.ticker, direction: order.direction, quantity: order.quantity,
+            price: order.refPrice, filledQuantity: settled.filledQuantity, filledPrice: settled.filledPrice,
+            fees: 0, commission: 0, status: 'filled', createdAt: order.decidedAt, filledAt: settled.filledAt,
+            session: settled.simulationEligibleSession, decidedSession: order.decidedSession, exit: order.exit ?? null,
+            simulationModelVersion: 'daily_session_v1', simulationEventAt: settled.simulationEventAt,
+            simulationObservationId: settled.simulationObservationId, simulationProcessedAt: settled.simulationProcessedAt })
+          order.status = 'filled'
+        } else if (settled.status === 'queued') still.push(order)
+        else { order.status = settled.status; events.push({ session: d, ticker: order.ticker, type: 'unfilled', reason: settled.cancelReason ?? settled.status }) }
+      }
+      pending = still
+      cash = book.cash
+    } else if (pending.length) {
       const still = []
       for (const o of pending) {
         const b = barOn(o.ticker, d)
@@ -230,7 +262,12 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
 
       const order = { ticker: t, direction: side, quantity: qty, refPrice: bar[4], decidedAt: now, decidedSession: d, waited: 0, scores, exit: exitBy }
       events.push({ session: d, ticker: t, type: 'order', side, quantity: qty, price: bar[4], basis: risk.basis, scores, ...(exitBy ? { exit: exitBy } : {}) })
-      if (executionModel === 'same_close') fill(order, bar[4], now, d)
+      if (replay) {
+        const admitted = replay.submit({ id: `research_${++replaySequence}`, ticker: t, direction: side, quantity: qty, price: bar[4] })
+        order.replayId = admitted.id
+        if (admitted.status === 'queued') pending.push(order)
+        else events.push({ session: d, ticker: t, type: 'refused', reason: admitted.cancelReason })
+      } else if (executionModel === 'same_close') fill(order, bar[4], now, d)
       else pending.push(order)
     }
 
@@ -288,6 +325,7 @@ function summarize({ bot, symbols, start, end, executionModel, startingCash, ses
   const exposureDays = equity.filter((p) => p.marketValue > 0).length
   return {
     hypothetical: true,
+    simulationModelVersion: executionModel === 'daily_session_v1' ? 'daily_session_v1' : `legacy_${executionModel}_v0`,
     executionModel, executionModelLabel: EXECUTION_MODELS[executionModel].label,
     riskPolicyVersion: RISK_POLICY_VERSION,
     range: { start, end, sessions: sessions.length, firstSession: sessions[0] ?? null, lastSession: sessions[sessions.length - 1] ?? null },
@@ -316,7 +354,7 @@ function summarize({ bot, symbols, start, end, executionModel, startingCash, ses
       EXECUTION_MODELS[executionModel].label + '.',
       'Isolated portfolio holding only this bot.',
       'Operational health has no history: scored as healthy (100).',
-      'Decisions are made at each session’s close (21:00 UTC) with only data known then.',
+      executionModel === 'daily_session_v1' ? 'Decisions use the versioned exchange close; receipt times are explicit frozen research assumptions.' : 'Legacy decisions use a fixed 21:00 UTC clock.',
       'No commissions or slippage beyond the execution model.',
     ],
   }

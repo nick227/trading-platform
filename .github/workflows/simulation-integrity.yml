@@ -67,4 +67,4 @@ jobs:
         run: npx prisma db push --schema=server/prisma/schema.prisma --skip-generate
       - name: Atomic operational simulation on MySQL 8
         working-directory: server
-        run: npx vitest run --no-file-parallelism test/integration/simulationProcessing.test.js test/integration/simulationAdmission.test.js test/unit/simulationIngestion.test.js
+        run: npx vitest run --no-file-parallelism test/integration/simulationProcessing.test.js test/integration/simulationAdmission.test.js test/unit/simulationIngestion.test.js test/unit/simulationReplay.test.js test/integration/simulationReplayConformance.test.js
