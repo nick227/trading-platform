@@ -14,7 +14,7 @@ export class RiskGateService {
   // Evaluate execution risk using 4-score decision matrix
   async evaluateExecutionRisk(executionRequest) {
     try {
-      const { portfolioId, ticker, direction, quantity, price, signal, marketData } = executionRequest
+      const { portfolioId, ticker, direction, quantity, price, signal, marketData, stopLossPct } = executionRequest
 
       // Use 4-score decision matrix for intelligent risk evaluation. Never fabricate inputs:
       // a missing signal/regime/liquidity is scored as unknown, not as confident or bullish.
@@ -44,7 +44,7 @@ export class RiskGateService {
         this.checkLeverageRatio(positionValue, portfolioState, riskSettings),
         this.checkDrawdown(portfolioState, riskSettings),
         this.checkConcurrentTrades(portfolioId, riskSettings),
-        this.checkRiskPerTrade(positionValue, portfolioState, riskSettings)
+        this.checkRiskPerTrade(positionValue, portfolioState, riskSettings, stopLossPct)
       ])
 
       const failedChecks = riskChecks.filter(check => !check.passed)
@@ -173,8 +173,8 @@ export class RiskGateService {
     return prisma.executionReservation.count({ where: { portfolioId, status: 'active', expiresAt: { gt: new Date() } } })
   }
 
-  check(type, { positionValue = 0, portfolioState, riskSettings, activeReservations = 0 }) {
-    return legacyRiskChecks({ positionValue, portfolioState, settings: riskSettings, activeReservations }).find((c) => c.type === type)
+  check(type, { positionValue = 0, portfolioState, riskSettings, activeReservations = 0, stopLossPct = 1 }) {
+    return legacyRiskChecks({ positionValue, portfolioState, settings: riskSettings, activeReservations, stopLossPct }).find((c) => c.type === type)
   }
   async checkDailyLoss(portfolioState, riskSettings) { return this.check('daily_loss', { portfolioState, riskSettings }) }
   async checkPositionSize(positionValue, portfolioState, riskSettings) { return this.check('position_size', { positionValue, portfolioState, riskSettings }) }
@@ -184,7 +184,7 @@ export class RiskGateService {
   async checkConcurrentTrades(portfolioId, riskSettings) {
     return this.check('concurrent_trades', { portfolioState: { totalValue: 1, totalExposure: 0 }, riskSettings, activeReservations: await this.activeReservations(portfolioId) })
   }
-  async checkRiskPerTrade(positionValue, portfolioState, riskSettings) { return this.check('risk_per_trade', { positionValue, portfolioState, riskSettings }) }
+  async checkRiskPerTrade(positionValue, portfolioState, riskSettings, stopLossPct = 1) { return this.check('risk_per_trade', { positionValue, portfolioState, riskSettings, stopLossPct }) }
 
   // Get portfolio state (simplified)
   async getPortfolioState(portfolioId) {
@@ -251,10 +251,19 @@ export class RiskGateService {
             priority: 'high'
           })
           break
-        case 'position_size':
+        case 'position_size': {
+          const maxPct = Number.isFinite(riskSettings?.maxPositionSize) ? `${(riskSettings.maxPositionSize * 100).toFixed(0)}%` : 'configured'
           recommendations.push({
             type: 'reduce_quantity',
-            message: `Position size exceeds limit. Reduce to ${check.limit * 100}% of portfolio.`,
+            message: `Position size ($${Number(check.current).toFixed(2)}) exceeds ${maxPct} portfolio limit ($${Number(check.limit).toFixed(2)}). Reduce order quantity.`,
+            priority: 'high'
+          })
+          break
+        }
+        case 'risk_per_trade':
+          recommendations.push({
+            type: 'reduce_quantity',
+            message: `Risk per trade (${(Number(check.current) * 100).toFixed(2)}%) exceeds ${(Number(check.limit) * 100).toFixed(2)}% limit. Reduce order quantity or tighten stop-loss.`,
             priority: 'high'
           })
           break

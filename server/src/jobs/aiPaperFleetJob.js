@@ -19,6 +19,11 @@ import { runPersonalAiTraderCycle } from '../services/ai/personalAiTraderService
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
 import { settleDuePaperOrders } from '../services/paperOrder.js'
 import { simulateSyncedPersonalities } from '../services/community/personalitySyncSimulation.js'
+import {
+  EVALUATION_KINDS,
+  EVALUATION_OUTCOMES,
+  recordBotEvaluation
+} from '../services/fleet/botEvaluationService.js'
 
 const AI_TEMPLATES = [MOMENTUM_TEMPLATE_ID, AI_STOCK_TRADER_STRATEGY_ID]
 
@@ -111,10 +116,34 @@ export async function runAiPaperFleet({
   const results = []
   for (const bot of bots) {
     const outcome = { botId: bot.id, kind: researchKind(bot), settled: false, researched: false }
+    const evalKind = pass === 'open' ? EVALUATION_KINDS.SCHEDULED_AI_OPEN : EVALUATION_KINDS.SCHEDULED_AI_CLOSE
+    const evalSymbols = Array.isArray(bot.config?.tickers)
+      ? bot.config.tickers
+      : Array.isArray(bot.config?.universe?.symbols)
+        ? bot.config.universe.symbols
+        : []
+    const recordFleetEval = (fields) => bot.portfolioId
+      ? recordBotEvaluation({
+          prismaClient,
+          botId: bot.id,
+          portfolioId: bot.portfolioId,
+          session,
+          evaluationKind: evalKind,
+          symbolScope: 'UNIVERSE',
+          symbolsEvaluated: evalSymbols,
+          evaluatedAt: now,
+          ...fields
+        }).catch(() => {})
+      : Promise.resolve(null)
     try {
       const block = portfolioBlocked(bot)
       if (block) {
         results.push({ ...outcome, skipped: true, reason: block })
+        await recordFleetEval({
+          outcome: EVALUATION_OUTCOMES.PAUSED,
+          reasonCode: block,
+          humanSummary: `Portfolio status is ${block}; scheduled ${pass} skipped`
+        })
         continue
       }
       await settle(bot.id, { currentSession: session, prismaClient, engine })
@@ -125,12 +154,30 @@ export async function runAiPaperFleet({
             : researchPersonal)(bot, { env, now, prismaClient, engine })
         outcome.researched = researchRan(research)
         outcome.reason = research?.reason || research?.skipReason || null
+        if (research?.reason === 'flagship_not_enabled') {
+          await recordFleetEval({
+            outcome: EVALUATION_OUTCOMES.PROVIDER_DISABLED,
+            reasonCode: 'flagship_not_enabled',
+            humanSummary: 'Flagship AI bot disabled by feature flags (ENABLE_FLAGSHIP_STOCK_TRADER / ENABLE_AI_PAID_CALLS)'
+          })
+        }
       } else if (pass === 'close' && bot.enabled !== true) {
         outcome.reason = 'paused'
+        await recordFleetEval({
+          outcome: EVALUATION_OUTCOMES.PAUSED,
+          reasonCode: 'bot_paused',
+          humanSummary: 'Bot is paused'
+        })
       }
       results.push(outcome)
     } catch (error) {
       results.push({ ...outcome, ok: false, error: error.message })
+      await recordFleetEval({
+        outcome: EVALUATION_OUTCOMES.ERROR,
+        reasonCode: 'cycle_error',
+        humanSummary: `Scheduled ${pass} pass failed: ${error.message}`,
+        details: { error: error.message }
+      })
       await recordFailure(bot, { session, pass, error, prismaClient }).catch(() => {})
     }
   }

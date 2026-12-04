@@ -11,19 +11,71 @@ import { log } from '../logger.js'
 import { priceCache } from './priceCache.js'
 import { setMarketOpenState } from './calendar.js'
 import { engineClient } from '../../../server/src/clients/engine.js'
+import { resolveSessionFreshness } from '../../../server/src/services/fleet/sessionFreshnessService.js'
+import {
+  EVALUATION_KINDS,
+  EVALUATION_OUTCOMES,
+  recordBotEvaluation
+} from '../../../server/src/services/fleet/botEvaluationService.js'
 
 export const replayFeedConfig = { tickMs: Number(process.env.REPLAY_TICK_MS ?? 30_000) }
 let timer = null
 
-export async function replayTick({ session: fixed, resolveSession, onTick, prismaClient = prisma, sessionClose = (t, s) => engineClient.getSessionClose(t, s) }) {
+export async function replayTick({
+  session: fixed,
+  resolveSession,
+  onTick,
+  prismaClient = prisma,
+  sessionClose = (t, s) => engineClient.getSessionClose(t, s),
+  now = new Date()
+}) {
   let session = fixed
   if (resolveSession) {
+    let resolvedSession = null
+    let resolveErr = null
     try {
-      session = await resolveSession()
+      resolvedSession = await resolveSession()
     } catch (err) {
-      log.warn({ err: err.message, code: err.code ?? null }, 'simulator_session_unavailable')
+      resolveErr = err
+      resolvedSession = err?.session ?? null
+    }
+    const freshness = resolveSessionFreshness({
+      latestSession: resolvedSession,
+      now,
+      clockMode: 'exchange'
+    })
+    if (!freshness.fresh) {
+      log.warn({
+        err: resolveErr?.message ?? freshness.humanSummary,
+        code: resolveErr?.code ?? freshness.reasonCode,
+        latestSession: freshness.latestSession,
+        expectedSession: freshness.expectedSession
+      }, 'simulator_session_unavailable')
+      const bots = await prismaClient.bot.findMany({
+        where: { enabled: true, deletedAt: null, botType: 'rule_based' },
+        select: { id: true, portfolioId: true, config: true }
+      })
+      const evalSession = freshness.expectedSession || freshness.latestSession || now.toISOString().slice(0, 10)
+      for (const b of bots) {
+        if (!b?.portfolioId) continue
+        await recordBotEvaluation({
+          prismaClient,
+          botId: b.id,
+          portfolioId: b.portfolioId,
+          session: evalSession,
+          evaluationKind: EVALUATION_KINDS.SCHEDULED_RULE,
+          symbolScope: 'UNIVERSE',
+          symbolsEvaluated: Array.isArray(b.config?.tickers) ? b.config.tickers : [],
+          outcome: EVALUATION_OUTCOMES.SKIPPED_STALE_DATA,
+          reasonCode: freshness.reasonCode,
+          humanSummary: freshness.humanSummary,
+          details: { latestSession: freshness.latestSession, expectedSession: freshness.expectedSession },
+          evaluatedAt: now
+        }).catch(() => {})
+      }
       return []
     }
+    session = freshness.latestSession
   }
   const bots = await prismaClient.bot.findMany({ where: { enabled: true, deletedAt: null }, select: { config: true } })
   const tickers = [...new Set(bots.flatMap((b) => (Array.isArray(b.config?.tickers) ? b.config.tickers : [])).map((t) => String(t).toUpperCase()))]

@@ -1543,3 +1543,26 @@ model SimulationObservation {
   @@unique([symbol, session, modelVersion])
   @@index([symbol, availableAt])
 }
+
+// Durable, deduplicated record of every scheduled evaluation (including no-trade outcomes).
+model BotEvaluation {
+  id               String   @id @db.VarChar(191)
+  botId            String   @db.VarChar(191)
+  portfolioId      String   @db.VarChar(191)
+  session          String   @db.VarChar(10)
+  evaluationKind   String   @db.VarChar(32)
+  symbolScope      String   @db.VarChar(64)
+  symbolsEvaluated Json
+  outcome          String   @db.VarChar(32)
+  reasonCode       String?  @db.VarChar(96)
+  humanSummary     String   @db.VarChar(255)
+  details          Json?
+  executionId      String?  @db.VarChar(191)
+  evaluatedAt      DateTime @default(now()) @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @db.DateTime(3)
+
+  @@unique([botId, evaluationKind, session, symbolScope], map: "BotEvaluation_dedupe_key")
+  @@index([botId, session])
+  @@index([portfolioId, evaluatedAt])
+  @@index([session, outcome])
+}

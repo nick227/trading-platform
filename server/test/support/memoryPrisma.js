@@ -44,7 +44,7 @@ function matchValue(actual, cond) {
 export function matches(row, where = {}) {
   for (const [key, cond] of Object.entries(where)) {
     if (cond === undefined) continue
-    if (key === 'symbol_session_modelVersion') { if (!matches(row, cond)) return false; continue }
+    if (key === 'symbol_session_modelVersion' || key === 'botId_evaluationKind_session_symbolScope') { if (!matches(row, cond)) return false; continue }
     if (key === 'OR') { if (!cond.some((w) => matches(row, w))) return false; continue }
     if (key === 'AND') { if (!cond.every((w) => matches(row, w))) return false; continue }
     if (key === 'NOT') { if (matches(row, cond)) return false; continue }
@@ -204,7 +204,7 @@ export function createMemoryPrisma() {
   const txContext = new AsyncLocalStorage()
   let txQueue = Promise.resolve()
   const client = { _store: store, $queryRaw: async strings => String(strings).includes('UTC_TIMESTAMP') ? [{ at: new Date() }] : [] }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation']) {
+  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation']) {
     client[name] = model(store, name)
   }
   client.$transaction = async (arg) => {

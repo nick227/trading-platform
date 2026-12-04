@@ -1,4 +1,11 @@
 import { admitSimulationOrderTx } from '../../../server/src/execution/simulation/admission.js'
+import {
+  EVALUATION_KINDS,
+  EVALUATION_OUTCOMES,
+  formatRiskFailureSummary,
+  hasRecordedEvaluation,
+  recordBotEvaluation
+} from '../../../server/src/services/fleet/botEvaluationService.js'
 import prisma from '../db/prisma.js'
 import { randomUUID } from 'crypto'
 import { log } from '../logger.js'
@@ -313,15 +320,37 @@ export async function evaluateBot(bot, ticker) {
   // done until the next close. Say so before the rules run, so the reason shown is accurate
   // (not "cooldown", which would suggest another trade within the hour).
   const simNow = simulationConfig()
+  const simSession = simNow.enabled ? await simSessionOrNull(simNow) : null
   if (simNow.enabled && simNow.mode === 'paper_daily') {
-    const session = await simSessionOrNull(simNow)
-    if (session && (await prisma.execution.findFirst({ where: { botId: bot.id, ticker, simSession: session }, select: { id: true } }))) {
+    if (simSession && (await prisma.execution.findFirst({ where: { botId: bot.id, ticker, simSession }, select: { id: true } }))) {
       // Hourly heartbeat, not every tick: the state can't change until the next close.
       await maybeLogRuleBlock(bot, ticker, bot.config?.direction ?? null, { id: 'session_once', type: 'session_once', name: 'Once per session' },
-        { reason: 'acted_this_session', detail: session }, { windowMs: SESSION_DONE_LOG_MS })
+        { reason: 'acted_this_session', detail: simSession }, { windowMs: SESSION_DONE_LOG_MS })
+      return
+    }
+    if (simSession && (await hasRecordedEvaluation({
+      prismaClient: prisma,
+      botId: bot.id,
+      evaluationKind: EVALUATION_KINDS.SCHEDULED_RULE,
+      session: simSession,
+      symbolScope: ticker
+    }))) {
       return
     }
   }
+  const evalSession = simSession ?? botEngineConfig.now().toISOString().slice(0, 10)
+  const recordEval = (fields) => bot.portfolioId
+    ? recordBotEvaluation({
+        prismaClient: prisma,
+        botId: bot.id,
+        portfolioId: bot.portfolioId,
+        session: evalSession,
+        evaluationKind: EVALUATION_KINDS.SCHEDULED_RULE,
+        symbolScope: ticker,
+        symbolsEvaluated: [ticker],
+        ...fields
+      }).catch((err) => log.warn({ err: err.message, botId: bot.id, ticker }, 'bot_evaluation_write_error'))
+    : Promise.resolve(null)
 
   // Prepare context for strategy evaluation
   let positions = null
@@ -371,7 +400,7 @@ export async function evaluateBot(bot, ticker) {
     // configured rules still gate when the bot may act on it.
     let research = null
     if (isResearchDriven(bot)) {
-      research = await evaluateResearchSignal(bot, ticker, tick)
+      research = await evaluateResearchSignal(bot, ticker, tick, recordEval)
       if (!research) return
       side = research.signal
     } else {
@@ -403,6 +432,12 @@ export async function evaluateBot(bot, ticker) {
     })
     if (!rules.pass) {
       await maybeLogRuleBlock(bot, ticker, side, rules.rule, rules.result)
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.RULE_NOT_MET,
+        reasonCode: rules.result?.reason ?? 'rule_not_met',
+        humanSummary: `Rule "${rules.rule?.name ?? rules.rule?.type ?? 'Rule'}" not met for ${ticker}: ${rules.result?.reason ?? 'conditions not met'}`,
+        details: { ruleId: rules.rule?.id ?? null, ruleType: rules.rule?.type ?? null, detail: rules.result?.detail ?? null, side }
+      })
       return
     }
 
@@ -417,6 +452,12 @@ export async function evaluateBot(bot, ticker) {
       })
       if (!gate.pass) {
         await maybeLogRuleBlock(bot, ticker, side, { id: 'entry', type: 'entry', name: 'Rebuy' }, gate)
+        await recordEval({
+          outcome: EVALUATION_OUTCOMES.RULE_NOT_MET,
+          reasonCode: gate.reason ?? 'rebuy_gate_not_met',
+          humanSummary: `Rebuy threshold not met for ${ticker}: ${gate.reason ?? 'price above rebuy target'}`,
+          details: { ruleType: 'entry', detail: gate.detail ?? null, side }
+        })
         return
       }
     }
@@ -454,6 +495,12 @@ export async function evaluateBot(bot, ticker) {
       confidence: evaluationResult.confidence || 0,
       metadata: evaluationResult.metadata
     })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.HOLD,
+      reasonCode: 'hold',
+      humanSummary: evaluationResult.reason || `Reviewed ${ticker}: hold`,
+      details: { signal: 'hold', confidence: evaluationResult.confidence || 0 }
+    })
     return
   }
 
@@ -474,6 +521,12 @@ export async function evaluateBot(bot, ticker) {
     await logResearchOnce(bot, ticker, `no_position:${predictionId}`, 'execution_skipped', `No position to sell for ${ticker}`, {
       reason: 'no_position', side: 'sell', signal: 'sell', predictionId
     })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.NO_SIGNAL,
+      reasonCode: 'no_position',
+      humanSummary: `No open position to sell for ${ticker}`,
+      details: { side: 'sell', predictionId }
+    })
     return
   }
   if (evaluationResult.signal === 'sell' && currentQty <= 0) {
@@ -482,11 +535,17 @@ export async function evaluateBot(bot, ticker) {
       side: 'sell',
       signal: evaluationResult.signal
     })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.NO_SIGNAL,
+      reasonCode: 'no_position',
+      humanSummary: `No open position to sell for ${ticker}`,
+      details: { side: 'sell' }
+    })
     return
   }
 
   // Create execution if signal is valid
-  await createExecution(bot, ticker, evaluationResult, tick, context)
+  await createExecution(bot, ticker, evaluationResult, tick, context, recordEval)
 }
 
 /** The bot's own open position in a ticker (FIFO lots): { quantity, avgPrice }. */
@@ -523,8 +582,19 @@ export async function sellableQuantity(botId, ticker, accountQty) {
   return sellableFrom(held, accountQty)
 }
 
+export function activeStopLossPct(bot) {
+  const exitRules = [
+    ...(Array.isArray(bot?.config?.exit?.rules) ? bot.config.exit.rules : []),
+    ...(Array.isArray(bot?.rules) ? bot.rules : [])
+  ]
+  const stopRule = exitRules.find(
+    (r) => r?.type === 'stop_loss' && r?.enabled !== false && Number(r?.config?.pct) > 0 && Number(r?.config?.pct) <= 100
+  )
+  return stopRule ? Number(stopRule.config.pct) / 100 : undefined
+}
+
 // Helper function to create execution
-async function createExecution(bot, ticker, evaluationResult, tick, context) {
+async function createExecution(bot, ticker, evaluationResult, tick, context, recordEval = async () => null) {
   const { signal, confidence, reason, metadata, research } = evaluationResult
   const { currentQty } = context
   const researchRef = research ? researchReference(research) : null
@@ -565,6 +635,12 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
       price: tick?.last ?? null,
       signal,
       confidence
+    })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.RULE_NOT_MET,
+      reasonCode: 'invalid_quantity',
+      humanSummary: `Computed order size (${quantity}) is below 1 share for ${ticker}`,
+      details: { quantity, side: direction, price: tick?.last ?? null }
     })
     return
   }
@@ -607,6 +683,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
     direction,
     quantity,
     price: tick.last,
+    stopLossPct: activeStopLossPct(bot),
     signal: { ticker, direction, botId: bot.id, ...(research ? { confidence } : {}) },
     marketData: await marketDataFor(ticker, tick)
   }
@@ -621,6 +698,12 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
       signal,
       confidence
     })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.ERROR,
+      reasonCode: 'risk_evaluation_failed',
+      humanSummary: `Risk evaluation failed for ${ticker}: ${error.message}`,
+      details: { error: error.message }
+    })
     return
   }
 
@@ -630,17 +713,32 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
     ...(outcome.testScenario ? { testScenario: { name: outcome.testScenario, mode: sim.mode, session: simSession ?? sim.session,
       note: 'Isolated simulator test scenario: normal risk policy would not place this order.' } } : {}) }
   if (!outcome.proceed) {
+    const riskSummary = formatRiskFailureSummary(riskEvaluation, riskEvaluation.settings)
     // No execution exists yet, so the block is recorded on the bot timeline only
     // (ExecutionAudit rows require an existing execution).
     await logBotEvent(bot, 'execution_blocked_by_risk', `Risk management ${outcome.basis === 'restricted_blocked' ? 'restricted' : 'blocked'} execution for ${ticker}`, ticker, {
       signal,
       confidence,
       reason: outcome.verdict.reason,
+      summary: riskSummary,
       riskDecision: riskRecord,
       riskScore: riskEvaluation.riskScore,
       failedChecks: riskEvaluation.failedChecks,
       recommendations: riskEvaluation.recommendations,
       ...(researchRef ? { research: researchRef } : {})
+    })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.BLOCKED_BY_RISK,
+      reasonCode: outcome.verdict.reason ?? outcome.basis ?? 'blocked_by_risk',
+      humanSummary: riskSummary,
+      details: {
+        basis: outcome.basis,
+        decision: outcome.verdict.decision,
+        riskScore: riskEvaluation.riskScore ?? null,
+        failedChecks: riskEvaluation.failedChecks ?? [],
+        scores: riskEvaluation.scores ?? null,
+        recommendations: riskEvaluation.recommendations ?? []
+      }
     })
     return
   }
@@ -772,6 +870,12 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
         reason: err.policyBlock.reason,
         policyDecision: err.policyBlock.decision
       })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.BLOCKED_BY_RISK,
+        reasonCode: err.policyBlock.reason ?? 'central_policy_blocked',
+        humanSummary: `Central policy blocked ${direction} ${ticker}: ${err.policyBlock.reason}`,
+        details: { policyDecision: err.policyBlock.decision ?? null }
+      })
       return
     }
     if (isActiveIntentConflict(err)) {
@@ -794,6 +898,13 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
 
   noteCooldownExecution(bot.id, ticker)
   log.info({ executionId: execution.id, botId: bot.id, ticker, direction, qty: quantity, confidence, predictionId: researchRef?.predictionId }, 'execution_queued')
+  await recordEval({
+    outcome: EVALUATION_OUTCOMES.ORDER_ADMITTED,
+    reasonCode: direction,
+    humanSummary: `Queued ${direction} ${quantity} ${ticker} for daily simulation`,
+    executionId: execution.id,
+    details: { direction, quantity, price: tick.last, confidence }
+  })
 
   await logBotEvent(bot, 'execution_created', `Created ${direction} execution for ${ticker}`, ticker, {
     executionId: execution.id,
@@ -886,10 +997,16 @@ async function hasActedOnPrediction(bot, predictionId, policy) {
  * after recording why (no research / unavailable / unverified → skip event;
  * rejected / suppressed → decision_made with the verified evidence it was judged on).
  */
-async function evaluateResearchSignal(bot, ticker, tick) {
+async function evaluateResearchSignal(bot, ticker, tick, recordEval = async () => null) {
   const resolved = resolveResearchPolicy(bot.config)
   if (!resolved.ok) {
     await logResearchOnce(bot, ticker, `policy:${resolved.reason}`, 'execution_skipped', `Invalid research policy for bot ${bot.id}`, { reason: 'invalid_research_policy', detail: resolved.reason })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.ERROR,
+      reasonCode: 'invalid_research_policy',
+      humanSummary: `Invalid research policy for ${ticker}: ${resolved.reason}`,
+      details: { detail: resolved.reason }
+    })
     return null
   }
   const { policy } = resolved
@@ -903,14 +1020,32 @@ async function evaluateResearchSignal(bot, ticker, tick) {
       located = await engineClient.locateResearchPrediction(ticker, policy.tenantId, researchContext().locate)
     } catch (err) {
       await logResearchOnce(bot, ticker, 'unavailable', 'execution_skipped', `Alpha research unavailable for ${ticker}`, { reason: 'research_unavailable', error: err.message })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
+        reasonCode: 'research_unavailable',
+        humanSummary: `Alpha research service unavailable for ${ticker}`,
+        details: { error: err.message }
+      })
       return null
     }
     if (!located) {
       await logResearchOnce(bot, ticker, 'none', 'execution_skipped', `No ranked Alpha prediction for ${ticker}`, { reason: 'no_research_prediction' })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
+        reasonCode: 'no_research_prediction',
+        humanSummary: `No Alpha research publication available for ${ticker}`,
+        details: { ticker }
+      })
       return null
     }
     if (await hasActedOnPrediction(bot, located.predictionId, policy)) {
       await logResearchOnce(bot, ticker, `acted:${located.predictionId}`, 'execution_skipped', `Already acted on Alpha prediction for ${ticker}`, { reason: 'prediction_already_acted', predictionId: located.predictionId })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.NO_SIGNAL,
+        reasonCode: 'prediction_already_acted',
+        humanSummary: `Already acted on current Alpha prediction for ${ticker}`,
+        details: { predictionId: located.predictionId }
+      })
       return null
     }
     let trace
@@ -919,15 +1054,33 @@ async function evaluateResearchSignal(bot, ticker, tick) {
     } catch (err) {
       const reason = err.cause ? 'research_unavailable' : 'research_evidence_unverified'
       await logResearchOnce(bot, ticker, `${reason}:${located.predictionId}`, 'execution_skipped', `Alpha research evidence not usable for ${ticker}`, { reason, predictionId: located.predictionId })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
+        reasonCode: reason,
+        humanSummary: `Alpha research evidence unavailable or unverified for ${ticker}`,
+        details: { predictionId: located.predictionId }
+      })
       return null
     }
     if (!sameTicker(trace.source.ticker, ticker)) {
       await logResearchOnce(bot, ticker, `ticker:${located.predictionId}`, 'execution_skipped', `Alpha research ticker mismatch for ${ticker}`, { reason: 'research_ticker_mismatch', predictionId: located.predictionId, researchTicker: trace.source.ticker })
+      await recordEval({
+        outcome: EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
+        reasonCode: 'research_ticker_mismatch',
+        humanSummary: `Alpha research ticker mismatch for ${ticker}`,
+        details: { predictionId: located.predictionId, researchTicker: trace.source.ticker }
+      })
       return null
     }
     cached = { at: now.getTime(), located, trace }
     researchCache.set(cacheKey, cached)
   } else if (actedPredictions.has(`${bot.id}:${cached.trace.source.predictionId}`)) {
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.NO_SIGNAL,
+      reasonCode: 'prediction_already_acted',
+      humanSummary: `Already acted on current Alpha prediction for ${ticker}`,
+      details: { predictionId: cached.trace.source.predictionId }
+    })
     return null
   }
 
@@ -946,6 +1099,12 @@ async function evaluateResearchSignal(bot, ticker, tick) {
       decision: outcome.decision,
       detail: `Bot ${outcome.decision} Alpha research for ${ticker}: ${outcome.reason}`,
       context: outcome.context
+    })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.NO_QUALIFIED_SIGNAL,
+      reasonCode: outcome.reason ?? 'no_qualified_signal',
+      humanSummary: `Alpha research evaluated for ${ticker}: ${outcome.reason ?? outcome.decision}`,
+      details: { decision: outcome.decision, predictionId: trace.source.predictionId, confidence: trace.source?.confidence ?? null }
     })
     return null
   }
