@@ -96,7 +96,12 @@ export default function PublicProfilePage() {
     )
   }
 
-  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots, buyList, publishedResearch, activity, receivedActivity } = state.data
+  const { profile, viewerRelationship, capabilities, schedules, runtimeSchedule, simulation, bots, buyList, publishedResearch, activity, receivedActivity, latestEvaluation, recentEvaluations } = state.data
+  const effectiveLatestEval = latestEvaluation ?? simulation?.latestEvaluation ?? null
+  const effectiveEvaluations = recentEvaluations ?? simulation?.recentEvaluations ?? []
+  const universeList = Array.isArray(profile?.starter?.symbols) && profile.starter.symbols.length
+    ? profile.starter.symbols
+    : (bots || []).flatMap(b => b.symbols || []).filter((v, i, a) => a.indexOf(v) === i)
   const matched = programSlug ? (bots || []).filter(bot => bot.slug === programSlug) : (bots || [])
   const programs = programSlug && matched.length === 0 ? (bots || []) : matched
   const ai = profileAudience(profile) === 'ai' || profile.profileKind === 'platform_personality' || profile.profileKind === 'agent'
@@ -129,6 +134,14 @@ export default function PublicProfilePage() {
             <StatusMark kind={broadcast.kind}>{broadcast.label}</StatusMark>
             {waiting && <span>Waiting for activity</span>}
           </div>
+          {(effectiveLatestEval || universeList.length > 0) && (
+            <p className="tl-small tl-muted" data-testid="profile-activity-heartbeat">
+              {effectiveLatestEval
+                ? `Last check (${effectiveLatestEval.session}): ${effectiveLatestEval.humanSummary}`
+                : `Watching ${universeList.length} symbols`}
+              {effectiveLatestEval && universeList.length > 0 ? ` · Watching ${universeList.slice(0, 5).join(', ')}${universeList.length > 5 ? ` +${universeList.length - 5}` : ''}` : ''}
+            </p>
+          )}
           <div className="tl-action-row">
             <RelationshipControls
               handle={profile.handle}
@@ -166,6 +179,7 @@ export default function PublicProfilePage() {
           <ProfileActivity
             activity={activity?.length ? activity : simulation?.activity}
             research={publishedResearch}
+            evaluations={effectiveEvaluations}
             copies={owner ? [] : receivedActivity}
           />
           <ProfileLists list={buyList} authorHandle={profile.handle} />

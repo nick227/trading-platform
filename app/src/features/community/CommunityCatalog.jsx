@@ -129,6 +129,28 @@ function resolveProfileSecurities(profile) {
   return { primary: DASH, secondary: null, sort: '' }
 }
 
+function evaluationHeartbeatLabel(latestEvaluation) {
+  if (!latestEvaluation) return 'Evaluation'
+  if (latestEvaluation.reasonCode === 'cadence_not_due') return 'Checked · Weekly schedule'
+  switch (latestEvaluation.outcome) {
+    case 'blocked_by_risk': return 'Checked · Held by safety'
+    case 'research_unavailable': return 'Checked · Research off'
+    case 'provider_disabled': return 'Checked · AI paused'
+    case 'budget_capped': return 'Checked · Budget cap'
+    case 'skipped_stale_data': return 'Checked · Stale data'
+    case 'no_qualified_signal':
+    case 'no_signal':
+      return 'Checked · No signal'
+    case 'rule_not_met':
+    case 'hold':
+      return 'Checked · Watching'
+    case 'paused':
+      return 'Paused'
+    default:
+      return 'Evaluation'
+  }
+}
+
 function resolveProfileActivity(profile) {
   if (profile.lastTransactionAt) {
     return {
@@ -137,11 +159,12 @@ function resolveProfileActivity(profile) {
       sort: toTimestampMs(profile.lastTransactionAt)
     }
   }
-  if (profile.lastEvaluationAt) {
+  const evalStamp = profile.latestEvaluation?.evaluatedAt || profile.lastEvaluationAt
+  if (evalStamp) {
     return {
-      primary: formatActivityStamp(profile.lastEvaluationAt),
-      secondary: 'Evaluation',
-      sort: toTimestampMs(profile.lastEvaluationAt)
+      primary: formatActivityStamp(evalStamp),
+      secondary: evaluationHeartbeatLabel(profile.latestEvaluation),
+      sort: toTimestampMs(evalStamp)
     }
   }
   const pubStamp = profile.latestResearch?.publishedAt || profile.latestResearch?.sessionDate
@@ -215,10 +238,11 @@ function mapPlatformAgentRow(strategy, bot, symbolQuery) {
   const hasBot = Boolean(bot && bot.transactionCount != null)
   const tradeCount = hasBot ? Number(bot.transactionCount) : null
 
+  const evalStamp = bot?.latestEvaluation?.evaluatedAt || bot?.lastEvaluationAt
   const actSource = bot?.lastTransactionAt
     ? { stamp: bot.lastTransactionAt, label: 'Paper fill' }
-    : bot?.lastEvaluationAt
-      ? { stamp: bot.lastEvaluationAt, label: 'Evaluation' }
+    : evalStamp
+      ? { stamp: evalStamp, label: evaluationHeartbeatLabel(bot?.latestEvaluation) }
       : strategy.asOf
         ? { stamp: strategy.asOf, label: 'Evidence' }
         : { stamp: null, label: 'No activity' }
@@ -305,10 +329,11 @@ function mapRuleRow(strategy, bot, symbolQuery) {
   const hasBot = Boolean(bot && bot.transactionCount != null)
   const tradeCount = hasBot ? Number(bot.transactionCount) : null
 
+  const evalStamp = bot?.latestEvaluation?.evaluatedAt || bot?.lastEvaluationAt
   const actSource = bot?.lastTransactionAt
     ? { stamp: bot.lastTransactionAt, label: 'Paper fill' }
-    : bot?.lastEvaluationAt
-      ? { stamp: bot.lastEvaluationAt, label: 'Evaluation' }
+    : evalStamp
+      ? { stamp: evalStamp, label: evaluationHeartbeatLabel(bot?.latestEvaluation) }
       : strategy.asOf
         ? { stamp: strategy.asOf, label: 'Backtest as of' }
         : { stamp: null, label: 'No activity' }

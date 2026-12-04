@@ -74,4 +74,29 @@ describe('engineClient.locateResearchPrediction (research publications)', () => 
     expect(await engineClient.getSessionClose('spy', '2026-11-19')).toMatchObject({ session: '2026-11-19', close: 715.9 })
     expect(global.fetch.mock.calls[0][0]).toBe('http://engine.test/api/market/session-close?ticker=SPY&session=2026-11-19')
   })
+
+  it('fetches exact simulation observations from /api/market/simulation-observation and fails closed on 404 without fallback', async () => {
+    global.fetch = vi.fn()
+      .mockResolvedValueOnce(json({
+        ticker: 'SPY',
+        symbol: 'SPY',
+        session: '2026-12-02',
+        timeframe: '1d',
+        open: '733.250000',
+        complete: true,
+        source: 'alpha-engine/live_bars/yfinance',
+        sourceVersion: 'live_bars_v1:abc',
+        adjustmentBasis: 'split_dividend_adjusted',
+        observedAt: '2026-12-02T21:15:00+00:00',
+      }))
+      .mockResolvedValueOnce(json({ detail: 'verified simulation observation unavailable' }, 404))
+    const { engineClient } = await import('../../src/clients/engine.js')
+    const obs = await engineClient.getSimulationObservation('spy', '2026-12-02')
+    expect(obs).toMatchObject({ symbol: 'SPY', session: '2026-12-02', open: '733.250000', complete: true })
+    expect(global.fetch.mock.calls[0][0]).toBe('http://engine.test/api/market/simulation-observation?ticker=SPY&session=2026-12-02')
+    expect(global.fetch.mock.calls[0][1].headers['X-Internal-Key']).toBe('k')
+
+    await expect(engineClient.getSimulationObservation('SPY', '2026-12-03')).rejects.toMatchObject({ statusCode: 404 })
+    expect(global.fetch).toHaveBeenCalledTimes(2)
+  })
 })

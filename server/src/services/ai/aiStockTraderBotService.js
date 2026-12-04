@@ -13,16 +13,20 @@ import {
   AI_STOCK_TRADER_AGENT_VERSION
 } from './strategies/aiStockTraderStrategy.js'
 
+const VALID_FLAGSHIP_OWNERS = new Set([AI_STOCK_TRADER_PLATFORM_USER_ID, 'usr_platform_canonical'])
+
 export async function getOrCreatePlatformAiStockTrader({
-  prismaClient = prisma
+  prismaClient = prisma,
+  openingCapital = 100_000,
+  defaultEnabled = false
 } = {}) {
   const user = await prismaClient.user.upsert({
     where: { id: AI_STOCK_TRADER_PLATFORM_USER_ID },
     update: {},
     create: {
       id: AI_STOCK_TRADER_PLATFORM_USER_ID,
-      email: 'tradeloom-ai@tradeloom.internal',
-      fullName: 'TradeLoom AI System',
+      email: 'tradeloom-ai-maya@tradeloom.internal',
+      fullName: 'TradeLoom AI · Maya',
       passwordHash: '$platform_system_locked_account$'
     }
   })
@@ -34,11 +38,14 @@ export async function getOrCreatePlatformAiStockTrader({
       id: AI_STOCK_TRADER_PLATFORM_PORTFOLIO_ID,
       userId: user.id,
       name: 'AI Stock Trader (Platform Paper)',
-      cashBalance: AI_STOCK_TRADER_DEFAULTS.allocatedAmount,
-      totalValue: AI_STOCK_TRADER_DEFAULTS.allocatedAmount
+      environment: 'internal_sim',
+      accountKind: 'platform_strategy',
+      status: 'active',
+      cashBalance: openingCapital,
+      totalValue: openingCapital
     }
   })
-  if (portfolio.userId !== user.id) {
+  if (portfolio.userId !== user.id && !VALID_FLAGSHIP_OWNERS.has(portfolio.userId)) {
     throw new Error('Flagship paper portfolio has unexpected ownership')
   }
 
@@ -67,12 +74,12 @@ export async function getOrCreatePlatformAiStockTrader({
       templateId: AI_STOCK_TRADER_STRATEGY_ID,
       botType: 'strategy_based',
       name: 'AI Stock Trader (Platform Paper)',
-      enabled: false,
-      config: createAiStockTraderAgentConfig()
+      enabled: defaultEnabled,
+      config: createAiStockTraderAgentConfig({ allocatedAmount: openingCapital })
     }
   })
 
-  if (bot.userId !== user.id ||
+  if ((bot.userId !== user.id && !VALID_FLAGSHIP_OWNERS.has(bot.userId)) ||
       bot.portfolioId !== portfolio.id ||
       bot.templateId !== AI_STOCK_TRADER_STRATEGY_ID) {
     throw new Error('Flagship paper bot has unexpected ownership or strategy')
@@ -90,7 +97,7 @@ export async function upgradeDisabledPlatformStockTraderToAgent({ prismaClient =
     where: { id: AI_STOCK_TRADER_PLATFORM_BOT_ID }
   })
   if (!bot || bot.enabled || bot.deletedAt || bot.templateId !== AI_STOCK_TRADER_STRATEGY_ID ||
-      bot.userId !== AI_STOCK_TRADER_PLATFORM_USER_ID ||
+      !VALID_FLAGSHIP_OWNERS.has(bot.userId) ||
       bot.portfolioId !== AI_STOCK_TRADER_PLATFORM_PORTFOLIO_ID ||
       bot.config?.mode !== 'paper') {
     throw new Error('Only the disabled, platform-owned paper flagship can be migrated')
@@ -135,7 +142,7 @@ export async function setPlatformStockTraderDynamicDiscovery({
     where: { id: AI_STOCK_TRADER_PLATFORM_BOT_ID }
   })
   if (!bot || bot.deletedAt || bot.templateId !== AI_STOCK_TRADER_STRATEGY_ID ||
-      bot.userId !== AI_STOCK_TRADER_PLATFORM_USER_ID ||
+      !VALID_FLAGSHIP_OWNERS.has(bot.userId) ||
       bot.portfolioId !== AI_STOCK_TRADER_PLATFORM_PORTFOLIO_ID ||
       bot.config?.mode !== 'paper' ||
       bot.config?.strategyVersion !== AI_STOCK_TRADER_AGENT_VERSION) {

@@ -80,8 +80,11 @@ export async function getOrCreateCanonicalAiBot({ prismaClient = prisma } = {}) 
         id: PLATFORM_PORTFOLIO_ID,
         userId: user.id,
         name: 'AI Strategies Paper Portfolio',
-        cashBalance: 10_000,
-        totalValue: 10_000
+        environment: 'internal_sim',
+        accountKind: 'platform_strategy',
+        status: 'active',
+        cashBalance: 100_000,
+        totalValue: 100_000
       }
     })
   }
@@ -109,7 +112,7 @@ export async function getOrCreateCanonicalAiBot({ prismaClient = prisma } = {}) 
           model: 'gpt-4o-mini',
           tickers: DEFAULT_TRADABLE_SYMBOLS,
           capitalMode: 'allocated',
-          allocatedAmount: 10_000,
+          allocatedAmount: 100_000,
           maxOrderNotional: 2_000
         }
       }

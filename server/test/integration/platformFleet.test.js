@@ -20,24 +20,27 @@ describe('platform paper fleet', () => {
     for (const t of templates) await db.botTemplate.create({ data: t })
   })
 
-  it('creates one independent owner, portfolio and enabled bot per rule-based strategy', async () => {
+  it('creates one independent owner, portfolio and enabled bot per rule-based strategy and AI personality', async () => {
     const res = await ensurePlatformFleet({ prismaClient: db, log: { error: vi.fn() } })
     expect(res.map(r => r.status)).toEqual(PLATFORM_FLEET_TEMPLATE_IDS.map(() => 'created'))
 
     const bots = await db.bot.findMany({ where: { userId: { startsWith: 'usr_platform_' } } })
-    expect(bots).toHaveLength(6)
-    expect(new Set(bots.map(b => b.userId)).size).toBe(6)
-    expect(new Set(bots.map(b => b.portfolioId)).size).toBe(6)
-    expect(bots.every(b => b.enabled && b.botType === 'rule_based')).toBe(true)
+    expect(bots).toHaveLength(15)
+    expect(new Set(bots.map(b => b.userId)).size).toBe(15)
+    expect(new Set(bots.map(b => b.portfolioId)).size).toBe(15)
+    expect(bots.every(b => b.enabled)).toBe(true)
+    expect(bots.filter(b => b.botType === 'rule_based')).toHaveLength(7)
+    expect(bots.filter(b => b.botType === 'strategy_based')).toHaveLength(8)
 
     const t = templates.find(x => x.id === 'tmpl_loss_guard')
     const ids = platformFleetIds('tmpl_loss_guard')
     const bot = await db.bot.findUnique({ where: { id: ids.botId } })
-    expect(bot.config).toEqual(t.config)
+    expect(bot.config.allocatedAmount).toBe(100_000)
+    expect(bot.config.exit).toEqual(t.config.exit)
     const rules = await db.botRule.findMany({ where: { botId: ids.botId } })
     expect(rules.map(r => [r.type, r.config])).toEqual(t.rules.map(r => [r.type, r.config]))
     const portfolio = await db.portfolio.findUnique({ where: { id: ids.portfolioId } })
-    expect(portfolio).toMatchObject({ userId: ids.userId, environment: 'internal_sim', cashBalance: t.config.allocatedAmount })
+    expect(portfolio).toMatchObject({ userId: ids.userId, environment: 'internal_sim', cashBalance: 100_000 })
     const user = await db.user.findUnique({ where: { id: ids.userId } })
     expect(user.passwordHash).toBe('$platform_system_locked_account$')
   })
@@ -52,7 +55,7 @@ describe('platform paper fleet', () => {
     expect(res.every(r => r.status === 'exists')).toBe(true)
     expect((await db.bot.findUnique({ where: { id: botId } })).enabled).toBe(false)
     expect((await db.portfolio.findUnique({ where: { id: portfolioId } })).cashBalance).toBe(1234)
-    expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' } } })).toBe(6)
+    expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' } } })).toBe(15)
   })
 
   it('renames a fleet bot that still carries the old template name and leaves any other name', async () => {
@@ -115,13 +118,13 @@ describe('platform-wide emergency stop', () => {
     await db.execution.create({ data: { id: 'q1', userId: a.userId, portfolioId: a.portfolioId, botId: a.botId, ticker: 'SPY', direction: 'buy', quantity: 1, price: 1, origin: 'bot', status: 'queued', commission: 0, fees: 0, pnl: 0, sourceType: 'BOT' } })
 
     const res = await triggerAdminEmergencyStop({ active: true, reason: 'drill', prismaClient: db })
-    expect(res).toMatchObject({ scope: 'platform', accounts: 7, botsPaused: 7, cancellationsRequested: 1 })
+    expect(res).toMatchObject({ scope: 'platform', accounts: 15, botsPaused: 15, cancellationsRequested: 1 })
     expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' }, enabled: true } })).toBe(0)
     expect((await db.execution.findUnique({ where: { id: 'q1' } })).cancelRequestReason).toBe('emergency_stop')
-    expect(await getPlatformEmergencyStop({ prismaClient: db })).toMatchObject({ active: true, accountsStopped: 7, partial: false, reason: 'drill' })
+    expect(await getPlatformEmergencyStop({ prismaClient: db })).toMatchObject({ active: true, accountsStopped: 15, partial: false, reason: 'drill' })
 
     const cleared = await setPlatformEmergencyStop(false, null, { prismaClient: db })
-    expect(cleared).toMatchObject({ active: false, accounts: 7, botsResumed: 0 })
+    expect(cleared).toMatchObject({ active: false, accounts: 15, botsResumed: 0 })
     expect(await getPlatformEmergencyStop({ prismaClient: db })).toMatchObject({ active: false, accountsStopped: 0 })
     // Clearing never resumes bots
     expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' }, enabled: true } })).toBe(0)
@@ -139,7 +142,7 @@ describe('platform-wide emergency stop', () => {
     await setPlatformEmergencyStop(true, 'halt', { prismaClient: fresh })
     const res = await ensurePlatformFleet({ prismaClient: fresh })
     expect(res.every(r => r.status === 'created' && r.enabled === false)).toBe(true)
-    expect(await getPlatformEmergencyStop({ prismaClient: fresh })).toMatchObject({ active: true, accountsStopped: 7, partial: false })
+    expect(await getPlatformEmergencyStop({ prismaClient: fresh })).toMatchObject({ active: true, accountsStopped: 15, partial: false })
   })
 
   it('refuses to suspend a fleet system account', async () => {
@@ -175,7 +178,7 @@ describe('admin fleet monitoring', () => {
     await db.botEvent.create({ data: { id: 'b1', botId, portfolioId, type: 'execution_blocked_by_risk', detail: 'Risk management restricted execution for SPY', metadata: { reason: 'execution_moderate' } } })
     await db.botEvent.create({ data: { id: 'ai1', botId: 'bot_canonical_ai_catalyst_momentum', portfolioId: 'port_platform_canonical', type: 'decision_made', detail: 'AI Research Cycle', metadata: { estimatedCostUsd: 0.0005, cached: false } } })
     const o = await getPlatformFleetOverview({ prismaClient: db, env: {} })
-    expect(o.total).toBe(7)
+    expect(o.total).toBe(15)
     expect(o.counts.blocked).toBe(1)
     expect(o.bots.find(b => b.botId === botId)).toMatchObject({ state: 'blocked', stateReason: 'execution_moderate' })
     expect(o.emergencyStop.active).toBe(false)
@@ -183,12 +186,12 @@ describe('admin fleet monitoring', () => {
   })
 
   it('pauses and resumes the whole fleet, refusing to resume during an emergency stop', async () => {
-    expect(await setPlatformFleetEnabled(false, { prismaClient: db })).toEqual({ enabled: false, changed: 7 })
+    expect(await setPlatformFleetEnabled(false, { prismaClient: db })).toEqual({ enabled: false, changed: 15 })
     expect(await db.bot.count({ where: { userId: { startsWith: 'usr_platform_' }, enabled: true } })).toBe(0)
     await setPlatformEmergencyStop(true, 'halt', { prismaClient: db })
     await expect(setPlatformFleetEnabled(true, { prismaClient: db })).rejects.toMatchObject({ code: 'EMERGENCY_STOP_ACTIVE' })
     await setPlatformEmergencyStop(false, null, { prismaClient: db })
-    expect(await setPlatformFleetEnabled(true, { prismaClient: db })).toEqual({ enabled: true, changed: 7 })
+    expect(await setPlatformFleetEnabled(true, { prismaClient: db })).toEqual({ enabled: true, changed: 15 })
   })
 
   it('admin per-bot toggle cannot resume a bot whose account is emergency-stopped', async () => {

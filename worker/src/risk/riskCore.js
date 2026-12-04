@@ -50,8 +50,9 @@ const SECTOR_MAP = Object.freeze({
 const CORRELATED_PAIRS = Object.freeze([['AAPL', 'MSFT'], ['GOOGL', 'META'], ['JPM', 'BAC'], ['XOM', 'CVX'], ['JNJ', 'PFE']])
 
 export const RISK_POLICY_VERSION = `normal-${createHash('sha256').update(JSON.stringify({
-  RISK_THRESHOLDS, EXECUTION_WEIGHTS, DEFAULT_RISK_SETTINGS, EXPOSURE_LIMITS, STRESS_LIMITS, SECTOR_MAP, CORRELATED_PAIRS, formulas: 2,
+  RISK_THRESHOLDS, EXECUTION_WEIGHTS, DEFAULT_RISK_SETTINGS, EXPOSURE_LIMITS, STRESS_LIMITS, SECTOR_MAP, CORRELATED_PAIRS, formulas: 3,
   // 2: stress uses a maintained equity peak and FIFO realized P&L of closed trades.
+  // 3: daily liquidity includes $500k dollar-volume floor + 0.80x normal band; risk_per_trade respects explicit stopLossPct.
 })).digest('hex').slice(0, 12)}`
 
 // ── Decision matrix ──────────────────────────────────────────────────────────
@@ -98,17 +99,25 @@ export function scoreSignalConfidence(signal) {
   return 20
 }
 
+const MIN_LIQUID_DOLLAR_VOLUME = 500_000
+
 export function scoreLiquidity(marketData) {
   if (!marketData || !marketData.volume) return 50
   const volume = marketData.volume
   const avgVolume = marketData.avgVolume || volume
   const ratio = volume / avgVolume
-  if (ratio >= 2.0) return 95
-  if (ratio >= 1.5) return 85
-  if (ratio >= 1.0) return 75
-  if (ratio >= 0.5) return 60
-  if (ratio >= 0.25) return 40
-  return 20
+  const price = Number(marketData.price)
+  const dollarVolume = Number.isFinite(price) && price > 0 ? volume * price : null
+  let score = 20
+  if (ratio >= 2.0) score = 95
+  else if (ratio >= 1.5) score = 85
+  else if (ratio >= 0.80) score = 75
+  else if (ratio >= 0.50) score = 60
+  else if (ratio >= 0.25) score = 40
+  if (dollarVolume !== null && dollarVolume < MIN_LIQUID_DOLLAR_VOLUME) {
+    return Math.min(score, 40)
+  }
+  return score
 }
 
 export function scoreSpreadQuality(marketData) {
@@ -339,10 +348,11 @@ export function drawdownStress({ peakEquity, equity, todaysPnls, recentPnls, wee
 // ── Legacy gate checks ───────────────────────────────────────────────────────
 
 /** portfolioState: { cashBalance, totalValue, totalExposure, dailyLoss, drawdown } */
-export function legacyRiskChecks({ positionValue, portfolioState: ps, settings, activeReservations }) {
+export function legacyRiskChecks({ positionValue, portfolioState: ps, settings, activeReservations, stopLossPct = 1 }) {
   const leverageRatio = (ps.totalExposure + positionValue) / ps.totalValue
   const maxPositionValue = ps.totalValue * settings.maxPositionSize
-  const riskPerTrade = positionValue / ps.totalValue
+  const effectiveStop = Number.isFinite(stopLossPct) && stopLossPct > 0 && stopLossPct <= 1 ? stopLossPct : 1
+  const riskPerTrade = (positionValue * effectiveStop) / ps.totalValue
   const dailyLoss = ps.dailyLoss || 0
   const balance = ps.cashBalance || 0
   const drawdown = ps.drawdown || 0

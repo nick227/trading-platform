@@ -17,11 +17,12 @@ describe('simulation stance', () => {
     expect(simulationStance(1, 1).minConfidence).toBeGreaterThan(simulationStance(9, 9).minConfidence)
   })
 
-  it('gives the five SPY starters the same paper constraints', () => {
+  it('keeps the differentiated personality roster inside the 2% account cap', () => {
     const stances = SPY_STARTER_HANDLES.map(handle => personalityStarter(handle))
     expect(stances).toHaveLength(5)
-    expect(new Set(stances.map(item => `${item.aggressiveness}:${item.riskTolerance}`)).size).toBe(1)
-    expect(stances.map(item => item.name).sort()).toEqual(['Adrian', 'Claire', 'Evelyn', 'Julian', 'Marcus'])
+    expect(stances.every(item => item.maxRiskPerTrade <= ACCOUNT_RISK_PER_TRADE_CAP)).toBe(true)
+    expect(new Set(stances.map(item => item.symbols.join(','))).size).toBe(5)
+    expect(stances.map(item => item.name).sort()).toEqual(['Adrian', 'Claire', 'Evelyn', 'Julian', 'Victor'])
   })
 })
 

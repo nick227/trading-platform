@@ -11,9 +11,10 @@ function sentence(text) {
 }
 
 /** Research, trades, and the viewer's own paper copies. A hold is a review, not a position. */
-export function buildActivityFeed({ activity = [], research = [], list = null, copies = [] } = {}) {
+export function buildActivityFeed({ activity = [], research = [], evaluations = [], list = null, copies = [] } = {}) {
   const holds = new Map()
   const rows = []
+  const seenEvalText = new Set()
   for (const item of activity) {
     if (['started', 'paused'].includes(item.kind)) continue
     const parsed = decision(item.summary)
@@ -31,7 +32,17 @@ export function buildActivityFeed({ activity = [], research = [], list = null, c
       rows.push({ at: item.at, kind: 'Research', text: `${verb} ${parsed.symbol}` })
       continue
     }
-    rows.push({ at: item.at, kind: item.kind === 'order' ? 'Trade' : 'Research', text: sentence(item.summary) })
+    const text = sentence(item.summary)
+    if (text) seenEvalText.add(`${String(item.at || '').slice(0, 10)}|${text}`)
+    rows.push({ at: item.at, kind: item.kind === 'order' ? 'Trade' : 'Research', text })
+  }
+  for (const ev of evaluations) {
+    const text = sentence(ev.humanSummary)
+    const at = ev.evaluatedAt || ev.session
+    const key = `${String(at || '').slice(0, 10)}|${text}`
+    if (!text || seenEvalText.has(key)) continue
+    seenEvalText.add(key)
+    rows.push({ at, kind: 'Evaluation', text })
   }
   for (const item of research) {
     const plain = String(item.headline || '').match(/^([A-Z][A-Z0-9.]*)\s+HOLD$/)

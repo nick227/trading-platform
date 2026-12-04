@@ -145,6 +145,22 @@ export async function resumeAdminPlatformFleet() {
   return post('/admin/platform-fleet/resume-all')
 }
 
+export async function updateAdminPlatformBotConfig(botId, patch) {
+  return put(`/admin/platform-fleet/${encodeURIComponent(botId)}/config`, patch)
+}
+
+export async function setAdminPlatformBotBroadcasting(botId, broadcasting) {
+  return post(`/admin/platform-fleet/${encodeURIComponent(botId)}/broadcasting`, { broadcasting })
+}
+
+export async function runAdminPlatformBotDiagnostic(botId) {
+  return post(`/admin/platform-fleet/${encodeURIComponent(botId)}/diagnostic-run`, {})
+}
+
+export async function compareAdminFleetExperiments(options = {}) {
+  return post('/admin/platform-fleet/experiments/compare', options)
+}
+
 export async function fetchAdminMarketDataHealth() {
   return get('/admin/market-data/health')
 }

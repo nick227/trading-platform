@@ -90,9 +90,9 @@ describe('public platform bot results', () => {
     const list = await listPlatformResults({ prismaClient: db, engine: fixtureEngine, now, useCache: false })
     expect(list.resultType).toBe(RESULT_TYPE)
     expect(list.disclosure).toMatch(/Simulated paper trading/)
-    expect(list.bots).toHaveLength(6)
+    expect(list.bots).toHaveLength(15)
     const dca = list.bots.find(b => b.templateId === 'tmpl_dca_accumulator')
-    expect(dca).toMatchObject({ status: 'running', historyState: 'no_trades', transactionCount: 0, returnPct: 0, equity: 10000,
+    expect(dca).toMatchObject({ status: 'running', historyState: 'no_trades', transactionCount: 0, returnPct: 0, equity: 100000,
       startSession: '2026-11-23', asOf: '2026-11-27', sessionsTracked: 4, resultType: RESULT_TYPE })
     expect(dca.benchmark.returnPct).not.toBeNull()
   })
@@ -109,9 +109,9 @@ describe('public platform bot results', () => {
     expect(r.transactions).toEqual([expect.objectContaining({ id: 'x1', side: 'buy', symbol: 'SPY', session: '2026-11-24', realizedPnl: null })])
     expect(r.positions[0]).toMatchObject({ symbol: 'SPY', quantity: 1 })
     expect(r.curve.map(c => c.date)).toEqual(['2026-11-23', '2026-11-24', '2026-11-25', '2026-11-27'])
-    expect(r.curve[0].equity).toBe(5000)
+    expect(r.curve[0].equity).toBe(100000)
     expect(r.activity.map(a => a.kind)).toEqual(expect.arrayContaining(['order', 'started']))
-    expect(r.configuration).toMatchObject({ symbols: ['SPY'], capital: 5000 })
+    expect(r.configuration).toMatchObject({ symbols: ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA'], capital: 100000 })
     expect(r.configuration.rules.length).toBeGreaterThan(0)
   })
 
@@ -119,6 +119,6 @@ describe('public platform bot results', () => {
     await setPlatformEmergencyStop(true, 'drill', { prismaClient: db })
     const list = await listPlatformResults({ prismaClient: db, engine: fixtureEngine, now, useCache: false })
     expect(list.bots.every(b => b.status === 'stopped')).toBe(true)
-    expect(await getPlatformResult('tmpl_ai_stock_trader', { prismaClient: db, engine: fixtureEngine, now })).toBeNull()
+    expect(await getPlatformResult('tmpl_unknown_nonexistent', { prismaClient: db, engine: fixtureEngine, now })).toBeNull()
   })
 })
