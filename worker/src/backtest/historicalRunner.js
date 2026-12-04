@@ -1,5 +1,3 @@
-import { createDailyReplayBook } from '../../../server/src/execution/simulation/replay.js'
-import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 /**
  * Historical backtest of one bot over past daily sessions. Pure over its inputs: no database,
  * no broker, no network. Hypothetical orders and fills live only in the returned result —
@@ -23,6 +21,8 @@ import { simulationSession } from '../../../server/src/execution/simulation/cale
  *     the same inputs live trading builds from the portfolio (riskCore.stressInputs);
  *   - the clock at each decision is the session close (21:00 UTC).
  */
+import { createDailyReplayBook } from '../../../server/src/execution/simulation/replay.js'
+import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 import { calculateFifoAccounting, realizedPnlSince } from '../../../server/src/services/botAccountingService.js'
 import { maxDrawdown } from '../../../server/src/services/portfolioValuationService.js'
 import { computeBuyQuantity, deriveDirection, entryGate, exitQuantity, exitRulesOf, lastSellPrice, ruleDecision, runExitRules, runRulePipeline, sellableFrom } from '../engine/decisionCore.js'
@@ -77,6 +77,11 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
   if (versioned && (!Array.isArray(data.observations) || !data.observations.length)) throw new Error('Versioned replay requires frozen observations with explicit provenance and modeled availability')
   const sessions = data.calendar.filter((d) => d >= start && d <= end && (!versioned || simulationSession(d)))
   const replay = versioned && sessions.length ? createDailyReplayBook({ at: simulationSession(sessions[0]).openAt, startingCash }) : null
+  const symbolSet = new Set(symbols)
+  const sortedObservations = replay
+    ? [...data.observations].filter((o) => symbolSet.has(o.symbol)).sort((a, b) => a.availableAt.localeCompare(b.availableAt))
+    : []
+  let obsCursor = 0
   let replaySequence = 0
   const index = {} // T -> Map(date -> bar index)
   for (const t of symbols) index[t] = new Map((data.bars[t] ?? []).map((b, i) => [b[0], i]))
@@ -122,16 +127,21 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
     // 1. Realistic model: pending orders fill at this session's open.
     if (replay) {
       // Advance through explicitly declared receipts before evaluating the close.
-      const priorAt = replay.snapshot().clock.at
-      for (const observation of [...data.observations].sort((a,b) => a.availableAt.localeCompare(b.availableAt))) {
-        if (observation.availableAt < priorAt || observation.availableAt > now.toISOString()) continue
-        replay.advance(observation.availableAt)
+      const nowIso = now.toISOString()
+      let currentClockAt = replay.snapshot().clock.at
+      while (obsCursor < sortedObservations.length && sortedObservations[obsCursor].availableAt <= nowIso) {
+        const observation = sortedObservations[obsCursor++]
+        if (observation.availableAt < currentClockAt) continue
+        if (observation.availableAt > currentClockAt) {
+          replay.advance(observation.availableAt)
+          currentClockAt = observation.availableAt
+        }
         replay.observe(observation)
       }
       const book = replay.advance(now)
       const still = []
       for (const order of pending) {
-        const settled = book.orders.find(row => row.id === order.replayId)
+        const settled = book.orders.find((row) => row.id === order.replayId)
         if (settled.status === 'filled') {
           fills.push({ id: `bt_${++seq}`, ticker: order.ticker, direction: order.direction, quantity: order.quantity,
             price: order.refPrice, filledQuantity: settled.filledQuantity, filledPrice: settled.filledPrice,
@@ -141,7 +151,7 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
             simulationObservationId: settled.simulationObservationId, simulationProcessedAt: settled.simulationProcessedAt })
           order.status = 'filled'
         } else if (settled.status === 'queued') still.push(order)
-        else { order.status = settled.status; events.push({ session: d, ticker: order.ticker, type: 'unfilled', reason: settled.cancelReason ?? settled.status }) }
+        else { order.status = settled.status; events.push({ session: d, ticker: order.ticker, type: 'unfilled', reason: settled.refusalReason ?? settled.cancelReason ?? settled.status }) }
       }
       pending = still
       cash = book.cash
@@ -230,10 +240,12 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
         stress: drawdownStress(stressIn).score,
         execution: exec.score,
       }
+      const stopRule = exitRules.find((r) => r.type === 'stop_loss' && Number(r.config?.pct) > 0)
+      const stopLossPct = stopRule ? Math.min(1, Number(stopRule.config.pct) / 100) : 1
       const checks = legacyRiskChecks({
         positionValue: quantity * bar[4],
         portfolioState: { cashBalance: cash, totalValue: eq, totalExposure: marketValue, dailyLoss: Math.max(0, prior - eq), drawdown: peak > 0 ? Math.max(0, (peak - eq) / peak) : 0 },
-        settings, activeReservations: 0,
+        settings, activeReservations: 0, stopLossPct,
       })
       const verdict = gateVerdict({ scores, quantity, checks })
       const risk = resolveRiskOutcome(verdict, { quantity, restrictMode, testScenario: null })
@@ -266,7 +278,7 @@ export async function runBacktest({ bot, symbols, start, end, executionModel = '
         const admitted = replay.submit({ id: `research_${++replaySequence}`, ticker: t, direction: side, quantity: qty, price: bar[4] })
         order.replayId = admitted.id
         if (admitted.status === 'queued') pending.push(order)
-        else events.push({ session: d, ticker: t, type: 'refused', reason: admitted.cancelReason })
+        else events.push({ session: d, ticker: t, type: 'refused', reason: admitted.refusalReason ?? admitted.cancelReason })
       } else if (executionModel === 'same_close') fill(order, bar[4], now, d)
       else pending.push(order)
     }
@@ -323,6 +335,10 @@ function summarize({ bot, symbols, start, end, executionModel, startingCash, ses
     price: f.filledPrice, decisionPrice: f.price, exit: f.exit ?? null, realizedPnl: f.direction === 'sell' ? (fifo.perExecutionPnl.get(f.id) ?? 0) : null,
   }))
   const exposureDays = equity.filter((p) => p.marketValue > 0).length
+  const ordersSubmitted = events.filter((e) => e.type === 'order').length
+  const riskBlocked = events.filter((e) => e.type === 'risk_blocked').length
+  const refused = events.filter((e) => e.type === 'refused').length
+  const unfilled = events.filter((e) => e.type === 'unfilled').length
   return {
     hypothetical: true,
     simulationModelVersion: executionModel === 'daily_session_v1' ? 'daily_session_v1' : `legacy_${executionModel}_v0`,
@@ -336,6 +352,10 @@ function summarize({ bot, symbols, start, end, executionModel, startingCash, ses
       returnPct: round2((finalPnl / capital) * 100),
       maxDrawdown: maxDrawdown(curve),
       trades: fills.length,
+      ordersSubmitted,
+      riskBlocked,
+      refused,
+      unfilled,
       closedTrades: fifo.performance?.closedTrades ?? 0,
       winRate: fifo.performance?.winRate ?? null,
       realizedPnl: fifo.performance?.realizedPnl ?? 0,

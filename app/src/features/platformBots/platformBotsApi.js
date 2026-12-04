@@ -38,6 +38,19 @@ export const ACTIVITY_LABEL = {
 // Plain reasons a check didn't trade. Matched by prefix: reason codes carry rule-specific suffixes.
 const WHY_NOT = [
   ['acted_this_session', 'it already traded today'],
+  ['cadence_not_due', 'it runs on its weekly schedule'],
+  ['research_unavailable', 'external research data isn’t enabled right now'],
+  ['no_qualified_signal', 'no stock met its qualification criteria'],
+  ['skipped_stale_data', 'market data wasn’t fresh enough for this session'],
+  ['provider_disabled', 'its AI research provider isn’t enabled right now'],
+  ['budget_capped', 'it reached its AI research budget cap'],
+  ['risk_per_trade', 'the order exceeded the 2% per-trade safety limit'],
+  ['position_size', 'the order exceeded the single-position cap'],
+  ['rebuy_still_holding', 'it is still holding its current position'],
+  ['rebuy_drop_not_met', 'the price hasn’t dropped enough below its last sale to rebuy'],
+  ['take_profit_not_hit', 'the price hasn’t reached its profit target yet'],
+  ['open_check_complete', 'it checked at market open with no pending orders'],
+  ['open_orders_settled', 'it settled accepted orders at market open'],
   ['cooldown', 'it’s waiting the set time between trades'],
   ['price_change', 'the price hasn’t moved enough yet'],
   ['price_above', 'the price hasn’t reached its buy level'],
@@ -80,10 +93,14 @@ export function explainLatest(a) {
       const m = text.match(/\b(BUY|SELL|buy|sell)\b[^A-Z]*\b([A-Z]{1,5})\b/)
       return m ? `Decided to ${m[1].toLowerCase()} ${m[2]}.` : 'Made a trading decision.'
     }
-    case 'held_by_risk':
-      return a.reason === 'execution_moderate' || /liquid|volume/i.test(String(a.reason))
-        ? 'No trade — trading volume was too low to trade safely.'
-        : 'No trade — the safety check didn’t allow it.'
+    case 'held_by_risk': {
+      const code = String(a.reason ?? '')
+      if (/volume|liquid/i.test(code)) return 'No trade — trading volume was too low to trade safely.'
+      if (code === 'execution_moderate' || code === 'execution_weak') return 'No trade — order confidence did not meet the safety threshold.'
+      if (code === 'risk_per_trade') return 'No trade — the order exceeded the 2% per-trade safety limit.'
+      if (code === 'position_size') return 'No trade — the order exceeded the single-position cap.'
+      return 'No trade — the safety check didn’t allow it.'
+    }
     case 'waiting':
     case 'rule':
       return `No trade — ${whyNot(a)}.`

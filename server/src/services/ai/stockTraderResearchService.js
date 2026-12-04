@@ -52,7 +52,8 @@ export async function runStockTraderResearch({
   if (providerName !== definition.provider) throw new Error('AI research provider differs from pinned bot definition')
   const decisionMemory = await memoryLoader({ bot, asOfSession: screening.asOfSession, prismaClient, engine })
   const informationAccess = await informationAccessForBot(bot, prismaClient)
-  const methodology = informationAccess?.methodology || 'evidence_first'
+  const persona = config?.personality && typeof config.personality === 'object' ? config.personality : null
+  const methodology = informationAccess?.methodology || persona?.methodology || 'evidence_first'
   const selectedSources = (informationAccess?.sources || definition.evidenceSources).filter(id => ['news','filings','alpha_engine_forecasts'].includes(id))
   const activeEvidenceRegistry = externalEvidenceRegistry || (selectedSources.length ? createProductionExternalEvidenceRegistry() : null)
   const snapshot = await registry.assemble({
@@ -68,7 +69,12 @@ export async function runStockTraderResearch({
   })
   const built = buildStockTraderPrompts(snapshot, definition)
   const model = definition.model
-  const configurationNote = configurationInstructions(informationAccess) + '\n' + intelligenceInstructions(methodology)
+  const personaNote = persona
+    ? `Personality: ${persona.name || persona.handle} (@${persona.handle || 'ai'}) — ${persona.mandate || ''}\nStance: aggressiveness ${persona.aggressiveness ?? 5}/10, risk tolerance ${persona.riskTolerance ?? 3}/10.`
+    : ''
+  const configurationNote = [configurationInstructions(informationAccess), intelligenceInstructions(methodology), personaNote]
+    .filter(Boolean)
+    .join('\n')
   const systemPrompt = configurationNote ? `${built.systemPrompt}\n${configurationNote}` : built.systemPrompt
   const userPrompt = built.userPrompt
   const fingerprint = createHash('sha256').update(JSON.stringify({
@@ -77,6 +83,7 @@ export async function runStockTraderResearch({
     definitionVersion: definition.version,
     snapshotFingerprint: snapshot.fingerprint,
     systemPrompt, userPrompt,
+    ...(persona ? { personality: persona } : {}),
     ...(config?.configurationVersionId ? {
       configurationVersionId: config.configurationVersionId,
       informationTools: informationAccess.tools

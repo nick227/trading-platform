@@ -60,15 +60,23 @@ function easternTime(session, hour, minute = 0) {
   throw new SimulationContractError('Could not resolve exchange event time')
 }
 
+const sessionCache = new Map()
+
 export function simulationSession(session) {
+  if (sessionCache.has(session)) return sessionCache.get(session)
   const year = checkedSession(session)
-  if (!isSimulationTradingDay(session)) return null
+  if (!isSimulationTradingDay(session)) {
+    if (sessionCache.size < 4096) sessionCache.set(session, null)
+    return null
+  }
   const earlyClose = getNyseEarlyCloses(year).has(session)
-  return Object.freeze({
+  const value = Object.freeze({
     calendarVersion: SIMULATION_CALENDAR_VERSION, session, earlyClose,
     openAt: easternTime(session, 9, 30).toISOString(),
     closeAt: easternTime(session, earlyClose ? 13 : 16).toISOString()
   })
+  if (sessionCache.size < 4096) sessionCache.set(session, value)
+  return value
 }
 
 export function nextSimulationOpeningAfter(at) {

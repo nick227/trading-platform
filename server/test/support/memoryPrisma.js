@@ -44,7 +44,7 @@ function matchValue(actual, cond) {
 export function matches(row, where = {}) {
   for (const [key, cond] of Object.entries(where)) {
     if (cond === undefined) continue
-    if (key === 'symbol_session_modelVersion') { if (!matches(row, cond)) return false; continue }
+    if (key === 'symbol_session_modelVersion' || key === 'botId_evaluationKind_session_symbolScope') { if (!matches(row, cond)) return false; continue }
     if (key === 'OR') { if (!cond.some((w) => matches(row, w))) return false; continue }
     if (key === 'AND') { if (!cond.every((w) => matches(row, w))) return false; continue }
     if (key === 'NOT') { if (matches(row, cond)) return false; continue }
@@ -94,6 +94,7 @@ const DEFAULTS = {
   bot: () => ({ enabled: true, deletedAt: null, config: {} }),
   botRule: () => ({ enabled: true, config: {} }),
   user: () => ({ role: 'user' }),
+  publicProfile: () => ({ status: 'active', visibility: 'private', revision: 1, broadcasting: false, broadcastingSince: null }),
 }
 
 // Single-column @unique constraints from schema.prisma (NULLs never conflict, as in MySQL).
@@ -104,6 +105,8 @@ const UNIQUE = {
   positionLot: ['openExecutionId', 'externalPositionKey'],
   tradeIntentRecord: ['executionId'],
   portfolioCapitalReservation: ['intentId', 'executionId'],
+  publicProfile: ['handle', 'primaryOwnerKey'],
+  defaultPaperPortfolio: ['userId'],
   strategyEvidence: [],
 }
 
@@ -122,17 +125,29 @@ function assertUnique(name, all, candidate, self = null) {
 
 function model(store, name) {
   const rows = () => store[name] ?? (store[name] = [])
+  const withInclude = (row, include) => {
+    if (!row) return null
+    const copy = clone(row)
+    if (include?.portfolio && copy.portfolioId) {
+      copy.portfolio = clone((store.portfolio ?? []).find((p) => p.id === copy.portfolioId) ?? null)
+    }
+    if (include?.profile && copy.profileId) {
+      copy.profile = clone((store.publicProfile ?? []).find((p) => p.id === copy.profileId) ?? null)
+    }
+    return copy
+  }
   return {
-    async findUnique({ where }) {
-      return clone(rows().find((r) => matches(r, where)) ?? null)
+    async findUnique({ where, include }) {
+      return withInclude(rows().find((r) => matches(r, where)) ?? null, include)
     },
-    async findFirst({ where, orderBy } = {}) {
-      return clone(sortRows(rows().filter((r) => matches(r, where)), orderBy)[0] ?? null)
+    async findFirst({ where, orderBy, include } = {}) {
+      return withInclude(sortRows(rows().filter((r) => matches(r, where)), orderBy)[0] ?? null, include)
     },
-    async findMany({ where, orderBy, take, skip } = {}) {
+    async findMany({ where, orderBy, take, skip, include } = {}) {
       const out = sortRows(rows().filter((r) => matches(r, where)), orderBy)
       const start = skip || 0
-      return clone(take !== undefined ? out.slice(start, start + take) : out.slice(start))
+      const sliced = take !== undefined ? out.slice(start, start + take) : out.slice(start)
+      return include ? sliced.map((r) => withInclude(r, include)) : clone(sliced)
     },
     async count({ where } = {}) {
       return rows().filter((r) => matches(r, where)).length
@@ -204,7 +219,7 @@ export function createMemoryPrisma() {
   const txContext = new AsyncLocalStorage()
   let txQueue = Promise.resolve()
   const client = { _store: store, $queryRaw: async strings => String(strings).includes('UTC_TIMESTAMP') ? [{ at: new Date() }] : [] }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation']) {
+  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation', 'publicProfile', 'defaultPaperPortfolio', 'personalitySync', 'researchPartner', 'publishedAgentSnapshot', 'publicResearchPublication', 'researchSession']) {
     client[name] = model(store, name)
   }
   client.$transaction = async (arg) => {

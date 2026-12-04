@@ -4,6 +4,7 @@
  */
 import { AI_FLEET_CLOCK } from '../ai/aiFleetClock.js'
 import { CANONICAL_PLATFORM_BOT_IDS } from './platformPersonalities.js'
+import { platformFleetIds } from '../platformFleetService.js'
 
 const clock = (hour, minute) => `${String(hour).padStart(2, '0')}:${String(minute).padStart(2, '0')}`
 
@@ -11,6 +12,7 @@ export function runtimeSlots(bot) {
   if (!bot?.templateId) return []
   const target = { refType: 'bot_template', templateId: bot.templateId }
   if (bot.botType === 'strategy_based') {
+    const weekly = bot.config?.research?.cadence === 'weekly' || bot.config?.personality?.cadence === 'weekly'
     return [
       {
         slotKey: 'settle_open',
@@ -23,9 +25,9 @@ export function runtimeSlots(bot) {
       },
       {
         slotKey: 'close_cycle',
-        title: 'Post-close research cycle',
+        title: weekly ? 'Weekly post-close research cycle' : 'Post-close research cycle',
         category: 'execution',
-        cadence: { kind: 'every_session', windowEt: 'post_close' },
+        cadence: { kind: weekly ? 'weekly' : 'every_session', windowEt: 'post_close' },
         time: clock(AI_FLEET_CLOCK.close.hour, AI_FLEET_CLOCK.close.minute),
         allocationWeightBps: 5000,
         target
@@ -34,10 +36,10 @@ export function runtimeSlots(bot) {
   }
   return [{
     slotKey: 'session_watch',
-    title: 'Evaluates during market hours',
+    title: 'Daily session close evaluation',
     category: 'execution',
-    cadence: { kind: 'every_session', windowEt: 'intraday' },
-    time: '09:30',
+    cadence: { kind: 'every_session', windowEt: 'post_close' },
+    time: '16:30',
     allocationWeightBps: 10000,
     target
   }]
@@ -69,6 +71,8 @@ export function runtimeManifest(bot) {
 }
 
 export function shownBots(profileKind, bots) {
-  const canonical = (bots || []).filter(bot => CANONICAL_PLATFORM_BOT_IDS.has(bot.id))
+  const canonical = (bots || []).filter(bot =>
+    CANONICAL_PLATFORM_BOT_IDS.has(bot.id) || (bot.botType === 'rule_based' && bot.id === platformFleetIds(bot.templateId).botId)
+  )
   return profileKind === 'platform_personality' && canonical.length ? canonical : (bots || [])
 }

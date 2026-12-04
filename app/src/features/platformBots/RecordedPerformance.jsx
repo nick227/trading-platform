@@ -120,8 +120,14 @@ export function ActivityList({ activity = [] }) {
 /** The bot's most recent check and what came of it — the newest activity entry. */
 export function LatestCheck({ bot }) {
   const latest = bot.activity?.[0] ?? null
-  const at = bot.lastEvaluationAt ?? latest?.at ?? null
-  const message = explainLatest(latest) ?? (at ? 'Checked — nothing to report yet.' : 'Not checked yet.')
+  const durable = bot.latestEvaluation ?? null
+  const latestAtMs = latest?.at ? new Date(latest.at).getTime() : 0
+  const durableAtMs = durable?.evaluatedAt ? new Date(durable.evaluatedAt).getTime() : 0
+  const preferDurable = Boolean(durable && (!latest || durableAtMs >= latestAtMs))
+  const at = (preferDurable ? durable.evaluatedAt : null) ?? bot.lastEvaluationAt ?? latest?.at ?? durable?.evaluatedAt ?? null
+  const message = preferDurable
+    ? (durable.humanSummary || explainLatest({ kind: 'waiting', summary: durable.humanSummary, reason: durable.reasonCode }))
+    : (explainLatest(latest) ?? (at ? 'Checked — nothing to report yet.' : 'Not checked yet.'))
   return (
     <div className="tl-notice" data-testid="recorded-latest-check">
       <strong>Latest check{at ? `, ${dateTime(at)}` : ''}:</strong> {message}
