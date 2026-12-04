@@ -45,6 +45,24 @@ export const RULE_UNIVERSE_DEFAULTS = Object.freeze({
   tmpl_take_profit_rebuy: ['QQQ', 'AAPL', 'MSFT', 'GOOGL', 'META']
 })
 
+/**
+ * Derives a risk-aligned per-order notional cap for a platform rule template without weakening
+ * DEFAULT_RISK_SETTINGS (maxPositionSize = 10%, maxRiskPerTrade = 2%). Unhedged templates without
+ * an enabled stop_loss exit rule are capped at 2% of starting capital ($2,000 on $100k).
+ */
+export function safeFleetMaxOrderNotional(template, startingCash = DEFAULT_STARTING_CASH) {
+  const positionCap = startingCash * 0.10
+  const stopRule = Array.isArray(template?.config?.exit?.rules)
+    ? template.config.exit.rules.find((r) => r && r.enabled !== false && r.type === 'stop_loss' && Number(r.config?.pct) > 0)
+    : null
+  const stopPct = stopRule ? Math.min(1, Number(stopRule.config.pct) / 100) : 1
+  const riskPerTradeCap = Math.min(positionCap, Math.floor((startingCash * 0.02) / stopPct))
+  const rawMaxNotional = Number(template?.config?.maxOrderNotional)
+  return Number.isFinite(rawMaxNotional) && rawMaxNotional > 0
+    ? Math.min(rawMaxNotional, riskPerTradeCap)
+    : riskPerTradeCap
+}
+
 const LOCKED_PASSWORD = '$platform_system_locked_account$'
 const DEFAULT_STARTING_CASH = PLATFORM_OPENING_CAPITAL
 
@@ -338,14 +356,11 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
       }
 
       const curatedTickers = RULE_UNIVERSE_DEFAULTS[templateId]
-      const rawMaxNotional = Number(template.config?.maxOrderNotional)
       const config = {
         ...(template.config ?? {}),
         ...(curatedTickers ? { tickers: [...curatedTickers] } : {}),
         allocatedAmount: DEFAULT_STARTING_CASH,
-        maxOrderNotional: Number.isFinite(rawMaxNotional) && rawMaxNotional > 0
-          ? Math.min(rawMaxNotional, DEFAULT_STARTING_CASH * 0.10)
-          : DEFAULT_STARTING_CASH * 0.10
+        maxOrderNotional: safeFleetMaxOrderNotional(template, DEFAULT_STARTING_CASH)
       }
       assertValidConfig(config)
       const startingCash = DEFAULT_STARTING_CASH
