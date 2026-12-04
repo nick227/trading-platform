@@ -1,3 +1,4 @@
+import { attachSimulationAdmissionFixture } from '../support/simulationAdmissionFixture.js'
 import { describe, expect, it, vi } from 'vitest'
 import { queueStockTraderPaperOrders } from '../../src/services/ai/stockTraderExecutionService.js'
 import { AI_STOCK_TRADER_STRATEGY_ID, createAiStockTraderConfig } from '../../src/services/ai/strategies/aiStockTraderStrategy.js'
@@ -26,6 +27,7 @@ function fixtures() {
     },
     executionAudit: { create: vi.fn(async ({ data }) => { audits.push(data); return data }) }
   }
+  attachSimulationAdmissionFixture(prismaClient, { portfolio, bot })
   prismaClient.$transaction = async fn => fn(prismaClient)
   return { bot, portfolio, screening, portfolioSnapshot, research, prismaClient, executions, audits }
 }
@@ -39,7 +41,7 @@ describe('flagship paper execution', () => {
     expect(a.queued).toHaveLength(1)
     expect(b.queued).toHaveLength(0)
     expect(input.executions).toHaveLength(1)
-    expect(input.audits).toHaveLength(1)
+    expect(input.audits.filter(a => a.metadata?.modelVersion === 'daily_session_v1')).toHaveLength(1)
     expect(input.executions[0].quantity).toBe(15)
     expect(input.executions[0].sourceType).toBe('AI_FORWARD')
   })

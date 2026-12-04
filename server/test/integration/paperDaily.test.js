@@ -1,7 +1,8 @@
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
 /**
  * paper_daily simulator (SIM_REPLAY_SESSION=latest): the session is Alpha Engine's latest
  * daily close, so it advances every trading day. A bot acts at most once per symbol per
- * session, fills at the close of the session it decided on, and fails closed on stale data.
+ * session and awaits eligible completed evidence for a later opening.
  */
 import { describe, it, expect, vi, beforeAll, beforeEach, afterAll } from 'vitest'
 import http from 'node:http'
@@ -99,18 +100,20 @@ describe('paper_daily simulator', () => {
     expect(simulationConfig({ SIM_REPLAY_SESSION: 'latest' }).enabled).toBe(false) // still needs BROKER_MODE=simulated
   })
 
-  it('fills at the session close, labelled simdaily_, and acts once per session', async () => {
+  it('admits once per signal session and confirms only a later opening', async () => {
     await tick(); await drain()
-    await tick(); await tick(); await drain() // same session: no more orders
+    expect((await orders())[0].status).toBe('queued')
+    await settleDailySimulation(h.db, (await orders())[0], 541)
+    await tick(); await tick(); await drain() // same signal session: no more orders
     const [o, ...rest] = await orders()
     expect(rest).toHaveLength(0)
-    expect(o).toMatchObject({ simSession: DAY1, status: 'filled', filledPrice: 540.25 })
-    expect(o.brokerOrderId).toMatch(new RegExp(`^simdaily_${DAY1}_`))
+    expect(o).toMatchObject({ simSession: DAY1, simulationEligibleSession: DAY2, status: 'filled', filledPrice: 541 })
+    expect(o.simulationObservationId).toMatch(/^simobs_/)
     const skips = await h.db.botEvent.findMany({ where: { botId: 'bot_p', type: 'execution_skipped' } })
     expect(skips.some((e) => e.metadata?.reason === 'acted_this_session')).toBe(true)
   })
 
-  it('after acting, the reason shown is "done for this session", even with a cooldown rule', async () => {
+  it('a pending order blocks another submission even with a cooldown rule', async () => {
     // Own bot id: the engine's in-memory cooldown and log-dedupe caches are keyed by bot.
     await h.db.bot.create({ data: { id: 'bot_cd', userId: 'usr_a', portfolioId: 'por_a', name: 'CD', enabled: true, botType: 'rule_based',
       config: { direction: 'buy', tickers: ['SPY'], capitalMode: 'allocated', allocatedAmount: 10_000, maxOrderNotional: 1_000 } } })
@@ -119,33 +122,33 @@ describe('paper_daily simulator', () => {
     const cd = async () => ({ ...(await h.db.bot.findUnique({ where: { id: 'bot_cd' } })), rules: await h.db.botRule.findMany({ where: { botId: 'bot_cd' } }) })
     const tickCd = () => replayTick({ resolveSession: () => currentSimSession(), onTick: async (t) => engine.evaluateBot(await cd(), t) })
     await tickCd(); await drain()
-    expect(await h.db.execution.count({ where: { botId: 'bot_cd', status: 'filled' } })).toBe(1)
+    expect(await h.db.execution.count({ where: { botId: 'bot_cd', status: 'queued' } })).toBe(1)
     await tickCd()
     const skips = (await h.db.botEvent.findMany({ where: { botId: 'bot_cd', type: 'execution_skipped' } })).map((e) => e.metadata?.reason)
-    expect(skips).toContain('acted_this_session')
+    expect(skips).toContain('inflight_exists')
     expect(skips).not.toContain('cooldown_active')
-    // Hourly heartbeat, not one row per tick.
+    // Repeated pending checks never create another order.
     for (let i = 0; i < 5; i++) { vi.setSystemTime(new Date(Date.now() + 5 * 60_000)); await tickCd() }
-    expect((await h.db.botEvent.findMany({ where: { botId: 'bot_cd', type: 'execution_skipped' } })).filter((e) => e.metadata?.reason === 'acted_this_session')).toHaveLength(1)
+    expect(await h.db.execution.count({ where: { botId: 'bot_cd' } })).toBe(1)
   })
 
-  it('acts again on the next session’s close (prices advance day to day)', async () => {
-    await tick(); await drain()
+  it('admits each new signal session for a later opening with distinct event prices', async () => {
+    await tick(); await settleDailySimulation(h.db, (await orders())[0], 541)
     setSession(DAY2, 551.5, { at: '2026-11-23T23:00:00Z' })
-    await tick(); await drain()
+    await tick(); await settleDailySimulation(h.db, (await orders()).at(-1), 552)
     const os = await orders()
-    expect(os.map((o) => [o.simSession, o.filledPrice])).toEqual([[DAY1, 540.25], [DAY2, 551.5]])
+    expect(os.map((o) => [o.simSession, o.filledPrice])).toEqual([[DAY1, 541], [DAY2, 552]])
     const acct = await simulatedAccount('usr_a')
     expect(acct).toMatchObject({ simulated: true, mode: 'paper_daily' })
     expect(Number(acct.positions.find((p) => p.symbol === 'SPY').qty)).toBe(os.reduce((s, o) => s + o.filledQuantity, 0))
   })
 
-  it('fills at the session it decided on, even if a newer close arrives before the fill', async () => {
+  it('does not fill from either the decision close or a later cached close', async () => {
     await tick() // decided on DAY1
     setSession(DAY2, 551.5, { at: '2026-11-20T23:01:00Z' }) // a newer close lands a minute later
     await drain()
     const [o] = await orders()
-    expect(o).toMatchObject({ simSession: DAY1, status: 'filled', filledPrice: 540.25 })
+    expect(o).toMatchObject({ simSession: DAY1, status: 'queued', filledPrice: null })
   })
 
   it('a refusal also uses up the session: no retry until the next close', async () => {
@@ -207,8 +210,8 @@ describe('paper_daily tradable symbols (server is authoritative)', () => {
   })
 })
 
-describe('historical runner parity with paper_daily (same_close model)', () => {
-  it('makes the same orders, sizes and fill prices as the live engine over consecutive sessions', async () => {
+describe('legacy historical same-close results stay distinct from operational simulation', () => {
+  it('preserves historical same-close results without treating operational submissions as fills', async () => {
     const { runBacktest } = await import('../../../worker/src/backtest/historicalRunner.js')
     // Five sessions; the bot buys above 100 with 10,000 capital and 1,000 per order → 1 share/session
     // at ~540 until... capital is never hit here, so it buys once per session (paper_daily limit).
@@ -229,7 +232,8 @@ describe('historical runner parity with paper_daily (same_close model)', () => {
       executionModel: 'same_close', startingCash: 100_000, data: { bars: { SPY: bars }, calendar: bars.map((x) => x[0]), regimes: {}, unusable: [] } })
     const historical = hist.trades.map((t) => ({ session: t.session, side: t.side, quantity: t.quantity, price: t.price }))
 
-    expect(live.map((o) => o.session)).toEqual(['2026-11-20', '2026-11-23', '2026-11-25', '2026-11-26']) // 98.5 is below the rule
-    expect(historical).toEqual(live)
+    expect(live).toEqual([])
+    expect(historical.map(o => o.session)).toEqual(['2026-11-20', '2026-11-23', '2026-11-25', '2026-11-26'])
+    expect((await orders()).every(o => o.simulationContractVersion === 1)).toBe(true)
   })
 })

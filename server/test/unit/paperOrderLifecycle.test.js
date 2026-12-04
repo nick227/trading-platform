@@ -1,115 +1,49 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { createPaperOrder, paperConditionMet, settleDuePaperOrders } from '../../src/services/paperOrder.js'
+import { describe, expect, it } from 'vitest'
+import { createPaperOrder } from '../../src/services/paperOrder.js'
 import { isSimulatedOnlyAiExecution } from '../../../worker/src/queues/orderWorker.js'
 import { applyConfigurationBehavior } from '../../src/services/ai/agentConfigurationBehavior.js'
+import { createMemoryPrisma } from '../support/memoryPrisma.js'
 
-const CLOSE = { close: 100, session: '2026-11-28', source: 'test' }
-
-function memory() {
-  const rows = new Map()
-  const db = {
-    execution: {
-      findUnique: async ({ where }) => rows.get(where.id) ?? null,
-      findMany: async ({ where }) => [...rows.values()].filter(row => row.userId === where.userId && row.status === where.status && where.sourceId.in.includes(row.sourceId)),
-      create: async ({ data }) => { rows.set(data.id, { ...data }); return { ...data } },
-      update: async ({ where, data }) => {
-        const next = { ...rows.get(where.id), ...data }
-        rows.set(where.id, next)
-        return next
-      }
-    },
-    portfolio: { findUnique: async () => ({ id: 'paper', userId: 'user-1', accountKind: 'default_simulated_paper', environment: 'internal_sim' }) },
-    executionAudit: { create: async () => ({}) },
-    $transaction: async (fn) => fn(db),
-    $queryRaw: async () => []
-  }
-  return { db, rows }
+async function fixture() {
+  const db = createMemoryPrisma()
+  await db.user.create({ data: { id: 'user-1', riskSettings: null } })
+  await db.portfolio.create({ data: { id: 'paper', userId: 'user-1', environment: 'internal_sim', status: 'active', cashBalance: 1000 } })
+  const data = { userId: 'user-1', portfolioId: 'paper', requestId: 'request-1', ticker: 'AAPL', direction: 'buy', quantity: 2, price: 90, instruction: 'immediate' }
+  const deps = { db, sessionClose: async () => ({ close: 100, session: '2026-11-28', source: 'fixture' }), now: () => new Date('2026-12-01T22:00:00Z') }
+  return { db, data, deps }
 }
 
-function deps(db, close = CLOSE) {
-  return {
-    db,
-    sessionClose: async () => close,
-    now: () => new Date('2026-11-28T21:00:00Z'),
-    reserve: async () => ({ allowed: true }),
-    finalize: async () => 1
-  }
-}
-
-describe('paper account orders', () => {
-  beforeEach(() => {
-    // The legacy service checks Date.now() as well as its injected write clock.
-    // Pin the fixture's time; otherwise this suite expires five days after CLOSE.
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-11-28T21:00:00Z'))
+describe('paper account orders use shared daily admission', () => {
+  it('submits outside hours without turning an old close into a fill', async () => {
+    const { db, data, deps } = await fixture()
+    const execution = await createPaperOrder(data, deps)
+    expect(execution).toMatchObject({ status: 'queued', simulationContractVersion: 1, simulationOrderType: 'market', simulationTimeInForce: 'day', simulationEligibleSession: '2026-12-02' })
+    expect(execution.filledPrice).toBeNull()
+    expect(await db.portfolioCapitalReservation.findMany({})).toMatchObject([{ status: 'active', reservedCashMicros: 200000000n }])
+    expect(isSimulatedOnlyAiExecution(execution)).toBe(true)
   })
-  afterEach(() => vi.useRealTimers())
-
-  it('still refuses a stale legacy close beyond its original five-day window', async () => {
-    vi.setSystemTime(new Date('2026-12-04T00:00:00Z'))
-    const { db, rows } = memory()
-    await expect(createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-stale-1',
-      ticker: 'AAPL', direction: 'buy', quantity: 1, price: 100, instruction: 'immediate'
-    }, deps(db))).rejects.toMatchObject({ code: 'SIMULATION_PRICE_STALE' })
-    expect(rows.size).toBe(0)
+  it('keeps missing data pending and uses only a reservation estimate', async () => {
+    const { data, deps } = await fixture()
+    const execution = await createPaperOrder(data, { ...deps, sessionClose: async () => { throw new Error('missing') } })
+    expect(execution).toMatchObject({ status: 'queued', price: 90, simulationPendingReason: 'awaiting_session' })
+    expect(execution.filledQuantity).toBeNull()
   })
-
-  it('fills an immediate order at the session close and leaves cash reserved only for waiting orders', async () => {
-    const { db, rows } = memory()
-    const filled = await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-immediate-1',
-      ticker: 'AAPL', direction: 'buy', quantity: 2, price: 90, instruction: 'immediate'
-    }, deps(db))
-    expect(filled.status).toBe('filled')
-    expect(filled.filledPrice).toBe(100)
-    expect(filled.filledQuantity).toBe(2)
-    expect(String(filled.brokerOrderId)).toContain('simdaily_2026-11-28')
-
-    const waiting = await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-target-1',
-      ticker: 'AAPL', direction: 'buy', quantity: 1, price: 90, instruction: 'target'
-    }, deps(db))
-    expect(waiting.status).toBe('queued')
-    expect(waiting.sourceId).toBe('paper-wait:target')
-    expect(isSimulatedOnlyAiExecution(waiting)).toBe(true)
-    expect(isSimulatedOnlyAiExecution({ id: 'exec_manual_live', sourceId: null })).toBe(false)
-    expect(rows.size).toBe(2)
-
-    const live = memory()
-    live.db.portfolio.findUnique = async () => ({ id: 'live', userId: 'user-1', accountKind: 'brokerage', environment: 'alpaca_live' })
-    await expect(createPaperOrder({
-      userId: 'user-1', portfolioId: 'live', requestId: 'request-live-1',
-      ticker: 'AAPL', direction: 'buy', quantity: 1, price: 90, instruction: 'immediate'
-    }, deps(live.db))).rejects.toMatchObject({ code: 'PAPER_ONLY' })
+  it('persists exact limit/stop instructions and rejects conflicting retries', async () => {
+    const { data, deps, db } = await fixture()
+    const limit = await createPaperOrder({ ...data, instruction: 'target' }, deps)
+    expect(limit).toMatchObject({ status: 'queued', simulationOrderType: 'limit', simulationLimitPrice: '90.000000', simulationTimeInForce: 'gtc' })
+    expect((await createPaperOrder({ ...data, instruction: 'target' }, deps)).id).toBe(limit.id)
+    await expect(createPaperOrder({ ...data, instruction: 'conditional' }, deps)).rejects.toMatchObject({ code: 'REQUEST_ID_CONFLICT' })
+    const stop = await createPaperOrder({ ...data, instruction: 'conditional', requestId: 'stop-1', price: 110 }, deps)
+    expect(stop).toMatchObject({ status: 'queued', simulationOrderType: 'stop', simulationStopPrice: '110.000000' })
+    expect(await db.execution.findMany({})).toHaveLength(2)
   })
-
-  it('fills a target and a conditional order only when their prices are reached', async () => {
-    expect(paperConditionMet({ instruction: 'target', direction: 'buy', trigger: 90, close: 100 })).toBe(false)
-    expect(paperConditionMet({ instruction: 'target', direction: 'buy', trigger: 90, close: 90 })).toBe(true)
-    expect(paperConditionMet({ instruction: 'conditional', direction: 'buy', trigger: 110, close: 100 })).toBe(false)
-    expect(paperConditionMet({ instruction: 'conditional', direction: 'sell', trigger: 90, close: 90 })).toBe(true)
-
-    const { db } = memory()
-    await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-target-2',
-      ticker: 'MSFT', direction: 'buy', quantity: 1, price: 90, instruction: 'target'
-    }, deps(db))
-    await createPaperOrder({
-      userId: 'user-1', portfolioId: 'paper', requestId: 'request-conditional-2',
-      ticker: 'NVDA', direction: 'buy', quantity: 1, price: 110, instruction: 'conditional'
-    }, deps(db))
-
-    const stillWaiting = await settleDuePaperOrders('user-1', deps(db, CLOSE))
-    expect(stillWaiting).toHaveLength(0)
-    const targetFilled = await settleDuePaperOrders('user-1', deps(db, { ...CLOSE, close: 90 }))
-    expect(targetFilled.map(row => row.ticker)).toEqual(['MSFT'])
-    expect(targetFilled[0].status).toBe('filled')
-    expect(targetFilled[0].filledPrice).toBe(90)
-    const conditionalFilled = await settleDuePaperOrders('user-1', deps(db, { ...CLOSE, close: 110 }))
-    expect(conditionalFilled.map(row => row.ticker)).toEqual(['NVDA'])
+  it('preserves live containment', async () => {
+    const { db, data, deps } = await fixture()
+    await db.portfolio.update({ where: { id: 'paper' }, data: { environment: 'alpaca_live' } })
+    await expect(createPaperOrder(data, deps)).rejects.toMatchObject({ code: 'PAPER_ONLY' })
+    expect(await db.execution.findMany({})).toHaveLength(0)
   })
-
   it('changes research limits from saved agent settings', () => {
     const subject = {
       watchlist: ['SPY', 'AAPL'],

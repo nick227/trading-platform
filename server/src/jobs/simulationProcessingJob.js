@@ -1,3 +1,5 @@
+import { collectSimulationObservations } from '../execution/simulation/ingestion.js'
+import { retireLegacySimulationOrders } from '../execution/simulation/legacyPending.js'
 import prisma from '../loaders/prisma.js'
 import { processSimulationPortfolio } from '../execution/simulation/operational.js'
 
@@ -35,6 +37,11 @@ export function startSimulationProcessingJob() {
     if (running) return
     running = true
     try {
+      await retireLegacySimulationOrders()
+      try {
+        const ingestion = await collectSimulationObservations()
+        for (const error of ingestion.errors) console.error('[simulationObservations]', error)
+      } catch (error) { console.error('[simulationObservations]', error.message) }
       const result = await runSimulationProcessingJob()
       for (const error of result.errors) console.error('[simulationProcessingJob]', error)
     } catch (error) { console.error('[simulationProcessingJob]', error.message) }

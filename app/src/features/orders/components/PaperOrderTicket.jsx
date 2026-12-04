@@ -107,13 +107,13 @@ function PaperOrderSession({ symbol, name, portfolioId, initialSide = 'buy', ini
     {name && <p>{name}</p>}
     <p>Internal simulation · no real money</p>
     {context && <p>{context.portfolio.name} · {context.portfolio.id}</p>}
-    {context?.observation && <p>Session close: ${context.observation.price.toFixed(2)} · {context.observation.session}. Simulated fills use this session close.</p>}
+    {context?.observation && <p>Session close: ${context.observation.price.toFixed(2)} · {context.observation.session}. Reservation estimate only. Fills use a future eligible opening and are confirmed after verified daily data arrives.</p>}
     {loading && <p role="status">Loading paper account…</p>}
     {error && <p role="alert">{error}</p>}
     {receipt ? <section aria-label="Recorded transaction" aria-live="polite">
       <h4>Recorded: {receipt.status.replaceAll('_', ' ')}</h4>
       <p>{receipt.direction} {receipt.quantity} {receipt.ticker} · {receipt.id}</p>
-      {receipt.status === 'queued' && <p>Queued for simulation; not filled yet.</p>}
+      {receipt.status === 'queued' && <p>Pending for an eligible session and verified daily data. No fill has been recorded.</p>}
       {Number(receipt.filledQuantity) > 0 && <p>Filled {receipt.filledQuantity} shares at ${Number(receipt.filledPrice).toFixed(2)}</p>}
       {receipt.cancelReason && <p>{receipt.cancelReason}</p>}
       {receipt.cancelRequestedAt && receipt.status !== 'cancelled' && <p>Cancellation requested; awaiting recorded outcome.</p>}

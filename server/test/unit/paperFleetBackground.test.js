@@ -1,3 +1,4 @@
+import { createMemoryPrisma } from '../support/memoryPrisma.js'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { runAiPaperFleet } from '../../src/jobs/aiPaperFleetJob.js'
 import { createPaperOrder, settleDuePaperOrders } from '../../src/services/paperOrder.js'
@@ -6,47 +7,15 @@ import { simulateSyncedPersonalities } from '../../src/services/community/person
 const SESSION = '2026-11-27'
 const OPEN = new Date('2026-11-27T15:00:00Z')
 
-function match(row, where = {}) {
-  if (where.id && row.id !== where.id) return false
-  if (where.userId && row.userId !== where.userId) return false
-  if (where.status && row.status !== where.status) return false
-  if (where.portfolioId && row.portfolioId !== where.portfolioId) return false
-  if (where.clientOrderId && row.clientOrderId !== where.clientOrderId) return false
-  if (where.sourceId?.in && !where.sourceId.in.includes(row.sourceId)) return false
-  return true
-}
-
 function store() {
-  const executions = []
+  const db = createMemoryPrisma()
+  const executions = db._store.execution = []
   const syncs = []
   const papers = new Map()
-  const db = {
-    execution: {
-      findMany: async ({ where } = {}) => executions.filter(row => match(row, where)),
-      findFirst: async ({ where } = {}) => executions.find(row => match(row, where)) ?? null,
-      findUnique: async ({ where } = {}) => executions.find(row => match(row, where)) ?? null,
-      create: async ({ data }) => {
-        executions.push({ ...data })
-        return { ...data }
-      },
-      update: async ({ where, data }) => {
-        const row = executions.find(item => item.id === where.id)
-        Object.assign(row, data)
-        return { ...row }
-      }
-    },
-    executionAudit: { create: async () => ({}) },
-    personalitySync: { findMany: async () => syncs.map(row => ({ ...row, profile: { ...row.profile } })) },
-    defaultPaperPortfolio: {
-      findUnique: async ({ where }) => {
-        const portfolio = papers.get(where.userId)
-        return portfolio ? { portfolio } : null
-      }
-    },
-    portfolio: { findUnique: async () => papers.get('reader') },
-    $transaction: async (fn) => fn(db),
-    $queryRaw: async () => []
-  }
+  db.personalitySync.findMany = async () => syncs.map(row => ({ ...row, profile: { ...row.profile } }))
+  db.defaultPaperPortfolio.findUnique = async ({ where }) => papers.has(where.userId) ? { portfolio: papers.get(where.userId) } : null
+  db.portfolio.findUnique = async () => papers.get('reader')
+  db.user.findUnique = async () => ({ id: 'reader', riskSettings: null })
   return { db, executions, syncs, papers }
 }
 
@@ -55,7 +24,7 @@ function paperAccount(overrides = {}) {
     id: 'prt_reader',
     userId: 'reader',
     accountKind: 'default_simulated_paper',
-    environment: 'internal_sim',
+    environment: 'internal_sim', status: 'active',
     cashBalance: 10000,
     totalValue: 10000,
     ...overrides
@@ -70,7 +39,7 @@ describe('background paper simulation', () => {
   })
   afterEach(() => vi.useRealTimers())
 
-  it('fills a waiting paper order on the fleet pass without an HTTP request', async () => {
+  it('cannot fill a legacy waiting order from a fleet close lookup', async () => {
     const { db, executions } = store()
     executions.push({
       id: 'exe_wait', userId: 'reader', portfolioId: 'prt_reader', ticker: 'MSFT',
@@ -91,9 +60,9 @@ describe('background paper simulation', () => {
       simulateSyncs: async () => []
     })
     expect(report.session).toBe(SESSION)
-    expect(report.paperOrders.map(row => row.ticker)).toEqual(['MSFT'])
-    expect(executions[0].status).toBe('filled')
-    expect(executions[0].filledPrice).toBe(90)
+    expect(report.paperOrders).toEqual([])
+    expect(executions[0].status).toBe('queued')
+    expect(executions[0].filledPrice).toBeUndefined()
   })
 
   it('evaluates waiting orders when the exchange is closed', async () => {
@@ -124,14 +93,15 @@ describe('background paper simulation', () => {
     })
     const first = await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:30:00Z') })
     const reader = executions.filter(row => row.userId === 'reader')
-    expect(first[0].status).toBe('simulated')
+    expect(first[0].status).toBe('queued')
     expect(reader).toHaveLength(1)
     expect(reader[0].sourceId).toBe('paper-sync:prof_1')
     expect(reader[0].quantity).toBeGreaterThan(0)
     expect(reader[0].quantity).not.toBe(40)
-    expect(reader[0].brokerOrderId).toContain(`simdaily_${SESSION}`)
+    expect(reader[0].brokerOrderId).toBeNull()
+    expect(reader[0].simulationEligibleAt > reader[0].simulationAcceptedAt).toBe(true)
     const second = await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:40:00Z') })
-    expect(second[0].status).toBe('simulated')
+    expect(second[0].status).toBe('queued')
     expect(executions.filter(row => row.userId === 'reader')).toHaveLength(1)
   })
 
@@ -198,7 +168,7 @@ describe('background paper simulation', () => {
     )
     const first = await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:30:00Z') })
     const reader = executions.filter(row => row.userId === 'reader')
-    expect(first[0].status).toBe('simulated')
+    expect(first[0].status).toBe('queued')
     expect(reader.map(row => row.ticker)).toEqual(['QQQ'])
     await simulateSyncedPersonalities({ session: SESSION, db, now: new Date('2026-11-27T21:40:00Z') })
     expect(executions.filter(row => row.userId === 'reader')).toHaveLength(1)
@@ -218,6 +188,7 @@ describe('background paper simulation', () => {
       finalize: async () => 1
     })
     expect(filled.quantity).toBe(50)
-    expect(filled.sourceId).toBe('paper-now')
+    expect(filled.sourceId).toBe('paper-order')
+    expect(filled.status).toBe('queued')
   })
 })

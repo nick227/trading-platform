@@ -44,7 +44,7 @@ describe('bot-created executions satisfy the schema', () => {
       .filter((l) => !/@default|@updatedAt|@id/.test(l)).map((l) => l.split(/\s+/)[0])
     expect(required).toContain('commission')
     const engine = readFileSync(join(root, 'worker/src/engine/botEngine.js'), 'utf8')
-    const create = engine.slice(engine.indexOf('tx.execution.create({'), engine.indexOf('if (research) {', engine.indexOf('tx.execution.create({')))
+    const create = engine.slice(engine.indexOf('execution = await createOrder({'), engine.indexOf('if (research) {', engine.indexOf('execution = await createOrder({')))
     const missing = required.filter((f) => !new RegExp(`\\b${f}\\s*[:,]`).test(create))
     expect(missing).toEqual([])
   })

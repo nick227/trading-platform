@@ -29,7 +29,7 @@ function orderInput(environment) {
 }
 
 describe('AI execution venue', () => {
-  it('fills a queued AI order on internal simulation', async () => {
+  it('defers legacy queued AI orders without broker or execution writes', async () => {
     expect(assertAiExecutionVenue({ id: 'paper-portfolio', environment: 'internal_sim' }).venue).toBe('internal_sim')
     let row = {
       id: 'paper-exec-1', userId: 'paper-user', botId: 'paper-bot', portfolioId: 'paper-portfolio',
@@ -58,9 +58,10 @@ describe('AI execution venue', () => {
       prismaClient: db,
       engine: { getSessionClose: async () => ({ session, open: 105, close: 110 }) }
     })
-    expect(result.filledExecutions).toHaveLength(1)
-    expect(row.status).toBe('filled')
-    expect(row.filledPrice).toBe(105)
+    expect(result.filledExecutions).toHaveLength(0)
+    expect(row.status).toBe('queued')
+    expect(row.filledPrice).toBeUndefined()
+    expect(db.execution.updateMany).not.toHaveBeenCalled()
     expect(broker.submitOrder).not.toHaveBeenCalled()
   })
 

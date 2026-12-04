@@ -1,3 +1,4 @@
+import { admitSimulationOrderTx } from '../../execution/simulation/admission.js'
 /**
  * Exchange-Calendar Copilot Proposal Service (MR 3).
  *
@@ -374,7 +375,7 @@ async function admitProposalPaperExecutionTx(tx, {
     return { admitted: false, reason: 'concurrent_state_transition' }
   }
 
-  const execution = await tx.execution.create({
+  const execution = await admitSimulationOrderTx(tx, { preReserved: true, now: async () => now,
     data: {
       id: executionId,
       userId: proposal.userId,
@@ -693,14 +694,10 @@ export async function reconcileDueCopilotProposals({
 
 export async function listUserCopilotProposals(
   userId,
-  { prismaClient = prisma, now = () => new Date(), reconcile = true } = {}
+  { prismaClient = prisma } = {}
 ) {
   const uid = String(userId ?? '').trim()
   if (!uid) throw new CopilotProposalError('User authentication required', 'UNAUTHORIZED', 401)
-
-  if (reconcile) {
-    await reconcileDueCopilotProposals({ userId: uid, prismaClient, now })
-  }
 
   const [actionableRows, resolvedRows] = await Promise.all([
     prismaClient.copilotProposal.findMany({
