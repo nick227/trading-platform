@@ -19,17 +19,19 @@ import { runPersonalAiTraderCycle } from '../services/ai/personalAiTraderService
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
 import { settleDuePaperOrders } from '../services/paperOrder.js'
 import { simulateSyncedPersonalities } from '../services/community/personalitySyncSimulation.js'
+import { ensurePlatformAiPersonalities } from '../services/platformFleetService.js'
 import {
   EVALUATION_KINDS,
   EVALUATION_OUTCOMES,
+  hasRecordedEvaluation,
   recordBotEvaluation
 } from '../services/fleet/botEvaluationService.js'
 
 const AI_TEMPLATES = [MOMENTUM_TEMPLATE_ID, AI_STOCK_TRADER_STRATEGY_ID]
 
 export function researchKind(bot) {
-  if (bot?.templateId === MOMENTUM_TEMPLATE_ID) return 'momentum'
-  if (bot?.id === AI_STOCK_TRADER_PLATFORM_BOT_ID) return 'flagship'
+  if (bot?.id === PLATFORM_BOT_ID || (bot?.templateId === MOMENTUM_TEMPLATE_ID && bot?.id === PLATFORM_BOT_ID)) return 'momentum'
+  if (bot?.id === AI_STOCK_TRADER_PLATFORM_BOT_ID || (typeof bot?.id === 'string' && bot.id.startsWith('bot_platform_ai_'))) return 'flagship'
   if (typeof bot?.id === 'string' && bot.id.startsWith('bot_personal_ai_')) return 'personal'
   return null
 }
@@ -56,6 +58,9 @@ function byResearchOrder(bots) {
 
 async function defaultListBots(prismaClient) {
   await getOrCreateCanonicalAiBot({ prismaClient })
+  if (typeof prismaClient.user?.upsert === 'function') {
+    await ensurePlatformAiPersonalities({ prismaClient })
+  }
   const rows = await prismaClient.bot.findMany({
     where: { deletedAt: null, templateId: { in: AI_TEMPLATES } },
     include: { portfolio: true }
@@ -146,8 +151,20 @@ export async function runAiPaperFleet({
         })
         continue
       }
-      await settle(bot.id, { currentSession: session, prismaClient, engine })
+      const settleResult = await settle(bot.id, { currentSession: session, prismaClient, engine })
       outcome.settled = true
+      if (pass === 'open') {
+        const filled = Array.isArray(settleResult?.filledExecutions) ? settleResult.filledExecutions : []
+        await recordFleetEval({
+          outcome: filled.length > 0 ? EVALUATION_OUTCOMES.ORDER_ADMITTED : EVALUATION_OUTCOMES.HOLD,
+          reasonCode: filled.length > 0 ? 'open_orders_settled' : 'open_check_complete',
+          humanSummary: filled.length > 0
+            ? `Open settlement filled ${filled.length} order(s) for ${session}`
+            : `Open settlement check for ${session}: no pending orders`,
+          executionId: filled[0]?.id ?? null,
+          details: { filledCount: filled.length }
+        })
+      }
       if (pass === 'close' && bot.enabled === true && outcome.kind) {
         const research = await (outcome.kind === 'momentum' ? researchMomentum
           : outcome.kind === 'flagship' ? researchFlagship
@@ -158,7 +175,35 @@ export async function runAiPaperFleet({
           await recordFleetEval({
             outcome: EVALUATION_OUTCOMES.PROVIDER_DISABLED,
             reasonCode: 'flagship_not_enabled',
-            humanSummary: 'Flagship AI bot disabled by feature flags (ENABLE_FLAGSHIP_STOCK_TRADER / ENABLE_AI_PAID_CALLS)'
+            humanSummary: 'AI Stock Trader requires ENABLE_FLAGSHIP_STOCK_TRADER and ENABLE_AI_PAID_CALLS'
+          })
+        } else if (bot.portfolioId && !(await hasRecordedEvaluation({
+          prismaClient,
+          botId: bot.id,
+          evaluationKind: evalKind,
+          session,
+          symbolScope: 'UNIVERSE'
+        }))) {
+          const queued = research?.orders?.queued ?? research?.cycle?.createdExecutions ?? []
+          await recordFleetEval({
+            outcome: queued.length > 0
+              ? EVALUATION_OUTCOMES.ORDER_ADMITTED
+              : research?.skipped
+                ? (/budget|quota|limit/i.test(String(outcome.reason ?? ''))
+                    ? EVALUATION_OUTCOMES.BUDGET_CAPPED
+                    : /provider|disabled|key/i.test(String(outcome.reason ?? ''))
+                      ? EVALUATION_OUTCOMES.PROVIDER_DISABLED
+                      : /stale|fresh/i.test(String(outcome.reason ?? ''))
+                        ? EVALUATION_OUTCOMES.SKIPPED_STALE_DATA
+                        : EVALUATION_OUTCOMES.HOLD)
+                : EVALUATION_OUTCOMES.HOLD,
+            reasonCode: outcome.reason ?? (queued.length > 0 ? 'orders_queued' : 'hold'),
+            humanSummary: queued.length > 0
+              ? `Close cycle queued ${queued.length} order(s) for ${session}`
+              : outcome.reason
+                ? `Close cycle (${session}): ${outcome.reason}`
+                : `Close cycle reviewed universe for ${session}: no orders queued`,
+            executionId: queued[0]?.id ?? null
           })
         }
       } else if (pass === 'close' && bot.enabled !== true) {

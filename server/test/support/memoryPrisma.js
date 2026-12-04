@@ -122,17 +122,26 @@ function assertUnique(name, all, candidate, self = null) {
 
 function model(store, name) {
   const rows = () => store[name] ?? (store[name] = [])
+  const withInclude = (row, include) => {
+    if (!row) return null
+    const copy = clone(row)
+    if (include?.portfolio && copy.portfolioId) {
+      copy.portfolio = clone((store.portfolio ?? []).find((p) => p.id === copy.portfolioId) ?? null)
+    }
+    return copy
+  }
   return {
-    async findUnique({ where }) {
-      return clone(rows().find((r) => matches(r, where)) ?? null)
+    async findUnique({ where, include }) {
+      return withInclude(rows().find((r) => matches(r, where)) ?? null, include)
     },
-    async findFirst({ where, orderBy } = {}) {
-      return clone(sortRows(rows().filter((r) => matches(r, where)), orderBy)[0] ?? null)
+    async findFirst({ where, orderBy, include } = {}) {
+      return withInclude(sortRows(rows().filter((r) => matches(r, where)), orderBy)[0] ?? null, include)
     },
-    async findMany({ where, orderBy, take, skip } = {}) {
+    async findMany({ where, orderBy, take, skip, include } = {}) {
       const out = sortRows(rows().filter((r) => matches(r, where)), orderBy)
       const start = skip || 0
-      return clone(take !== undefined ? out.slice(start, start + take) : out.slice(start))
+      const sliced = take !== undefined ? out.slice(start, start + take) : out.slice(start)
+      return include ? sliced.map((r) => withInclude(r, include)) : clone(sliced)
     },
     async count({ where } = {}) {
       return rows().filter((r) => matches(r, where)).length

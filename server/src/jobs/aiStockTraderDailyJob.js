@@ -34,10 +34,23 @@ export function resolveDynamicDiscoveryConfig(bot, env = process.env) {
   return { enabled, maxPromotions }
 }
 
+export function isFinalTradingSessionOfWeek(session) {
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(String(session ?? ''))) return false
+  const d = new Date(`${session}T12:00:00Z`)
+  const dow = d.getUTCDay()
+  if (dow === 0 || dow === 6) return false
+  for (let offset = 1; offset <= 5 - dow; offset++) {
+    const next = new Date(d.getTime() + offset * 86_400_000).toISOString().slice(0, 10)
+    if (isExchangeTradingDay(next)) return false
+  }
+  return true
+}
+
 export async function runStockTraderDailyJob({
   env = process.env,
   now = new Date(),
   session = null,
+  force = false,
   prismaClient = prisma,
   engine = engineClient,
   provider = null,
@@ -89,6 +102,15 @@ export async function runStockTraderDailyJob({
       details: { expected, asOfSession }
     })
     return { ok: true, skipped: true, reason: 'not_current_completed_exchange_session', expected, asOfSession }
+  }
+  if (bot.config?.research?.cadence === 'weekly' && !force && !isFinalTradingSessionOfWeek(asOfSession)) {
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.HOLD,
+      reasonCode: 'cadence_not_due',
+      humanSummary: `Weekly review cadence: ${asOfSession} is mid-week; next review at week end`,
+      details: { cadence: 'weekly', asOfSession }
+    })
+    return { ok: true, skipped: true, reason: 'cadence_not_due', asOfSession, botId: bot.id }
   }
   // Stale engine feeds must never produce a paid decision.
   const start = new Date(Date.parse(asOfSession + 'T00:00:00Z') - 7 * 86_400_000).toISOString().slice(0, 10)
