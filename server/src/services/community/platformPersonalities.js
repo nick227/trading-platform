@@ -46,7 +46,7 @@ function aiDefinitionFor(bot) {
   return id && version ? defaultAiBotDefinitionRegistry.get(id, version) : null
 }
 
-export function buildPersonalityDraft(bot, template) {
+export function buildPersonalityDraft(bot, template, { now = new Date() } = {}) {
   const isAi = bot.botType === 'strategy_based'
   const definition = isAi ? aiDefinitionFor(bot) : null
   const tags = [isAi ? 'AI research' : 'Rules-based', ...(Array.isArray(template?.tags) ? template.tags : [])]
@@ -61,7 +61,9 @@ export function buildPersonalityDraft(bot, template) {
     headline: starter?.personality ?? ((template?.description ?? '').slice(0, 240) || null),
     philosophy: definition ? `${definition.objective}\n\n${definition.philosophy}` : (template?.description ?? null),
     methodologyTags: unique,
-    featuredPortfolioId: bot.portfolioId
+    featuredPortfolioId: bot.portfolioId,
+    broadcasting: true,
+    broadcastingSince: now
   }
 }
 
@@ -80,7 +82,7 @@ async function ownedAgent(prismaClient, userId) {
  * Bots without a TradeLoom-owned internal_sim portfolio, or already profiled, are skipped.
  * An existing research partner can be linked. No bot, user, portfolio, or partner is created.
  */
-export async function adoptPlatformPersonalities({ prismaClient = prisma, apply = false } = {}) {
+export async function adoptPlatformPersonalities({ prismaClient = prisma, apply = false, now = new Date() } = {}) {
   const bots = await prismaClient.bot.findMany({
     where: { deletedAt: null, templateId: { not: null }, userId: { startsWith: 'usr_platform_' } },
     include: { portfolio: true, template: true },
@@ -99,7 +101,7 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
       continue
     }
     let draft
-    try { draft = buildPersonalityDraft(bot, bot.template) } catch (err) {
+    try { draft = buildPersonalityDraft(bot, bot.template, { now }) } catch (err) {
       results.push({ ...row, status: 'skipped', reason: `invalid_handle:${err.message}` })
       continue
     }
@@ -107,8 +109,22 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
       where: { ownerUserId: bot.userId, featuredPortfolioId: bot.portfolioId }
     })
     if (existing) {
+      let broadcastingEnabled = false
+      if (
+        apply
+        && existing.broadcasting === false
+        && existing.broadcastingSince == null
+        && (existing.revision == null || existing.revision <= 1)
+        && typeof prismaClient.publicProfile?.update === 'function'
+      ) {
+        await prismaClient.publicProfile.update({
+          where: { id: existing.id },
+          data: { broadcasting: true, broadcastingSince: now }
+        })
+        broadcastingEnabled = true
+      }
       const published = apply ? await publishRecordedProfileResearch(prismaClient, existing, bot.id) : 0
-      results.push({ ...row, status: 'exists', handle: existing.handle, publishedResearch: published })
+      results.push({ ...row, status: 'exists', handle: existing.handle, publishedResearch: published, broadcastingEnabled })
       continue
     }
     const clash = claimedHandles.has(draft.handle)

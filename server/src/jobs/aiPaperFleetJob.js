@@ -110,11 +110,9 @@ export async function runAiPaperFleet({
     : getExpectedCompletedExchangeSession(now)
   const settleWaiting = settlePaperOrders || (() => settleDuePaperOrders(null, { db: prismaClient, sessionClose: (ticker) => engine.getSessionClose(ticker) }))
   const simulateSources = simulateSyncs || (() => simulateSyncedPersonalities({ session, db: prismaClient, now }))
-  const [paperOrders, syncs] = await Promise.all([
-    settleWaiting(session).catch(error => ({ ok: false, error: error.message })),
-    simulateSources(session).catch(error => ({ ok: false, error: error.message }))
-  ])
+  const paperOrders = await settleWaiting(session).catch(error => ({ ok: false, error: error.message }))
   if (pass === 'open' && !isExchangeTradingDay(session)) {
+    const syncs = await simulateSources(session).catch(error => ({ ok: false, error: error.message }))
     return { ok: true, pass, skipped: true, reason: 'market_closed', session, bots: [], paperOrders, syncs }
   }
   const bots = byResearchOrder((await listBots()).filter(isSchedulableAiBot))
@@ -234,5 +232,6 @@ export async function runAiPaperFleet({
     })
     scheduled = await runDue().catch(error => ({ ok: false, error: error.message, admitted: [] }))
   }
+  const syncs = await simulateSources(session).catch(error => ({ ok: false, error: error.message }))
   return { ok: results.every(row => row.ok !== false) && paperOrders?.ok !== false && syncs?.ok !== false, pass, session, bots: results, scheduled, paperOrders, syncs }
 }

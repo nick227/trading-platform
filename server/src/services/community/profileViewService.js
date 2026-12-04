@@ -991,6 +991,7 @@ export async function getPublicProfileDetail(
       featuredScheduleId: profile.featuredScheduleId ?? null,
       hasFeaturedPortfolio: Boolean(profile.featuredPortfolioId),
       broadcasting: Boolean(profile.broadcasting),
+      broadcastingSince: profile.broadcasting ? (profile.broadcastingSince ?? null) : null,
       syncedCount,
       sharedActivity,
       operatedBy: operatorMemberProfile
@@ -1110,6 +1111,9 @@ export async function getOwnerPublishingWorkspace(userId, { prismaClient = prism
       publishedAgentSnapshotId: p.publishedAgentSnapshotId ?? null,
       featuredScheduleId: p.featuredScheduleId ?? null,
       featuredPortfolioId: p.featuredPortfolioId ?? null,
+      hasFeaturedPortfolio: Boolean(p.featuredPortfolioId),
+      broadcasting: Boolean(p.broadcasting),
+      broadcastingSince: p.broadcastingSince ?? null,
       revision: p.revision,
       createdAt: p.createdAt
     })),

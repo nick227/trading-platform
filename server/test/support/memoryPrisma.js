@@ -94,6 +94,7 @@ const DEFAULTS = {
   bot: () => ({ enabled: true, deletedAt: null, config: {} }),
   botRule: () => ({ enabled: true, config: {} }),
   user: () => ({ role: 'user' }),
+  publicProfile: () => ({ status: 'active', visibility: 'private', revision: 1, broadcasting: false, broadcastingSince: null }),
 }
 
 // Single-column @unique constraints from schema.prisma (NULLs never conflict, as in MySQL).
@@ -104,6 +105,8 @@ const UNIQUE = {
   positionLot: ['openExecutionId', 'externalPositionKey'],
   tradeIntentRecord: ['executionId'],
   portfolioCapitalReservation: ['intentId', 'executionId'],
+  publicProfile: ['handle', 'primaryOwnerKey'],
+  defaultPaperPortfolio: ['userId'],
   strategyEvidence: [],
 }
 
@@ -127,6 +130,9 @@ function model(store, name) {
     const copy = clone(row)
     if (include?.portfolio && copy.portfolioId) {
       copy.portfolio = clone((store.portfolio ?? []).find((p) => p.id === copy.portfolioId) ?? null)
+    }
+    if (include?.profile && copy.profileId) {
+      copy.profile = clone((store.publicProfile ?? []).find((p) => p.id === copy.profileId) ?? null)
     }
     return copy
   }
@@ -213,7 +219,7 @@ export function createMemoryPrisma() {
   const txContext = new AsyncLocalStorage()
   let txQueue = Promise.resolve()
   const client = { _store: store, $queryRaw: async strings => String(strings).includes('UTC_TIMESTAMP') ? [{ at: new Date() }] : [] }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation']) {
+  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation', 'publicProfile', 'defaultPaperPortfolio', 'personalitySync', 'researchPartner', 'publishedAgentSnapshot', 'publicResearchPublication', 'researchSession']) {
     client[name] = model(store, name)
   }
   client.$transaction = async (arg) => {

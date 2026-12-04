@@ -46,6 +46,8 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
         id: saved.id,
         handle: profile.handle,
         synced: true,
+        futureOnly: true,
+        syncedSince: saved.createdAt ?? null,
         paperOnly: true,
         followsSourceSimulation: true,
         copiesSourceQuantity: false,
@@ -56,7 +58,7 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
     async list(userId) {
       const rows = await db.personalitySync.findMany({
         where: { userId },
-        include: { profile: { select: { id: true, handle: true, displayName: true, headline: true, broadcasting: true } } },
+        include: { profile: { select: { id: true, handle: true, displayName: true, headline: true, broadcasting: true, broadcastingSince: true } } },
         orderBy: { createdAt: 'desc' }
       })
       const activity = typeof db.execution?.findMany === 'function'
@@ -73,6 +75,9 @@ export function createPersonalitySyncService({ db = prisma } = {}) {
           displayName: starter?.name || row.profile.displayName,
           headline: starter?.personality || row.profile.headline,
           broadcasting: Boolean(row.profile.broadcasting),
+          broadcastingSince: row.profile.broadcastingSince ?? null,
+          syncedSince: row.createdAt ?? null,
+          futureOnly: true,
           simulationStatus: !row.profile.broadcasting ? 'not_broadcasting' : (latest ? 'simulated' : 'waiting_for_source'),
           lastSession: latest?.simSession ?? null,
           lastActivityAt: latest?.filledAt ?? null,

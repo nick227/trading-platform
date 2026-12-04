@@ -66,9 +66,11 @@ export async function simulateSyncedPersonalities({ session, db = prisma, now = 
     const recorded = await db.execution.findMany({
       where: { portfolioId: profile.featuredPortfolioId, status: 'filled' }
     })
-    const since = profile.broadcasting === true
+    const broadcastSince = profile.broadcasting === true
       ? (profile.broadcastingSince ? new Date(profile.broadcastingSince).getTime() : Number.POSITIVE_INFINITY)
       : 0
+    const syncSince = sync.createdAt ? new Date(sync.createdAt).getTime() : 0
+    const since = Math.max(broadcastSince, Number.isFinite(syncSince) ? syncSince : 0)
     const sourceFills = recorded
       .filter(fill => fill.userId !== sync.userId && onSession(fill, session) && fillTime(fill) >= since && !String(fill.sourceId ?? '').startsWith('paper-sync:'))
       .sort((a, b) => new Date(a.filledAt ?? 0) - new Date(b.filledAt ?? 0))

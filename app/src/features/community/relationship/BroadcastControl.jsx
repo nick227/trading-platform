@@ -24,16 +24,25 @@ export default function BroadcastControl({ profile, onSaved, variant = 'card' })
     }
   }
 
+  const hint = on
+    ? 'Broadcasting future settled paper fills; private balances stay private. You can pause at any time.'
+    : 'Share future settled paper fills for one-click Sync. Private balances stay private; reversible anytime.'
   const button = (
-    <button type="button" className={`tl-btn ${on ? 'tl-btn--secondary' : 'tl-btn--primary'}`} disabled={busy || (!on && !canStart)} onClick={toggle}>
+    <button
+      type="button"
+      className={`tl-btn ${on ? 'tl-btn--secondary' : 'tl-btn--primary'}`}
+      disabled={busy || (!on && !canStart)}
+      title={hint}
+      onClick={toggle}
+    >
       {busy ? 'Saving…' : on ? 'Stop broadcasting' : 'Start broadcasting'}
     </button>
   )
   if (variant === 'inline') {
     return (
-      <span data-testid="broadcast-control">
+      <span data-testid="broadcast-control" style={{ display: 'inline-flex', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
         {button}
-        {!canStart && !on && <p className="tl-meta">A paper portfolio is required.</p>}
+        {!canStart && !on && <span className="tl-meta">A paper portfolio is required.</span>}
         {error && <p role="alert">{error}</p>}
       </span>
     )
@@ -41,6 +50,7 @@ export default function BroadcastControl({ profile, onSaved, variant = 'card' })
   return (
     <section className="tl-card-shell" data-testid="broadcast-control">
       <StatusMark kind={status.kind}>{status.label}</StatusMark>
+      <p className="tl-small tl-muted">{hint}</p>
       {!canStart && !on && <p className="tl-meta">A paper portfolio is required.</p>}
       {button}
       {error && <p role="alert">{error}</p>}
