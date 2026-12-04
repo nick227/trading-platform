@@ -13,13 +13,14 @@ import { PLATFORM_BOT_ID } from '../ai/aiBotService.js'
 import { AI_STOCK_TRADER_PLATFORM_BOT_ID } from '../ai/strategies/aiStockTraderStrategy.js'
 import { normalizePortfolioEnvironment, PORTFOLIO_ENVIRONMENTS } from '../accountDomainService.js'
 import { formatHandle } from './profileDomain.js'
-import { canonicalProfileHandle, personalityStarter } from './personalityRoster.js'
+import { canonicalProfileHandle, getPersonalityByBotId, personalityStarter, AI_PERSONALITY_ROSTER } from './personalityRoster.js'
 import { publishRecordedProfileResearch } from './platformProfileResearch.js'
 
 // Handles for bots whose natural slug is reserved or unclear. Everything else derives from the template name.
 export const CANONICAL_PLATFORM_BOT_IDS = new Set([
   PLATFORM_BOT_ID,
   AI_STOCK_TRADER_PLATFORM_BOT_ID,
+  ...AI_PERSONALITY_ROSTER.map(p => p.botId),
   ...PLATFORM_FLEET_TEMPLATE_IDS.map(templateId => platformFleetIds(templateId).botId)
 ])
 
@@ -32,6 +33,8 @@ const slugify = text => String(text ?? '')
   .toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '').slice(0, 40)
 
 export function platformHandleFor(bot, template) {
+  const personality = getPersonalityByBotId(bot?.id)
+  if (personality) return personality.handle
   const override = HANDLE_OVERRIDES[bot.templateId]
   const slug = override || slugify(template?.name ?? bot.name) || slugify(bot.templateId?.replace(/^tmpl_/, ''))
   return formatHandle(canonicalProfileHandle(slug))
@@ -91,7 +94,7 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
       results.push({ ...row, status: 'skipped', reason: 'not_platform_internal_sim' })
       continue
     }
-    if (!CANONICAL_PLATFORM_BOT_IDS.has(bot.id)) {
+    if (!CANONICAL_PLATFORM_BOT_IDS.has(bot.id) && !(bot.botType === 'rule_based' && bot.id === platformFleetIds(bot.templateId).botId)) {
       results.push({ ...row, status: 'skipped', reason: 'not_canonical_platform_bot' })
       continue
     }

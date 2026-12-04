@@ -268,9 +268,9 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
     fees: perf.fees,
     activity: summarizeActivity(events),
     configuration: {
-      symbols: bot.config?.tickers ?? [],
+      symbols: bot.config?.tickers ?? bot.config?.universe?.symbols ?? [],
       capital: startingCapital,
-      maxOrderNotional: bot.config?.maxOrderNotional ?? null,
+      maxOrderNotional: bot.config?.maxOrderNotional ?? bot.config?.execution?.maxOrderNotional ?? null,
       direction: bot.config?.direction ?? null,
       rules: rules.filter((r) => r.enabled).map((r) => ({ name: r.name, type: r.type, config: r.config })),
       exitRules: bot.config?.exit?.rules ?? []

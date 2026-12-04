@@ -13,8 +13,17 @@ import prisma from '../loaders/prisma.js'
 import { assertValidConfig } from './botConfigService.js'
 import { calculateFifoAccounting, loadBotFills } from './botAccountingService.js'
 import { PLATFORM_USER_ID, PLATFORM_BOT_ID as PLATFORM_AI_BOT_ID } from './ai/aiBotService.js'
+import {
+  AI_STOCK_TRADER_DEFAULTS,
+  AI_STOCK_TRADER_STRATEGY_ID,
+  createAiStockTraderAgentConfig
+} from './ai/strategies/aiStockTraderStrategy.js'
+import { STRATEGY_ID as CATALYST_STRATEGY_ID } from './ai/strategies/catalystMomentumStrategy.js'
+import { AI_PERSONALITY_ROSTER } from './community/personalityRoster.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
 import { readEmergencyStop, activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
+
+export const PLATFORM_OPENING_CAPITAL = 100_000
 
 export const PLATFORM_FLEET_TEMPLATE_IDS = [
   'tmpl_momentum_buy',
@@ -22,11 +31,22 @@ export const PLATFORM_FLEET_TEMPLATE_IDS = [
   'tmpl_momentum_sell',
   'tmpl_loss_guard',
   'tmpl_spy_trend_filter',
-  'tmpl_alpha_research'
+  'tmpl_alpha_research',
+  'tmpl_take_profit_rebuy'
 ]
 
+export const RULE_UNIVERSE_DEFAULTS = Object.freeze({
+  tmpl_momentum_buy: ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA'],
+  tmpl_dca_accumulator: ['SPY', 'QQQ', 'MSFT', 'AAPL'],
+  tmpl_momentum_sell: ['QQQ', 'NVDA', 'META', 'AMZN', 'AAPL'],
+  tmpl_loss_guard: ['SPY', 'AAPL', 'MSFT', 'JPM', 'XOM'],
+  tmpl_spy_trend_filter: ['SPY', 'QQQ', 'MSFT', 'JPM'],
+  tmpl_alpha_research: ['AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'META', 'JPM', 'XOM'],
+  tmpl_take_profit_rebuy: ['QQQ', 'AAPL', 'MSFT', 'GOOGL', 'META']
+})
+
 const LOCKED_PASSWORD = '$platform_system_locked_account$'
-const DEFAULT_STARTING_CASH = 10_000
+const DEFAULT_STARTING_CASH = PLATFORM_OPENING_CAPITAL
 
 const slugOf = (templateId) => String(templateId).replace(/^tmpl_/, '')
 
@@ -55,10 +75,12 @@ export function isPlatformUserId(userId) {
   return typeof userId === 'string' && (userId === PLATFORM_USER_ID || userId.startsWith('usr_platform_'))
 }
 
-/** Every platform-owned account that exists: the AI canonical user plus the fleet users. */
+/** Every platform-owned account that exists: AI personalities plus the rule-strategy fleet. */
 export async function listPlatformUsers({ prismaClient = prisma } = {}) {
-  const ids = [PLATFORM_USER_ID, ...PLATFORM_FLEET_TEMPLATE_IDS.map((t) => platformFleetIds(t).userId)]
-  return prismaClient.user.findMany({ where: { id: { in: ids } }, select: { id: true, riskSettings: true } })
+  return prismaClient.user.findMany({
+    where: { id: { startsWith: 'usr_platform_' } },
+    select: { id: true, riskSettings: true }
+  })
 }
 
 /** Fleet-wide emergency stop state: active when any platform account is stopped. */
@@ -104,14 +126,191 @@ export async function setPlatformEmergencyStop(active, reason, { prismaClient = 
 }
 
 /**
- * Creates any missing fleet member. Never modifies an existing one: a bot an operator paused
- * stays paused, and an existing portfolio's cash is never reset.
+ * Provisions independent system users, $100k internal_sim portfolios, and bots for all
+ * eight AI personalities. Never overwrites existing bots, fills, balances, or pause states.
  */
-export async function ensurePlatformFleet({ prismaClient = prisma, log = console } = {}) {
+export async function ensurePlatformAiPersonalities({ prismaClient = prisma, log = console, platformStop = null } = {}) {
+  const stop = platformStop ?? (await getPlatformEmergencyStop({ prismaClient }))
+  const results = []
+
+  if (typeof prismaClient.botTemplate?.upsert === 'function') {
+    await prismaClient.botTemplate.upsert({
+      where: { id: AI_STOCK_TRADER_STRATEGY_ID },
+      update: {},
+      create: {
+        id: AI_STOCK_TRADER_STRATEGY_ID,
+        name: 'AI Stock Trader',
+        description: 'AI-powered stock discovery and autonomous simulated portfolio decisions.',
+        botType: 'strategy_based',
+        config: createAiStockTraderAgentConfig({ allocatedAmount: PLATFORM_OPENING_CAPITAL }),
+        rules: [],
+        tags: ['ai', 'stock-trader', 'paper']
+      }
+    })
+    await prismaClient.botTemplate.upsert({
+      where: { id: CATALYST_STRATEGY_ID },
+      update: {},
+      create: {
+        id: CATALYST_STRATEGY_ID,
+        name: 'AI Momentum & Technical Breakout',
+        description: 'Autonomous AI research across catalyst momentum and technical breakouts.',
+        botType: 'strategy_based',
+        config: {
+          signalSource: 'ai_catalyst_momentum',
+          provider: 'openai',
+          model: 'gpt-4o-mini',
+          tickers: [...AI_STOCK_TRADER_DEFAULTS.universe.symbols],
+          capitalMode: 'allocated',
+          allocatedAmount: PLATFORM_OPENING_CAPITAL,
+          maxOrderNotional: 2_000
+        },
+        rules: [{ name: 'Market Hours', type: 'market_hours', config: { allowPremarket: false, allowAfterHours: false } }],
+        tags: ['ai', 'momentum', 'paper']
+      }
+    })
+  }
+
+  for (const p of AI_PERSONALITY_ROSTER) {
+    try {
+      const existing = await prismaClient.bot.findUnique({ where: { id: p.botId } })
+      if (existing) {
+        results.push({
+          handle: p.handle,
+          botId: p.botId,
+          userId: existing.userId,
+          portfolioId: existing.portfolioId,
+          status: 'exists',
+          enabled: existing.enabled
+        })
+        continue
+      }
+
+      const personalityMeta = {
+        handle: p.handle,
+        name: p.name,
+        mandate: p.mandate,
+        methodology: p.methodologyKey,
+        aggressiveness: p.aggressiveness,
+        riskTolerance: p.riskTolerance,
+        cadence: p.cadence
+      }
+
+      const config = p.botId === PLATFORM_AI_BOT_ID
+        ? {
+            signalSource: 'ai_catalyst_momentum',
+            provider: 'openai',
+            model: 'gpt-4o-mini',
+            tickers: [...p.symbols],
+            capitalMode: 'allocated',
+            allocatedAmount: PLATFORM_OPENING_CAPITAL,
+            maxOrderNotional: 2_000,
+            personality: personalityMeta
+          }
+        : createAiStockTraderAgentConfig({
+            objective: p.objective,
+            universe: { type: 'curated', symbols: [...p.symbols] },
+            research: { cadence: p.cadence },
+            allocatedAmount: PLATFORM_OPENING_CAPITAL,
+            personality: personalityMeta
+          })
+
+      const botName = p.botId === PLATFORM_AI_BOT_ID
+        ? 'AI Catalyst & Momentum (Platform Paper)'
+        : p.botId === 'bot_platform_ai_stock_trader_v1'
+          ? 'AI Stock Trader (Platform Paper)'
+          : `${p.name} · AI Paper`
+
+      const portfolioName = p.botId === PLATFORM_AI_BOT_ID
+        ? 'AI Strategies Paper Portfolio'
+        : p.botId === 'bot_platform_ai_stock_trader_v1'
+          ? 'AI Stock Trader (Platform Paper)'
+          : `${p.name} · TradeLoom AI paper`
+
+      await prismaClient.$transaction(async (tx) => {
+        await tx.user.upsert({
+          where: { id: p.userId },
+          update: {},
+          create: {
+            id: p.userId,
+            email: `ai-${p.handle}@tradeloom.internal`,
+            fullName: `TradeLoom AI · ${p.name}`,
+            passwordHash: LOCKED_PASSWORD,
+            ...(stop.active
+              ? { riskSettings: { emergencyStop: { active: true, activatedAt: stop.activatedAt, reason: stop.reason } } }
+              : {})
+          }
+        })
+        await tx.portfolio.upsert({
+          where: { id: p.portfolioId },
+          update: {},
+          create: {
+            id: p.portfolioId,
+            userId: p.userId,
+            name: portfolioName,
+            accountKind: 'platform_strategy',
+            environment: 'internal_sim',
+            status: 'active',
+            cashBalance: PLATFORM_OPENING_CAPITAL,
+            totalValue: PLATFORM_OPENING_CAPITAL
+          }
+        })
+        await tx.bot.create({
+          data: {
+            id: p.botId,
+            userId: p.userId,
+            portfolioId: p.portfolioId,
+            templateId: p.templateId,
+            botType: 'strategy_based',
+            name: botName,
+            enabled: !stop.active,
+            config
+          }
+        })
+        await tx.botEvent.create({
+          data: {
+            id: `evt_platform_ai_start_${p.handle}`,
+            botId: p.botId,
+            portfolioId: p.portfolioId,
+            type: stop.active ? 'bot_paused' : 'bot_resumed',
+            detail: stop.active
+              ? `TradeLoom AI personality ${p.name} created paused (platform emergency stop)`
+              : `TradeLoom AI personality ${p.name} provisioned`,
+            metadata: { platformFleet: true, handle: p.handle, startingCash: PLATFORM_OPENING_CAPITAL, symbols: p.symbols }
+          }
+        })
+      })
+
+      results.push({
+        handle: p.handle,
+        botId: p.botId,
+        userId: p.userId,
+        portfolioId: p.portfolioId,
+        status: 'created',
+        startingCash: PLATFORM_OPENING_CAPITAL,
+        enabled: !stop.active
+      })
+    } catch (err) {
+      log.error?.(`[platform_fleet] AI personality ${p.handle} provisioning failed: ${err?.message ?? err}`)
+      results.push({ handle: p.handle, botId: p.botId, status: 'error', error: err?.message ?? String(err) })
+    }
+  }
+  return results
+}
+
+/**
+ * Creates any missing fleet member across every published rule-based strategy (and all 8 AI
+ * personalities when includeAiPersonalities=true). Never modifies an existing bot or portfolio.
+ */
+export async function ensurePlatformFleet({ prismaClient = prisma, log = console, includeAiPersonalities = true } = {}) {
   const results = []
   // While the platform is emergency-stopped, new members start stopped and paused too.
   const platformStop = await getPlatformEmergencyStop({ prismaClient })
-  for (const templateId of PLATFORM_FLEET_TEMPLATE_IDS) {
+  const discoveredTemplates = typeof prismaClient.botTemplate?.findMany === 'function'
+    ? await prismaClient.botTemplate.findMany({ where: { botType: 'rule_based' }, orderBy: { id: 'asc' }, select: { id: true } })
+    : []
+  const templateIds = [...new Set([...PLATFORM_FLEET_TEMPLATE_IDS, ...discoveredTemplates.map((t) => t.id)])]
+
+  for (const templateId of templateIds) {
     const ids = platformFleetIds(templateId)
     try {
       const template = await prismaClient.botTemplate.findUnique({ where: { id: templateId } })
@@ -138,9 +337,18 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
         continue
       }
 
-      const config = { ...(template.config ?? {}) }
+      const curatedTickers = RULE_UNIVERSE_DEFAULTS[templateId]
+      const rawMaxNotional = Number(template.config?.maxOrderNotional)
+      const config = {
+        ...(template.config ?? {}),
+        ...(curatedTickers ? { tickers: [...curatedTickers] } : {}),
+        allocatedAmount: DEFAULT_STARTING_CASH,
+        maxOrderNotional: Number.isFinite(rawMaxNotional) && rawMaxNotional > 0
+          ? Math.min(rawMaxNotional, DEFAULT_STARTING_CASH * 0.10)
+          : DEFAULT_STARTING_CASH * 0.10
+      }
       assertValidConfig(config)
-      const startingCash = Number(config.allocatedAmount) > 0 ? Number(config.allocatedAmount) : DEFAULT_STARTING_CASH
+      const startingCash = DEFAULT_STARTING_CASH
       const rules = Array.isArray(template.rules) ? template.rules : []
 
       await prismaClient.$transaction(async (tx) => {
@@ -213,6 +421,9 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
       log.error?.(`[platform_fleet] ${templateId} provisioning failed: ${err?.message ?? err}`)
       results.push({ templateId, botId: ids.botId, status: 'error', error: err?.message ?? String(err) })
     }
+  }
+  if (includeAiPersonalities) {
+    await ensurePlatformAiPersonalities({ prismaClient, log, platformStop })
   }
   return results
 }
