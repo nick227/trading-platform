@@ -1,7 +1,7 @@
-import { createHash } from 'node:crypto'
-import { engineClient } from '../clients/engine.js'
-import { evaluateAndReserveTradeIntentTx, buildAuthorizationEnvelope, buildMarketObservation, AUTHORIZATION_MODES } from '../policy/centralPolicyEngine.js'
-import { isExplicitInternalSimPortfolio } from '../execution/providerRegistry.js'
+import { admitSimulationOrder } from '../execution/simulation/admission.js'
+import { createPaperOrder } from './paperOrder.js'
+import { requestSimulationCancellation } from '../execution/simulation/operational.js'
+import { buildAuthorizationEnvelope, buildMarketObservation, AUTHORIZATION_MODES } from '../policy/centralPolicyEngine.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
 import prisma from '../loaders/prisma.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
@@ -13,65 +13,9 @@ function buildClientOrderId(executionId) {
   return `tp_${executionId}`
 }
 
-function manualError(code, message, statusCode = 409) {
-  return Object.assign(new Error(message), { code, statusCode })
-}
-
 export default {
   async createManualSimulatedExecution(data) {
-    if (!data.requestId) throw manualError('REQUEST_ID_REQUIRED', 'A stable request ID is required', 400)
-    const id = `exec_manual_${createHash('sha256').update(JSON.stringify([data.userId, data.portfolioId, data.requestId])).digest('hex').slice(0, 40)}`
-    const matchExisting = existing => {
-      if (existing.ticker !== data.ticker || existing.direction !== data.direction || Number(existing.quantity) !== data.quantity) {
-        throw manualError('REQUEST_ID_CONFLICT', 'Request ID already belongs to another order')
-      }
-      return existing
-    }
-    const existing = await prisma.execution.findUnique({ where: { id } })
-    if (existing) return matchExisting(existing)
-    // Never trust the browser reference price as a simulation fill.
-    const observation = await engineClient.getSessionClose(data.ticker)
-    const price = Number(observation?.close)
-    if (!Number.isFinite(price) || price <= 0 || !/^\d{4}-\d{2}-\d{2}$/.test(observation?.session ?? '')) {
-      throw manualError('SIMULATION_PRICE_UNAVAILABLE', 'A session close is required for simulated execution')
-    }
-    const sessionAge = Date.now() - Date.parse(`${observation.session}T00:00:00Z`)
-    if (!Number.isFinite(sessionAge) || sessionAge < 0 || sessionAge > 5 * 86400000) {
-      throw manualError('SIMULATION_PRICE_STALE', 'Simulation close is stale; refresh market data')
-    }
-    if (Math.abs(price - data.price) > 0.000001) {
-      throw manualError('PRICE_CHANGED', 'Simulation price changed; refresh the preview before confirming')
-    }
-    return prisma.$transaction(async tx => {
-      // Same row lock used by the central policy engine serializes retry admission.
-      await tx.$queryRaw`SELECT id FROM Portfolio WHERE id = ${data.portfolioId} FOR UPDATE`
-      const duplicate = await tx.execution.findUnique({ where: { id } })
-      if (duplicate) return matchExisting(duplicate)
-      const portfolio = await tx.portfolio.findUnique({ where: { id: data.portfolioId } })
-      if (!portfolio || portfolio.userId !== data.userId || !isExplicitInternalSimPortfolio(portfolio) || portfolio.environment === 'alpaca_live') {
-        throw manualError('PAPER_ONLY', 'An owned internal simulated portfolio is required', 403)
-      }
-      const marketObservation = buildMarketObservation({ symbol: data.ticker, price, asOfSession: observation.session, source: observation.source ?? 'alpha-engine' })
-      const decision = await evaluateAndReserveTradeIntentTx(tx, {
-        executionId: id, userId: data.userId, portfolioId: data.portfolioId,
-        symbol: data.ticker, side: data.direction, quantity: data.quantity, referencePrice: price,
-        authorization: buildAuthorizationEnvelope({ authorizationMode: AUTHORIZATION_MODES.USER_MANUAL, actorUserId: data.userId }),
-        marketObservation
-      })
-      if (!decision.allowed) throw manualError('ORDER_REFUSED', decision.reason)
-      const execution = await tx.execution.create({ data: {
-        id, userId: data.userId, portfolioId: data.portfolioId,
-        ticker: data.ticker, direction: data.direction, quantity: data.quantity, price,
-        commission: 0, fees: 0, status: 'queued', origin: 'manual',
-        clientOrderId: buildClientOrderId(id), simSession: observation.session, activeIntentKey: null
-      } })
-      await tx.executionAudit.create({ data: {
-        id: generateId(ID_PREFIXES.AUDIT), executionId: id, userId: data.userId,
-        eventType: 'execution_created', detail: `Manual simulated order queued for ${data.ticker}`,
-        metadata: { origin: 'manual', executionModel: 'daily_close', marketObservation, clientOrderId: execution.clientOrderId }
-      } })
-      return execution
-    })
+    return createPaperOrder({ ...data, instruction: data.instruction ?? 'immediate' })
   },
   async createExecution(data) {
     if (!data || typeof data !== 'object') {
@@ -92,7 +36,15 @@ export default {
     }
 
     const executionId = generateId(ID_PREFIXES.EXECUTION)
-    const execution = await prisma.execution.create({
+    const portfolio = await prisma.portfolio.findUnique({ where: { id: data.portfolioId } })
+    const create = portfolio?.environment === 'internal_sim'
+      ? ({ data: payload }) => admitSimulationOrder({ data: payload,
+          authorization: buildAuthorizationEnvelope({ authorizationMode: payload.botId ? AUTHORIZATION_MODES.USER_RULE_MANDATE : AUTHORIZATION_MODES.USER_MANUAL,
+            actorUserId: payload.userId, botId: payload.botId }),
+          marketObservation: buildMarketObservation({ symbol: payload.ticker, price: payload.price,
+            asOfSession: new Date().toISOString().slice(0, 10), source: 'submission_estimate' }) })
+      : input => prisma.execution.create(input)
+    const execution = await create({
       data: {
         id: executionId,
         ...data,
@@ -104,7 +56,7 @@ export default {
       }
     })
     
-    const auditCreate = prisma.executionAudit.create({
+    const auditCreate = execution.simulationContractVersion != null ? Promise.resolve() : prisma.executionAudit.create({
       data: {
         id: generateId(ID_PREFIXES.AUDIT),
         executionId: execution.id,
@@ -174,6 +126,10 @@ export default {
       return err
     }
     if (!ACTIVE_EXECUTION_STATUSES.includes(execution.status)) throw notCancellable()
+    if (execution.simulationContractVersion != null) {
+      const updated = await requestSimulationCancellation({ executionId: id, userId })
+      return { ...updated, cancelOutcome: 'requested' }
+    }
 
     return prisma.$transaction(async (tx) => {
       const now = new Date()

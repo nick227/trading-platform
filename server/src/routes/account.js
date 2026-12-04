@@ -5,7 +5,6 @@ import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
 import { getReconcileStatus, reconcileBrokerActivity } from '../services/brokerReconciliationService.js'
 import { DEFAULT_TRADABLE_SYMBOLS, simulationConfig } from '../services/simulationService.js'
 import { valuePortfolio, valueHistory } from '../services/portfolioValuationService.js'
-import { settleDuePaperOrders } from '../services/paperOrder.js'
 import {
   AccountDomainError,
   connectOrRotateBrokerAccount,
@@ -45,7 +44,6 @@ export default async function accountRoutes(fastify) {
   // GET /api/account/valuation — full portfolio valuation (summary + holdings + bot attribution)
   fastify.get('/valuation', async (request, reply) => {
     try {
-      await settleDuePaperOrders(request.user.id).catch(() => [])
       return reply.send({ data: await valuePortfolio(request.user.id, { portfolioId: requestedPortfolioId(request) }) })
     } catch (error) {
       return reply.code(500).send({ error: error.message })

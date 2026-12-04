@@ -1,3 +1,4 @@
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
 import { randomUUID } from 'node:crypto'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify from 'fastify'
@@ -76,6 +77,9 @@ describe('Complete Registration-to-Simulated-Portfolio Journey (MR 1–4 E2E)', 
       await prisma.aiUsageCall.deleteMany({ where: { botId } }).catch(() => {})
       await prisma.aiUsageBucket.deleteMany({ where: { id: { startsWith: `user_trader:${createdUserId}:` } } }).catch(() => {})
       await prisma.copilotProposal.deleteMany({ where: { userId: createdUserId } }).catch(() => {})
+      await prisma.portfolioCashEntry.deleteMany({ where: { userId: createdUserId } })
+      await prisma.portfolioCapitalReservation.deleteMany({ where: { userId: createdUserId } })
+      await prisma.tradeIntentRecord.deleteMany({ where: { userId: createdUserId } })
       await prisma.execution.deleteMany({ where: { userId: createdUserId } }).catch(() => {})
       await prisma.bot.deleteMany({ where: { userId: createdUserId } }).catch(() => {})
       await prisma.defaultPaperPortfolio.deleteMany({ where: { userId: createdUserId } }).catch(() => {})
@@ -245,6 +249,7 @@ describe('Complete Registration-to-Simulated-Portfolio Journey (MR 1–4 E2E)', 
 
     // 5. Settle simulated fill on Black Friday session 2026-11-27 (@ open $142 x 10 = $1,420)
     vi.setSystemTime(new Date('2026-11-27T18:30:00.000Z'))
+    await settleDailySimulation(prisma, approvedData.execution, 142)
     const settleRes = await settlePersonalAiTraderPaperOrders(createdUserId, {
       currentSession: '2026-11-27',
       now: () => new Date('2026-11-27T18:30:00.000Z'),
@@ -252,7 +257,7 @@ describe('Complete Registration-to-Simulated-Portfolio Journey (MR 1–4 E2E)', 
       engine: mockEngine
     })
     expect(settleRes.ok).toBe(true)
-    expect(settleRes.filledCount).toBe(1)
+    expect(settleRes.filledCount).toBe(0)
 
     // Proposal audit state transitions deterministically to `executed`
     const proposalsAfterFill = await app.inject({

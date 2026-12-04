@@ -1,3 +1,4 @@
+import { attachSimulationAdmissionFixture } from '../support/simulationAdmissionFixture.js'
 import { describe, expect, it, vi } from 'vitest'
 import { runStockTraderDailyJob } from '../../src/jobs/aiStockTraderDailyJob.js'
 import { getExpectedCompletedExchangeSession } from '../../src/utils/marketCalendar.js'
@@ -32,6 +33,7 @@ function fixtures() {
     },
     executionAudit: { create: vi.fn(async () => ({})) }
   }
+  attachSimulationAdmissionFixture(prismaClient, { portfolio, bot })
   prismaClient.$transaction = fn => fn(prismaClient)
   const provider = { completeStructured: vi.fn(async () => ({
     model: 'mock', usage: { prompt_tokens: 100, completion_tokens: 100 },
