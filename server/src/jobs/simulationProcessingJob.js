@@ -1,7 +1,7 @@
 import { collectSimulationObservations } from '../execution/simulation/ingestion.js'
 import { retireLegacySimulationOrders } from '../execution/simulation/legacyPending.js'
 import prisma from '../loaders/prisma.js'
-import { processSimulationPortfolio } from '../execution/simulation/operational.js'
+import { databaseSimulationTime, processSimulationPortfolio } from '../execution/simulation/operational.js'
 
 let timer = null
 let running = false
@@ -31,19 +31,27 @@ export async function runSimulationProcessingJob({ db = prisma, processPortfolio
   return summary
 }
 
+// The scheduler and acceptance harness execute the same durable cycle.
+export async function runSimulationProcessingCycle({ db = prisma, engine, now = databaseSimulationTime } = {}) {
+  const retired = await retireLegacySimulationOrders({ db })
+  let ingestion
+  try { ingestion = await collectSimulationObservations({ db, engine, now }) }
+  catch (error) { ingestion = { retained: 0, errors: [{ error: String(error.message) }] } }
+  // An unavailable source must not prevent cancellation or expiration.
+  const settlement = await runSimulationProcessingJob({ db,
+    processPortfolio: (id, options) => processSimulationPortfolio(id, { ...options, now }) })
+  return { retired, ingestion, settlement }
+}
+
 export function startSimulationProcessingJob() {
   if (timer || process.env.ENABLE_SIMULATION_PROCESSOR === 'false') return
   const tick = async () => {
     if (running) return
     running = true
     try {
-      await retireLegacySimulationOrders()
-      try {
-        const ingestion = await collectSimulationObservations()
-        for (const error of ingestion.errors) console.error('[simulationObservations]', error)
-      } catch (error) { console.error('[simulationObservations]', error.message) }
-      const result = await runSimulationProcessingJob()
-      for (const error of result.errors) console.error('[simulationProcessingJob]', error)
+      const result = await runSimulationProcessingCycle()
+      for (const error of result.ingestion.errors) console.error('[simulationObservations]', error)
+      for (const error of result.settlement.errors) console.error('[simulationProcessingJob]', error)
     } catch (error) { console.error('[simulationProcessingJob]', error.message) }
     finally { running = false }
   }

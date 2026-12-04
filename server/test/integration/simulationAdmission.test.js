@@ -72,7 +72,7 @@ describe('MR4 shared admission on a real database', () => {
   })
   it('the existing session-close response cannot masquerade as executable evidence', async () => {
     const ctx = await fixture(); const row = await admit(ctx)
-    const engine = { getSessionClose: async () => ({ ticker: ctx.symbol, session: '2026-12-02', open: 110, close: 120, timeframe: '1d', source: 'alpha-engine price_bars' }) }
+    const engine = { getSimulationObservation: async () => ({ ticker: ctx.symbol, session: '2026-12-02', open: 110, close: 120, timeframe: '1d', source: 'alpha-engine price_bars' }) }
     const result = await collectSimulationObservations({ db, engine, now: async () => new Date('2026-12-02T22:00:00Z') })
     expect(result.errors.some(e => e.symbol === ctx.symbol)).toBe(true)
     expect(await db.simulationObservation.count({ where: { symbol: ctx.symbol } })).toBe(0)
