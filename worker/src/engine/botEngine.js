@@ -275,6 +275,10 @@ export async function onPriceTick(ticker) {
 // ─── Bot evaluation ───────────────────────────────────────────────────────────
 
 export async function evaluateBot(bot, ticker) {
+  const executionMode = simulationConfig()
+  if (executionMode.enabled && executionMode.mode === 'historical_replay') {
+    throw Object.assign(new Error('Historical replay requires an isolated research runner'), { code: 'RESEARCH_ISOLATION_REQUIRED' })
+  }
   const inflightKey = `${bot.id}:${ticker}`
 
   // Primary guard: in-memory (no DB hit on every tick). A key can go stale (e.g. a very
@@ -720,7 +724,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
         }
 
         const boundPortfolio = await tx.portfolio.findUnique({ where: { id: bot.portfolioId } })
-        const createOrder = boundPortfolio?.environment === 'internal_sim' && !(simCfg.enabled && simCfg.mode === 'historical_replay')
+        const createOrder = boundPortfolio?.environment === 'internal_sim'
           ? input => admitSimulationOrderTx(tx, { ...input, preReserved: true, signalSession: simSession })
           : input => tx.execution.create(input)
         execution = await createOrder({
