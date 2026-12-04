@@ -20,7 +20,17 @@ import {
 } from './ai/strategies/aiStockTraderStrategy.js'
 import { STRATEGY_ID as CATALYST_STRATEGY_ID } from './ai/strategies/catalystMomentumStrategy.js'
 import { AI_PERSONALITY_ROSTER } from './community/personalityRoster.js'
+import { formatRiskFailureSummary } from './fleet/botEvaluationService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
+
+let cachedDescribeRuntimeSchedule = null
+async function describeScheduleFor(bot) {
+  if (!cachedDescribeRuntimeSchedule) {
+    const mod = await import('./community/personalitySchedule.js')
+    cachedDescribeRuntimeSchedule = mod.describeRuntimeSchedule
+  }
+  return cachedDescribeRuntimeSchedule([bot])
+}
 import { readEmergencyStop, activateEmergencyStop, clearEmergencyStop } from './emergencyStopService.js'
 
 export const PLATFORM_OPENING_CAPITAL = 100_000
@@ -473,7 +483,7 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
     orderBy: { createdAt: 'asc' }
   })
   return Promise.all(bots.map(async (bot) => {
-    const [portfolio, owner, lastEvaluation, lastError, lastFill, pending, statusCounts, fills, recentExecutions] = await Promise.all([
+    const [portfolio, owner, lastEvaluation, lastError, lastFill, pending, statusCounts, fills, recentExecutions, linkedProfile, recentEvaluations] = await Promise.all([
       prismaClient.portfolio.findUnique({ where: { id: bot.portfolioId } }),
       prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } }),
       prismaClient.botEvent.findFirst({
@@ -500,12 +510,53 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
         take: 8,
         select: { id: true, ticker: true, direction: true, quantity: true, status: true, simSession: true, filledPrice: true,
           filledAt: true, createdAt: true, cancelReason: true, refusalReason: true }
-      })
+      }),
+      typeof prismaClient.publicProfile?.findFirst === 'function'
+        ? prismaClient.publicProfile.findFirst({
+            where: { ownerUserId: bot.userId, featuredPortfolioId: bot.portfolioId },
+            select: { id: true, handle: true, displayName: true, visibility: true, broadcasting: true, broadcastingSince: true, revision: true }
+          }).catch(() => null)
+        : null,
+      typeof prismaClient.botEvaluation?.findMany === 'function'
+        ? prismaClient.botEvaluation.findMany({
+            where: { botId: bot.id },
+            orderBy: { evaluatedAt: 'desc' },
+            take: 5,
+            select: { id: true, session: true, evaluationKind: true, outcome: true, reasonCode: true, humanSummary: true, details: true, evaluatedAt: true }
+          }).catch(() => [])
+        : []
     ])
     const accounting = calculateFifoAccounting(fills)
     const stop = readEmergencyStop(owner?.riskSettings)
     const { state, reason } = fleetStateOf({ bot, stop, lastEvaluation, lastError })
     const sessions = new Set(fills.map((f) => f.simSession).filter(Boolean))
+    const symbols = Array.isArray(bot.config?.universe?.symbols)
+      ? bot.config.universe.symbols
+      : Array.isArray(bot.config?.tickers)
+        ? bot.config.tickers
+        : []
+    const maxOrderNotional = Number(bot.config?.execution?.maxOrderNotional ?? bot.config?.maxOrderNotional ?? 0) || null
+    const cadence = bot.config?.research?.cadence ?? bot.config?.personality?.cadence ?? 'daily'
+    const schedule = await describeScheduleFor(bot)
+    const latestEvaluationRecord = Array.isArray(recentEvaluations) && recentEvaluations.length ? recentEvaluations[0] : null
+    const riskMeta = lastEvaluation?.metadata?.riskDecision ?? latestEvaluationRecord?.details ?? null
+    const blockDiagnostics = (state === 'blocked' || latestEvaluationRecord?.outcome === 'blocked_by_risk')
+      ? (riskMeta?.failedChecks?.length
+          ? formatRiskFailureSummary(riskMeta)
+          : latestEvaluationRecord?.humanSummary || lastEvaluation?.detail || (reason ? formatRiskFailureSummary({ reason, scores: riskMeta?.scores }) : null))
+      : null
+    const profile = linkedProfile
+      ? {
+          id: linkedProfile.id,
+          handle: linkedProfile.handle,
+          displayName: linkedProfile.displayName,
+          visibility: linkedProfile.visibility,
+          broadcasting: Boolean(linkedProfile.broadcasting),
+          broadcastingSince: linkedProfile.broadcastingSince ?? null,
+          revision: linkedProfile.revision ?? 1,
+        }
+      : null
+
     return {
       botId: bot.id,
       templateId: bot.templateId,
@@ -515,10 +566,18 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       enabled: bot.enabled,
       state,
       stateReason: reason,
+      blockDiagnostics,
       emergencyStop: stop.active ? stop : null,
       startedAt: bot.createdAt,
+      symbols,
+      maxOrderNotional,
+      cadence,
+      schedule,
+      profile,
       portfolio: portfolio && { id: portfolio.id, cash: Number(portfolio.cashBalance), environment: portfolio.environment, status: portfolio.status },
       lastEvaluation: lastEvaluation && { type: lastEvaluation.type, detail: lastEvaluation.detail, createdAt: lastEvaluation.createdAt },
+      latestEvaluationRecord,
+      recentEvaluations: Array.isArray(recentEvaluations) ? recentEvaluations : [],
       lastError,
       recentExecutions,
       lastFill,
@@ -582,7 +641,14 @@ export async function getPlatformFleetOverview({ prismaClient = prisma, now = ne
     getPlatformAiSpend({ prismaClient, now, env })
   ])
   const counts = bots.reduce((acc, b) => ({ ...acc, [b.state]: (acc[b.state] ?? 0) + 1 }), {})
-  return { total: bots.length, counts, emergencyStop, aiSpend, bots }
+  const broadcastingCount = bots.filter((b) => b.profile?.broadcasting === true).length
+  const dependencies = {
+    aiProviderConfigured: aiSpend.providerConfigured,
+    paidCallsEnabled: aiSpend.paidCallsEnabled,
+    flagshipEnabled: aiSpend.flagshipEnabled,
+    alphaPipelineEnabled: env.ALPHA_PIPELINE_ENABLED === 'true',
+  }
+  return { total: bots.length, counts, broadcastingCount, dependencies, emergencyStop, aiSpend, bots }
 }
 
 /**

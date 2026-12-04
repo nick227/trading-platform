@@ -76,4 +76,67 @@ describe('Admin Fleet page', () => {
     fireEvent.click(within(dialog).getByRole('button', { name: 'Pause all' }))
     await waitFor(() => expect(pause).toHaveBeenCalled())
   })
+
+  it('runs a non-mutating dry run, toggles broadcasting, saves config, and compares isolated historical experiments', async () => {
+    vi.spyOn(adminClient, 'fetchAdminPlatformFleet').mockResolvedValue({
+      data: fleet({
+        broadcastingCount: 1,
+        dependencies: { alphaPipelineEnabled: false },
+        bots: [
+          bot({
+            botId: 'bot_platform_momentum_buy',
+            name: 'Price trigger (TradeLoom paper)',
+            symbols: ['SPY', 'QQQ'],
+            maxOrderNotional: 1000,
+            profile: { id: 'prof_1', handle: 'price-trigger', broadcasting: true },
+            recentEvaluations: [
+              { id: 'ev1', session: '2026-11-27', evaluationKind: 'scheduled_rule', outcome: 'hold', reasonCode: 'rule_not_met', humanSummary: 'Threshold not met' },
+            ],
+          }),
+        ],
+      }),
+    })
+    const drySpy = vi.spyOn(adminClient, 'runAdminPlatformBotDiagnostic').mockResolvedValue({
+      data: { dryRun: true, mutatedOperationalState: false, readiness: 'ready', summary: 'Ready across 2 symbols ($1000 max notional/order)' },
+    })
+    const bcastSpy = vi.spyOn(adminClient, 'setAdminPlatformBotBroadcasting').mockResolvedValue({ data: { broadcasting: false } })
+    const cfgSpy = vi.spyOn(adminClient, 'updateAdminPlatformBotConfig').mockResolvedValue({ data: { botId: 'bot_platform_momentum_buy' } })
+    const expSpy = vi.spyOn(adminClient, 'compareAdminFleetExperiments').mockResolvedValue({
+      data: {
+        hypothetical: true,
+        isolatedFromOperationalPortfolios: true,
+        comparisons: [
+          {
+            programId: 'bot_platform_momentum_buy',
+            name: 'Price trigger (TradeLoom paper)',
+            current: { fills: 35, fillsPerSession: 1.167, topRejectionReason: null, accountingPass: true },
+            baseline: { fills: 73, fillsPerSession: 1.217 },
+          },
+        ],
+      },
+    })
+
+    renderFleet()
+    await screen.findByTestId('fleet-row-bot_platform_momentum_buy')
+
+    fireEvent.click(screen.getByTestId('fleet-dryrun-bot_platform_momentum_buy'))
+    await waitFor(() => expect(drySpy).toHaveBeenCalledWith('bot_platform_momentum_buy'))
+    expect(await screen.findByTestId('fleet-diagnostic-panel-bot_platform_momentum_buy')).toBeInTheDocument()
+    expect(screen.getByText(/Ready across 2 symbols/)).toBeInTheDocument()
+    expect(screen.getByText(/Threshold not met/)).toBeInTheDocument()
+
+    fireEvent.click(screen.getByTestId('fleet-broadcast-bot_platform_momentum_buy'))
+    await waitFor(() => expect(bcastSpy).toHaveBeenCalledWith('bot_platform_momentum_buy', false))
+
+    fireEvent.change(screen.getByLabelText('Symbols for bot_platform_momentum_buy'), { target: { value: 'SPY, QQQ, AAPL' } })
+    fireEvent.submit(screen.getByTestId('fleet-config-form-bot_platform_momentum_buy'))
+    await waitFor(() => expect(cfgSpy).toHaveBeenCalledWith('bot_platform_momentum_buy', {
+      symbols: ['SPY', 'QQQ', 'AAPL'],
+      maxOrderNotional: 1000,
+    }))
+
+    fireEvent.click(screen.getByRole('button', { name: 'Run 30 vs 60-session comparison' }))
+    await waitFor(() => expect(expSpy).toHaveBeenCalledWith({ sessionsCount: 30, baselineSessionsCount: 60 }))
+    expect(await screen.findByText('1.167')).toBeInTheDocument()
+  })
 })
