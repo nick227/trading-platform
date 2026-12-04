@@ -274,7 +274,7 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     const statusData = JSON.parse(statusRes.payload)
     expect(statusData.success).toBe(true)
     expect(statusData.data.templateId).toBe('tmpl_ai_catalyst_momentum')
-    expect(statusData.data.capitalAllocated).toBe(10000)
+    expect(statusData.data.capitalAllocated).toBe(100000)
 
     const decisionsRes = await app.inject({
       method: 'GET',

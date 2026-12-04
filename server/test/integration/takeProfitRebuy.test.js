@@ -39,10 +39,10 @@ function run(closes) {
 }
 
 describe('take profit and rebuy canary', () => {
-  it('stays out of the public fleet and the workshop catalog', () => {
+  it('is provisioned in the platform paper fleet while staying out of the workshop catalog', () => {
     expect(template.name).toBe('Take profit and rebuy')
     expect(template.config.maxOrderNotional).toBe(10800)
-    expect(PLATFORM_FLEET_TEMPLATE_IDS).not.toContain(template.id)
+    expect(PLATFORM_FLEET_TEMPLATE_IDS).toContain(template.id)
     expect(isUnpublishedTemplate(template.id)).toBe(true)
   })
 
