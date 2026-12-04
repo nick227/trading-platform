@@ -43,10 +43,18 @@ describe.skipIf(!url)('MR1 migration and Prisma round-trip (real database)', () 
     for (const statement of migration.split(';').map(s => s.trim()).filter(Boolean)) {
       await db.$executeRawUnsafe(statement)
     }
+    const operational = await readFile(new URL('../../prisma/migrations/20261203050000_simulation_observations/migration.sql', import.meta.url), 'utf8')
+    for (const statement of operational.split(';').map(s => s.trim()).filter(Boolean)) {
+      await db.$executeRawUnsafe(statement)
+    }
   })
 
   afterAll(async () => {
-    if (owned) await db.$executeRawUnsafe('DROP TABLE `Execution`')
+    if (owned) {
+      await db.$executeRawUnsafe('DROP TABLE IF EXISTS `SimulationObservation`')
+      await db.$executeRawUnsafe('DROP TABLE IF EXISTS `SimulationSymbol`')
+      await db.$executeRawUnsafe('DROP TABLE `Execution`')
+    }
     await db?.$disconnect()
   })
 

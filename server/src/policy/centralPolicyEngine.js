@@ -27,7 +27,7 @@ import {
   PORTFOLIO_ENVIRONMENTS,
   PORTFOLIO_STATUSES
 } from '../services/accountDomainService.js'
-import { computeOwnedPortfolioLots } from '../services/portfolioAccountingService.js'
+import { computeOwnedPortfolioLots, resolveExecutionLotOwner } from '../services/portfolioAccountingService.js'
 import { persistedInternalCash } from '../services/internalPortfolioCash.js'
 import { isBrokerFill } from '../services/botAccountingService.js'
 import { MARKET_LATENCY_CLASSES } from '../execution/providers/ExecutionProvider.js'
@@ -183,16 +183,16 @@ function validateMarketObservation(obs, { symbol, portfolioEnv, executionTiming,
 /**
  * Computes unreserved cash and owned shares for `portfolio` inside an already-locked transaction `tx`.
  */
-export async function computePortfolioAvailableResourcesTx(tx, portfolio) {
+export async function computePortfolioAvailableResourcesTx(tx, portfolio, { excludeExecutionId = null, strict = false } = {}) {
   const portfolioEnv = normalizePortfolioEnvironment(portfolio)
 
   const [executions, activeReservations, cashEntries, externalLots] = await Promise.all([
     tx.execution.findMany({
-      where: { portfolioId: portfolio.id }
+      where: { portfolioId: portfolio.id, ...(excludeExecutionId ? { id: { not: excludeExecutionId } } : {}) }
     }),
     typeof tx.portfolioCapitalReservation?.findMany === 'function'
       ? tx.portfolioCapitalReservation.findMany({
-          where: { portfolioId: portfolio.id, status: 'active' }
+          where: { portfolioId: portfolio.id, status: 'active', ...(excludeExecutionId ? { OR: [{ executionId: null }, { executionId: { not: excludeExecutionId } }] } : {}) }
         })
       : [],
     typeof tx.portfolioCashEntry?.findMany === 'function'
@@ -201,12 +201,12 @@ export async function computePortfolioAvailableResourcesTx(tx, portfolio) {
             portfolioId: portfolio.id,
             entryType: { in: ['external_deposit', 'external_withdrawal', 'dividend', 'adjustment'] }
           }
-        }).catch(() => [])
+        }).catch(error => { if (strict) throw error; return [] })
       : [],
     typeof tx.positionLot?.findMany === 'function'
       ? tx.positionLot.findMany({
           where: { portfolioId: portfolio.id, ownerType: 'external_unmanaged', status: 'open' }
-        }).catch(() => [])
+        }).catch(error => { if (strict) throw error; return [] })
       : []
   ])
 
@@ -269,7 +269,19 @@ export async function computePortfolioAvailableResourcesTx(tx, portfolio) {
     reservedSellByOwnerSymbol.set(key, (reservedSellByOwnerSymbol.get(key) ?? 0n) + remMicros)
   }
 
+  // Preserve full share precision for execution-time validation. Display-oriented
+  // FIFO summaries round quantities to four places and cannot authorize a fill.
+  const ownedQtyMicrosByOwnerSymbol = new Map()
+  for (const fill of executions) {
+    if (!isBrokerFill(fill)) continue
+    const owner = resolveExecutionLotOwner(fill)
+    const key = `${owner.ownerType}:${owner.ownerId}:${String(fill.ticker).toUpperCase()}`
+    const signed = toMicros(fill.filledQuantity) * (fill.direction === 'sell' ? -1n : 1n)
+    ownedQtyMicrosByOwnerSymbol.set(key, (ownedQtyMicrosByOwnerSymbol.get(key) ?? 0n) + signed)
+  }
+
   return {
+    ownedQtyMicrosByOwnerSymbol,
     portfolioEnv,
     availableCashMicros,
     reservedCashMicros,

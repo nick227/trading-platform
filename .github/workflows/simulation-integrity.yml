@@ -6,6 +6,11 @@ on:
       - 'server/src/execution/**'
       - 'server/src/utils/marketCalendar.js'
       - 'server/src/domain/money.js'
+      - 'server/src/jobs/simulationProcessingJob.js'
+      - 'server/src/jobs/scheduler.js'
+      - 'server/src/policy/**'
+      - 'server/src/services/ai/paperExecutionClaims.js'
+      - 'worker/src/queues/orderWorker.js'
       - 'server/prisma/**'
       - 'server/test/**'
       - '.github/workflows/simulation-integrity.yml'
@@ -57,3 +62,9 @@ jobs:
           test/unit/marketCalendar.test.js
           test/unit/paperOrderLifecycle.test.js
           test/integration/simulationContractMigration.test.js
+
+      - name: Initialize disposable operational schema
+        run: npx prisma db push --schema=server/prisma/schema.prisma --skip-generate
+      - name: Atomic operational simulation on MySQL 8
+        working-directory: server
+        run: npx vitest run test/integration/simulationProcessing.test.js

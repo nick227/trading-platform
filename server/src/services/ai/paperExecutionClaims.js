@@ -17,7 +17,7 @@ export async function claimQueuedAiPaperExecution({
     throw new Error('Paper execution claim requires a DB, execution and worker identity')
   }
   const result = await prismaClient.execution.updateMany({
-    where: { id: executionId, status: 'queued' },
+    where: { id: executionId, simulationContractVersion: null, status: 'queued' },
     data: {
       status: 'processing',
       lockedAt: now,
@@ -42,7 +42,7 @@ export async function completeClaimedAiPaperExecution({
   }
   return prismaClient.$transaction(async tx => {
     const updated = await tx.execution.updateMany({
-      where: { id: execution.id, status: 'processing', lockedBy: workerToken },
+      where: { id: execution.id, simulationContractVersion: null, status: 'processing', lockedBy: workerToken },
       data: {
         status: 'filled',
         brokerOrderId: fill.brokerOrderId,
@@ -91,7 +91,7 @@ export async function quarantineClaimedAiPaperExecution({
   workerToken
 }) {
   const result = await prismaClient.execution.updateMany({
-    where: { id: executionId, status: 'processing', lockedBy: workerToken },
+    where: { id: executionId, simulationContractVersion: null, status: 'processing', lockedBy: workerToken },
     data: { status: 'needs_reconciliation', lockedAt: null, lockedBy: null }
   })
   return result.count === 1

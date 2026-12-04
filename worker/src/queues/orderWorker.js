@@ -21,6 +21,7 @@ import { finalizeReservationForExecution } from '../../../server/src/policy/cent
  */
 export function isSimulatedOnlyAiExecution(execution) {
   if (!execution) return false
+  if (execution.simulationContractVersion != null) return true
   const id = String(execution.id ?? '')
   const botId = String(execution.botId ?? '')
   return (
@@ -113,14 +114,14 @@ const TERMINAL_EXECUTION_STATUSES = ['filled', 'cancelled', 'refused', 'failed']
 
 export async function claimNextExecution() {
   const candidates = await prisma.execution.findMany({
-    where: { status: 'queued', lockedAt: null },
+    where: { simulationContractVersion: null, status: 'queued', lockedAt: null },
     orderBy: { createdAt: 'asc' },
     take: 50
   })
   const job = candidates.find((row) => !isSimulatedOnlyAiExecution(row)) ?? null
   if (!job) return null
   const claimed = await prisma.execution.updateMany({
-    where: { id: job.id, status: 'queued', lockedAt: null },
+    where: { id: job.id, simulationContractVersion: null, status: 'queued', lockedAt: null },
     data: {
       status: 'processing',
       lockedAt: orderWorkerConfig.now(),
@@ -137,6 +138,7 @@ export async function claimNextReconciliation() {
   const due = new Date(now.getTime() - orderWorkerConfig.reconcileIntervalMs)
   const job = await prisma.execution.findFirst({
     where: {
+      simulationContractVersion: null,
       status: { in: BROKER_OPEN_STATUSES },
       lockedAt: null,
       OR: [{ lastBrokerSyncAt: null }, { lastBrokerSyncAt: { lt: due } }]
@@ -146,7 +148,7 @@ export async function claimNextReconciliation() {
   })
   if (!job) return null
   const claimed = await prisma.execution.updateMany({
-    where: { id: job.id, status: job.status, lockedAt: null },
+    where: { id: job.id, simulationContractVersion: null, status: job.status, lockedAt: null },
     data: {
       lockedAt: now,
       lockedBy: WORKER_ID,
@@ -201,6 +203,7 @@ function auditFor(eventType, detail, metadata) {
 // ─── New work ─────────────────────────────────────────────────────────────────
 
 export async function processExecution(execution) {
+  if (execution.simulationContractVersion != null) return
   log.info({ executionId: execution.id, botId: execution.botId, userId: execution.userId, ticker: execution.ticker, direction: execution.direction, qty: execution.quantity }, 'order_claimed')
   await recordExecutionAudit({ executionId: execution.id, userId: execution.userId, workerId: WORKER_ID, eventType: 'claimed', detail: `Execution claimed by ${WORKER_ID}`, metadata: { attempts: execution.attempts ?? 0 } })
 
@@ -353,6 +356,7 @@ async function releaseForRetry(execution, err) {
 // ─── Reconciliation (restart recovery, unknown outcomes, open orders) ─────────
 
 export async function reconcileExecution(execution) {
+  if (execution.simulationContractVersion != null) return
   try {
     const broker = await resolveExecutionProviderForPortfolio({
       userId: execution.userId,
@@ -436,7 +440,7 @@ async function releaseOpen(execution) {
 export async function recoverStuckJobs() {
   const stuckBefore = new Date(orderWorkerConfig.now().getTime() - orderWorkerConfig.stuckAfterMs)
   const stuck = await prisma.execution.findMany({
-    where: { status: { in: ['processing', ...BROKER_OPEN_STATUSES] }, lockedAt: { lt: stuckBefore } }
+    where: { simulationContractVersion: null, status: { in: ['processing', ...BROKER_OPEN_STATUSES] }, lockedAt: { lt: stuckBefore } }
   })
   let recovered = 0
   for (const row of stuck) {

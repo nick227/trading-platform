@@ -1526,3 +1526,20 @@ model MarketDataJob {
   lastSuccessAt DateTime?
   lastError String? @db.Text
 }
+
+// Operational receipt barrier shared by ingestion, cancellation and settlement.
+model SimulationSymbol {
+  symbol String @id @db.VarChar(24)
+}
+
+// First completed daily opening snapshot wins; retries/corrections never update it.
+model SimulationObservation {
+  id String @id @db.VarChar(80)
+  symbol String @db.VarChar(24)
+  session String @db.VarChar(10)
+  modelVersion String @db.VarChar(48)
+  availableAt DateTime @db.DateTime(3)
+  evidence Json
+  @@unique([symbol, session, modelVersion])
+  @@index([symbol, availableAt])
+}
