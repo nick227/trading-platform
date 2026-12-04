@@ -78,6 +78,23 @@ beforeEach(seed)
 // ── 1. Execution integrity ───────────────────────────────────────────────────────
 
 describe('execution integrity', () => {
+  it('never claims, processes, reconciles or recovers versioned simulation orders', async () => {
+    const queued = await queue()
+    await h.db.execution.update({ where: { id: queued.id }, data: { simulationContractVersion: 1 } })
+    expect(await claimNextExecution()).toBeNull()
+    const before = await exec(queued.id)
+    await processExecution(before)
+    await worker.reconcileExecution(before)
+    expect(await exec(queued.id)).toEqual(before)
+    expect(await audits(queued.id)).toEqual([])
+    await h.db.execution.update({ where: { id: queued.id }, data: {
+      status: 'processing', lockedAt: new Date(+clock - 600000), lockedBy: 'simulation_v1'
+    } })
+    const processing = await exec(queued.id)
+    await recoverStuckJobs()
+    expect(await exec(queued.id)).toEqual(processing)
+  })
+
   it('submits once, persists the broker id, and reconciles to filled with an ordered audit trail', async () => {
     const e = await queue()
     await runOnce()

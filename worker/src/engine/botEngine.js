@@ -1,3 +1,4 @@
+import { admitSimulationOrderTx } from '../../../server/src/execution/simulation/admission.js'
 import prisma from '../db/prisma.js'
 import { randomUUID } from 'crypto'
 import { log } from '../logger.js'
@@ -718,7 +719,11 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
           throw Object.assign(new Error(policyOutcome.reason), { policyBlock: policyOutcome })
         }
 
-        execution = await tx.execution.create({
+        const boundPortfolio = await tx.portfolio.findUnique({ where: { id: bot.portfolioId } })
+        const createOrder = boundPortfolio?.environment === 'internal_sim' && !(simCfg.enabled && simCfg.mode === 'historical_replay')
+          ? input => admitSimulationOrderTx(tx, { ...input, preReserved: true, signalSession: simSession })
+          : input => tx.execution.create(input)
+        execution = await createOrder({
           data: {
             id:            executionId,
             userId:        bot.userId,

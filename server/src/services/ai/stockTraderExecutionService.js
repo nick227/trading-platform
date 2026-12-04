@@ -1,3 +1,4 @@
+import { admitSimulationOrderTx } from '../../execution/simulation/admission.js'
 /**
  * Flagship paper order admission. Every admission re-reads authoritative fills
  * and outstanding commitments under the portfolio row lock in one transaction.
@@ -185,16 +186,7 @@ export async function queueStockTraderPaperOrders({
           commission: 0, fees: 0, pnl: 0,
           signalScore: intent.confidence
         }
-        await tx.execution.create({ data: execution })
-        await tx.executionAudit.create({
-          data: {
-            id: `aud_${randomUUID()}`,
-            executionId: execution.id,
-            userId: bot.userId,
-            workerId: 'ai_stock_trader',
-            eventType: 'execution_created',
-            detail: `AI Stock Trader ${intent.action} ${intent.symbol} queued for ${execution.simSession}`,
-            metadata: {
+        const admitted = await admitSimulationOrderTx(tx, { auditMetadata: {
               researchEventId: research.eventId,
               signalSession: screening.asOfSession,
               targetSession: execution.simSession,
@@ -206,9 +198,9 @@ export async function queueStockTraderPaperOrders({
               cashAtDecision: fresh.cash,
               portfolioEquityAtDecision: fresh.totalEquity,
               sessionRealizedPnl
-            }
-          }
-        })
+            }, data: execution, preReserved: true })
+        Object.assign(execution, admitted)
+
         return { execution }
       })
       if (admitted.execution) {

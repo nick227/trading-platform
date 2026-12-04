@@ -1,3 +1,4 @@
+import { attachSimulationAdmissionFixture } from '../support/simulationAdmissionFixture.js'
 import { describe, it, expect, vi, beforeEach } from 'vitest'
 import {
   createAiStockTraderAgentConfig,
@@ -143,7 +144,8 @@ describe('Flagship Dynamic Universe Expansion Toggle', () => {
       },
       executionAudit: { create: vi.fn(async () => ({})) }
     }
-    prismaClient.$transaction = fn => fn(prismaClient)
+    attachSimulationAdmissionFixture(prismaClient, { portfolio, bot })
+  prismaClient.$transaction = fn => fn(prismaClient)
 
     const engine = {
       getTickers: vi.fn(async () => ({ tickers: ['SPY', 'AAPL', 'LLY'] })),

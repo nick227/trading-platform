@@ -113,6 +113,7 @@ describe('P2 — Interchangeable Execution Providers & Simulation Consolidation'
     await h.db.execution.create({
       data: {
         id: 'exe_sim_1',
+        simulationContractVersion: 1,
         userId: 'usr_mixed',
         portfolioId: 'prt_sim_a',
         ticker: 'NVDA',
@@ -146,10 +147,10 @@ describe('P2 — Interchangeable Execution Providers & Simulation Consolidation'
     const simOrder = await h.db.execution.findUnique({ where: { id: 'exe_sim_1' } })
     const alpOrder = await h.db.execution.findUnique({ where: { id: 'exe_alp_1' } })
 
-    // Sim order filled deterministically via InternalSimulatorProvider without touching Alpaca!
-    expect(simOrder.status).toBe('filled')
-    expect(simOrder.filledPrice).toBe(143.25)
-    expect(simOrder.brokerOrderId).toMatch(/^simdaily_2026-11-25_/)
+    // The generic broker worker cannot claim versioned simulation orders.
+    expect(simOrder.status).toBe('queued')
+    expect(simOrder.filledPrice).toBeNull()
+    expect(simOrder.brokerOrderId).toBeNull()
 
     // Alpaca Paper order submitted via AlpacaPaperProvider!
     expect(alpOrder.status).toBe('submitted')
@@ -202,7 +203,7 @@ describe('P2 — Interchangeable Execution Providers & Simulation Consolidation'
     expect(refused.refusalReason).toBe('live_execution_disabled')
   })
 
-  it('consolidates scheduled next_open settlement onto InternalSimulatorProvider with marketObservation provenance', async () => {
+  it('defers legacy scheduled settlement without interpreting daily bars as fills', async () => {
     await h.db.user.create({ data: { id: 'usr_sched', email: 'sched@example.test' } })
     await h.db.portfolio.create({
       data: { id: 'prt_sched', userId: 'usr_sched', environment: 'internal_sim', status: 'active', cashBalance: 10_000 }
@@ -247,15 +248,9 @@ describe('P2 — Interchangeable Execution Providers & Simulation Consolidation'
       }
     })
 
-    expect(settled.status).toBe('filled')
-    expect(settled.filledExecution.fillPrice).toBe(142.5)
-    expect(settled.filledExecution.marketObservation).toMatchObject({
-      symbol: 'NVDA',
-      price: 142.5,
-      asOfSession: '2026-11-27',
-      source: 'alpha-engine',
-      latencyClass: 'session_open'
-    })
+    expect(settled).toMatchObject({ status: 'deferred', reason: 'legacy_model_requires_review' })
+    expect(await h.db.execution.findUnique({ where: { id: exec.id } })).toMatchObject({ status: 'queued' })
+
   })
 
   it('enforces strict isolation between Research Partner forward simulation and operational accounts', async () => {

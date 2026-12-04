@@ -1,4 +1,10 @@
-import { describe, it, expect, beforeAll, afterAll } from 'vitest'
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
+import { describe, it, expect, beforeAll, afterAll, vi } from 'vitest'
+const testClock = vi.hoisted(() => ({ at: new Date('2026-11-25T22:00:00Z') }))
+vi.mock('../../src/execution/simulation/operational.js', async original => ({
+  ...await original(), databaseSimulationTime: async () => testClock.at
+}))
+
 import { randomUUID } from 'node:crypto'
 import prisma from '../../src/loaders/prisma.js'
 import { readFlagshipAiBetaReadiness } from '../../src/services/ai/flagshipBetaReadiness.js'
@@ -175,8 +181,11 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
     await prisma.executionAudit.deleteMany({
       where: { userId: platformBot.userId }
     })
+    await prisma.portfolioCashEntry.deleteMany({ where: { userId: platformBot.userId } })
+    await prisma.portfolioCapitalReservation.deleteMany({ where: { userId: platformBot.userId } })
+    await prisma.tradeIntentRecord.deleteMany({ where: { userId: platformBot.userId } })
     await prisma.execution.deleteMany({
-      where: { botId: platformBot.id, simSession: { in: [session, nextSession, mondaySession] } }
+      where: { botId: platformBot.id }
     })
   }
 
@@ -285,7 +294,8 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
     })
 
     expect(openResult.ok).toBe(true)
-    expect(openResult.filledCount).toBeGreaterThanOrEqual(1)
+    expect(openResult.filledCount).toBe(0)
+    await settleDailySimulation(prisma, dbOrder, 140)
 
     // Verify order is now filled at next_open reference price ($140.00)
     const filledOrder = await prisma.execution.findUnique({
@@ -318,6 +328,7 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
   })
 
   it('Milestone 3 — Sustained Reliability & Close-Triggered Protective Exits', async () => {
+    testClock.at = new Date('2026-11-27T19:00:00Z')
     // Protective exit verification: Next session close drops below stopLossPct (3.5% below $140 = $135.10)
     const stopPrice = 133.00 // $133 is below the $135.10 stop loss threshold
     const droppedEngine = {
@@ -372,7 +383,8 @@ describe('Flagship AI Stock Trader — End-to-End Beta Acceptance Verification',
     })
 
     expect(mondayOpenResult.ok).toBe(true)
-    expect(mondayOpenResult.filledCount).toBeGreaterThanOrEqual(1)
+    expect(mondayOpenResult.filledCount).toBe(0)
+    await settleDailySimulation(prisma, protectiveOrder, 132.50)
 
     const filledProtectiveSell = await prisma.execution.findUnique({
       where: { id: protectiveOrder.id }

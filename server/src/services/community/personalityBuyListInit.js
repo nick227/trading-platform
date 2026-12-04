@@ -1,12 +1,12 @@
+import { admitPaperMandateOrder } from '../../execution/simulation/admission.js'
 /**
- * Turns a personality's proposed Buy List into paper holdings.
+ * Submits a personality's proposed Buy List as future-eligible paper orders.
  * A proposal does not require existing positions. A recorded snapshot does.
- * Orders go through the internal simulator and are skipped when already filled.
+ * Existing orders retain their original status and execution model.
  */
 import { randomUUID } from 'node:crypto'
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
-import { settleScheduledSimulatedExecution } from '../../execution/executionGateway.js'
 import { computeAiBotForwardEquity } from '../ai/aiBotService.js'
 import { createBuyListService } from './buyListService.js'
 import { canonicalProfileHandle } from './personalityRoster.js'
@@ -103,7 +103,8 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
       placed.push({ symbol: line.symbol, side, status: side === 'sell' ? 'unsold' : 'left_in_cash', reason: side === 'sell' && held < 1 ? 'no_holding' : 'below_one_share' })
       continue
     }
-    const execution = prior ?? await db.execution.create({
+    const execution = prior ?? await admitPaperMandateOrder(db, {
+      auditMetadata: { buyListVersionId: list.publication.id },
       data: {
         id: `exec_bl_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
         userId: bot.userId,
@@ -124,23 +125,8 @@ async function buyProposed(bot, portfolio, list, session, { db, engine }) {
         pnl: 0
       }
     })
-    const audit = await db.executionAudit.findFirst({ where: { executionId: execution.id, eventType: 'execution_created' } })
-    if (!audit) {
-      await db.executionAudit.create({
-        data: {
-          id: `aud_bl_${randomUUID().replace(/-/g, '').slice(0, 16)}`,
-          executionId: execution.id,
-          userId: bot.userId,
-          workerId: 'buy_list_init',
-          eventType: 'execution_created',
-          detail: `Queued Buy List buy for ${line.symbol}`,
-          metadata: { executionModel: 'daily_close', buyListVersionId: list.publication.id }
-        }
-      })
-    }
-    const settled = await settleScheduledSimulatedExecution(execution, { currentSession: session, prismaClient: db, engine })
-    if (settled.status === 'filled' && side === 'buy') cash -= quantity * Number(settled.filledExecution.fillPrice)
-    placed.push({ symbol: line.symbol, status: settled.status, quantity })
+    if (side === 'buy' && execution.status === 'queued') cash -= quantity * price
+    placed.push({ symbol: line.symbol, status: execution.status, quantity })
   }
   return placed
 }

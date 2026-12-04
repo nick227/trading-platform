@@ -101,7 +101,7 @@ export async function simulatedAccount(userId, { prismaClient = prisma, config =
   let cashMicros = toMicros(config.startingCash ?? 0)
   const positions = new Map()
   for (const e of fills) {
-    if (!isSimulatedOrderId(e.brokerOrderId)) continue
+    if (!isSimulatedOrderId(e.brokerOrderId) && !(e.simulationContractVersion === 1 && e.simulationModelVersion === 'daily_session_v1' && e.status === 'filled')) continue
     const qtyMicros = toMicros(e.filledQuantity ?? 0)
     const pxMicros = toMicros(e.filledPrice ?? 0)
     const feesMicros = toMicros(e.fees ?? 0) + toMicros(e.commission ?? 0)

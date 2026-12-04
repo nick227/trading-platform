@@ -129,7 +129,7 @@ beforeEach(async () => {
   eligibilityConfig.maxPriceAgeMs = 5 * 60_000
   for (const id of ['usr_a', 'usr_b']) {
     await h.db.user.create({ data: { id, email: `${id}@example.test`, riskSettings: null, subscription: { status: 'ACTIVE' } } })
-    await h.db.portfolio.create({ data: { id: `por_${id}`, userId: id, environment: 'internal_sim', cashBalance: 100000 } })
+    await h.db.portfolio.create({ data: { id: `por_${id}`, userId: id, environment: 'alpaca_paper', cashBalance: 100000 } })
     h.brokers.set(id, new FakeBroker(id))
   }
 })

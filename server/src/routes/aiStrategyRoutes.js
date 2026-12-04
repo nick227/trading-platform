@@ -95,7 +95,7 @@ export default async function aiStrategyRoutes(app) {
     }
   })
 
-  // GET /api/ai/copilot-proposals — Reconciles exchange-calendar deadlines and returns user's proposals
+  // GET /api/ai/copilot-proposals — Read-only proposal history; background jobs reconcile deadlines
   app.get('/copilot-proposals', { preHandler: [authenticate] }, async (request, reply) => {
     try {
       const data = await listUserCopilotProposals(request.user.id)

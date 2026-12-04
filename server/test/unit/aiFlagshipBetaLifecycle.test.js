@@ -1,3 +1,4 @@
+import { attachSimulationAdmissionFixture } from '../support/simulationAdmissionFixture.js'
 import { describe, expect, it, vi } from 'vitest'
 import { runStockTraderDailyJob } from '../../src/jobs/aiStockTraderDailyJob.js'
 import { processPendingAiExecutions } from '../../src/services/ai/aiBotService.js'
@@ -77,6 +78,7 @@ function harness() {
       create: vi.fn(async ({ data }) => { audits.push(data); return data })
     }
   }
+  attachSimulationAdmissionFixture(prismaClient, { portfolio, bot })
   prismaClient.$transaction = async fn => fn(prismaClient)
 
   const bars = Array.from({ length: 75 }, (_, i) => {
@@ -123,7 +125,7 @@ function harness() {
 }
 
 describe('MR 18 full mock flagship paper lifecycle', () => {
-  it('moves from verified market data to two model calls, audited queue and unique next-open paper fill', async () => {
+  it('moves from verified market data to two model calls, audited pending order without caller-triggered settlement', async () => {
     const f = harness()
     const research = await runStockTraderDailyJob({
       now, session: decisionDay, prismaClient: f.prismaClient,
@@ -153,16 +155,12 @@ describe('MR 18 full mock flagship paper lifecycle', () => {
     const second = await processPendingAiExecutions(f.bot.id, {
       currentSession: fillDay, prismaClient: f.prismaClient, engine: f.engine
     })
-    expect(first.filledExecutions).toHaveLength(1)
-    expect(first.filledExecutions[0]).toMatchObject({
-      session: fillDay, ticker: 'AAPL', fillPrice: 105
-    })
+    expect(first.filledExecutions).toHaveLength(0)
     expect(second.filledExecutions).toHaveLength(0)
     expect(f.orders).toHaveLength(1)
-    expect(f.orders[0].status).toBe('filled')
-    expect(f.orders[0].filledPrice).toBe(105)
-    expect(f.audits.filter(x => x.eventType === 'filled')).toHaveLength(1)
-    expect(f.orders[0].attempts).toBe(1)
+    expect(f.orders[0].status).toBe('queued')
+    expect(f.orders[0].filledPrice).toBeFalsy()
+    expect(f.audits.filter(x => x.eventType === 'filled')).toHaveLength(0)
 
     const publicView = await readPublicStockTraderDashboard({
       prismaClient: f.prismaClient, engine: f.engine,
@@ -171,7 +169,7 @@ describe('MR 18 full mock flagship paper lifecycle', () => {
     expect(publicView.simulated).toBe(true)
     expect(publicView.research[0].investigation.toolsUsed).toContain('get_stock_metrics')
     expect(publicView.research[0].investigation.modelCalls).toBe(2)
-    expect(publicView.orders[0].status).toBe('filled')
+    expect(publicView.orders[0].status).toBe('queued')
     expect(publicView.research[0].investigation.rawToolResults).toBeUndefined()
   })
 

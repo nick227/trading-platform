@@ -144,7 +144,7 @@ describe('Unattended Daily Autonomous Trading Pipeline', () => {
   // Stage 2: Market Open Execution & Portfolio Reconciliation
   // ---------------------------------------------------------------------------
   describe('Stage 2: Market Open Execution of Pending Orders', () => {
-    it('executes queued next_open order at market open and updates portfolio', async () => {
+    it('leaves legacy next_open orders pending without completed versioned evidence', async () => {
       const testOrderId = `exec_mktopen_${Date.now()}`
       const clientOrderId = `co_mktopen_${Date.now()}`
 
@@ -214,13 +214,13 @@ describe('Unattended Daily Autonomous Trading Pipeline', () => {
       })
 
       expect(openResult.ok).toBe(true)
-      expect(openResult.filledCount).toBeGreaterThanOrEqual(1)
+      expect(openResult.filledCount).toBe(0)
 
       // Verify execution updated in database
       const updatedExec = await prisma.execution.findUnique({ where: { id: testOrderId } })
-      expect(updatedExec.status).toBe('filled')
-      expect(updatedExec.filledPrice).toBe(352.50) // Filled at open price!
-      expect(updatedExec.filledQuantity).toBe(2)
+      expect(updatedExec.status).toBe('queued')
+      expect(updatedExec.filledPrice).toBeNull()
+      expect(updatedExec.filledQuantity).toBeNull()
 
       // Test idempotency: re-running market open job does NOT duplicate fills
       const rerunResult = await runAiStrategyMarketOpenJob({

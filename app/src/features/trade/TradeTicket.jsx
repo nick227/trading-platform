@@ -7,24 +7,25 @@ import { SharesField, SideChoice } from '../assets/tradeFields'
 import { PendingValue } from '../assets/PendingValue'
 
 const INSTRUCTIONS = [
-  ['immediate', 'Now'],
+  ['immediate', 'Market order'],
   ['target', 'Target price'],
   ['conditional', 'Conditional']
 ]
 
 function orderCaption(instruction, side) {
-  const checked = 'The latest completed session close is used, which can be up to five days old and is not the quote on this page. The paper simulation evaluates this after that close, with the browser closed.'
+  const checked = 'Only eligible session openings are sampled. Confirmation waits for verified daily data after the session closes; intraday crossings do not trigger a fill.'
   if (instruction === 'immediate') {
-    return 'Fills when the order is accepted, at the latest completed session close. That close can be up to five days old and is not the quote on this page.'
+    return `Submitted now for the next eligible session opening. The order expires if that session has no eligible observation by the following opening. ${checked}`
   }
   if (instruction === 'target') {
     return side === 'BUY'
-      ? `Buys if that close is at or below this price. ${checked}`
-      : `Sells if that close is at or above this price. ${checked}`
+      ? `Buys at an eligible opening at or below this price. Stays pending until filled or cancelled. ${checked}`
+      : `Sells at an eligible opening at or above this price. Stays pending until filled or cancelled. ${checked}`
   }
   return side === 'BUY'
-    ? `Buys if that close is at or above this price. ${checked}`
-    : `Sells if that close is at or below this price. ${checked}`
+    ? `Triggers at an eligible opening at or above this price and fills at that opening price. ${checked}`
+    : `Triggers at an eligible opening at or below this price and fills at that opening price. ${checked}`
+
 }
 
 function requestId() {
@@ -76,7 +77,7 @@ export default function TradeTicket({ symbol, price, cash, cashPending, portfoli
           {cashPending ? <PendingValue width={120} /> : <strong>{money(cash)}</strong>}
         </div>
         <div>
-          <span>After this order</span>
+          <span>Estimated after fill</span>
           <strong>{after == null ? '—' : money(after)}</strong>
         </div>
       </section>
@@ -95,7 +96,7 @@ export default function TradeTicket({ symbol, price, cash, cashPending, portfoli
           </label>
         )}
         <p className="tl-tx-spend">
-          <span>{side === 'BUY' ? 'Spend' : 'Proceeds'}</span>
+          <span>{side === 'BUY' ? 'Estimated spend' : 'Estimated proceeds'}</span>
           <strong>{spend == null ? '—' : money(spend)}</strong>
         </p>
         <p className="tl-tx-caption">{orderCaption(instruction, side)}</p>
