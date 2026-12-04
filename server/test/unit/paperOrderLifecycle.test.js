@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createPaperOrder, paperConditionMet, settleDuePaperOrders } from '../../src/services/paperOrder.js'
 import { isSimulatedOnlyAiExecution } from '../../../worker/src/queues/orderWorker.js'
 import { applyConfigurationBehavior } from '../../src/services/ai/agentConfigurationBehavior.js'
@@ -37,6 +37,24 @@ function deps(db, close = CLOSE) {
 }
 
 describe('paper account orders', () => {
+  beforeEach(() => {
+    // The legacy service checks Date.now() as well as its injected write clock.
+    // Pin the fixture's time; otherwise this suite expires five days after CLOSE.
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(new Date('2026-11-28T21:00:00Z'))
+  })
+  afterEach(() => vi.useRealTimers())
+
+  it('still refuses a stale legacy close beyond its original five-day window', async () => {
+    vi.setSystemTime(new Date('2026-12-04T00:00:00Z'))
+    const { db, rows } = memory()
+    await expect(createPaperOrder({
+      userId: 'user-1', portfolioId: 'paper', requestId: 'request-stale-1',
+      ticker: 'AAPL', direction: 'buy', quantity: 1, price: 100, instruction: 'immediate'
+    }, deps(db))).rejects.toMatchObject({ code: 'SIMULATION_PRICE_STALE' })
+    expect(rows.size).toBe(0)
+  })
+
   it('fills an immediate order at the session close and leaves cash reserved only for waiting orders', async () => {
     const { db, rows } = memory()
     const filled = await createPaperOrder({
