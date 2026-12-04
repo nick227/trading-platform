@@ -17,7 +17,7 @@ const SUMMARY = {
   research_lab: { registered: '2026-11-29', tests: 2, supported: [], note: 'every registered test is reported, pass or fail',
     hypotheses: [{ id: 'H01', name: 'short-term reversal (5d)', horizon_sessions: 5, nonoverlapping_dates: 88, rank_ic: 0.018, min_detectable_ic_80pct_power: 0.054, p_holm: 1, supported: false }] },
   research_publication: { strategy: 'trend_momentum_v1', verdict: 'no_proven_edge', holdout_hit_rate: 0.479, baseline_always_up: 0.494, holdout_signals: 595 },
-  strongest_experimental: [{ label: 'discovery:balance_sheet_survivor 1s', n: 50, hit_rate: 0.68, baseline_always_up: 0.43, evidence: 'forward', validation: 'insufficient_independent_periods (1 < 15)' }],
+  strongest_experimental: [{ label: 'discovery:balance_sheet_survivor 1s', n: 50, hit_rate: 0.68, baseline_always_up: 0.43, edge_vs_baseline: 0.25, evidence: 'forward', validation: 'insufficient_independent_periods (1 < 15)' }],
   unavailable: [{ metric: 'verified_headline', reason: 'no forward result or publication has passed validation yet' }],
 }
 
@@ -74,7 +74,7 @@ describe('Potions', () => {
     expect(screen.getByText('Rejected', { selector: 'h2' })).toBeInTheDocument()
     expect(screen.getAllByText('Wikipedia attention').length).toBeGreaterThan(0)
     expect(screen.getByText('Wider after big moves', { selector: 'h3' })).toBeInTheDocument()
-    expect(screen.getByText("Today's move ÷ the stock's average daily move")).toBeInTheDocument()
+    expect(screen.getByText("How big today's move was")).toBeInTheDocument()
     expect(screen.queryByText('Next')).toBeNull()
   })
 
@@ -95,14 +95,14 @@ describe('Findings', () => {
     expect(screen.getAllByText('short-term reversal (5d)').length).toBeGreaterThan(0)
     expect(screen.getByText('No edge', { selector: 'dd' })).toBeInTheDocument()
     expect(screen.getByText(/Needs 15 test periods, has 1/)).toBeInTheDocument()
-    expect(screen.getByText('No forward result or publication has passed validation yet.')).toBeInTheDocument()
+    expect(screen.getByText("Nothing has passed the engine's checks yet.")).toBeInTheDocument()
   })
 
   it('renders nothing when the engine is down', async () => {
     auth = { user: { id: 'a', role: 'admin' } }
     api.fail.add('/alpha-engine/console/summary')
     const { container } = renderAt('/alpha-engine/findings')
-    await screen.findByText('Prices through 2026-12-01')
+    await screen.findByText('Prices up to Dec 1')
     expect(container.querySelector('#ideas')).toBeNull()
   })
 })
