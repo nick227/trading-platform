@@ -423,6 +423,12 @@ export const engineClient = {
     return engineFetch('/api/market/session-close?' + params.toString())
   },
 
+  /** Exact immutable daily execution evidence; never falls back to close quotes. */
+  async getSimulationObservation(ticker, session) {
+    const params = new URLSearchParams({ ticker: String(ticker).toUpperCase(), session })
+    return engineFetch('/api/market/simulation-observation?' + params.toString())
+  },
+
   async getTopRankings(limit = 20, maxFragility = null) {
     // Use base cache key (null) for all requests - filter locally
     const baseCacheKey = getRankingsCacheKey(null)

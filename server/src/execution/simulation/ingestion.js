@@ -1,6 +1,7 @@
+import { DAILY_SIMULATION_MODEL_VERSION } from './contract.js'
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
-import { simulationSession, simulationSessionDateAt } from './calendar.js'
+import { simulationSession, simulationSessionDateAt, SIMULATION_CALENDAR_VERSION } from './calendar.js'
 import { databaseSimulationTime, retainSimulationObservation } from './operational.js'
 
 export function latestCompletedSimulationSession(at) {
@@ -16,6 +17,7 @@ export function latestCompletedSimulationSession(at) {
 /** No completion/adjustment metadata means no executable observation. */
 export function engineSimulationObservation(response, { symbol, session }) {
   if ((response?.symbol ?? response?.ticker) !== symbol || response?.session !== session) throw new Error('simulation_session_observation_mismatch')
+  if (response.modelVersion !== DAILY_SIMULATION_MODEL_VERSION || response.calendarVersion !== SIMULATION_CALENDAR_VERSION) throw new Error('simulation_observation_contract_mismatch')
   return { symbol, session, timeframe: response.timeframe, open: response.open, complete: response.complete,
     source: response.source, sourceVersion: response.sourceVersion, adjustmentBasis: response.adjustmentBasis,
     observedAt: response.observedAt }
@@ -31,7 +33,7 @@ export async function collectSimulationObservations({ db = prisma, engine = engi
     try {
       const existing = await db.simulationObservation.findUnique({ where: { symbol_session_modelVersion: { symbol, session, modelVersion: 'daily_session_v1' } } })
       if (existing) continue
-      const response = await engine.getSessionClose(symbol, session)
+      const response = await engine.getSimulationObservation(symbol, session)
       await retainSimulationObservation(engineSimulationObservation(response, { symbol, session }), { db, now })
       summary.retained++
     } catch (error) { summary.errors.push({ symbol, session, error: String(error.message) }) }

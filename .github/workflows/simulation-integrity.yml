@@ -65,6 +65,22 @@ jobs:
 
       - name: Initialize disposable operational schema
         run: npx prisma db push --schema=server/prisma/schema.prisma --skip-generate
+      - uses: actions/checkout@v4
+        with:
+          repository: nick227/alpha-engine
+          ref: 6f128c081d822ddbf9dc493458f1141d8c7a1945
+          path: .acceptance-alpha-engine
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+      - run: pip install -r .acceptance-alpha-engine/requirements.txt
+      - name: Verified Alpha Engine HTTP evidence and unattended paper settlement
+        working-directory: server
+        env:
+          ENGINE_URL: http://127.0.0.1:18097
+          ALPHA_SIMULATION_SOURCE: ${{ github.workspace }}/.acceptance-alpha-engine
+        run: npx vitest run test/integration/simulationObservationAcceptance.test.js
+
       - name: Atomic operational simulation on MySQL 8
         working-directory: server
         run: npx vitest run --no-file-parallelism test/integration/simulationProcessing.test.js test/integration/simulationAdmission.test.js test/unit/simulationIngestion.test.js test/unit/simulationReplay.test.js test/integration/simulationReplayConformance.test.js
