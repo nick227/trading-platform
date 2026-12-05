@@ -1630,6 +1630,10 @@ model ResearchLedgerEvidence {
   summary     String?   @db.Text
   url         String?   @db.VarChar(500)
   contentHash String    @db.VarChar(64)
+  /// validated | supported | rejected | measured | descriptive | absent (engine evidence)
+  evidenceClass String? @db.VarChar(24)
+  /// Source contract, method, as-of, fingerprint and limitations, as published by the source
+  provenance  Json?
   createdAt   DateTime  @default(now())
 
   @@unique([ownerKind, ownerId, contentHash])

@@ -145,9 +145,18 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
 }
 
 /** Personality outlook: methodology plus ledger state. */
-export async function getPersonalityResearchOutlook(handle, options = {}) {
+/**
+ * `inputAvailability` (from the evidence gateway) marks planned Alpha Engine inputs that are
+ * being served as 'ready': reachable now, first used when research workflows run. It never
+ * upgrades an input to 'available', which means the agent's research already uses it.
+ */
+export async function getPersonalityResearchOutlook(handle, { inputAvailability = null, ...options } = {}) {
   const methodology = methodologyView(handle)
   if (!methodology) return null
+  if (inputAvailability) {
+    methodology.inputs = methodology.inputs.map(i =>
+      i.status === 'planned' && inputAvailability[i.id] === true ? { ...i, status: 'ready' } : i)
+  }
   const state = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: String(handle).toLowerCase() }, options)
   return { handle: String(handle).toLowerCase(), methodology, ...state }
 }

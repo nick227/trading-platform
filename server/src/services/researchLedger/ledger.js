@@ -12,6 +12,7 @@ import {
   isTerminal, kindSpec, normalizeBody, normalizeHeader
 } from './lifecycle.js'
 
+export const EVIDENCE_CLASSES = Object.freeze(['validated', 'supported', 'rejected', 'measured', 'descriptive', 'absent'])
 export const EVIDENCE_SOURCES = Object.freeze(['market', 'filing', 'news', 'engine', 'portfolio', 'tool', 'user_note'])
 
 export class LedgerConflictError extends Error {
@@ -148,7 +149,8 @@ export async function reviseEntry({
 
 /** Evidence is identified by its source, so the same filing or headline is stored once per owner. */
 export async function recordEvidence({
-  ownerKind, ownerId, sourceKind, sourceRef, session, title, summary = null, url = null, observedAt = null
+  ownerKind, ownerId, sourceKind, sourceRef, session, title, summary = null, url = null, observedAt = null,
+  evidenceClass = null, provenance = null
 }, { prismaClient = prisma } = {}) {
   assertOwner(ownerKind, ownerId)
   const at = assertSession(session)
@@ -157,6 +159,10 @@ export async function recordEvidence({
   const name = String(title ?? '').trim().slice(0, 300)
   if (!ref || !name) throw new LedgerValidationError('Evidence needs a source reference and a title', 'sourceRef')
   if (url != null && !/^https:\/\//.test(String(url))) throw new LedgerValidationError('Evidence url must be https', 'url')
+  if (evidenceClass != null && !EVIDENCE_CLASSES.includes(evidenceClass)) throw new LedgerValidationError('Unknown evidence class', 'evidenceClass')
+  if (provenance != null && (typeof provenance !== 'object' || Array.isArray(provenance) || JSON.stringify(provenance).length > 8000)) {
+    throw new LedgerValidationError('Provenance must be an object under 8 KB', 'provenance')
+  }
   const contentHash = createHash('sha256').update(`${sourceKind}:${ref}`).digest('hex')
   const existing = await prismaClient.researchLedgerEvidence.findFirst({ where: { ownerKind, ownerId, contentHash } })
   if (existing) return { evidence: existing, created: false }
@@ -166,7 +172,8 @@ export async function recordEvidence({
         ownerKind, ownerId, sourceKind, sourceRef: ref, session: at, title: name,
         summary: summary == null ? null : String(summary).slice(0, 4000),
         url: url == null ? null : String(url).slice(0, 500),
-        observedAt: observedAt ? new Date(observedAt) : null, contentHash
+        observedAt: observedAt ? new Date(observedAt) : null, contentHash,
+        evidenceClass, provenance: provenance ?? undefined
       }
     })
     return { evidence, created: true }

@@ -191,9 +191,19 @@ function mapProfileRow(profile, isAgentTab) {
     ? (profile.operatedBy?.handle ? `by @${profile.operatedBy.handle}` : `@${profile.handle}`)
     : `@${profile.handle}${profile.research?.mentalityLabel ? ` · ${profile.research.mentalityLabel}` : ''}${profile.broadcasting ? ' · Broadcasting' : ''}`
 
+  const rc = profile.research?.counts
+  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
+  // Open research, most specific first; objectives alone when nothing else is open yet.
+  const open = rc ? [rc.theses && plural(rc.theses, 'thesis', 'theses'), rc.questions && plural(rc.questions, 'question', 'questions'),
+    rc.watching && plural(rc.watching, 'event', 'events'), rc.plans && plural(rc.plans, 'plan', 'plans')].filter(Boolean) : []
+  const researchLine = isPersonality && rc
+    ? (open.length ? open.join(' · ') : plural(rc.objectives, 'standing objective', 'standing objectives'))
+    : null
+
   return {
     id: profile.id,
     kind: isPersonality ? 'personality' : isAgentTab ? 'agent' : 'person',
+    researchLine,
     isAi,
     avatarText: avatarMonogram(profile.displayName, profile.handle),
     name: profile.displayName,
@@ -461,6 +471,11 @@ function CommunityRow({ item }) {
               )}
             </div>
             {item.subline && <span className="tl-community-secondary">{item.subline}</span>}
+            {item.researchLine && (
+              <span className="tl-community-secondary tl-community-research" data-testid="community-research-line">
+                {item.researchLine}
+              </span>
+            )}
           </div>
         </div>
       </td>

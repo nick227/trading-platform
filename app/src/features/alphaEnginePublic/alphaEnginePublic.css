@@ -256,3 +256,8 @@
 .aep-potion__result { margin: 6px 0 0; font-size: 13.5px; display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
 .aep-potion__label { color: var(--tl-muted); font-size: 12px; font-weight: 600; padding-top: 1px; }
 .aep-plainlist--two li { grid-template-columns: minmax(180px, 1fr) 2fr; }
+
+/* Evidence tab */
+.aep-lookup { display: flex; gap: 8px; align-items: center; margin: 4px 0 12px; max-width: 420px; }
+.aep-lookup .tl-input { flex: 1; min-width: 0; }
+.aep-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

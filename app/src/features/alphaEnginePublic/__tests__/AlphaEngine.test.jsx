@@ -55,13 +55,13 @@ beforeEach(() => { auth = { user: null }; api.fail = new Set() })
 describe('/alpha-engine tabs', () => {
   it('everyone: Potions and Accuracy', () => {
     renderAt('/alpha-engine')
-    expect(tabs()).toEqual(['Potions', 'Accuracy'])
+    expect(tabs()).toEqual(['Potions', 'Evidence', 'Accuracy'])
   })
 
   it('admins: Jobs and Findings first', () => {
     auth = { user: { id: 'a', role: 'admin' } }
     renderAt('/alpha-engine/accuracy')
-    expect(tabs()).toEqual(['Jobs', 'Findings', 'Potions', 'Accuracy'])
+    expect(tabs()).toEqual(['Jobs', 'Findings', 'Potions', 'Evidence', 'Accuracy'])
   })
 })
 

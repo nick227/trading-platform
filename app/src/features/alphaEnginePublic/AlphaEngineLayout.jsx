@@ -13,6 +13,7 @@ export function tabsFor(user) {
   return [
     ...(admin ? [{ to: '/alpha-engine', label: 'Jobs', end: true }, { to: '/alpha-engine/findings', label: 'Findings' }] : []),
     admin ? { to: '/alpha-engine/potions', label: 'Potions' } : { to: '/alpha-engine', label: 'Potions', end: true },
+    { to: '/alpha-engine/evidence', label: 'Evidence' },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
   ]
 }

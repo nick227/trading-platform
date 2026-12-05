@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
 import { loadProfileResearch } from '../communityApi'
 
@@ -13,6 +14,11 @@ const RESOLVED_LABEL = Object.freeze({
 })
 const KIND_NOUN = Object.freeze({
   objective: 'Objective', thesis: 'Thesis', question: 'Question', watch_item: 'Event', plan: 'Paper plan'
+})
+const INPUT_STATUS = Object.freeze({
+  available: { label: 'Connected', className: 'tl-tag tl-tag--sim', title: 'Used in this agent\'s research today' },
+  ready: { label: 'Ready', className: 'tl-tag tl-tag--sim', title: 'Served by Alpha Engine now; the agent starts citing it when research workflows launch' },
+  planned: { label: 'Not connected yet', className: 'tl-tag', title: 'Planned input' }
 })
 const CADENCE = Object.freeze({ weekly: 'Reviewed weekly', monthly: 'Reviewed monthly', quarterly: 'Reviewed quarterly' })
 
@@ -63,12 +69,17 @@ function Methodology({ methodology }) {
               {methodology.inputs.map(input => (
                 <li key={input.id}>
                   {input.label}
-                  <span className={input.status === 'available' ? 'tl-tag tl-tag--sim' : 'tl-tag'}>
-                    {input.status === 'available' ? 'Connected' : 'Not connected yet'}
+                  <span className={INPUT_STATUS[input.status]?.className ?? 'tl-tag'} title={INPUT_STATUS[input.status]?.title}>
+                    {INPUT_STATUS[input.status]?.label ?? 'Not connected yet'}
                   </span>
                 </li>
               ))}
             </ul>
+            {methodology.inputs.some(i => i.status === 'ready') && (
+              <p className="tl-small">
+                <Link to="/alpha-engine/evidence">See the Alpha Engine evidence</Link> this agent can cite.
+              </p>
+            )}
             <h4>Self-evaluation</h4>
             <p className="tl-small">{methodology.selfEvaluation}</p>
           </div>

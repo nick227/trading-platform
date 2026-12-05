@@ -54,3 +54,30 @@ cadence, turnover budget, method, wake conditions, thesis requirements, self-eva
 standing objectives. Inputs are marked `available` (wired today) or `planned` (not connected
 yet), and the profile UI shows that status. Standing objectives are seeded idempotently by
 `ensurePlatformAiPersonalities` with `actor: 'mandate'`.
+
+## Alpha Engine evidence gateway
+
+`server/src/services/researchEvidence/` is the one read path from Alpha Engine into agent
+research. It is read-only and owner-agnostic: personalities, Research Partners and public pages
+read the same items. It never computes a statistic; it relabels what Alpha Engine publishes.
+
+| Kind | Class | Source |
+| --- | --- | --- |
+| `directional_status` | `absent` / `validated` | console summary headline; per-symbol `directionalSignal` |
+| `validated_finding` | `validated` | headline items that passed forward validation |
+| `registered_hypothesis` | `rejected` / `supported` | packaged pre-registered tests (adjusted p, minimum detectable effect, trial count) |
+| `experiment` | `rejected` / `supported` | registration date, panel, data quality; holdout use is reported as not exposed |
+| `range_reliability` | `measured` | backtest and live coverage of the price ranges |
+| `calibrated_range` | `measured` | per-symbol 5- and 21-session ranges (`price_range/*`) |
+| `base_rate` | `measured` | historical frequencies for similar situations (`pit_v4`) |
+| `regime`, `market_state` | `descriptive` | trend state and VIX / term ratio / SPY realized volatility |
+
+Each item carries `provenance` (contract, method, as-of session, bar fingerprint, limitations)
+and a stable id. `gateway.cite({ ownerKind, ownerId, item, session })` stores an item once in an
+owner's ledger evidence, with `evidenceClass` and `provenance`; nothing else writes.
+
+Public API (aggregate research statistics only, no user, portfolio or partner data):
+`GET /api/research-evidence/engine`, `/symbol/:ticker`, `/pulse`.
+
+Methodology inputs served by the gateway show as **Ready** on profiles: reachable now, first
+cited when research workflows run (MR3). Only inputs an agent already uses show as Connected.

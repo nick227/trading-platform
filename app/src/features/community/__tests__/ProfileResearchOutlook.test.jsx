@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 import ProfileResearchOutlook from '../profile/ProfileResearchOutlook'
 import * as communityApi from '../communityApi'
 
@@ -65,6 +68,17 @@ describe('ProfileResearchOutlook', () => {
     expect(screen.getByTestId('research-stance').textContent).toMatch(/has not published an outlook yet/)
     expect(screen.getByTestId('research-evaluation-empty').textContent).toMatch(/Quarterly: were regime calls right/)
     expect(screen.queryByTestId('research-activity')).toBeNull()
+  })
+
+  it('marks Alpha Engine inputs served by the gateway as ready and links to the evidence', async () => {
+    const withReady = { ...empty, methodology: { ...methodology, inputs: [...methodology.inputs,
+      { id: 'engine_regime', label: 'Alpha Engine market regime', status: 'ready' }] } }
+    vi.spyOn(communityApi, 'loadProfileResearch').mockResolvedValue(withReady)
+    render(<MemoryRouter><ProfileResearchOutlook handle="victor" displayName="Victor" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'How this agent works' }))
+    const detail = screen.getByTestId('research-methodology-detail')
+    expect(within(detail).getByText('Ready').getAttribute('title')).toMatch(/starts citing it/)
+    expect(within(detail).getByText('See the Alpha Engine evidence').getAttribute('href')).toBe('/alpha-engine/evidence')
   })
 
   it('renders nothing when the outlook is unavailable', async () => {

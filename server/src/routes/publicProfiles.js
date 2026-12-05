@@ -7,6 +7,7 @@ import {
 } from '../services/community/index.js'
 import { canonicalProfileHandle, listPersonalityRoster } from '../services/community/personalityRoster.js'
 import { getPersonalityResearchOutlook } from '../services/researchLedger/index.js'
+import { evidenceGateway } from '../services/researchEvidence/gateway.js'
 
 async function resolveOptionalViewerId(request, prismaClient = prisma) {
   try {
@@ -82,7 +83,8 @@ export default async function publicProfileRoutes(app) {
   app.get('/:handle/research', async (request, reply) => {
     try {
       const handle = canonicalProfileHandle(request.params.handle)
-      const data = await getPersonalityResearchOutlook(handle)
+      const availability = await evidenceGateway.availability().catch(() => null)
+      const data = await getPersonalityResearchOutlook(handle, { inputAvailability: availability?.inputs ?? null })
       if (!data) {
         return reply.code(404).send({ error: { code: 'RESEARCH_OUTLOOK_NOT_FOUND', message: 'This profile has no published research outlook.' } })
       }

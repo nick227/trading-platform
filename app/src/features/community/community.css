@@ -703,3 +703,5 @@
   .tl-research-grid,
   .tl-research-method__detail { grid-template-columns: 1fr; }
 }
+
+.tl-community-research { white-space: normal; color: var(--tl-accent-ink); }
