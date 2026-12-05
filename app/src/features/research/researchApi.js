@@ -6,3 +6,4 @@ export const getProfileResearch = handle => get(`/public/profiles/${encodeURICom
 
 export const getNetwork = () => get('/public/research/network')
 export const getCalendar = (params = {}) => get('/public/research/calendar', params)
+export const getAccuracy = () => get('/public/research/accuracy')

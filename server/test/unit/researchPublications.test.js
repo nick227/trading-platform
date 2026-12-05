@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
-import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork, researchCalendar } from '../../src/services/researchLedger/index.js'
+import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork, researchCalendar, researchAccuracy } from '../../src/services/researchLedger/index.js'
 
 let db
 const o = () => ({ prismaClient: db })
@@ -83,5 +83,22 @@ describe('research publications', () => {
       ['2027-01-10', 'thesis_review', 'victor', 'Risk-off regime']
     ])
     expect(c.items[0]).toMatchObject({ dateBasis: 'estimated', text: 'No regime change.' })
+  })
+
+  it('counts only Alpha Engine grades as grades; self-reviews and unchecked expectations stay separate', async () => {
+    const w = (title, body, status = 'scheduled') => createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'watch_item', status, session: '2026-12-04',
+      title, eventDate: '2026-12-11', eventDateBasis: 'confirmed', body: { eventType: 'scheduled_review', ...body } }, o())
+    await w('SPY week', { expectation: 'SPY closes inside 600–640.', check: { symbol: 'SPY', metric: 'close_within_range', anchorSession: '2026-12-04', horizonSessions: 5, lower: 600, upper: 640 } })
+    await w('QQQ week', { expectation: 'QQQ closes inside 500–540.', check: { symbol: 'QQQ', metric: 'close_within_range', anchorSession: '2026-12-04', horizonSessions: 5, lower: 500, upper: 540 }, grade: { result: 'pass', observedClose: 520, observedSession: '2026-12-11', source: 'alpha-engine', sourceRef: 'ae:grade:1' } })
+    await w('CPI', { expectation: 'CPI does not change the regime.' })
+    const f = await finding('victor', 'Risk-off regime')
+    await correctFinding({ entryId: f.id, note: 'Contango.', correctedText: 'Mild contango.', by: 'tradeloom', session: '2026-12-05' }, o())
+
+    const r = await researchAccuracy(o())
+    expect(r.gradingAvailable).toBe(false)
+    expect(r.totals).toEqual({ checked: 2, passed: 1, missed: 0, awaiting: 1 })
+    expect(r.analysts.find(a => a.handle === 'victor')).toMatchObject({ checked: 2, passed: 1, awaiting: 1, unchecked: 1, corrections: 1, findings: 1 })
+    expect(r.analysts.map(a => a.handle)).not.toContain('maya')
+    expect(r.expectations.map(x => x.symbol).sort()).toEqual(['QQQ', 'SPY'])
   })
 })

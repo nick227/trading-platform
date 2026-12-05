@@ -395,3 +395,46 @@
   .rk-cal__who { grid-column: 1 !important; grid-row: auto; margin-top: 8px; }
 }
 .rk-index-nav { display: flex; gap: 20px; margin-top: 14px; }
+
+/* ---------- Research accuracy ---------- */
+.rk-calib__lede { max-width: 40em; margin: 0 0 28px; }
+.rk-calib__lede strong { font-weight: 600; color: var(--rk-ink); }
+.rk-calib { list-style: none; margin: 0; padding: 0; }
+.rk-calib > li { display: grid; grid-template-columns: 170px minmax(0, 1fr) 220px; gap: 24px; align-items: center; }
+.rk-calib__axis { height: 22px; }
+.rk-calib__ticks { position: relative; height: 22px; }
+.rk-calib__ticks span { position: absolute; transform: translateX(-50%); font: 500 11px/1 var(--rk-ui); color: var(--rk-muted); }
+.rk-calib__row { padding: 14px 0; border-top: 1px solid var(--rk-rule); }
+.rk-calib__name { margin: 0; display: grid; gap: 2px; font: 500 15px/1.3 var(--rk-ui); }
+.rk-calib__track { position: relative; height: 28px; background: linear-gradient(to right, var(--rk-rule) 0 0) center / 100% 1px no-repeat; }
+.rk-calib__target { position: absolute; top: -4px; bottom: -4px; width: 0; border-left: 2px solid var(--rk-ink); }
+.rk-calib__ci { position: absolute; top: 8px; height: 12px; border-radius: 6px; background: var(--rk-band); box-shadow: inset 0 0 0 1px var(--rk-band-edge); }
+.rk-calib__point { position: absolute; top: 7px; width: 14px; height: 14px; margin-left: -7px; border-radius: 50%; background: var(--rk-accent); box-shadow: 0 0 0 3px #fff; }
+.rk-calib__row.is-early .rk-calib__point { background: #fff; box-shadow: inset 0 0 0 2px var(--rk-accent); }
+.rk-calib__value { margin: 0; display: grid; gap: 2px; }
+.rk-calib__value > .rk-num { font: 500 26px/1 var(--rk-display); letter-spacing: -0.02em; }
+.rk-calib__row.is-early .rk-calib__value > .rk-num { color: var(--rk-muted); }
+.rk-calib__key { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 14px; }
+.rk-calib__keyci { display: inline-block; width: 26px; height: 10px; border-radius: 5px; background: var(--rk-band); box-shadow: inset 0 0 0 1px var(--rk-band-edge); }
+.rk-calib__keytarget { display: inline-block; width: 0; height: 14px; border-left: 2px solid var(--rk-ink); margin-left: 10px; }
+.rk-acc__tablewrap { overflow-x: auto; }
+.rk-acc__table { width: 100%; border-collapse: collapse; font: 400 14px/1.4 var(--rk-ui); }
+.rk-acc__table th, .rk-acc__table td { padding: 12px 12px 12px 0; text-align: left; border-bottom: 1px solid var(--rk-rule); white-space: nowrap; }
+.rk-acc__table thead th { font: 600 11.5px/1.2 var(--rk-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--rk-muted); border-bottom-color: var(--rk-ink); }
+.rk-acc__table .rk-num { text-align: right; }
+.rk-acc__table tbody th { font-weight: 500; }
+.rk-acc__table .rk-byline { text-decoration: none; color: inherit; }
+.rk-tally { display: inline-flex; flex-wrap: wrap; gap: 3px; vertical-align: middle; }
+.rk-tally__mark { display: inline-block; width: 10px; height: 10px; border-radius: 2px; vertical-align: -1px; }
+.rk-tally__mark--pass { background: var(--rk-pass, #1f7a4d); }
+.rk-tally__mark--fail { background: var(--rk-fail, #b3362b); }
+.rk-tally__mark--wait { box-shadow: inset 0 0 0 1.5px var(--rk-muted); }
+.rk-acc__note { margin-top: 12px; max-width: 72ch; }
+.rk-acc__note .rk-tally__mark { margin: 0 4px 0 8px; }
+.rk-acc__queue { list-style: none; margin: 0; padding: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(300px, 1fr)); gap: 28px; }
+.rk-acc__queue p { margin: 0 0 6px; }
+@media (max-width: 800px) {
+  .rk-calib > li { grid-template-columns: 1fr; gap: 8px; }
+  .rk-calib__axis { display: none !important; }
+  .rk-calib__track { margin-top: 18px; }
+}
