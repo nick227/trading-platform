@@ -1062,3 +1062,9 @@
 .tl-research-wrong__kind { font-weight: 700; color: var(--tl-neg); }
 .tl-research-hub { display: grid; gap: 16px; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); margin-bottom: 20px; }
 .tl-research-hub > section { min-width: 0; }
+.tl-research-history { margin: 12px 0; }
+.tl-research-history h4 { margin: 10px 0 4px; font-size: 13px; }
+.tl-research-history__list { list-style: none; margin: 0; padding: 0 0 0 10px; border-left: 2px solid var(--tl-line); }
+.tl-research-history__event { margin: 4px 0; }
+.tl-research-history__event p { margin: 1px 0; }
+.tl-research-history__event[data-type="thesis_invalidated"] strong, .tl-research-history__event[data-type="correction"] strong { color: var(--tl-neg); }
