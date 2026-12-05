@@ -1,6 +1,7 @@
 import { Link } from 'react-router-dom'
 import { ContentState } from '../../../components/content/ContentBlocks'
 import { STATUS_LABEL } from '../../platformBots/platformBotsApi'
+import { moneyWhole } from '../../../ui/format'
 import { programPath } from '../paths'
 
 /** Agents and rules on this profile. Names and status, not engine identifiers. */
@@ -19,7 +20,16 @@ export default function ProfilePrograms({ handle, profileName, programs = [] }) 
         : programs.map(program => (
           <article key={program.slug || program.id} className="tl-program-card" data-testid="profile-bot-card">
             <h3>{program.slug ? <Link to={programPath(handle, program.slug)}>{title(program, profileName)}</Link> : title(program, profileName)}</h3>
-            <p className="tl-muted">{STATUS_LABEL[program.status] ?? program.status}</p>
+            <p className="tl-muted tl-program-card__meta">
+              {STATUS_LABEL[program.status] ?? program.status}
+              {Array.isArray(program.symbols) && program.symbols.length > 0 ? ` · ${program.symbols.join(', ')}` : ''}
+              {program.allocatedCapital ? ` · ${moneyWhole(program.allocatedCapital)}` : ''}
+            </p>
+            {program.templateId && (
+              <p className="tl-program-card__link">
+                <Link to={`/strategies/${encodeURIComponent(program.templateId)}`} data-testid="program-rule-link">View rule &amp; backtest →</Link>
+              </p>
+            )}
           </article>
         ))}
     </section>

@@ -24,6 +24,27 @@ function avatarMonogram(displayName, handle) {
   return parts.map(part => part[0] || '').join('').toUpperCase() || '•'
 }
 
+function summarizePurpose(philosophy) {
+  const text = String(philosophy || '').trim()
+  if (!text) return null
+  const firstPara = text.split(/\n\s*\n/)[0].trim()
+  return firstPara.length > 260 ? `${firstPara.slice(0, 257)}…` : firstPara
+}
+
+function syncExplainerText({ capabilities, viewerRelationship, syncDisabled }) {
+  if (!capabilities?.personalitySync) return null
+  if (viewerRelationship?.synced) {
+    return 'Synced — your paper account receives automated updates when this profile broadcasts.'
+  }
+  if (!viewerRelationship?.authenticated) {
+    return 'Sign in to Sync — one click mirrors this profile’s broadcasts into your paper portfolio. No real money.'
+  }
+  if (syncDisabled) {
+    return 'Sync is unavailable while broadcasting is paused. Follow for updates or inspect its rule below.'
+  }
+  return 'One-click Sync mirrors this profile’s broadcasts into your paper portfolio. Pause anytime.'
+}
+
 export default function PublicProfilePage() {
   const { handle, programSlug } = useParams()
   const navigate = useNavigate()
@@ -111,9 +132,13 @@ export default function PublicProfilePage() {
   const waiting = Boolean(viewerRelationship?.synced) && profile.broadcasting && !(receivedActivity || []).length
   const followers = Number(profile.followerCount) || 0
   const syncedCount = Number(profile.syncedCount) || 0
+  const syncDisabled = Boolean(viewerRelationship?.authenticated) && !capabilities?.personalitySync?.available && !viewerRelationship?.synced
+  const syncNote = syncExplainerText({ capabilities, viewerRelationship, syncDisabled })
+  const purpose = summarizePurpose(profile.philosophy) || profile.headline
 
   return (
     <main className="tl-page" data-testid="public-profile-page">
+      <Link to="/profiles" className="tl-back">← Community</Link>
       <header className="tl-profile-banner">
         <div className="tl-avatar" aria-hidden="true">{avatarMonogram(profile.displayName, profile.handle)}</div>
         <div>
@@ -122,7 +147,7 @@ export default function PublicProfilePage() {
             @{profile.handle}
             {ai && <span data-testid="profile-kind-badge"> AI</span>}
           </p>
-          {profile.headline && <p className="tl-body">{profile.headline}</p>}
+          {purpose && <p className="tl-profile-purpose" data-testid="profile-purpose">{purpose}</p>}
           {profile.operatedBy && (
             <p className="tl-meta" data-testid="profile-operated-by">
               Operated by <Link to={profilePath(profile.operatedBy.handle)}>@{profile.operatedBy.handle}</Link>
@@ -149,7 +174,7 @@ export default function PublicProfilePage() {
               synced={viewerRelationship?.synced}
               canFollow={capabilities?.follow?.available}
               showSync={Boolean(capabilities?.personalitySync) && !owner}
-              syncDisabled={Boolean(viewerRelationship?.authenticated) && !capabilities?.personalitySync?.available && !viewerRelationship?.synced}
+              syncDisabled={syncDisabled}
               signedIn={Boolean(viewerRelationship?.authenticated)}
               followBusy={followBusy}
               onFollow={toggleFollow}
@@ -169,6 +194,7 @@ export default function PublicProfilePage() {
             {ownerMember && <Link to="/profile/public" className="tl-btn tl-btn--secondary">Edit profile</Link>}
             {owner && <BroadcastControl profile={profile} onSaved={load} variant="inline" />}
           </div>
+          {syncNote && <p className="tl-sync-explainer" data-testid="sync-explainer">{syncNote}</p>}
           {followError && <p role="alert" className="tl-neg">{followError}</p>}
         </div>
       </header>

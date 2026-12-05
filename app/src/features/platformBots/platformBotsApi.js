@@ -37,36 +37,36 @@ export const ACTIVITY_LABEL = {
 
 // Plain reasons a check didn't trade. Matched by prefix: reason codes carry rule-specific suffixes.
 const WHY_NOT = [
-  ['acted_this_session', 'it already traded today'],
-  ['cadence_not_due', 'it runs on its weekly schedule'],
-  ['research_unavailable', 'external research data isn’t enabled right now'],
-  ['no_qualified_signal', 'no stock met its qualification criteria'],
-  ['skipped_stale_data', 'market data wasn’t fresh enough for this session'],
-  ['provider_disabled', 'its AI research provider isn’t enabled right now'],
-  ['budget_capped', 'it reached its AI research budget cap'],
-  ['risk_per_trade', 'the order exceeded the 2% per-trade safety limit'],
-  ['position_size', 'the order exceeded the single-position cap'],
-  ['rebuy_still_holding', 'it is still holding its current position'],
-  ['rebuy_drop_not_met', 'the price hasn’t dropped enough below its last sale to rebuy'],
-  ['take_profit_not_hit', 'the price hasn’t reached its profit target yet'],
-  ['open_check_complete', 'it checked at market open with no pending orders'],
-  ['open_orders_settled', 'it settled accepted orders at market open'],
-  ['cooldown', 'it’s waiting the set time between trades'],
-  ['price_change', 'the price hasn’t moved enough yet'],
-  ['price_above', 'the price hasn’t reached its buy level'],
-  ['price_below', 'the price hasn’t reached its sell level'],
-  ['trend_filter', 'the market isn’t in an uptrend'],
-  ['position_limit', 'it already holds as many shares as allowed'],
-  ['daily_loss', 'it hit its daily loss limit'],
-  ['relative_volume', 'trading volume is too low'],
-  ['no_research_prediction', 'there’s no research signal for this stock'],
-  ['research', 'there’s no usable research signal'],
-  ['no_position', 'it has no shares to sell'],
-  ['stop_loss_not_hit', 'the price hasn’t fallen to its stop level'],
-  ['market_closed', 'the market was closed'],
-  ['time_window', 'it’s outside its trading hours'],
-  ['inflight', 'an earlier order is still being filled'],
-  ['refused_recently', 'its last order was turned down, so it’s waiting before trying again'],
+  ['acted_this_session', 'it already traded today', 'Already traded today'],
+  ['cadence_not_due', 'it runs on its weekly schedule', 'Runs on its weekly schedule'],
+  ['research_unavailable', 'external research data isn’t enabled right now', 'External research data isn’t enabled right now'],
+  ['no_qualified_signal', 'no stock met its qualification criteria', 'No stock met its qualification criteria'],
+  ['skipped_stale_data', 'market data wasn’t fresh enough for this session', 'Market data wasn’t fresh enough for this session'],
+  ['provider_disabled', 'its AI research provider isn’t enabled right now', 'AI research provider isn’t enabled right now'],
+  ['budget_capped', 'it reached its AI research budget cap', 'Reached its AI research budget cap'],
+  ['risk_per_trade', 'the order exceeded the 2% per-trade safety limit', 'Order exceeded the 2% per-trade safety limit'],
+  ['position_size', 'the order exceeded the single-position cap', 'Order exceeded the single-position cap'],
+  ['rebuy_still_holding', 'it is still holding its current position', 'Still holding its current position'],
+  ['rebuy_drop_not_met', 'the price hasn’t dropped enough below its last sale to rebuy', 'Price hasn’t dropped enough to rebuy'],
+  ['take_profit_not_hit', 'the price hasn’t reached its profit target yet', 'Price hasn’t reached its profit target yet'],
+  ['open_check_complete', 'it checked at market open with no pending orders', 'Checked at market open with no pending orders'],
+  ['open_orders_settled', 'it settled accepted orders at market open', 'Settled accepted orders at market open'],
+  ['cooldown', 'it’s waiting the set time between trades', 'Waiting the set time between trades'],
+  ['price_change', 'the price hasn’t moved enough yet', 'Price hasn’t moved enough yet'],
+  ['price_above', 'the price hasn’t reached its buy level', 'Price hasn’t reached its buy level'],
+  ['price_below', 'the price hasn’t reached its sell level', 'Price hasn’t reached its sell level'],
+  ['trend_filter', 'the market isn’t in an uptrend', 'Market isn’t in an uptrend'],
+  ['position_limit', 'it already holds as many shares as allowed', 'Already holds the maximum shares allowed'],
+  ['daily_loss', 'it hit its daily loss limit', 'Reached its daily loss limit'],
+  ['relative_volume', 'trading volume is too low', 'Trading volume is too low'],
+  ['no_research_prediction', 'there’s no research signal for this stock', 'No verified Alpha Engine signal for this stock'],
+  ['research', 'there’s no usable research signal', 'No usable research signal'],
+  ['no_position', 'it has no shares to sell', 'No shares to sell'],
+  ['stop_loss_not_hit', 'the price hasn’t fallen to its stop level', 'Price hasn’t fallen to its stop level'],
+  ['market_closed', 'the market was closed', 'Market was closed'],
+  ['time_window', 'it’s outside its trading hours', 'Outside configured trading hours'],
+  ['inflight', 'an earlier order is still being filled', 'Earlier order is still being filled'],
+  ['refused_recently', 'its last order was turned down, so it’s waiting before trying again', 'Waiting before retrying after a turned-down order'],
 ]
 
 function whyNot(a) {
@@ -75,6 +75,46 @@ function whyNot(a) {
   if (hit) return hit[1]
   if (/no ranked alpha prediction/i.test(a.summary ?? '')) return 'there’s no research signal for this stock'
   return 'its conditions weren’t met'
+}
+
+export function explainActivity(a) {
+  if (!a) return ''
+  const code = String(a.reason ?? '')
+  const summary = String(a.summary ?? '')
+  if (a.kind === 'waiting' || a.kind === 'rule') {
+    const symMatch = summary.match(/\bfor\s+([A-Z]{1,5})\b/)
+    if (code.startsWith('no_research_prediction') || /no ranked alpha prediction/i.test(summary)) {
+      return symMatch ? `No verified Alpha Engine signal for ${symMatch[1]}` : 'No verified Alpha Engine signal for this stock'
+    }
+    const hit = WHY_NOT.find(([prefix]) => code.startsWith(prefix))
+    if (hit) return hit[2]
+    if (summary && !/_|blocked:/i.test(summary)) return summary
+    return 'Entry or exit conditions weren’t met'
+  }
+  if (a.kind === 'held_by_risk') {
+    return code === 'execution_moderate' || /liquid|volume/i.test(code)
+      ? 'Trading volume too low'
+      : 'Safety check held the order'
+  }
+  if (a.kind === 'error') return 'Could not complete this check'
+  return summary || ACTIVITY_LABEL[a.kind] || ''
+}
+
+export function cleanActivityRows(activity = []) {
+  const seen = new Set()
+  const rows = []
+  for (const item of activity ?? []) {
+    const text = explainActivity(item)
+    if (!text) continue
+    const dateLabel = item.at
+      ? new Date(item.at).toLocaleDateString('en-US', { month: 'short', day: 'numeric', year: 'numeric' })
+      : ''
+    const key = `${dateLabel}|${item.kind}|${text}`
+    if (seen.has(key)) continue
+    seen.add(key)
+    rows.push({ ...item, text })
+  }
+  return rows
 }
 
 const SIDE_WORD = { buy: 'Bought', sell: 'Sold' }

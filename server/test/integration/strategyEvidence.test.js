@@ -130,7 +130,16 @@ describe('platform strategy evidence', () => {
     expect(list.body.data.find((s) => s.templateId === 'tmpl_take_profit_rebuy')).toBeUndefined()
     expect(list.body.data.find((s) => s.templateId === 'tmpl_alpha_research').windows['5Y']).toMatchObject({ status: 'not_backtestable', symbolsTested: 0 })
     const detail = await request(app.server).get('/api/public/strategies/tmpl_momentum_buy')
-    expect(detail.body.data).toMatchObject({ definition: { parameters: { triggerPrice: 'close_before_window' } }, assumptions: expect.any(Array) })
+    expect(detail.body.data).toMatchObject({
+      definition: { parameters: { triggerPrice: 'close_before_window' } },
+      assumptions: expect.any(Array),
+      defaults: {
+        allocatedAmount: 5000,
+        maxOrderNotional: 1000,
+        tickers: ['SPY'],
+        evaluationCadence: expect.objectContaining({ label: expect.any(String), detail: expect.any(String) }),
+      },
+    })
     expect(detail.body.data.workshopAvailable).toBe(true)
     expect(detail.body.data.results).toHaveLength(6)
     expect((await request(app.server).get('/api/public/strategies/nope')).status).toBe(404)

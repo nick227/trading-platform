@@ -119,6 +119,23 @@ describe('Nav', () => {
     expect(adminLink).toBeInTheDocument()
     expect(adminLink).toHaveAttribute('href', '/admin')
   })
+
+  it('always points the TradeLoom masthead to / and does not mark Portfolio active at /', () => {
+    authState.user = null
+    renderNav('/')
+    expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
+    cleanup()
+
+    authState.user = { fullName: 'Ada Lovelace' }
+    renderNav('/')
+    expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
+    cleanup()
+
+    renderNav('/portfolio')
+    expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
+  })
 })
 
 describe('getTradingMode', () => {

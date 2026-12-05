@@ -4,7 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { get } from '../../../api/client'
 import PlatformBotSummary from '../PlatformBotSummary'
 import RecordedPerformance from '../RecordedPerformance'
-import { explainLatest, historyNote } from '../platformBotsApi'
+import { cleanActivityRows, explainActivity, explainLatest, historyNote } from '../platformBotsApi'
 import LiveBotsSection, { featuredBots } from '../../home/public/LiveBotsSection'
 import StrategyDetail from '../../strategies/StrategyDetail'
 import StrategiesIndex from '../../strategies/StrategiesIndex'
@@ -72,12 +72,28 @@ describe('platform bot results components', () => {
     expect(say('error', 'whatever')).toBe('The check couldn’t be completed.')
   })
 
-  it('renders empty states for a bot with nothing recorded yet', () => {
+  it('translates raw activity reason codes into plain English and deduplicates same-day entries', () => {
+    expect(explainActivity({ kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' })).toBe('Market isn’t in an uptrend')
+    expect(explainActivity({ kind: 'waiting', summary: 'No ranked Alpha prediction for SPY', reason: 'no_research_prediction' })).toBe('No verified Alpha Engine signal for SPY')
+    const cleaned = cleanActivityRows([
+      { at: '2026-12-03T05:44:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },
+      { at: '2026-12-02T21:00:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },
+      { at: '2026-12-02T16:00:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },
+      { at: '2026-12-01T21:00:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },
+    ])
+    expect(cleaned.length).toBeLessThanOrEqual(3)
+    expect(cleaned[0].text).toBe('Market isn’t in an uptrend')
+  })
+
+  it('renders compact empty states and omits empty chart and empty transaction table when nothing is recorded yet', () => {
     render(<RecordedPerformance bot={detail()} />)
-    expect(screen.getByTestId('recorded-chart-empty')).toBeInTheDocument()
-    expect(screen.getByTestId('holdings-empty')).toBeInTheDocument()
-    expect(screen.getByTestId('transactions-empty')).toBeInTheDocument()
-    expect(screen.getByTestId('activity-empty')).toBeInTheDocument()
+    expect(screen.queryByTestId('recorded-chart')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('recorded-chart-empty')).not.toBeInTheDocument()
+    expect(screen.getByTestId('recorded-return')).toHaveTextContent('—No trades yet')
+    expect(screen.getByTestId('holdings-empty')).toHaveTextContent('No open positions — holding cash only.')
+    expect(screen.getByTestId('transactions-empty')).toHaveTextContent('No simulated transactions recorded yet.')
+    expect(screen.queryByTestId('transactions-table')).not.toBeInTheDocument()
+    expect(screen.getByTestId('activity-empty')).toHaveTextContent('No activity recorded yet.')
     expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Checked — nothing to report yet.')
 
     cleanup()
@@ -138,20 +154,23 @@ describe('website integration', () => {
     expect(without).toHaveTextContent('No TradeLoom paper bot runs this strategy yet.')
   })
 
-  it('strategy detail shows the recorded bot before the backtest, and labels each', async () => {
+  it('strategy detail shows the recorded paper simulation before historical performance, and labels each', async () => {
     get.mockImplementation(async (url) => {
       if (url === '/public/platform-bots/tmpl_momentum_buy') return traded
       if (url.startsWith('/public/strategies/')) return {
         templateId: 'tmpl_momentum_buy', name: 'Momentum Buy', workshopAvailable: true, description: 'x',
         version: { id: 'sv_1', current: true, published: true, firstSession: '2026-11-20', backtestable: true },
-        definition: { config: { direction: 'buy' }, rules: [] }, assumptions: [], summary: {}, results: [], versions: [],
+        definition: { config: { direction: 'buy' }, rules: [] }, assumptions: [],
+        summary: { '5Y': { status: 'ok', symbolsTested: 1, symbolsTraded: 1, medianReturnPct: 4, medianBuyAndHoldPct: 6, beatBuyAndHold: 0, trades: 2 } },
+        results: [{ symbol: 'SPY', window: '5Y', status: 'ok', results: { capital: 10000, metrics: { returnPct: 4, trades: 2, winRate: 0.5, maxDrawdown: { pct: 5 } }, buyAndHold: { returnPct: 6 } } }],
+        versions: [],
         standard: { windows: ['5Y', '1Y', 'forward'] }, resultTypes: { '5Y': 'historical_backtest', '1Y': 'historical_backtest', forward: 'forward_replay' },
       }
       return null
     })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
     const recorded = await screen.findByTestId('recorded-section')
-    expect(within(recorded).getByText('Recorded paper trading')).toBeInTheDocument()
+    expect(within(recorded).getByRole('heading', { name: 'Performance' })).toBeInTheDocument()
     expect(await within(recorded).findByTestId('recorded-performance')).toBeInTheDocument()
     expect(screen.getByTestId('backtest-label')).toHaveTextContent('Historical backtest')
     expect(screen.getByRole('button', { name: 'Since published (replay)' })).toBeInTheDocument()

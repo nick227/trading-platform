@@ -23,6 +23,11 @@ const LIST_FILTERS = [
   { id: 'grab', label: 'Grab bags' }
 ]
 
+const FOLLOWING_FILTERS = [
+  { id: 'all', label: 'All' },
+  { id: 'following', label: 'Following' }
+]
+
 const SEARCH_COPY = {
   people: 'Search people, handles, or symbols',
   agents: 'Search agents or symbols',
@@ -40,11 +45,24 @@ function normalizeInitialTab(requested) {
   return 'people'
 }
 
-function Segment({ label, value, onChange, items }) {
+function Segment({ label, value, onChange, items, disabled = false, title = undefined }) {
   return (
-    <div className="tl-segment" role="tablist" aria-label={label}>
+    <div
+      className={`tl-segment${disabled ? ' tl-segment--disabled' : ''}`}
+      role="tablist"
+      aria-label={label}
+      aria-disabled={disabled || undefined}
+      title={title}
+    >
       {items.map(item => (
-        <button key={item.id} type="button" role="tab" aria-selected={value === item.id} onClick={() => onChange(item.id)}>
+        <button
+          key={item.id}
+          type="button"
+          role="tab"
+          disabled={disabled}
+          aria-selected={!disabled && value === item.id}
+          onClick={() => { if (!disabled) onChange(item.id) }}
+        >
           {item.label}
         </button>
       ))}
@@ -127,38 +145,50 @@ export default function ProfilesDirectoryPage() {
   }, [listFilter, state.buyLists])
 
   const searchLabel = SEARCH_COPY[tab] || 'Search Community'
+  const followingDisabled = !user || (tab !== 'people' && tab !== 'agents')
+  const followingTitle = !user
+    ? 'Sign in to filter by followed people and agents'
+    : followingDisabled
+      ? 'Available on People and Agents'
+      : undefined
+  const listsDisabled = tab !== 'lists'
+  const listsTitle = listsDisabled ? 'Available on Lists' : undefined
 
   return (
     <main className="tl-page" data-testid="profiles-directory-page">
       <PageIdentity title="Community" action={user ? <Link to="/agents/new" className="tl-btn tl-btn--primary tl-btn--sm">New agent</Link> : null} />
 
       <div className="tl-directory-bar">
-        <label className="tl-directory-search">
-          <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
-          <span className="tl-visually-hidden">{searchLabel}</span>
-          <input
-            type="search"
-            value={query}
-            placeholder={searchLabel}
-            onChange={event => setQuery(event.target.value)}
-          />
-        </label>
-        <div className="tl-directory-controls">
-          <Segment label="Community" value={tab} onChange={handleTabChange} items={TABS} />
-          {state.status === 'ready' && user && (tab === 'people' || tab === 'agents') && (
-            <Segment
-              label="Following filter"
-              value={followingOnly ? 'following' : 'all'}
-              onChange={next => setFollowingOnly(next === 'following')}
-              items={[
-                { id: 'all', label: tab === 'people' ? 'All people' : 'All agents' },
-                { id: 'following', label: 'Following' }
-              ]}
+        <div className="tl-directory-primary">
+          <label className="tl-directory-search">
+            <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
+            <span className="tl-visually-hidden">{searchLabel}</span>
+            <input
+              type="search"
+              value={query}
+              placeholder={searchLabel}
+              onChange={event => setQuery(event.target.value)}
             />
-          )}
-          {state.status === 'ready' && tab === 'lists' && (
-            <Segment label="List types" value={listFilter} onChange={setListFilter} items={LIST_FILTERS} />
-          )}
+          </label>
+          <Segment label="Community" value={tab} onChange={handleTabChange} items={TABS} />
+        </div>
+        <div className="tl-directory-filters">
+          <Segment
+            label="Following filter"
+            value={followingOnly ? 'following' : 'all'}
+            onChange={next => setFollowingOnly(next === 'following')}
+            items={FOLLOWING_FILTERS}
+            disabled={followingDisabled}
+            title={followingTitle}
+          />
+          <Segment
+            label="List types"
+            value={listFilter}
+            onChange={setListFilter}
+            items={LIST_FILTERS}
+            disabled={listsDisabled}
+            title={listsTitle}
+          />
         </div>
       </div>
 

@@ -39,7 +39,7 @@ function prefetchOrders() {
 
 export function prefetchByPath(path) {
   if (path === '/assets' || path === '/opportunities') return prefetchAssets()
-  if (path === '/' || path === '/portfolio') return prefetchPortfolio()
+  if (path === '/portfolio') return prefetchPortfolio()
   if (path === '/orders') return prefetchOrders()
   return null
 }

@@ -423,8 +423,8 @@ body {
 .tl-metric-grid dd { margin: var(--tl-space-1) 0 0; font-size: var(--tl-text-md); font-variant-numeric: tabular-nums; }
 .tl-feed { list-style: none; margin: 0; padding: 0; }
 .tl-feed li {
-  display: grid;
-  grid-template-columns: 128px minmax(0, 1fr);
+  display: flex;
+  justify-content: space-between;
   gap: var(--tl-space-4);
   padding: var(--tl-space-4) 0;
   border-top: 1px solid var(--tl-line);
@@ -436,7 +436,6 @@ body {
   .tl-split, .tl-split--3 { grid-template-columns: 1fr; }
   .tl-profile-banner { grid-template-columns: 64px minmax(0, 1fr); gap: var(--tl-space-4); }
   .tl-avatar { width: 64px; height: 64px; font-size: 20px; }
-  .tl-feed li { grid-template-columns: 96px minmax(0, 1fr); }
 }
 .tl-card-shell > :where(header, section, main, footer) { min-width: 0; }
 
@@ -753,8 +752,7 @@ body {
 
 .tl-feed { list-style: none; margin: 0; padding: 0; }
 .tl-feed-item {
-  display: grid;
-  grid-template-columns: 28px minmax(0, 1fr) auto;
+  display: flex;
   gap: 12px;
   padding: 13px 0;
   border-bottom: 1px solid var(--tl-line);
@@ -868,7 +866,6 @@ div[style*='grid'] > .tl-field, .tl-grid > .tl-field { margin-top: 0; }
   .tl-table { font-size: 14px; }
   .tl-table td, .tl-table th { padding-left: 8px; padding-right: 8px; }
   .tl-detail-inner { padding: 4px 4px 0; }
-  .tl-feed-item { grid-template-columns: 28px minmax(0, 1fr); }
   .tl-feed-time { grid-column: 2; text-align: left; padding-top: 0; }
   .tl-meter-row { grid-template-columns: 92px minmax(0, 1fr) 48px; }
   .tl-asof { text-align: left; }
@@ -1403,7 +1400,6 @@ select.tl-input--inline { width: auto; padding-right: 4px; }
 .tl-workshop-dashboard .tl-section-title { font-size: 16px; }
 .tl-workshop-dashboard .tl-section-head { flex-wrap: wrap; gap: 8px; }
 .tl-workshop-dashboard .tl-section-aside { font-size: 12px; }
-.tl-workshop-dashboard .tl-feed-item { grid-template-columns: 24px minmax(0, 1fr); gap: 10px; }
 .tl-workshop-dashboard .tl-feed-time { grid-column: 2; text-align: left; margin-top: -5px; font-size: 11px; }
 .tl-workshop-dashboard .tl-feed-item--routine { opacity: 1; }
 .tl-moment-bot { display: block; font-size: 12px; font-weight: 600; margin-bottom: 3px; }

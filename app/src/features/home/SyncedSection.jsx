@@ -1,6 +1,8 @@
+import TableSection from '../../ui/TableSection'
 import { useState } from 'react'
 import { unsyncPersonality } from '../community/communityApi'
-import ManagementRow from '../community/relationship/ManagementRow'
+import { Link } from 'react-router-dom'
+import SortableTable, { sortTableRows, toggleTableSort } from '../../ui/SortableTable'
 import StatusMark, { syncStatus } from '../community/relationship/StatusMark'
 import { profilePath } from '../community/paths'
 
@@ -17,6 +19,13 @@ function Unsync({ handle, onDone }) {
   }
   return <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" disabled={busy} onClick={stop}>{busy ? 'Saving…' : 'Unsync'}</button>
 }
+
+const COLUMNS = [
+  { id: 'name', label: 'Profile', value: row => row.displayName || row.handle },
+  { id: 'status', label: 'Status', value: row => syncStatus(row).label },
+  { id: 'detail', label: 'Latest', sortable: false },
+  { id: 'actions', label: 'Actions', sortable: false },
+]
 
 function syncDetail(sync) {
   if (!sync.broadcasting || sync.simulationStatus === 'not_broadcasting') {
@@ -42,30 +51,21 @@ function syncDetail(sync) {
 
 /** Paper-account participation in profiles that broadcast. */
 export default function SyncedSection({ syncs, onUnsync }) {
+  const [sort, setSort] = useState({ column: 'name', direction: 'asc' })
+  const rows = sortTableRows(syncs, COLUMNS, sort)
   return (
-    <section className="tl-section" id="synced" aria-labelledby="portfolio-synced-title">
-      <h2 className="tl-section-title" id="portfolio-synced-title">Synced</h2>
-      {syncs.length === 0
-        ? <p className="tl-muted">No synced profiles.</p>
-        : <div className="tl-studio-card tl-synced-list">
-          {syncs.map(sync => {
-            const status = syncStatus(sync)
-            return (
-              <ManagementRow
-                key={sync.handle}
-                title={sync.displayName || sync.handle}
-                meta={
-                  <>
-                    <StatusMark kind={status.kind}>{status.label}</StatusMark>{' '}
-                    <span>{syncDetail(sync)}</span>
-                  </>
-                }
-                href={profilePath(sync.handle)}
-                action={<Unsync handle={sync.handle} onDone={onUnsync} />}
-              />
-            )
-          })}
-        </div>}
-    </section>
+    <TableSection id="synced" titleId="portfolio-synced-title" title="Synced">
+      <SortableTable columns={COLUMNS} sort={sort} onSort={column => toggleTableSort(setSort, column)} testId="synced-table">
+        {rows.length === 0 ? <tr><td colSpan={COLUMNS.length} className="tl-portfolio-empty">No synced profiles.</td></tr> : rows.map(sync => {
+          const status = syncStatus(sync)
+          return <tr key={sync.handle}>
+            <td><Link to={profilePath(sync.handle)}>{sync.displayName || sync.handle}</Link></td>
+            <td><StatusMark kind={status.kind}>{status.label}</StatusMark></td>
+            <td className="tl-meta">{syncDetail(sync)}</td>
+            <td><Unsync handle={sync.handle} onDone={onUnsync} /></td>
+          </tr>
+        })}
+      </SortableTable>
+    </TableSection>
   )
 }

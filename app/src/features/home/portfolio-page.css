@@ -1,5 +1,5 @@
-/* Portfolio-first signed-in home: a clear summary, then one sortable holdings table. */
-.tl-portfolio-page { max-width: 1120px; }
+/* Portfolio summary and holding details. Shared tables live in sortable-table.css. */
+.tl-portfolio-page { max-width: var(--tl-width); }
 .tl-portfolio-header { display: flex; align-items: center; justify-content: space-between; gap: var(--tl-gap-card); margin-bottom: 28px; }
 .tl-portfolio-header h1 { margin: 0; font-size: clamp(28px,3vw,34px); font-weight: 700; letter-spacing: -.035em; line-height: 1.15; }
 .tl-portfolio-header p { color: var(--tl-muted); font-size: 14px; margin: 10px 0 0; }
@@ -14,28 +14,12 @@
 .tl-portfolio-metric { min-width: 0; }
 .tl-portfolio-metric dt { color: var(--tl-muted); font-size: 13px; line-height: 1.5; margin-bottom: 5px; }
 .tl-portfolio-metric dd { margin: 0; font-size: clamp(19px,2vw,24px); font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.tl-portfolio-investments { margin-top: 40px; min-width: 0; }
-.tl-portfolio-investments__head { display: flex; justify-content: space-between; align-items: baseline; gap: 16px; margin-bottom: 17px; }
-.tl-portfolio-investments__head h2 { margin: 0; font-size: 21px; font-weight: 670; letter-spacing: -.03em; }
-.tl-portfolio-investments__head span { color: var(--tl-muted); font-size: 13px; }
-.tl-portfolio-table-wrap { overflow-x: auto; width: 100%; border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); }
-.tl-portfolio-table { width: 100%; border-collapse: collapse; font-size: 14px; min-width: 560px; }
-.tl-portfolio-table th { background: var(--tl-surface-2); border-bottom: 1px solid var(--tl-line); text-align: left; font-weight: 590; white-space: nowrap; }
-.tl-portfolio-table th.is-numeric, .tl-portfolio-table td.is-numeric { text-align: right; }
-.tl-portfolio-table th button { border: 0; background: transparent; color: var(--tl-ink-2); font-weight: 600; padding: 16px 18px; width: 100%; cursor: pointer; display: inline-flex; gap: 9px; align-items: center; justify-content: flex-start; white-space: nowrap; }
-.tl-portfolio-table th.is-numeric button { justify-content: flex-end; }
-.tl-portfolio-table th button:hover { color: var(--tl-accent-ink); background: var(--tl-surface-3); }
-.tl-portfolio-sort-mark { color: var(--tl-faint); font-size: 14px; }
-.tl-portfolio-table td { border-bottom: 1px solid var(--tl-line); padding: 18px; vertical-align: middle; }
-.tl-portfolio-table tbody tr:last-child > td { border-bottom: 0; }
-.tl-portfolio-table tbody tr.is-expanded { background: var(--tl-surface-2); }
 .tl-portfolio-symbol { padding: 0; color: var(--tl-accent-ink); font-size: 14px; border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 10px; }
 .tl-portfolio-symbol span { color: var(--tl-muted); }
 .tl-portfolio-return-pct { display: block; color: var(--tl-muted); font-size: 12px; margin-top: 3px; }
 .tl-portfolio-empty { text-align: center; padding: 54px 20px !important; }
 .tl-portfolio-empty strong { font-size: 16px; }
 .tl-portfolio-empty p { max-width: 42ch; margin: 8px auto 0; color: var(--tl-muted); line-height: 1.55; }
-.tl-portfolio-table .tl-portfolio-holding-detail { background: var(--tl-surface-2); padding: 0; }
 .tl-portfolio-disclaimer { color: var(--tl-muted); font-size: 12px; margin: 28px 0 0; }
 .tl-portfolio-week { display: grid; grid-template-columns: repeat(7, minmax(0, 1fr)); gap: 8px; list-style: none; margin: 12px 0 0; padding: 0; }
 .tl-portfolio-week li { display: flex; flex-direction: column; align-items: center; gap: 4px; padding: 10px 4px; border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); }
@@ -47,7 +31,7 @@
 .tl-portfolio-bots-empty p { margin: 0; color: var(--tl-muted); }
 @media (max-width: 640px) {
   /* Holdings: keep the value and gain on screen; shares and price live in the row detail. */
-  .tl-portfolio-table { min-width: 0; }
+  #holdings .tl-portfolio-table { min-width: 0; }
   .tl-portfolio-table .is-detail { display: none; }
   .tl-portfolio-table th button, .tl-portfolio-table td { padding-left: 12px; padding-right: 12px; }
   .tl-portfolio-page { padding-top: 24px; }
@@ -56,5 +40,4 @@
   .tl-portfolio-metrics { grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 14px; }
   .tl-portfolio-equity { font-size: clamp(36px,10vw,48px); }
   .tl-portfolio-summary { padding-bottom: 28px; }
-  .tl-portfolio-investments { margin-top: 32px; }
 }
