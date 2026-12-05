@@ -10,7 +10,7 @@ const a = (handle, name) => ({ handle, name })
 const CAL = {
   today: '2026-12-05', from: '2026-11-21', to: '2027-03-05',
   items: [
-    { id: 'p1', date: '2026-12-01', dateBasis: 'confirmed', type: 'expectation', title: 'NVDA week', symbol: 'NVDA', author: a('adrian', 'Adrian'), text: 'Stays in range.', check: { symbol: 'NVDA', lower: 120, upper: 150 }, grade: { result: 'pass', observed: 140 } },
+    { id: 'p1', date: '2026-12-01', dateBasis: 'confirmed', type: 'expectation', title: 'NVDA week', symbol: 'NVDA', author: a('adrian', 'Adrian'), text: 'Stays in range.', check: { symbol: 'NVDA', lower: 120, upper: 150 }, grade: { result: 'pass', observedClose: 140, source: 'alpha-engine' } },
     { id: 'w1', date: '2026-12-09', dateBasis: 'estimated', type: 'corporate', title: 'ORCL Q2 earnings report', symbol: 'ORCL', author: a('maya', 'Maya'), text: 'Move within the 80% range.' },
     { id: 'w2', date: '2026-12-12', dateBasis: 'estimated', type: 'economic', title: 'December CPI release', symbol: null, author: a('victor', 'Victor'), text: 'No regime change.' },
     { id: 't1', date: '2027-03-04', dateBasis: 'scheduled', type: 'thesis_review', title: 'Risk-off regime thesis', symbol: null, author: a('victor', 'Victor'), text: 'Risk-off persists.' }

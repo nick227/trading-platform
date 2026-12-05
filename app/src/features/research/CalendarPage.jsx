@@ -63,7 +63,7 @@ function Item({ item }) {
         <Link to={anchorFor(item)}>{item.title}</Link>
       </p>
       {item.text ? <p className="rk-meta rk-cal__text">{item.text}</p> : null}
-      {item.check ? <RangeBand lower={item.check.lower} upper={item.check.upper} observed={item.grade?.observed ?? null} result={graded ?? null} label={`${item.author.name}'s expectation for ${item.check.symbol}`} /> : null}
+      {item.check ? <RangeBand lower={item.check.lower} upper={item.check.upper} observed={item.grade?.observedClose ?? null} result={graded ?? null} label={`${item.author.name}'s expectation for ${item.check.symbol}`} /> : null}
       {graded ? <p className={`rk-meta rk-verdict rk-verdict--${graded}`}>{graded === 'pass' ? 'Passed Alpha Engine’s grading' : graded === 'fail' ? 'Missed, graded by Alpha Engine' : 'Not gradeable'}</p> : null}
       <Link className="rk-byline rk-cal__who" to={profilePath(item.author.handle)}><AnalystMark handle={item.author.handle} name={item.author.name} size="sm" /><span>{item.author.name}</span></Link>
     </li>
