@@ -485,3 +485,72 @@ describe('answered questions', () => {
     expect(seen).toMatch(/QUESTIONS YOU ANSWERED EARLIER[^\n]*\n2026-12-02 Is VIX elevated\?: Yes, near 21\./)
   })
 })
+
+describe('commissioned research', () => {
+  function labEngine() {
+    const store = new Map()
+    return Object.assign(fakeEngine(), {
+      submitExperimentRequest: vi.fn(async payload => {
+        const request = { ...payload, request_id: 'req_abc12345', preregistration_hash: 'sha256:pre', status: 'queued', result: null }
+        store.set(request.request_id, request)
+        return { request }
+      }),
+      getExperimentRequest: vi.fn(async id => store.get(id)),
+      publish(id, result) { Object.assign(store.get(id), { status: 'published', result }) }
+    })
+  }
+  const mock = fn => new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) =>
+    /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : { model: 'mock', usage: {}, structured: fn(userPrompt, systemPrompt) } })
+
+  it('validates and commissions an experiment, syncs the signed result, and has the agent interpret it', async () => {
+    const { reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    const engine = labEngine()
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'julian', kind: 'objective' } })
+    await createEntry({ ownerKind: 'platform_agent', ownerId: 'julian', kind: 'question', status: 'open', session: '2026-12-01', parentId: objective.id,
+      title: 'Does short-term reversal survive in volatile names?', body: { question: 'Does 5-day reversal rank returns among high-volatility stocks?' } }, { prismaClient: db })
+    let prompt
+    const out = await runResearchSession({ handle: 'julian', session: SESSION, engine, governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: mock((p, sys) => { prompt = sys; return { experiments: [
+        { question: 'Q1', hypothesis: 'Negative 5-day return predicts higher 5-day rank among high-vol stocks', target: 'rank_5s', inputs: ['-1 * r5 * zscore(vol21, 60)', 'os.system'] }] } }) })
+    expect(prompt).toMatch(/LAB VOCABULARY\nTargets: range_5s/)
+    expect(out.rejected.find(r => r.type === 'experiment').reason).toMatch(/unknown name "os"/)
+    expect(engine.submitExperimentRequest).not.toHaveBeenCalled()
+
+    const ok = await runResearchSession({ handle: 'julian', session: '2026-12-07', engine, governor: fakeGovernor(), prismaClient: db,
+      provider: mock(() => ({ experiments: [{ question: 'Q1', hypothesis: 'Negative 5-day return predicts higher 5-day rank among high-vol stocks', target: 'rank_5s', inputs: ['-1 * r5 * zscore(vol21, 60)'], family: 'reversal_vol' }] })) })
+    expect(engine.submitExperimentRequest).toHaveBeenCalledWith(expect.objectContaining({ contract: 'alpha-engine-experiment-request/v1', stage: 'screen',
+      requested_by_agent: 'julian', dataset: 'pit_v4', lane: 'stock', target: 'rank_5s', baseline: 'zero', horizon: 5, family: 'reversal_vol' }))
+    expect(ok.applied.find(a => a.type === 'experiment_commissioned')).toMatchObject({ requestId: 'req_abc12345' })
+    const [x] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'julian', kind: 'experiment' } })
+    await expect(reviseEntry({ entryId: x.id, expectedRevision: 1, session: '2026-12-07', actor: 'model', body: { verdict: 'supported' } }, { prismaClient: db }))
+      .rejects.toThrow(/laboratory sync/)
+
+    engine.publish('req_abc12345', { verdict: 'not_supported', result_id: 'res_1', folds: 5, metrics: { rank_ic: 0.002 }, vs_baseline: { delta_ic: 0.002 }, limitations: ['Screen stage only'] })
+    let next
+    const after = await runResearchSession({ handle: 'julian', session: '2026-12-08', engine, governor: fakeGovernor(), prismaClient: db,
+      provider: mock(p => { next = p; return { interpretations: [{ experiment: 'X1', interpretation: 'Reversal does not rank returns even among volatile names; I am dropping this line.' }] } }) })
+    expect(after.applied.find(a => a.type === 'experiment_updated')).toMatchObject({ status: 'published', verdict: 'not_supported' })
+    expect(next).toMatch(/X1 \[published\] Negative 5-day return[\s\S]*Verdict: not_supported \(screen stage, 5 folds, holdout not used\)\. Metrics: rank_ic 0\.002[\s\S]*NOT YET INTERPRETED/)
+    expect(after.applied.find(a => a.type === 'experiment_interpreted')).toMatchObject({ verdict: 'not_supported' })
+    const ev = await db.researchLedgerEvidence.findMany({ where: { ownerId: 'julian', sourceRef: 'alpha-engine:lab-result:res_1' } })
+    expect(ev[0]).toMatchObject({ evidenceClass: 'rejected', sourceKind: 'engine' })
+  })
+  it('commissions an experiment designed in the plan against the investigation question', async () => {
+    const engine = labEngine()
+    let planPrompt
+    const out = await runResearchSession({ handle: 'julian', session: SESSION, engine, governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt }) => {
+        if (/Plan this session/.test(systemPrompt)) {
+          planPrompt = systemPrompt
+          return { model: 'mock', usage: {}, structured: { question: 'Does vol21 predict big 5-session moves beyond the base rate?', hypothesis: 'It does',
+            experiment: { hypothesis: 'vol21 predicts bigmove_5s beyond the base rate', target: 'bigmove_5s', inputs: ['vol21'] } } }
+        }
+        return { model: 'mock', usage: {}, structured: {} }
+      } }) })
+    expect(planPrompt).toMatch(/LAB VOCABULARY/)
+    expect(out.applied.find(a => a.type === 'experiment_commissioned')).toBeTruthy()
+    const inv = out.applied.find(a => a.type === 'investigation')
+    const [x] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'julian', kind: 'experiment' } })
+    expect(x.parentId).toBe(inv.questionId)
+  })
+})

@@ -480,3 +480,37 @@ export function formatEngineEvidenceForLedger(record, { session = null } = {}) {
     limitations: Array.isArray(record.limitations) ? record.limitations.slice(0, 6) : []
   }
 }
+
+// ── Commissioned laboratory (Antigravity, alpha-engine-experiment-request/v1) ─────────────────────
+export const EXPERIMENT_REQUEST_CONTRACT = 'alpha-engine-experiment-request/v1'
+export const LAB_RESULT_CONTRACT = 'alpha-engine-lab-result/v1'
+
+/**
+ * Pre-register and enqueue a bounded experiment. Alpha Engine validates the spec, forbids holdout,
+ * deduplicates identical specs and enforces quotas. Returns { status: queued | deduplicated |
+ * rejected | quota | unavailable, request?, reason? }.
+ */
+export async function commissionExperiment(engine, spec) {
+  if (typeof engine?.submitExperimentRequest !== 'function') return { status: 'unavailable', reason: 'engine client has no laboratory' }
+  try {
+    const out = await engine.submitExperimentRequest({ ...spec, contract: EXPERIMENT_REQUEST_CONTRACT, stage: 'screen' })
+    if (out?.deduplicated) return { status: 'deduplicated', request: out.request ?? null }
+    return { status: 'queued', request: out?.request ?? out ?? null }
+  } catch (error) {
+    const reason = String(error.message ?? error).replace(/^Alpha Engine \d+: /, '').slice(0, 300)
+    if (error.statusCode === 422) return { status: 'rejected', reason }
+    if (error.statusCode === 429) return { status: 'quota', reason }
+    return { status: 'unavailable', reason }
+  }
+}
+
+/** Read a commissioned experiment; `result` is the signed summary once published. */
+export async function readCommissionedExperiment(engine, requestId) {
+  if (typeof engine?.getExperimentRequest !== 'function') return { status: 'unavailable' }
+  try {
+    const request = await engine.getExperimentRequest(requestId)
+    return { status: 'available', request }
+  } catch (error) {
+    return { status: error.statusCode === 404 ? 'missing' : 'unavailable', reason: String(error.message ?? error).slice(0, 300) }
+  }
+}

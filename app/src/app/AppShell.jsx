@@ -29,7 +29,6 @@ const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/Alpha
 const AlphaEngineIndex = lazy(() => import('../features/alphaEnginePublic/IndexTab'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
 const AlphaEngineEvidence = lazy(() => import('../features/alphaEnginePublic/EvidenceTab'))
-const AlphaEngineLaboratory = lazy(() => import('../features/alphaEnginePublic/LaboratoryTab'))
 const AlphaEngineJobs = lazy(() => import('../features/alphaEnginePublic/JobsTab'))
 const AlphaEngineFindings = lazy(() => import('../features/alphaEnginePublic/FindingsTab'))
 const AlphaEnginePotions = lazy(() => import('../features/alphaEnginePublic/PotionsTab'))
@@ -167,7 +166,6 @@ export function AppShell() {
           <Route path="potions" element={<Suspense fallback={null}><AlphaEnginePotions /></Suspense>} />
           <Route path="accuracy" element={<Suspense fallback={null}><AlphaEngineAccuracy /></Suspense>} />
           <Route path="evidence" element={<Suspense fallback={null}><AlphaEngineEvidence /></Suspense>} />
-          <Route path="laboratory" element={<Suspense fallback={null}><AlphaEngineLaboratory /></Suspense>} />
           <Route path="research" element={<Navigate to="/alpha-engine/potions" replace />} />
           <Route path="admin" element={<Navigate to="/alpha-engine/jobs" replace />} />
           <Route path="lookup" element={<Navigate to="/assets" replace />} />

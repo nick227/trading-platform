@@ -67,10 +67,11 @@ const ACTIVITY_VERB = Object.freeze({
   evaluation: { recorded: 'published a self-evaluation' },
   outlook: { published: 'published an outlook' },
   finding: { published: 'published a finding', retracted: 'retracted a finding' },
-  response: { published: 'replied to a challenge' }
+  response: { published: 'replied to a challenge' },
+  experiment: { queued: 'commissioned an experiment', running: 'has an experiment running', published: 'received a lab result', failed: 'had an experiment fail', cancelled: 'cancelled an experiment', interpreted: 'interpreted a lab result' }
 })
 
-const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook', finding: 'a finding', response: 'a reply' })
+const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook', finding: 'a finding', response: 'a reply', experiment: 'an experiment' })
 
 /** A revision that keeps its status is a revision; one that changes it is named by the new status. */
 export function activityLabel(kind, status, previousStatus = null) {
@@ -168,6 +169,7 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
     findings,
     debates,
     horizonOutlooks,
+    experiments: byKind('experiment').sort((a, b) => b.openedSession.localeCompare(a.openedSession)).slice(0, 8).map(experimentView),
     relationships: ownerKind === 'platform_agent'
       ? (await researchRelationships(ownerId, { prismaClient })).slice(0, 6).map(r => ({ ...r, name: getPersonalityByHandle(r.handle)?.name ?? r.handle }))
       : [],
@@ -236,6 +238,14 @@ export async function getPersonalityResearchOutlook(handle, { inputAvailability 
 }
 
 /** Public view of one research run: what was investigated and what changed. No prompts, no costs. */
+/** A commissioned experiment for display: pre-registered spec, status, signed verdict, interpretation. */
+export function experimentView(v) {
+  const b = v.body ?? {}
+  return { id: v.id, status: v.status, session: v.openedSession, updatedSession: v.updatedSession, hypothesis: b.hypothesis ?? v.title,
+    requestId: b.requestId ?? null, preregistrationHash: b.preregistrationHash ?? null, spec: b.spec ?? null, deduplicated: b.deduplicated === true,
+    verdict: b.verdict ?? null, result: b.result ?? null, interpretation: b.interpretation ?? null }
+}
+
 export function runView(run) {
   const applied = Array.isArray(run.applied) ? run.applied : []
   const rejected = Array.isArray(run.rejected) ? run.rejected : []
@@ -358,7 +368,15 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
       label: HORIZONS[body.horizon].label, session: o.openedSession, coversThrough: body.coversThrough ?? null, stance: body.stance,
       expectations: body.expectations ?? [], changeFromPrevious: body.changeFromPrevious ?? null })
   }
+  const labRows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'experiment' }, orderBy: { updatedAt: 'desc' }, take: 4
+  })
+  const lab = []
+  for (const x of labRows) {
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: x.id, revision: x.currentRevision } })
+    lab.push({ ...experimentView({ ...x, body: rev?.body ?? {}, updatedSession: rev?.session ?? x.openedSession }), handle: x.ownerId, name: getPersonalityByHandle(x.ownerId)?.name ?? x.ownerId })
+  }
   const requests = (await peerRequests({ limit: 4 }, { prismaClient })).map(r => ({ ...r,
     fromName: getPersonalityByHandle(r.from)?.name ?? r.from, toName: getPersonalityByHandle(r.to)?.name ?? r.to }))
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, lab, upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

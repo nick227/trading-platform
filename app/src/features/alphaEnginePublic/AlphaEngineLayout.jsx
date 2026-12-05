@@ -15,7 +15,6 @@ export function tabsFor(user) {
     admin ? { to: '/alpha-engine/potions', label: 'Potions' } : { to: '/alpha-engine', label: 'Potions', end: true },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
     { to: '/alpha-engine/evidence', label: 'Evidence' },
-    { to: '/alpha-engine/laboratory', label: 'Laboratory' },
   ]
 }
 

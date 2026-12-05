@@ -1,4 +1,4 @@
-import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships, Experiment } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -256,6 +256,13 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
       <Methodology methodology={d.methodology} />
 
       {d.findings && <Findings findings={d.findings} name={name} />}
+      {d.experiments?.length > 0 && (
+        <div className="tl-research-experiments" data-testid="research-experiments">
+          <h3 className="tl-research-panel__title">Commissioned experiments <span className="tl-count">{d.experiments.length}</span></h3>
+          <p className="tl-small tl-muted">Tests {name} asked Alpha Engine's laboratory to run. Each is pre-registered before it runs and never uses the holdout period.</p>
+          {d.experiments.map(x => <Experiment key={x.id} item={x} />)}
+        </div>
+      )}
       {(d.relationships?.length > 0 || d.requests?.length > 0) && (
         <div className="tl-research-debates" data-testid="research-collaboration">
           <h3 className="tl-research-panel__title">Working with the other agents</h3>

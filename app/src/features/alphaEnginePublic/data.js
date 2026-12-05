@@ -14,7 +14,4 @@ export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed
 
 export const loadAccuracy = () => get('/alpha-engine/public/accuracy')
 export const loadEvidence = () => get('/alpha-engine/public/evidence')
-export const loadLaboratory = () => get('/alpha-engine/public/laboratory')
-export const loadAnalogs = ({ ticker = 'SPY', horizon = 21, mode = 'macro', topK = 15 } = {}) =>
-  get(`/alpha-engine/public/analogs?ticker=${encodeURIComponent(ticker)}&horizon=${horizon}&mode=${encodeURIComponent(mode)}&top_k=${topK}`)
 export const loadPotions = () => Promise.resolve(potions)

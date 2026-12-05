@@ -46,6 +46,7 @@ const PARENT_KINDS = Object.freeze({
   evaluation: ['objective'],
   finding: ['objective', 'thesis', 'question'],
   response: ['thesis'],
+  experiment: ['question', 'thesis'],
   outlook: []
 })
 
@@ -123,6 +124,9 @@ export async function reviseEntry({
     })
     const nextStatus = status ?? entry.status
     assertTransition(entry.kind, entry.status, nextStatus)
+    if (body && ('result' in body || 'verdict' in body) && entry.kind === 'experiment' && actor !== 'system') {
+      throw new LedgerValidationError('Only the laboratory sync (system) can record an experiment result', 'result')
+    }
     if (body && 'grade' in body && actor !== 'system') {
       throw new LedgerValidationError('Only the independent grader (system) can record a grade', 'grade')
     }

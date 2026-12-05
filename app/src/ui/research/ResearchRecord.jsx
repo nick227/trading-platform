@@ -160,3 +160,29 @@ export function Relationships({ items }) {
     </ul>
   )
 }
+
+const LAB_STATUS = Object.freeze({ queued: 'Queued at the lab', running: 'Running', published: 'Result returned', failed: 'Run failed', cancelled: 'Cancelled', interpreted: 'Result interpreted' })
+const VERDICT = Object.freeze({ supported: 'Supported', not_supported: 'Not supported', inconclusive: 'Inconclusive', error: 'Error' })
+const metricText = o => Object.entries(o ?? {}).slice(0, 4).map(([k, v]) => `${k.replace(/_/g, ' ')} ${typeof v === 'number' ? (Math.abs(v) < 10 ? v.toFixed(3) : v.toFixed(1)) : v}`).join(' · ')
+
+/** A commissioned Alpha Engine experiment: what was pre-registered, the signed verdict and the agent's reading of it. */
+export function Experiment({ item, who: author = null }) {
+  const s = item.spec ?? {}
+  return (
+    <article className="tl-research-experiment" data-testid="research-experiment" data-verdict={item.verdict ?? item.status}>
+      <p className="tl-small tl-muted">
+        {sessionDate(item.session)}{author ? <> · {author}</> : null} · <span className="tl-tag">Commissioned experiment</span>
+        {' · '}{item.verdict ? <strong className="tl-research-experiment__verdict">{VERDICT[item.verdict] ?? item.verdict}</strong> : (LAB_STATUS[item.status] ?? item.status)}
+      </p>
+      <p><strong>{item.hypothesis}</strong></p>
+      <p className="tl-small tl-muted">
+        Pre-registered{item.preregistrationHash ? ` (${String(item.preregistrationHash).replace(/^sha256:/, '').slice(0, 10)})` : ''}: {s.target} via {s.method} on {(s.inputs ?? []).join(', ')} · {s.dataset} · screen stage, no holdout
+        {item.deduplicated ? ' · same test was already registered' : ''}
+      </p>
+      {item.result && (metricText(item.result.metrics) || metricText(item.result.vsBaseline)) && (
+        <p className="tl-small">Result: {[metricText(item.result.metrics), item.result.vsBaseline && Object.keys(item.result.vsBaseline).length ? `vs baseline: ${metricText(item.result.vsBaseline)}` : null].filter(Boolean).join(' · ')}</p>
+      )}
+      {item.interpretation && <p>{item.interpretation}</p>}
+    </article>
+  )
+}

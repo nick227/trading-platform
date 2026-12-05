@@ -73,7 +73,8 @@ export const WORKFLOWS = Object.freeze({
     steps: [
       'Turn each momentum or catalyst idea into a forward test: a dated question with what result would count as confirmation and what as failure.',
       'Before proposing any idea, check the engine registry: if a similar hypothesis was already tested and rejected, cite it and either drop the idea or say what is different.',
-      'Resolve forward tests whose date has arrived using only the evidence provided, and publish a finding for each resolved test, including failures.'
+      'Resolve forward tests whose date has arrived using only the evidence provided, and publish a finding for each resolved test, including failures.',
+      'When an idea differs from what the registry already rejected, commission it as an Alpha Engine laboratory experiment (pre-registered, screened without the holdout) instead of arguing for it: keep one experiment running when you have an untested idea.'
     ],
     finding: 'Publish which of your momentum or catalyst ideas the engine registry has already tested and rejected (cite each), and what you will forward-test instead.',
     must: 'Every new idea must be a question with a due date and explicit confirm/fail criteria; cite registry results when they apply.'

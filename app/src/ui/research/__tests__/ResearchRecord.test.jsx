@@ -63,3 +63,17 @@ describe('collaboration pieces', () => {
     expect(screen.getByTestId('research-request').textContent).toMatch(/Maya asked Victor: “Do ranges widen\?”[\s\S]*Answer by Victor/)
   })
 })
+
+describe('Experiment', () => {
+  it('shows the pre-registered spec, signed verdict and interpretation', async () => {
+    const { Experiment } = await import('../ResearchRecord')
+    wrap(<Experiment item={{ session: '2026-12-07', status: 'interpreted', verdict: 'not_supported', hypothesis: 'Reversal ranks volatile names',
+      preregistrationHash: 'sha256:abcdef1234567890', spec: { target: 'rank_5s', method: 'ridge', inputs: ['-1 * r5'], dataset: 'pit_v4' },
+      result: { metrics: { rank_ic: 0.002 } }, interpretation: 'Dropping this line.' }} />)
+    const t = screen.getByTestId('research-experiment').textContent
+    expect(t).toMatch(/Commissioned experiment · Not supported/)
+    expect(t).toMatch(/Pre-registered \(abcdef1234\): rank_5s via ridge on -1 \* r5 · pit_v4 · screen stage, no holdout/)
+    expect(t).toMatch(/Result: rank ic 0\.002/)
+    expect(t).toMatch(/Dropping this line\./)
+  })
+})
