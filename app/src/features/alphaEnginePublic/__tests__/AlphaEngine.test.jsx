@@ -53,15 +53,15 @@ const tabs = () => within(screen.getByRole('navigation', { name: 'Alpha Engine' 
 beforeEach(() => { auth = { user: null }; api.fail = new Set() })
 
 describe('/alpha-engine tabs', () => {
-  it('everyone: Overview, Library, Evidence, Potions, and Accuracy', () => {
+  it('everyone: Overview, Library, Experiments, Evidence, Potions, and Accuracy', () => {
     renderAt('/alpha-engine')
-    expect(tabs()).toEqual(['Overview', 'Library', 'Evidence', 'Potions', 'Accuracy'])
+    expect(tabs()).toEqual(['Overview', 'Library', 'Experiments', 'Evidence', 'Potions', 'Accuracy'])
   })
 
   it('admins: Jobs, Findings, and Overview first', () => {
     auth = { user: { id: 'a', role: 'admin' } }
     renderAt('/alpha-engine/accuracy')
-    expect(tabs()).toEqual(['Jobs', 'Findings', 'Overview', 'Library', 'Evidence', 'Potions', 'Accuracy'])
+    expect(tabs()).toEqual(['Jobs', 'Findings', 'Overview', 'Library', 'Experiments', 'Evidence', 'Potions', 'Accuracy'])
   })
 })
 

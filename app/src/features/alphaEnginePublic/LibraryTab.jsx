@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useSection } from './useSection'
 import { cleanScientificCopy, loadLibrary } from './data'
 import { Chip, Details, Section, Stats, TabIntro } from './parts'
@@ -225,14 +225,17 @@ export default function LibraryTab() {
                           {item.dataset ? <code className="aep-meta-code">{item.dataset}</code> : null}
                           {item.horizon_sessions ? <span className="aep-meta-tag">{item.horizon_sessions} trading days</span> : null}
                         </div>
-                        <button
-                          type="button"
-                          className="aep-lib-expand"
-                          onClick={() => setExpandedId(isOpen ? null : item.id)}
-                          aria-expanded={isOpen}
-                        >
-                          {isOpen ? 'Hide details' : 'Method & limits'}
-                        </button>
+                        <div className="aep-lib-item__actions">
+                          <Link className="aep-compact-list__action" to={`/alpha-engine/records/${encodeURIComponent(item.id)}`}>Open dossier →</Link>
+                          <button
+                            type="button"
+                            className="aep-lib-expand"
+                            onClick={() => setExpandedId(isOpen ? null : item.id)}
+                            aria-expanded={isOpen}
+                          >
+                            {isOpen ? 'Hide details' : 'Method & limits'}
+                          </button>
+                        </div>
                       </div>
 
                       <h3 className="aep-lib-item__title">{cleanScientificCopy(item.title)}</h3>

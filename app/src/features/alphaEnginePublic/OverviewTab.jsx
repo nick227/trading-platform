@@ -82,7 +82,7 @@ export default function OverviewTab() {
                   </dl>
                   <footer className="aep-ov-card__foot">
                     <span>Dataset: <code>{item.dataset ?? 'sandbox_v1'}</code></span>
-                    <Link to={`/alpha-engine/library?q=${encodeURIComponent(item.id)}`}>Inspect record →</Link>
+                    <Link to={`/alpha-engine/records/${encodeURIComponent(`discovery:${item.id}`)}`}>Inspect dossier →</Link>
                   </footer>
                 </article>
               ))}
@@ -111,7 +111,7 @@ export default function OverviewTab() {
                         <Chip tone="warn">Open</Chip>
                         <span>{cleanScientificCopy(q.label)}</span>
                       </div>
-                      <Link className="aep-compact-list__action" to={`/alpha-engine/library?q=${encodeURIComponent(q.id)}`}>Open ↗</Link>
+                      <Link className="aep-compact-list__action" to={`/alpha-engine/records/${encodeURIComponent(q.id)}`}>Open dossier →</Link>
                     </li>
                   ))}
                 </ul>
@@ -128,7 +128,7 @@ export default function OverviewTab() {
                         <Chip tone={r.status === 'published' ? 'pos' : 'accent'}>{r.status}</Chip>
                         <span><strong>{r.requested_by_agent}:</strong> {cleanScientificCopy(r.hypothesis)}</span>
                       </div>
-                      <Link className="aep-compact-list__action" to={`/alpha-engine/library?q=${encodeURIComponent(r.request_id)}`}>Inspect ↗</Link>
+                      <Link className="aep-compact-list__action" to={`/alpha-engine/experiments/${encodeURIComponent(r.request_id)}`}>Inspect →</Link>
                     </li>
                   ))}
                 </ul>

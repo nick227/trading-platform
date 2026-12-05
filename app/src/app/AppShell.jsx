@@ -31,6 +31,8 @@ const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/Alpha
 const AlphaEngineIndex = lazy(() => import('../features/alphaEnginePublic/IndexTab'))
 const AlphaEngineOverview = lazy(() => import('../features/alphaEnginePublic/OverviewTab'))
 const AlphaEngineLibrary = lazy(() => import('../features/alphaEnginePublic/LibraryTab'))
+const AlphaEngineExperiments = lazy(() => import('../features/alphaEnginePublic/ExperimentsPipelineTab'))
+const AlphaEngineRecordDetail = lazy(() => import('../features/alphaEnginePublic/ExperimentDetailPage'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
 const AlphaEngineEvidence = lazy(() => import('../features/alphaEnginePublic/EvidenceTab'))
 const AlphaEngineJobs = lazy(() => import('../features/alphaEnginePublic/JobsTab'))
@@ -168,6 +170,9 @@ export function AppShell() {
           <Route index element={<Suspense fallback={null}><AlphaEngineIndex /></Suspense>} />
           <Route path="overview" element={<Suspense fallback={null}><AlphaEngineOverview /></Suspense>} />
           <Route path="library" element={<Suspense fallback={null}><AlphaEngineLibrary /></Suspense>} />
+          <Route path="experiments" element={<Suspense fallback={null}><AlphaEngineExperiments /></Suspense>} />
+          <Route path="experiments/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
+          <Route path="records/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
           <Route path="laboratory" element={<Navigate to="/alpha-engine" replace />} />
           <Route path="jobs" element={<AdminRoute><Suspense fallback={null}><AlphaEngineJobs /></Suspense></AdminRoute>} />
           <Route path="findings" element={<AdminRoute><Suspense fallback={null}><AlphaEngineFindings /></Suspense></AdminRoute>} />
