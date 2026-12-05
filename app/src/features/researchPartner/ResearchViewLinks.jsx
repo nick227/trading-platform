@@ -2,6 +2,7 @@ export const RESEARCH_VIEWS = Object.freeze([
   { id: 'research', title: 'Investigate', description: 'Ask questions and review evidence' },
   { id: 'strategies', title: 'Strategies', description: 'Create, test, and review paper strategies' },
   { id: 'monitoring', title: 'Monitoring', description: 'Review new company evidence' },
+  { id: 'record', title: 'Research record', description: 'Agenda, outlooks, graded expectations and how its thinking changed' },
   { id: 'theses', title: 'Hypotheses', description: 'Track conclusions over time' },
   { id: 'activity', title: 'Activity', description: 'See recorded research and paper actions' },
   { id: 'history', title: 'History', description: 'Return to previous investigations' }

@@ -26,9 +26,9 @@ const REFUSAL_LABELS = Object.freeze({
   request: 'requests to unknown agents or without a question'
 })
 
-export async function researchScorecard(handle, { from, to }, { prismaClient = prisma } = {}) {
+export async function researchScorecard(handle, { from, to, ownerKind = 'platform_agent' }, { prismaClient = prisma } = {}) {
   const inPeriod = s => s && s >= from && s <= to
-  const entries = await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind: 'platform_agent', ownerId: handle }, take: 1000 })
+  const entries = await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind, ownerId: handle }, take: 1000 })
   const ids = entries.map(e => e.id)
   const revisions = ids.length ? await prismaClient.researchLedgerRevision.findMany({ where: { entryId: { in: ids } }, take: 4000 }) : []
   const latest = new Map()
@@ -51,7 +51,7 @@ export async function researchScorecard(handle, { from, to }, { prismaClient = p
   const made = (await challengeThreads({ challengerOwnerId: handle, limit: 100 }, { prismaClient })).filter(t => inPeriod(t.session))
   const replyBy = (t, h) => t.replies.find(r => r.by === h)
 
-  const runs = (await prismaClient.researchRun.findMany({ where: { ownerKind: 'platform_agent', ownerId: handle }, take: 400 })).filter(r => inPeriod(r.session))
+  const runs = (await prismaClient.researchRun.findMany({ where: { ownerKind, ownerId: handle }, take: 400 })).filter(r => inPeriod(r.session))
   const refusals = {}
   const investigations = {}
   for (const r of runs) {

@@ -66,7 +66,11 @@ export default function ResearchHistory({ handle, name }) {
   }
   if (state.status === 'loading') return <p className="tl-small tl-muted" role="status">Loading research history…</p>
   if (state.status === 'error' || !state.data) return <p className="tl-small tl-muted">Research history is unavailable right now.</p>
-  const h = state.data
+  return <HistoryRecord history={state.data} />
+}
+
+/** A loaded research history: what did not hold up, then the week-by-week record. */
+export function HistoryRecord({ history: h }) {
   return (
     <div className="tl-research-history" data-testid="research-history">
       <h3 className="tl-research-panel__title">Research history{h.since ? <span className="tl-small tl-muted"> · since {sessionDate(h.since)}</span> : null}</h3>
