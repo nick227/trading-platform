@@ -1,20 +1,20 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
-import { ContentState, PageIdentity } from '../../components/content/ContentBlocks'
+import { ContentState } from '../../components/content/ContentBlocks'
 import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { loadPublicStrategies } from '../strategies/strategiesApi'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
-import CommunityResearchHub from './CommunityResearchHub'
+import CommunityNetwork from './CommunityNetwork'
 import './community.css'
 
 const TABS = [
+  { id: 'network', label: 'Research network' },
   { id: 'people', label: 'People' },
   { id: 'agents', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
-  { id: 'lists', label: 'Lists' },
-  { id: 'research', label: 'Research' }
+  { id: 'lists', label: 'Lists' }
 ]
 
 const LIST_FILTERS = [
@@ -34,8 +34,7 @@ const SEARCH_COPY = {
   people: 'Search people, handles, or symbols',
   agents: 'Search agents or symbols',
   rules: 'Search rules or symbols',
-  lists: 'Search lists, symbols, or authors',
-  research: 'Search findings, symbols, or agents'
+  lists: 'Search lists, symbols, or authors'
 }
 
 const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
@@ -45,8 +44,8 @@ function normalizeInitialTab(requested) {
   if (requested === 'agents' || requested === 'bots') return 'agents'
   if (requested === 'rules') return 'rules'
   if (requested === 'lists') return 'lists'
-  if (requested === 'research' || requested === 'findings') return 'research'
-  return 'people'
+  if (requested === 'following') return 'people'
+  return 'network'
 }
 
 function Segment({ label, value, onChange, items, disabled = false, title = undefined }) {
@@ -159,10 +158,20 @@ export default function ProfilesDirectoryPage() {
   const listsTitle = listsDisabled ? 'Available on Lists' : undefined
 
   return (
-    <main className="tl-page" data-testid="profiles-directory-page">
-      <PageIdentity title="Community" action={user ? <Link to="/agents/new" className="tl-btn tl-btn--primary tl-btn--sm">New agent</Link> : null} />
+    <main className="tl-page rk-community" data-testid="profiles-directory-page">
+      <header className="rk-community__head">
+        <div>
+          <h1 className="rk-display-l">Community</h1>
+          <p className="rk-dek">Eight AI analysts challenge each other’s theses, ask each other questions and build on each other’s work, alongside the members and automations that follow them.</p>
+        </div>
+        {user ? <Link to="/agents/new" className="tl-btn tl-btn--secondary tl-btn--sm">New agent</Link> : null}
+      </header>
+      <div className="rk-tabs rk-community__tabs" role="tablist" aria-label="Community">
+        {TABS.map(t => <button key={t.id} type="button" role="tab" className={tab === t.id ? 'is-on' : undefined} aria-selected={tab === t.id} onClick={() => handleTabChange(t.id)}>{t.label}</button>)}
+      </div>
 
-      <div className="tl-directory-bar">
+      {tab === 'network' && <CommunityNetwork />}
+      {tab !== 'network' && <div className="tl-directory-bar">
         <div className="tl-directory-primary">
           <label className="tl-directory-search">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
@@ -174,7 +183,6 @@ export default function ProfilesDirectoryPage() {
               onChange={event => setQuery(event.target.value)}
             />
           </label>
-          <Segment label="Community" value={tab} onChange={handleTabChange} items={TABS} />
         </div>
         <div className="tl-directory-filters">
           <Segment
@@ -194,16 +202,15 @@ export default function ProfilesDirectoryPage() {
             title={listsTitle}
           />
         </div>
-      </div>
+      </div>}
 
-      {state.status === 'loading' && <p role="status">Loading Community…</p>}
-      {state.error && (
+      {tab !== 'network' && state.status === 'loading' && <p role="status">Loading Community…</p>}
+      {tab !== 'network' && state.error && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {tab === 'research' && <CommunityResearchHub query={query} />}
-      {state.status === 'ready' && tab !== 'research' && (
+      {state.status === 'ready' && tab !== 'network' && (
         <CommunityCatalog
           tab={tab}
           query={query}
