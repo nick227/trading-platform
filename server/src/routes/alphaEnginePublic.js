@@ -6,6 +6,7 @@ import { valuePortfolio } from '../services/portfolioValuationService.js'
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
  *   GET /stock/:ticker   public   research-context v1.2 for the latest engine session
  *   GET /accuracy        public   measured coverage of the weekly / monthly price ranges
+ *   GET /evidence        public   research knowledge registry, base rates, regimes & lab governance
  *   GET /my-stocks       signed in  the user's holdings, each one's research-context, and portfolio risk
  * Nothing here writes to the engine. Each response carries only what the page shows.
  */
@@ -72,6 +73,96 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
       return { data: { session: s.lifecycle?.market_session ?? null, target: 0.8,
         backtest: (f.historical_simulation ?? []).map(pick), live: (f.forward ?? []).map(pick),
         liveScoring: scoring && typeof scoring.pending === 'number' ? { scored: scoring.evaluated ?? 0, waiting: scoring.pending } : null } }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/evidence', async (_request, reply) => {
+    try {
+      let knowledge = null
+      let fallback = null
+      if (engine.getResearchKnowledge) {
+        try {
+          knowledge = await remember('knowledge', () => engine.getResearchKnowledge())
+        } catch (err) {
+          if (![404, 501].includes(err?.statusCode)) throw err
+        }
+      }
+      const s = !knowledge || !knowledge.as_of_session ? await summary().catch(() => null) : null
+      const latestSession = s?.lifecycle?.market_session ?? knowledge?.as_of_session ?? null
+      if (!knowledge) {
+        if (!s) return unavailable(reply)
+        fallback = 'console_summary'
+        const lab = s.research_lab || null
+        const hypotheses = (lab?.hypotheses || []).map((h) => ({
+          id: `pit:${h.id}`,
+          category: 'directional_hypothesis',
+          title: `${h.id}: ${h.name}`,
+          status: h.supported ? 'supported' : 'unsupported',
+          evidence_kind: h.evidence || 'historical_simulation',
+          horizon_sessions: h.horizon_sessions ?? null,
+          sample: { dates: h.dates ?? null, nonoverlapping_dates: h.nonoverlapping_dates ?? null },
+          metrics: {
+            rank_ic: h.rank_ic ?? null,
+            ic_t_nw: h.ic_t_nw ?? null,
+            p_holm: h.p_holm ?? null,
+            min_detectable_ic_80pct_power: h.min_detectable_ic_80pct_power ?? null,
+          },
+          limitations: ['Survivorship-free historical panel simulation, not live trading.'],
+          source_ref: `alpha-engine:pit-findings:${h.id}`,
+        }))
+        knowledge = {
+          contract: 'alpha-engine-research-knowledge/v1',
+          summary: {
+            total_findings: hypotheses.length,
+            directional_hypotheses_tested: hypotheses.length,
+            directional_hypotheses_supported: hypotheses.filter((h) => h.status === 'supported').length,
+            forward_strategies_validated: (s.headline?.items || []).length,
+            forward_strategies_evaluated: (s.strategy_effectiveness?.forward || []).length,
+            base_rate_cells: 0,
+            base_rate_mean_differences: 0,
+            base_rate_std_dispersion_differences: 0,
+            closed_paths_count: 0,
+            lab_experiments_recorded: 0,
+          },
+          findings: hypotheses,
+          calibrated_ranges: {
+            target_coverage: { coverage80: 0.8, coverage50: 0.5 },
+            out_of_universe_simulation: {},
+            production_calibration: s.price_range_forecasts || { historical_simulation: [], forward: [] },
+          },
+          base_rates: null,
+          experiments: { holdout_governance: null, family_trials: [], closed_paths: [], recent_runs: [] },
+          data_quality: lab?.data_quality || null,
+          limitations: ['Served from /api/console/summary fallback; knowledge endpoint not yet active.'],
+        }
+      }
+      const spyRegime = engine.getRegime
+        ? await remember('regime:SPY', () => engine.getRegime('SPY').catch(() => null))
+        : null
+      const spyContext = latestSession && engine.getMarketResearchContext
+        ? await context('SPY', latestSession).catch(() => null)
+        : null
+      return {
+        data: {
+          contract: knowledge.contract,
+          session: latestSession ?? spyRegime?.asOf ?? null,
+          fallback,
+          summary: knowledge.summary ?? null,
+          findings: knowledge.findings ?? [],
+          calibratedRanges: knowledge.calibrated_ranges ?? null,
+          baseRates: knowledge.base_rates ?? null,
+          regime: spyRegime ?? spyContext?.regime ?? null,
+          marketState: spyContext?.marketState ?? null,
+          experiments: knowledge.experiments?.recent_runs ?? [],
+          familyTrials: knowledge.experiments?.family_trials ?? [],
+          closedPaths: knowledge.experiments?.closed_paths ?? [],
+          holdoutGovernance: knowledge.experiments?.holdout_governance ?? null,
+          dataQuality: knowledge.data_quality ?? null,
+          limitations: knowledge.limitations ?? [],
+        },
+      }
     } catch {
       return unavailable(reply)
     }

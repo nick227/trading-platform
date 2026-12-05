@@ -30,6 +30,17 @@ function build({ positions = [], missing = [] } = {}) {
     getPortfolioRisk: vi.fn(async (p) => ({ contract: 'alpha-engine-portfolio-risk/v1', positions: p,
       details: { positions: p.map((x) => ({ ticker: x.ticker, unusualMove: { flag: x.ticker === 'NVDA', return1d: 0.05, band80: [-0.02, 0.02] } })) } })),
     getResearchTask: vi.fn(async () => ({ status_file: { evaluated: { evaluated: 0, pending: 1112 } } })),
+    getResearchKnowledge: vi.fn(async () => ({
+      contract: 'alpha-engine-research-knowledge/v1',
+      as_of_session: '2026-12-01',
+      summary: { total_findings: 1, directional_hypotheses_tested: 16, directional_hypotheses_supported: 0 },
+      findings: [{ id: 'pit:H01', category: 'directional_hypothesis', title: 'H01: reversal', status: 'unsupported', evidence_kind: 'historical_simulation' }],
+      calibrated_ranges: { out_of_universe_simulation: { '5 sessions': { coverage80: 0.791, n: 73914 } } },
+      base_rates: { cells: 404, cells_differ_from_normal: 0, cells_std_spread_differs: 41, notable_dispersion_cells: [] },
+      experiments: { holdout_governance: { policy: 'rolling_monthly_single_use' }, family_trials: [], closed_paths: [], recent_runs: [] },
+      limitations: ['Historical simulation only.'],
+    })),
+    getRegime: vi.fn(async (t) => ({ ticker: t, regime: 'risk_off', asOf: '2026-12-01' })),
   }
   const app = fastify()
   app.register(routes, { engine, valuePortfolio: async () => ({ positions }), cache: cache() })
@@ -79,5 +90,28 @@ describe('/api/alpha-engine/public', () => {
     const r = (await app.inject({ url: '/my-stocks', headers: { 'x-test-user': 'u1' } })).json().data
     expect(r.holdings).toEqual([])
     expect(engine.getPortfolioRisk).not.toHaveBeenCalled()
+  })
+
+  it('evidence: serves canonical research knowledge, falls back on 404, and returns 503 when unreachable', async () => {
+    const { app } = build()
+    const ok = await app.inject({ url: '/evidence' })
+    expect(ok.statusCode).toBe(200)
+    expect(ok.json().data).toMatchObject({
+      contract: 'alpha-engine-research-knowledge/v1',
+      fallback: null,
+      summary: { directional_hypotheses_tested: 16, directional_hypotheses_supported: 0 },
+      baseRates: { cells: 404, cells_std_spread_differs: 41 },
+      regime: { ticker: 'SPY', regime: 'risk_off' },
+    })
+
+    const { app: fbApp, engine: fbEngine } = build()
+    fbEngine.getResearchKnowledge.mockRejectedValueOnce(Object.assign(new Error('not found'), { statusCode: 404 }))
+    const fb = await fbApp.inject({ url: '/evidence' })
+    expect(fb.statusCode).toBe(200)
+    expect(fb.json().data.fallback).toBe('console_summary')
+
+    const { app: downApp, engine: downEngine } = build()
+    downEngine.getResearchKnowledge.mockRejectedValueOnce(Object.assign(new Error('down'), { statusCode: 502 }))
+    expect((await downApp.inject({ url: '/evidence' })).statusCode).toBe(503)
   })
 })

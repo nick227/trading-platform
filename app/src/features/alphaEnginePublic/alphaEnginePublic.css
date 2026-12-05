@@ -256,3 +256,20 @@
 .aep-potion__result { margin: 6px 0 0; font-size: 13.5px; display: grid; grid-template-columns: 72px 1fr; gap: 8px; }
 .aep-potion__label { color: var(--tl-muted); font-size: 12px; font-weight: 600; padding-top: 1px; }
 .aep-plainlist--two li { grid-template-columns: minmax(180px, 1fr) 2fr; }
+
+/* ── Evidence Explorer filters ────────────────────────────────────────── */
+.aep-filters { display: flex; flex-direction: column; gap: 8px; margin-bottom: 12px; }
+.aep-filter-row { display: flex; flex-wrap: wrap; gap: 6px; }
+.aep-filter-pill {
+  appearance: none;
+  border: 1px solid var(--tl-line);
+  background: var(--tl-surface);
+  color: var(--tl-muted);
+  border-radius: var(--tl-radius-pill);
+  padding: 4px 11px;
+  font-size: 12.5px;
+  font-weight: 560;
+  cursor: pointer;
+}
+.aep-filter-pill:hover { color: var(--tl-ink); border-color: var(--tl-line-strong); }
+.aep-filter-pill.is-active { background: var(--tl-accent-soft); color: var(--tl-accent-ink); border-color: transparent; font-weight: 650; }
