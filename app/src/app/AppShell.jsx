@@ -38,6 +38,7 @@ const AlphaEngineAnalogs = lazy(() => import('../features/alphaEnginePublic/Anal
 const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/HorizonsTab'))
 const AlphaEngineFundamentals = lazy(() => import('../features/alphaEnginePublic/FundamentalsTab'))
 const AlphaEngineMacro = lazy(() => import('../features/alphaEnginePublic/MacroTab'))
+const AlphaEngineEvaluation = lazy(() => import('../features/alphaEnginePublic/EvaluationTab'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
 const AlphaEngineEvidence = lazy(() => import('../features/alphaEnginePublic/EvidenceTab'))
 const AlphaEngineJobs = lazy(() => import('../features/alphaEnginePublic/JobsTab'))
@@ -183,6 +184,7 @@ export function AppShell() {
           <Route path="horizons" element={<Suspense fallback={null}><AlphaEngineHorizons /></Suspense>} />
           <Route path="fundamentals" element={<Suspense fallback={null}><AlphaEngineFundamentals /></Suspense>} />
           <Route path="macro" element={<Suspense fallback={null}><AlphaEngineMacro /></Suspense>} />
+          <Route path="evaluation" element={<Suspense fallback={null}><AlphaEngineEvaluation /></Suspense>} />
           <Route path="laboratory" element={<Navigate to="/alpha-engine" replace />} />
           <Route path="jobs" element={<AdminRoute><Suspense fallback={null}><AlphaEngineJobs /></Suspense></AdminRoute>} />
           <Route path="findings" element={<AdminRoute><Suspense fallback={null}><AlphaEngineFindings /></Suspense></AdminRoute>} />

@@ -161,11 +161,30 @@ export default function OverviewTab() {
               ]}
             />
             <div className="aep-ov-banner" role="note">
-              <strong>Point-in-time & holdout governance:</strong> Agent access to locked out-of-sample holdout windows is strictly{' '}
+              <strong>Point-in-time &amp; holdout governance:</strong> Agent access to locked out-of-sample holdout windows is strictly{' '}
               <code>{gov.agent_holdout_access ?? 'forbidden'}</code>. Negative and inconclusive hypotheses remain permanently
               indexed in the <Link to="/alpha-engine/library?status=negative_or_inconclusive">Research Library</Link> so failed directions are never repeated.
             </div>
           </>
+        )}
+      </Section>
+
+      <Section
+        id="ov-modules"
+        title="Scientific Research Instruments"
+        lede="Explore specialized datasets, interactive charts, and independent evaluation dashboards."
+      >
+        {() => (
+          <div className="aep-ov-grid">
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/library"><strong>Research Library →</strong><span className="tl-small tl-muted">Search every finding, including negative &amp; inconclusive tests</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/experiments"><strong>Laboratory Pipeline →</strong><span className="tl-small tl-muted">Open questions, commissioned specs, completed lab runs</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/graph"><strong>Knowledge Graph →</strong><span className="tl-small tl-muted">Interactive lineage linking hypotheses, datasets, and findings</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/analogs"><strong>Historical Analogs →</strong><span className="tl-small tl-muted">Matched episodes &amp; descriptive outcome distributions</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/horizons"><strong>Multi-Horizon Science →</strong><span className="tl-small tl-muted">1s / 5s / 21s / 63s variance scaling and sample sufficiency</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/fundamentals"><strong>Corporate Fundamentals →</strong><span className="tl-small tl-muted">SEC EDGAR XBRL history indexed strictly by filed date</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/macro"><strong>Macro &amp; Cross-Asset →</strong><span className="tl-small tl-muted">ALFRED cycle regimes &amp; volatility correlation matrices</span></Link>
+            <Link className="aep-ov-card aep-row-link" to="/alpha-engine/evaluation"><strong>Independent Evaluation →</strong><span className="tl-small tl-muted">Interval calibration, model benchmarks, and grading rubric</span></Link>
+          </div>
         )}
       </Section>
 
