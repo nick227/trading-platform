@@ -78,30 +78,76 @@ describe('public strategy evidence', () => {
     expect(r).toHaveTextContent('This strategy cannot be evaluated using the available historical testing method.')
     expect(within(r).queryByText('Typical strategy return')).not.toBeInTheDocument()
   })
-  it('detail shows standardized results per symbol, the tested definition and its assumptions', async () => {
-    get.mockResolvedValue(strategy)
+  it('detail shows compact setup bar, performance proof, collapsible stock comparison and methodology', async () => {
+    get.mockResolvedValue({
+      ...strategy,
+      defaults: { allocatedAmount: 5000, maxOrderNotional: 1000, tickers: ['SPY'], evaluationCadence: { label: 'Hourly', detail: 'Evaluated intraday' } },
+    })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
-    expect(await screen.findByTestId('window-summary')).toHaveTextContent('+4.00%across 2 stocks tested')
+    expect(await screen.findByTestId('window-summary')).toHaveTextContent('+4.00%')
+    expect(screen.getByTestId('backtest-label')).toHaveTextContent('8 trades across 2 stocks')
+    expect(screen.getByTestId('program-type')).toHaveTextContent('Rule')
+    expect(screen.getByTestId('program-author')).toHaveTextContent('TradeLoom')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('SPY')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('$5,000')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('$1,000')
+    expect(screen.queryByTestId('symbol-results')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('compare-stocks-disclosure')).getByRole('button'))
     const rows = screen.getAllByTestId('symbol-row')
     expect(rows[1]).toHaveTextContent('0 · the strategy had no shares to sell')
+    fireEvent.click(within(screen.getByTestId('methodology-disclosure')).getByRole('button'))
     expect(screen.getByTestId('tested-definition')).toHaveTextContent('Historical trigger: the last closing price before the selected test period')
     expect(screen.getByTestId('open-in-workshop')).toHaveAttribute('href', '/bots/new?template=tmpl_momentum_buy')
     fireEvent.click(screen.getByRole('button', { name: 'Since published' }))
     expect(screen.getByTestId('window-status')).toHaveTextContent('Results pending')
+    expect(screen.queryByTestId('symbol-results')).not.toBeInTheDocument()
   })
-  it('opens with how it trades, a one-line bottom line, and a chart and table that explain themselves', async () => {
+  it('keeps the main page simple: hero, setup bar, performance with stock pills, and one methodology disclosure', async () => {
     get.mockResolvedValue(strategy)
     render(<MemoryRouter initialEntries={['/strategies/tmpl_momentum_buy']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
-    const definition = await screen.findByTestId('tested-definition')
+    await screen.findByTestId('window-summary')
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
-    expect(headings.indexOf('How it trades')).toBeLessThan(headings.indexOf('Published strategy performance'))
-    expect(definition).toHaveTextContent('At most one trade per symbol per hour')
-    expect(definition).not.toHaveTextContent('Rules and limits')
+    expect(headings).toEqual(['Performance'])
+    expect(screen.getByTestId('program-identity')).toHaveTextContent('Edit stock & budget')
     expect(screen.getByTestId('strategy-bottom-line')).toHaveTextContent('Over 5 years: a typical +4.00% vs +60.00% buying and holding — behind buy and hold on returns.')
-    expect(screen.getByTestId('chart-symbol')).toHaveTextContent('Showing NVDA · choose a stock in the table to compare')
+    expect(screen.getByTestId('chart-symbol')).toHaveTextContent('Showing NVDA · pick a stock below to compare')
+    fireEvent.click(within(screen.getByTestId('compare-stocks-disclosure')).getByRole('button'))
     const [nvda, spy] = screen.getAllByTestId('symbol-vs-hold')
     expect(nvda).toHaveTextContent('Behind 112.0 pts')
     expect(spy).toHaveTextContent('Behind 60.0 pts')
+    fireEvent.click(within(screen.getByTestId('methodology-disclosure')).getByRole('button'))
+    expect(screen.getByTestId('tested-definition')).toHaveTextContent('At most one trade per symbol per hour')
+  })
+  it('places historical backtest proof above a single-line live bot status pill when live bot has 0 trades', async () => {
+    get.mockImplementation(async (url) => {
+      if (url.startsWith('/public/platform-bots/')) {
+        return {
+          templateId: 'tmpl_spy_trend_filter',
+          botId: 'bot_platform_spy_trend_filter',
+          status: 'running',
+          startSession: '2026-12-01',
+          historyState: 'no_trades',
+          startingCapital: 10000,
+          cash: 10000,
+          transactionCount: 0,
+          openPositions: 0,
+          activity: [{ at: '2026-12-02T21:00:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' }],
+          configuration: { symbols: ['SPY'], capital: 10000 },
+        }
+      }
+      return {
+        ...strategy,
+        templateId: 'tmpl_spy_trend_filter',
+        name: 'Trend hold',
+      }
+    })
+    render(<MemoryRouter initialEntries={['/strategies/tmpl_spy_trend_filter']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
+    const historical = await screen.findByTestId('historical-section')
+    const recorded = await screen.findByTestId('recorded-section')
+    expect(historical.compareDocumentPosition(recorded) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    expect(screen.queryByTestId('recorded-kpis')).not.toBeInTheDocument()
+    expect(recorded).toHaveTextContent('Paper bot running · Watching SPY since Dec 1, 2026 · No trades yet (market isn’t in an uptrend).')
+    expect(recorded).not.toHaveTextContent('trend_filter_not_confirmed')
   })
   it('states the bottom line only from published figures', () => {
     expect(bottomLine({ status: 'ok', medianReturnPct: 64.87, medianBuyAndHoldPct: 80.03, symbolsTested: 10, medianDrawdownPct: 22.39, lowerDrawdownThanBuyAndHold: 7 }, '5Y'))
@@ -133,21 +179,48 @@ describe('public strategy evidence', () => {
 })
 
 describe('redesigned versions', () => {
-  it('shows objective, benchmark, development/holdout windows, drawdown comparison and earlier versions', async () => {
+  it('keeps technical methodology and version history collapsed by default, and reveals design and earlier versions when opened', async () => {
     const design = { developmentEnd: '2025-11-21', objective: 'Limit losses on each position.', benchmark: 'Buy & hold; judged mainly on maximum drawdown.', parameterBasis: 'Conventional values, not fitted.' }
     const sum = { status: 'ok', symbolsTested: 2, symbolsTraded: 2, medianReturnPct: 10, medianBuyAndHoldPct: 20, beatBuyAndHold: 0, worstDrawdownPct: 15, trades: 30, exits: 6, medianDrawdownPct: 12, medianBuyAndHoldDrawdownPct: 30, lowerDrawdownThanBuyAndHold: 2, medianTimeInMarketPct: 80 }
     get.mockResolvedValue({ ...strategy, templateId: 'tmpl_loss_guard', design, version: { ...strategy.version, current: true }, standard: { windows: ['5Y', '1Y', 'forward', 'development', 'holdout'] },
       summary: { ...strategy.summary, development: sum, holdout: { ...sum, medianReturnPct: -1 } },
       versions: [{ id: 'sv_new0000000000000', current: true, selected: true, firstSession: '2026-11-24' }, { id: 'sv_old0000000000000', current: false, selected: false, firstSession: '2026-11-23' }] })
     render(<MemoryRouter initialEntries={['/strategies/tmpl_loss_guard']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
-    // Methodology is always visible: no collapsible sections.
+    await screen.findByTestId('program-methodology')
+    expect(screen.queryByTestId('strategy-design')).not.toBeInTheDocument()
+    fireEvent.click(within(screen.getByTestId('methodology-disclosure')).getByRole('button'))
     expect(await screen.findByTestId('strategy-design')).toHaveTextContent('Limit losses on each position.')
     expect(screen.getByTestId('strategy-design')).toHaveTextContent('After Nov 21, 2025')
-    expect(screen.queryByRole('button', { name: /How this strategy is defined|Previous published versions/ })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Later historical test' }))
     expect(screen.getByTestId('window-summary')).toHaveTextContent('−1.00%')
-    expect(screen.getByTestId('drawdown-benchmark')).toHaveTextContent('12.00%Buy and hold 30.00% · smaller on 2 of 2')
     expect(within(screen.getByTestId('version-list')).getByRole('link', { name: 'old00000' })).toHaveAttribute('href', '/strategies/tmpl_loss_guard?version=sv_old0000000000000')
+  })
+
+  it('shows one calm empty message instead of repeated unavailable rows when historical tests are unavailable', async () => {
+    get.mockResolvedValue({
+      ...strategy,
+      templateId: 'tmpl_alpha_research',
+      name: 'Alpha Research Follower',
+      tags: ['research'],
+      defaults: { allocatedAmount: 5000, maxOrderNotional: 1000, tickers: ['SPY'], evaluationCadence: { label: 'Market hours', detail: 'Evaluated intraday' } },
+      version: { ...strategy.version, backtestable: false, reason: 'Research strategies can’t be backtested yet.' },
+      summary: {
+        '5Y': { status: 'not_backtestable', reason: 'Research strategies can’t be backtested yet.' },
+        '1Y': { status: 'not_backtestable', reason: 'Research strategies can’t be backtested yet.' },
+        forward: { status: 'not_backtestable', reason: 'Forward evaluation not configured.' },
+      },
+      results: [
+        { symbol: 'AAPL', window: '5Y', status: 'not_backtestable' },
+        { symbol: 'SPY', window: '5Y', status: 'not_backtestable' },
+      ],
+    })
+    render(<MemoryRouter initialEntries={['/strategies/tmpl_alpha_research']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
+    expect(await screen.findByTestId('window-status')).toHaveTextContent('No trades recorded yet')
+    expect(screen.getByTestId('window-status')).toHaveTextContent('Alpha Engine research rules can’t be backtested historically.')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('$5,000')
+    expect(screen.queryByTestId('not-backtestable')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('symbol-results')).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: '5 years' })).not.toBeInTheDocument()
   })
 })
 
@@ -160,20 +233,25 @@ describe('AI strategy presentation', () => {
     tags: ['ai', 'openai'],
     version: { ...strategy.version, backtestable: false },
     standard: { windows: ['5Y', '1Y', 'forward'] },
+    defaults: { allocatedAmount: 10000, maxOrderNotional: 2000, tickers: ['SPY', 'QQQ'], evaluationCadence: { label: 'Daily', detail: 'Evaluated after close' } },
     definition: { ...strategy.definition, config: { allocatedAmount: 10000, maxOrderNotional: 2000 }, rules: [] },
   }
 
-  it('shows compact AI identity, paper settings and only the forward window', async () => {
+  it('uses the universal template for AI Agents with compact setup bar, clear CTA and clean empty state', async () => {
     get.mockImplementation(async (path) => path.includes('/decisions') ? { decisions: [] } : aiStrategy)
     render(<MemoryRouter initialEntries={['/strategies/tmpl_ai_catalyst_momentum']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'AI Momentum & Technical Breakout' })).toBeInTheDocument()
+    expect(screen.getByTestId('program-type')).toHaveTextContent('AI Agent')
+    expect(screen.getByTestId('program-author')).toHaveTextContent('TradeLoom')
     expect(screen.queryByTestId('open-in-workshop')).not.toBeInTheDocument()
+    expect(screen.getByTestId('create-ai-agent')).toHaveAttribute('href', '/agents/new')
     expect(screen.queryByRole('button', { name: 'Since published' })).not.toBeInTheDocument()
-    expect(screen.queryByText('Forward paper')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '5 years' })).not.toBeInTheDocument()
-    expect(screen.getByText('Starting simulated capital')).toBeInTheDocument()
-    expect(screen.getByText('$10,000')).toBeInTheDocument()
-    expect(screen.getByTestId('tested-definition')).not.toHaveTextContent('Buys each symbol')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('Budget')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('$10,000')
+    expect(screen.getByTestId('program-settings')).toHaveTextContent('$2,000')
+    expect(screen.getByTestId('window-status')).toHaveTextContent('Results pending')
+    expect(screen.queryByTestId('ai-decision-feed')).not.toBeInTheDocument()
   })
 
   it('does not imply execution is planned when AI proposed no orders', async () => {

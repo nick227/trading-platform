@@ -1,3 +1,4 @@
+import TableSection from '../../ui/TableSection'
 import { Fragment, useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useSearchParams } from 'react-router-dom'
 import { get } from '../../api/client'
@@ -7,9 +8,9 @@ import { loadMySyncs, loadSavedLists } from '../community/communityApi'
 import { loadTransactions } from './homeApi'
 import SyncedSection from './SyncedSection'
 import SavedListsSection from './SavedListsSection'
+import SortableTable, { toggleTableSort } from '../../ui/SortableTable'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
 import { useBotControls } from '../../ui/useBotControls'
-import ActivityFeed from '../../ui/ActivityFeed'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
@@ -41,21 +42,6 @@ async function loadPortfolio(portfolioId) {
     transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
     portfolios: portfoliosResult.status === 'fulfilled' && Array.isArray(portfoliosResult.value) ? portfoliosResult.value : [],
   }
-}
-
-function acquisitionActivity(transactions, simulated) {
-  return (transactions ?? []).filter(row => row.status === 'filled' && Number(row.filledQuantity) > 0).map(row => {
-    const sell = String(row.side).toLowerCase() === 'sell'
-    return {
-      id: `fill:${row.id}`,
-      at: row.filledAt || row.createdAt,
-      kind: 'trade',
-      category: 'fill',
-      title: `${sell ? 'Sold' : 'Bought'} ${shares(row.filledQuantity)} at ${money(row.filledPrice)}`,
-      symbol: row.symbol,
-      simulated
-    }
-  })
 }
 
 export function sortPortfolioPositions(positions, column, direction = 'desc') {
@@ -113,7 +99,6 @@ export default function PortfolioPage() {
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
   const [sort, setSort] = useState({ column: 'marketValue', direction: 'desc' })
   const [open, setOpen] = useState(null)
-  const [showAllActivity, setShowAllActivity] = useState(false)
   const [showAllHoldings, setShowAllHoldings] = useState(false)
 
   const selectedId = params.get('portfolio')
@@ -135,7 +120,7 @@ export default function PortfolioPage() {
   // Old /bots and /history links land on these sections.
   useEffect(() => {
     if (state.status !== 'ready' || !location.hash) return
-    document.getElementById(location.hash.slice(1))?.scrollIntoView?.({ block: 'start' })
+    document.getElementById(location.hash === '#activity' ? 'transactions' : location.hash.slice(1))?.scrollIntoView?.({ block: 'start' })
   }, [state.status, location.hash])
 
   const controls = useBotControls(fn => setState(current => current.data
@@ -145,14 +130,10 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
-  const activity = useMemo(() => acquisitionActivity(data?.transactions, data?.valuation?.simulated === true)
-    .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
   const portfolios = data?.portfolios ?? []
   const accountLabel = v?.environment ? portfolioTypeLabel(v.environment) : (v?.simulated ? 'TradeLoom Paper' : 'Portfolio')
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
-  const chooseSort = column => setSort(current => ({
-    column, direction: current.column === column && current.direction === 'desc' ? 'asc' : 'desc',
-  }))
+  const chooseSort = column => toggleTableSort(setSort, column)
 
   return <main className="tl-page tl-portfolio-page" data-testid="portfolio-page">
     <EmergencyBanner stop={stop} onClear={clear} />
@@ -189,9 +170,6 @@ export default function PortfolioPage() {
         {v?.fillCount === 0 && v.source !== 'none' && v.source !== 'unavailable' && <p className="tl-portfolio-no-trades" data-testid="portfolio-all-cash">
           All cash — no trades yet.
         </p>}
-        {v?.pricesAsOf && v.fillCount > 0 && <p className="tl-portfolio-valued-at" data-testid="as-of">
-          At the {sessionDate(v.pricesAsOf)} close
-        </p>}
         {v?.equity == null && v?.unpricedSymbols?.length > 0 &&
           <p className="tl-portfolio-valued-at">Total unavailable because current prices are missing for {v.unpricedSymbols.join(', ')}.</p>}
         {data.valuationError && <p role="alert">{data.valuationError}</p>}
@@ -204,61 +182,12 @@ export default function PortfolioPage() {
         </dl>}
       </section>
 
-      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
-          {activity.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
-        </div>
-        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
-      </section>
-
-      <SyncedSection
-        syncs={data.syncs ?? []}
-        onUnsync={handle => setState(current => current.data ? {
-          ...current,
-          data: { ...current.data, syncs: current.data.syncs.filter(sync => sync.handle !== handle) }
-        } : current)}
-      />
-      <SavedListsSection lists={data.savedLists ?? []} />
-
       <PendingOrders rows={data.transactions ?? []} />
 
-      <section className="tl-section" id="transactions" aria-labelledby="portfolio-transactions-title">
-        <h2 className="tl-section-title" id="portfolio-transactions-title">Transactions</h2>
-        <TransactionsTable
-          transactions={(data.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
-            id: row.id,
-            session: String(row.filledAt || row.createdAt || '').slice(0, 10),
-            side: String(row.side || '').toLowerCase(),
-            symbol: row.symbol,
-            quantity: row.filledQuantity ?? row.quantity,
-            price: row.filledPrice,
-            value: Number(row.filledQuantity ?? row.quantity) * Number(row.filledPrice),
-            realizedPnl: null
-          }))}
-          emptyTitle="No transactions yet"
-          emptyDescription="Buys and sells on this paper account are listed here."
-        />
-      </section>
-
-      {v && v.source !== 'none' && <section className="tl-portfolio-investments" id="holdings" aria-labelledby="portfolio-holdings-title">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-holdings-title">Holdings{positions.length > 0 && <span className="tl-count">{positions.length}</span>}</h2>
-          {positions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllHoldings(value => !value)}>{showAllHoldings ? 'Show less' : 'View all'}</button>}
-        </div>
-        <div className="tl-portfolio-table-wrap">
-          <table className="tl-portfolio-table" data-testid="holdings-table">
-            <thead><tr>{COLUMNS.map(col => <th key={col.id}
-              scope="col" aria-sort={sort.column === col.id ? (sort.direction === 'asc' ? 'ascending' : 'descending') : 'none'}
-              className={`${col.numeric ? 'is-numeric' : ''}${col.detail ? ' is-detail' : ''}`}>
-              <button type="button" onClick={() => chooseSort(col.id)}
-                aria-label={`Sort by ${col.label}`}>
-                {col.label}<span aria-hidden="true" className="tl-portfolio-sort-mark">
-                  {sort.column === col.id ? (sort.direction === 'asc' ? '↑' : '↓') : '↕'}
-                </span>
-              </button>
-            </th>)}</tr></thead>
-            <tbody>
+      {v && v.source !== 'none' && <TableSection id="holdings" titleId="portfolio-holdings-title"
+        title={<>Holdings</>}
+        action={positions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllHoldings(value => !value)}>{showAllHoldings ? 'Show less' : 'View all'}</button>}>
+        <SortableTable columns={COLUMNS} sort={sort} onSort={chooseSort} testId="holdings-table">
               {!sorted.length ? <tr><td colSpan={COLUMNS.length} className="tl-portfolio-empty">
                 <strong>No recorded simulated holdings.</strong>
               </td></tr> : (showAllHoldings ? sorted : sorted.slice(0, 5)).map(p => {
@@ -285,16 +214,35 @@ export default function PortfolioPage() {
                   </td></tr>}
                 </Fragment>
               })}
-            </tbody>
-          </table>
-        </div>
-      </section>}
-      <p className="tl-portfolio-disclaimer">
-        {v?.environment === 'alpaca_paper'
-          ? 'Alpaca Paper · Reported by the connected paper account. Not a TradeLoom simulated balance.'
-          : v?.simulated ? 'TradeLoom Paper · Simulated account. Not a real-money brokerage balance.'
-          : 'Balances and prices are provided by your connected account.'}
-      </p>
+        </SortableTable>
+      </TableSection>}
+
+      <TableSection id="transactions" titleId="portfolio-transactions-title" title="Transactions">
+        <TransactionsTable
+          transactions={(data?.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
+            id: row.id,
+            session: String(row.filledAt || row.createdAt || '').slice(0, 10),
+            side: String(row.side || '').toLowerCase(),
+            symbol: row.symbol,
+            quantity: row.filledQuantity ?? row.quantity,
+            price: row.filledPrice,
+            value: Number(row.filledQuantity ?? row.quantity) * Number(row.filledPrice),
+            realizedPnl: null
+          }))}
+          emptyTitle="No transactions yet"
+          emptyDescription="Buys and sells on this paper account are listed here."
+        />
+      </TableSection>
+
+      <SavedListsSection lists={data.savedLists ?? []} />
+      
+      <SyncedSection
+        syncs={data.syncs ?? []}
+        onUnsync={handle => setState(current => current.data ? {
+          ...current,
+          data: { ...current.data, syncs: current.data.syncs.filter(sync => sync.handle !== handle) }
+        } : current)}
+      />
     </>}
   </main>
 }

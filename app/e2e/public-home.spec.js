@@ -1,139 +1,331 @@
 import { test, expect } from '@playwright/test'
 
+const SAMPLE_BOTS = [
+  {
+    templateId: 'tmpl_ai_catalyst_momentum',
+    botId: 'bot_canonical_ai_catalyst_momentum',
+    name: 'AI Momentum & Technical Breakout',
+    kind: 'ai',
+    status: 'running',
+    historyState: 'limited',
+    startSession: '2026-11-20',
+    asOf: '2026-12-01',
+    sessionsTracked: 7,
+    startingCapital: 10000,
+    equity: 10420,
+    returnPct: 4.2,
+    transactionCount: 6,
+    openPositions: 2,
+    benchmark: { symbol: 'SPY', returnPct: 1.8 },
+    lastTransactionAt: '2026-12-01T20:15:00Z',
+  },
+  {
+    templateId: 'tmpl_spy_trend_filter',
+    botId: 'bot_canonical_spy_trend',
+    name: 'Trend hold',
+    kind: 'rules',
+    status: 'running',
+    historyState: 'no_trades',
+    startSession: '2026-11-24',
+    asOf: '2026-12-01',
+    sessionsTracked: 5,
+    startingCapital: 10000,
+    equity: 10000,
+    returnPct: 0,
+    transactionCount: 0,
+    openPositions: 0,
+    benchmark: { symbol: 'SPY', returnPct: 1.8 },
+    lastEvaluationAt: '2026-12-01T21:00:00Z',
+  },
+]
+
+const SAMPLE_PROFILES = [
+  {
+    id: 'prof_julian',
+    handle: 'julian',
+    displayName: 'Julian',
+    profileKind: 'platform_personality',
+    headline: 'Curious, adaptable, inventive',
+    methodologyTags: ['Hypothesis-seeking'],
+    symbols: ['SPY', 'QQQ'],
+    evaluationCadence: { label: 'Daily', detail: 'Evaluated at close' },
+    hasRecordedSimulation: true,
+    simulatedCapital: 10000,
+    transactionCount: 4,
+    publishedResearchCount: 2,
+  },
+  {
+    id: 'prof_maya',
+    handle: 'maya',
+    displayName: 'Maya',
+    profileKind: 'platform_personality',
+    headline: 'Technology-focused, precise',
+    methodologyTags: ['Evidence-first'],
+    symbols: ['QQQ'],
+    evaluationCadence: 'Daily',
+    hasRecordedSimulation: true,
+    simulatedCapital: 10000,
+    transactionCount: 1,
+    publishedResearchCount: 1,
+  },
+  {
+    id: 'prof_evelyn',
+    handle: 'evelyn',
+    displayName: 'Evelyn',
+    profileKind: 'platform_personality',
+    headline: 'Methodical, composed, disciplined',
+    methodologyTags: ['Evidence-first'],
+    symbols: ['SPY'],
+    evaluationCadence: 'Daily',
+    hasRecordedSimulation: true,
+    simulatedCapital: 10000,
+    transactionCount: 5,
+    publishedResearchCount: 3,
+  },
+  {
+    id: 'prof_marcus',
+    handle: 'marcus',
+    displayName: 'Marcus',
+    profileKind: 'platform_personality',
+    headline: 'Critical, patient, independent-minded',
+    methodologyTags: ['Contradiction-seeking'],
+    symbols: ['SPY'],
+    evaluationCadence: 'Market hours',
+    hasRecordedSimulation: true,
+    simulatedCapital: 10000,
+    transactionCount: 2,
+    publishedResearchCount: 2,
+  },
+]
+
+const SAMPLE_FEED = [
+  {
+    id: 'pub_1',
+    sessionDate: '2026-12-01',
+    publishedAt: '2026-12-01T22:00:00Z',
+    headline: 'Energy margin dispersion across large-cap transport',
+    summary: 'Evaluates operating leverage across rail and freight carriers.',
+    profile: { handle: 'evelyn', displayName: 'Evelyn', profileKind: 'platform_personality' },
+  },
+]
+
+const SAMPLE_STRATEGIES = [
+  {
+    templateId: 'tmpl_spy_trend_filter',
+    name: 'Trend hold',
+    tags: ['rules'],
+    summary: {
+      '5Y': {
+        status: 'ok',
+        symbolsTested: 8,
+        beatBuyAndHold: 5,
+        medianReturnPct: 54.2,
+        medianBuyAndHoldPct: 48.1,
+        medianDrawdownPct: 11.4,
+      },
+    },
+  },
+]
+
+const SAMPLE_LISTS = [
+  {
+    id: 'list_1',
+    slug: 'core-quality',
+    name: 'Core Quality Watchlist',
+    author: 'Evelyn',
+    authorHandle: 'evelyn',
+    listLabel: 'Buy List',
+    publishedAt: '2026-12-01T18:00:00Z',
+    lines: [{ symbol: 'MSFT', side: 'buy', amount: 1000 }],
+    recordedFillCount: 1,
+  },
+]
+
+const SAMPLE_ACCURACY = {
+  session: '2026-12-01',
+  target: 0.8,
+  backtest: [
+    { horizonSessions: 5, coverage80: 0.792, testDates: 51 },
+    { horizonSessions: 21, coverage80: 0.806, testDates: 12 },
+  ],
+  live: [],
+}
+
+async function mockPublicData(page) {
+  await page.route('**/api/public/platform-bots', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { asOf: '2026-12-01', bots: SAMPLE_BOTS } }) })
+  )
+  await page.route('**/api/public/profiles/feed', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { items: SAMPLE_FEED } }) })
+  )
+  await page.route('**/api/public/profiles', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { profiles: SAMPLE_PROFILES } }) })
+  )
+  await page.route('**/api/public/strategies', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: SAMPLE_STRATEGIES }) })
+  )
+  await page.route('**/api/public/buy-lists', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { buyLists: SAMPLE_LISTS } }) })
+  )
+  await page.route('**/api/alpha-engine/public/accuracy', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: SAMPLE_ACCURACY }) })
+  )
+}
+
 for (const width of [320, 375, 768, 1024, 1440]) {
-  test(`public homepage conversion, pricing and geometry at ${width}px`, async ({page}) => {
-    await page.setViewportSize({width,height:900})
-    await page.route('**/api/public/strategies',route=>route.fulfill({
-      status:200,contentType:'application/json',body:JSON.stringify({data:[]})
-    }))
-    await page.route('**/api/public/platform-bots',route=>route.fulfill({
-      status:200,contentType:'application/json',body:JSON.stringify({data:{bots:[]}})
-    }))
+  test(`public homepage layout, portraits and zero overflow at ${width}px`, async ({ page }, testInfo) => {
+    await page.setViewportSize({ width, height: 900 })
+    await mockPublicData(page)
     await page.goto('/')
-    const home=page.getByTestId('public-home')
+
+    const home = page.getByTestId('public-home')
     await expect(home).toBeVisible()
-    await expect(home.getByRole('heading',{name:'Automated trading with integrated research, strategy testing, and portfolio management.'})).toBeVisible()
-    await expect(home.getByRole('heading',{name:'Register for beta access'})).toBeVisible()
-    await expect(home.getByTestId('hero-workflow')).toHaveCount(0)
-    await expect(home.locator('.tl-public-hero__copy')).toContainText('TradeLoom is being developed to combine market research')
-    await expect(home.locator('.tl-public-hero__copy')).toContainText('Real-money brokerage execution is not yet available.')
-    await home.getByRole('button',{name:'Show password'}).click()
-    await expect(home.locator('input[name="password"]')).toHaveAttribute('type','text')
-    await home.getByRole('button',{name:'Hide password'}).click()
-    await expect(home.locator('input[name="password"]')).toHaveAttribute('type','password')
-    await expect(home.getByRole('button',{name:'Create beta account'})).toBeVisible()
-    await expect(home.getByRole('heading',{name:'All accounts are free during beta'})).toBeVisible()
-    await expect(home.getByRole('heading',{name:'TradeLoom bot performance'})).toBeVisible()
-    await expect.poll(()=>page.evaluate(()=>document.documentElement.scrollWidth)).toBeLessThanOrEqual(width+1)
-    await home.getByRole('button',{name:'Sign in'}).click()
-    await expect(home.getByRole('heading',{name:'Welcome back'})).toBeVisible()
-    await home.getByRole('button',{name:'Create account'}).click()
-    await expect(home.getByRole('heading',{name:'Register for beta access'})).toBeVisible()
-    await expect(home.getByText('Pricing to be announced')).toBeVisible()
-    await expect(home.getByText(/Beta access is temporary/)).toBeVisible()
-    await home.getByText('When will TradeLoom support real-money trading?').click()
-    await expect(home.getByText(/Live trading, deposits, and a launch date are not currently available/)).toBeVisible()
+    await expect(home.getByRole('heading', { name: 'Automated stock trading and market research, built in the open.' })).toBeVisible()
+    await expect(home.getByTestId('free-beta-notice')).toContainText('Free during beta')
+
+    const heroActions = home.getByTestId('home-hero-actions')
+    await expect(heroActions.getByRole('link', { name: 'Create Free Account' })).toHaveAttribute('href', '/register')
+    await expect(heroActions.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login')
+
+    await expect(home.getByTestId('stat-active-programs')).toHaveText('2')
+    await expect(home.getByTestId('stat-recorded-fills')).toHaveText('6')
+    await expect(home.getByTestId('stat-public-profiles')).toHaveText('4')
+    await expect(home.getByTestId('stat-weekly-coverage')).toHaveText('79.2%')
+
+    await expect(home.locator('[data-testid="personality-card"] img')).toHaveCount(4)
+    await expect.poll(() =>
+      page.evaluate(() =>
+        [...document.querySelectorAll('[data-testid="personality-card"] img')].every(
+          (img) => img.complete && img.naturalWidth > 0
+        )
+      )
+    ).toBe(true)
+
+    await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1)
+
+    if (width === 1440) {
+      await page.screenshot({ path: testInfo.outputPath(`public-home-guest-${width}.png`), fullPage: true })
+    }
+    if (width === 375) {
+      await page.screenshot({ path: testInfo.outputPath(`public-home-guest-${width}.png`), fullPage: true })
+    }
   })
 }
 
-test('public bot cards show recorded results, including bots with no trades yet', async ({ page }) => {
-  const bot = (o) => ({ templateId:'tmpl_x', kind:'rules', status:'running', historyState:'no_trades', startSession:'2026-11-30', sessionsTracked:3,
-    equity:10000, returnPct:0, transactionCount:0, benchmark:{symbol:'SPY',returnPct:1.1}, ...o })
-  await page.route('**/api/public/platform-bots', route => route.fulfill({
-    status: 200, contentType:'application/json', body:JSON.stringify({data:{bots:[
-      bot({templateId:'tmpl_momentum_buy',name:'Momentum Buy',historyState:'limited',returnPct:-3.5,equity:4825,transactionCount:4}),
-      bot({templateId:'tmpl_ai_catalyst_momentum',name:'AI Momentum',kind:'ai'}),
-    ]}})
-  }))
+test('desktop sections share common left and right alignment with the navigation container', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockPublicData(page)
   await page.goto('/')
-  await page.locator('#public-live-evidence').scrollIntoViewIfNeeded()
-  await expect(page.getByText('−3.50%')).toBeVisible()
-  await expect(page.getByText('No trades yet', { exact: true })).toBeVisible()
-  await expect(page.getByText('Price trigger')).toBeVisible()
-  await expect(page.getByText('AI · PAPER TRADING')).toBeVisible()
-})
 
-test('stock research shows actual published ranking fields and no made-up data date', async ({ page }) => {
-  await page.route('**/api/engine/rankings/top*', route => route.fulfill({
-    status:200, contentType:'application/json', body:JSON.stringify({success:true,data:{rankings:[
-      {symbol:'MSFT',rank:1,score:75.5},{symbol:'NVDA',rank:2,score:68.25}
-    ]}})
-  }))
-  await page.goto('/')
-  await page.locator('#public-stock-research').scrollIntoViewIfNeeded()
-  const picker = page.getByTestId('public-stock-picker')
-  await expect(picker).toBeVisible()
-  await expect(picker.getByText('MSFT')).toBeVisible()
-  await expect(picker.getByText('Research score 75.5')).toBeVisible()
-  await expect(picker.getByText('Publication date unavailable')).toBeVisible()
-  await expect(picker.getByRole('link',{name:/Open stocks/})).toHaveAttribute('href','/assets')
-})
+  await expect(page.getByTestId('stat-active-programs')).toHaveText('2')
 
-test('automation section describes planned real-money execution without presenting internal AI stages', async ({page}) => {
-  let pipelineRequests = 0
-  await page.route('**/api/public/strategies/tmpl_ai_catalyst_momentum/pipeline', route => {
-    pipelineRequests += 1
-    return route.fulfill({status:503,contentType:'application/json',body:'{}'})
+  const bounds = await page.evaluate(() => {
+    const nav = document.querySelector('.tl-nav-inner')
+    const navStyle = getComputedStyle(nav)
+    const navRect = nav.getBoundingClientRect()
+    const navLeft = navRect.left + parseFloat(navStyle.paddingLeft)
+    const navRight = navRect.right - parseFloat(navStyle.paddingRight)
+
+    const selectors = ['#overview', '#platform-stats', '#ai-personalities', '#intelligence-network', '#platform-activity', '#market-laboratory', '#free-beta']
+    return {
+      navLeft,
+      navRight,
+      sections: selectors.map((sel) => {
+        const r = document.querySelector(sel).getBoundingClientRect()
+        return { sel, left: r.left, right: r.right }
+      }),
+    }
   })
-  await page.goto('/')
-  const automation = page.locator('#public-automation')
-  await expect(automation.getByRole('heading',{name:'TradeLoom is being developed to automate trading strategies through connected brokerage accounts.'})).toBeVisible()
-  await expect(automation).toContainText('Live brokerage execution is still under development.')
-  await expect(automation).not.toContainText('AUTOMATED PAPER TRADING')
-  await expect(page.getByTestId('public-pipeline')).toHaveCount(0)
-  await expect(page.getByText('Recorded AI pipeline')).toHaveCount(0)
-  expect(pipelineRequests).toBe(0)
+
+  for (const s of bounds.sections) {
+    expect(Math.abs(s.left - bounds.navLeft), `${s.sel} left`).toBeLessThanOrEqual(2)
+    expect(Math.abs(s.right - bounds.navRight), `${s.sel} right`).toBeLessThanOrEqual(2)
+  }
 })
 
-test('methodology explains testing methods without unexplained jargon', async ({page}) => {
+test('all 7 homepage sections are interactive and explain TradeLoom clearly', async ({ page }) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockPublicData(page)
   await page.goto('/')
-  const section=page.locator('#public-testing')
-  await expect(section.getByRole('heading',{name:'Evaluate trading strategies using historical and forward-testing results.'})).toBeVisible()
-  await expect(section.getByRole('heading',{name:'Testing strategies against past market data'})).toBeVisible()
-  await expect(section.getByRole('heading',{name:'Testing against historical data not used during development'})).toBeVisible()
-  await expect(section.getByRole('heading',{name:'Testing with new market activity without placing real orders'})).toBeVisible()
-  await expect(section).not.toContainText('Holdout evaluations')
-  await expect(section.getByRole('link',{name:'Review published strategy reports'})).toHaveAttribute('href','/strategies')
+
+  const dashboard = page.getByTestId('intelligence-dashboard')
+  await expect(dashboard.getByTestId('living-timeline')).toContainText('Energy margin dispersion across large-cap transport')
+
+  await dashboard.getByRole('tab', { name: /Autonomous Programs/ }).click()
+  const ledger = dashboard.getByTestId('program-ledger')
+  await expect(ledger).toContainText('+4.20%')
+  await ledger.getByRole('button', { name: 'Trend hold' }).click()
+  await expect(dashboard.getByTestId('program-inspector')).toContainText('No trades yet')
+
+  await page.getByTestId('network-node-ai-personalities').click()
+  await expect(page.getByTestId('network-inspector')).toContainText('AI Bots')
+  await expect(page.getByTestId('network-inspector')).toContainText('4')
+
+  const personalities = page.getByTestId('featured-personalities')
+  await expect(personalities.getByTestId('personality-card')).toHaveCount(4)
+  await expect(personalities.getByRole('link', { name: /Inspect bot/ }).first()).toHaveAttribute('href', /\/u\/(julian|maya|evelyn|marcus)/)
+
+  await expect(page.getByTestId('lab-exp-001')).toContainText('81.9%')
+  await page.getByRole('tab', { name: 'Strategy Comparisons' }).click()
+  await expect(page.getByTestId('lab-exp-002')).toContainText('+54.20%')
+  await page.getByRole('tab', { name: 'Rejected Ideas' }).click()
+  await expect(page.getByTestId('lab-exp-003')).toContainText('Wikipedia attention')
 })
 
-test('product and trust copy links to real workflows with no unsupported checkout', async ({page}) => {
-  await page.goto('/')
-  await expect(page.getByRole('heading',{name:'The platform integrates stock research, automated strategies, and portfolio management.'})).toBeVisible()
-  await expect(page.getByRole('heading',{name:'Published strategy results include losses and testing limitations.'})).toBeVisible()
-  await expect(page.getByRole('heading',{name:'Register for the TradeLoom beta.'})).toBeVisible()
-  await expect(page.getByRole('navigation',{name:'Public homepage links'})).toBeVisible()
-  await expect(page.getByText('Are stock research rankings buy recommendations?')).toBeVisible()
-  await expect(page.getByRole('link',{name:'Browse Community without signing in'})).toHaveAttribute('href','/profiles')
-})
-
-test('original first-viewport composition and section pacing are preserved', async ({page}) => {
-  await page.setViewportSize({width:1440,height:900})
-  await page.goto('/')
-  const hero = page.locator('.tl-public-hero')
-  const copy = hero.locator('.tl-public-hero__copy')
-  const form = hero.locator('#get-started')
-  await expect(copy.getByRole('heading', {name:'Automated trading with integrated research, strategy testing, and portfolio management.'})).toBeVisible()
-  await expect(form.getByRole('heading', {name:'Register for beta access'})).toBeVisible()
-  const [copyBounds, formBounds] = await Promise.all([copy.boundingBox(), form.boundingBox()])
-  expect(copyBounds).not.toBeNull()
-  expect(formBounds).not.toBeNull()
-  expect(copyBounds.x + copyBounds.width).toBeLessThan(formBounds.x)
-  const sectionOrder = await page.evaluate(() =>
-    [...document.querySelectorAll('.tl-public-home > section')].map(el => el.id || (el.classList.contains('tl-public-hero') ? 'hero' : ''))
+test('authenticated visitor sees Open Portfolio, masthead navigates to /, and /portfolio remains canonical', async ({ page }, testInfo) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await mockPublicData(page)
+  await page.route('**/api/auth/me', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ id: 'usr_e2e', fullName: 'Ada Lovelace', email: 'ada@example.test' }) })
   )
-  expect(sectionOrder.slice(0,4)).toEqual(['hero', 'pricing', 'public-live-evidence', 'how-it-works'])
-  expect(sectionOrder.indexOf('public-stock-research')).toBeGreaterThan(sectionOrder.indexOf('features'))
-  expect(sectionOrder.indexOf('public-automation')).toBeGreaterThan(sectionOrder.indexOf('public-live-evidence'))
-})
+  await page.route('**/api/account/broker-credentials', (route) =>
+    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ connected: false, paper: true, mode: 'paper_daily' }) })
+  )
+  await page.route('**/api/account/valuation*', (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: 'application/json',
+      body: JSON.stringify({
+        data: {
+          source: 'simulated',
+          simulated: true,
+          startingCash: 10000,
+          equity: 10000,
+          cash: 10000,
+          marketValue: 0,
+          totalPnl: 0,
+          realizedPnl: 0,
+          unrealizedPnl: 0,
+          totalPnlPct: 0,
+          fillCount: 0,
+          positions: [],
+          unpricedSymbols: [],
+          valuationComplete: true,
+        },
+      }),
+    })
+  )
+  await page.route('**/api/bots', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
+  await page.route('**/api/executions*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
+  await page.route('**/api/community/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
+  await page.route('**/api/portfolios', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
 
+  await page.goto('/portfolio')
+  await expect(page.getByTestId('portfolio-page')).toBeVisible()
 
-test('beta and premium descriptions do not imply live trading is available', async ({page}) => {
-  await page.goto('/')
-  const pricing = page.locator('#pricing')
-  await expect(pricing).toContainText('All registered accounts')
-  await expect(pricing).toContainText('real-money brokerage trading when live execution is released')
-  await expect(pricing).toContainText('Beta access is temporary')
-  await expect(pricing).not.toContainText('Expanded automated bot access')
-  await expect(pricing).not.toContainText('first-month')
-  await expect(page.locator('.tl-public-hero')).toContainText('real-money brokerage execution is being developed')
+  await page.getByRole('link', { name: 'TradeLoom home' }).click()
+  await expect(page).toHaveURL(/\/$/)
+  const home = page.getByTestId('public-home')
+  await expect(home).toBeVisible()
+  await expect(home.getByTestId('home-hero-actions').getByRole('link', { name: 'Open Portfolio' })).toHaveAttribute('href', '/portfolio')
+  await expect(home.getByRole('link', { name: 'Create Free Account' })).toHaveCount(0)
+  await expect(home.getByRole('link', { name: 'Login' })).toHaveCount(0)
+  await page.screenshot({ path: testInfo.outputPath('public-home-auth-1440.png'), fullPage: false })
+
+  await home.getByTestId('home-hero-actions').getByRole('link', { name: 'Open Portfolio' }).click()
+  await expect(page).toHaveURL(/\/portfolio$/)
+  await expect(page.getByTestId('portfolio-page')).toBeVisible()
+
+  await page.goto('/login')
+  await expect(page).toHaveURL(/\/portfolio$/)
 })

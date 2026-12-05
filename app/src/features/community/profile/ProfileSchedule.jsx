@@ -1,5 +1,4 @@
 import { useState } from 'react'
-import { ContentState } from '../../../components/content/ContentBlocks'
 import ProfileCalendar from '../ProfileCalendar'
 
 /** Upcoming items first. The month opens only when asked. */
@@ -19,7 +18,7 @@ export default function ProfileSchedule({ handle, schedules = [], runtimeSchedul
     <section className="tl-card-shell" data-testid="section-schedules" aria-label="Schedule">
       <h2 className="tl-section-title">Schedule</h2>
       {upcoming.length === 0
-        ? <ContentState title="No schedule" testId="schedules-empty" />
+        ? <p className="tl-compact-empty" data-testid="schedules-empty">No fixed schedule published.</p>
         : (
           <ul className="tl-schedule-slots">
             {upcoming.map(slot => (

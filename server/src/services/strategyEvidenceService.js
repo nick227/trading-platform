@@ -475,6 +475,7 @@ export async function getPublicStrategy(templateId, { prismaClient = prisma, ver
   const windows = ['5Y', '1Y', 'forward', ...(v.definition.design ? ['development', 'holdout'] : [])]
   return {
     templateId: t.id, name: t.name, description: t.description, tags: t.tags ?? [], workshopAvailable: t.botType === 'rule_based',
+    defaults: summarizeTemplateDefaults(t),
     version: { id: v.id, current: v.id === current.id, published: Boolean(version), firstSession: version?.firstSession ?? null, backtestable: v.backtestable, reason: v.reason },
     definition: v.definition,
     design: v.definition.design ?? null,

@@ -51,10 +51,10 @@ function LegacyTaskRedirect() {
   return <Navigate to={`/admin/tasks/${encodeURIComponent(taskId)}`} replace />
 }
 
-/** Redirects logged-in users away from auth pages. */
+/** Redirects logged-in users away from auth pages to their portfolio. */
 function AuthScreen() {
   const { user } = useAuth()
-  return user ? <Navigate to="/" replace /> : <Auth />
+  return user ? <Navigate to="/portfolio" replace /> : <Auth />
 }
 
 function FeaturedRedirect() {
@@ -67,11 +67,9 @@ function BotHistoryRedirect() {
   return <Navigate to={`/bots/${encodeURIComponent(botId)}`} replace />
 }
 
-/** "/" — public welcome or the canonical portfolio for signed-in users. */
+/** "/" — public explanatory homepage for both guests and signed-in visitors. */
 function HomeRoute() {
-  const { user, sessionLoading } = useAuth()
-  if (sessionLoading) return <PageSkeleton />
-  return user ? <Navigate to="/portfolio" replace /> : <Welcome />
+  return <Welcome />
 }
 
 function CommunityCatalogRedirect() {
@@ -91,7 +89,7 @@ function AppLayout() {
 
   useEffect(() => {
     const routeNameMap = {
-      '/': 'Portfolio',
+      '/': 'Home',
       '/portfolio': 'Portfolio',
       '/assets': 'Stocks',
       '/bots/new': 'New bot',

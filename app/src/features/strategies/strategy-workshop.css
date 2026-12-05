@@ -1,5 +1,5 @@
 /* Signed-in strategies — flat cards that lead to each strategy's page. */
-.tl-bots-page { max-width: 1120px; }
+.tl-bots-page { max-width: var(--tl-width); }
 .tl-bots-page__header { display: flex; align-items: center; justify-content: space-between; gap: 24px; margin: 0 0 48px; }
 .tl-bots-page__header h1 { margin: 0; font-size: clamp(28px, 3vw, 34px); line-height: 1.18; font-weight: 700; letter-spacing: -.04em; }
 .tl-bots-page__header .tl-btn { flex-shrink: 0; }

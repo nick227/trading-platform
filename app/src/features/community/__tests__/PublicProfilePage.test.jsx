@@ -364,31 +364,43 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByRole('button', { name: /follow|sync|view/i })).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('Search people, handles, or symbols')).toBeInTheDocument()
 
-    // Contextual Following filter on People
+    // Both secondary filter bars stay mounted consistently on every tab
     const followingBar = screen.getByRole('tablist', { name: 'Following filter' })
+    const listTypesBar = screen.getByRole('tablist', { name: 'List types' })
+    expect(within(followingBar).getByRole('tab', { name: 'All' })).toBeEnabled()
+    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
+    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
+
+    // Contextual Following filter on People
     fireEvent.click(within(followingBar).getByRole('tab', { name: 'Following' }))
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
-    fireEvent.click(within(followingBar).getByRole('tab', { name: 'All people' }))
+    fireEvent.click(within(followingBar).getByRole('tab', { name: 'All' }))
 
     // Agents tab includes user agent + platform AI agents, excludes Evelyn personality
     fireEvent.click(screen.getByRole('tab', { name: 'Agents' }))
     expect(screen.getByPlaceholderText('Search agents or symbols')).toBeInTheDocument()
+    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
+    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
     expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
     expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
     expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
 
-    // Rules tab shows rule templates with order amount and recorded paper fills
+    // Rules tab disables both Following filter and List types while keeping them mounted
     fireEvent.click(screen.getByRole('tab', { name: 'Rules' }))
     expect(screen.getByPlaceholderText('Search rules or symbols')).toBeInTheDocument()
+    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeDisabled()
+    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
     expect(screen.getByText('Buy with a stop')).toBeInTheDocument()
     expect(screen.getByText('Every 30 days')).toBeInTheDocument()
     expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
 
-    // Lists tab shows proposed total and recorded paper fills separately
+    // Lists tab enables List types and disables Following filter
     fireEvent.click(screen.getByRole('tab', { name: 'Lists' }))
     expect(screen.getByPlaceholderText('Search lists, symbols, or authors')).toBeInTheDocument()
+    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeDisabled()
+    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeEnabled()
     expect(screen.getByText('Broad Market')).toBeInTheDocument()
     expect(screen.getByText('Proposed total')).toBeInTheDocument()
     expect(screen.getByText('One-time')).toBeInTheDocument()
@@ -482,5 +494,60 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(rows.some(row => /Held/.test(row.text))).toBe(false)
     expect(rows.find(row => row.kind === 'Research').text).toBe('Reviewed XOM, SPY. No trade.')
     expect(rows.find(row => row.kind === 'Trade').text).toBe('Bought 2 SPY')
+  })
+
+  it('surfaces purpose, sync confidence explainer, snapshot metrics, and rule link on profile pages', async () => {
+    vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
+      profile: {
+        id: 'prof_victor',
+        handle: 'victor',
+        displayName: 'Victor',
+        profileKind: 'platform_personality',
+        visibility: 'public',
+        headline: 'Macroeconomic, patient',
+        philosophy: 'Trades only on current, verified Alpha Engine predictions.',
+        methodologyTags: ['Rules-based'],
+        starter: { methodology: 'Contradiction-seeking', riskLabel: 'Conservative', universe: 'Broad-market ETFs' },
+        broadcasting: false,
+        syncedCount: 0,
+        followerCount: 2,
+      },
+      viewerRelationship: { authenticated: false, isOwner: false, isFollowing: false, synced: false },
+      capabilities: {
+        follow: { available: true },
+        personalitySync: { available: false, broadcasting: false, synced: false, requiresAuth: true },
+      },
+      schedules: [],
+      simulation: {
+        status: 'running',
+        startSession: '2026-12-01',
+        historyState: 'no_trades',
+        startingCapital: 5000,
+        equity: 5000,
+        positions: [],
+        disclosure: 'Paper only.',
+      },
+      bots: [
+        {
+          id: 'bot_1',
+          name: 'Alpha Research Follower (TradeLoom paper)',
+          templateId: 'tmpl_alpha_research',
+          status: 'running',
+          symbols: ['SPY'],
+          allocatedCapital: 5000,
+          slug: 'alpha-research-follower',
+        },
+      ],
+      activity: [
+        { at: '2026-12-02T21:00:00Z', kind: 'waiting', summary: 'No ranked Alpha prediction for SPY', reason: 'no_research_prediction' },
+        { at: '2026-12-01T21:00:00Z', kind: 'waiting', summary: 'No ranked Alpha prediction for SPY', reason: 'no_research_prediction' },
+      ],
+    })
+    renderProfileRoute('victor')
+    expect(await screen.findByTestId('profile-purpose')).toHaveTextContent('Trades only on current, verified Alpha Engine predictions.')
+    expect(screen.getByTestId('sync-explainer')).toHaveTextContent('Sign in to Sync')
+    expect(screen.queryByTestId('profile-snapshot')).not.toBeInTheDocument()
+    expect(screen.getByTestId('program-rule-link')).toHaveAttribute('href', '/strategies/tmpl_alpha_research')
+    expect(screen.getAllByText('No verified Alpha Engine signal for SPY')).toHaveLength(1)
   })
 })

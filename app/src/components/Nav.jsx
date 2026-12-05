@@ -7,7 +7,7 @@ import ModeBadge from './ModeBadge'
 
 // Authenticated navigation focuses on account workspaces. Discovery pages stay public by URL.
 const routes = [
-  { path: '/portfolio', label: 'Portfolio', match: p => p === '/' || p === '/portfolio' },
+  { path: '/portfolio', label: 'Portfolio', match: p => p === '/portfolio' },
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/lists') || p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },

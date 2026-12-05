@@ -30,6 +30,10 @@ export function loadPublicProfiles(kind = null) {
   return get('/public/profiles', kind ? { kind } : {})
 }
 
+export function loadCommunityResearchFeed() {
+  return get('/public/profiles/feed')
+}
+
 export function loadFollowedProfiles() {
   return get('/community/following')
 }

@@ -10,6 +10,16 @@ export default function ProfilePerformance({ simulation }) {
   const traded = simulation.historyState !== 'no_trades'
   const benchmark = simulation.benchmark?.symbol || 'SPY'
   const positions = simulation.positions || []
+  if (!traded && !positions.length) {
+    return (
+      <section className="tl-card-shell" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>
+        <h2 className="tl-section-title">Paper portfolio</h2>
+        <p className="tl-metric">{money(simulation.equity)}</p>
+        <p className="tl-meta">{historyNote(simulation)} · 0 open positions</p>
+        <p className="tl-meta">{simulation.disclosure}</p>
+      </section>
+    )
+  }
   return (
     <>
       <section className="tl-card-shell" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>

@@ -1,4 +1,5 @@
 import { money, sessionDate, shares } from '../../../ui/format'
+import { explainActivity } from '../../platformBots/platformBotsApi'
 
 function decision(text) {
   const match = String(text || '').match(/^\[(HOLD|BUY|SELL)\]\s+([A-Z][A-Z0-9.]*)/)
@@ -14,6 +15,7 @@ function sentence(text) {
 export function buildActivityFeed({ activity = [], research = [], list = null, copies = [] } = {}) {
   const holds = new Map()
   const rows = []
+  const seenChecks = new Set()
   for (const item of activity) {
     if (['started', 'paused'].includes(item.kind)) continue
     const parsed = decision(item.summary)
@@ -29,6 +31,16 @@ export function buildActivityFeed({ activity = [], research = [], list = null, c
     if (parsed && item.kind !== 'order') {
       const verb = parsed.action === 'BUY' ? 'Considered buying' : 'Considered selling'
       rows.push({ at: item.at, kind: 'Research', text: `${verb} ${parsed.symbol}` })
+      continue
+    }
+    if (['waiting', 'rule', 'held_by_risk', 'error'].includes(item.kind)) {
+      const text = explainActivity(item)
+      const day = String(item.at || '').slice(0, 10)
+      const checkKey = `${day}|${text}`
+      if (text && !seenChecks.has(checkKey)) {
+        seenChecks.add(checkKey)
+        rows.push({ at: item.at, kind: 'Check', text })
+      }
       continue
     }
     rows.push({ at: item.at, kind: item.kind === 'order' ? 'Trade' : 'Research', text: sentence(item.summary) })
@@ -60,7 +72,9 @@ export function buildActivityFeed({ activity = [], research = [], list = null, c
       text: `${side} ${shares(item.quantity)} ${item.symbol} at ${money(item.price)} on your paper account`
     })
   }
-  return rows.filter(row => row.text).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 8)
+  const sorted = rows.filter(row => row.text).sort((a, b) => String(b.at || '').localeCompare(String(a.at || ''))).slice(0, 8)
+  if (sorted.length > 1 && sorted.every(row => row.kind === 'Check')) return sorted.slice(0, 1)
+  return sorted
 }
 
 export default function ProfileActivity(props) {

@@ -1,18 +1,34 @@
-import { useState } from 'react'
-import { useNavigate, useSearchParams } from 'react-router-dom'
+import { useEffect, useState } from 'react'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import PasswordRecovery from './auth/PasswordRecovery'
 
 export default function Auth() {
   const { login, register } = useAuth()
   const navigate  = useNavigate()
+  const location = useLocation()
   const [params] = useSearchParams()
   const next = params.get('next')
   const resetToken = params.get('token')
 
-  const [mode,     setMode]     = useState(resetToken ? 'reset' : params.get('mode') === 'forgot' ? 'forgot' : 'login')
+  const [mode, setMode] = useState(() => (
+    resetToken
+      ? 'reset'
+      : params.get('mode') === 'forgot'
+        ? 'forgot'
+        : (location.pathname === '/register' || params.get('mode') === 'register')
+          ? 'register'
+          : 'login'
+  ))
   const [loading,  setLoading]  = useState(false)
   const [error,    setError]    = useState(null)
+
+  useEffect(() => {
+    if (resetToken) setMode('reset')
+    else if (params.get('mode') === 'forgot') setMode('forgot')
+    else if (location.pathname === '/register' || params.get('mode') === 'register') setMode('register')
+    else if (location.pathname === '/login' || params.get('mode') === 'login') setMode('login')
+  }, [location.pathname, params, resetToken])
 
   // Account fields
   const [fullName, setFullName] = useState('')
