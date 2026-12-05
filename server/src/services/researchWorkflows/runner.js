@@ -679,7 +679,10 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       statements.push(statement)
       const c = x?.check
       if (c && typeof c === 'object') {
-        const symbol = String(c.symbol ?? '').toUpperCase()
+        // The symbol comes from the check, or from the statement when it names exactly one ticker with a cited range.
+        const ranged = [...new Set(pack.items.filter(i => i.kind === 'range_and_base_rates').map(i => i.title.split(' ')[0]))]
+        const named = ranged.filter(t => new RegExp(`\\b${t}\\b`).test(statement))
+        const symbol = String(c.symbol ?? (named.length === 1 ? named[0] : '')).toUpperCase()
         const bounds = numeric(c.lower) && numeric(c.upper) ? { lower: Number(c.lower), upper: Number(c.upper) } : engineRangeBounds(pack, symbol, HORIZONS[h].sessions)
         const check = { symbol, metric: 'close_within_range', anchorSession: session, horizonSessions: HORIZONS[h].sessions, lower: bounds?.lower ?? NaN, upper: bounds?.upper ?? NaN }
         if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(check.symbol) && check.lower > 0 && check.upper > check.lower) checks.push({ statement, check })

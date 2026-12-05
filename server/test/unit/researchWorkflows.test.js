@@ -427,7 +427,8 @@ describe('check bounds', () => {
     const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
       provider: new MockLLMProvider({ handler: async ({ systemPrompt }) => /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : ({ model: 'mock', usage: {}, structured: { outlooks: [
         { horizon: 'monthly', stance: 'Range-bound month.', expectations: [{ statement: 'SPY closes the month inside its 21-session 80% range', check: { symbol: 'SPY', lower: '<bound>', upper: '<bound>' } }] },
-        { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] }] } }) }) })
+        { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] },
+        { horizon: 'annual', stance: 'Range-bound year.', expectations: [{ statement: 'SPY closes the next 21 sessions inside its 80% range', check: {} }] }] } }) }) })
     expect(out.applied.find(a => a.horizon === 'monthly')).toMatchObject({ checks: 1 })
     expect(out.applied.find(a => a.horizon === 'quarterly')).toMatchObject({ checks: 0 })
     const [w] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'watch_item' } })
