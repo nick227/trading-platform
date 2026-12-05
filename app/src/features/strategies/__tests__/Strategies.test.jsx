@@ -87,7 +87,6 @@ describe('public strategy evidence', () => {
     expect(await screen.findByTestId('window-summary')).toHaveTextContent('+4.00%')
     expect(screen.getByTestId('backtest-label')).toHaveTextContent('8 trades across 2 stocks')
     expect(screen.getByTestId('program-type')).toHaveTextContent('Rule')
-    expect(screen.getByTestId('program-author')).toHaveTextContent('TradeLoom')
     expect(screen.getByTestId('program-settings')).toHaveTextContent('SPY')
     expect(screen.getByTestId('program-settings')).toHaveTextContent('$5,000')
     expect(screen.getByTestId('program-settings')).toHaveTextContent('$1,000')
@@ -108,7 +107,8 @@ describe('public strategy evidence', () => {
     await screen.findByTestId('window-summary')
     const headings = screen.getAllByRole('heading', { level: 2 }).map((h) => h.textContent)
     expect(headings).toEqual(['Performance'])
-    expect(screen.getByTestId('program-identity')).toHaveTextContent('Edit stock & budget')
+    expect(screen.getByTestId('program-identity')).toHaveTextContent('Add rule')
+    expect(screen.getByTestId('program-identity')).toHaveTextContent('Paper money')
     expect(screen.getByTestId('strategy-bottom-line')).toHaveTextContent('Over 5 years: a typical +4.00% vs +60.00% buying and holding — behind buy and hold on returns.')
     expect(screen.getByTestId('chart-symbol')).toHaveTextContent('Showing NVDA · pick a stock below to compare')
     fireEvent.click(within(screen.getByTestId('compare-stocks-disclosure')).getByRole('button'))
@@ -237,14 +237,13 @@ describe('AI strategy presentation', () => {
     definition: { ...strategy.definition, config: { allocatedAmount: 10000, maxOrderNotional: 2000 }, rules: [] },
   }
 
-  it('uses the universal template for AI Agents with compact setup bar, clear CTA and clean empty state', async () => {
+  it('uses the universal template for AI Agents with compact setup bar and clean empty state', async () => {
     get.mockImplementation(async (path) => path.includes('/decisions') ? { decisions: [] } : aiStrategy)
     render(<MemoryRouter initialEntries={['/strategies/tmpl_ai_catalyst_momentum']}><Routes><Route path="/strategies/:templateId" element={<StrategyDetail />} /></Routes></MemoryRouter>)
     expect(await screen.findByRole('heading', { name: 'AI Momentum & Technical Breakout' })).toBeInTheDocument()
     expect(screen.getByTestId('program-type')).toHaveTextContent('AI Agent')
-    expect(screen.getByTestId('program-author')).toHaveTextContent('TradeLoom')
     expect(screen.queryByTestId('open-in-workshop')).not.toBeInTheDocument()
-    expect(screen.getByTestId('create-ai-agent')).toHaveAttribute('href', '/agents/new')
+    expect(screen.queryByTestId('create-ai-agent')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Since published' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: '5 years' })).not.toBeInTheDocument()
     expect(screen.getByTestId('program-settings')).toHaveTextContent('Budget')
