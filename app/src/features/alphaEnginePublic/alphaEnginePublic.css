@@ -385,3 +385,31 @@
 .aep-heatmap { width: 100%; border-collapse: collapse; font-size: 12px; }
 .aep-heatmap th, .aep-heatmap td { border: 1px solid var(--tl-line); padding: 6px; text-align: center; white-space: nowrap; }
 .aep-heatmap th[scope="row"] { text-align: left; font-weight: 650; background: var(--tl-surface-2); }
+
+/* ── Interactive Knowledge Graph (MR B3) ──────────────────────────────── */
+.aep-graph-shell { display: grid; grid-template-columns: minmax(0, 1.8fr) minmax(260px, 1fr); gap: 16px; align-items: start; margin-top: 12px; }
+@media (max-width: 900px) { .aep-graph-shell { grid-template-columns: 1fr; } }
+.aep-graph-svg-wrap { border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px); background: var(--tl-surface); overflow: auto; }
+.aep-graph-colhead { font-size: 11px; font-weight: 700; fill: var(--tl-muted); text-transform: uppercase; letter-spacing: 0.04em; }
+.aep-graph-edge { fill: none; stroke: var(--tl-line-strong); stroke-width: 1.4; opacity: 0.55; transition: opacity 150ms ease; }
+.aep-graph-edge--supports { stroke: var(--tl-pos); }
+.aep-graph-edge--contradicts { stroke: var(--tl-neg); }
+.aep-graph-edge--motivates { stroke: var(--tl-warn); }
+.aep-graph-edge--extends { stroke: var(--tl-accent); }
+.aep-graph-edge.is-highlighted { opacity: 1; stroke-width: 2.2; }
+.aep-graph-edge.is-dimmed { opacity: 0.14; }
+.aep-graph-node { cursor: pointer; transition: opacity 150ms ease; }
+.aep-graph-node rect { fill: var(--tl-surface); stroke: var(--tl-line-strong); stroke-width: 1.2; }
+.aep-graph-node text { font-size: 10.5px; fill: var(--tl-ink); font-weight: 560; pointer-events: none; }
+.aep-graph-node--supported rect { stroke: var(--tl-pos); }
+.aep-graph-node--open rect { stroke: var(--tl-warn); }
+.aep-graph-node.is-selected rect { fill: var(--tl-accent-soft); stroke: var(--tl-accent); stroke-width: 2; }
+.aep-graph-node.is-dimmed { opacity: 0.25; }
+.aep-graph-inspector { border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px); padding: 16px; background: var(--tl-surface); }
+.aep-graph-inspector__title { margin: 10px 0 4px; font-size: 16px; font-weight: 650; }
+.aep-graph-rel-group { margin-top: 12px; }
+.aep-link-btn {
+  appearance: none; background: transparent; border: none; padding: 0; text-align: left;
+  font-size: 12.5px; color: var(--tl-ink); cursor: pointer;
+}
+.aep-link-btn:hover { color: var(--tl-accent-ink); text-decoration: underline; }
