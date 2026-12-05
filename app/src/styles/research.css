@@ -256,3 +256,54 @@
 @media (max-width: 560px) {
   .rk-perspectives > li:nth-child(n) .rk-perspective { padding-left: 0 !important; }
 }
+
+/* ---------- Analyst profile ---------- */
+.rk-mark--xl { --size: 120px; border-radius: 22px; }
+.rk-analyst__head { display: grid; grid-template-columns: 120px minmax(0, 1fr); gap: 32px; align-items: start; padding-bottom: 28px; border-bottom: 1px solid var(--rk-ink); }
+.rk-analyst__portrait img { display: block; width: 120px; height: 120px; object-fit: cover; border-radius: 22px; }
+.rk-analyst__id .rk-display-xl { margin: 6px 0 14px; }
+.rk-analyst__ask { margin: 0 0 12px; max-width: 30em; font: 400 clamp(20px, 2.2vw, 25px)/1.4 var(--rk-serif); color: var(--rk-ink); }
+.rk-analyst__ask::before { content: '“'; }
+.rk-analyst__ask::after { content: '”'; }
+.rk-analyst__approach { max-width: 62ch; margin: 0 0 18px; }
+.rk-analyst__controls { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
+.rk-analyst__controls .tl-action-row { margin: 0; }
+.rk-analyst__sync { flex-basis: 100%; margin: 0; }
+.rk-tabs { position: sticky; top: 0; z-index: 5; display: flex; gap: 24px; overflow-x: auto; scrollbar-width: none; margin: 0 0 8px; padding: 14px 0 12px; background: var(--rk-paper, #fff); border-bottom: 1px solid var(--rk-rule); font: 500 14px/1 var(--rk-ui); }
+.rk-tabs::-webkit-scrollbar { display: none; }
+.rk-tabs a { color: var(--rk-ink-2); text-decoration: none; white-space: nowrap; }
+.rk-tabs a:hover { color: var(--rk-accent-ink); }
+.rk-analyst .rk-section { scroll-margin-top: 56px; }
+.rk-analyst__body > div > .rk-section:first-child { margin-top: 32px; }
+.rk-analyst__stance .rk-meta { margin: 8px 0 0; }
+.rk-analyst__pending { margin: 18px 0 0; }
+.rk-analyst__checks { margin-top: 24px; }
+.rk-horizons { list-style: none; margin: 24px 0 0; padding: 0; display: grid; gap: 20px; }
+.rk-horizons > li { border-top: 1px solid var(--rk-rule); padding-top: 14px; }
+.rk-horizons__stance { margin: 6px 0; font: 400 17px/1.5 var(--rk-serif); color: var(--rk-ink); }
+.rk-horizons__expect { margin: 6px 0 0; padding-left: 18px; }
+.rk-agenda-cols { display: grid; gap: 28px; }
+.rk-agenda-cols .rk-label { margin: 0 0 4px; }
+.rk-analyst__q { margin: 6px 0; font: 400 16px/1.5 var(--rk-serif); color: var(--rk-ink-2); }
+.rk-analyst__tally { display: flex; flex-wrap: wrap; gap: 8px 24px; align-items: baseline; margin: 0 0 24px; font: 400 14px/1.4 var(--rk-ui); color: var(--rk-ink-2); }
+.rk-analyst__tally strong { font: 500 26px/1 var(--rk-display); letter-spacing: -0.02em; color: var(--rk-ink); margin-right: 6px; }
+.rk-analyst__tally .rk-amended strong { color: inherit; }
+.rk-analyst__wrong, .rk-analyst__graded { margin-bottom: 28px; }
+.rk-week { margin: 0 0 20px; }
+.rk-week__head { margin: 0 0 8px; font: 600 13px/1.3 var(--rk-ui); color: var(--rk-ink); }
+.rk-week__events { list-style: none; margin: 0; padding: 0 0 0 14px; border-left: 2px solid var(--rk-rule); }
+.rk-week__events > li { display: grid; grid-template-columns: 56px minmax(0, 1fr); gap: 10px; padding: 6px 0; font: 400 14px/1.45 var(--rk-ui); }
+.rk-week__events > li[data-type="correction"], .rk-week__events > li[data-type="thesis_invalidated"], .rk-week__events > li[data-type="retraction"] { color: var(--rk-warn); }
+.rk-week__events p { margin: 0; }
+.rk-week__events .rk-meta { margin-top: 2px; }
+.rk-analyst__aside > div { margin-bottom: 24px; }
+.rk-analyst__aside .rk-agenda li { grid-template-columns: 76px 1fr; }
+.rk-analyst__method { margin: 6px 0 8px; padding-left: 18px; font: 400 14px/1.45 var(--rk-ui); color: var(--rk-ink-2); }
+.rk-analyst__method li { margin-bottom: 4px; }
+.rk-analyst__portfolio .tl-panel, .rk-analyst__portfolio > section { margin-top: 20px; }
+@media (max-width: 700px) {
+  .rk-analyst__head { grid-template-columns: 1fr; gap: 16px; }
+  .rk-analyst__portrait img { width: 72px; height: 72px; border-radius: 16px; }
+  .rk-mark--xl { --size: 72px; border-radius: 16px; }
+}
+.rk-week__events .rk-meta { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }

@@ -7,10 +7,22 @@ import ProfilesDirectoryPage from '../ProfilesDirectoryPage'
 import * as communityApi from '../communityApi'
 import * as strategiesApi from '../../strategies/strategiesApi'
 import * as platformBotsApi from '../../platformBots/platformBotsApi'
+import * as researchApi from '../../research/researchApi'
 
 const authState = { user: { id: 'usr_viewer', fullName: 'Viewer' }, sessionLoading: false }
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 vi.mock('../../../app/AuthProvider', () => ({ useAuth: () => authState }))
+
+const RESEARCH = {
+  methodology: { name: 'Trend confirmation and core allocation', horizonLabel: '1–6 months', approach: 'Holds core index exposure only while the trend is confirmed.', method: ['Check the SPY trend'], inputs: [] },
+  voice: { perspective: 'Is the trend intact, and what would break it?', watchFor: 'Reading one bad day as a broken trend.' },
+  outlook: { openedSession: '2026-12-04', body: { stance: 'The index trend is broken.', posture: 'defensive' } },
+  horizonOutlooks: [{ horizon: 'monthly', label: 'Month ahead', focus: 'The SPY trend', latest: null }],
+  objectives: [{ id: 'o1', title: 'Decide core exposure', body: { question: 'Should core exposure be held?' } }],
+  theses: [{ id: 't1', title: 'Core exposure minimized', dueSession: '2027-03-04', body: { statement: 'Hold minimal core exposure while SPY is below trend.', conviction: 0.7, convictionBasis: 'uncalibrated', invalidationConditions: ['SPY closes above its 200-day average'] } }],
+  questions: [], upcoming: [], expectations: [], debates: [], lastSession: null
+}
+const HISTORY = { since: '2026-12-04', counts: { events: 3, thesesOpened: 1, restated: 0, didNotHold: 0 }, didNotHold: [], weeks: [{ week: '2026-11-30', events: [{ session: '2026-12-04', type: 'thesis_opened', title: 'Core exposure minimized', text: 'Hold minimal core exposure.' }] }] }
 
 function renderProfileRoute(handle = 'evelyn') {
   return render(
@@ -29,6 +41,9 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     vi.restoreAllMocks()
     authState.user = { id: 'usr_viewer', fullName: 'Viewer' }
     vi.spyOn(communityApi, 'loadProfileCalendar').mockResolvedValue({ month: '2026-11', today: '2026-11-24', days: [] })
+    vi.spyOn(communityApi, 'loadProfileResearch').mockResolvedValue(RESEARCH)
+    vi.spyOn(communityApi, 'loadProfileResearchHistory').mockResolvedValue(HISTORY)
+    vi.spyOn(researchApi, 'listPublications').mockResolvedValue([])
   })
 
   afterEach(() => {
@@ -150,11 +165,18 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('public-profile-page')).toBeInTheDocument())
     expect(screen.getByRole('heading', { level: 1, name: 'Evelyn' })).toBeInTheDocument()
-    expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI')
-    expect(screen.queryByRole('heading', { name: 'Approach' })).not.toBeInTheDocument()
-    expect(screen.queryByTestId('section-research')).not.toBeInTheDocument()
-    expect(screen.getByText('Market conditions review')).toBeInTheDocument()
-    expect(screen.getByText('Wednesday · After close')).toBeInTheDocument()
+    // Research first: the question, the outlook, the agenda and the record, then the paper portfolio.
+    expect(await screen.findByTestId('analyst-question')).toHaveTextContent('Is the trend intact, and what would break it?')
+    expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI analyst · Trend confirmation and core allocation · 1–6 months')
+    expect(screen.getByText('The index trend is broken.')).toBeInTheDocument()
+    expect(screen.getByText('Month ahead outlook not yet written. First up: the SPY trend')).toBeInTheDocument()
+    expect(screen.getByTestId('analyst-thesis')).toHaveTextContent('Conviction 70% (uncalibrated) · Review by Mar 4, 2027')
+    expect(screen.getByTestId('analyst-thesis')).toHaveTextContent('Wrong if: SPY closes above its 200-day average')
+    expect(await screen.findByTestId('analyst-tally')).toHaveTextContent('3 recorded changes')
+    expect(screen.getByTestId('analyst-timeline')).toHaveTextContent('Opened thesis “Core exposure minimized”')
+    expect(screen.getByText('Evelyn has not published a finding yet.')).toBeInTheDocument()
+    // Scheduling internals are no longer on the analyst's page.
+    expect(screen.queryByText('Wednesday · After close')).not.toBeInTheDocument()
     expect(screen.getByTestId('profile-recorded-simulation')).toBeInTheDocument()
     expect(screen.getByText('Evelyn Trend Guard')).toBeInTheDocument()
 
@@ -544,7 +566,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
       ],
     })
     renderProfileRoute('victor')
-    expect(await screen.findByTestId('profile-purpose')).toHaveTextContent('Trades only on current, verified Alpha Engine predictions.')
+    expect(await screen.findByTestId('analyst-question')).toHaveTextContent('Is the trend intact')
+    expect(screen.queryByTestId('profile-purpose')).not.toBeInTheDocument()
     expect(screen.getByTestId('sync-explainer')).toHaveTextContent('Sign in to Sync')
     expect(screen.queryByTestId('profile-snapshot')).not.toBeInTheDocument()
     expect(screen.getByTestId('program-rule-link')).toHaveAttribute('href', '/strategies/tmpl_alpha_research')
@@ -618,7 +641,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     })
 
     renderProfileRoute('eleanor')
-    expect(await screen.findByTestId('profile-activity-heartbeat')).toHaveTextContent('Last check (2026-11-27): Weekly schedule not due on mid-week session')
-    expect(screen.getByText('Weekly schedule not due on mid-week session')).toBeInTheDocument()
+    // On an analyst's page the evaluation stays in the paper portfolio's activity, not the header.
+    expect(await screen.findByText('Weekly schedule not due on mid-week session')).toBeInTheDocument()
+    expect(screen.queryByTestId('profile-activity-heartbeat')).not.toBeInTheDocument()
   })
 })
