@@ -635,3 +635,24 @@ describe('public intelligence pulse', () => {
     expect(pulse.wrong.map(w => w.kind)).toEqual(expect.arrayContaining(['correction', 'invalidated', 'refuted']))
   })
 })
+
+describe('research history', () => {
+  it('tells how understanding changed, week by week, and keeps what did not hold up', async () => {
+    const { researchHistory, reviseEntry, correctFinding } = await import('../../src/services/researchLedger/index.js')
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } })
+    const o = { prismaClient: db }
+    const { entry: t } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'thesis', status: 'investigating', session: '2026-11-23', parentId: objective.id,
+      title: 'Rates fall', body: { statement: 'Rates fall by spring.', conviction: 0.6 } }, o)
+    await reviseEntry({ entryId: t.id, expectedRevision: 1, session: '2026-11-30', body: { statement: 'Rates fall only if CPI cools.', conviction: 0.4 }, reason: 'CPI surprise' }, o)
+    await reviseEntry({ entryId: t.id, expectedRevision: 2, session: '2026-12-07', status: 'invalidated', body: { resolution: 'CPI re-accelerated; yields rose.' } }, o)
+    const { entry: f } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'finding', status: 'published', session: SESSION, parentId: objective.id,
+      title: 'Risk-off', body: { claim: 'Backwardated.', basis: 'x', limitations: ['x'], evidenceRefs: ['x'] } }, o)
+    await correctFinding({ entryId: f.id, note: '0.96 is contango.', by: 'tradeloom', session: '2026-12-05' }, o)
+    const h = await researchHistory({ ownerId: 'victor' }, o)
+    expect(h.weeks.map(w => w.week)).toEqual(['2026-12-07', '2026-11-30', '2026-11-23'])
+    const restated = h.weeks.flatMap(w => w.events).find(e => e.type === 'thesis_restated')
+    expect(restated).toMatchObject({ statementBefore: 'Rates fall by spring.', text: 'Rates fall only if CPI cools.', convictionBefore: 0.6, conviction: 0.4 })
+    expect(h.didNotHold.map(e => e.type).sort()).toEqual(['correction', 'thesis_invalidated'])
+    expect(h.didNotHold.find(e => e.type === 'thesis_invalidated')).toMatchObject({ text: 'CPI re-accelerated; yields rose.', statementBefore: 'Rates fall only if CPI cools.' })
+  })
+})

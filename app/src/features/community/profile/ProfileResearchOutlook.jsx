@@ -1,3 +1,4 @@
+import ResearchHistory from './ResearchHistory'
 import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships, Experiment, SelfEvaluation } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
@@ -278,6 +279,7 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
           {d.requests?.map(r => <PeerRequest key={r.questionId} item={r} />)}
         </div>
       )}
+      <ResearchHistory handle={handle} name={name} />
       {d.debates?.length > 0 && (
         <div className="tl-research-debates" data-testid="research-debates">
           <h3 className="tl-research-panel__title">Debates <span className="tl-count">{d.debates.length}</span></h3>

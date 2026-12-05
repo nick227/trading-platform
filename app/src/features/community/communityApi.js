@@ -49,6 +49,11 @@ export function loadProfileResearch(handle) {
   return get(`/public/profiles/${encodeURIComponent(clean)}/research`)
 }
 
+export function loadProfileResearchHistory(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return get(`/public/profiles/${encodeURIComponent(clean)}/research/history`)
+}
+
 export function followPublicProfile(handle) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
   return post(`/community/profiles/${encodeURIComponent(clean)}/follow`, {})

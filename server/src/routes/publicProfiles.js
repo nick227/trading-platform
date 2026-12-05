@@ -6,7 +6,7 @@ import {
   listPublicProfileDirectory
 } from '../services/community/index.js'
 import { canonicalProfileHandle, listPersonalityRoster } from '../services/community/personalityRoster.js'
-import { getPersonalityResearchOutlook, getResearchPulse } from '../services/researchLedger/index.js'
+import { getPersonalityResearchOutlook, getResearchPulse, researchHistory, PERSONALITY_METHODOLOGIES } from '../services/researchLedger/index.js'
 import { researchUsage } from '../services/researchWorkflows/budgets.js'
 import { engineInputAvailability } from '../services/researchLedger/engineEvidence.js'
 
@@ -105,6 +105,21 @@ export default async function publicProfileRoutes(app) {
         usedPct: mine.budgetCents ? Math.min(100, Math.round(100 * (mine.spentCents + mine.reservedCents) / mine.budgetCents)) : null,
         sessions: mine.sessions
       } : null
+      reply.header('Cache-Control', 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  // Research history: how the agent's understanding changed, including what did not hold up.
+  app.get('/:handle/research/history', async (request, reply) => {
+    try {
+      const handle = canonicalProfileHandle(request.params.handle)
+      if (!PERSONALITY_METHODOLOGIES[handle]) {
+        return reply.code(404).send({ error: { code: 'RESEARCH_HISTORY_NOT_FOUND', message: 'This profile has no research history.' } })
+      }
+      const data = await researchHistory({ ownerId: handle })
       reply.header('Cache-Control', 'public, max-age=60')
       return { data }
     } catch (err) {
