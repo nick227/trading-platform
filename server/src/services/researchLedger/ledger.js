@@ -122,6 +122,9 @@ export async function reviseEntry({
     })
     const nextStatus = status ?? entry.status
     assertTransition(entry.kind, entry.status, nextStatus)
+    if (body && 'grade' in body && actor !== 'system') {
+      throw new LedgerValidationError('Only the independent grader (system) can record a grade', 'grade')
+    }
     const nextBody = normalizeBody(entry.kind, { ...(latest?.body || {}), ...(body || {}) }, nextStatus)
     assertFrozenFields(entry.kind, entry.status, latest?.body, nextBody)
     const header = normalizeHeader({

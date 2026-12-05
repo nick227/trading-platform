@@ -39,7 +39,8 @@ describe('ProfileResearchOutlook', () => {
       outlook: { openedSession: '2026-12-05', body: { stance: 'Late-cycle; favoring duration.', posture: '60% invested' } },
       objectives: [{ id: 'o1', status: 'active', title: 'Name the macro regime', body: { question: 'Which regime are we in?', reviewCadence: 'monthly' } }],
       theses: [{ id: 't1', status: 'active', symbol: 'TLT', title: 'Duration rally', body: { statement: 'Yields fall as growth slows.', conviction: 0.6, invalidationConditions: ['Core CPI re-accelerates'] }, evidence: { supports: 2, contradicts: 1 }, challenges: 1, dueSession: '2026-12-15' }],
-      upcoming: [{ id: 'w1', status: 'scheduled', title: 'COST earnings', eventDate: '2026-12-11', eventDateBasis: 'estimated', body: { expectation: 'Comps at least 5%' } }],
+      upcoming: [{ id: 'w1', status: 'scheduled', title: 'COST earnings', eventDate: '2026-12-11', eventDateBasis: 'estimated', body: { expectation: 'Comps at least 5%',
+        check: { symbol: 'COST', metric: 'close_within_range', anchorSession: '2026-12-11', horizonSessions: 5, lower: 880, upper: 960 } } }],
       plans: [{ id: 'p1', status: 'armed', symbol: 'TLT', body: { condition: 'TLT closes above its 50-day average', action: 'buy', sizePctOfCapital: 5, expiresSession: '2026-12-31' } }],
       activity: [{ entryId: 't1', revision: 2, session: '2026-12-07', actor: 'model', label: 'activated a thesis', symbol: 'TLT', title: 'Duration rally' }]
     })
@@ -52,6 +53,7 @@ describe('ProfileResearchOutlook', () => {
     expect(within(theses).getByText(/uncalibrated/)).toBeTruthy()
     expect(within(theses).getByText(/2 supporting · 1 contradicting · challenged 1×/)).toBeTruthy()
     expect(within(screen.getByTestId('research-upcoming')).getByText('Estimated')).toBeTruthy()
+    expect(screen.getByTestId('research-check').textContent).toMatch(/Graded by Alpha Engine: COST close 5 sessions after Dec 11 within \$880\.00–\$960\.00 · awaiting result/)
     expect(within(screen.getByTestId('research-plans')).getByText(/paper simulation only/)).toBeTruthy()
     expect(screen.getByTestId('research-activity').textContent).toMatch(/Victor activated a thesis: TLT/)
 

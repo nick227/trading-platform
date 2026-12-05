@@ -254,3 +254,28 @@ describe('stripRefs', () => {
     expect(stripRefs('S&P 500 and Q3 EPS')).toBe('S&P 500 and Q3 EPS')
   })
 })
+
+describe('independent grading', () => {
+  it('records a frozen check, refuses agent self-grading and lets only the grader record a grade', async () => {
+    const { reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    const out = await runResearchSession({ handle: 'maya', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async () => ({ model: 'mock', usage: {}, structured: { watchItems: [
+        { op: 'open', title: 'AAPL earnings', symbol: 'AAPL', eventType: 'earnings', eventDate: '2027-01-29',
+          expectation: 'The 5-session close stays inside $329.69-$363.92', check: { symbol: 'AAPL', horizonSessions: 5, lower: 329.69, upper: 363.92 } },
+        { op: 'open', title: 'MSFT earnings', symbol: 'MSFT', eventType: 'earnings', eventDate: '2027-01-27',
+          expectation: 'The 5-session close stays inside the 80% range', check: { horizonSessions: 5, lower: 400, upper: 300 } }] } }) }) })
+    expect(out.applied[0]).toMatchObject({ type: 'watch_opened', check: true })
+    expect(out.applied[1]).toMatchObject({ type: 'watch_opened', check: false })
+    expect(out.rejected.some(r => r.type === 'watch_check')).toBe(true)
+    const id = out.applied[0].entryId
+    const [w] = await db.researchLedgerEntry.findMany({ where: { id } })
+    const rev = await db.researchLedgerRevision.findFirst({ where: { entryId: id, revision: w.currentRevision } })
+    expect(rev.body.check).toEqual({ symbol: 'AAPL', metric: 'close_within_range', anchorSession: '2027-01-29', horizonSessions: 5, lower: 329.69, upper: 363.92 })
+    const opts = { prismaClient: db }
+    await expect(reviseEntry({ entryId: id, expectedRevision: 1, session: SESSION, body: { check: { ...rev.body.check, upper: 400 } } }, opts)).rejects.toThrow(/check cannot change/)
+    const grade = { result: 'pass', observedClose: 350, observedSession: '2027-02-05', source: 'alpha-engine', sourceRef: 'alpha-engine:grade:x' }
+    await expect(reviseEntry({ entryId: id, expectedRevision: 1, session: SESSION, actor: 'model', body: { grade } }, opts)).rejects.toThrow(/independent grader/)
+    const { entry } = await reviseEntry({ entryId: id, expectedRevision: 1, session: SESSION, actor: 'system', body: { grade } }, opts)
+    await expect(reviseEntry({ entryId: id, expectedRevision: entry.currentRevision, session: SESSION, actor: 'system', body: { grade: { ...grade, result: 'fail' } } }, opts)).rejects.toThrow(/grade cannot change/)
+  })
+})
