@@ -6,7 +6,7 @@ import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { loadPublicStrategies } from '../strategies/strategiesApi'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
-import CommunityResearchFeed from './CommunityResearchFeed'
+import CommunityResearchHub from './CommunityResearchHub'
 import './community.css'
 
 const TABS = [
@@ -202,7 +202,7 @@ export default function ProfilesDirectoryPage() {
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {tab === 'research' && <CommunityResearchFeed query={query} />}
+      {tab === 'research' && <CommunityResearchHub query={query} />}
       {state.status === 'ready' && tab !== 'research' && (
         <CommunityCatalog
           tab={tab}

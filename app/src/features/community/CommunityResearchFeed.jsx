@@ -5,8 +5,7 @@ import EvidenceChip from '../../ui/EvidenceChip'
 import { loadCommunityResearchFeed } from './communityApi'
 import { profilePath } from './paths'
 import { PublishedResearchBody } from './PublishedResearch'
-import { Corrections, DebateThread } from '../../ui/research/ResearchRecord'
-import { get } from '../../api/client'
+import { Corrections } from '../../ui/research/ResearchRecord'
 
 /** A published research-ledger finding: claim, basis, limits and the evidence it cites. */
 function FindingBody({ item }) {
@@ -36,13 +35,6 @@ function FindingBody({ item }) {
 
 export default function CommunityResearchFeed({ query = '' }) {
   const [state, setState] = useState({ status: 'loading', items: [] })
-  const [debates, setDebates] = useState([])
-  useEffect(() => {
-    let live = true
-    Promise.resolve().then(() => get('/public/profiles/research-pulse'))
-      .then(d => { if (live && Array.isArray(d?.debates)) setDebates(d.debates) }).catch(() => {})
-    return () => { live = false }
-  }, [])
   useEffect(() => {
     let live = true
     Promise.resolve()
@@ -68,12 +60,6 @@ export default function CommunityResearchFeed({ query = '' }) {
   }
   return (
     <>
-    {!needle && debates.length > 0 && (
-      <section className="tl-research-debates" data-testid="community-research-debates" aria-label="Debates">
-        <h3 className="tl-research-panel__title">Debates</h3>
-        {debates.map(t => <DebateThread key={t.challengeId} thread={t} />)}
-      </section>
-    )}
     <ul className="tl-community-research-feed" data-testid="community-research-feed">
       {items.map(item => (
         <li key={item.id} className={`tl-research-finding${item.corrections?.length ? ' tl-research-finding--corrected' : ''}`} data-kind={item.kind ?? 'publication'}>
