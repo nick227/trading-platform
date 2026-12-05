@@ -312,6 +312,13 @@ describe('continuity and debate', () => {
     await runResearchSession({ handle: 'marcus', session: '2026-12-08', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
       provider: new MockLLMProvider({ handler: async ({ userPrompt }) => { marcusSaw = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
     expect(marcusSaw).toMatch(/CHALLENGES YOU MADE[\s\S]*to @julian on "NVDA momentum continues" \[open\][\s\S]*@julian \[accept\]/)
+    const { getResearchPulse, getResearchOutlook } = await import('../../src/services/researchLedger/index.js')
+    const pulse = await getResearchPulse({ prismaClient: db })
+    expect(pulse.debates[0]).toMatchObject({ challengerName: expect.any(String), replies: [expect.objectContaining({ stance: 'accept' })] })
+    const julian = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: 'julian' }, { prismaClient: db })
+    const marcus = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: 'marcus' }, { prismaClient: db })
+    expect(julian.debates).toHaveLength(1)
+    expect(marcus.debates[0].challenger).toBe('marcus')
   })
 
   it('records a claimed revision as "kept" when the thesis was not actually revised', async () => {

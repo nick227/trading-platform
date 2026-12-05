@@ -23,7 +23,8 @@ function publicationCard(pub, profile) {
       evidence: Array.isArray(payload.evidence) ? payload.evidence.map(e => ({
         title: e.title, relation: e.relation, evidenceClass: e.evidenceClass, sourceKind: e.sourceKind, url: e.url ?? null
       })) : [],
-      relatesTo: payload.relatesTo ?? null
+      relatesTo: payload.relatesTo ?? null,
+      corrections: Array.isArray(payload.corrections) ? payload.corrections : []
     } : {}),
     profile: {
       handle: profile.handle,

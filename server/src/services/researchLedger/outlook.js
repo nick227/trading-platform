@@ -2,6 +2,7 @@
  * Read side of the research ledger: one owner's research state, shaped for the
  * Research Outlook. Owner-agnostic, so a Research Partner page can reuse it.
  */
+import { challengeThreads } from './threads.js'
 import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
 import { PERSONALITY_METHODOLOGIES, methodologyView } from './methodologies.js'
@@ -63,10 +64,11 @@ const ACTIVITY_VERB = Object.freeze({
   plan: { armed: 'armed a paper plan', triggered: 'triggered a paper plan', executed: 'executed a paper plan', expired: 'let a paper plan expire', cancelled: 'cancelled a paper plan' },
   evaluation: { recorded: 'published a self-evaluation' },
   outlook: { published: 'published an outlook' },
-  finding: { published: 'published a finding', retracted: 'retracted a finding' }
+  finding: { published: 'published a finding', retracted: 'retracted a finding' },
+  response: { published: 'replied to a challenge' }
 })
 
-const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook', finding: 'a finding' })
+const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook', finding: 'a finding', response: 'a reply' })
 
 /** A revision that keeps its status is a revision; one that changes it is named by the new status. */
 export function activityLabel(kind, status, previousStatus = null) {
@@ -139,11 +141,24 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
     }
   })
 
+  // Debates: challenges this owner received and made, with every reply, newest first.
+  const debates = ownerKind === 'platform_agent'
+    ? [...await challengeThreads({ targetOwnerId: ownerId, limit: 8 }, { prismaClient }), ...await challengeThreads({ challengerOwnerId: ownerId, limit: 8 }, { prismaClient })]
+        .sort((a, b) => b.session.localeCompare(a.session))
+    : []
+  // Expectations whose outcome is known: graded by Alpha Engine, or reviewed by the agent.
+  const expectations = byKind('watch_item').filter(v => v.status === 'reviewed')
+    .sort((a, b) => (b.closedSession ?? '').localeCompare(a.closedSession ?? '')).slice(0, 10)
+    .map(v => ({ id: v.id, title: v.title, symbol: v.symbol, eventDate: v.eventDate, expectation: v.body.expectation ?? null,
+      outcome: v.body.outcome ?? null, grade: v.body.grade ?? null, selfReview: v.body.grade ? null : (v.body.expectationMet ?? null), check: v.body.check ?? null }))
+
   return {
     ownerKind,
     ownerId,
     asOfSession: today,
     findings,
+    debates,
+    expectations,
     outlook: latestOf('outlook'),
     latestEvaluation: latestOf('evaluation'),
     objectives: open('objective').sort((a, b) => a.openedSession.localeCompare(b.openedSession) || new Date(a.createdAt) - new Date(b.createdAt)),
@@ -287,7 +302,7 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
     const ev = links.length ? await prismaClient.researchLedgerEvidence.findMany({ where: { id: { in: links.map(l => l.evidenceId) } } }) : []
     findings.push({
       id: f.id, handle: f.ownerId, name: getPersonalityByHandle(f.ownerId)?.name ?? f.ownerId, session: f.openedSession, title: f.title, symbol: f.symbol,
-      claim: rev?.body?.claim ?? null, limitations: rev?.body?.limitations ?? [],
+      claim: rev?.body?.claim ?? null, limitations: rev?.body?.limitations ?? [], corrections: rev?.body?.corrections ?? [],
       evidenceClasses: [...new Set(ev.map(e => e.evidenceClass).filter(Boolean))], citations: ev.length
     })
   }
@@ -298,5 +313,16 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
   const lastRun = await prismaClient.researchRun.findFirst({
     where: { ownerKind: 'platform_agent', status: 'completed' }, orderBy: { createdAt: 'desc' }
   }).catch(() => null)
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  const debates = (await challengeThreads({ limit: 4 }, { prismaClient })).map(t => ({ ...t,
+    challengerName: getPersonalityByHandle(t.challenger)?.name ?? t.challenger, targetName: getPersonalityByHandle(t.target.owner)?.name ?? t.target.owner }))
+  const resolvedRows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'watch_item', status: 'reviewed' }, orderBy: { updatedAt: 'desc' }, take: 4
+  })
+  const resolved = []
+  for (const w of resolvedRows) {
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: w.id, revision: w.currentRevision } })
+    resolved.push({ id: w.id, handle: w.ownerId, name: getPersonalityByHandle(w.ownerId)?.name ?? w.ownerId, title: w.title, symbol: w.symbol,
+      expectation: rev?.body?.expectation ?? null, grade: rev?.body?.grade ?? null, selfReview: rev?.body?.grade ? null : (rev?.body?.expectationMet ?? null) })
+  }
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, resolved, upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

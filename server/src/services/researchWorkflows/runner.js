@@ -77,11 +77,12 @@ async function loadState(handle, prismaClient) {
   // around its theses (challenges it received and replies to challenges it made).
   const findings = await Promise.all(rows.filter(r => r.kind === 'finding' && r.status === 'published').slice(-5).map(withBody))
   const resolved = await Promise.all(rows.filter(r => r.kind === 'watch_item' && r.status === 'reviewed').slice(-6).map(withBody))
+  const answered = await Promise.all(rows.filter(r => r.kind === 'question' && r.status === 'answered').slice(-4).map(withBody))
   const incoming = await challengeThreads({ targetOwnerId: handle }, { prismaClient })
   const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
   return {
     objectives: await open('objective'), theses: await open('thesis'), questions: await open('question'),
-    watch: await open('watch_item'), findings, resolved, outlooks: rows.filter(r => r.kind === 'outlook'),
+    watch: await open('watch_item'), findings, resolved, answered, outlooks: rows.filter(r => r.kind === 'outlook'),
     incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
     outgoing,
     total: rows.filter(r => r.kind !== 'objective').length
@@ -138,7 +139,7 @@ function refs(state, peers) {
     watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } }),
     findings: tag('F', state.findings ?? []), resolved: tag('G', state.resolved ?? []),
     incoming: (state.incoming ?? []).map((t, i) => { map[`C${i + 1}`] = { ...t, kind: 'challenge_thread' }; return { ref: `C${i + 1}`, r: t } }),
-    outgoing: state.outgoing ?? []
+    outgoing: state.outgoing ?? [], answered: state.answered ?? []
   }
 }
 
@@ -179,6 +180,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '', 'WATCH ITEMS', ...(view.watch.length ? view.watch.map(x => line(x, ` on ${x.r.eventDate} (${x.r.eventDateBasis}) | expectation: ${x.r.body.expectation ?? 'none yet'}${x.r.body.check ? ' | graded by Alpha Engine (do not review it yourself)' : ''}`)) : ['(none)']),
     '', 'YOUR PREVIOUS FINDINGS', ...(view.findings.length ? view.findings.map(x => `${x.ref} ${x.r.openedSession} ${x.r.title}: ${x.r.body.claim}${(x.r.body.corrections ?? []).length ? ` | CORRECTED: ${x.r.body.corrections.map(c => c.note).join(' / ')}` : ''}`) : ['(none yet)']),
     '', 'YOUR RESOLVED EXPECTATIONS', ...(view.resolved.length ? view.resolved.map(x => `${x.ref} ${x.r.title}: expected "${x.r.body.expectation ?? ''}" -> ${x.r.body.grade ? `Alpha Engine grade ${x.r.body.grade.result.toUpperCase()}${x.r.body.grade.observedClose != null ? ` (close ${x.r.body.grade.observedClose})` : ''}` : `self-review ${x.r.body.expectationMet ?? 'unclear'}: ${x.r.body.outcome ?? ''}`}`) : ['(none yet)']),
+    ...(view.answered.length ? ['', 'QUESTIONS YOU ANSWERED EARLIER (build on these; reopen with a new question if new evidence disagrees)', ...view.answered.map(x => `${x.r.closedSession ?? x.r.openedSession} ${x.r.title}: ${x.r.body.answer ?? ''}`)] : []),
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
