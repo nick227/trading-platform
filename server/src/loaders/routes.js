@@ -22,6 +22,7 @@ import publicStrategyRoutes from '../routes/publicStrategies.js'
 import publicPlatformBotRoutes from '../routes/publicPlatformBots.js'
 import publicAiStockTraderRoutes from '../routes/publicAiStockTrader.js'
 import publicProfileRoutes from '../routes/publicProfiles.js'
+import publicResearchRoutes from '../routes/publicResearch.js'
 import publicBuyListRoutes from '../routes/publicBuyLists.js'
 import communityRoutes from '../routes/community.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
@@ -46,6 +47,7 @@ export default async function registerRoutes(app) {
   await app.register(publicPlatformBotRoutes, { prefix: '/api/public/platform-bots' })
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
   await app.register(publicProfileRoutes, { prefix: '/api/public/profiles' })
+  await app.register(publicResearchRoutes, { prefix: '/api/public/research' })
   await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
   await app.register(async (directory) => {
     directory.addHook('preHandler', attachUser)

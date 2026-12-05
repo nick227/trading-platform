@@ -6,8 +6,14 @@ import { prefetchByPath } from '../app/pagePrefetch'
 import ModeBadge from './ModeBadge'
 
 // Authenticated navigation focuses on account workspaces. Discovery pages stay public by URL.
+const research = { path: '/research', label: 'Research', match: p => p === '/research' || p.startsWith('/research/') }
+const stocks = { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') }
+const community = { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/lists') || p.startsWith('/strategies') }
+// Public discovery, one list for guests.
+const guestRoutes = [research, community, stocks, { path: '/ai-stock-trader', label: 'AI Trader', match: p => p.startsWith('/ai-stock-trader') }]
 const routes = [
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/portfolio' },
+  research,
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/profile/public') || p.startsWith('/lists') || p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
@@ -92,9 +98,10 @@ export default function Nav() {
             </>
           ) : (
             <>
-              <Link to="/assets" className={`tl-nav-link ${location.pathname === '/assets' || location.pathname.startsWith('/assets/') ? 'is-active' : ''}`} aria-current={location.pathname === '/assets' || location.pathname.startsWith('/assets/') ? 'page' : undefined}>Stocks</Link>
-              <Link to="/profiles" className={`tl-nav-link ${location.pathname.startsWith('/profiles') || location.pathname.startsWith('/u/') || location.pathname.startsWith('/strategies') ? 'is-active' : ''}`} aria-current={location.pathname.startsWith('/profiles') || location.pathname.startsWith('/strategies') ? 'page' : undefined}>Community</Link>
-              <Link to="/ai-stock-trader" className="tl-nav-link">AI Trader</Link>
+              {guestRoutes.map(route => {
+                const active = route.match(location.pathname)
+                return <Link key={route.path} to={route.path} className={`tl-nav-link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>{route.label}</Link>
+              })}
               <Link to="/auth" className="tl-nav-link">Sign in</Link>
             </>
           )}

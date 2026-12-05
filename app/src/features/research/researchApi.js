@@ -1,0 +1,5 @@
+import { get } from '../../api/client'
+
+export const getPublication = id => get(`/public/research/findings/${encodeURIComponent(id)}`)
+export const listPublications = (params = {}) => get('/public/research/findings', params)
+export const getProfileResearch = handle => get(`/public/profiles/${encodeURIComponent(handle)}/research`)
