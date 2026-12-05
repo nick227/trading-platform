@@ -219,7 +219,16 @@ const KINDS = {
       stance: text(b.stance, 1500, 'stance', { required: true }),
       posture: text(b.posture, 300, 'posture'),
       priorities: list(b.priorities, 6, 300, 'priorities'),
-      watching: list(b.watching, 8, 300, 'watching')
+      watching: list(b.watching, 8, 300, 'watching'),
+      // Horizon outlooks: the period covered, its drivers, measurable expectations, what would
+      // change the view, and how it differs from the previous outlook for the same horizon.
+      horizon: b.horizon == null ? null : oneOf(b.horizon, ['weekly', 'monthly', 'quarterly', 'annual'], 'horizon'),
+      coversThrough: b.coversThrough == null ? null : (/^\d{4}-\d{2}-\d{2}$/.test(b.coversThrough) ? b.coversThrough : fail('coversThrough must be YYYY-MM-DD', 'coversThrough')),
+      drivers: list(b.drivers, 6, 300, 'drivers'),
+      expectations: list(b.expectations, 5, 400, 'expectations'),
+      wouldChangeMind: list(b.wouldChangeMind, 5, 300, 'wouldChangeMind'),
+      changeFromPrevious: text(b.changeFromPrevious, 800, 'changeFromPrevious'),
+      checkEntryIds: list(b.checkEntryIds, 5, 64, 'checkEntryIds')
     })
   }
 }
@@ -270,7 +279,7 @@ function expectationCheck(c) {
   if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) fail('check.symbol is required', 'check.symbol')
   const metric = oneOf(c.metric, CHECK_METRICS, 'check.metric', { required: true })
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.anchorSession ?? '')) fail('check.anchorSession must be YYYY-MM-DD', 'check.anchorSession')
-  if (!Number.isInteger(c.horizonSessions) || c.horizonSessions < 1 || c.horizonSessions > 63) fail('check.horizonSessions must be 1..63', 'check.horizonSessions')
+  if (!Number.isInteger(c.horizonSessions) || c.horizonSessions < 1 || c.horizonSessions > 252) fail('check.horizonSessions must be 1..252', 'check.horizonSessions')
   const lower = Number(c.lower)
   const upper = Number(c.upper)
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower <= 0 || upper <= lower) fail('check needs 0 < lower < upper', 'check.lower')

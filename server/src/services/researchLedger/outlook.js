@@ -3,6 +3,7 @@
  * Research Outlook. Owner-agnostic, so a Research Partner page can reuse it.
  */
 import { challengeThreads } from './threads.js'
+import { HORIZONS, OUTLOOK_FOCUS } from '../researchWorkflows/horizons.js'
 import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
 import { PERSONALITY_METHODOLOGIES, methodologyView } from './methodologies.js'
@@ -152,12 +153,20 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
     .map(v => ({ id: v.id, title: v.title, symbol: v.symbol, eventDate: v.eventDate, expectation: v.body.expectation ?? null,
       outcome: v.body.outcome ?? null, grade: v.body.grade ?? null, selfReview: v.body.grade ? null : (v.body.expectationMet ?? null), check: v.body.check ?? null }))
 
+  // One outlook per horizon the methodology covers: the latest, and the one it replaced.
+  const outlookViews = byKind('outlook').sort((a, b) => b.openedSession.localeCompare(a.openedSession) || new Date(b.createdAt) - new Date(a.createdAt))
+  const horizonOutlooks = Object.keys(OUTLOOK_FOCUS[ownerId] ?? {}).map(h => {
+    const rows = outlookViews.filter(v => v.body.horizon === h)
+    return { horizon: h, label: HORIZONS[h].label, focus: OUTLOOK_FOCUS[ownerId][h], latest: rows[0] ?? null, previous: rows[1] ?? null, revisions: rows.length }
+  })
+
   return {
     ownerKind,
     ownerId,
     asOfSession: today,
     findings,
     debates,
+    horizonOutlooks,
     expectations,
     outlook: latestOf('outlook'),
     latestEvaluation: latestOf('evaluation'),
@@ -324,5 +333,18 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
     resolved.push({ id: w.id, handle: w.ownerId, name: getPersonalityByHandle(w.ownerId)?.name ?? w.ownerId, title: w.title, symbol: w.symbol,
       expectation: rev?.body?.expectation ?? null, grade: rev?.body?.grade ?? null, selfReview: rev?.body?.grade ? null : (rev?.body?.expectationMet ?? null) })
   }
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, resolved, upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  // The long view: the newest quarterly and annual outlooks, one per agent.
+  const longRows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'outlook' }, orderBy: { createdAt: 'desc' }, take: 40
+  })
+  const longView = []
+  for (const o of longRows) {
+    if (longView.length >= 3 || longView.some(x => x.handle === o.ownerId)) continue
+    const body = (await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: o.id, revision: o.currentRevision } }))?.body ?? {}
+    if (!['quarterly', 'annual'].includes(body.horizon)) continue
+    longView.push({ id: o.id, handle: o.ownerId, name: getPersonalityByHandle(o.ownerId)?.name ?? o.ownerId, horizon: body.horizon,
+      label: HORIZONS[body.horizon].label, session: o.openedSession, coversThrough: body.coversThrough ?? null, stance: body.stance,
+      expectations: body.expectations ?? [], changeFromPrevious: body.changeFromPrevious ?? null })
+  }
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, resolved, longView, upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

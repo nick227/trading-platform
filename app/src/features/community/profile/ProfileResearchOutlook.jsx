@@ -1,4 +1,4 @@
-import { Corrections, DebateThread, ExpectationResult } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, HorizonOutlook } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -243,6 +243,12 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
           )
           : <p className="tl-small tl-muted">{name} has not published an outlook yet. The first one comes from its first scheduled review.</p>}
       </div>
+
+      {d.horizonOutlooks?.length > 0 && (
+        <div className="tl-research-horizons" data-testid="research-horizons">
+          {d.horizonOutlooks.map(h => <HorizonOutlook key={h.horizon} item={h} />)}
+        </div>
+      )}
 
       <LastSession run={d.lastSession} latest={d.recentRuns?.[0]} budget={d.budget} name={name} />
 

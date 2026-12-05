@@ -75,3 +75,30 @@ export function ExpectationResult({ item, who: author = null }) {
     </div>
   )
 }
+
+/** An outlook for one horizon: the stance, what drives it, what it expects, and how it changed. */
+export function HorizonOutlook({ item }) {
+  const o = item.latest
+  return (
+    <article className="tl-research-horizon" data-testid="research-horizon" data-horizon={item.horizon}>
+      <p className="tl-small tl-muted">
+        <span className="tl-tag">{item.label}</span>
+        {o ? <> · written {sessionDate(o.openedSession)}{o.body.coversThrough ? ` · covers through ${sessionDate(o.body.coversThrough)}` : ''}{item.revisions > 1 ? ` · revision ${item.revisions}` : ''}</> : null}
+      </p>
+      {o
+        ? (
+          <>
+            <p className="tl-research-horizon__stance">{o.body.stance}</p>
+            {o.body.changeFromPrevious && <p className="tl-small"><strong>What changed:</strong> {o.body.changeFromPrevious}</p>}
+            {o.body.drivers?.length > 0 && <p className="tl-small tl-muted">Drivers: {o.body.drivers.join(' · ')}</p>}
+            {o.body.expectations?.length > 0 && (
+              <ul className="tl-research-horizon__expect">{o.body.expectations.map((e, i) => <li key={i} className="tl-small">{e}</li>)}</ul>
+            )}
+            {o.body.wouldChangeMind?.length > 0 && <p className="tl-small tl-muted">Would change the view: {o.body.wouldChangeMind.join(' · ')}</p>}
+            {item.previous && <p className="tl-small tl-muted">Previously ({sessionDate(item.previous.openedSession)}): {item.previous.body.stance}</p>}
+          </>
+        )
+        : <p className="tl-small tl-muted">Not written yet. Focus: {item.focus}</p>}
+    </article>
+  )
+}
