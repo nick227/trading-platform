@@ -185,21 +185,24 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
 
     registerCustomProvider('test_mock', new MockLLMProvider({ fixedResponse: mockDecision }))
 
-    let bot = await prisma.bot.findUnique({ where: { id: 'bot_test_ai_strat_int' } })
-    if (!bot) {
-      const canonical = await getOrCreateCanonicalAiBot({ prismaClient: prisma })
-      bot = await prisma.bot.create({
-        data: {
-          id: 'bot_test_ai_strat_int',
-          userId: canonical.user.id,
-          portfolioId: canonical.portfolio.id,
-          templateId: 'tmpl_ai_catalyst_momentum',
-          name: 'AI Test Bot',
-          botType: 'strategy_based',
-          config: { allocatedAmount: 10000, maxOrderNotional: 2000 }
-        }
-      })
+    // Reset the fixture bot every run: a row left by an older run can point at a
+    // stale owner or portfolio, which admission (correctly) refuses.
+    const canonical = await getOrCreateCanonicalAiBot({ prismaClient: prisma })
+    const fixture = {
+      userId: canonical.user.id,
+      portfolioId: canonical.portfolio.id,
+      templateId: 'tmpl_ai_catalyst_momentum',
+      name: 'AI Test Bot',
+      botType: 'strategy_based',
+      enabled: true,
+      deletedAt: null,
+      config: { allocatedAmount: 10000, maxOrderNotional: 2000 }
     }
+    const bot = await prisma.bot.upsert({
+      where: { id: 'bot_test_ai_strat_int' },
+      update: fixture,
+      create: { id: 'bot_test_ai_strat_int', ...fixture }
+    })
 
     const res = await executeAiStrategyCycle({
       botId: bot.id,
@@ -274,7 +277,10 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     const statusData = JSON.parse(statusRes.payload)
     expect(statusData.success).toBe(true)
     expect(statusData.data.templateId).toBe('tmpl_ai_catalyst_momentum')
-    expect(statusData.data.capitalAllocated).toBe(100000)
+    // The route reports the canonical bot's configured capital (100000 when freshly
+    // created; an existing bot's config is never rewritten by getOrCreateCanonicalAiBot).
+    const { bot: canonicalBot } = await getOrCreateCanonicalAiBot({ prismaClient: prisma })
+    expect(statusData.data.capitalAllocated).toBe(Number(canonicalBot.config.allocatedAmount))
 
     const decisionsRes = await app.inject({
       method: 'GET',
