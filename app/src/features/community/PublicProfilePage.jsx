@@ -15,6 +15,7 @@ import ProfileActivity from './profile/ProfileActivity'
 import ProfileLists from './profile/ProfileLists'
 import ProfileSchedule from './profile/ProfileSchedule'
 import ProfilePrograms from './profile/ProfilePrograms'
+import ProfileResearchOutlook from './profile/ProfileResearchOutlook'
 import { canonicalHandle, profilePath } from './paths'
 import './community.css'
 
@@ -200,6 +201,9 @@ export default function PublicProfilePage() {
       </header>
 
       <div className="tl-stack">
+        {profile.profileKind === 'platform_personality' && (
+          <ProfileResearchOutlook key={profile.handle} handle={profile.handle} displayName={profile.displayName} />
+        )}
         <ProfilePerformance simulation={simulation} />
         <div className="tl-split">
           <ProfileActivity

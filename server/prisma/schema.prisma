@@ -1566,3 +1566,90 @@ model BotEvaluation {
   @@index([portfolioId, evaluatedAt])
   @@index([session, outcome])
 }
+
+/// Shared research domain (research ledger). Platform personalities and Research
+/// Partners both own entries through (ownerKind, ownerId) with no foreign key, so
+/// neither lifecycle constrains the other. Entries change only by appending a
+/// revision; nothing here grants trade or execution authority.
+model ResearchLedgerEntry {
+  id              String   @id @default(cuid()) @db.VarChar(191)
+  naturalKey      String?  @unique @db.VarChar(191)
+  ownerKind       String   @db.VarChar(32)
+  ownerId         String   @db.VarChar(191)
+  kind            String   @db.VarChar(24)
+  status          String   @db.VarChar(24)
+  title           String   @db.VarChar(300)
+  symbol          String?  @db.VarChar(16)
+  parentId        String?  @db.VarChar(191)
+  horizonDays     Int?
+  dueSession      String?  @db.VarChar(10)
+  eventDate       String?  @db.VarChar(10)
+  eventDateBasis  String?  @db.VarChar(16)
+  origin          String   @db.VarChar(24)
+  currentRevision Int      @default(1)
+  openedSession   String   @db.VarChar(10)
+  closedSession   String?  @db.VarChar(10)
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
+
+  revisions ResearchLedgerRevision[]
+
+  @@index([ownerKind, ownerId, kind, status])
+  @@index([ownerKind, ownerId, dueSession])
+  @@index([kind, eventDate])
+  @@index([parentId])
+}
+
+model ResearchLedgerRevision {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  entryId   String   @db.VarChar(191)
+  revision  Int
+  session   String   @db.VarChar(10)
+  status    String   @db.VarChar(24)
+  body      Json
+  reason    String?  @db.Text
+  actor     String   @db.VarChar(24)
+  createdAt DateTime @default(now())
+
+  entry ResearchLedgerEntry @relation(fields: [entryId], references: [id], onDelete: Restrict)
+
+  @@unique([entryId, revision])
+  @@index([entryId, session])
+  @@index([session])
+}
+
+model ResearchLedgerEvidence {
+  id          String    @id @default(cuid()) @db.VarChar(191)
+  ownerKind   String    @db.VarChar(32)
+  ownerId     String    @db.VarChar(191)
+  sourceKind  String    @db.VarChar(24)
+  sourceRef   String    @db.VarChar(300)
+  session     String    @db.VarChar(10)
+  observedAt  DateTime?
+  title       String    @db.VarChar(300)
+  summary     String?   @db.Text
+  url         String?   @db.VarChar(500)
+  contentHash String    @db.VarChar(64)
+  createdAt   DateTime  @default(now())
+
+  @@unique([ownerKind, ownerId, contentHash])
+  @@index([ownerKind, ownerId, session])
+}
+
+model ResearchLedgerLink {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  ownerKind   String   @db.VarChar(32)
+  ownerId     String   @db.VarChar(191)
+  fromEntryId String   @db.VarChar(191)
+  toEntryId   String?  @db.VarChar(191)
+  evidenceId  String?  @db.VarChar(191)
+  relation    String   @db.VarChar(24)
+  session     String   @db.VarChar(10)
+  note        String?  @db.VarChar(500)
+  createdAt   DateTime @default(now())
+
+  @@index([fromEntryId])
+  @@index([toEntryId])
+  @@index([evidenceId])
+  @@index([ownerKind, ownerId, session])
+}

@@ -26,7 +26,9 @@ import {
 import { projectPublishedResearch } from './profileDomain.js'
 import { describeRuntimeSchedule } from './personalitySchedule.js'
 import { participationPreview, receivedPaperActivity, sharedPaperActivity } from './broadcastView.js'
-import { personalityStarter } from './personalityRoster.js'
+import { canonicalProfileHandle, personalityStarter } from './personalityRoster.js'
+import { getResearchCounts } from '../researchLedger/outlook.js'
+import { methodologyView } from '../researchLedger/methodologies.js'
 import {
   buildRecordedPerformance,
   DISCLOSURE,
@@ -838,6 +840,14 @@ async function loadDirectorySimulations(profiles, prismaClient) {
   return summaries
 }
 
+function directoryResearch(profile, counts) {
+  if (profile.profileKind !== 'platform_personality') return null
+  const handle = canonicalProfileHandle(profile.handle)
+  const m = methodologyView(handle)
+  if (!m) return null
+  return { methodologyName: m.name, mentalityLabel: m.mentalityLabel, horizonLabel: m.horizonLabel, counts: counts[handle] ?? null }
+}
+
 export async function listPublicProfileDirectory({
   kind = null,
   ids = null,
@@ -877,9 +887,13 @@ export async function listPublicProfileDirectory({
     : []
   const operatorByOwnerId = new Map(ownerMemberProfiles.map(p => [p.ownerUserId, { handle: p.handle, displayName: p.displayName }]))
 
-  const [metadataById, simById] = await Promise.all([
+  const personalityHandles = profiles.filter(p => p.profileKind === 'platform_personality').map(p => canonicalProfileHandle(p.handle))
+  const [metadataById, simById, researchCounts] = await Promise.all([
     loadDirectoryMetadata(profiles, prismaClient),
-    loadDirectorySimulations(profiles, prismaClient)
+    loadDirectorySimulations(profiles, prismaClient),
+    typeof prismaClient.researchLedgerEntry?.findMany === 'function' && personalityHandles.length
+      ? getResearchCounts('platform_agent', personalityHandles, { prismaClient }).catch(() => ({}))
+      : Promise.resolve({})
   ])
 
   const enriched = profiles.map(profile => {
@@ -913,6 +927,7 @@ export async function listPublicProfileDirectory({
       returnPct: null,
       starter: starter ? { aggressiveness: starter.aggressiveness, riskTolerance: starter.riskTolerance } : null,
       methodologyTags: starter ? [starter.methodology] : (Array.isArray(profile.methodologyTags) ? profile.methodologyTags : []),
+      research: directoryResearch(profile, researchCounts),
       operatedBy: profile.profileKind === 'agent' ? (operatorByOwnerId.get(profile.ownerUserId) ?? null) : null,
       hasRecordedSimulation: Boolean(sim),
       simulatedCapital: sim ? sim.simulatedCapital : null,

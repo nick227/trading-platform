@@ -626,3 +626,80 @@
   color: var(--tl-muted);
   font-size: 13.5px;
 }
+
+/* Research outlook: where a personality is going, not only what it did. */
+.tl-research-outlook__header {
+  display: flex;
+  align-items: baseline;
+  flex-wrap: wrap;
+  gap: var(--tl-space-3);
+  margin-bottom: var(--tl-space-3);
+}
+.tl-research-outlook__header .tl-section-title { margin: 0; }
+.tl-research-stance { margin-bottom: var(--tl-space-4); }
+.tl-research-stance p { margin: 0 0 var(--tl-space-1); }
+.tl-research-method {
+  display: grid;
+  gap: var(--tl-space-2);
+  justify-items: start;
+  padding: var(--tl-space-4) 0;
+  border-top: 1px solid var(--tl-line);
+  border-bottom: 1px solid var(--tl-line);
+  margin-bottom: var(--tl-space-4);
+}
+.tl-research-method__lead { margin: 0; }
+.tl-research-method__detail {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tl-space-5);
+  width: 100%;
+  font-size: var(--tl-text-sm);
+}
+.tl-research-method__detail h4 {
+  margin: 0 0 var(--tl-space-1);
+  font-size: var(--tl-text-xs);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+  color: var(--tl-muted);
+}
+.tl-research-method__detail ol,
+.tl-research-method__detail ul { margin: 0 0 var(--tl-space-3); padding-left: var(--tl-space-5); }
+.tl-research-inputs { list-style: none; padding-left: 0 !important; }
+.tl-research-inputs li {
+  display: flex;
+  justify-content: space-between;
+  gap: var(--tl-space-2);
+  padding: 2px 0;
+}
+.tl-research-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: var(--tl-space-5);
+}
+.tl-research-panel { min-width: 0; }
+.tl-research-panel__title {
+  margin: 0 0 var(--tl-space-2);
+  font-size: var(--tl-text-md);
+  font-weight: 600;
+}
+.tl-research-panel__title .tl-count { margin-left: var(--tl-space-2); color: var(--tl-muted); font-weight: 500; }
+.tl-research-list { list-style: none; margin: 0; padding: 0; }
+.tl-research-list > li {
+  display: grid;
+  gap: 2px;
+  padding: var(--tl-space-2) 0;
+  border-bottom: 1px solid var(--tl-line);
+  font-size: var(--tl-text-sm);
+}
+.tl-research-list > li:last-child { border-bottom: 0; }
+.tl-research-meta { display: flex; flex-wrap: wrap; gap: var(--tl-space-3); }
+.tl-research-eval p { margin: 0 0 var(--tl-space-1); }
+.tl-research-activity {
+  margin-top: var(--tl-space-5);
+  padding-top: var(--tl-space-4);
+  border-top: 1px solid var(--tl-line);
+}
+@media (max-width: 960px) {
+  .tl-research-grid,
+  .tl-research-method__detail { grid-template-columns: 1fr; }
+}
