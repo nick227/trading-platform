@@ -158,9 +158,12 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
 
   // One outlook per horizon the methodology covers: the latest, and the one it replaced.
   const outlookViews = byKind('outlook').sort((a, b) => b.openedSession.localeCompare(a.openedSession) || new Date(b.createdAt) - new Date(a.createdAt))
-  const horizonOutlooks = Object.keys(OUTLOOK_FOCUS[ownerId] ?? {}).map(h => {
+  // Owners without a published focus (Research Partners) show the horizons they have written.
+  const focusFor = ownerKind === 'platform_agent' ? (OUTLOOK_FOCUS[ownerId] ?? {}) : null
+  const horizonKeys = focusFor ? Object.keys(focusFor) : Object.keys(HORIZONS).filter(h => outlookViews.some(v => v.body.horizon === h))
+  const horizonOutlooks = horizonKeys.map(h => {
     const rows = outlookViews.filter(v => v.body.horizon === h)
-    return { horizon: h, label: HORIZONS[h].label, focus: OUTLOOK_FOCUS[ownerId][h], latest: rows[0] ?? null, previous: rows[1] ?? null, revisions: rows.length }
+    return { horizon: h, label: HORIZONS[h].label, focus: focusFor?.[h] ?? null, latest: rows[0] ?? null, previous: rows[1] ?? null, revisions: rows.length }
   })
 
   return {

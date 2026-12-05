@@ -708,6 +708,7 @@ describe('research partners in the shared research domain', () => {
     const view = await svc.view('u1', 'rp1')
     expect(view.sessions[0]).toMatchObject({ status: 'completed', investigation: { question: 'Do AAPL ranges widen when TLT trends down?' } })
     expect(view.history.weeks.flatMap(w => w.events).some(e => e.type === 'finding')).toBe(true)
+    expect(view.horizonOutlooks.map(h => h.horizon)).toEqual([])
     await expect(svc.view('someone-else', 'rp1')).rejects.toThrow()
   })
 })
