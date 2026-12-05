@@ -1,6 +1,7 @@
 import { getPublication, listPublications } from '../services/researchLedger/publications.js'
 import { researchNetwork } from '../services/researchLedger/network.js'
 import { researchCalendar } from '../services/researchLedger/calendar.js'
+import { researchAccuracy } from '../services/researchLedger/accuracy.js'
 
 /** Public research: the AI personalities' publications. Read-only; no private ledgers. */
 export default async function publicResearchRoutes(app) {
@@ -29,6 +30,12 @@ export default async function publicResearchRoutes(app) {
     const q = request.query ?? {}
     const data = await researchCalendar({ from: q.from ?? null, to: q.to ?? null })
     reply.header('Cache-Control', 'public, max-age=120')
+    return { data }
+  })
+
+  app.get('/accuracy', async (_request, reply) => {
+    const data = await researchAccuracy()
+    reply.header('Cache-Control', 'public, max-age=300')
     return { data }
   })
 }

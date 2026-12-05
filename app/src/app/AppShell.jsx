@@ -26,6 +26,7 @@ const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgent
 const ResearchIndexPage = lazy(() => import('../features/research/ResearchIndexPage'))
 const PublicationPage = lazy(() => import('../features/research/PublicationPage'))
 const CalendarPage = lazy(() => import('../features/research/CalendarPage'))
+const AccuracyPage = lazy(() => import('../features/research/AccuracyPage'))
 const StrategyDetail = lazy(() => import('../features/strategies/StrategyDetail'))
 const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/AlphaEngineLayout'))
@@ -173,6 +174,7 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         <Route path="/research" element={<Suspense fallback={<PageSkeleton />}><ResearchIndexPage /></Suspense>} />
         <Route path="/research/calendar" element={<Suspense fallback={<PageSkeleton />}><CalendarPage /></Suspense>} />
+        <Route path="/research/accuracy" element={<Suspense fallback={<PageSkeleton />}><AccuracyPage /></Suspense>} />
         <Route path="/research/:id/:slug?" element={<Suspense fallback={<PageSkeleton />}><PublicationPage /></Suspense>} />
         <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense>}>
           <Route index element={<Suspense fallback={null}><AlphaEngineIndex /></Suspense>} />
