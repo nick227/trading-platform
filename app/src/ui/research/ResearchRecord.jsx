@@ -105,7 +105,7 @@ export function HorizonOutlook({ item }) {
 
 const CONCLUSION = Object.freeze({ answered: 'Answered', refuted: 'Hypothesis refuted', inconclusive: 'Inconclusive', contradicted: 'Evidence conflicts' })
 const LEAD = Object.freeze({ continue: 'continuing earlier work', challenge: 'prompted by a challenge', missed_expectation: 'after a missed expectation',
-  contradiction: 'to resolve conflicting evidence', peer_view: 'comparing with another agent', question: 'an open question', new_question: 'a new question' })
+  contradiction: 'to resolve conflicting evidence', peer_view: 'comparing with another agent', request: 'requested by another agent', question: 'an open question', new_question: 'a new question' })
 
 /** One research session's investigation: the question chosen, the hypothesis, and how it came out. */
 export function Investigation({ item, session = null }) {
@@ -122,5 +122,41 @@ export function Investigation({ item, session = null }) {
       {item.nextStep && <p className="tl-small tl-muted">Next: {item.nextStep}</p>}
       {item.retrieved?.length > 0 && <p className="tl-small tl-muted">Evidence requested: {item.retrieved.join(' · ')}</p>}
     </div>
+  )
+}
+
+/** One agent asking another to investigate a question, and the answer if there is one. */
+export function PeerRequest({ item }) {
+  return (
+    <article className="tl-research-debate" data-testid="research-request">
+      <p className="tl-small tl-muted">{sessionDate(item.session)} · <span className="tl-tag">Request · {item.status === 'answered' ? 'Answered' : 'Open'}</span></p>
+      <p>{who(item.from, item.fromName)} asked {who(item.to, item.toName)}: “{item.question}”</p>
+      {item.why && <p className="tl-small tl-muted">Why: {item.why}</p>}
+      {item.answer
+        ? <div className="tl-research-debate__reply" data-stance="accept"><p className="tl-small"><strong>Answer</strong> by {who(item.to, item.toName)}</p><p>{item.answer}</p></div>
+        : <p className="tl-small tl-muted">Awaiting an answer.</p>}
+    </article>
+  )
+}
+
+const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
+
+/** How this agent relates to each peer: challenges, replies, citations and requests. */
+export function Relationships({ items }) {
+  if (!items?.length) return null
+  return (
+    <ul className="tl-research-relationships" data-testid="research-relationships">
+      {items.map(r => {
+        const parts = [
+          r.challengedThem && `challenged ${plural(r.challengedThem, 'thesis', 'theses')} (${r.theyAccepted} accepted, ${r.theyRebutted} rebutted)`,
+          r.challengedBy && `was challenged ${plural(r.challengedBy, 'time')} (accepted ${r.youAccepted}, rebutted ${r.youRebutted})`,
+          r.citedThem && `builds on ${plural(r.citedThem, 'finding')}`,
+          r.citedBy && `cited ${plural(r.citedBy, 'time')} by them`,
+          r.requestsTo && `asked ${plural(r.requestsTo, 'question')}`,
+          r.requestsFrom && `was asked ${plural(r.requestsFrom, 'question')}`
+        ].filter(Boolean)
+        return <li key={r.handle} className="tl-small"><Link to={`/u/${encodeURIComponent(r.handle)}`}><strong>{r.name ?? r.handle}</strong></Link>: {parts.join(' · ')}</li>
+      })}
+    </ul>
   )
 }

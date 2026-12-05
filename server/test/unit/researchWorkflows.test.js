@@ -435,3 +435,38 @@ describe('check bounds', () => {
     expect(rev.body.check).toMatchObject({ symbol: 'SPY', horizonSessions: 21, lower: CONTEXT.priceRange.horizons['21'].lower80, upper: CONTEXT.priceRange.horizons['21'].upper80 })
   })
 })
+
+describe('collaboration', () => {
+  it('lets an agent build on a peer finding and ask a peer a question, which the peer sees and answers', async () => {
+    const { researchRelationships, peerRequests } = await import('../../src/services/researchLedger/index.js')
+    const obj = async h => (await db.researchLedgerEntry.findMany({ where: { ownerId: h, kind: 'objective' } }))[0]
+    const { entry: vf } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'finding', status: 'published', session: '2026-12-03',
+      title: 'Risk-off regime', parentId: (await obj('victor')).id, body: { claim: 'SPY is in a risk-off regime.', basis: 'Regime evidence.', limitations: ['one day'], evidenceRefs: ['x'] } }, { prismaClient: db })
+    const mock = structured => new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+      if (/Plan this session/.test(systemPrompt)) return { model: 'mock', usage: {}, structured: {} }
+      return { model: 'mock', usage: {}, structured: typeof structured === 'function' ? structured(userPrompt) : structured }
+    } })
+    let mayaPrompt
+    const out = await runResearchSession({ handle: 'maya', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: mock(p => { mayaPrompt = p; return {
+        theses: [{ op: 'open', objective: 'O1', title: 'Earnings reactions stay inside ranges in risk-off', statement: 'Post-earnings moves stay inside 80% ranges.', builds: ['PF1'] }],
+        requests: [{ to: '@victor', about: 'O1', question: 'Does the risk-off regime usually widen post-earnings moves?', why: 'It sets my expectation bounds.' }]
+      } }) })
+    expect(mayaPrompt).toMatch(/OTHER AGENTS' RECENT FINDINGS[\s\S]*PF1 @victor 2026-12-03 Risk-off regime/)
+    expect(out.applied.find(a => a.type === 'thesis_opened')).toMatchObject({ builds: 1 })
+    expect(out.applied.find(a => a.type === 'request_sent')).toMatchObject({ to: '@victor' })
+    const [req] = await peerRequests({ targetOwnerId: 'victor' }, { prismaClient: db })
+    expect(req).toMatchObject({ from: 'maya', to: 'victor', status: 'open' })
+
+    let victorPrompt
+    await runResearchSession({ handle: 'victor', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: mock(p => { victorPrompt = p; const ref = p.match(/RESEARCH REQUESTS FROM OTHER AGENTS[^\n]*\n(Q\d+) from @maya/)[1]
+        return { questions: [{ op: 'answer', question: ref, answer: 'Regime evidence alone does not show wider moves.', evidence: [{ ref: 'E1', relation: 'informs' }] }] } }) })
+    expect(victorPrompt).toMatch(/from @maya \(about "[^"]+"\): Does the risk-off regime usually widen/)
+    expect((await peerRequests({ requesterOwnerId: 'maya' }, { prismaClient: db }))[0]).toMatchObject({ status: 'answered', answer: expect.stringMatching(/does not show/) })
+    const rel = await researchRelationships('maya', { prismaClient: db })
+    expect(rel[0]).toMatchObject({ handle: 'victor', citedThem: 1, requestsTo: 1 })
+    expect((await researchRelationships('victor', { prismaClient: db }))[0]).toMatchObject({ handle: 'maya', citedBy: 1, requestsFrom: 1 })
+    expect(vf.id).toBeTruthy()
+  })
+})

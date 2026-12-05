@@ -53,3 +53,13 @@ describe('Investigation', () => {
     expect(t).toMatch(/Evidence requested: TLT regime/)
   })
 })
+
+describe('collaboration pieces', () => {
+  it('describes a relationship and a request with its answer', async () => {
+    const { Relationships, PeerRequest } = await import('../ResearchRecord')
+    wrap(<><Relationships items={[{ handle: 'victor', name: 'Victor', challengedThem: 0, challengedBy: 1, youAccepted: 1, youRebutted: 0, citedThem: 2, citedBy: 0, requestsTo: 1, requestsFrom: 0 }]} />
+      <PeerRequest item={{ questionId: 'q', session: '2026-12-04', from: 'maya', fromName: 'Maya', to: 'victor', toName: 'Victor', status: 'answered', question: 'Do ranges widen?', answer: 'No.' }} /></>)
+    expect(screen.getByTestId('research-relationships').textContent).toMatch(/Victor: was challenged 1 time \(accepted 1, rebutted 0\) · builds on 2 findings · asked 1 question/)
+    expect(screen.getByTestId('research-request').textContent).toMatch(/Maya asked Victor: “Do ranges widen\?”[\s\S]*Answer by Victor/)
+  })
+})

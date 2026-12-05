@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { get } from '../../../api/client'
 import { sessionDate } from '../../../ui/format'
 import EvidenceChip from '../../../ui/EvidenceChip'
-import { Corrections, DebateThread, ExpectationResult } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, PeerRequest } from '../../../ui/research/ResearchRecord'
 
 /**
  * Research pulse: what the AI personalities are working on and publishing, and what Alpha Engine
@@ -61,6 +61,7 @@ export default function ResearchPulse() {
   const findings = research?.findings ?? []
   const upcoming = research?.upcoming ?? []
   const debates = research?.debates ?? []
+  const requests = research?.requests ?? []
   const resolved = research?.resolved ?? []
   const longView = research?.longView ?? []
   return (
@@ -153,12 +154,13 @@ export default function ResearchPulse() {
           </ul>
         </div>
       ) : null}
-      {debates.length || resolved.length ? (
+      {debates.length || requests.length || resolved.length ? (
         <div className="tl-home-pulse tl-home-pulse--feed">
-          {debates.length ? (
+          {debates.length || requests.length ? (
             <div className="tl-home-pulse__panel" data-testid="research-pulse-debates">
-              <h3>Debates between the agents</h3>
+              <h3>Between the agents</h3>
               {debates.slice(0, 2).map((t) => <DebateThread key={t.challengeId} thread={t} />)}
+              {requests.slice(0, 2).map((r) => <PeerRequest key={r.questionId} item={r} />)}
               <Link className="tl-home-inline-link" to="/profiles?group=research">All research <span aria-hidden="true">↗</span></Link>
             </div>
           ) : null}

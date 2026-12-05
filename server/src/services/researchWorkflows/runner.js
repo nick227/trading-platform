@@ -16,6 +16,8 @@ import { createEntry, reviseEntry, recordEvidence, linkEntries } from '../resear
 import { citeEngineEvidence } from '../researchLedger/engineEvidence.js'
 import { correctFinding } from '../researchLedger/corrections.js'
 import { challengeThreads } from '../researchLedger/threads.js'
+import { peerFindings, peerRequests } from '../researchLedger/collaboration.js'
+import { PERSONALITY_METHODOLOGIES } from '../researchLedger/methodologies.js'
 import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
@@ -82,12 +84,15 @@ async function loadState(handle, prismaClient) {
   const answered = await Promise.all(rows.filter(r => r.kind === 'question' && r.status === 'answered').slice(-4).map(withBody))
   const incoming = await challengeThreads({ targetOwnerId: handle }, { prismaClient })
   const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
+  const peerWork = await peerFindings(handle, { prismaClient })
+  const requestsMade = await peerRequests({ requesterOwnerId: handle }, { prismaClient })
+  const requestsReceived = (await peerRequests({ targetOwnerId: handle }, { prismaClient })).filter(r => ['open', 'investigating'].includes(r.status))
   return {
     objectives: await open('objective'), theses: await open('thesis'), questions: await open('question'),
     watch: await open('watch_item'), findings, resolved, answered, handle,
     outlooks: await Promise.all(rows.filter(r => r.kind === 'outlook').slice(-16).map(withBody)),
     incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
-    outgoing,
+    outgoing, peerWork, requestsMade, requestsReceived,
     total: rows.filter(r => r.kind !== 'objective').length
   }
 }
@@ -142,7 +147,9 @@ function refs(state, peers) {
     watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } }),
     findings: tag('F', state.findings ?? []), resolved: tag('G', state.resolved ?? []),
     incoming: (state.incoming ?? []).map((t, i) => { map[`C${i + 1}`] = { ...t, kind: 'challenge_thread' }; return { ref: `C${i + 1}`, r: t } }),
-    outgoing: state.outgoing ?? [], answered: state.answered ?? []
+    outgoing: state.outgoing ?? [], answered: state.answered ?? [],
+    peerWork: (state.peerWork ?? []).map((f, i) => { map[`PF${i + 1}`] = { ...f, kind: 'peer_finding' }; return { ref: `PF${i + 1}`, r: f } }),
+    requestsMade: state.requestsMade ?? [], requestsReceived: state.requestsReceived ?? []
   }
 }
 
@@ -223,6 +230,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '- Every challenge to your theses gets a reply: accept, partially accept or rebut, with reasons and evidence. If you accept, revise or close the thesis in the same session (thesisAction "revised" or "closed" with a matching thesis revision).',
     '- If you challenged another agent and their reply convinces you, withdraw the challenge by answering your challenge question; otherwise keep it open and say why.',
     '- Outlooks: write one for each horizon marked DUE, about that horizon only, following its focus. Horizon is the period the outlook covers; it is revisited more often than it expires. Revisit your previous outlook for the horizon honestly: say what changed and why, or that nothing did. An expectation with a price range gets a "check" (symbol and bounds from cited evidence) so Alpha Engine can grade it at the end of the period.',
+    `- Collaboration: you work alongside ${Object.keys(PERSONALITY_METHODOLOGIES).filter(h => h !== handle).map(h => `@${h} (${PERSONALITY_METHODOLOGIES[h].name})`).join(', ')}. Add "builds": ["PF1"] to a thesis or finding that relies on another agent's finding. Challenge a peer thesis (P-ref) only when your evidence disagrees with it. Ask a peer one question (requests) when their methodology is better placed to answer it than yours.`,
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -246,6 +254,9 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
       const due = focus.outlooks.includes(h) ? ' [DUE: write it this session]' : ''
       return `${HORIZONS[h].label}${due} (focus: ${OUTLOOK_FOCUS[handle][h]})${last ? ` | last ${last.openedSession}, covers through ${last.body.coversThrough ?? '?'}: ${last.body.stance}${(last.body.expectations ?? []).length ? ` | expected: ${last.body.expectations.join(' / ')}` : ''}` : ' | none yet'}`
     }),
+    ...(view.peerWork.length ? ['', "OTHER AGENTS' RECENT FINDINGS (build on them with \"builds\", or challenge the thesis behind them)", ...view.peerWork.map(x => `${x.ref} @${x.r.owner} ${x.r.session} ${x.r.title}: ${x.r.claim}${x.r.corrected.length ? ` | CORRECTED: ${x.r.corrected.join(' / ')}` : ''}`)] : []),
+    ...(view.requestsReceived.length ? ['', 'RESEARCH REQUESTS FROM OTHER AGENTS (answer them through the matching Q-ref when your evidence allows)', ...view.requestsReceived.map(r => `${view.questions.find(q => q.r.id === r.questionId)?.ref ?? '?'} from @${r.from} (about "${r.about.title}"): ${r.question}${r.why ? ` | why: ${r.why}` : ''}`)] : []),
+    ...(view.requestsMade.length ? ['', 'REQUESTS YOU MADE', ...view.requestsMade.map(r => `to @${r.to}: ${r.question} [${r.status}]${r.answer ? ` | answer: ${r.answer}` : ''}`)] : []),
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
@@ -272,9 +283,10 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(focus.outlooks.length ? [` "outlooks": [{"horizon": "${focus.outlooks.join('|')}", "stance": "<your view for that period, in your own analytical voice>", "posture": "<e.g. defensive, neutral, constructive>", "drivers": ["<what will drive the period, from evidence>"], "expectations": [{"statement": "<measurable expectation with a number or threshold, by the end of the period>", "check": {"symbol": "<ticker>", "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}}], "wouldChangeMind": ["<observable signpost>"], "changeFromPrevious": "<how and why this differs from your previous outlook for this horizon; required when one exists>"}],`] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
     ...(plan ? [' "investigation": {"conclusion": "answered|refuted|inconclusive|contradicted", "summary": "<what the evidence showed about the question, in your own analysis>", "nextStep": "<what to examine next, if anything>"},'] : []),
+    ' "requests": [{"to": "<another agent handle>", "about": "T1|Q1|O1", "question": "<a question their methodology is better placed to answer>", "why": "<what it would change in your research>"}],',
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
-    `Limits this session: ${LIMITS.openTheses} new theses, ${LIMITS.openQuestions} new questions, ${LIMITS.openWatch} new watch items, ${LIMITS.findings} findings${view.peers.length ? `, ${LIMITS.challenges} challenges` : ''}.`
+    `Limits this session: ${LIMITS.openTheses} new theses, ${LIMITS.openQuestions} new questions, ${LIMITS.openWatch} new watch items, ${LIMITS.findings} findings${view.peers.length ? `, ${PERSONALITY_METHODOLOGIES[handle]?.mentality === 'skeptic' ? LIMITS.challenges : 1} challenge(s)` : ''}, 1 request.`
   ].join('\n')
   return { system, user }
 }
@@ -289,6 +301,17 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
   const itemByRef = new Map(pack.items.map(i => [i.ref, i]))
   const get = (ref, kind) => { const r = view.map[ref]; return r && (!kind || r.kind === kind) ? r : null }
   const fail = (type, why, title) => rejected.push({ type, reason: String(why).slice(0, 300), title: title ?? null })
+
+  const buildsOn = async (entryId, builds) => {
+    let n = 0
+    for (const ref of (Array.isArray(builds) ? builds : []).slice(0, 3)) {
+      const pf = view.map[ref]
+      if (!pf || pf.kind !== 'peer_finding') { fail('builds', `unknown peer finding ${ref}`); continue }
+      await linkEntries({ fromEntryId: entryId, toEntryId: pf.entryId, relation: 'cites', session, note: `builds on @${pf.owner}` }, { prismaClient })
+      n += 1
+    }
+    return n
+  }
 
   const cite = async ref => {
     if (evidenceIds.has(ref)) return evidenceIds.get(ref)
@@ -358,8 +381,9 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
         let current = entry
         if (status === 'active') current = (await reviseEntry({ entryId: entry.id, expectedRevision: 1, session, status: 'active', reason }, { prismaClient })).entry
         const evidence = await linkAll(entry.id, t.evidence)
+        const builds = await buildsOn(entry.id, t.builds)
         opened += 1
-        return { entryId: current.id, status: current.status, evidence: evidence.length }
+        return { entryId: current.id, status: current.status, evidence: evidence.length, ...(builds ? { builds } : {}) }
       })
     } else if (t.op === 'revise') {
       const row = get(t.thesis, 'thesis')
@@ -467,14 +491,16 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       const { entry } = await createEntry({ ...owner, kind: 'finding', status: 'published', session, title,
         symbol: str(f.symbol, 16)?.toUpperCase() ?? null, parentId: parent.id, body, reason }, { prismaClient })
       const evidence = await linkAll(entry.id, f.evidence)
+      const builds = await buildsOn(entry.id, f.builds)
       if (parent.kind === 'question') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'answers', session }, { prismaClient })
       else if (parent.kind === 'thesis') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'tests', session }, { prismaClient })
       const publication = await publish({ entry, body, evidence, relatesTo: { kind: parent.kind, title: parent.title } })
-      return { entryId: entry.id, evidence: evidence.length, published: Boolean(publication), answers: parent.kind === 'question' ? parent.id : undefined }
+      return { entryId: entry.id, evidence: evidence.length, published: Boolean(publication), answers: parent.kind === 'question' ? parent.id : undefined, ...(builds ? { builds } : {}) }
     })
   }
 
-  for (const c of (proposal.challenges ?? []).slice(0, LIMITS.challenges)) {
+  const challengeLimit = PERSONALITY_METHODOLOGIES[handle]?.mentality === 'skeptic' ? LIMITS.challenges : 1
+  for (const c of (proposal.challenges ?? []).slice(0, challengeLimit)) {
     const title = str(c.title, 300)
     const target = view.map[c.target]
     if (!target?.entryId) { fail('challenge', 'unknown peer thesis', title); continue }
@@ -520,6 +546,24 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     await run('finding_corrected', f.title, async () => {
       await correctFinding({ entryId: f.id, note, correctedText: str(c.correctedText, 800), by: 'agent', byHandle: handle, session, actor: 'model' }, { prismaClient })
       return { entryId: f.id }
+    })
+  }
+
+  for (const rq of (Array.isArray(proposal.requests) ? proposal.requests : []).slice(0, 1)) {
+    const to = typeof rq?.to === 'string' ? rq.to.replace(/^@/, '').toLowerCase() : ''
+    const question = str(rq?.question, 600)
+    const about = get(rq?.about)
+    if (!PERSONALITY_METHODOLOGIES[to] || to === handle) { fail('request', `unknown agent "${rq?.to}"`); continue }
+    if (!question || !concrete(question) || !about || about.ownerId !== handle) { fail('request', 'a request needs a question and the entry it serves', question); continue }
+    const open = await prismaClient.researchLedgerEntry.count({ where: { ownerKind: 'platform_agent', ownerId: to, kind: 'question', status: { in: ['open', 'investigating'] } } })
+    if (open >= 8) { fail('request', `@${to} already has ${open} open questions`, question); continue }
+    await run('request_sent', question, async () => {
+      const [objective] = await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind: 'platform_agent', ownerId: to, kind: 'objective', status: 'active' }, orderBy: { createdAt: 'asc' }, take: 1 })
+      if (!objective) throw new Error(`@${to} has no active objective`)
+      const { entry } = await createEntry({ ownerKind: 'platform_agent', ownerId: to, kind: 'question', status: 'open', session, parentId: objective.id,
+        title: question.slice(0, 300), body: { question, whyItMatters: `Requested by @${handle}: ${str(rq.why, 500) ?? about.title}`.slice(0, 600) }, reason: `request:${handle}:${session}` }, { prismaClient })
+      await linkEntries({ fromEntryId: entry.id, toEntryId: about.id, relation: 'requested_by', session, note: str(rq.why, 300) }, { prismaClient })
+      return { entryId: entry.id, to: `@${to}` }
     })
   }
 
@@ -668,7 +712,7 @@ export async function runResearchSession({ handle, session, engine, provider, go
     if (plan) plan.questionEntry = await investigationQuestion({ handle, plan, state, session, prismaClient })
 
     // Step 2: the research session, with the investigation's evidence first.
-    const pack = await buildEvidencePack({ handle, request: mergeRequest(workflow.evidence(persona.symbols, session), plan), session, engine, prismaClient, filingsClient })
+    const pack = await buildEvidencePack({ handle, request: { ...mergeRequest(workflow.evidence(persona.symbols, session), plan), peers: true }, session, engine, prismaClient, filingsClient })
     const view = refs(state, pack.peers)
     view.outlookDue = focus.outlooks
     view.outlooks = state.outlooks

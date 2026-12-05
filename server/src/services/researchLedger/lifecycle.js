@@ -243,7 +243,9 @@ export const LINK_RELATIONS = Object.freeze({
   // entry → entry, may cross owners (one agent challenging another's thesis)
   challenges: 'cross_owner', cites: 'cross_owner',
   // a response → the challenge it answers (the challenger's entry)
-  responds: 'cross_owner'
+  responds: 'cross_owner',
+  // a question opened in a peer's ledger → the requester's entry it serves
+  requested_by: 'cross_owner'
 })
 
 export function kindSpec(kind) {
