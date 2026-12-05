@@ -470,3 +470,18 @@ describe('collaboration', () => {
     expect(vf.id).toBeTruthy()
   })
 })
+
+describe('answered questions', () => {
+  it('lists earlier answers in the next session without failing', async () => {
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } })
+    const { reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    const { entry } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'question', status: 'open', session: '2026-12-01', parentId: objective.id,
+      title: 'Is VIX elevated?', body: { question: 'Is VIX elevated versus its year?' } }, { prismaClient: db })
+    await reviseEntry({ entryId: entry.id, expectedRevision: 1, session: '2026-12-02', status: 'answered', body: { answer: 'Yes, near 21.' } }, { prismaClient: db })
+    let seen
+    const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => { seen = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    expect(out.status).toBe('completed')
+    expect(seen).toMatch(/QUESTIONS YOU ANSWERED EARLIER[^\n]*\n2026-12-02 Is VIX elevated\?: Yes, near 21\./)
+  })
+})

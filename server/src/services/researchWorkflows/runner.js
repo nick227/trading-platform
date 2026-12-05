@@ -147,7 +147,7 @@ function refs(state, peers) {
     watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } }),
     findings: tag('F', state.findings ?? []), resolved: tag('G', state.resolved ?? []),
     incoming: (state.incoming ?? []).map((t, i) => { map[`C${i + 1}`] = { ...t, kind: 'challenge_thread' }; return { ref: `C${i + 1}`, r: t } }),
-    outgoing: state.outgoing ?? [], answered: state.answered ?? [],
+    outgoing: state.outgoing ?? [], answered: tag('A', state.answered ?? []),
     peerWork: (state.peerWork ?? []).map((f, i) => { map[`PF${i + 1}`] = { ...f, kind: 'peer_finding' }; return { ref: `PF${i + 1}`, r: f } }),
     requestsMade: state.requestsMade ?? [], requestsReceived: state.requestsReceived ?? []
   }
