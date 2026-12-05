@@ -1,4 +1,4 @@
-import { Corrections, DebateThread, ExpectationResult, HorizonOutlook } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -178,6 +178,7 @@ function LastSession({ run, latest, budget, name }) {
               {run.refused ? ` · ${run.refused} proposal${run.refused === 1 ? '' : 's'} refused for missing evidence or rules` : ''}
             </p>
             {run.summary && <p>{run.summary}</p>}
+            <Investigation item={run.investigation} />
           </>
         )
         : <p className="tl-small tl-muted">{name} has not run a research session yet.</p>}

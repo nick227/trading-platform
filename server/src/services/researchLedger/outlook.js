@@ -238,7 +238,11 @@ export function runView(run) {
     summary: run.summary ?? null,
     attention: run.reason ?? null,
     evidenceCount: run.evidenceCount ?? 0,
-    changes: applied.slice(0, 12).map(a => ({ type: a.type, title: a.title ?? null })),
+    changes: applied.filter(a => a.type !== 'investigation').slice(0, 12).map(a => ({ type: a.type, title: a.title ?? null })),
+    investigation: (() => {
+      const i = applied.find(a => a.type === 'investigation')
+      return i ? { question: i.question, lead: i.lead, hypothesis: i.hypothesis ?? null, conclusion: i.conclusion, summary: i.summary ?? null, nextStep: i.nextStep ?? null, retrieved: i.retrieved ?? [] } : null
+    })(),
     refused: rejected.filter(r => !['evidence', 'no_finding', 'thesis_downgraded'].includes(r.type)).length,
     noFindingReason: rejected.find(r => r.type === 'no_finding')?.reason ?? null
   }

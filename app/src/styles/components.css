@@ -1037,3 +1037,8 @@
 .tl-research-horizon p { margin: 3px 0; }
 .tl-research-horizon__stance { font-weight: 600; }
 .tl-research-horizon__expect { margin: 4px 0; padding-left: 18px; }
+.tl-research-investigation { margin: 8px 0; padding: 10px 12px; border: 1px solid var(--tl-line); border-left: 3px solid var(--tl-accent-ink); border-radius: 8px; }
+.tl-research-investigation p { margin: 3px 0; }
+.tl-research-investigation__result { font-weight: 700; color: var(--tl-accent-ink); }
+.tl-research-investigation[data-conclusion="refuted"] .tl-research-investigation__result { color: var(--tl-neg); }
+.tl-research-investigation[data-conclusion="answered"] .tl-research-investigation__result { color: var(--tl-pos); }
