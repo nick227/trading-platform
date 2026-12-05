@@ -45,6 +45,7 @@ const PARENT_KINDS = Object.freeze({
   plan: ['thesis'],
   evaluation: ['objective'],
   finding: ['objective', 'thesis', 'question'],
+  response: ['thesis'],
   outlook: []
 })
 
