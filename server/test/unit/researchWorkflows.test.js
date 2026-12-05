@@ -614,3 +614,24 @@ describe('research voices', () => {
     expect(out.applied.some(a => a.type === 'finding_published')).toBe(false)
   })
 })
+
+describe('public intelligence pulse', () => {
+  it('reports investigations, answered questions and what went wrong', async () => {
+    const { getResearchPulse, correctFinding, reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } })
+    const { entry: f } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'finding', status: 'published', session: SESSION, parentId: objective.id,
+      title: 'Risk-off', body: { claim: 'Backwardated.', basis: 'x', limitations: ['x'], evidenceRefs: ['x'] } }, { prismaClient: db })
+    await correctFinding({ entryId: f.id, note: '0.96 is contango.', by: 'tradeloom', session: '2026-12-05' }, { prismaClient: db })
+    const { entry: t } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'thesis', status: 'investigating', session: '2026-12-01', parentId: objective.id, title: 'Rates fall', body: { statement: 'x' } }, { prismaClient: db })
+    await reviseEntry({ entryId: t.id, expectedRevision: 1, session: '2026-12-06', status: 'invalidated', body: { resolution: 'Rates rose.' } }, { prismaClient: db })
+    const { entry: q } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'question', status: 'open', session: '2026-12-01', parentId: objective.id,
+      title: 'Ranges?', body: { question: 'Do ranges widen?', whyItMatters: 'Requested by @maya: bounds' } }, { prismaClient: db })
+    await reviseEntry({ entryId: q.id, expectedRevision: 1, session: '2026-12-07', status: 'answered', body: { answer: 'No.' } }, { prismaClient: db })
+    await db.researchRun.create({ data: { ownerKind: 'platform_agent', ownerId: 'victor', session: '2026-12-07', workflow: 'macro_regime', status: 'completed',
+      applied: [{ type: 'investigation', question: 'Does TLT confirm?', lead: 'question', hypothesis: 'TLT rising', conclusion: 'refuted', summary: 'It is not.' }] } })
+    const pulse = await getResearchPulse({ prismaClient: db })
+    expect(pulse.investigations[0]).toMatchObject({ handle: 'victor', conclusion: 'refuted' })
+    expect(pulse.answered[0]).toMatchObject({ question: 'Do ranges widen?', answer: 'No.', requestedBy: 'maya' })
+    expect(pulse.wrong.map(w => w.kind)).toEqual(expect.arrayContaining(['correction', 'invalidated', 'refuted']))
+  })
+})

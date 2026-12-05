@@ -377,7 +377,40 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
     const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: x.id, revision: x.currentRevision } })
     lab.push({ ...experimentView({ ...x, body: rev?.body ?? {}, updatedSession: rev?.session ?? x.openedSession }), handle: x.ownerId, name: getPersonalityByHandle(x.ownerId)?.name ?? x.ownerId })
   }
+  const nameOf = h => getPersonalityByHandle(h)?.name ?? h
+  const bodyOf = async e => (await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: e.id, revision: e.currentRevision } }))?.body ?? {}
+
+  // Questions the agents have settled, with the answer.
+  const answered = []
+  for (const q of await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'question', status: 'answered' }, orderBy: { updatedAt: 'desc' }, take: 4
+  })) {
+    const b = await bodyOf(q)
+    answered.push({ id: q.id, handle: q.ownerId, name: nameOf(q.ownerId), session: q.closedSession ?? q.openedSession, question: b.question ?? q.title, answer: b.answer ?? null,
+      requestedBy: /^Requested by @(\w+)/.exec(b.whyItMatters ?? '')?.[1] ?? null })
+  }
+
+  // The latest investigation of each agent that has one.
+  const investigations = []
+  for (const r of await prismaClient.researchRun.findMany({ where: { ownerKind: 'platform_agent', status: 'completed' }, orderBy: { createdAt: 'desc' }, take: 24 })) {
+    if (investigations.length >= 4 || investigations.some(i => i.handle === r.ownerId)) continue
+    const inv = (Array.isArray(r.applied) ? r.applied : []).find(a => a.type === 'investigation')
+    if (inv) investigations.push({ handle: r.ownerId, name: nameOf(r.ownerId), session: r.session, question: inv.question, lead: inv.lead, hypothesis: inv.hypothesis ?? null,
+      conclusion: inv.conclusion, summary: inv.summary ?? null, nextStep: inv.nextStep ?? null, retrieved: inv.retrieved ?? [] })
+  }
+
+  // What went wrong, said plainly: corrections, invalidated theses, missed expectations, refuted hypotheses, rejected lab ideas.
+  const wrong = []
+  for (const f of findings.filter(x => x.corrections.length)) wrong.push({ kind: 'correction', handle: f.handle, name: f.name, session: f.corrections.at(-1).session, title: f.title, detail: f.corrections.at(-1).note })
+  for (const t of await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'thesis', status: 'invalidated' }, orderBy: { updatedAt: 'desc' }, take: 3 })) {
+    wrong.push({ kind: 'invalidated', handle: t.ownerId, name: nameOf(t.ownerId), session: t.closedSession, title: t.title, detail: (await bodyOf(t)).resolution ?? null })
+  }
+  for (const x of resolved.filter(x => x.grade?.result === 'fail' || x.selfReview === 'no')) wrong.push({ kind: 'missed', handle: x.handle, name: x.name, session: x.grade?.observedSession ?? null, title: x.title, detail: x.expectation })
+  for (const i of investigations.filter(i => i.conclusion === 'refuted')) wrong.push({ kind: 'refuted', handle: i.handle, name: i.name, session: i.session, title: i.hypothesis ?? i.question, detail: i.summary })
+  for (const x of lab.filter(x => x.verdict === 'not_supported')) wrong.push({ kind: 'rejected_idea', handle: x.handle, name: x.name, session: x.updatedSession, title: x.hypothesis, detail: x.interpretation })
+  wrong.sort((a, b) => String(b.session ?? '').localeCompare(String(a.session ?? '')))
+
   const requests = (await peerRequests({ limit: 4 }, { prismaClient })).map(r => ({ ...r,
     fromName: getPersonalityByHandle(r.from)?.name ?? r.from, toName: getPersonalityByHandle(r.to)?.name ?? r.to }))
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, lab, upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, lab, answered, investigations, wrong: wrong.slice(0, 6), upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

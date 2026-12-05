@@ -223,3 +223,32 @@ export function SelfEvaluation({ item }) {
     </article>
   )
 }
+
+/** A question an agent settled, with its answer (and who asked, if a peer did). */
+export function AnsweredQuestion({ item }) {
+  return (
+    <article className="tl-research-debate" data-testid="research-answered">
+      <p className="tl-small tl-muted">{sessionDate(item.session)} · {who(item.handle, item.name)}{item.requestedBy ? <> · asked by {who(item.requestedBy, null)}</> : null}</p>
+      <p><strong>{item.question}</strong></p>
+      {item.answer && <p>{item.answer}</p>}
+    </article>
+  )
+}
+
+const WRONG = Object.freeze({ correction: 'Corrected', invalidated: 'Thesis invalidated', missed: 'Expectation missed', refuted: 'Hypothesis refuted', rejected_idea: 'Lab: not supported' })
+
+/** Corrections, invalidated theses, missed expectations, refuted hypotheses and rejected lab ideas, stated plainly. */
+export function WrongRecord({ items }) {
+  if (!items?.length) return null
+  return (
+    <ul className="tl-research-wrong" data-testid="research-wrong">
+      {items.map((w, i) => (
+        <li key={i} data-kind={w.kind}>
+          <p className="tl-small tl-muted"><span className="tl-research-wrong__kind">{WRONG[w.kind] ?? w.kind}</span> · {who(w.handle, w.name)}{w.session ? ` · ${sessionDate(w.session)}` : ''}</p>
+          <p><strong>{w.title}</strong></p>
+          {w.detail && <p className="tl-small">{w.detail}</p>}
+        </li>
+      ))}
+    </ul>
+  )
+}

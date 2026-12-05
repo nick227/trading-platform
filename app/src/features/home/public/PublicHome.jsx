@@ -167,14 +167,14 @@ export default function PublicHome() {
         </dl>
       </section>
 
+      {/* 3. What the agents are researching, debating and getting wrong, and what Alpha Engine can tell them */}
+      <ResearchPulse />
+
       {/* 3. AI personality showcase */}
       <FeaturedPersonalities
         profilesState={profilesState}
         featuredPersonalities={featuredPersonalities}
       />
-
-      {/* 3b. What the agents are researching, and what Alpha Engine can tell them */}
-      <ResearchPulse />
 
       {/* 4. How TradeLoom works */}
       <IntelligenceNetwork stats={stats} isAuthenticated={isAuthenticated} />

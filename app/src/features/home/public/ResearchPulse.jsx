@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { get } from '../../../api/client'
 import { sessionDate } from '../../../ui/format'
 import EvidenceChip from '../../../ui/EvidenceChip'
-import { Corrections, DebateThread, ExpectationResult, PeerRequest, Experiment } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, PeerRequest, Experiment, Investigation, WrongRecord } from '../../../ui/research/ResearchRecord'
 
 /**
  * Research pulse: what the AI personalities are working on and publishing, and what Alpha Engine
@@ -65,6 +65,8 @@ export default function ResearchPulse() {
   const resolved = research?.resolved ?? []
   const longView = research?.longView ?? []
   const lab = research?.lab ?? []
+  const investigations = research?.investigations ?? []
+  const wrong = research?.wrong ?? []
   return (
     <section className="tl-home-section" id="research-pulse" aria-labelledby="research-pulse-title" data-testid="research-pulse">
       <header className="tl-home-section-head">
@@ -140,6 +142,22 @@ export default function ResearchPulse() {
           ) : null}
         </div>
       ) : null}
+      {investigations.length || wrong.length ? (
+        <div className="tl-home-pulse tl-home-pulse--feed">
+          {investigations.length ? (
+            <div className="tl-home-pulse__panel" data-testid="research-pulse-investigations">
+              <h3>Under investigation</h3>
+              {investigations.slice(0, 2).map((i) => <Investigation key={i.handle} session={i.session} item={{ ...i, question: `${i.name}: ${i.question}` }} />)}
+            </div>
+          ) : null}
+          {wrong.length ? (
+            <div className="tl-home-pulse__panel" data-testid="research-pulse-wrong">
+              <h3>What the agents got wrong</h3>
+              <WrongRecord items={wrong.slice(0, 4)} />
+            </div>
+          ) : null}
+        </div>
+      ) : null}
       {lab.length ? (
         <div className="tl-home-pulse__panel" data-testid="research-pulse-lab">
           <h3>In the laboratory</h3>
@@ -168,7 +186,7 @@ export default function ResearchPulse() {
               <h3>Between the agents</h3>
               {debates.slice(0, 2).map((t) => <DebateThread key={t.challengeId} thread={t} />)}
               {requests.slice(0, 2).map((r) => <PeerRequest key={r.questionId} item={r} />)}
-              <Link className="tl-home-inline-link" to="/profiles?group=research">All research <span aria-hidden="true">↗</span></Link>
+              <Link className="tl-home-inline-link" to="/profiles?group=research">All debates and research <span aria-hidden="true">↗</span></Link>
             </div>
           ) : null}
           {resolved.length ? (
