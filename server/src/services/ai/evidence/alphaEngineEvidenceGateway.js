@@ -514,3 +514,63 @@ export async function readCommissionedExperiment(engine, requestId) {
     return { status: error.statusCode === 404 ? 'missing' : 'unavailable', reason: String(error.message ?? error).slice(0, 300) }
   }
 }
+
+// ── Read-only Laboratory Intelligence Helpers (for Claude research workflows) ───────────────────
+
+async function boundedLabCall(fn, args, fallbackName) {
+  if (typeof fn !== 'function') {
+    return { gatewayContract: ALPHA_EVIDENCE_GATEWAY_CONTRACT, status: 'unavailable', reason: `${fallbackName} not configured`, holdoutUsed: false }
+  }
+  try {
+    const raw = await fn(args)
+    return {
+      gatewayContract: ALPHA_EVIDENCE_GATEWAY_CONTRACT,
+      sourceContract: raw?.contract ?? null,
+      status: 'available',
+      holdoutUsed: false,
+      contentHash: hashPayload(raw),
+      data: raw
+    }
+  } catch (error) {
+    return {
+      gatewayContract: ALPHA_EVIDENCE_GATEWAY_CONTRACT,
+      status: error?.statusCode === 404 ? 'missing' : 'unavailable',
+      reason: String(error?.message ?? error).slice(0, 300),
+      holdoutUsed: false
+    }
+  }
+}
+
+export async function fetchResearchDiscoveries(engine, { category = null, verdict = null, lane = null, limit = 50 } = {}) {
+  return boundedLabCall(engine?.getResearchDiscoveries, { category, verdict, lane, limit }, 'getResearchDiscoveries')
+}
+
+export async function fetchHistoricalAnalogs(engine, { mode = 'macro', symbol = 'SPY', asOfSession = null, horizon = 21, topK = 15 } = {}) {
+  if (asOfSession && !validSession(asOfSession)) throw new Error(`Invalid asOfSession "${asOfSession}"`)
+  return boundedLabCall(
+    engine?.getResearchAnalogs,
+    { mode, ticker: String(symbol || 'SPY').toUpperCase(), ...(asOfSession ? { as_of: asOfSession } : {}), horizon, top_k: topK },
+    'getResearchAnalogs'
+  )
+}
+
+export async function fetchFundamentalIntelligence(engine, { symbol = null, asOfSession = null } = {}) {
+  if (asOfSession && !validSession(asOfSession)) throw new Error(`Invalid asOfSession "${asOfSession}"`)
+  return boundedLabCall(
+    engine?.getResearchFundamentals,
+    { ...(symbol ? { ticker: String(symbol).toUpperCase() } : {}), ...(asOfSession ? { as_of: asOfSession } : {}), include_history: Boolean(symbol) },
+    'getResearchFundamentals'
+  )
+}
+
+export async function fetchMacroIntelligence(engine, { regimeType = null, asset = null, horizon = null } = {}) {
+  return boundedLabCall(engine?.getResearchMacro, { regime_type: regimeType, asset, horizon }, 'getResearchMacro')
+}
+
+export async function fetchScientificGraph(engine, { nodeType = null, focusNode = null, family = null, status = null, depth = 1 } = {}) {
+  return boundedLabCall(engine?.getResearchGraph, { node_type: nodeType, focus_node: focusNode, family, status, depth }, 'getResearchGraph')
+}
+
+export async function fetchResearchRecord(engine, recordId) {
+  return boundedLabCall(engine?.getResearchRecord, recordId, 'getResearchRecord')
+}

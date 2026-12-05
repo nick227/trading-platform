@@ -414,6 +414,96 @@ export const engineClient = {
     return engineFetch(`/api/research/knowledge${query ? `?${query}` : ''}`)
   },
 
+  /** Empirical pre-holdout discovery scan (alpha-engine-research-discoveries/v1). Read-only. */
+  async getResearchDiscoveries(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/discoveries${query ? `?${query}` : ''}`)
+  },
+
+  /** Point-in-time historical analogs (alpha-engine-historical-analogs/v1). Read-only. */
+  async getResearchAnalogs(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/analogs${query ? `?${query}` : ''}`)
+  },
+
+  /** Multi-horizon variance scaling & calibration (alpha-engine-multi-horizon-science/v1). Read-only. */
+  async getResearchHorizons(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/horizons${query ? `?${query}` : ''}`)
+  },
+
+  /** SEC EDGAR XBRL fundamentals & post-filing studies (alpha-engine-fundamental-intelligence/v1). Read-only. */
+  async getResearchFundamentals(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/fundamentals${query ? `?${query}` : ''}`)
+  },
+
+  /** ALFRED macroeconomic regimes & cross-asset sensitivities (alpha-engine-macro-intelligence/v1). Read-only. */
+  async getResearchMacro(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/macro${query ? `?${query}` : ''}`)
+  },
+
+  /** Scientific Knowledge Graph (alpha-engine-scientific-knowledge-graph/v1). Read-only. */
+  async getResearchGraph(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/graph${query ? `?${query}` : ''}`)
+  },
+
+  /** List pre-registered commissioned experiment requests. Read-only. */
+  async getResearchExperiments(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/experiments/requests${query ? `?${query}` : ''}`)
+  },
+
+  /** Unified searchable Research Library (alpha-engine-research-library/v1). Read-only. */
+  async getResearchLibrary(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/library${query ? `?${query}` : ''}`)
+  },
+
+  /** Single research record dossier & 1-hop graph neighbors (alpha-engine-research-record/v1). Read-only. */
+  async getResearchRecord(recordId) {
+    return engineFetch(`/api/research/records/${encodeURIComponent(String(recordId))}`)
+  },
+
+  /** Independent calibration & benchmark evaluation summary (alpha-engine-research-evaluation/v1). Read-only. */
+  async getResearchEvaluation() {
+    return engineFetch('/api/research/evaluation')
+  },
+
   /** Commissioned laboratory (alpha-engine-experiment-request/v1): pre-register and enqueue. */
   async submitExperimentRequest(payload) {
     return engineFetch('/api/research/experiments/requests', { method: 'POST', body: JSON.stringify(payload) })

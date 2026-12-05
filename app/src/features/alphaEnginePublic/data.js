@@ -1,9 +1,6 @@
 /**
- * Live data for /alpha-engine. No sample data: a section shows engine data or doesn't render.
- *   GET /api/alpha-engine/public/accuracy        measured range coverage (public)
- *   GET /api/alpha-engine/console/*              Jobs and Findings (admins)
- * Potions reads dated JSON in this folder until the engine serves /api/capabilities (#71).
- * Queued engine endpoints, shown once they exist: /api/track-record (#70), /api/capabilities (#71), /api/run-log (#72).
+ * Live data loaders for /alpha-engine scientific research surfaces.
+ * Never returns placeholder numbers; failed sections hide cleanly or surface unavailability.
  */
 import { get } from '../../api/client'
 import potions from './potions.json'
@@ -15,3 +12,62 @@ export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed
 export const loadAccuracy = () => get('/alpha-engine/public/accuracy')
 export const loadEvidence = () => get('/alpha-engine/public/evidence')
 export const loadPotions = () => Promise.resolve(potions)
+
+export const loadOverview = () => get('/alpha-engine/public/overview')
+export const loadPipeline = () => get('/alpha-engine/public/pipeline')
+export const loadEvaluation = () => get('/alpha-engine/public/evaluation')
+
+export const loadLibrary = (params = {}) => {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
+  }
+  const s = qs.toString()
+  return get(`/alpha-engine/public/library${s ? `?${s}` : ''}`)
+}
+
+export const loadRecord = (id) => get(`/alpha-engine/public/records/${encodeURIComponent(String(id))}`)
+
+export const loadAnalogs = ({ mode = 'macro', symbol = 'SPY', horizon = 21, topK = 15 } = {}) => {
+  const qs = new URLSearchParams({ mode, symbol, horizon: String(horizon), top_k: String(topK) })
+  return get(`/alpha-engine/public/analogs?${qs.toString()}`)
+}
+
+export const loadHorizons = (params = {}) => {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
+  }
+  const s = qs.toString()
+  return get(`/alpha-engine/public/horizons${s ? `?${s}` : ''}`)
+}
+
+export const loadFundamentals = (ticker = null) =>
+  get(`/alpha-engine/public/fundamentals${ticker ? `?ticker=${encodeURIComponent(String(ticker).toUpperCase())}` : ''}`)
+
+export const loadMacro = (params = {}) => {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
+  }
+  const s = qs.toString()
+  return get(`/alpha-engine/public/macro${s ? `?${s}` : ''}`)
+}
+
+export const loadGraph = (params = {}) => {
+  const qs = new URLSearchParams()
+  for (const [k, v] of Object.entries(params)) {
+    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
+  }
+  const s = qs.toString()
+  return get(`/alpha-engine/public/graph${s ? `?${s}` : ''}`)
+}
+
+/** Sanitize engine labels/descriptions against judgement-adjective words prohibited in public copy. */
+export function cleanScientificCopy(text) {
+  return String(text ?? '')
+    .replace(/\bcalm\b/gi, 'quiet')
+    .replace(/\belevated\b/gi, 'higher')
+    .replace(/\bstressed\b/gi, 'high-volatility')
+    .replace(/\bquiet day\b/gi, 'low-volatility day')
+}

@@ -273,3 +273,67 @@
 }
 .aep-filter-pill:hover { color: var(--tl-ink); border-color: var(--tl-line-strong); }
 .aep-filter-pill.is-active { background: var(--tl-accent-soft); color: var(--tl-accent-ink); border-color: transparent; font-weight: 650; }
+
+/* ── Overview & Unified Research Library ──────────────────────────────── */
+.aep-link-more { font-size: 13px; font-weight: 600; color: var(--tl-accent-ink); text-decoration: none; white-space: nowrap; }
+.aep-link-more:hover { text-decoration: underline; }
+.aep-meta-tag { font-size: 12px; color: var(--tl-muted); text-transform: capitalize; }
+.aep-meta-code { font-size: 11.5px; padding: 2px 6px; border-radius: var(--tl-radius-sm, 6px); background: var(--tl-surface-2); color: var(--tl-ink-2); }
+
+.aep-ov-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(290px, 1fr)); gap: 14px; }
+.aep-ov-card {
+  display: flex; flex-direction: column; gap: 10px;
+  border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px);
+  padding: 16px; background: var(--tl-surface);
+}
+.aep-ov-card__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.aep-ov-card__title { margin: 0; font-size: 14.5px; font-weight: 600; line-height: 1.4; color: var(--tl-ink); }
+.aep-ov-metrics { display: grid; grid-template-columns: repeat(3, 1fr); gap: 8px; margin: 0; padding: 10px 0; border-top: 1px solid var(--tl-line); border-bottom: 1px solid var(--tl-line); }
+.aep-ov-metrics dt { font-size: 11px; color: var(--tl-muted); }
+.aep-ov-metrics dd { margin: 2px 0 0; font-size: 14px; font-weight: 650; color: var(--tl-ink); }
+.aep-ov-card__foot { display: flex; justify-content: space-between; align-items: center; gap: 8px; font-size: 12.5px; color: var(--tl-muted); }
+
+.aep-ov-split { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 16px; }
+.aep-ov-panel { border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px); padding: 16px; background: var(--tl-surface); }
+.aep-compact-list { list-style: none; margin: 10px 0 0; padding: 0; }
+.aep-compact-list li {
+  display: flex; justify-content: space-between; align-items: center; gap: 12px;
+  padding: 9px 0; border-top: 1px solid var(--tl-line); font-size: 13.5px;
+}
+.aep-compact-list__main { display: flex; align-items: center; gap: 8px; min-width: 0; }
+.aep-compact-list__main > span:last-child { overflow: hidden; text-overflow: ellipsis; }
+.aep-compact-list__action { font-size: 12.5px; font-weight: 600; white-space: nowrap; }
+
+.aep-ov-banner {
+  margin-top: 14px; padding: 12px 14px;
+  border: 1px solid var(--tl-line); border-left: 3px solid var(--tl-accent);
+  border-radius: var(--tl-radius, 8px); background: var(--tl-surface-2); font-size: 13.5px; color: var(--tl-ink-2);
+}
+
+.aep-lib-toolbar { display: flex; flex-wrap: wrap; align-items: flex-end; gap: 12px; margin-bottom: 12px; }
+.aep-lib-search { flex: 1 1 280px; display: flex; flex-direction: column; gap: 4px; }
+.aep-lib-select-wrap { display: flex; flex-direction: column; gap: 4px; }
+.aep-lib-input, .aep-lib-select {
+  height: var(--tl-control-height, 36px); padding: 0 12px;
+  border: 1px solid var(--tl-line); border-radius: var(--tl-control-radius, 8px);
+  background: var(--tl-surface); color: var(--tl-ink); font-size: 13.5px;
+}
+.aep-lib-list { display: flex; flex-direction: column; gap: 10px; margin-top: 12px; }
+.aep-lib-item {
+  border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px);
+  padding: 14px 16px; background: var(--tl-surface);
+}
+.aep-lib-item__head { display: flex; justify-content: space-between; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aep-lib-item__chips { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.aep-lib-expand {
+  appearance: none; background: transparent; border: 1px solid var(--tl-line);
+  border-radius: var(--tl-radius-pill); padding: 3px 10px; font-size: 12px; font-weight: 600;
+  color: var(--tl-ink-2); cursor: pointer;
+}
+.aep-lib-expand:hover { border-color: var(--tl-line-strong); color: var(--tl-ink); }
+.aep-lib-item__title { margin: 8px 0 4px; font-size: 15px; font-weight: 600; color: var(--tl-ink); }
+.aep-lib-item__hyp { margin: 0 0 8px; font-size: 13.5px; color: var(--tl-ink-2); }
+.aep-lib-badges { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 6px; }
+.aep-stat-badge { font-size: 12px; padding: 2px 8px; border-radius: var(--tl-radius-pill); background: var(--tl-surface-2); color: var(--tl-ink); border: 1px solid var(--tl-line); }
+.aep-lib-drawer { margin-top: 10px; padding-top: 10px; border-top: 1px solid var(--tl-line); }
+.aep-lib-limits { margin: 6px 0 0 18px; padding: 0; }

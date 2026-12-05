@@ -168,6 +168,271 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }
   })
 
+  app.get('/overview', async (_request, reply) => {
+    try {
+      const partialFailures = []
+      const safe = async (name, fn) => {
+        try {
+          const val = await fn()
+          if (val == null) partialFailures.push(name)
+          return val
+        } catch {
+          partialFailures.push(name)
+          return null
+        }
+      }
+      const [s, knowledge, discoveries, graph, fundamentals, macro, evaluation, commissioned, macroAnalogs] = await Promise.all([
+        safe('summary', () => summary()),
+        safe('knowledge', () => engine.getResearchKnowledge ? remember('knowledge', () => engine.getResearchKnowledge()) : null),
+        safe('discoveries', () => engine.getResearchDiscoveries ? remember('discoveries:all', () => engine.getResearchDiscoveries({ limit: 100 })) : null),
+        safe('graph', () => engine.getResearchGraph ? remember('graph:all', () => engine.getResearchGraph()) : null),
+        safe('fundamentals', () => engine.getResearchFundamentals ? remember('fundamentals:all', () => engine.getResearchFundamentals()) : null),
+        safe('macro', () => engine.getResearchMacro ? remember('macro:all', () => engine.getResearchMacro()) : null),
+        safe('evaluation', () => engine.getResearchEvaluation ? remember('evaluation', () => engine.getResearchEvaluation()) : null),
+        safe('commissioned', () => engine.getResearchExperiments ? remember('commissioned:all', () => engine.getResearchExperiments({ limit: 30 })) : null),
+        safe('macroAnalogs', () => engine.getResearchAnalogs ? remember('analogs:macro:21', () => engine.getResearchAnalogs({ mode: 'macro', horizon: 21, top_k: 12 })) : null),
+      ])
+      if (partialFailures.length >= 8) return unavailable(reply)
+      const latestSession = s?.lifecycle?.market_session ?? knowledge?.as_of_session ?? macroAnalogs?.as_of_session ?? null
+      const openQuestions = (graph?.nodes ?? []).filter((n) => n.node_type === 'open_question').slice(0, 8)
+      const featuredDiscoveries = (discoveries?.discoveries ?? [])
+        .filter((d) => d.verdict === 'supported')
+        .sort((a, b) => Math.abs(b.t_nw ?? 0) - Math.abs(a.t_nw ?? 0))
+        .slice(0, 6)
+      return {
+        data: {
+          contract: 'tradeloom-public-overview/v1',
+          session: latestSession,
+          partialFailures,
+          discoveriesSummary: discoveries?.summary ?? null,
+          featuredDiscoveries,
+          knowledgeSummary: knowledge?.summary ?? null,
+          graphSummary: graph?.summary ?? null,
+          openQuestions,
+          commissioned: {
+            count: commissioned?.count ?? 0,
+            requests: (commissioned?.requests ?? []).slice(0, 12),
+          },
+          evaluationSummary: evaluation?.summary ?? null,
+          calibratedRanges: knowledge?.calibrated_ranges ?? evaluation?.calibrated_ranges ?? null,
+          baseRates: knowledge?.base_rates ?? evaluation?.base_rates ?? null,
+          fundamentalsSummary: fundamentals?.summary ?? null,
+          macroSeriesCount: (macro?.summary?.alfred_series_loaded ?? []).length,
+          macroContrastsSupported: (macro?.regime_contrasts ?? []).filter((c) => c.verdict === 'supported').length,
+          macroAnalogsSummary: macroAnalogs?.outcome_distribution ?? null,
+          governance: discoveries?.governance ?? knowledge?.experiments?.holdout_governance ?? {
+            holdout_used: false,
+            agent_holdout_access: 'forbidden',
+          },
+          limitations: knowledge?.limitations ?? discoveries?.limitations ?? [],
+        },
+      }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/library', async (request, reply) => {
+    try {
+      if (!engine.getResearchLibrary) return unavailable(reply)
+      const q = request.query?.q ? String(request.query.q).trim().slice(0, 120) : undefined
+      const category = request.query?.category ? String(request.query.category).trim().slice(0, 64) : undefined
+      const status = request.query?.status ? String(request.query.status).trim().slice(0, 64) : undefined
+      const dataset = request.query?.dataset ? String(request.query.dataset).trim().slice(0, 64) : undefined
+      const lane = request.query?.lane ? String(request.query.lane).trim().slice(0, 32) : undefined
+      const limit = Math.min(250, Math.max(1, Number(request.query?.limit || 100) || 100))
+      const offset = Math.max(0, Number(request.query?.offset || 0) || 0)
+      const params = { q, category, status, dataset, lane, limit, offset }
+      const key = `library:${JSON.stringify(params)}`
+      const data = await remember(key, () => engine.getResearchLibrary(params))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'invalid_library_query', detail: err.message })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/records/:id', async (request, reply) => {
+    const id = String(request.params?.id ?? '').trim()
+    if (!id || id.length > 160) return reply.code(400).send({ error: 'invalid_record_id' })
+    try {
+      if (!engine.getResearchRecord) return unavailable(reply)
+      const data = await remember(`record:${id}`, () => engine.getResearchRecord(id))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'record_not_found', id })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/pipeline', async (_request, reply) => {
+    try {
+      const partialFailures = []
+      const safe = async (name, fn) => {
+        try {
+          const val = await fn()
+          if (val == null) partialFailures.push(name)
+          return val
+        } catch {
+          partialFailures.push(name)
+          return null
+        }
+      }
+      const [commissioned, graph, labLibrary] = await Promise.all([
+        safe('commissioned', () => engine.getResearchExperiments ? engine.getResearchExperiments({ limit: 50 }) : null),
+        safe('graph', () => engine.getResearchGraph ? remember('graph:open_q', () => engine.getResearchGraph({ node_type: 'open_question' })) : null),
+        safe('labLibrary', () => engine.getResearchLibrary ? remember('library:lab_runs', () => engine.getResearchLibrary({ category: 'lab_experiment', limit: 60 })) : null),
+      ])
+      if (partialFailures.length === 3) return unavailable(reply)
+      return {
+        data: {
+          contract: 'tradeloom-commissioned-pipeline/v1',
+          partialFailures,
+          openQuestions: graph?.nodes ?? [],
+          commissioned: commissioned ?? { count: 0, requests: [], quotas: {}, governance: {} },
+          completedLabRuns: labLibrary?.items ?? [],
+        },
+      }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/laboratory', async (_request, reply) => {
+    try {
+      const partialFailures = []
+      const safe = async (name, fn) => {
+        try {
+          const val = await fn()
+          if (val == null) partialFailures.push(name)
+          return val
+        } catch {
+          partialFailures.push(name)
+          return null
+        }
+      }
+      const [discoveries, horizons, fundamentals, macro, graph, commissioned, macroAnalogs] = await Promise.all([
+        safe('discoveries', () => engine.getResearchDiscoveries ? remember('discoveries:all', () => engine.getResearchDiscoveries({ limit: 100 })) : null),
+        safe('horizons', () => engine.getResearchHorizons ? remember('horizons:all', () => engine.getResearchHorizons()) : null),
+        safe('fundamentals', () => engine.getResearchFundamentals ? remember('fundamentals:all', () => engine.getResearchFundamentals()) : null),
+        safe('macro', () => engine.getResearchMacro ? remember('macro:all', () => engine.getResearchMacro()) : null),
+        safe('graph', () => engine.getResearchGraph ? remember('graph:all', () => engine.getResearchGraph()) : null),
+        safe('commissioned', () => engine.getResearchExperiments ? remember('commissioned:all', () => engine.getResearchExperiments({ limit: 25 })) : null),
+        safe('macroAnalogs', () => engine.getResearchAnalogs ? remember('analogs:macro:21', () => engine.getResearchAnalogs({ mode: 'macro', horizon: 21, top_k: 12 })) : null),
+      ])
+      if (partialFailures.length === 7) return unavailable(reply)
+      return {
+        data: {
+          contract: 'tradeloom-public-laboratory/v1',
+          partialFailures,
+          discoveries,
+          horizons,
+          fundamentals,
+          macro,
+          graph,
+          commissioned,
+          macroAnalogs,
+        },
+      }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/analogs', async (request, reply) => {
+    const mode = String(request.query?.mode || 'macro').toLowerCase()
+    const symbol = String(request.query?.symbol || 'SPY').trim().toUpperCase()
+    const horizon = Number(request.query?.horizon || 21)
+    const topK = Math.min(40, Math.max(3, Number(request.query?.top_k || 15) || 15))
+    if (!['macro', 'ticker'].includes(mode)) return reply.code(400).send({ error: 'invalid_mode' })
+    if (!TICKER.test(symbol)) return reply.code(400).send({ error: 'invalid_ticker' })
+    if (![5, 21, 63].includes(horizon)) return reply.code(400).send({ error: 'invalid_horizon' })
+    try {
+      if (!engine.getResearchAnalogs) return unavailable(reply)
+      const data = await remember(`analogs:${mode}:${symbol}:${horizon}:${topK}`, () =>
+        engine.getResearchAnalogs({ mode, ticker: symbol, horizon, top_k: topK }))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'analog_query_rejected', detail: err.message })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/horizons', async (request, reply) => {
+    try {
+      if (!engine.getResearchHorizons) return unavailable(reply)
+      const params = {
+        ...(request.query?.horizon ? { horizon: Number(request.query.horizon) } : {}),
+        ...(request.query?.asset_class ? { asset_class: String(request.query.asset_class).trim() } : {}),
+        ...(request.query?.entity ? { entity: String(request.query.entity).trim().toUpperCase() } : {}),
+      }
+      const data = await remember(`horizons:${JSON.stringify(params)}`, () => engine.getResearchHorizons(params))
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/fundamentals', async (request, reply) => {
+    try {
+      if (!engine.getResearchFundamentals) return unavailable(reply)
+      const ticker = request.query?.ticker ? String(request.query.ticker).trim().toUpperCase() : undefined
+      if (ticker && !TICKER.test(ticker)) return reply.code(400).send({ error: 'invalid_ticker' })
+      const params = {
+        ...(ticker ? { ticker, include_history: true } : {}),
+        ...(request.query?.include_history ? { include_history: true } : {}),
+      }
+      const data = await remember(`fundamentals:${JSON.stringify(params)}`, () => engine.getResearchFundamentals(params))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'unknown_ticker', detail: err.message })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/macro', async (request, reply) => {
+    try {
+      if (!engine.getResearchMacro) return unavailable(reply)
+      const params = {
+        ...(request.query?.regime_type ? { regime_type: String(request.query.regime_type).trim() } : {}),
+        ...(request.query?.asset ? { asset: String(request.query.asset).trim().toUpperCase() } : {}),
+        ...(request.query?.horizon ? { horizon: Number(request.query.horizon) } : {}),
+      }
+      const data = await remember(`macro:${JSON.stringify(params)}`, () => engine.getResearchMacro(params))
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/graph', async (request, reply) => {
+    try {
+      if (!engine.getResearchGraph) return unavailable(reply)
+      const params = {
+        ...(request.query?.node_type ? { node_type: String(request.query.node_type).trim() } : {}),
+        ...(request.query?.focus_node ? { focus_node: String(request.query.focus_node).trim() } : {}),
+        ...(request.query?.family ? { family: String(request.query.family).trim() } : {}),
+        ...(request.query?.status ? { status: String(request.query.status).trim() } : {}),
+        ...(request.query?.depth ? { depth: Number(request.query.depth) } : {}),
+      }
+      const data = await remember(`graph:${JSON.stringify(params)}`, () => engine.getResearchGraph(params))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'invalid_graph_query', detail: err.message })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/evaluation', async (_request, reply) => {
+    try {
+      if (!engine.getResearchEvaluation) return unavailable(reply)
+      const data = await remember('evaluation', () => engine.getResearchEvaluation())
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
   app.get('/my-stocks', { preHandler: [authenticate] }, async (request, reply) => {
     let holdings
     try {
