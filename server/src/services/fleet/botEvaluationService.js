@@ -163,6 +163,7 @@ export async function hasRecordedEvaluation({
   evaluationKind,
   session,
   symbolScope = 'UNIVERSE',
+  terminalOnly = false,
 }) {
   if (!prismaClient?.botEvaluation || typeof prismaClient.botEvaluation.findUnique !== 'function') {
     return false
@@ -178,7 +179,10 @@ export async function hasRecordedEvaluation({
         symbolScope: normalizeScope(symbolScope),
       },
     },
-    select: { id: true },
+    select: { id: true, outcome: true },
   })
-  return Boolean(row)
+  return Boolean(row) && (!terminalOnly || ![
+    EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE, EVALUATION_OUTCOMES.SKIPPED_STALE_DATA,
+    EVALUATION_OUTCOMES.PROVIDER_DISABLED, EVALUATION_OUTCOMES.ERROR
+  ].includes(row.outcome))
 }

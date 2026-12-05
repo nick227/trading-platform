@@ -1,3 +1,4 @@
+import { executionSession, publicPaperInstruction } from '../botAccountingService.js'
 /**
  * Unified Public Profile & Owner Publishing Read/Write Service
  *
@@ -42,7 +43,7 @@ import { CommunityNotFoundError, CommunityValidationError } from './errors.js'
 const BENCHMARK = 'SPY'
 const DEFAULT_STARTING_CAPITAL = 10_000
 const round2 = n => Math.round(n * 100) / 100
-const fillSession = f => f.simSession || new Date(f.filledAt || f.createdAt).toISOString().slice(0, 10)
+const fillSession = executionSession
 
 const WEEKDAY_LABELS = {
   MON: 'Monday',
@@ -221,7 +222,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
       orderBy: { createdAt: 'asc' }
     }),
     prismaClient.execution.findMany({
-      where: { portfolioId: portfolio.id, userId: profile.ownerUserId, status: 'filled' },
+      where: { portfolioId: portfolio.id, userId: profile.ownerUserId },
       orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }]
     }),
     prismaClient.botEvent.findMany({
@@ -263,7 +264,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     evaluatedAt: ev.evaluatedAt
   }))
   const latestEvaluation = recentEvaluations[0] ?? null
-  const fills = scopedExecutions.filter(f => isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
+  const fills = scopedExecutions.filter(f => f.status === 'filled' && isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
   const startingCapital = await resolveStartingCapital(portfolio, shown, prismaClient)
   const earliestDate = shown.length
     ? new Date(Math.min(new Date(portfolio.createdAt).getTime(), ...shown.map(b => new Date(b.createdAt).getTime())))
@@ -337,7 +338,8 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     latestEvaluation,
     recentEvaluations,
     positions: perf.positions,
-    transactions: [...fills].reverse().slice(0, 50).map(f => ({
+    instructions: scopedExecutions.filter(row => row.status !== 'filled' && row.simulationContractVersion === 1).reverse().slice(0, 50).map(publicPaperInstruction),
+    transactions: [...fills].reverse().map(f => ({
       id: f.id,
       session: fillSession(f),
       filledAt: f.filledAt,
@@ -1033,7 +1035,7 @@ export async function getPublicProfileDetail(
       where: { userId_profileId: { userId: viewerUserId, profileId: profile.id } }
     })
     : null
-  const sharedActivity = await sharedPaperActivity(prismaClient, profile.featuredPortfolioId)
+  const sharedActivity = simBundle.simulation ? await sharedPaperActivity(prismaClient, profile.featuredPortfolioId) : []
   const receivedActivity = viewerUserId && !isOwner
     ? await receivedPaperActivity(prismaClient, viewerUserId, profile.id)
     : []

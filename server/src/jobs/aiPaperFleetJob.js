@@ -180,26 +180,31 @@ export async function runAiPaperFleet({
           botId: bot.id,
           evaluationKind: evalKind,
           session,
-          symbolScope: 'UNIVERSE'
+          symbolScope: 'UNIVERSE',
+          terminalOnly: true
         }).catch(() => false))) {
           const queued = research?.orders?.queued ?? research?.cycle?.createdExecutions ?? []
+          const reasonStr = String(outcome.reason ?? '')
+          const detailSuffix = research?.detail ? ` (${research.detail})` : ''
           await recordFleetEval({
             outcome: queued.length > 0
               ? EVALUATION_OUTCOMES.ORDER_ADMITTED
               : research?.skipped
-                ? (/budget|quota|limit/i.test(String(outcome.reason ?? ''))
+                ? (/budget|quota|limit/i.test(reasonStr)
                     ? EVALUATION_OUTCOMES.BUDGET_CAPPED
-                    : /provider|disabled|key/i.test(String(outcome.reason ?? ''))
+                    : /provider|disabled|key|not_enabled|spend_not_ready/i.test(reasonStr)
                       ? EVALUATION_OUTCOMES.PROVIDER_DISABLED
-                      : /stale|fresh/i.test(String(outcome.reason ?? ''))
+                      : /stale|fresh/i.test(reasonStr)
                         ? EVALUATION_OUTCOMES.SKIPPED_STALE_DATA
-                        : EVALUATION_OUTCOMES.HOLD)
+                        : /failed|error|in_progress/i.test(reasonStr)
+                          ? EVALUATION_OUTCOMES.ERROR
+                          : EVALUATION_OUTCOMES.HOLD)
                 : EVALUATION_OUTCOMES.HOLD,
             reasonCode: outcome.reason ?? (queued.length > 0 ? 'orders_queued' : 'hold'),
             humanSummary: queued.length > 0
               ? `Close cycle queued ${queued.length} order(s) for ${session}`
               : outcome.reason
-                ? `Close cycle (${session}): ${outcome.reason}`
+                ? `Close cycle (${session}): ${outcome.reason}${detailSuffix}`
                 : `Close cycle reviewed universe for ${session}: no orders queued`,
             executionId: queued[0]?.id ?? null
           })

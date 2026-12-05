@@ -337,7 +337,8 @@ export async function evaluateBot(bot, ticker) {
       botId: bot.id,
       evaluationKind: EVALUATION_KINDS.SCHEDULED_RULE,
       session: simSession,
-      symbolScope: ticker
+      symbolScope: ticker,
+      terminalOnly: true
     }))) {
       return
     }
@@ -733,7 +734,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context, rec
     })
     await recordEval({
       outcome: EVALUATION_OUTCOMES.BLOCKED_BY_RISK,
-      reasonCode: outcome.verdict.reason ?? outcome.basis ?? 'blocked_by_risk',
+      reasonCode: riskEvaluation.failedChecks?.[0]?.type ?? outcome.verdict.reason ?? outcome.basis ?? 'blocked_by_risk',
       humanSummary: riskSummary,
       details: {
         basis: outcome.basis,
@@ -1021,7 +1022,7 @@ async function evaluateResearchSignal(bot, ticker, tick, recordEval = async () =
     cached = null
     let located
     try {
-      located = await engineClient.locateResearchPrediction(ticker, policy.tenantId, researchContext().locate)
+      located = await engineClient.locateResearchPrediction(ticker, policy.tenantId, { ...researchContext().locate, includeUnavailable: true })
     } catch (err) {
       await logResearchOnce(bot, ticker, 'unavailable', 'execution_skipped', `Alpha research unavailable for ${ticker}`, { reason: 'research_unavailable', error: err.message })
       await recordEval({
@@ -1032,13 +1033,16 @@ async function evaluateResearchSignal(bot, ticker, tick, recordEval = async () =
       })
       return null
     }
-    if (!located) {
-      await logResearchOnce(bot, ticker, 'none', 'execution_skipped', `No ranked Alpha prediction for ${ticker}`, { reason: 'no_research_prediction' })
+    if (!located || located.found === false) {
+      const noSignal = located?.reason === 'no_signal'
+      const reason = noSignal ? 'no_qualified_signal' : 'no_research_prediction'
+      const summary = noSignal ? `Published research has no qualifying signal for ${ticker}` : `No Alpha research publication available for ${ticker}`
+      await logResearchOnce(bot, ticker, 'none', 'execution_skipped', summary, { reason })
       await recordEval({
-        outcome: EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
-        reasonCode: 'no_research_prediction',
-        humanSummary: `No Alpha research publication available for ${ticker}`,
-        details: { ticker }
+        outcome: noSignal ? EVALUATION_OUTCOMES.NO_QUALIFIED_SIGNAL : EVALUATION_OUTCOMES.RESEARCH_UNAVAILABLE,
+        reasonCode: reason,
+        humanSummary: summary,
+        details: { ticker, publicationId: located?.publicationId ?? null, marketDate: located?.marketDate ?? null }
       })
       return null
     }

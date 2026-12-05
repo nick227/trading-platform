@@ -11,6 +11,7 @@
  * Enabled only when BROKER_MODE=simulated and SIM_REPLAY_SESSION is valid.
  */
 import prisma from '../loaders/prisma.js'
+import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
 import { engineClient } from '../clients/engine.js'
 import { divMicros, microsTo4Decimals, microsToDollars, mulMicros, toMicros } from '../domain/money.js'
 
@@ -80,7 +81,9 @@ export function resetSimSessionCache() { sessionCache = { value: null, at: 0 } }
 export async function currentSimSession({ config = simulationConfig(), engine = engineClient, now = Date.now(), cacheMs = 5 * 60_000 } = {}) {
   if (!config.enabled) return null
   if (config.mode !== 'paper_daily') return config.session
-  if (sessionCache.value && now - sessionCache.at < cacheMs) return sessionCache.value
+  // Never cache yesterday's close across today's completion or prolong an ingestion wait.
+  const expected = getExpectedCompletedExchangeSession(new Date(now))
+  if (sessionCache.value === expected && now >= sessionCache.at && now - sessionCache.at < cacheMs) return sessionCache.value
   const sc = await engine.getSessionClose(config.referenceTicker)
   const session = sc?.session
   if (!SESSION_RE.test(String(session ?? ''))) throw Object.assign(new Error('no current market session'), { code: 'SIM_NO_SESSION' })

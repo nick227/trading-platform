@@ -647,6 +647,8 @@ export async function getPlatformFleetOverview({ prismaClient = prisma, now = ne
     paidCallsEnabled: aiSpend.paidCallsEnabled,
     flagshipEnabled: aiSpend.flagshipEnabled,
     alphaPipelineEnabled: env.ALPHA_PIPELINE_ENABLED === 'true',
+    userAiTradersEnabled: env.ENABLE_USER_AI_TRADERS === 'true',
+    userAiBudgetConfigured: Number(env.AI_USER_TRADER_MONTHLY_BUDGET_CENTS) > 0,
   }
   return { total: bots.length, counts, broadcastingCount, dependencies, emergencyStop, aiSpend, bots }
 }

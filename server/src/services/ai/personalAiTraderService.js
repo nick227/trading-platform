@@ -265,13 +265,18 @@ export function resolvePersonalTraderLifecycle({
   }
 
   if (!spendingEnabled) {
+    const featureDisabled = env.ENABLE_USER_AI_TRADERS !== 'true'
     return {
       state: 'paused_spending_gate',
-      badge: 'Saved · Awaiting AI budget activation',
+      badge: featureDisabled ? 'Saved · Personal AI disabled' : 'Saved · Awaiting AI budget activation',
       headline: 'Your Personal AI Trader preferences and $10,000 simulated portfolio are ready.',
-      whatHappensNext: researchClockOff(env)
-        ? 'Research stays off until AI spending is turned on. The research clock is off, so the next research cycle is not scheduled.'
-        : `Research stays off until AI spending is turned on. ${nextResearchCycleSentence(env)} Orders already queued still fill at the next open, ${nextOpenLabel()}.`,
+      whatHappensNext: featureDisabled
+        ? (researchClockOff(env)
+            ? 'Personal AI trading is currently disabled in this environment. The research clock is off, so no new research runs.'
+            : `Personal AI trading is currently disabled in this environment (ENABLE_USER_AI_TRADERS is off). Orders already queued still fill at the next open, ${nextOpenLabel()}.`)
+        : (researchClockOff(env)
+            ? 'Research stays off until AI spending is turned on. The research clock is off, so the next research cycle is not scheduled.'
+            : `Research stays off until AI spending is turned on. ${nextResearchCycleSentence(env)} Orders already queued still fill at the next open, ${nextOpenLabel()}.`),
       brief: briefFor(),
       spendingGateActive: true
     }
@@ -403,7 +408,9 @@ export async function getPersonalAiTraderState(
       monthlyCapCents: configuredUserCapCents,
       spentCents: userBucket?.spentCents ?? 0,
       reservedCents: userBucket?.reservedCents ?? 0,
-      spendingEnabled: !lifecycle.spendingGateActive
+      spendingEnabled: !lifecycle.spendingGateActive,
+      featureEnabled: env.ENABLE_USER_AI_TRADERS === 'true',
+      paidCallsEnabled: env.ENABLE_AI_PAID_CALLS === 'true'
     },
     options: {
       riskProfiles: Object.values(PERSONAL_TRADER_RISK_PROFILES),
@@ -653,7 +660,7 @@ export async function runPersonalAiTraderCycle(
     externalEvidenceRegistry
   })
   if (!research.ok) {
-    return { ok: true, skipped: true, reason: research.reason, asOfSession, settlement }
+    return { ok: true, skipped: true, reason: research.reason, detail: research.detail ?? null, asOfSession, settlement }
   }
 
   const approvalMode = bot.config?.personalMandate?.approvalMode || 'paper_veto_1s'

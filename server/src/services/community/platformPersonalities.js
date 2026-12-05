@@ -114,14 +114,16 @@ export async function adoptPlatformPersonalities({ prismaClient = prisma, apply 
         apply
         && existing.broadcasting === false
         && existing.broadcastingSince == null
-        && (existing.revision == null || existing.revision <= 1)
-        && typeof prismaClient.publicProfile?.update === 'function'
+        && existing.revision === 0
+        && existing.profileKind === 'platform_personality'
+        && existing.visibility === 'public' && existing.status === 'active'
+        && typeof prismaClient.publicProfile?.updateMany === 'function'
       ) {
-        await prismaClient.publicProfile.update({
-          where: { id: existing.id },
-          data: { broadcasting: true, broadcastingSince: now }
+        const changed = await prismaClient.publicProfile.updateMany({
+          where: { id: existing.id, revision: 0, broadcasting: false, broadcastingSince: null },
+          data: { broadcasting: true, broadcastingSince: now, revision: { increment: 1 } }
         })
-        broadcastingEnabled = true
+        broadcastingEnabled = changed.count === 1
       }
       const published = apply ? await publishRecordedProfileResearch(prismaClient, existing, bot.id) : 0
       results.push({ ...row, status: 'exists', handle: existing.handle, publishedResearch: published, broadcastingEnabled })

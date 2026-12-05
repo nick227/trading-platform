@@ -32,10 +32,11 @@ vi.mock('../../../worker/src/risk/riskManagement.js', () => ({
 
 const FIXTURES = JSON.parse(readFileSync(new URL('../fixtures/alpha-engine/traces.json', import.meta.url), 'utf8'))
 const INTERNAL_KEY = 'test-internal-key'
-const ae = { up: true, traces: {}, rankings: [], run: {}, requests: [], failTrace: new Set(), sessionClose: {} }
+const ae = { up: true, noPublication: false, traces: {}, rankings: [], run: {}, requests: [], failTrace: new Set(), sessionClose: {} }
 
 function resetAlphaEngine() {
   ae.up = true
+  ae.noPublication = false
   ae.traces = structuredClone(FIXTURES.traces)
   ae.failTrace = new Set()
   ae.sessionClose = {}
@@ -52,6 +53,9 @@ const aeServer = http.createServer((req, res) => {
   if (req.headers['x-internal-key'] !== INTERNAL_KEY) return send(401, { detail: 'missing internal key' })
   if (url.pathname === '/api/research/latest') {
     const t = String(url.searchParams.get('ticker') ?? '').toUpperCase()
+    if (ae.noPublication) {
+      return send(200, { found: false, reason: 'no_accepted_publication', ticker: t, mode: url.searchParams.get('mode') })
+    }
     const row = ae.rankings.find((r) => r.ticker === t)
     const base = { ticker: t, publicationId: 'pub_fixture', mode: url.searchParams.get('mode'), marketDate: '2026-11-20', publishedAt: '2026-11-20T15:05:08+00:00',
       run: { intelligenceConfidenceTier: ae.run.intelligenceConfidenceTier, rankedUnderDegradedRun: ae.run.rankedUnderDegradedRun, runStatus: ae.run.runStatus } }
@@ -314,15 +318,17 @@ describe('research that does not justify a trade', () => {
     expect(await executions()).toHaveLength(0)
   })
 
-  it('records nothing it cannot verify, and skips tickers without research', async () => {
+  it('records nothing it cannot verify, and distinguishes no-signal publications from missing research', async () => {
     await researchBot()
     ae.traces.pred_spy_buy.evidence.snapshot.confidence = 0.99 // tampered in transit
     await tick('bot_r', 'SPY', 540)
     ae.rankings = ae.rankings.filter((r) => r.ticker !== 'QQQ')
     await tick('bot_r', 'QQQ', 480)
+    ae.noPublication = true
+    await tick('bot_r', 'IWM', 220)
     expect(await decisions()).toHaveLength(0)
     expect(await executions()).toHaveLength(0)
-    expect((await skips()).sort()).toEqual(['no_research_prediction', 'research_evidence_unverified'])
+    expect((await skips()).sort()).toEqual(['no_qualified_signal', 'no_research_prediction', 'research_evidence_unverified'])
   })
 
   it('does not trade on a portfolio risk pre-check block, and trades once it clears', async () => {
