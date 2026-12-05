@@ -25,6 +25,7 @@ export function tabsFor(user) {
     { to: '/alpha-engine/horizons', label: 'Horizons' },
     { to: '/alpha-engine/fundamentals', label: 'Fundamentals' },
     { to: '/alpha-engine/macro', label: 'Macro' },
+    { to: '/alpha-engine/evaluation', label: 'Evaluation' },
     { to: '/alpha-engine/evidence', label: 'Evidence' },
     { to: '/alpha-engine/potions', label: 'Potions' },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
