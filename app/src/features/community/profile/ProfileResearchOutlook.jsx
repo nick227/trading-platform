@@ -1,3 +1,4 @@
+import { Corrections, DebateThread, ExpectationResult } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -143,12 +144,13 @@ function Findings({ findings, name }) {
         : (
           <ul className="tl-research-findings__list">
             {findings.map(f => (
-              <li key={f.id} className="tl-research-finding">
+              <li key={f.id} className={`tl-research-finding${f.body.corrections?.length ? ' tl-research-finding--corrected' : ''}`}>
                 <p className="tl-small tl-muted">
                   {sessionDate(f.openedSession)}{f.symbol ? ` · ${f.symbol}` : ''}
                   {f.relatesTo ? ` · ${f.relatesTo.kind === 'question' ? 'answers' : 'on'} “${f.relatesTo.title}”` : ''}
                 </p>
-                <p className="tl-research-finding__claim">{f.body.claim}</p>
+                <Corrections corrections={f.body.corrections} />
+                <p className="tl-research-finding__claim">{f.body.corrections?.length ? <span className="tl-small tl-muted">Original claim: </span> : null}{f.body.claim}</p>
                 <p className="tl-small">{f.body.basis}</p>
                 {f.body.limitations?.length > 0 && (
                   <p className="tl-small tl-muted">Limits: {f.body.limitations.join(' ')}</p>
@@ -247,6 +249,18 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
       <Methodology methodology={d.methodology} />
 
       {d.findings && <Findings findings={d.findings} name={name} />}
+      {d.debates?.length > 0 && (
+        <div className="tl-research-debates" data-testid="research-debates">
+          <h3 className="tl-research-panel__title">Debates <span className="tl-count">{d.debates.length}</span></h3>
+          {d.debates.map(t => <DebateThread key={t.challengeId} thread={t} />)}
+        </div>
+      )}
+      {d.expectations?.length > 0 && (
+        <div className="tl-research-expectations" data-testid="research-expectations">
+          <h3 className="tl-research-panel__title">Expectations and how they turned out <span className="tl-count">{d.expectations.length}</span></h3>
+          {d.expectations.map(x => <ExpectationResult key={x.id} item={x} />)}
+        </div>
+      )}
 
       <div className="tl-research-grid">
         <Panel title="Standing objectives" count={d.objectives.length} testId="research-objectives">

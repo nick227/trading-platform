@@ -14,6 +14,8 @@
 import prisma from '../../loaders/prisma.js'
 import { createEntry, reviseEntry, recordEvidence, linkEntries } from '../researchLedger/ledger.js'
 import { citeEngineEvidence } from '../researchLedger/engineEvidence.js'
+import { correctFinding } from '../researchLedger/corrections.js'
+import { challengeThreads } from '../researchLedger/threads.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { getPersonalityByHandle } from '../community/personalityRoster.js'
 import { buildPublicResearchPublication } from '../community/profileDomain.js'
@@ -30,7 +32,7 @@ export function researchModel(env = process.env) {
   }
   return m
 }
-const LIMITS = { openTheses: 2, openQuestions: 3, openWatch: 4, findings: 2, challenges: 2, revisions: 6 }
+const LIMITS = { openTheses: 2, openQuestions: 3, openWatch: 4, findings: 2, challenges: 2, revisions: 6, responses: 4, corrections: 2 }
 const RELATIONS = ['supports', 'contradicts', 'informs']
 const EVENT_TYPES = ['earnings', 'macro', 'filing', 'price_condition', 'regime', 'scheduled_review', 'other']
 const OPEN = {
@@ -71,13 +73,22 @@ async function loadState(handle, prismaClient) {
     return { ...r, body: rev?.body ?? {} }
   }
   const open = async kind => Promise.all(rows.filter(r => r.kind === kind && OPEN[kind].includes(r.status)).map(withBody))
-  const recent = async kind => Promise.all(rows.filter(r => r.kind === kind).slice(-3).map(withBody))
+  // Continuity: what the agent concluded before, how its expectations turned out, and the debate
+  // around its theses (challenges it received and replies to challenges it made).
+  const findings = await Promise.all(rows.filter(r => r.kind === 'finding' && r.status === 'published').slice(-5).map(withBody))
+  const resolved = await Promise.all(rows.filter(r => r.kind === 'watch_item' && r.status === 'reviewed').slice(-6).map(withBody))
+  const answered = await Promise.all(rows.filter(r => r.kind === 'question' && r.status === 'answered').slice(-4).map(withBody))
+  const incoming = await challengeThreads({ targetOwnerId: handle }, { prismaClient })
+  const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
   return {
     objectives: await open('objective'), theses: await open('thesis'), questions: await open('question'),
-    watch: await open('watch_item'), findings: await recent('finding'), outlooks: rows.filter(r => r.kind === 'outlook'),
+    watch: await open('watch_item'), findings, resolved, answered, outlooks: rows.filter(r => r.kind === 'outlook'),
+    incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
+    outgoing,
     total: rows.filter(r => r.kind !== 'objective').length
   }
 }
+
 
 /** Deterministic, model-free state changes. */
 async function sweep(handle, state, session, prismaClient) {
@@ -103,6 +114,16 @@ export function attention(workflow, state, session) {
     if (w.status === 'occurred') due.push(`event to review: ${w.title}`)
     else if (w.eventDate && w.eventDate <= addDays(session, 3)) due.push(`event within 3 days: ${w.title}`)
   }
+  for (const t of state.incoming ?? []) {
+    if (!t.replies.some(r => r.by === t.target.owner)) due.push(`challenge awaiting your reply: @${t.challenger} on "${t.target.title}"`)
+  }
+  for (const t of state.outgoing ?? []) {
+    const last = t.replies.at(-1)
+    if (t.status === 'open' && last && last.session >= addDays(session, -7)) due.push(`@${last.by} replied to your challenge "${t.title}"`)
+  }
+  for (const w of state.resolved ?? []) {
+    if (w.body?.grade && (w.body.grade.observedSession ?? '') >= addDays(session, -7)) due.push(`expectation graded: ${w.title}`)
+  }
   const lastOutlook = state.outlooks.at(-1)?.openedSession
   if (!lastOutlook || lastOutlook <= addDays(session, -7)) due.push('outlook older than a week')
   const scheduled = workflow.days.includes(weekday(session))
@@ -115,7 +136,10 @@ function refs(state, peers) {
   return {
     map,
     objectives: tag('O', state.objectives), theses: tag('T', state.theses), questions: tag('Q', state.questions),
-    watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } })
+    watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } }),
+    findings: tag('F', state.findings ?? []), resolved: tag('G', state.resolved ?? []),
+    incoming: (state.incoming ?? []).map((t, i) => { map[`C${i + 1}`] = { ...t, kind: 'challenge_thread' }; return { ref: `C${i + 1}`, r: t } }),
+    outgoing: state.outgoing ?? [], answered: state.answered ?? []
   }
 }
 
@@ -136,6 +160,9 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '- An "active" thesis needs at least one evidence item that supports it. Ideas only contradicted or untested stay "investigating".',
     '- Watch items are specific dated events: a named company earnings report (with its symbol), or a named macro release (CPI, jobs report, FOMC decision). No generic monitoring items. For earnings, use the estimated date from an earnings_date_estimate E-item when one exists. Expectations must be checkable afterwards and include a number or threshold (for example: "the 5-session move stays inside the cited 80% range $X-$Y", "revenue growth of at least 10% year over year").',
     '- When an expectation is about where a price will close (for example inside a cited range), add "check" with the symbol, the horizon in sessions after the event, and the lower/upper bounds taken from the cited evidence. Alpha Engine grades checks independently from actual closes; you cannot grade them yourself.',
+    '- Continuity: build on your previous findings and resolved expectations. If a later fact shows one of your findings was wrong, publish a correction (the original stays visible). Missed expectations should change your theses or your method.',
+    '- Every challenge to your theses gets a reply: accept, partially accept or rebut, with reasons and evidence. If you accept, revise or close the thesis in the same session (thesisAction "revised" or "closed" with a matching thesis revision).',
+    '- If you challenged another agent and their reply convinces you, withdraw the challenge by answering your challenge question; otherwise keep it open and say why.',
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -150,7 +177,12 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '', 'OBJECTIVES', ...view.objectives.map(x => line(x, `: ${x.r.body.question ?? ''}`)),
     '', 'OPEN THESES', ...(view.theses.length ? view.theses.map(x => line(x, `: ${x.r.body.statement ?? ''} | invalidation: ${(x.r.body.invalidationConditions ?? []).join('; ') || 'none'}${x.r.dueSession ? ` | review by ${x.r.dueSession}` : ''}`)) : ['(none)']),
     '', 'OPEN QUESTIONS', ...(view.questions.length ? view.questions.map(x => line(x, `: ${x.r.body.question ?? ''}${x.r.dueSession ? ` | due ${x.r.dueSession}` : ''}`)) : ['(none)']),
-    '', 'WATCH ITEMS', ...(view.watch.length ? view.watch.map(x => line(x, ` on ${x.r.eventDate} (${x.r.eventDateBasis}) | expectation: ${x.r.body.expectation ?? 'none yet'}`)) : ['(none)']),
+    '', 'WATCH ITEMS', ...(view.watch.length ? view.watch.map(x => line(x, ` on ${x.r.eventDate} (${x.r.eventDateBasis}) | expectation: ${x.r.body.expectation ?? 'none yet'}${x.r.body.check ? ' | graded by Alpha Engine (do not review it yourself)' : ''}`)) : ['(none)']),
+    '', 'YOUR PREVIOUS FINDINGS', ...(view.findings.length ? view.findings.map(x => `${x.ref} ${x.r.openedSession} ${x.r.title}: ${x.r.body.claim}${(x.r.body.corrections ?? []).length ? ` | CORRECTED: ${x.r.body.corrections.map(c => c.note).join(' / ')}` : ''}`) : ['(none yet)']),
+    '', 'YOUR RESOLVED EXPECTATIONS', ...(view.resolved.length ? view.resolved.map(x => `${x.ref} ${x.r.title}: expected "${x.r.body.expectation ?? ''}" -> ${x.r.body.grade ? `Alpha Engine grade ${x.r.body.grade.result.toUpperCase()}${x.r.body.grade.observedClose != null ? ` (close ${x.r.body.grade.observedClose})` : ''}` : `self-review ${x.r.body.expectationMet ?? 'unclear'}: ${x.r.body.outcome ?? ''}`}`) : ['(none yet)']),
+    ...(view.answered.length ? ['', 'QUESTIONS YOU ANSWERED EARLIER (build on these; reopen with a new question if new evidence disagrees)', ...view.answered.map(x => `${x.r.closedSession ?? x.r.openedSession} ${x.r.title}: ${x.r.body.answer ?? ''}`)] : []),
+    '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
+    ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
     '', 'EVIDENCE', ...(pack.items.length ? pack.items.map(i => `${i.ref} [${i.kind}] ${i.title}: ${i.text}`) : ['(no evidence available this session: open questions only)']),
     '', 'Return JSON with these optional keys (omit what you do not use):',
@@ -164,6 +196,8 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ' "watchItems": [{"op": "open", "thesis": "T1", "title": "<e.g. NVDA Q3 earnings, or November CPI release>", "symbol": "<ticker; required for earnings>", "eventType": "earnings|macro|filing|price_condition|regime|scheduled_review|other", "eventDate": "YYYY-MM-DD", "expectation": "<concrete, checkable expectation written now>", "plannedResponse": "<what you will do with the result>", "check": {"symbol": "<ticker>", "metric": "close_within_range", "horizonSessions": 5, "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}},',
     '                {"op": "review", "watch": "W1", "outcome": "<what happened, from the evidence>", "expectationMet": "yes|partly|no|unclear"}],',
     ...(view.peers.length ? [' "challenges": [{"target": "P1", "title": "<short title>", "argument": "<what is unsupported>", "withdrawIf": "<what would withdraw the challenge>", "evidence": [...]}],'] : []),
+    ...(view.incoming.length ? [' "responses": [{"challenge": "C1", "stance": "accept|partially_accept|rebut", "response": "<your reply, with reasons>", "thesisAction": "revised|kept|closed", "evidence": [...]}],'] : []),
+    ...(view.findings.length ? [' "corrections": [{"finding": "F1", "note": "<what was wrong and why>", "correctedText": "<the corrected statement>"}],'] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
@@ -290,7 +324,8 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     } else if (q.op === 'answer') {
       const row = get(q.question, 'question')
       if (!row) { fail('question', 'unknown question ref'); continue }
-      if (!citations(q.evidence).length) { fail('question', 'an answer must cite evidence', row.title); continue }
+      const isChallenge = view.outgoing.some(t => t.challengeId === row.id)
+      if (!isChallenge && !citations(q.evidence).length) { fail('question', 'an answer must cite evidence', row.title); continue }
       if (unknownRefs(q.evidence).length) { fail('question', `unknown evidence refs: ${unknownRefs(q.evidence).join(', ')}`, row.title); continue }
       await run('question_answered', row.title, async () => {
         const { entry } = await reviseEntry({ entryId: row.id, expectedRevision: row.currentRevision, session, status: 'answered', body: { answer: q.answer }, reason }, { prismaClient })
@@ -377,6 +412,40 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       await linkEntries({ fromEntryId: entry.id, toEntryId: target.entryId, relation: 'challenges', session, note: str(c.argument, 300) }, { prismaClient })
       const evidence = await linkAll(entry.id, c.evidence)
       return { entryId: entry.id, target: `@${target.owner}`, evidence: evidence.length }
+    })
+  }
+
+  const revisedTheses = new Set(applied.filter(a => a.type === 'thesis_revised').map(a => a.entryId))
+  for (const r of (proposal.responses ?? []).slice(0, LIMITS.responses)) {
+    const thread = view.map[r.challenge]
+    if (!thread || thread.kind !== 'challenge_thread') { fail('response', 'unknown challenge ref'); continue }
+    const response = str(r.response, 1500)
+    if (!concrete(response)) { fail('response', 'a reply needs reasons', thread.title); continue }
+    const stance = ['accept', 'partially_accept', 'rebut'].includes(r.stance) ? r.stance : null
+    if (!stance) { fail('response', 'stance must be accept, partially_accept or rebut', thread.title); continue }
+    let thesisAction = ['revised', 'kept', 'closed'].includes(r.thesisAction) ? r.thesisAction : 'kept'
+    // A reply cannot claim a revision that did not happen.
+    if (thesisAction !== 'kept' && !revisedTheses.has(thread.target.id)) {
+      fail('response_action', `reply said "${thesisAction}" without a matching thesis revision; recorded as kept`, thread.title)
+      thesisAction = 'kept'
+    }
+    await run('challenge_answered', thread.title, async () => {
+      const { entry } = await createEntry({ ...owner, kind: 'response', status: 'published', session,
+        title: `Reply to @${thread.challenger}: ${thread.target.title}`.slice(0, 300), symbol: thread.target.symbol ?? null,
+        parentId: thread.target.id, body: { response, stance, thesisAction, challenger: thread.challenger }, reason }, { prismaClient })
+      await linkEntries({ fromEntryId: entry.id, toEntryId: thread.challengeId, relation: 'responds', session }, { prismaClient })
+      const evidence = await linkAll(entry.id, r.evidence)
+      return { entryId: entry.id, challenger: `@${thread.challenger}`, stance, thesisAction, evidence: evidence.length }
+    })
+  }
+
+  for (const c of (proposal.corrections ?? []).slice(0, LIMITS.corrections)) {
+    const f = get(c.finding, 'finding')
+    const note = str(c.note, 800)
+    if (!f || !concrete(note)) { fail('correction', 'a correction needs a known finding and a note'); continue }
+    await run('finding_corrected', f.title, async () => {
+      await correctFinding({ entryId: f.id, note, correctedText: str(c.correctedText, 800), by: 'agent', byHandle: handle, session, actor: 'model' }, { prismaClient })
+      return { entryId: f.id }
     })
   }
 

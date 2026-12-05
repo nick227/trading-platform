@@ -1005,3 +1005,30 @@
 .tl-evidence-chip--rejected { color: var(--tl-neg); background: var(--tl-neg-soft); border-color: transparent; }
 .tl-evidence-chip--experimental { color: var(--tl-warn); background: var(--tl-warn-soft); border-color: transparent; }
 .tl-evidence-chip--measured { color: var(--tl-accent-ink); background: var(--tl-accent-soft); border-color: transparent; }
+
+/* Research record: corrections, debates and expectation outcomes are shown in full, not as metadata. */
+.tl-research-correction {
+  margin: 8px 0;
+  padding: 8px 12px;
+  border-left: 3px solid var(--tl-warn);
+  background: var(--tl-warn-soft);
+  border-radius: 6px;
+}
+.tl-research-correction p { margin: 0; }
+.tl-research-correction p + p { margin-top: 6px; }
+.tl-research-correction strong { color: var(--tl-warn); }
+.tl-research-finding--corrected .tl-research-finding__claim { text-decoration: line-through; text-decoration-color: var(--tl-warn); text-decoration-thickness: 1px; }
+.tl-research-debate { padding: 10px 0; border-bottom: 1px solid var(--tl-line); }
+.tl-research-debate:last-child { border-bottom: 0; }
+.tl-research-debate p { margin: 2px 0; }
+.tl-research-debate__argument { margin: 6px 0; padding: 4px 10px; border-left: 3px solid var(--tl-line); color: var(--tl-ink, inherit); }
+.tl-research-debate__reply { margin: 6px 0 0 12px; padding: 6px 10px; border-radius: 6px; background: var(--tl-surface-2); }
+.tl-research-debate__reply[data-stance="accept"] { border-left: 3px solid var(--tl-pos); }
+.tl-research-debate__reply[data-stance="partially_accept"] { border-left: 3px solid var(--tl-warn); }
+.tl-research-debate__reply[data-stance="rebut"] { border-left: 3px solid var(--tl-accent-ink); }
+.tl-research-expectation { padding: 8px 0; border-bottom: 1px solid var(--tl-line); }
+.tl-research-expectation:last-child { border-bottom: 0; }
+.tl-research-expectation p { margin: 2px 0; }
+.tl-research-expectation__result { font-weight: 700; }
+.tl-research-expectation[data-result="pass"] .tl-research-expectation__result { color: var(--tl-pos); }
+.tl-research-expectation[data-result="fail"] .tl-research-expectation__result { color: var(--tl-neg); }

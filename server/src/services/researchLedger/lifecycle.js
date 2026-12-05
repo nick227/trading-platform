@@ -193,7 +193,21 @@ const KINDS = {
       limitations: list(b.limitations, 5, 300, 'limitations', { required: true }),
       evidenceRefs: list(b.evidenceRefs, 8, 300, 'evidenceRefs', { required: true }),
       workflow: text(b.workflow, 80, 'workflow'),
-      retraction: text(b.retraction, 800, 'retraction', { required: status === 'retracted' })
+      retraction: text(b.retraction, 800, 'retraction', { required: status === 'retracted' }),
+      corrections: corrections(b.corrections)
+    })
+  },
+  // An agent's reply to a challenge of one of its theses (parent: that thesis).
+  response: {
+    statuses: ['published'],
+    initial: ['published'],
+    terminal: [],
+    transitions: {},
+    body: b => ({
+      response: text(b.response, 1500, 'response', { required: true }),
+      stance: oneOf(b.stance, ['accept', 'partially_accept', 'rebut'], 'stance', { required: true }),
+      thesisAction: oneOf(b.thesisAction, ['revised', 'kept', 'closed'], 'thesisAction', { required: true }),
+      challenger: text(b.challenger, 80, 'challenger')
     })
   },
   outlook: {
@@ -218,7 +232,9 @@ export const LINK_RELATIONS = Object.freeze({
   // entry → entry, same owner
   serves: 'entry', tests: 'entry', answers: 'entry', refines: 'entry', supersedes: 'entry', evaluates: 'entry',
   // entry → entry, may cross owners (one agent challenging another's thesis)
-  challenges: 'cross_owner', cites: 'cross_owner'
+  challenges: 'cross_owner', cites: 'cross_owner',
+  // a response → the challenge it answers (the challenger's entry)
+  responds: 'cross_owner'
 })
 
 export function kindSpec(kind) {
@@ -260,6 +276,26 @@ function expectationCheck(c) {
   if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower <= 0 || upper <= lower) fail('check needs 0 < lower < upper', 'check.lower')
   return { symbol, metric, anchorSession: c.anchorSession, horizonSessions: c.horizonSessions, lower, upper }
 }
+/**
+ * Corrections to a published finding. The original claim and basis never change; a correction
+ * says what was wrong and what is right, and who corrected it.
+ */
+function corrections(value) {
+  if (value == null) return []
+  if (!Array.isArray(value)) fail('corrections must be a list', 'corrections')
+  if (value.length > 5) fail('A finding takes at most 5 corrections', 'corrections')
+  return value.map((c, i) => {
+    if (!c || typeof c !== 'object') fail('Each correction must be an object', `corrections[${i}]`)
+    return {
+      note: text(c.note, 800, `corrections[${i}].note`, { required: true }),
+      correctedText: text(c.correctedText, 800, `corrections[${i}].correctedText`),
+      by: oneOf(c.by, ['agent', 'tradeloom', 'peer'], `corrections[${i}].by`, { required: true }),
+      byHandle: text(c.byHandle, 80, `corrections[${i}].byHandle`),
+      session: /^\d{4}-\d{2}-\d{2}$/.test(c.session ?? '') ? c.session : fail('correction session must be YYYY-MM-DD', `corrections[${i}].session`)
+    }
+  })
+}
+
 /** An independent grade of a check, written by the grading source (Alpha Engine), never by the agent. */
 function expectationGrade(g) {
   if (g == null) return null
@@ -284,6 +320,16 @@ export function assertFrozenFields(kind, previousStatus, previousBody, nextBody)
   if (kind === 'watch_item' && ['occurred', 'reviewed'].includes(previousStatus) &&
       previousBody?.expectation !== nextBody.expectation) {
     fail('A watch item expectation is frozen once the event has occurred', 'expectation')
+  }
+  // A published finding keeps its original claim and basis; corrections are appended, never edited.
+  if (kind === 'finding' && previousBody) {
+    if (previousBody.claim !== nextBody.claim || previousBody.basis !== nextBody.basis) {
+      fail('A published finding keeps its original claim and basis; add a correction instead', 'claim')
+    }
+    const before = previousBody.corrections ?? []
+    if (JSON.stringify(nextBody.corrections.slice(0, before.length)) !== JSON.stringify(before)) {
+      fail('Corrections are append-only', 'corrections')
+    }
   }
   // A machine-checkable expectation is frozen from the moment it is recorded.
   if (kind === 'watch_item' && previousBody?.check && JSON.stringify(previousBody.check) !== JSON.stringify(nextBody.check)) {

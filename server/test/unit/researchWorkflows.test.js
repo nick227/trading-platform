@@ -279,3 +279,71 @@ describe('independent grading', () => {
     await expect(reviseEntry({ entryId: id, expectedRevision: entry.currentRevision, session: SESSION, actor: 'system', body: { grade: { ...grade, result: 'fail' } } }, opts)).rejects.toThrow(/grade cannot change/)
   })
 })
+
+describe('continuity and debate', () => {
+  const provider = structured => new MockLLMProvider({ handler: async () => ({ structured, model: 'mock', usage: {} }) })
+  async function challengedThesis() {
+    const { entry: thesis } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'julian', kind: 'thesis', session: '2026-12-01', title: 'NVDA momentum continues',
+      symbol: 'NVDA', body: { statement: 'Momentum persists.', conviction: 0.7 } }, { prismaClient: db })
+    await runResearchSession({ handle: 'marcus', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: provider({ challenges: [{ target: 'P1', title: 'Momentum was rejected', argument: 'H04 failed the Holm gate.', withdrawIf: 'a forward test passes', evidence: [{ ref: 'E1', relation: 'contradicts' }] }] }) })
+    return thesis
+  }
+
+  it('shows the challenged agent the challenge, records its reply and the thesis revision, and shows the reply to the challenger', async () => {
+    const { challengeThreads } = await import('../../src/services/researchLedger/index.js')
+    const thesis = await challengedThesis()
+    let seen
+    const out = await runResearchSession({ handle: 'julian', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => {
+        seen = userPrompt
+        return { model: 'mock', usage: {}, structured: {
+          theses: [{ op: 'revise', thesis: 'T1', conviction: 0.3, statement: 'Momentum is untested, not confirmed.' }],
+          responses: [{ challenge: 'C1', stance: 'accept', response: 'The H04 test failed its Holm gate, so I lowered conviction and moved the thesis under review.', thesisAction: 'revised' }]
+        } }
+      } }) })
+    expect(seen).toMatch(/CHALLENGES TO YOUR THESES[\s\S]*C1 @marcus challenges your thesis "NVDA momentum continues" \(T1\): H04 failed the Holm gate/)
+    expect(out.applied.find(a => a.type === 'challenge_answered')).toMatchObject({ challenger: '@marcus', stance: 'accept', thesisAction: 'revised' })
+    const [thread] = await challengeThreads({ targetOwnerId: 'julian' }, { prismaClient: db })
+    expect(thread).toMatchObject({ challenger: 'marcus', status: 'open', target: { id: thesis.id } })
+    expect(thread.replies[0]).toMatchObject({ by: 'julian', stance: 'accept', thesisAction: 'revised' })
+
+    let marcusSaw
+    await runResearchSession({ handle: 'marcus', session: '2026-12-08', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => { marcusSaw = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    expect(marcusSaw).toMatch(/CHALLENGES YOU MADE[\s\S]*to @julian on "NVDA momentum continues" \[open\][\s\S]*@julian \[accept\]/)
+    const { getResearchPulse, getResearchOutlook } = await import('../../src/services/researchLedger/index.js')
+    const pulse = await getResearchPulse({ prismaClient: db })
+    expect(pulse.debates[0]).toMatchObject({ challengerName: expect.any(String), replies: [expect.objectContaining({ stance: 'accept' })] })
+    const julian = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: 'julian' }, { prismaClient: db })
+    const marcus = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: 'marcus' }, { prismaClient: db })
+    expect(julian.debates).toHaveLength(1)
+    expect(marcus.debates[0].challenger).toBe('marcus')
+  })
+
+  it('records a claimed revision as "kept" when the thesis was not actually revised', async () => {
+    await challengedThesis()
+    const out = await runResearchSession({ handle: 'julian', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: provider({ responses: [{ challenge: 'C1', stance: 'rebut', response: 'The forward test is still running; H04 tested a different lookback.', thesisAction: 'revised' }] }) })
+    expect(out.applied.find(a => a.type === 'challenge_answered')).toMatchObject({ stance: 'rebut', thesisAction: 'kept' })
+    expect(out.rejected.some(r => r.type === 'response_action')).toBe(true)
+  })
+
+  it('preserves a corrected finding and shows the correction to the agent next session', async () => {
+    const { correctFinding, reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } })
+    const { entry: finding } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'finding', status: 'published', session: SESSION,
+      title: 'Risk-off regime', parentId: objective.id, body: { claim: 'Volatility term structure is backwardated.', basis: 'VIX/VIX3M 0.96.', limitations: ['one day'], evidenceRefs: ['alpha-engine:x'] } }, { prismaClient: db })
+    await correctFinding({ entryId: finding.id, note: 'A VIX/VIX3M ratio of 0.96 is below 1, which is contango, not backwardation.', correctedText: 'The term structure is in mild contango.', by: 'tradeloom', session: '2026-12-05' }, { prismaClient: db })
+    const fresh = await db.researchLedgerEntry.findUnique({ where: { id: finding.id } })
+    await expect(reviseEntry({ entryId: finding.id, expectedRevision: fresh.currentRevision, session: '2026-12-05', body: { claim: 'rewritten' } }, { prismaClient: db }))
+      .rejects.toThrow(/original claim/)
+    const rev = await db.researchLedgerRevision.findFirst({ where: { entryId: finding.id, revision: fresh.currentRevision } })
+    expect(rev.body.claim).toBe('Volatility term structure is backwardated.')
+    expect(rev.body.corrections[0]).toMatchObject({ by: 'tradeloom', correctedText: 'The term structure is in mild contango.' })
+    let seen
+    await runResearchSession({ handle: 'victor', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => { seen = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    expect(seen).toMatch(/YOUR PREVIOUS FINDINGS[\s\S]*Risk-off regime: Volatility term structure is backwardated\. \| CORRECTED: A VIX\/VIX3M ratio of 0\.96/)
+  })
+})

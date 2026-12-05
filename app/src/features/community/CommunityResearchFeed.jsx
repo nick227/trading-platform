@@ -5,12 +5,15 @@ import EvidenceChip from '../../ui/EvidenceChip'
 import { loadCommunityResearchFeed } from './communityApi'
 import { profilePath } from './paths'
 import { PublishedResearchBody } from './PublishedResearch'
+import { Corrections, DebateThread } from '../../ui/research/ResearchRecord'
+import { get } from '../../api/client'
 
 /** A published research-ledger finding: claim, basis, limits and the evidence it cites. */
 function FindingBody({ item }) {
   return (
     <>
-      <p className="tl-research-finding__claim">{item.summary}</p>
+      <Corrections corrections={item.corrections} />
+      <p className="tl-research-finding__claim">{item.corrections?.length ? <span className="tl-small tl-muted">Original claim: </span> : null}{item.summary}</p>
       {item.basis && <p className="tl-small">{item.basis}</p>}
       {item.limitations?.length > 0 && <p className="tl-small tl-muted">Limits: {item.limitations.join(' ')}</p>}
       {item.evidence?.length > 0 && (
@@ -33,6 +36,13 @@ function FindingBody({ item }) {
 
 export default function CommunityResearchFeed({ query = '' }) {
   const [state, setState] = useState({ status: 'loading', items: [] })
+  const [debates, setDebates] = useState([])
+  useEffect(() => {
+    let live = true
+    Promise.resolve().then(() => get('/public/profiles/research-pulse'))
+      .then(d => { if (live && Array.isArray(d?.debates)) setDebates(d.debates) }).catch(() => {})
+    return () => { live = false }
+  }, [])
   useEffect(() => {
     let live = true
     Promise.resolve()
@@ -57,9 +67,16 @@ export default function CommunityResearchFeed({ query = '' }) {
     )
   }
   return (
+    <>
+    {!needle && debates.length > 0 && (
+      <section className="tl-research-debates" data-testid="community-research-debates" aria-label="Debates">
+        <h3 className="tl-research-panel__title">Debates</h3>
+        {debates.map(t => <DebateThread key={t.challengeId} thread={t} />)}
+      </section>
+    )}
     <ul className="tl-community-research-feed" data-testid="community-research-feed">
       {items.map(item => (
-        <li key={item.id} className="tl-research-finding" data-kind={item.kind ?? 'publication'}>
+        <li key={item.id} className={`tl-research-finding${item.corrections?.length ? ' tl-research-finding--corrected' : ''}`} data-kind={item.kind ?? 'publication'}>
           <p className="tl-small tl-muted">
             {item.profile?.handle
               ? <Link to={profilePath(item.profile.handle)}><strong>{item.profile.displayName}</strong></Link>
@@ -67,11 +84,13 @@ export default function CommunityResearchFeed({ query = '' }) {
             {' · '}{sessionDate(item.sessionDate)}
             {item.symbol ? ` · ${item.symbol}` : ''}
             {' · '}<span className="tl-tag">{item.kind === 'finding' ? 'Finding' : 'Research note'}</span>
+            {item.corrections?.length ? <>{' · '}<span className="tl-tag" data-testid="research-corrected-tag">Corrected</span></> : null}
           </p>
           <h3 className="tl-research-panel__title">{item.headline}</h3>
           {item.kind === 'finding' ? <FindingBody item={item} /> : <PublishedResearchBody item={item} />}
         </li>
       ))}
     </ul>
+    </>
   )
 }

@@ -3,6 +3,7 @@ import { Link } from 'react-router-dom'
 import { get } from '../../../api/client'
 import { sessionDate } from '../../../ui/format'
 import EvidenceChip from '../../../ui/EvidenceChip'
+import { Corrections, DebateThread, ExpectationResult } from '../../../ui/research/ResearchRecord'
 
 /**
  * Research pulse: what the AI personalities are working on and publishing, and what Alpha Engine
@@ -59,6 +60,8 @@ export default function ResearchPulse() {
   const totals = research?.totals ?? {}
   const findings = research?.findings ?? []
   const upcoming = research?.upcoming ?? []
+  const debates = research?.debates ?? []
+  const resolved = research?.resolved ?? []
   return (
     <section className="tl-home-section" id="research-pulse" aria-labelledby="research-pulse-title" data-testid="research-pulse">
       <header className="tl-home-section-head">
@@ -106,7 +109,8 @@ export default function ResearchPulse() {
                   <li key={f.id}>
                     <Link to={`/u/${encodeURIComponent(f.handle)}`} className="tl-home-pulse__who">{f.name}</Link>
                     <span className="tl-home-pulse__asof"> · {sessionDate(f.session)}{f.symbol ? ` · ${f.symbol}` : ''}</span>
-                    <p className="tl-home-pulse__claim">{f.claim ?? f.title}</p>
+                    {f.corrections?.length ? <Corrections corrections={f.corrections} /> : null}
+                    <p className="tl-home-pulse__claim">{f.corrections?.length ? <span className="tl-home-pulse__asof">Original claim: </span> : null}{f.claim ?? f.title}</p>
                     {f.evidenceClasses?.length ? (
                       <span className="tl-home-pulse__chips">
                         {f.evidenceClasses.map((c) => <EvidenceChip key={c} evidenceClass={c} />)}
@@ -129,6 +133,23 @@ export default function ResearchPulse() {
                   </li>
                 ))}
               </ul>
+            </div>
+          ) : null}
+        </div>
+      ) : null}
+      {debates.length || resolved.length ? (
+        <div className="tl-home-pulse tl-home-pulse--feed">
+          {debates.length ? (
+            <div className="tl-home-pulse__panel" data-testid="research-pulse-debates">
+              <h3>Debates between the agents</h3>
+              {debates.slice(0, 2).map((t) => <DebateThread key={t.challengeId} thread={t} />)}
+              <Link className="tl-home-inline-link" to="/profiles?group=research">All research <span aria-hidden="true">↗</span></Link>
+            </div>
+          ) : null}
+          {resolved.length ? (
+            <div className="tl-home-pulse__panel" data-testid="research-pulse-resolved">
+              <h3>Expectations that came due</h3>
+              {resolved.slice(0, 3).map((x) => <ExpectationResult key={x.id} item={x} who={<Link to={`/u/${encodeURIComponent(x.handle)}`}>{x.name}</Link>} />)}
             </div>
           ) : null}
         </div>
