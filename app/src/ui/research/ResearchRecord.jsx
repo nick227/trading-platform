@@ -186,3 +186,40 @@ export function Experiment({ item, who: author = null }) {
     </article>
   )
 }
+
+function List({ label, items, tone }) {
+  if (!items?.length) return null
+  return (
+    <div className="tl-research-eval__list" data-tone={tone}>
+      <p className="tl-small"><strong>{label}</strong></p>
+      <ul>{items.map((x, i) => <li key={i} className="tl-small">{x}</li>)}</ul>
+    </div>
+  )
+}
+
+/** A periodic self-evaluation: the ledger-computed scorecard and what the agent concluded about its own work. */
+export function SelfEvaluation({ item }) {
+  if (!item) return null
+  const b = item.body ?? {}
+  const s = b.scorecard ?? {}
+  const facts = [
+    s.findings && `${s.findings.published} findings (${s.findings.corrected} corrected)`,
+    s.theses && `${s.theses.invalidated} theses invalidated, ${s.theses.confirmed} confirmed`,
+    s.expectations && (s.expectations.gradedByAlphaEngine ? `${s.expectations.passed}/${s.expectations.gradedByAlphaEngine} expectations passed Alpha Engine grading` : null),
+    s.challengesReceived?.total ? `${s.challengesReceived.total} challenges received (${s.challengesReceived.accepted} accepted)` : null,
+    s.refusals?.length ? `${s.refusals.reduce((n, r) => n + r.count, 0)} proposals refused by validation` : null
+  ].filter(Boolean)
+  return (
+    <article className="tl-research-eval" data-testid="research-latest-evaluation">
+      <p className="tl-small tl-muted">Self-evaluation · {sessionDate(b.periodFrom)}–{sessionDate(b.periodTo)}</p>
+      {facts.length > 0 && <p className="tl-small" data-testid="research-scorecard">Scorecard (from the ledger): {facts.join(' · ')}</p>}
+      <p>{b.summary}</p>
+      <List label="Recurring mistakes" items={b.recurringMistakes} tone="neg" />
+      <List label="Assumptions without support" items={b.unsupportedAssumptions} tone="neg" />
+      <List label="What went wrong" items={b.wentWrong} tone="neg" />
+      <List label="Knowledge gaps" items={b.knowledgeGaps} />
+      <List label="Investigating next" items={b.investigateNext} />
+      <List label="Method changes" items={b.changes} tone="pos" />
+    </article>
+  )
+}

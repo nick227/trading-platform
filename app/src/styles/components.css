@@ -1049,3 +1049,7 @@
 .tl-research-experiment p { margin: 2px 0; }
 .tl-research-experiment[data-verdict="supported"] .tl-research-experiment__verdict { color: var(--tl-pos); }
 .tl-research-experiment[data-verdict="not_supported"] .tl-research-experiment__verdict { color: var(--tl-neg); }
+.tl-research-eval__list { margin: 6px 0; }
+.tl-research-eval__list ul { margin: 2px 0; padding-left: 18px; }
+.tl-research-eval__list[data-tone="neg"] strong { color: var(--tl-neg); }
+.tl-research-eval__list[data-tone="pos"] strong { color: var(--tl-pos); }

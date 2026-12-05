@@ -554,3 +554,42 @@ describe('commissioned research', () => {
     expect(x.parentId).toBe(inv.questionId)
   })
 })
+
+describe('self-evaluation', () => {
+  it('is due two weeks after research starts, sees a ledger-computed scorecard, must cite it and name problems, and feeds the next session', async () => {
+    const [objective] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } })
+    const { entry: t } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'thesis', session: '2026-11-16', parentId: objective.id,
+      title: 'Rates fall', status: 'investigating', body: { statement: 'Rates fall.', assumptions: ['Inflation keeps cooling'] } }, { prismaClient: db })
+    const { reviseEntry } = await import('../../src/services/researchLedger/index.js')
+    await reviseEntry({ entryId: t.id, expectedRevision: 1, session: '2026-11-25', status: 'invalidated', body: { resolution: 'Rates rose.' } }, { prismaClient: db })
+    await db.researchRun.create({ data: { ownerKind: 'platform_agent', ownerId: 'victor', session: '2026-11-20', workflow: 'macro_regime', status: 'completed',
+      rejected: [{ type: 'outlook_expectation', reason: 'x' }, { type: 'outlook_expectation', reason: 'x' }] } })
+    const mock = structured => new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) =>
+      /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : { model: 'mock', usage: {}, structured: structured(userPrompt) } })
+    let prompt
+    const vague = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: mock(p => { prompt = p; return { selfEvaluation: { summary: 'Solid month overall with 1 thesis closed.', wentWell: ['Good calls'] } } }) })
+    expect(prompt).toMatch(/SELF-EVALUATION DUE THIS SESSION\nYour methodology asks: Quarterly: were regime calls right/)
+    expect(prompt).toMatch(/Proposals refused by validation: 2x expectations written without a number or threshold/)
+    expect(prompt).toMatch(/Assumptions behind invalidated theses: "Inflation keeps cooling" \(Rates fall\)/)
+    expect(vague.rejected.find(r => r.type === 'self_evaluation').reason).toMatch(/name them/)
+
+    const honest = await runResearchSession({ handle: 'victor', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: mock(() => ({ selfEvaluation: { summary: '1 thesis invalidated and 2 expectations refused for lacking numbers.', recurringMistakes: ['Writing expectations without thresholds'],
+        unsupportedAssumptions: ['Inflation keeps cooling'], knowledgeGaps: ['How rates react to CPI surprises'], investigateNext: ['Does TLT lead SPY around CPI releases?'], changes: ['Every expectation gets a number'] } })) })
+    expect(honest.applied.find(a => a.type === 'self_evaluation')).toMatchObject({ mistakes: 1, gaps: 1 })
+    const [ev] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'evaluation' } })
+    const body = (await db.researchLedgerRevision.findFirst({ where: { entryId: ev.id, revision: 1 } })).body
+    expect(body.scorecard.theses.invalidated).toBe(1)
+
+    let planPrompt, mainPrompt
+    await runResearchSession({ handle: 'victor', session: '2026-12-08', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+        if (/Plan this session/.test(systemPrompt)) planPrompt = userPrompt; else mainPrompt = userPrompt
+        return { model: 'mock', usage: {}, structured: {} }
+      } }) })
+    expect(planPrompt).toMatch(/\[self_evaluation\] From your last self-evaluation: Does TLT lead SPY around CPI releases\?/)
+    expect(mainPrompt).toMatch(/Method change you committed to: Every expectation gets a number/)
+    expect(mainPrompt).not.toMatch(/SELF-EVALUATION DUE/)
+  })
+})
