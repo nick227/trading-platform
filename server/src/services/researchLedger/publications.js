@@ -24,7 +24,7 @@ export function author(handle) {
   return { handle, name: p?.name ?? handle, methodology: m?.name ?? null, mentality: m?.mentalityLabel ?? null }
 }
 
-async function visibleHandles(prismaClient) {
+export async function visibleHandles(prismaClient = prisma) {
   const profiles = await prismaClient.publicProfile.findMany({
     where: { profileKind: 'platform_personality', status: 'active', visibility: 'public' }
   })

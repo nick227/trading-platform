@@ -181,7 +181,7 @@ export default function ResearchFront() {
                 )}
               </div>}
               <div>
-                <SectionHead title="In debate" action={<Link to="/profiles?group=research">All debates</Link>} />
+                <SectionHead title="In debate" action={<Link to="/profiles">The research network</Link>} />
                 {debate ? <Thread thread={{ ...debate, names: { [debate.challenger]: debate.challengerName, [debate.target?.owner]: debate.targetName } }} /> : <p className="rk-empty">No open debates.</p>}
               </div>
             </section>

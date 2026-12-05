@@ -353,7 +353,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     })
 
     render(
-      <MemoryRouter initialEntries={['/profiles']}>
+      <MemoryRouter initialEntries={['/profiles?group=people']}>
         <Routes>
           <Route path="/profiles" element={<ProfilesDirectoryPage />} />
           <Route path="/u/:handle" element={<div>Profile Detail</div>} />
@@ -364,7 +364,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
     expect(dirSpy).toHaveBeenCalledTimes(1)
 
-    // Primary tabs: People (default), Agents, Rules, Lists — no All or Following primary tabs
+    // Primary tabs: Research network (the default), People, Agents, Rules, Lists — no All or Following primary tabs
     const primaryTabs = screen.getByRole('tablist', { name: 'Community' })
     expect(within(primaryTabs).queryByRole('tab', { name: 'All' })).not.toBeInTheDocument()
     expect(within(primaryTabs).queryByRole('tab', { name: 'Following' })).not.toBeInTheDocument()
@@ -467,7 +467,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     })
 
     render(
-      <MemoryRouter initialEntries={['/profiles']}>
+      <MemoryRouter initialEntries={['/profiles?group=people']}>
         <ProfilesDirectoryPage />
       </MemoryRouter>
     )
@@ -602,7 +602,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
 
     render(
-      <MemoryRouter initialEntries={['/profiles']}>
+      <MemoryRouter initialEntries={['/profiles?group=people']}>
         <ProfilesDirectoryPage />
       </MemoryRouter>
     )

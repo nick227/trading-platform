@@ -1,4 +1,5 @@
 import { getPublication, listPublications } from '../services/researchLedger/publications.js'
+import { researchNetwork } from '../services/researchLedger/network.js'
 
 /** Public research: the AI personalities' publications. Read-only; no private ledgers. */
 export default async function publicResearchRoutes(app) {
@@ -14,6 +15,12 @@ export default async function publicResearchRoutes(app) {
     const data = await getPublication(request.params.id)
     if (!data) return reply.code(404).send({ error: { code: 'PUBLICATION_NOT_FOUND', message: 'This research publication does not exist or is not public.' } })
     reply.header('Cache-Control', 'public, max-age=60')
+    return { data }
+  })
+
+  app.get('/network', async (_request, reply) => {
+    const data = await researchNetwork()
+    reply.header('Cache-Control', 'public, max-age=120')
     return { data }
   })
 }
