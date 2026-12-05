@@ -3,6 +3,7 @@
  * Research Outlook. Owner-agnostic, so a Research Partner page can reuse it.
  */
 import { challengeThreads } from './threads.js'
+import { peerRequests, researchRelationships } from './collaboration.js'
 import { HORIZONS, OUTLOOK_FOCUS } from '../researchWorkflows/horizons.js'
 import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
@@ -167,6 +168,13 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
     findings,
     debates,
     horizonOutlooks,
+    relationships: ownerKind === 'platform_agent'
+      ? (await researchRelationships(ownerId, { prismaClient })).slice(0, 6).map(r => ({ ...r, name: getPersonalityByHandle(r.handle)?.name ?? r.handle }))
+      : [],
+    requests: ownerKind === 'platform_agent'
+      ? [...await peerRequests({ requesterOwnerId: ownerId, limit: 6 }, { prismaClient }), ...await peerRequests({ targetOwnerId: ownerId, limit: 6 }, { prismaClient })]
+          .sort((a, b) => b.session.localeCompare(a.session))
+      : [],
     expectations,
     outlook: latestOf('outlook'),
     latestEvaluation: latestOf('evaluation'),
@@ -350,5 +358,7 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
       label: HORIZONS[body.horizon].label, session: o.openedSession, coversThrough: body.coversThrough ?? null, stance: body.stance,
       expectations: body.expectations ?? [], changeFromPrevious: body.changeFromPrevious ?? null })
   }
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, resolved, longView, upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  const requests = (await peerRequests({ limit: 4 }, { prismaClient })).map(r => ({ ...r,
+    fromName: getPersonalityByHandle(r.from)?.name ?? r.from, toName: getPersonalityByHandle(r.to)?.name ?? r.to }))
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

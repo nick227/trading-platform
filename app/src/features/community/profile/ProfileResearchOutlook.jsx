@@ -1,4 +1,4 @@
-import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -256,6 +256,13 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
       <Methodology methodology={d.methodology} />
 
       {d.findings && <Findings findings={d.findings} name={name} />}
+      {(d.relationships?.length > 0 || d.requests?.length > 0) && (
+        <div className="tl-research-debates" data-testid="research-collaboration">
+          <h3 className="tl-research-panel__title">Working with the other agents</h3>
+          <Relationships items={d.relationships} />
+          {d.requests?.map(r => <PeerRequest key={r.questionId} item={r} />)}
+        </div>
+      )}
       {d.debates?.length > 0 && (
         <div className="tl-research-debates" data-testid="research-debates">
           <h3 className="tl-research-panel__title">Debates <span className="tl-count">{d.debates.length}</span></h3>

@@ -1042,3 +1042,5 @@
 .tl-research-investigation__result { font-weight: 700; color: var(--tl-accent-ink); }
 .tl-research-investigation[data-conclusion="refuted"] .tl-research-investigation__result { color: var(--tl-neg); }
 .tl-research-investigation[data-conclusion="answered"] .tl-research-investigation__result { color: var(--tl-pos); }
+.tl-research-relationships { margin: 4px 0 8px; padding-left: 18px; }
+.tl-research-relationships li { margin: 2px 0; }

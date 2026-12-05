@@ -40,7 +40,10 @@ export async function investigationLeads({ handle, state, prismaClient }) {
     })
     for (const p of peers) add('peer_view', `@${p.ownerId} also has a thesis on ${p.symbol}: "${p.title}". Does it agree with yours?`, { symbol: p.symbol })
   }
-  for (const q of state.questions) add('question', `Open question "${q.title}": ${q.body?.question ?? ''}`, { questionId: q.id })
+  for (const q of state.questions) {
+    const requested = /^Requested by @/.test(q.body?.whyItMatters ?? '')
+    add(requested ? 'request' : 'question', `${requested ? q.body.whyItMatters.split(':')[0] : 'Open question'} "${q.title}": ${q.body?.question ?? ''}`, { questionId: q.id })
+  }
   return leads.slice(0, 10)
 }
 
