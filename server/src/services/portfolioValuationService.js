@@ -13,7 +13,7 @@
  */
 import prisma from '../loaders/prisma.js'
 import { calculateFifoAccounting, isBrokerFill } from './botAccountingService.js'
-import { simulationConfig, isSimulatedOrderId } from './simulationService.js'
+import { simulationConfigForUser, isSimulatedOrderId } from './simulationService.js'
 import { engineClient } from '../clients/engine.js'
 
 const REPLAY_ORDER = /^simreplay_(\d{4}-\d{2}-\d{2})_/
@@ -45,7 +45,8 @@ function sortFills(fills) {
 }
 
 /** The fills that belong to a user's portfolio in the current mode. */
-export async function loadPortfolioFills(userId, { prismaClient = prisma, config = simulationConfig() } = {}) {
+export async function loadPortfolioFills(userId, { prismaClient = prisma, config } = {}) {
+  config ??= await simulationConfigForUser(userId, { prismaClient })
   const rows = await prismaClient.execution.findMany({
     where: { userId, filledQuantity: { gt: 0 }, filledPrice: { gt: 0 } },
     orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }, { id: 'asc' }],
@@ -55,13 +56,14 @@ export async function loadPortfolioFills(userId, { prismaClient = prisma, config
 }
 
 /** Latest known daily close per ticker. Missing prices are omitted (→ unvalued), never guessed. */
-export async function loadPriceMarks(tickers, { engine = engineClient } = {}) {
+export async function loadPriceMarks(tickers, { engine = engineClient, session } = {}) {
   const unique = [...new Set((tickers ?? []).map((t) => String(t).toUpperCase()))]
   const prices = {}
   const sessions = {}
   await Promise.all(unique.map(async (ticker) => {
     try {
-      const sc = await engine.getSessionClose(ticker)
+      const sc = await engine.getSessionClose(ticker, session)
+      if (session && sc?.session !== session) return
       const close = Number(sc?.close)
       if (Number.isFinite(close) && close > 0) {
         prices[ticker] = close
@@ -171,12 +173,15 @@ export function buildValuation({ fills, marks = { prices: {}, sessions: {} }, st
  *   broker    → broker cash; holdings from the user's broker fills
  *   none      → no account
  */
-export async function valuePortfolio(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, fetchBrokerAccount = null } = {}) {
+export async function valuePortfolio(userId, { prismaClient = prisma, config, engine = engineClient, fetchBrokerAccount = null } = {}) {
+  config ??= await simulationConfigForUser(userId, { prismaClient })
   const fills = await loadPortfolioFills(userId, { prismaClient, config })
   const tickers = [...new Set(fills.map((f) => String(f.ticker).toUpperCase()))]
-  const marks = await loadPriceMarks(tickers, { engine })
+  const marks = await loadPriceMarks(tickers, { engine, session: config.accountId ? config.session : undefined })
   if (config.enabled) {
-    return buildValuation({ fills, marks, startingCash: config.startingCash, source: 'simulator', session: config.session })
+    const valuation = buildValuation({ fills, marks, startingCash: config.startingCash, source: 'simulator', session: config.session })
+    if (config.accountId) valuation.priceSource = 'Alpha Engine daily close (replay session)'
+    return valuation
   }
   const broker = fetchBrokerAccount ? await fetchBrokerAccount(userId) : null
   if (!broker) return { ...buildValuation({ fills, marks, source: 'none' }), cash: null, equity: null, totalPnl: null, totalPnlPct: null }
@@ -234,7 +239,8 @@ export function buildValueSeries({ fills, closesByTicker, startingCash }) {
   return out
 }
 
-export async function valueHistory(userId, { prismaClient = prisma, config = simulationConfig(), engine = engineClient, range = '3M' } = {}) {
+export async function valueHistory(userId, { prismaClient = prisma, config, engine = engineClient, range = '3M' } = {}) {
+  config ??= await simulationConfigForUser(userId, { prismaClient })
   if (!config.enabled) return { source: 'unavailable', reason: 'Value history is derived from simulator fills; no broker history is stored.', points: [] }
   const fills = await loadPortfolioFills(userId, { prismaClient, config })
   if (!fills.length) return { source: 'simulator', startingCash: config.startingCash, points: [] }
@@ -244,7 +250,7 @@ export async function valueHistory(userId, { prismaClient = prisma, config = sim
     try {
       const h = await engine.getHistory(t, range, '1D')
       const pts = Array.isArray(h?.points) ? h.points : Array.isArray(h?.data?.points) ? h.data.points : []
-      closesByTicker[t] = pts.filter((p) => p && p.t && Number(p.c) > 0).map((p) => ({ t: String(p.t).slice(0, 10), c: Number(p.c) }))
+      closesByTicker[t] = pts.filter((p) => p && p.t && Number(p.c) > 0 && (!config.accountId || String(p.t).slice(0, 10) <= config.session)).map((p) => ({ t: String(p.t).slice(0, 10), c: Number(p.c) }))
     } catch { closesByTicker[t] = [] }
   }))
   return {

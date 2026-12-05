@@ -6,6 +6,7 @@
  * not live market hours.
  */
 import prisma from '../db/prisma.js'
+import { simulationConfigForUser, withSimulation } from '../../../server/src/services/simulationService.js'
 import { log } from '../logger.js'
 import { priceCache } from './priceCache.js'
 import { setMarketOpenState } from './calendar.js'
@@ -14,8 +15,8 @@ import { engineClient } from '../../../server/src/clients/engine.js'
 export const replayFeedConfig = { tickMs: Number(process.env.REPLAY_TICK_MS ?? 30_000) }
 let timer = null
 
-export async function replayTick({ session, onTick, prismaClient = prisma, sessionClose = (t, s) => engineClient.getSessionClose(t, s) }) {
-  const bots = await prismaClient.bot.findMany({ where: { enabled: true, deletedAt: null }, select: { config: true } })
+export async function replayTick({ session, userId, onTick, prismaClient = prisma, sessionClose = (t, s) => engineClient.getSessionClose(t, s) }) {
+  const bots = await prismaClient.bot.findMany({ where: { enabled: true, deletedAt: null, ...(userId ? { userId } : {}) }, select: { config: true } })
   const tickers = [...new Set(bots.flatMap((b) => (Array.isArray(b.config?.tickers) ? b.config.tickers : [])).map((t) => String(t).toUpperCase()))]
   const out = []
   for (const ticker of tickers) {
@@ -35,12 +36,36 @@ export async function replayTick({ session, onTick, prismaClient = prisma, sessi
   return out
 }
 
-export function startReplayFeed({ session, onTick }) {
+/** Resolve each owner's persisted session independently on every cycle. */
+export async function replayAccountsTick({ onTick, prismaClient = prisma, sessionClose } = {}) {
+  const bots = await prismaClient.bot.findMany({ where: { enabled: true, deletedAt: null }, select: { userId: true } })
+  const results = []
+  for (const userId of new Set(bots.map((b) => b.userId))) {
+    try {
+      const config = await simulationConfigForUser(userId, { prismaClient })
+      if (!config.enabled) continue
+      results.push(await withSimulation(config, () => replayTick({ session: config.session, userId, onTick,
+        prismaClient, ...(sessionClose ? { sessionClose } : {}) })))
+    } catch (err) {
+      log.warn({ userId, err: err.message }, 'replay_account_error')
+    }
+  }
+  return results
+}
+
+export function startReplayFeed({ onTick }) {
   setMarketOpenState(true)
-  const run = () => replayTick({ session, onTick }).catch((err) => log.error({ err: err.message }, 'replay_feed_error'))
+  let active = false
+  const run = async () => {
+    if (active) return
+    active = true
+    try { await replayAccountsTick({ onTick }) }
+    catch (err) { log.error({ err: err.message }, 'replay_feed_error') }
+    finally { active = false }
+  }
   run()
   timer = setInterval(run, replayFeedConfig.tickMs)
-  log.info({ session, tickMs: replayFeedConfig.tickMs }, 'replay_feed_started')
+  log.info({ tickMs: replayFeedConfig.tickMs }, 'replay_feed_started')
 }
 
 export function stopReplayFeed() {

@@ -10,7 +10,8 @@ import { initCalendar, refreshCalendar, onMarketOpen, onMarketClose, getLastCale
 import { startBotEngine, stopBotEngine, onPriceTick, inflightMap } from './engine/botEngine.js'
 import { log } from './logger.js'
 import { simulationConfig } from '../../server/src/services/simulationService.js'
-import { startReplayFeed } from './market/replayFeed.js'
+import { stopReplayFeed } from './market/replayFeed.js'
+import { EvaluationWorker } from './queues/evaluationWorker.js'
 import { decrypt } from './utils/encryption.js'
 
 // Initialize quote sync to server
@@ -28,6 +29,8 @@ const HEARTBEAT_MS = 5_000
 let heartbeatTimer = null
 let orderWorkerPromise = null
 let streamClient = null
+let evaluationWorker = null
+let evaluationWorkerPromise = null
 const healthState = {
   orderWorker: 'starting',
   alpacaRest: 'unknown',
@@ -47,17 +50,17 @@ async function main() {
   // Controlled staging mode: WORKER_ORDER_PROCESSING=disabled verifies the database
   // and reports heartbeats only — no order worker, bot engine, or market stream, so
   // nothing can reach a broker. Unset keeps the normal runtime unchanged.
-  // Simulator mode: only when explicitly configured on both switches AND a replay session
-  // is named. Orders are filled by the internal replay simulator; no Alpaca client, stream
-  // or credentials are ever created. Any partial configuration fails closed.
+  // Simulator mode requires both switches. Each owner supplies a persisted replay
+  // session (or the legacy default); missing configuration refuses that owner’s work.
+  // No Alpaca client, stream or credentials are created in this mode.
   const sim = simulationConfig()
   const simProcessing = process.env.WORKER_ORDER_PROCESSING === 'simulated'
   if (simProcessing || sim.requested) {
     await prisma.$queryRaw`SELECT 1`
     log.info('db_connectivity_ok')
-    if (!(simProcessing && sim.enabled)) {
+    if (!(simProcessing && sim.requested)) {
       log.error({ WORKER_ORDER_PROCESSING: process.env.WORKER_ORDER_PROCESSING ?? null, BROKER_MODE: process.env.BROKER_MODE ?? null, session: sim.session },
-        'simulator_misconfigured: requires WORKER_ORDER_PROCESSING=simulated, BROKER_MODE=simulated and SIM_REPLAY_SESSION=YYYY-MM-DD; order processing not started')
+        'simulator_misconfigured: requires WORKER_ORDER_PROCESSING=simulated, BROKER_MODE=simulated; replay sessions are configured per user; order processing not started')
       for (const k of ['orderWorker', 'alpacaWs', 'alpacaRest', 'calendar']) healthState[k] = 'disabled'
       startHeartbeat()
       return
@@ -71,10 +74,14 @@ async function main() {
     healthState.orderWorker = 'simulated'
     healthState.alpacaWs = 'disabled'
     healthState.alpacaRest = 'disabled'
-    healthState.calendar = `historical_replay:${sim.session}`
+    healthState.calendar = 'historical_replay:per_account'
     startHeartbeat()
-    await startBotEngine()
-    startReplayFeed({ session: sim.session, onTick: (ticker) => onPriceTick(ticker) })
+    evaluationWorker = new EvaluationWorker()
+    healthState.evaluationWorker = 'up'
+    evaluationWorkerPromise = evaluationWorker.start().catch((err) => {
+      healthState.evaluationWorker = 'failed'
+      log.error({ err }, 'evaluation_worker_crashed')
+    })
     return
   }
 
@@ -163,6 +170,7 @@ async function handleMarketClose() {
   log.info('market_close')
   await refreshMarketState()
   stopBotEngine()
+  stopReplayFeed()
   disconnect()
   const { msUntilOpen } = await refreshCalendar(streamClient)
   onMarketOpen(msUntilOpen, handleMarketOpen)
@@ -211,7 +219,10 @@ function startHeartbeat() {
 async function shutdown(signal) {
   log.info({ signal }, 'worker_shutdown')
   stopOrderWorker()
+  evaluationWorker?.stop()
+  if (evaluationWorkerPromise) await Promise.race([evaluationWorkerPromise, sleep(2_000)])
   stopBotEngine()
+  stopReplayFeed()
   disconnect()
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   if (orderWorkerPromise) await Promise.race([orderWorkerPromise, sleep(2_000)])

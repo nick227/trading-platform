@@ -1,6 +1,6 @@
 import { engineClient } from '../clients/engine.js'
 import { route } from './helpers/routeWrapper.js'
-import { simulationConfig } from '../services/simulationService.js'
+import { simulationConfig, simulationConfigForUser } from '../services/simulationService.js'
 
 /**
  * Latest verified Alpha Engine research for one symbol — the same lookup the bot engine uses
@@ -44,7 +44,7 @@ export async function symbolResearch(symbol, { engine = engineClient, config = s
 
 export default async function researchRoutes(fastify, opts) {
   fastify.get('/research/:symbol', route(async (request) => {
-    return { success: true, data: await symbolResearch(String(request.params.symbol).toUpperCase()) }
+    return { success: true, data: await symbolResearch(String(request.params.symbol).toUpperCase(), { config: request.user?.id ? await simulationConfigForUser(request.user.id) : simulationConfig() }) }
   }))
 
   fastify.get('/api/ticker/:symbol/accuracy', route(async (request, reply) => {

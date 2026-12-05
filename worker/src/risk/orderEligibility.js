@@ -46,6 +46,11 @@ export async function evaluateOrderEligibility(execution, { broker, now = new Da
   const es = readEmergencyStop(user.riskSettings)
   if (es.active) return refuse('emergency_stop', { activatedAt: es.activatedAt })
 
+  // Portfolio ownership applies to manual orders as well as bot orders.
+  if (!execution.portfolioId) return refuse('missing_portfolio')
+  const portfolio = await prismaClient.portfolio.findUnique({ where: { id: execution.portfolioId } })
+  if (!portfolio || portfolio.userId !== execution.userId) return refuse('portfolio_owner_mismatch')
+
   // 2. Order shape and price.
   const quantity = num(execution.quantity)
   if (quantity === null || quantity <= 0) return refuse('invalid_quantity', { quantity: execution.quantity })
@@ -63,6 +68,7 @@ export async function evaluateOrderEligibility(execution, { broker, now = new Da
     const bot = await prismaClient.bot.findUnique({ where: { id: execution.botId } })
     if (!bot || bot.deletedAt) return refuse('bot_stopped')
     if (bot.userId !== execution.userId) return refuse('bot_owner_mismatch')
+    if (bot.portfolioId !== execution.portfolioId) return refuse('bot_portfolio_mismatch')
     if (!bot.enabled) return refuse('bot_paused')
     const config = bot.config && typeof bot.config === 'object' ? bot.config : {}
 

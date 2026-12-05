@@ -97,6 +97,7 @@ vi.mock('../../src/loaders/prisma.js', () => ({
     user: {
       findUnique: vi.fn(async ({ where }) => db.users.get(where?.id) ?? null)
     },
+    simulationAccount: { findUnique: vi.fn().mockResolvedValue(null) },
     brokerAccount: {
       findUnique: vi.fn(async ({ where }) => db.brokerAccounts.get(where?.userId) ?? null)
     },

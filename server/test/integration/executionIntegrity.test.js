@@ -423,6 +423,26 @@ describe('multi-user reliability', () => {
     expect((await exec(forged.id)).cancelReason).toBe('refused:bot_owner_mismatch')
   })
 
+  it.each([null, 'bot1'])('refuses a foreign portfolio before submitting (bot=%s)', async (botId) => {
+    if (botId) await addBot(botId)
+    const order = await queue({ botId })
+    await h.db.execution.update({ where: { id: order.id }, data: { portfolioId: 'por_usr_b' } })
+    await runOnce()
+    expect((await exec(order.id)).cancelReason).toBe('refused:portfolio_owner_mismatch')
+    expect(broker().submitCalls).toBe(0)
+    expect(broker('usr_b').submitCalls).toBe(0)
+  })
+
+  it('refuses an order assigned to a different portfolio from its bot, even with the same owner', async () => {
+    await addBot('bot1')
+    await h.db.portfolio.create({ data: { id: 'por_other', userId: 'usr_a' } })
+    const order = await queue({ botId: 'bot1' })
+    await h.db.execution.update({ where: { id: order.id }, data: { portfolioId: 'por_other' } })
+    await runOnce()
+    expect((await exec(order.id)).cancelReason).toBe('refused:bot_portfolio_mismatch')
+    expect(broker().submitCalls).toBe(0)
+  })
+
   it('ownership and state survive a restart (recovery keeps userId/botId; reconciles with the owner’s broker)', async () => {
     await addBot('bot1', { userId: 'usr_b' })
     const e = await queue({ userId: 'usr_b', botId: 'bot1' })

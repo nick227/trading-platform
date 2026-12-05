@@ -1,3 +1,4 @@
+import { currentSimulation } from '../../../../server/src/services/simulationService.js'
 const hhmmCache = new Map()
 const dtfByTz = new Map()
 const configCache = new WeakMap()
@@ -41,7 +42,7 @@ function getMinutesNowInTz(timezone) {
     dtfByTz.set(timezone, dtf)
   }
 
-  const parts = dtf.formatToParts(new Date())
+  const parts = dtf.formatToParts(currentSimulation()?.accountId ? currentSimulation().clock : new Date())
   let hh = NaN, mm = NaN
   for (const p of parts) {
     if (p.type === 'hour')   hh = Number(p.value)

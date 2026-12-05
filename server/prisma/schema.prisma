@@ -147,6 +147,8 @@ model Bot {
   rules     BotRule[]
   events    BotEvent[]
   executions Execution[]
+  evaluationSchedules EvaluationSchedule[]
+  evaluationJobs EvaluationJob[]
 
   @@index([portfolioId])
   @@index([enabled])
@@ -210,6 +212,7 @@ model Execution {
   attempts      Int       @default(0)
   clientOrderId String?   @unique
   activeIntentKey String? @unique
+  evaluationJobId String? @unique @db.VarChar(191)
   // Broker fields
   brokerOrderId  String?   @unique
   brokerStatus   String?
@@ -245,6 +248,7 @@ model Execution {
   botRun     BotRun?     @relation(fields: [botRunId], references: [id])
   events     BotEvent[]
   audits     ExecutionAudit[]
+  evaluationJob EvaluationJob? @relation(fields: [evaluationJobId], references: [id])
 
   @@index([portfolioId, createdAt])
   @@index([ticker, createdAt])
@@ -317,6 +321,7 @@ model User {
   riskSettings Json?         // User-specific risk limits and preferences
   createdAt    DateTime      @default(now())
   subscription Subscription?
+  simulationAccount SimulationAccount?
 }
 
 model Subscription {
@@ -626,4 +631,59 @@ model TickerConcentrationLimit {
   @@unique([portfolioId, ticker])
   @@index([portfolioId])
   @@index([ticker])
+}
+
+// One immutable replay account per owner; fills remain the durable cash ledger.
+model SimulationAccount {
+  userId       String   @id @db.VarChar(191)
+  session      String   @db.VarChar(10)
+  startingCash Decimal  @db.Decimal(12, 2)
+  replayClock  DateTime
+  riskLimits   Json?
+  createdAt    DateTime @default(now())
+  user         User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+// Durable replay cadence. Cursor advancement and job insertion commit together.
+model EvaluationSchedule {
+  id          String   @id @db.VarChar(191)
+  botId       String   @db.VarChar(191)
+  userId      String   @db.VarChar(191)
+  ticker      String   @db.VarChar(32)
+  intervalMs  Int
+  nextDueAt   DateTime
+  enabled     Boolean  @default(true)
+  createdAt   DateTime @default(now())
+  bot         Bot      @relation(fields: [botId], references: [id], onDelete: Cascade)
+  jobs        EvaluationJob[]
+  @@unique([botId, ticker])
+  @@index([enabled, nextDueAt])
+  @@index([userId, botId])
+}
+
+model EvaluationJob {
+  id               String   @id @db.VarChar(191)
+  scheduleId       String   @db.VarChar(191)
+  botId            String   @db.VarChar(191)
+  userId           String   @db.VarChar(191)
+  ticker           String   @db.VarChar(32)
+  scheduledFor     DateTime
+  availableAt      DateTime
+  status           String   @default("queued")
+  attempts         Int      @default(0)
+  leaseToken       String?  @db.VarChar(191)
+  leaseExpiresAt   DateTime?
+  activeScheduleId String?  @unique @db.VarChar(191)
+  lastStartedAt    DateTime?
+  completedAt      DateTime?
+  outcome          String?  @db.VarChar(191)
+  lastError        String?  @db.Text
+  createdAt        DateTime @default(now())
+  schedule         EvaluationSchedule @relation(fields: [scheduleId], references: [id], onDelete: Cascade)
+  bot              Bot @relation(fields: [botId], references: [id], onDelete: Cascade)
+  execution        Execution?
+  @@unique([scheduleId, scheduledFor])
+  @@index([status, availableAt])
+  @@index([status, leaseExpiresAt])
+  @@index([userId, botId, completedAt])
 }

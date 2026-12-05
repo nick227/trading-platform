@@ -1,7 +1,17 @@
+import { currentSimulation } from '../../../server/src/services/simulationService.js'
 // In-memory price cache. Populated by the Alpaca WebSocket stream.
 // All reads go through isStale() before being trusted by rule evaluators.
 
-const cache = new Map() // ticker → { bid, ask, last, updatedAt }
+const liveCache = new Map()
+const replayCaches = new Map()
+function scopedCache() {
+  const sim = currentSimulation()
+  if (!sim?.accountId) return liveCache // legacy replay fixture support
+  const key = `${sim.accountId}:${sim.session}`
+  if (!replayCaches.has(key)) replayCaches.set(key, new Map())
+  return replayCaches.get(key)
+}
+const cache = { get: (k) => scopedCache().get(k), set: (k, v) => scopedCache().set(k, v), keys: () => scopedCache().keys() } // ticker → { bid, ask, last, updatedAt }
 
 const STALE_AFTER_MS = 5_000 // 5 seconds
 

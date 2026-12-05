@@ -4,12 +4,12 @@ import { encrypt } from '../utils/encryption.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
 import { getUserAlpacaCredentialsOrThrow } from '../services/alpacaClockService.js'
 import { getReconcileStatus, reconcileBrokerActivity } from '../services/brokerReconciliationService.js'
-import { simulationConfig } from '../services/simulationService.js'
+import { simulationConfigForUser, createSimulationAccount } from '../services/simulationService.js'
 import { valuePortfolio, valueHistory } from '../services/portfolioValuationService.js'
 
 async function fetchAlpacaAccount(userId) {
   // Simulator mode never contacts Alpaca.
-  if (simulationConfig().enabled) return null
+  if ((await simulationConfigForUser(userId)).requested) return null
   let creds
   try {
     creds = await getUserAlpacaCredentialsOrThrow(userId)
@@ -34,6 +34,27 @@ async function fetchAlpacaAccount(userId) {
 export default async function accountRoutes(fastify) {
   // Enforce authentication across all account routes
   fastify.addHook('preHandler', authenticate)
+
+  fastify.get('/simulation', async (request) => {
+    const config = await simulationConfigForUser(request.user.id)
+    return { ...config, riskScope: 'user' }
+  })
+
+  fastify.post('/simulation', {
+    schema: { body: {
+      type: 'object', additionalProperties: false, required: ['session', 'startingCash'],
+      properties: { session: { type: 'string', pattern: '^[0-9]{4}-[0-9]{2}-[0-9]{2}$' },
+        startingCash: { type: 'number', exclusiveMinimum: 0, maximum: 9999999999.99 },
+        riskLimits: { type: 'object', additionalProperties: false, properties: {
+          maxOrderNotional: { type: 'number', exclusiveMinimum: 0 },
+          maxSessionNotional: { type: 'number', exclusiveMinimum: 0 }
+        } } }
+    } }
+  }, async (request, reply) => {
+    await createSimulationAccount(request.user.id, request.body)
+    return reply.code(201).send(await simulationConfigForUser(request.user.id))
+  })
+
 
   // GET /api/account — account summary for authenticated user (authoritative valuation)
   fastify.get('/', async (request, reply) => {
@@ -141,7 +162,7 @@ export default async function accountRoutes(fastify) {
   // GET /api/account/broker-credentials — check if broker account is connected
   fastify.get('/broker-credentials', async (request, reply) => {
     const userId = request.user.id
-    const sim = simulationConfig()
+    const sim = await simulationConfigForUser(userId)
     if (sim.enabled) {
       const v = await valuePortfolio(userId)
       return reply.send({

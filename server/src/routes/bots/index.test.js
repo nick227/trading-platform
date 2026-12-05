@@ -94,6 +94,7 @@ vi.mock('../../services/botsService.js', () => ({
 
 vi.mock('../../loaders/prisma.js', () => ({
   default: {
+    simulationAccount: { findUnique: vi.fn().mockResolvedValue(null) },
     brokerAccount: {
       findUnique: vi.fn().mockResolvedValue({
         id: 'bro_test123',

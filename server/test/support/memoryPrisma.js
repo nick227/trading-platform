@@ -73,6 +73,7 @@ function sortRows(rows, orderBy) {
 }
 
 const DEFAULTS = {
+  evaluationJob: () => ({ status: 'queued', attempts: 0, leaseToken: null, leaseExpiresAt: null, activeScheduleId: null, completedAt: null }),
   execution: () => ({
     status: 'queued', attempts: 0, lockedAt: null, lockedBy: null, brokerOrderId: null, brokerStatus: null,
     submittedAt: null, submitAttemptedAt: null, lastBrokerSyncAt: null, filledAt: null, filledPrice: null,
@@ -85,7 +86,10 @@ const DEFAULTS = {
 
 // Single-column @unique constraints from schema.prisma (NULLs never conflict, as in MySQL).
 const UNIQUE = {
-  execution: ['clientOrderId', 'activeIntentKey', 'brokerOrderId'],
+  evaluationSchedule: ['id'],
+  evaluationJob: ['id', 'activeScheduleId'],
+  simulationAccount: ['userId'],
+  execution: ['evaluationJobId', 'clientOrderId', 'activeIntentKey', 'brokerOrderId'],
 }
 
 function assertUnique(name, all, candidate, self = null) {
@@ -163,15 +167,22 @@ function model(store, name) {
 export function createMemoryPrisma() {
   const store = {}
   const client = { _store: store }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate']) {
+  for (const name of ['evaluationSchedule', 'evaluationJob', 'simulationAccount', 'execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'user', 'portfolio', 'brokerAccount', 'botTemplate']) {
     client[name] = model(store, name)
   }
+  let transactionTail = Promise.resolve()
   client.$transaction = async (arg) => {
     if (Array.isArray(arg)) {
       const out = []
       for (const p of arg) out.push(await p)
       return out
     }
+    // This stand-in has whole-store rollback; serialize callbacks so a failed
+    // transaction cannot erase another transaction's committed rows.
+    const previous = transactionTail
+    let release
+    transactionTail = new Promise((resolve) => { release = resolve })
+    await previous
     const snapshot = structuredClone(store)
     try {
       return await arg(client)
@@ -179,6 +190,8 @@ export function createMemoryPrisma() {
       for (const k of Object.keys(store)) delete store[k]
       Object.assign(store, snapshot)
       throw err
+    } finally {
+      release()
     }
   }
   client.$disconnect = async () => {}

@@ -10,7 +10,7 @@
 import prisma from '../db/prisma.js'
 import { getBrokerClient } from '../broker/clientCache.js'
 import { valuePortfolio, valueHistory } from '../../../server/src/services/portfolioValuationService.js'
-import { simulationConfig } from '../../../server/src/services/simulationService.js'
+import { simulationConfigForUser } from '../../../server/src/services/simulationService.js'
 
 const num = (v) => {
   const n = Number(v)
@@ -27,13 +27,14 @@ export function clearRiskSnapshotCache() {
 }
 
 export async function portfolioRiskSnapshot(portfolioId, {
-  prismaClient = prisma, getClient = getBrokerClient, config = simulationConfig(), engine, now = Date.now(), useCache = true,
+  prismaClient = prisma, getClient = getBrokerClient, config, engine, now = Date.now(), useCache = true,
 } = {}) {
   const hit = useCache ? cache.get(portfolioId) : null
   if (hit && now - hit.at < SNAPSHOT_TTL_MS) return hit.value
 
   const portfolio = await prismaClient.portfolio.findUnique({ where: { id: portfolioId }, select: { userId: true } })
   if (!portfolio?.userId) throw new Error('portfolio_not_found')
+  config ??= await simulationConfigForUser(portfolio.userId, { prismaClient })
 
   let brokerAccount = null
   if (!config.enabled) {
@@ -83,7 +84,8 @@ export async function brokerAccountSnapshot(portfolioId, opts = {}) {
  * Home's chart). Peak includes starting cash and current equity. Outside the simulator no
  * history is recorded, so both are null and callers keep their previous behaviour.
  */
-export async function portfolioRiskHistory(snapshot, { prismaClient = prisma, config = simulationConfig(), engine } = {}) {
+export async function portfolioRiskHistory(snapshot, { prismaClient = prisma, config, engine } = {}) {
+  config ??= await simulationConfigForUser(snapshot.userId, { prismaClient })
   if (!config.enabled) return { drawdown: null, sessionLoss: null, peak: null }
   const h = await valueHistory(snapshot.userId, { prismaClient, config, ...(engine ? { engine } : {}) })
   const values = h.points.map((p) => p.value).filter((v) => v !== null)

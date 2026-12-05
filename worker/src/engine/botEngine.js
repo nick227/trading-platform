@@ -1,3 +1,5 @@
+import { currentEvaluation, noteEvaluationOutcome } from '../queues/evaluationContext.js'
+import { withBotAdmission } from './botAdmission.js'
 import prisma from '../db/prisma.js'
 import { randomUUID } from 'crypto'
 import { log } from '../logger.js'
@@ -21,7 +23,7 @@ import { engineClient } from '../../../server/src/clients/engine.js'
 import { fetchVerifiedResearchTrace, recordResearchDecision } from '../../../server/src/services/researchTraceService.js'
 import { linkResearchDecisionToExecution } from '../../../server/src/services/executionResearchService.js'
 import { isResearchDriven, resolveResearchPolicy, evaluateResearchDecision } from './researchDecision.js'
-import { simulationConfig } from '../../../server/src/services/simulationService.js'
+import { simulationConfig, simulationConfigForUser, withSimulation, currentSimulation } from '../../../server/src/services/simulationService.js'
 import { resolveRiskOutcome, riskPolicyConfig } from '../risk/riskOutcome.js'
 
 const REGIME_MAP = { risk_on: 'bull', risk_off: 'bear' }
@@ -39,7 +41,8 @@ export async function marketDataFor(ticker, tick) {
   if (bid > 0 && ask > bid) { out.bid = bid; out.ask = ask; out.spread = ask - bid }
   const sim = simulationConfig()
   const now = Date.now()
-  let ctx = marketContextCache.get(ticker)
+  const marketKey = `${sim.enabled ? sim.session : 'live'}:${ticker}`
+  let ctx = marketContextCache.get(marketKey)
   if (!ctx || now - ctx.at > 60_000) {
     const value = {}
     try {
@@ -55,7 +58,7 @@ export async function marketDataFor(ticker, tick) {
       } catch { /* unknown */ }
     }
     ctx = { at: now, value }
-    marketContextCache.set(ticker, ctx)
+    marketContextCache.set(marketKey, ctx)
   }
   return { ...out, ...ctx.value }
 }
@@ -217,8 +220,8 @@ export async function onPriceTick(ticker) {
 
   for (const botId of botIds) {
     const bot = botRegistry.get(botId)
-    if (bot) {
-      evaluateBot(bot, ticker).catch(err =>
+    if (bot && (!currentSimulation()?.userId || currentSimulation().userId === bot.userId)) {
+      await evaluateBot(bot, ticker).catch(err =>
         log.error({ err: err.message, botId, ticker }, 'evaluate_bot_error')
       )
     }
@@ -228,6 +231,12 @@ export async function onPriceTick(ticker) {
 // ─── Bot evaluation ───────────────────────────────────────────────────────────
 
 export async function evaluateBot(bot, ticker) {
+  const config = await simulationConfigForUser(bot.userId, { prismaClient: prisma })
+  if (config.requested && !config.enabled) return
+  return withSimulation(config, () => evaluateBotInContext(bot, ticker))
+}
+
+async function evaluateBotInContext(bot, ticker) {
   const inflightKey = `${bot.id}:${ticker}`
 
   // Primary guard: in-memory (no DB hit on every tick). A key can go stale (e.g. a very
@@ -468,6 +477,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
   try {
     riskEvaluation = await riskManager.evaluateExecutionRisk(executionRequest)
   } catch (error) {
+    if (currentEvaluation()) throw error
     log.error({ err: error.message, botId: bot.id, ticker }, 'risk_eval_error')
     await logBotEvent(bot, 'risk_evaluation_failed', `Risk evaluation failed for ${ticker}: ${error.message}`, ticker, {
       error: error.message,
@@ -525,15 +535,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
     await withInflightLock(inflightMap, inflightKey, async () => {
       // One transaction: an execution from research never exists without its verified,
       // linked decision, and an accepted decision never exists without its execution.
-      await prisma.$transaction(async (tx) => {
-        // Cooldown eligibility and the insert are atomic across worker processes: the bot's
-        // row is locked for this transaction, then the cooldown is re-read uncached inside it.
-        // A concurrent placement for the same bot waits for this commit and then sees it.
-        if (cooldownRule) {
-          if (typeof tx.$queryRaw === 'function') await tx.$queryRaw`SELECT id FROM Bot WHERE id = ${bot.id} FOR UPDATE`
-          const recheck = await evaluateCooldown(cooldownRule.config ?? {}, bot.id, ticker, { fresh: true, prismaClient: tx })
-          if (!recheck.pass) throw Object.assign(new Error('cooldown_active'), { cooldownBlock: recheck })
-        }
+      await withBotAdmission(prisma, { bot, ticker, cooldownRule }, async (tx) => {
         execution = await tx.execution.create({
           data: {
             id:            executionId,
@@ -549,6 +551,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
             status:        'queued',
             clientOrderId: `tp_${executionId}`,
             activeIntentKey,
+            evaluationJobId: currentEvaluation()?.id ?? null,
             signalScore:   confidence,
             pnl:           0,
             commission:    0,  // required columns; fees/commission are recorded on fill
@@ -571,6 +574,10 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
       })
     }, { keepLockOn: isActiveIntentConflict })
   } catch (err) {
+    if (err?.admissionBlock) {
+      await logBotEvent(bot, 'execution_skipped', `Execution admission refused: ${err.message}`, ticker, { reason: err.message })
+      return
+    }
     if (err?.cooldownBlock) {
       await maybeLogRuleBlock(bot, ticker, direction, cooldownRule, err.cooldownBlock)
       return
@@ -581,6 +588,7 @@ async function createExecution(bot, ticker, evaluationResult, tick, context) {
       await maybeLogInflightSkip(bot, ticker, inflightKey)
       return
     }
+    if (currentEvaluation()) throw err
     log.error({ err: err.message, botId: bot.id, ticker }, 'execution_create_error')
     await logBotEvent(bot, 'execution_failed', `Failed to create execution: ${err.message}`, ticker, {
       error: err.message,
@@ -649,6 +657,7 @@ function sameTicker(a, b) {
 
 /** Throttled timeline event for research outcomes that do not create an execution. */
 async function logResearchOnce(bot, ticker, key, type, detail, metadata) {
+  noteEvaluationOutcome(metadata?.reason ?? type)
   const now = botEngineConfig.now().getTime()
   const throttleKey = `${bot.id}:${ticker}:${key}`
   if (now - (lastResearchEventAt.get(throttleKey) ?? -Infinity) < SKIP_EVENT_WINDOW_MS) return
@@ -895,6 +904,7 @@ function computeBuyQuantity({ bot, quote }) {
 }
 
 async function logBotEvent(bot, type, detail, ticker, metadata = {}) {
+  noteEvaluationOutcome(metadata.reason ?? type)
   try {
     return await prisma.botEvent.create({
       data: {
@@ -927,6 +937,7 @@ async function inflightIsStale(bot, ticker, inflightKey) {
 }
 
 async function maybeLogInflightSkip(bot, ticker, inflightKey) {
+  noteEvaluationOutcome('inflight_exists')
   const lastLoggedAt = lastSkipEventAt.get(inflightKey) ?? 0
   if (Date.now() - lastLoggedAt < SKIP_EVENT_WINDOW_MS) {
     return
@@ -941,6 +952,7 @@ async function maybeLogRuleBlock(bot, ticker, side, rule, result) {
   // Throttle identical block events to prevent DB write amplification on fast tick streams.
   // Key includes rule.id + reason + side so we still see distinct blocks.
   const reason = result?.reason ?? 'unknown'
+  noteEvaluationOutcome(reason)
   const key = `${bot.id}:${ticker}:${side}:${rule.id}:${reason}`
   if (lastRuleBlockEventAt.size > 5000) {
     // Evict the oldest 20% of entries rather than clearing everything at once,

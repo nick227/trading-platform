@@ -11,6 +11,7 @@
 import prisma from '../db/prisma.js'
 import { engineClient } from '../../../server/src/clients/engine.js'
 import { SIM_ORDER_PREFIX, simulatedAccount, simulationConfig } from '../../../server/src/services/simulationService.js'
+import { readEmergencyStop } from '../../../server/src/services/emergencyStopService.js'
 import { wrapError } from './alpacaClient.js'
 
 const TERMINAL = new Set(['filled', 'canceled', 'rejected', 'expired'])
@@ -66,6 +67,41 @@ export class SimulatedBroker {
       status: 'filled', filledQty: Number(qty), filledAvgPrice: Number(px.close), submittedAt: at, filledAt: at,
       simulation: { mode: this.config.mode, session: this.config.session, price: 'daily_close', source: px.source ?? 'alpha-engine' },
     }
+    if (this.config.accountId) {
+      // The simulator is the broker: persist acceptance and the cash-ledger fill
+      // together before returning, so process loss cannot lose an accepted order.
+      await this.db.$transaction(async (tx) => {
+        await tx.user.updateMany({ where: { id: this.userId }, data: { id: this.userId } })
+        const owner = await tx.user.findUnique({ where: { id: this.userId } })
+        const e = await tx.execution.findFirst({ where: { userId: this.userId, clientOrderId } })
+        const reject = (message) => { throw wrapError({ response: { status: 422, data: { message } }, message: '422' }) }
+        if (!owner || readEmergencyStop(owner.riskSettings).active) reject('emergency_stop')
+        if (!e || e.cancelRequestedAt || !['processing', 'needs_reconciliation'].includes(e.status)) reject('execution_not_submittable')
+        if (e.brokerOrderId) reject('client_order_id must be unique')
+        if (e.ticker !== ticker || e.direction !== side || Number(e.quantity) !== Number(qty) || !(Number(qty) > 0)) reject('execution_mismatch')
+        const portfolio = await tx.portfolio.findUnique({ where: { id: e.portfolioId } })
+        if (portfolio?.userId !== this.userId) reject('portfolio_owner_mismatch')
+        if (e.botId) {
+          const bot = await tx.bot.findUnique({ where: { id: e.botId } })
+          if (!bot?.enabled || bot.deletedAt || bot.userId !== this.userId || bot.portfolioId !== e.portfolioId) reject('bot_not_eligible')
+        }
+        const notional = Number(qty) * Number(px.close)
+        const limits = this.config.riskLimits ?? {}
+        if (limits.maxOrderNotional && notional > limits.maxOrderNotional) reject('max_order_notional')
+        if (limits.maxSessionNotional) {
+          const fills = await tx.execution.findMany({ where: { userId: this.userId, brokerOrderId: { startsWith: `${SIM_ORDER_PREFIX}${this.config.session}_` }, filledQuantity: { gt: 0 } } })
+          const used = fills.reduce((sum, f) => sum + Number(f.filledQuantity) * Number(f.filledPrice), 0)
+          if (used + notional > limits.maxSessionNotional) reject('max_session_notional')
+        }
+        const account = await simulatedAccount(this.userId, { prismaClient: tx, config: this.config })
+        if (side === 'buy' && notional + (Number(e.fees) || 0) + (Number(e.commission) || 0) > account.buying_power + 1e-6) reject('insufficient_buying_power')
+        if (side === 'sell' && Number(qty) > Number(account.positions.find((p) => p.symbol === ticker)?.qty ?? 0)) reject('insufficient_position')
+        await tx.execution.update({ where: { id: e.id }, data: {
+          brokerOrderId: order.alpacaOrderId, brokerStatus: 'filled', submittedAt: at,
+          filledAt: at, filledQuantity: order.filledQty, filledPrice: order.filledAvgPrice
+        } })
+      }, { isolationLevel: 'ReadCommitted' })
+    }
     this.orders.set(clientOrderId, order)
     return structuredClone(order)
   }
@@ -106,7 +142,11 @@ export class SimulatedBroker {
 const brokers = new Map()
 
 export function getSimulatedBroker(userId, opts) {
-  if (!brokers.has(userId)) brokers.set(userId, new SimulatedBroker(userId, opts))
+  const config = opts?.config ?? simulationConfig()
+  const previous = brokers.get(userId)
+  if (!previous || previous.config.session !== config.session || previous.config.startingCash !== config.startingCash || previous.config.accountId !== config.accountId) {
+    brokers.set(userId, new SimulatedBroker(userId, { ...opts, config }))
+  }
   return brokers.get(userId)
 }
 

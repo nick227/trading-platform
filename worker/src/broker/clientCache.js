@@ -1,7 +1,7 @@
 import { AlpacaClient } from './alpacaClient.js'
 import prisma from '../db/prisma.js'
 import { decrypt } from '../../../server/src/utils/encryption.js'
-import { simulationConfig } from '../../../server/src/services/simulationService.js'
+import { simulationConfigForUser } from '../../../server/src/services/simulationService.js'
 import { getSimulatedBroker } from './simulatedBroker.js'
 
 // Per-user AlpacaClient cache.
@@ -14,7 +14,8 @@ const CREDENTIAL_CHECK_INTERVAL_MS = 60_000
 export async function getBrokerClient(userId) {
   if (!userId) return null
   // Simulator mode: only the internal replay simulator, never an Alpaca client.
-  if (simulationConfig().enabled) return getSimulatedBroker(userId)
+  const sim = await simulationConfigForUser(userId, { prismaClient: prisma })
+  if (sim.requested) return sim.enabled ? getSimulatedBroker(userId, { config: sim }) : null
 
   const cached = cache.get(userId)
   if (cached && Date.now() - cached.checkedAt < CREDENTIAL_CHECK_INTERVAL_MS) {

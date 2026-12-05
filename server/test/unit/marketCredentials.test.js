@@ -9,6 +9,7 @@ describe('Market data credentials & broker isolation', () => {
 
   beforeEach(() => {
     clearClientCache()
+    vi.spyOn(workerPrisma.simulationAccount, 'findUnique').mockResolvedValue(null)
     process.env = { ...originalEnv }
     delete process.env.ALPACA_MARKET_DATA_KEY
     delete process.env.ALPACA_MARKET_DATA_SECRET

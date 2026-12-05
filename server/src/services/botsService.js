@@ -2,7 +2,7 @@ import prisma from '../loaders/prisma.js'
 import { generateId, ID_PREFIXES } from '../utils/idGenerator.js'
 import { validateEventMetadata } from '../utils/validation.js'
 import { computeBotAccounting } from './botAccountingService.js'
-import { simulationConfig } from './simulationService.js'
+import { simulationConfigForUser } from './simulationService.js'
 import { loadPriceMarks } from './portfolioValuationService.js'
 import { ruleConfigError } from '../utils/ruleConfig.js'
 import { isResearchDriven, resolveResearchPolicy } from '../../../worker/src/engine/researchDecision.js'
@@ -22,21 +22,24 @@ function assertValidResearchConfig(config) {
  * Simulator only: value open positions with the portfolio valuation marks (Alpha Engine's
  * latest known daily close), so bot P/L and the portfolio always agree.
  */
-async function simulatorValuation(openPositions) {
-  if (!simulationConfig().enabled) return null
-  const marks = await loadPriceMarks(Object.keys(openPositions ?? {}))
+async function simulatorValuation(openPositions, botId) {
+  const bot = await prisma.bot.findUnique({ where: { id: botId }, select: { userId: true } })
+  if (!bot) return null
+  const config = await simulationConfigForUser(bot.userId)
+  if (!config.enabled) return null
+  const marks = await loadPriceMarks(Object.keys(openPositions ?? {}), { session: config.accountId ? config.session : undefined })
   return Object.keys(marks.prices).length ? marks : null
 }
 
 async function computeBotPerformance(botId) {
   try {
     let accounting = await computeBotAccounting(botId)
-    const valuation = await simulatorValuation(accounting.openPositions)
+    const valuation = await simulatorValuation(accounting.openPositions, botId)
     if (valuation) {
       accounting = await computeBotAccounting(botId, { currentPrices: valuation.prices })
       accounting.performance = accounting.performance && {
         ...accounting.performance,
-        valuation: { source: 'alpha-engine daily close (latest known)', sessions: valuation.sessions, simulated: true }
+        valuation: { source: 'alpha-engine daily close', sessions: valuation.sessions, simulated: true }
       }
     }
     return {

@@ -279,7 +279,8 @@ describe('multi-worker atomicity (cooldown check + insert in one transaction)', 
   it('locks the bot row inside the same transaction as the insert, before the cooldown read', async () => {
     await mkBot('bot_m2', { direction: 'buy' }, cooldown)
     const calls = []
-    h.db.$queryRaw = async (strings, ...values) => { calls.push(['lock', strings.join('?'), values]); return [] }
+    const realUpdate = h.db.bot.updateMany
+    h.db.bot.updateMany = async (args) => { calls.push(['lock', args]); return realUpdate(args) }
     const realCreate = h.db.execution.create
     const realFindFirst = h.db.execution.findFirst
     h.db.execution.findFirst = async (args) => { calls.push(['cooldown-read']); return realFindFirst(args) }
@@ -287,24 +288,39 @@ describe('multi-worker atomicity (cooldown check + insert in one transaction)', 
     try {
       await tick('bot_m2')
     } finally {
-      delete h.db.$queryRaw
+      h.db.bot.updateMany = realUpdate
       h.db.execution.create = realCreate
       h.db.execution.findFirst = realFindFirst
     }
     const i = calls.findIndex((c) => c[0] === 'lock')
-    expect(calls[i][1]).toMatch(/SELECT id FROM Bot WHERE id = \? FOR UPDATE/)
-    expect(calls[i][2]).toEqual(['bot_m2'])
+    expect(calls[i][1].where).toEqual({ id: 'bot_m2', userId: 'usr_a', portfolioId: 'por_a', enabled: true, deletedAt: null })
     expect(calls.slice(i).map((c) => c[0])).toEqual(['lock', 'cooldown-read', 'insert'])
   })
 
-  it('bots without a cooldown are unaffected (no lock, normal placement)', async () => {
+  it('bots without a cooldown also revalidate ownership and state under a database lock', async () => {
     await mkBot('bot_m3', { direction: 'buy' })
-    let locked = false
-    h.db.$queryRaw = async () => { locked = true; return [] }
-    try { await tick('bot_m3') } finally { delete h.db.$queryRaw }
-    expect(locked).toBe(false)
+    const update = vi.spyOn(h.db.bot, 'updateMany')
+    await tick('bot_m3')
+    expect(update).toHaveBeenCalledOnce()
     expect(await ordersOf('bot_m3')).toHaveLength(1)
   })
+
+  it.each(['paused', 'deleted', 'owner', 'portfolio'])('rejects a cached bot after its %s context changes', async (change) => {
+    await mkBot('bot_stale', { direction: 'buy' })
+    const cached = await loadBot('bot_stale')
+    const data = { paused: { enabled: false }, deleted: { deletedAt: new Date() }, owner: { userId: 'usr_b' }, portfolio: { portfolioId: 'por_b' } }[change]
+    await h.db.bot.update({ where: { id: cached.id }, data })
+    await replayTick({ session: SESSION, onTick: async () => engine.evaluateBot(cached, 'SPY') })
+    expect(await ordersOf(cached.id)).toHaveLength(0)
+  })
+
+  it('rejects a bot whose portfolio belongs to another user', async () => {
+    await mkBot('bot_bad_portfolio', { direction: 'buy' })
+    await h.db.portfolio.update({ where: { id: 'por_a' }, data: { userId: 'usr_b' } })
+    await tick('bot_bad_portfolio')
+    expect(await ordersOf('bot_bad_portfolio')).toHaveLength(0)
+  })
+
 })
 
 describe('ownership isolation', () => {

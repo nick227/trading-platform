@@ -1,7 +1,9 @@
+import { currentSimulation } from '../../../../server/src/services/simulationService.js'
 import { getMarketHours } from '../../market/calendar.js'
 
 // config: { allowPremarket?: boolean, allowAfterHours?: boolean }
 export function evaluateMarketHours(config) {
+  if (currentSimulation()?.accountId && currentSimulation().enabled) return { pass: true }
   const { isOpen, marketOpen, marketClose } = getMarketHours()
   if (isOpen) return { pass: true }
 

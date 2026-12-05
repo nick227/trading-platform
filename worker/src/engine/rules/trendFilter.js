@@ -1,3 +1,4 @@
+import { currentSimulation } from '../../../../server/src/services/simulationService.js'
 import prisma from '../../db/prisma.js'
 
 // MarketRegime data changes at most once per trading session — cache per symbol
@@ -13,6 +14,7 @@ const REGIME_CACHE_TTL_MS = 5 * 60_000 // 5 minutes
 //   side?: 'buy' | 'sell'
 // }
 export async function evaluateTrendFilter(config) {
+  if (currentSimulation()?.accountId) return { pass: false, reason: 'replay_regime_unavailable' }
   const symbol = (config?.symbol ?? 'SPY').toUpperCase()
   const confirmationBars = Math.max(1, Number(config?.confirmationBars ?? 2))
   const maxSnapshotAgeHours = Number(config?.maxSnapshotAgeHours ?? 90)
