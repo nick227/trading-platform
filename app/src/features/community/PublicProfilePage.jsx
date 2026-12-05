@@ -15,7 +15,7 @@ import ProfileActivity from './profile/ProfileActivity'
 import ProfileLists from './profile/ProfileLists'
 import ProfileSchedule from './profile/ProfileSchedule'
 import ProfilePrograms from './profile/ProfilePrograms'
-import ProfileResearchOutlook from './profile/ProfileResearchOutlook'
+import AnalystProfile from './profile/AnalystProfile'
 import { canonicalHandle, profilePath } from './paths'
 import './community.css'
 
@@ -137,6 +137,54 @@ export default function PublicProfilePage() {
   const syncNote = syncExplainerText({ capabilities, viewerRelationship, syncDisabled })
   const purpose = summarizePurpose(profile.philosophy) || profile.headline
 
+  const controls = (
+    <>
+      <div className="tl-action-row">
+        <RelationshipControls
+          handle={profile.handle}
+          following={viewerRelationship?.isFollowing}
+          synced={viewerRelationship?.synced}
+          canFollow={capabilities?.follow?.available}
+          showSync={Boolean(capabilities?.personalitySync) && !owner}
+          syncDisabled={syncDisabled}
+          signedIn={Boolean(viewerRelationship?.authenticated)}
+          followBusy={followBusy}
+          onFollow={toggleFollow}
+          onNeedAuth={() => navigate('/auth')}
+          onSynced={next => setState(curr => curr.data ? ({
+            ...curr,
+            data: {
+              ...curr.data,
+              viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
+              profile: {
+                ...curr.data.profile,
+                syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1))
+              }
+            }
+          }) : curr)}
+        />
+        {ownerMember && <Link to="/profile/public" className="tl-btn tl-btn--secondary">Edit profile</Link>}
+        {owner && <BroadcastControl profile={profile} onSaved={load} variant="inline" />}
+      </div>
+      {followError && <p role="alert" className="tl-neg">{followError}</p>}
+    </>
+  )
+
+  if (profile.profileKind === 'platform_personality') {
+    return (
+      <AnalystProfile profile={profile} controls={<>{controls}{syncNote && <p className="rk-meta rk-analyst__sync" data-testid="sync-explainer">{syncNote}</p>}</>}>
+        <ProfilePerformance simulation={simulation} />
+        <ProfileActivity
+          activity={activity?.length ? activity : simulation?.activity}
+          research={[]}
+          evaluations={effectiveEvaluations}
+          copies={owner ? [] : receivedActivity}
+        />
+        <ProfilePrograms handle={profile.handle} profileName={profile.displayName} programs={programs} />
+      </AnalystProfile>
+    )
+  }
+
   return (
     <main className="tl-page" data-testid="public-profile-page">
       <Link to="/profiles" className="tl-back">← Community</Link>
@@ -168,42 +216,12 @@ export default function PublicProfilePage() {
               {effectiveLatestEval && universeList.length > 0 ? ` · Watching ${universeList.slice(0, 5).join(', ')}${universeList.length > 5 ? ` +${universeList.length - 5}` : ''}` : ''}
             </p>
           )}
-          <div className="tl-action-row">
-            <RelationshipControls
-              handle={profile.handle}
-              following={viewerRelationship?.isFollowing}
-              synced={viewerRelationship?.synced}
-              canFollow={capabilities?.follow?.available}
-              showSync={Boolean(capabilities?.personalitySync) && !owner}
-              syncDisabled={syncDisabled}
-              signedIn={Boolean(viewerRelationship?.authenticated)}
-              followBusy={followBusy}
-              onFollow={toggleFollow}
-              onNeedAuth={() => navigate('/auth')}
-              onSynced={next => setState(curr => curr.data ? ({
-                ...curr,
-                data: {
-                  ...curr.data,
-                  viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
-                  profile: {
-                    ...curr.data.profile,
-                    syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1))
-                  }
-                }
-              }) : curr)}
-            />
-            {ownerMember && <Link to="/profile/public" className="tl-btn tl-btn--secondary">Edit profile</Link>}
-            {owner && <BroadcastControl profile={profile} onSaved={load} variant="inline" />}
-          </div>
+          {controls}
           {syncNote && <p className="tl-sync-explainer" data-testid="sync-explainer">{syncNote}</p>}
-          {followError && <p role="alert" className="tl-neg">{followError}</p>}
         </div>
       </header>
 
       <div className="tl-stack">
-        {profile.profileKind === 'platform_personality' && (
-          <ProfileResearchOutlook key={profile.handle} handle={profile.handle} displayName={profile.displayName} />
-        )}
         <ProfilePerformance simulation={simulation} />
         <div className="tl-split">
           <ProfileActivity

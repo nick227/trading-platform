@@ -11,7 +11,8 @@ import { loadProfileResearchHistory } from '../communityApi'
 const HORIZON = Object.freeze({ weekly: 'week-ahead', monthly: 'month-ahead', quarterly: 'quarter-ahead', annual: 'year-ahead' })
 const pct = v => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '?')
 
-function line(e) {
+/** One history event as a headline and its detail. */
+export function historyLine(e) {
   switch (e.type) {
     case 'thesis_opened': return [`Opened thesis “${e.title}”`, e.text]
     case 'thesis_restated': return [`Restated “${e.title}”${e.conviction != null ? ` (conviction ${pct(e.convictionBefore)} → ${pct(e.conviction)})` : ''}`, `Was: ${e.statementBefore ?? '—'} Now: ${e.text}`]
@@ -22,7 +23,7 @@ function line(e) {
     case 'thesis_abandoned': return [`Abandoned “${e.title}”`, e.text]
     case 'thesis_expired': return [`Let “${e.title}” expire`, e.text]
     case 'finding': return [`Published “${e.title}”`, e.text]
-    case 'correction': return [`Corrected “${e.title}” (by ${e.by})`, [e.text, e.correctedText && `Corrected: ${e.correctedText}`].filter(Boolean).join(' ')]
+    case 'correction': return [`Corrected “${e.title}” (by ${e.by === 'tradeloom' ? 'TradeLoom' : e.by})`, [e.text, e.correctedText && `Corrected: ${e.correctedText}`].filter(Boolean).join(' ')]
     case 'retraction': return [`Retracted “${e.title}”`, e.text]
     case 'outlook': return [`Revised ${HORIZON[e.horizon] ?? e.horizon} outlook`, e.changeFromPrevious ? `What changed: ${e.changeFromPrevious}` : e.text]
     case 'question_opened': return [`Opened question${e.requestedBy ? ` (asked by @${e.requestedBy})` : ''}`, e.text]
@@ -40,7 +41,7 @@ function line(e) {
 }
 
 function Event({ e }) {
-  const [head, detail] = line(e)
+  const [head, detail] = historyLine(e)
   return (
     <li className="tl-research-history__event" data-type={e.type}>
       <p className="tl-small"><span className="tl-num tl-muted">{sessionDate(e.session)}</span> <strong>{head}</strong></p>

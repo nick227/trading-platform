@@ -141,7 +141,7 @@ export function RangeBand({ lower, upper, anchor = null, observed = null, result
 /** One turn-by-turn debate thread: the challenge, then each reply. */
 export function Thread({ thread }) {
   if (!thread) return null
-  const name = h => thread.names?.[h] ?? h
+  const name = h => thread.names?.[h] ?? (h ? h.charAt(0).toUpperCase() + h.slice(1) : '')
   return (
     <div className="rk-thread" data-testid="rk-thread">
       <div className="rk-thread__turn">
