@@ -20,6 +20,8 @@ export function tabsFor(user) {
       : [{ to: '/alpha-engine', label: 'Overview', end: true }]),
     { to: '/alpha-engine/library', label: 'Library' },
     { to: '/alpha-engine/experiments', label: 'Experiments' },
+    { to: '/alpha-engine/graph', label: 'Graph' },
+    { to: '/alpha-engine/analogs', label: 'Analogs' },
     { to: '/alpha-engine/evidence', label: 'Evidence' },
     { to: '/alpha-engine/potions', label: 'Potions' },
     { to: '/alpha-engine/accuracy', label: 'Accuracy' },
