@@ -121,6 +121,19 @@ function Citation({ c }) {
   )
 }
 
+const GRADE = Object.freeze({ pass: 'Passed', fail: 'Missed', void: 'Not gradeable' })
+const usd = v => '$' + Number(v).toFixed(2)
+/** A machine-checkable expectation and Alpha Engine's independent grade of it. */
+function CheckLine({ check, grade }) {
+  if (!check) return null
+  return (
+    <span className="tl-small tl-muted" data-testid="research-check">
+      Graded by Alpha Engine: {check.symbol} close {check.horizonSessions} sessions after {sessionDate(check.anchorSession)} within {usd(check.lower)}–{usd(check.upper)}
+      {' · '}{grade ? <strong>{GRADE[grade.result] ?? grade.result}{grade.observedClose != null ? ` (closed ${usd(grade.observedClose)})` : ''}</strong> : 'awaiting result'}
+    </span>
+  )
+}
+
 function Findings({ findings, name }) {
   return (
     <div className="tl-research-findings" data-testid="research-findings">
@@ -294,6 +307,7 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
                     </span>
                     {w.body.expectation && <span className="tl-small">Expects: {w.body.expectation}</span>}
                     {w.body.plannedResponse && <span className="tl-small tl-muted">Then: {w.body.plannedResponse}</span>}
+                    <CheckLine check={w.body.check} grade={w.body.grade} />
                   </li>
                 ))}
               </ul>

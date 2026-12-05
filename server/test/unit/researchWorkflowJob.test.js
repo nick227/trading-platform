@@ -1,0 +1,22 @@
+import { describe, it, expect, vi } from 'vitest'
+
+const order = []
+vi.mock('../../src/services/researchWorkflows/runner.js', () => ({
+  researchModel: () => 'gpt-4o-mini',
+  runResearchSession: vi.fn(async ({ handle }) => { order.push(handle); return { status: 'completed' } })
+}))
+const { runResearchWorkflows } = await import('../../src/jobs/researchWorkflowJob.js')
+
+describe('runResearchWorkflows', () => {
+  it('is off unless enabled', async () => {
+    expect((await runResearchWorkflows({ env: {} })).status).toBe('disabled')
+  })
+  it('runs the skeptic last so it can challenge every thesis written this session', async () => {
+    const out = await runResearchWorkflows({
+      env: { ENABLE_RESEARCH_WORKFLOWS: 'true', AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '500' },
+      session: '2026-12-04', provider: {}, governorFor: () => ({}), log: { log() {}, warn() {} }
+    })
+    expect(out.runs).toHaveLength(8)
+    expect(order.at(-1)).toBe('marcus')
+  })
+})

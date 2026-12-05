@@ -27,7 +27,9 @@ export async function runResearchWorkflows({
   }
   const llm = provider ?? getProvider('openai')
   const runs = []
-  for (const handle of handles) {
+  // The skeptic runs last, so its challenges can target every thesis written this session.
+  const ordered = [...handles].sort((a, b) => (PERSONALITY_METHODOLOGIES[a]?.mentality === 'skeptic') - (PERSONALITY_METHODOLOGIES[b]?.mentality === 'skeptic'))
+  for (const handle of ordered) {
     const governor = governorFor ? governorFor(handle, budgets.perAgent[handle])
       : createAiUsageGovernor({ audience: 'research', researchBudgetCents: budgets.perAgent[handle], prismaClient, env })
     const run = await runResearchSession({ handle, session: at, engine, provider: llm, governor, prismaClient, force, env })

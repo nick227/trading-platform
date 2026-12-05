@@ -135,7 +135,9 @@ const KINDS = {
       expectation: text(b.expectation, 800, 'expectation', { required: ['occurred', 'reviewed'].includes(status) }),
       plannedResponse: text(b.plannedResponse, 800, 'plannedResponse'),
       outcome: text(b.outcome, 1200, 'outcome', { required: status === 'reviewed' }),
-      expectationMet: b.expectationMet == null ? null : oneOf(b.expectationMet, ['yes', 'partly', 'no', 'unclear'], 'expectationMet')
+      expectationMet: b.expectationMet == null ? null : oneOf(b.expectationMet, ['yes', 'partly', 'no', 'unclear'], 'expectationMet'),
+      check: expectationCheck(b.check),
+      grade: expectationGrade(b.grade)
     })
   },
   plan: {
@@ -240,6 +242,38 @@ export function assertTransition(kind, from, to) {
   if (!allowed.includes(to)) fail(`A ${kind} cannot move from ${from} to ${to}`, 'status')
 }
 
+/**
+ * A machine-checkable form of a watch item's expectation, gradeable from closes alone by Alpha
+ * Engine: does the symbol's close `horizonSessions` after `anchorSession` land inside [lower, upper]?
+ */
+export const CHECK_METRICS = Object.freeze(['close_within_range'])
+function expectationCheck(c) {
+  if (c == null) return null
+  if (typeof c !== 'object' || Array.isArray(c)) fail('check must be an object', 'check')
+  const symbol = typeof c.symbol === 'string' ? c.symbol.trim().toUpperCase() : ''
+  if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) fail('check.symbol is required', 'check.symbol')
+  const metric = oneOf(c.metric, CHECK_METRICS, 'check.metric', { required: true })
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(c.anchorSession ?? '')) fail('check.anchorSession must be YYYY-MM-DD', 'check.anchorSession')
+  if (!Number.isInteger(c.horizonSessions) || c.horizonSessions < 1 || c.horizonSessions > 63) fail('check.horizonSessions must be 1..63', 'check.horizonSessions')
+  const lower = Number(c.lower)
+  const upper = Number(c.upper)
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower <= 0 || upper <= lower) fail('check needs 0 < lower < upper', 'check.lower')
+  return { symbol, metric, anchorSession: c.anchorSession, horizonSessions: c.horizonSessions, lower, upper }
+}
+/** An independent grade of a check, written by the grading source (Alpha Engine), never by the agent. */
+function expectationGrade(g) {
+  if (g == null) return null
+  if (typeof g !== 'object' || Array.isArray(g)) fail('grade must be an object', 'grade')
+  return {
+    result: oneOf(g.result, ['pass', 'fail', 'void'], 'grade.result', { required: true }),
+    observedClose: g.observedClose == null ? null : Number(g.observedClose),
+    observedSession: typeof g.observedSession === 'string' ? g.observedSession.slice(0, 10) : null,
+    source: oneOf(g.source, ['alpha-engine'], 'grade.source', { required: true }),
+    sourceRef: text(g.sourceRef, 300, 'grade.sourceRef', { required: true }),
+    reason: text(g.reason, 300, 'grade.reason')
+  }
+}
+
 export function normalizeBody(kind, body, status) {
   if (!body || typeof body !== 'object' || Array.isArray(body)) fail('body must be an object', 'body')
   return kindSpec(kind).body(body, status)
@@ -250,6 +284,13 @@ export function assertFrozenFields(kind, previousStatus, previousBody, nextBody)
   if (kind === 'watch_item' && ['occurred', 'reviewed'].includes(previousStatus) &&
       previousBody?.expectation !== nextBody.expectation) {
     fail('A watch item expectation is frozen once the event has occurred', 'expectation')
+  }
+  // A machine-checkable expectation is frozen from the moment it is recorded.
+  if (kind === 'watch_item' && previousBody?.check && JSON.stringify(previousBody.check) !== JSON.stringify(nextBody.check)) {
+    fail('A watch item check cannot change once recorded', 'check')
+  }
+  if (kind === 'watch_item' && previousBody?.grade && JSON.stringify(previousBody.grade) !== JSON.stringify(nextBody.grade)) {
+    fail('A grade cannot change once recorded', 'grade')
   }
   if (kind === 'plan' && previousStatus !== 'armed' &&
       (previousBody?.condition !== nextBody.condition || previousBody?.action !== nextBody.action ||

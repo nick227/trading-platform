@@ -135,6 +135,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '- Findings are the main public output: when an evidence item settles something relevant to an objective or question (for example the registry shows an idea failed, or a range or base rate answers a question), publish it as a finding with its limits. Do not restate the evidence; say what it means for your objective.',
     '- An "active" thesis needs at least one evidence item that supports it. Ideas only contradicted or untested stay "investigating".',
     '- Watch items are specific dated events: a named company earnings report (with its symbol), or a named macro release (CPI, jobs report, FOMC decision). No generic monitoring items. For earnings, use the estimated date from an earnings_date_estimate E-item when one exists. Expectations must be checkable afterwards and include a number or threshold (for example: "the 5-session move stays inside the cited 80% range $X-$Y", "revenue growth of at least 10% year over year").',
+    '- When an expectation is about where a price will close (for example inside a cited range), add "check" with the symbol, the horizon in sessions after the event, and the lower/upper bounds taken from the cited evidence. Alpha Engine grades checks independently from actual closes; you cannot grade them yourself.',
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -160,7 +161,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '             {"op": "revise", "thesis": "T1", "status": "active|under_review|confirmed|invalidated|expired|abandoned", "statement": "<revised claim>", "conviction": 0.4, "invalidationConditions": ["<condition>"], "resolution": "<required when closing: what happened>", "reviewBy": "YYYY-MM-DD", "evidence": [...]}],',
     ' "questions": [{"op": "open", "objective": "O1", "thesis": "T1", "title": "<short title>", "question": "<the question>", "whyItMatters": "<why>", "method": "<what evidence would answer it>", "dueBy": "YYYY-MM-DD"},',
     '               {"op": "answer", "question": "Q1", "answer": "<the answer>", "evidence": [...]}],',
-    ' "watchItems": [{"op": "open", "thesis": "T1", "title": "<e.g. NVDA Q3 earnings, or November CPI release>", "symbol": "<ticker; required for earnings>", "eventType": "earnings|macro|filing|price_condition|regime|scheduled_review|other", "eventDate": "YYYY-MM-DD", "expectation": "<concrete, checkable expectation written now>", "plannedResponse": "<what you will do with the result>"},',
+    ' "watchItems": [{"op": "open", "thesis": "T1", "title": "<e.g. NVDA Q3 earnings, or November CPI release>", "symbol": "<ticker; required for earnings>", "eventType": "earnings|macro|filing|price_condition|regime|scheduled_review|other", "eventDate": "YYYY-MM-DD", "expectation": "<concrete, checkable expectation written now>", "plannedResponse": "<what you will do with the result>", "check": {"symbol": "<ticker>", "metric": "close_within_range", "horizonSessions": 5, "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}},',
     '                {"op": "review", "watch": "W1", "outcome": "<what happened, from the evidence>", "expectationMet": "yes|partly|no|unclear"}],',
     ...(view.peers.length ? [' "challenges": [{"target": "P1", "title": "<short title>", "argument": "<what is unsupported>", "withdrawIf": "<what would withdraw the challenge>", "evidence": [...]}],'] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
@@ -315,16 +316,25 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       const sym = str(w.symbol, 16)?.toUpperCase()
       const grounded = w.eventType === 'earnings' && pack.estimates?.[sym]
       if (grounded && Math.abs(new Date(w.eventDate) - new Date(grounded)) > 21 * 86400000) w.eventDate = grounded
+      // The check anchors on the (possibly snapped) event date. A malformed check is dropped, never guessed.
+      let check = null
+      if (w.check && typeof w.check === 'object') {
+        const c = { symbol: String(w.check.symbol ?? sym ?? '').toUpperCase(), metric: 'close_within_range', anchorSession: w.eventDate,
+          horizonSessions: Number(w.check.horizonSessions), lower: Number(w.check.lower), upper: Number(w.check.upper) }
+        if (c.symbol && Number.isInteger(c.horizonSessions) && c.horizonSessions >= 1 && c.horizonSessions <= 63 && c.lower > 0 && c.upper > c.lower) check = c
+        else fail('watch_check', 'check dropped: needs a symbol, horizon 1-63 sessions and 0 < lower < upper', title)
+      }
       await run('watch_opened', title, async () => {
         const { entry } = await createEntry({ ...owner, kind: 'watch_item', status: 'scheduled', session, title,
           symbol: str(w.symbol, 16)?.toUpperCase() ?? null, eventDate: w.eventDate, eventDateBasis: 'estimated', parentId: parent?.id ?? null,
-          body: { eventType: w.eventType, expectation: w.expectation, plannedResponse: w.plannedResponse }, reason }, { prismaClient })
+          body: { eventType: w.eventType, expectation: w.expectation, plannedResponse: w.plannedResponse, ...(check ? { check } : {}) }, reason }, { prismaClient })
         watched += 1
-        return { entryId: entry.id, eventDate: w.eventDate, eventDateBasis: 'estimated' }
+        return { entryId: entry.id, eventDate: w.eventDate, eventDateBasis: 'estimated', check: Boolean(check) }
       })
     } else if (w.op === 'review') {
       const row = get(w.watch, 'watch_item')
       if (!row || row.status !== 'occurred') { fail('watch_item', 'only an occurred event can be reviewed'); continue }
+      if (row.body?.check) { fail('watch_item', 'this expectation has a check: Alpha Engine grades it, not the agent', row.title); continue }
       await run('watch_reviewed', row.title, async () => {
         const { entry } = await reviseEntry({ entryId: row.id, expectedRevision: row.currentRevision, session, status: 'reviewed',
           body: { outcome: w.outcome, expectationMet: w.expectationMet }, reason }, { prismaClient })
