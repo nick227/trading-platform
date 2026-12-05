@@ -65,3 +65,5 @@ export const runPaperForwardCycle = (id,strategyId,asOfSession) =>
   post(part(id)+'/paper-strategies/'+encodeURIComponent(strategyId)+'/forward/cycles',{asOfSession})
 export const setPaperForwardStatus = (id,strategyId,status) =>
   post(part(id)+'/paper-strategies/'+encodeURIComponent(strategyId)+'/forward/status',{status})
+export const getPartnerResearchLedger = id => get(part(id) + '/research-ledger')
+export const runPartnerLedgerSession = id => post(part(id) + '/research-ledger/run')

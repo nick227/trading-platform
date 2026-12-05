@@ -31,9 +31,9 @@ export function resultSummary(spec, result) {
     result?.limitations?.length ? `Limits: ${result.limitations.join(' ')}` : null].filter(Boolean).join(' ')
 }
 
-export async function syncCommissionedExperiments({ handle, engine, session, prismaClient = prisma }) {
+export async function syncCommissionedExperiments({ handle, engine, session, prismaClient = prisma, ownerKind = 'platform_agent' }) {
   const open = await prismaClient.researchLedgerEntry.findMany({
-    where: { ownerKind: 'platform_agent', ownerId: handle, kind: 'experiment', status: { in: ['queued', 'running'] } }, take: 20
+    where: { ownerKind, ownerId: handle, kind: 'experiment', status: { in: ['queued', 'running'] } }, take: 20
   })
   const changes = []
   for (const e of open) {
@@ -50,7 +50,7 @@ export async function syncCommissionedExperiments({ handle, engine, session, pri
       await reviseEntry({ entryId: e.id, expectedRevision: e.currentRevision, session, status, actor: 'system',
         body: { verdict, result }, reason: `alpha-engine-lab:${status}` }, { prismaClient })
       if (status === 'published' && e.parentId) {
-        const { evidence } = await recordEvidence({ ownerKind: 'platform_agent', ownerId: handle, sourceKind: 'engine',
+        const { evidence } = await recordEvidence({ ownerKind, ownerId: handle, sourceKind: 'engine',
           sourceRef: `alpha-engine:lab-result:${result?.resultId ?? body.requestId}`, session,
           title: `Commissioned experiment: ${body.hypothesis}`.slice(0, 300), summary: resultSummary(body.spec, result),
           evidenceClass: VERDICT_CLASS[verdict] ?? null,

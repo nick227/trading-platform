@@ -14,7 +14,7 @@ import { createResearchBacktestService } from '../../services/researchPartner/pa
 import { createPaperForwardService } from '../../services/researchPartner/paperStrategyForwardService.js'
 import { publicConfigurationSchema } from '../../services/ai/agentConfiguration.js'
 import { proposeConfigurationChange } from '../../services/ai/configurationProposal.js'
-import { getResearchOutlook } from '../../services/researchLedger/index.js'
+import { createPartnerLedgerResearch } from '../../services/researchPartner/ledgerResearch.js'
 
 const repo = createResearchPartnerRepository()
 const sessions = createResearchSessionService()
@@ -28,6 +28,7 @@ const monitors = createResearchMonitorService()
 const backtests = createResearchBacktestService()
 const forward = createPaperForwardService()
 const proposalRuntime = createMandateProposalRuntime()
+const ledgerResearch = createPartnerLedgerResearch()
 const bodySchema = { type: 'object', additionalProperties: false }
 function handle(reply, error) {
   if (Number.isInteger(error?.statusCode) && error.statusCode >= 400 && error.statusCode < 500) {
@@ -373,10 +374,12 @@ export default async function researchPartnerRoutes(app) {
   })
   // The partner's state in the shared research ledger (same model as platform personalities).
   app.get('/:id/research-ledger', async (request, reply) => {
-    try {
-      await repo.get(owned(request), request.params.id)
-      return { data: await getResearchOutlook({ ownerKind: 'research_partner', ownerId: request.params.id }) }
-    }
+    try { return { data: await ledgerResearch.view(owned(request), request.params.id) } }
+    catch (e) { return handle(reply, e) }
+  })
+  // One session of the shared research workflow, at most once per market session, on the owner's budget.
+  app.post('/:id/research-ledger/run', async (request, reply) => {
+    try { return { data: await ledgerResearch.run(owned(request), request.params.id) } }
     catch (e) { return handle(reply, e) }
   })
   app.get('/:id/theses', async (request, reply) => {

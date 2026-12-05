@@ -8,6 +8,7 @@ import {
   listConversationDrafts, answerResearchClarification, closeConversationDraft
 } from './researchPartnerApi'
 import MandateDialoguePanel from './MandateDialoguePanel'
+import PartnerResearchRecord from './PartnerResearchRecord'
 import ThesisHistory from './ThesisHistory'
 import PaperStrategyStudio from './PaperStrategyStudio'
 import ResearchMonitorPanel from './ResearchMonitorPanel'
@@ -440,6 +441,7 @@ export default function ResearchPartnerWorkspace() {
         {focus === 'monitoring' && <ResearchMonitorPanel key={'monitor-'+partner.id}
           partnerId={partner.id} watchlist={partner.mandate?.content?.watchlist || []}/>}
         {focus === 'theses' && <ThesisHistory key={partner.id} partnerId={partner.id} session={selected}/>}
+        {focus === 'record' && <PartnerResearchRecord key={'record-'+partner.id} partnerId={partner.id}/>}
         {focus === 'history' && <section className="tl-section" aria-label="Research history">
           <h2 className="tl-section-title">Research history</h2>
           {!sessions.length && <p className="tl-section-note">No investigations yet.</p>}

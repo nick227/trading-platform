@@ -50,7 +50,7 @@ export const OUTLOOK_FOCUS = Object.freeze({
   }
 })
 
-export const horizonsFor = handle => Object.keys(OUTLOOK_FOCUS[handle] ?? {})
+export const horizonsFor = (handle, focus = OUTLOOK_FOCUS[handle]) => Object.keys(focus ?? {})
 
 function addDays(session, days) {
   const d = new Date(`${session}T12:00:00Z`)
@@ -59,8 +59,8 @@ function addDays(session, days) {
 }
 
 /** The horizons whose outlook is missing, past its revisit date, or past the period it covers. */
-export function dueHorizons(handle, outlooks, session) {
-  return horizonsFor(handle).filter(h => {
+export function dueHorizons(handle, outlooks, session, focus = OUTLOOK_FOCUS[handle]) {
+  return horizonsFor(handle, focus).filter(h => {
     const last = latestOutlook(outlooks, h)
     if (!last) return true
     const covers = last.body?.coversThrough ?? addDays(last.openedSession, HORIZONS[h].coversDays)

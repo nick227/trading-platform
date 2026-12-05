@@ -656,3 +656,58 @@ describe('research history', () => {
     expect(h.didNotHold.find(e => e.type === 'thesis_invalidated')).toMatchObject({ text: 'CPI re-accelerated; yields rose.', statementBefore: 'Rates fall only if CPI cools.' })
   })
 })
+
+describe('research partners in the shared research domain', () => {
+  it('runs the longitudinal workflow for a partner: private, mandate-driven, owner-billed, no debate or lab', async () => {
+    const { createPartnerLedgerResearch } = await import('../../src/services/researchPartner/ledgerResearch.js')
+    await db.researchPartner.create({ data: { id: 'rp1', userId: 'u1', name: 'Rate Watch', status: 'active', currentMandateVersion: 2 } })
+    const mandate = v => ({ objective: v, interests: ['rates'], watchlist: ['AAPL', 'TLT'], hypotheses: ['Falling yields lift long-duration tech'],
+      preferences: { horizon: 'medium', researchDepth: 'standard' }, exclusions: ['TSLA'] })
+    await db.researchMandateVersion.create({ data: { partnerId: 'rp1', version: 1, content: mandate('Old objective about rates.'), createdBy: 'u1' } })
+    await db.researchMandateVersion.create({ data: { partnerId: 'rp1', version: 2, content: mandate('Understand how rates affect AAPL.'), createdBy: 'u1' } })
+    const { ensureMandateObjective } = await import('../../src/services/researchPartner/ledgerResearch.js')
+    await ensureMandateObjective({ partner: { id: 'rp1', userId: 'u1' }, mandate: mandate('Old objective about rates.'), version: 1, session: '2026-11-20', prismaClient: db })
+    const reserve = vi.fn(async a => ({ id: `c-${a.jobKey}`, ...a, period: '2026-12', reservedCents: 10 }))
+    const governor = { enabled: () => true, reserve, settle: vi.fn(async () => ({ settled: true, actualCents: 1 })) }
+    const prompts = []
+    const provider = new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+      prompts.push({ systemPrompt, userPrompt })
+      if (/Plan this session/.test(systemPrompt)) return { model: 'mock', usage: {}, structured: { question: 'Do AAPL ranges widen when TLT trends down?', hypothesis: 'They widen.', lead: 'new_question' } }
+      const range = userPrompt.match(/(E\d+) \[range_and_base_rates\]/)?.[1]
+      return { model: 'mock', usage: {}, structured: {
+        findings: [{ objective: 'O1', title: 'AAPL range is normal', claim: 'AAPL trades inside its usual range.', basis: 'Range.', limitations: ['No direction.'], evidence: [{ ref: range, relation: 'supports' }] }],
+        challenges: [{ target: 'P1', title: 'x', argument: 'x', evidence: [{ ref: range, relation: 'contradicts' }] }],
+        requests: [{ to: 'victor', about: 'O1', question: 'What regime are we in for rates?' }],
+        experiments: [{ question: 'O1', hypothesis: 'vol21 predicts range', target: 'range_5s', inputs: ['vol21'] }]
+      } }
+    } })
+    const svc = createPartnerLedgerResearch({ db, governor, provider, engine: { ...fakeEngine(), getResearchConsole: async () => ({ lifecycle: { market_session: SESSION } }) }, env: { RESEARCH_MODEL: 'gpt-4o-mini' } })
+    const run = await svc.run('u1', 'rp1')
+    expect(run.status).toBe('completed')
+    // Billed to the owner's Research Partner budget, one plan call and one session call.
+    expect(reserve.mock.calls.map(c => c[0])).toEqual([
+      expect.objectContaining({ userId: 'u1', partnerId: 'rp1', jobKey: `ledger:research-plan:${SESSION}` }),
+      expect.objectContaining({ userId: 'u1', partnerId: 'rp1', jobKey: `ledger:research:${SESSION}` })])
+    const main = prompts[1]
+    expect(main.systemPrompt).toMatch(/You are Rate Watch, a private TradeLoom Research Partner/)
+    expect(main.systemPrompt).toMatch(/owner's hypotheses to test \(input, not conclusions\): Falling yields lift long-duration tech/)
+    expect(main.systemPrompt).not.toMatch(/LAB VOCABULARY|Collaboration: you work alongside/)
+    expect(main.userPrompt).toMatch(/Month ahead \[DUE[\s\S]*Quarter ahead \[DUE/)
+    expect(main.userPrompt).not.toMatch(/TSLA/)
+    // Its own ledger: a finding (never published), no writes into platform agents' ledgers.
+    const mine = await db.researchLedgerEntry.findMany({ where: { ownerKind: 'research_partner', ownerId: 'rp1' } })
+    expect(mine.filter(e => e.kind === 'objective').map(e => [e.title, e.status])).toEqual(expect.arrayContaining([
+      ['Old objective about rates.', 'paused'], ['Understand how rates affect AAPL.', 'active']]))
+    expect(mine.some(e => e.kind === 'finding' && e.status === 'published')).toBe(true)
+    expect(mine.some(e => e.kind === 'experiment')).toBe(false)
+    expect(await db.publicResearchPublication.count()).toBe(0)
+    expect(await db.researchLedgerEntry.count({ where: { ownerKind: 'platform_agent', kind: 'question' } })).toBe(0)
+    // Once per market session.
+    expect((await svc.run('u1', 'rp1')).status).toBe('completed')
+    expect(reserve).toHaveBeenCalledTimes(2)
+    const view = await svc.view('u1', 'rp1')
+    expect(view.sessions[0]).toMatchObject({ status: 'completed', investigation: { question: 'Do AAPL ranges widen when TLT trends down?' } })
+    expect(view.history.weeks.flatMap(w => w.events).some(e => e.type === 'finding')).toBe(true)
+    await expect(svc.view('someone-else', 'rp1')).rejects.toThrow()
+  })
+})
