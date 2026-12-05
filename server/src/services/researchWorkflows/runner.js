@@ -16,6 +16,7 @@ import { createEntry, reviseEntry, recordEvidence, linkEntries } from '../resear
 import { citeEngineEvidence } from '../researchLedger/engineEvidence.js'
 import { correctFinding } from '../researchLedger/corrections.js'
 import { challengeThreads } from '../researchLedger/threads.js'
+import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { getPersonalityByHandle } from '../community/personalityRoster.js'
@@ -145,7 +146,63 @@ function refs(state, peers) {
   }
 }
 
-function buildPrompt({ handle, persona, methodology, workflow, session, view, pack, focus }) {
+/**
+ * When an expectation says "inside the cited range" without numbers, the bounds come from the
+ * Alpha Engine 80% range in this session's evidence for that symbol and horizon. Never guessed:
+ * with no matching range the check is dropped.
+ */
+function engineRangeBounds(pack, symbol, sessions) {
+  const item = pack.items.find(i => i.kind === 'range_and_base_rates' && i.title.startsWith(`${symbol} ranges`))
+  const h = item?.cite?.record?.priceRange?.horizons?.[String(sessions)]
+  return h && Number(h.lower80) > 0 && Number(h.upper80) > Number(h.lower80) ? { lower: Number(h.lower80), upper: Number(h.upper80) } : null
+}
+const numeric = v => Number.isFinite(Number(v)) && Number(v) > 0
+
+const CONCLUSIONS = Object.freeze(['answered', 'refuted', 'inconclusive', 'contradicted'])
+
+/** The investigated question lives in the ledger: an existing open question moves to investigating, a new one is opened. */
+async function investigationQuestion({ handle, plan, state, session, prismaClient }) {
+  const existing = plan.lead?.target?.questionId ? state.questions.find(q => q.id === plan.lead.target.questionId) : null
+  if (existing) {
+    if (existing.status === 'open') {
+      const { entry } = await reviseEntry({ entryId: existing.id, expectedRevision: existing.currentRevision, session, status: 'investigating',
+        body: { method: [plan.hypothesis && `Hypothesis: ${plan.hypothesis}`, plan.wouldSettle && `Settled by: ${plan.wouldSettle}`].filter(Boolean).join(' ').slice(0, 600) || existing.body?.method },
+        reason: `investigation:${session}` }, { prismaClient }).catch(() => ({ entry: null }))
+      if (entry) { existing.status = entry.status; existing.currentRevision = entry.currentRevision }
+    }
+    return existing
+  }
+  const parentId = plan.lead?.target?.thesisId ?? state.objectives[0]?.id
+  if (!parentId) return null
+  try {
+    const { entry } = await createEntry({ ownerKind: 'platform_agent', ownerId: handle, kind: 'question', status: 'open', session, parentId,
+      title: plan.question.slice(0, 300), symbol: plan.retrieve.context[0] ?? plan.retrieve.regime[0] ?? null,
+      body: { question: plan.question, whyItMatters: plan.lead ? `Lead: ${plan.lead.text}`.slice(0, 600) : null,
+        method: [plan.hypothesis && `Hypothesis: ${plan.hypothesis}`, plan.wouldSettle && `Settled by: ${plan.wouldSettle}`].filter(Boolean).join(' ').slice(0, 600) || null },
+      reason: `investigation:${session}` }, { prismaClient })
+    const { entry: moved } = await reviseEntry({ entryId: entry.id, expectedRevision: entry.currentRevision, session, status: 'investigating', body: {}, reason: `investigation:${session}` }, { prismaClient })
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: entry.id, revision: moved.currentRevision } })
+    const row = { ...moved, body: rev?.body ?? {} }
+    state.questions.push(row)
+    return row
+  } catch { return null }
+}
+
+function investigationRecord(plan, raw, applied) {
+  const c = raw && typeof raw === 'object' ? raw : {}
+  const answered = plan.questionEntry && applied.some(a => ['question_answered', 'finding_published'].includes(a.type) && a.entryId && (a.entryId === plan.questionEntry.id || a.answers === plan.questionEntry.id))
+  return {
+    type: 'investigation', title: plan.question, question: plan.question, lead: plan.lead?.kind ?? 'new_question',
+    hypothesis: plan.hypothesis, wouldSettle: plan.wouldSettle, questionId: plan.questionEntry?.id ?? null,
+    retrieved: [...plan.retrieve.context.map(x => `${x} ranges`), ...plan.retrieve.regime.map(x => `${x} regime`), ...plan.retrieve.filings.map(x => `${x} filings`),
+      ...plan.retrieve.knowledge.map(k => `registry: ${k.category.replace(/_/g, ' ')}`)].slice(0, 12),
+    conclusion: CONCLUSIONS.includes(c.conclusion) ? c.conclusion : (answered ? 'answered' : 'inconclusive'),
+    summary: typeof c.summary === 'string' ? c.summary.trim().slice(0, 1200) : null,
+    nextStep: typeof c.nextStep === 'string' ? c.nextStep.trim().slice(0, 600) : null
+  }
+}
+
+function buildPrompt({ handle, persona, methodology, workflow, session, view, pack, focus, plan = null, investigationRef = null }) {
   const system = [
     `You are ${persona.name}, a TradeLoom research agent. Personality: ${persona.personality}. Mandate: ${persona.mandate}`,
     `Methodology: ${methodology.name}. ${methodology.approach}`,
@@ -192,6 +249,12 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
+    ...(plan ? ['', "THIS SESSION'S INVESTIGATION (you planned it before seeing the evidence)",
+      `Question${investigationRef ? ` (${investigationRef})` : ''}: ${plan.question}`,
+      ...(plan.lead ? [`Lead: ${plan.lead.text}`] : []),
+      ...(plan.hypothesis ? [`Your hypothesis: ${plan.hypothesis}`] : []),
+      ...(plan.wouldSettle ? [`What would settle it: ${plan.wouldSettle}`] : []),
+      'Conclude it from the evidence below: answer the question (with citations) or publish a finding on it if the evidence settles it; revise any thesis it affects; otherwise say precisely why it is inconclusive and what to examine next. Say so plainly if the evidence refutes your hypothesis.'] : []),
     '', 'EVIDENCE', ...(pack.items.length ? pack.items.map(i => `${i.ref} [${i.kind}] ${i.title}: ${i.text}`) : ['(no evidence available this session: open questions only)']),
     '', 'Return JSON with these optional keys (omit what you do not use):',
     'Values in <angle brackets> describe what to write; never copy them literally. Every "evidence" list uses objects: [{"ref": "E1", "relation": "supports|contradicts|informs", "note": "<why>"}].',
@@ -208,6 +271,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(view.findings.length ? [' "corrections": [{"finding": "F1", "note": "<what was wrong and why>", "correctedText": "<the corrected statement>"}],'] : []),
     ...(focus.outlooks.length ? [` "outlooks": [{"horizon": "${focus.outlooks.join('|')}", "stance": "<your view for that period, in your own analytical voice>", "posture": "<e.g. defensive, neutral, constructive>", "drivers": ["<what will drive the period, from evidence>"], "expectations": [{"statement": "<measurable expectation with a number or threshold, by the end of the period>", "check": {"symbol": "<ticker>", "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}}], "wouldChangeMind": ["<observable signpost>"], "changeFromPrevious": "<how and why this differs from your previous outlook for this horizon; required when one exists>"}],`] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
+    ...(plan ? [' "investigation": {"conclusion": "answered|refuted|inconclusive|contradicted", "summary": "<what the evidence showed about the question, in your own analysis>", "nextStep": "<what to examine next, if anything>"},'] : []),
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
     `Limits this session: ${LIMITS.openTheses} new theses, ${LIMITS.openQuestions} new questions, ${LIMITS.openWatch} new watch items, ${LIMITS.findings} findings${view.peers.length ? `, ${LIMITS.challenges} challenges` : ''}.`
@@ -365,6 +429,7 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       if (w.check && typeof w.check === 'object') {
         const c = { symbol: String(w.check.symbol ?? sym ?? '').toUpperCase(), metric: 'close_within_range', anchorSession: w.eventDate,
           horizonSessions: Number(w.check.horizonSessions), lower: Number(w.check.lower), upper: Number(w.check.upper) }
+        if (!(numeric(c.lower) && numeric(c.upper))) Object.assign(c, engineRangeBounds(pack, c.symbol, c.horizonSessions) ?? {})
         if (c.symbol && Number.isInteger(c.horizonSessions) && c.horizonSessions >= 1 && c.horizonSessions <= 63 && c.lower > 0 && c.upper > c.lower) check = c
         else fail('watch_check', 'check dropped: needs a symbol, horizon 1-63 sessions and 0 < lower < upper', title)
       }
@@ -405,7 +470,7 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       if (parent.kind === 'question') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'answers', session }, { prismaClient })
       else if (parent.kind === 'thesis') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'tests', session }, { prismaClient })
       const publication = await publish({ entry, body, evidence, relatesTo: { kind: parent.kind, title: parent.title } })
-      return { entryId: entry.id, evidence: evidence.length, published: Boolean(publication) }
+      return { entryId: entry.id, evidence: evidence.length, published: Boolean(publication), answers: parent.kind === 'question' ? parent.id : undefined }
     })
   }
 
@@ -474,8 +539,9 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       statements.push(statement)
       const c = x?.check
       if (c && typeof c === 'object') {
-        const check = { symbol: String(c.symbol ?? '').toUpperCase(), metric: 'close_within_range', anchorSession: session,
-          horizonSessions: HORIZONS[h].sessions, lower: Number(c.lower), upper: Number(c.upper) }
+        const symbol = String(c.symbol ?? '').toUpperCase()
+        const bounds = numeric(c.lower) && numeric(c.upper) ? { lower: Number(c.lower), upper: Number(c.upper) } : engineRangeBounds(pack, symbol, HORIZONS[h].sessions)
+        const check = { symbol, metric: 'close_within_range', anchorSession: session, horizonSessions: HORIZONS[h].sessions, lower: bounds?.lower ?? NaN, upper: bounds?.upper ?? NaN }
         if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(check.symbol) && check.lower > 0 && check.upper > check.lower) checks.push({ statement, check })
         else fail('outlook_check', 'check dropped: needs a symbol and 0 < lower < upper', statement)
       }
@@ -583,11 +649,31 @@ export async function runResearchSession({ handle, session, engine, provider, go
     if (!focus.run && !force) {
       return finish({ status: 'skipped', reason: `not a ${workflow.id} day and nothing due`, applied: swept })
     }
-    const pack = await buildEvidencePack({ handle, request: workflow.evidence(persona.symbols, session), session, engine, prismaClient, filingsClient })
+    // Step 1: plan an investigation from the agent's own record, then retrieve what it asked for.
+    const previousRuns = await prismaClient.researchRun.findMany({ where: { ownerKind: 'platform_agent', ownerId: handle, status: 'completed' }, orderBy: { createdAt: 'desc' }, take: 5 })
+    state.lastInvestigation = previousRuns.filter(r => r.session < session).map(r => (Array.isArray(r.applied) ? r.applied : []).find(a => a.type === 'investigation')).find(Boolean) ?? null
+    const leads = await investigationLeads({ handle, state, prismaClient })
+    const symbols = allowedSymbols({ persona, state })
+    let plan = null
+    try {
+      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols })
+      const planned = await guardedModelCall({
+        governor, botId: handle, userId: persona.userId, cycleId: `research:${handle}:${session}`, jobKey: `research-plan:${session}`, model,
+        run: () => provider.completeStructured({ systemPrompt: planPrompt.system, userPrompt: planPrompt.user, model, temperature: 0.4, maxTokens: 500 })
+      })
+      plan = normalizePlan(planned?.structured, { leads, symbols })
+    } catch (error) {
+      if (isSpendBlock(error)) return finish({ status: 'budget_blocked', reason: String(error.message).slice(0, 300), applied: swept })
+    }
+    if (plan) plan.questionEntry = await investigationQuestion({ handle, plan, state, session, prismaClient })
+
+    // Step 2: the research session, with the investigation's evidence first.
+    const pack = await buildEvidencePack({ handle, request: mergeRequest(workflow.evidence(persona.symbols, session), plan), session, engine, prismaClient, filingsClient })
     const view = refs(state, pack.peers)
     view.outlookDue = focus.outlooks
     view.outlooks = state.outlooks
-    const prompt = buildPrompt({ handle, persona, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus })
+    const investigationRef = plan?.questionEntry ? view.questions.find(q => q.r.id === plan.questionEntry.id)?.ref ?? null : null
+    const prompt = buildPrompt({ handle, persona, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus, plan, investigationRef })
 
     let result
     try {
@@ -604,6 +690,7 @@ export async function runResearchSession({ handle, session, engine, provider, go
 
     const proposal = result?.structured && typeof result.structured === 'object' ? scrub(result.structured) : {}
     const out = await applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish: await publisher(handle, prismaClient) })
+    if (plan) out.applied.unshift(investigationRecord(plan, proposal.investigation, out.applied))
     await publishPendingFindings(handle, { prismaClient }).catch(() => 0)
     const call = await prismaClient.aiUsageCall.findFirst({ where: { botId: handle, jobKey: `research:${session}` } }).catch(() => null)
     return finish({

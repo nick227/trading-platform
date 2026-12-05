@@ -102,3 +102,25 @@ export function HorizonOutlook({ item }) {
     </article>
   )
 }
+
+const CONCLUSION = Object.freeze({ answered: 'Answered', refuted: 'Hypothesis refuted', inconclusive: 'Inconclusive', contradicted: 'Evidence conflicts' })
+const LEAD = Object.freeze({ continue: 'continuing earlier work', challenge: 'prompted by a challenge', missed_expectation: 'after a missed expectation',
+  contradiction: 'to resolve conflicting evidence', peer_view: 'comparing with another agent', question: 'an open question', new_question: 'a new question' })
+
+/** One research session's investigation: the question chosen, the hypothesis, and how it came out. */
+export function Investigation({ item, session = null }) {
+  if (!item) return null
+  return (
+    <div className="tl-research-investigation" data-testid="research-investigation" data-conclusion={item.conclusion}>
+      <p className="tl-small tl-muted">
+        Investigation{session ? ` · ${sessionDate(session)}` : ''} · {LEAD[item.lead] ?? item.lead}
+        {' · '}<span className="tl-research-investigation__result">{CONCLUSION[item.conclusion] ?? item.conclusion}</span>
+      </p>
+      <p><strong>{item.question}</strong></p>
+      {item.hypothesis && <p className="tl-small">Hypothesis going in: {item.hypothesis}</p>}
+      {item.summary && <p>{item.summary}</p>}
+      {item.nextStep && <p className="tl-small tl-muted">Next: {item.nextStep}</p>}
+      {item.retrieved?.length > 0 && <p className="tl-small tl-muted">Evidence requested: {item.retrieved.join(' · ')}</p>}
+    </div>
+  )
+}

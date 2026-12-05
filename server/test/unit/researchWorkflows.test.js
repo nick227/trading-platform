@@ -135,11 +135,11 @@ describe('runResearchSession', () => {
     expect(pubs[0].publicPayload.evidence[0].evidenceClass).toBe('rejected')
     expect(pubs[0].publicPayload.limitations).toEqual(['Historical simulation only'])
     // The prompt carries the evidence and forbids trading.
-    expect(llm.calls[0].userPrompt).toMatch(/E1 \[engine_finding\]/)
-    expect(llm.calls[0].systemPrompt).toMatch(/cannot place, size or schedule trades/)
+    expect(llm.calls[1].userPrompt).toMatch(/E1 \[engine_finding\]/)
+    expect(llm.calls[1].systemPrompt).toMatch(/cannot place, size or schedule trades/)
     // Idempotent per session.
     expect((await run(llm)).id).toBe(out.id)
-    expect(llm.calls).toHaveLength(1)
+    expect(llm.calls).toHaveLength(2)
   })
 
   it('refuses uncited conclusions and invented evidence', async () => {
@@ -384,4 +384,54 @@ describe('horizon outlooks', () => {
     expect(again.rejected.find(r => r.type === 'outlook').reason).toMatch(/what changed since the previous outlook/)
   })
   function provider(structured) { return new MockLLMProvider({ handler: async () => ({ structured, model: 'mock', usage: {} }) }) }
+})
+
+describe('autonomous investigation', () => {
+  it('plans from leads before seeing evidence, retrieves what the plan asked for, and records the conclusion', async () => {
+    const { runView } = await import('../../src/services/researchLedger/index.js')
+    const { entry: q } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'question', status: 'open', session: '2026-12-01',
+      parentId: (await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'objective' } }))[0].id,
+      title: 'Is TLT confirming risk-off?', body: { question: 'Does the bond trend confirm the risk-off regime?' } }, { prismaClient: db })
+    const engine = fakeEngine()
+    const prompts = []
+    const out = await runResearchSession({ handle: 'victor', session: SESSION, engine, governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+        prompts.push({ systemPrompt, userPrompt })
+        if (/Plan this session/.test(systemPrompt)) {
+          const lead = userPrompt.match(/(L\d+) \[question\] Open question "Is TLT/)[1]
+          return { model: 'mock', usage: {}, structured: { lead, question: 'Does the bond trend confirm the risk-off regime?', hypothesis: 'TLT is rising while SPY falls',
+            wouldSettle: 'TLT regime risk_on alongside SPY risk_off', retrieve: { regime: ['TLT', 'NOPE'], context: ['TLT'], knowledge: ['price_range', 'astrology'] } } }
+        }
+        return { model: 'mock', usage: {}, structured: { investigation: { conclusion: 'refuted', summary: 'TLT is not rising; the bond trend does not confirm risk-off.', nextStep: 'Check credit spreads when available.' } } }
+      } }) })
+    expect(prompts[0].userPrompt).not.toMatch(/EVIDENCE\n/)
+    expect(engine.getMarketResearchContext).toHaveBeenCalledWith('TLT', SESSION)
+    expect(prompts[1].userPrompt).toMatch(/THIS SESSION'S INVESTIGATION[\s\S]*Question \(Q\d\): Does the bond trend confirm[\s\S]*Your hypothesis: TLT is rising/)
+    const inv = out.applied[0]
+    expect(inv).toMatchObject({ type: 'investigation', lead: 'question', conclusion: 'refuted', questionId: q.id, retrieved: ['TLT ranges', 'TLT regime', 'registry: price range'] })
+    expect((await db.researchLedgerEntry.findUnique({ where: { id: q.id } })).status).toBe('investigating')
+    const run = await db.researchRun.findFirst({ where: { ownerId: 'victor', session: SESSION } })
+    expect(runView(run).investigation).toMatchObject({ conclusion: 'refuted', nextStep: 'Check credit spreads when available.' })
+    expect(runView(run).changes.some(c => c.type === 'investigation')).toBe(false)
+
+    // Next session the unfinished investigation is the first lead.
+    let nextPlan
+    await runResearchSession({ handle: 'victor', session: '2026-12-07', engine, governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => { if (/Plan this session/.test(systemPrompt)) nextPlan = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    expect(nextPlan).toMatch(/L1 \[continue\] Continue last investigation \("Does the bond trend confirm the risk-off regime\?"\): Check credit spreads/)
+  })
+})
+
+describe('check bounds', () => {
+  it('fills missing bounds from the cited Alpha Engine range for that symbol and horizon, never by guessing', async () => {
+    const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt }) => /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : ({ model: 'mock', usage: {}, structured: { outlooks: [
+        { horizon: 'monthly', stance: 'Range-bound month.', expectations: [{ statement: 'SPY closes the month inside its 21-session 80% range', check: { symbol: 'SPY', lower: '<bound>', upper: '<bound>' } }] },
+        { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] }] } }) }) })
+    expect(out.applied.find(a => a.horizon === 'monthly')).toMatchObject({ checks: 1 })
+    expect(out.applied.find(a => a.horizon === 'quarterly')).toMatchObject({ checks: 0 })
+    const [w] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'watch_item' } })
+    const rev = await db.researchLedgerRevision.findFirst({ where: { entryId: w.id, revision: 1 } })
+    expect(rev.body.check).toMatchObject({ symbol: 'SPY', horizonSessions: 21, lower: CONTEXT.priceRange.horizons['21'].lower80, upper: CONTEXT.priceRange.horizons['21'].upper80 })
+  })
 })

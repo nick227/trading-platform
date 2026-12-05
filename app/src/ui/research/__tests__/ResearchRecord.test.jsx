@@ -42,3 +42,14 @@ describe('HorizonOutlook', () => {
     expect(t).toMatch(/Previously \(Dec 4\): Defensive\./)
   })
 })
+
+describe('Investigation', () => {
+  it('shows the question, why it was chosen, the hypothesis and the outcome', async () => {
+    const { Investigation } = await import('../ResearchRecord')
+    wrap(<Investigation session="2026-12-04" item={{ question: 'Does TLT confirm risk-off?', lead: 'challenge', hypothesis: 'TLT rising', conclusion: 'refuted', summary: 'It does not.', nextStep: 'Check spreads.', retrieved: ['TLT regime'] }} />)
+    const t = screen.getByTestId('research-investigation').textContent
+    expect(t).toMatch(/Investigation · Dec 4 · prompted by a challenge · Hypothesis refuted/)
+    expect(t).toMatch(/Hypothesis going in: TLT rising/)
+    expect(t).toMatch(/Evidence requested: TLT regime/)
+  })
+})
