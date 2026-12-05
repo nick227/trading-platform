@@ -80,7 +80,7 @@ describe('paid cycle provider failure', () => {
     expect(db.calls[0].cycleId).toMatch(/^req_stock_/)
 
     const second = await runStockTraderResearch(opts)
-    expect(second).toMatchObject({ ok: false, reason: 'research_claim_exists' })
+    expect(second).toMatchObject({ ok: false, reason: 'research_failed' })
     expect(provider.completeStructured).toHaveBeenCalledTimes(1)
     expect(db.calls.filter(row => row.status === 'reserved')).toHaveLength(0)
     expect(executions).toHaveLength(0)

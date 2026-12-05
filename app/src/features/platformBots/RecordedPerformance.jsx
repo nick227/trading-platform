@@ -102,6 +102,25 @@ export function TransactionsTable({ transactions = [], emptyTitle = 'No transact
   )
 }
 
+const INSTRUCTION_STATUS = {
+  queued: 'Pending',
+  refused: 'Refused',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  failed: 'Failed',
+}
+
+export function InstructionsTable({ instructions = [] }) {
+  if (!instructions.length) return <p className="tl-meta" data-testid="instructions-empty">No pending or unfilled instructions.</p>
+  return <div className="tl-internal-scroll"><table className="tl-table" aria-label="Paper instructions" data-testid="instructions-table">
+    <thead><tr><th>Submitted</th><th>Instruction</th><th>Shares</th><th>Eligible session</th><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>{instructions.map(row => <tr key={row.id}>
+      <td>{dateTime(row.acceptedAt)}</td><td>{row.side === 'buy' ? 'Buy' : 'Sell'} {row.symbol}</td>
+      <td>{shares(row.quantity)}</td><td>{row.eligibleSession ? sessionDate(row.eligibleSession, { year: true }) : '—'}</td>
+      <td>{INSTRUCTION_STATUS[row.status] ?? row.status}</td><td>{row.reason ? row.reason.replaceAll('_', ' ') : 'Awaiting evaluation'}</td>
+    </tr>)}</tbody></table></div>
+}
+
 export function ActivityList({ activity = [] }) {
   if (!activity.length) return <ContentState title="No activity recorded yet" description="Each check the bot makes, and why it did or didn’t trade, appears here." testId="activity-empty" />
   return (
@@ -151,6 +170,8 @@ export default function RecordedPerformance({ bot }) {
       <HoldingsTable positions={bot.positions} />
       <h3 className="tl-content-subheading">Transaction history</h3>
       <TransactionsTable transactions={bot.transactions} />
+      <h3 className="tl-content-subheading">Paper instructions</h3>
+      <InstructionsTable instructions={bot.instructions} />
       <h3 className="tl-content-subheading">Recent activity</h3>
       <ActivityList activity={bot.activity} />
       <p className="tl-public-disclosure tl-small tl-muted">{RECORDED_DISCLOSURE}</p>

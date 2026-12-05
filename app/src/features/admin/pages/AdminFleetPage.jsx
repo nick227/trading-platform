@@ -222,6 +222,7 @@ export default function AdminFleetPage() {
             <div className="tl-admin-kpi-meta">
               <span>Paid calls {spend.paidCallsEnabled ? 'on' : 'off'}</span>
               <span>Flagship {spend.flagshipEnabled ? 'on' : 'off'}</span>
+              <span>Personal AI {deps.userAiTradersEnabled && deps.userAiBudgetConfigured ? 'on' : 'off'}</span>
               <span>Alpha pipeline {deps.alphaPipelineEnabled ? 'on' : 'off'}</span>
             </div>
           </div>

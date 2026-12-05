@@ -108,7 +108,10 @@ export async function runStockTraderResearch({
         decision: storedDecision(cached)
       }
     }
-    return { ok: false, skipped: true, reason: 'research_claim_exists', eventId }
+    return { ok: false, skipped: true,
+      reason: cached.metadata?.status === 'failed' ? 'research_failed' : 'research_in_progress',
+      // Preserve the original failure; retries must never hide it or spend twice.
+      detail: cached.metadata?.status === 'failed' ? cached.metadata.failure : null, eventId }
   }
 
   if (!usageGovernor) throw new Error('AI usage governor is required before external research')

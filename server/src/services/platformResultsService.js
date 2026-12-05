@@ -1,3 +1,4 @@
+import { executionSession, publicPaperInstruction } from './botAccountingService.js'
 /**
  * Recorded paper-trading results of TradeLoom's own platform bots — the public read.
  *
@@ -37,7 +38,7 @@ export function firstSessionOnOrAfter(date) {
   return d
 }
 
-const fillSession = (f) => f.simSession || new Date(f.filledAt || f.createdAt).toISOString().slice(0, 10)
+const fillSession = executionSession
 
 /**
  * Pure: equity curve, benchmark and current snapshot from recorded fills and daily closes.
@@ -305,12 +306,17 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
     take: 400,
     select: { type: true, detail: true, metadata: true, createdAt: true }
   })
+  const instructions = await prismaClient.execution.findMany({
+    where: { botId: bot.id, portfolioId: bot.portfolioId, userId: bot.userId, simulationContractVersion: 1, status: { not: 'filled' } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50
+  })
   const rules = await prismaClient.botRule.findMany({ where: { botId: bot.id }, orderBy: { createdAt: 'asc' } })
   const activity = mergeEvaluationActivity(summarizeActivity(events), recentEvaluations)
   return {
     ...summary,
     disclosure: DISCLOSURE,
     positions: perf.positions,
+    instructions: instructions.map(publicPaperInstruction),
     transactions: [...fills].reverse().map((f) => ({
       id: f.id,
       session: fillSession(f),

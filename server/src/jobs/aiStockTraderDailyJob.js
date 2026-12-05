@@ -216,7 +216,7 @@ export async function runStockTraderDailyJob({
       symbolsEvaluated: effectiveSymbols,
       outcome: budgetBlocked ? EVALUATION_OUTCOMES.BUDGET_CAPPED : providerOff ? EVALUATION_OUTCOMES.PROVIDER_DISABLED : EVALUATION_OUTCOMES.ERROR,
       reasonCode: research.reason ?? 'research_failed',
-      humanSummary: `AI research did not complete for ${asOfSession}: ${research.reason ?? 'unknown'}`
+      humanSummary: `AI research did not complete for ${asOfSession}: ${research.reason ?? 'unknown'}${research.detail ? ` (${research.detail})` : ''}`
     })
     return { ok: true, skipped: true, reason: research.reason, screening, discoveryExpansion, research, fills }
   }

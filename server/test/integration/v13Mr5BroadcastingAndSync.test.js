@@ -43,7 +43,7 @@ describe('MR5 platform broadcasting defaults, human controls & future-only sync'
     })
     await ensurePlatformFleet({ prismaClient: db })
 
-    // Simulate one legacy untouched profile (broadcasting: false, no broadcastingSince, revision: 1)
+    // Simulate one legacy untouched profile (broadcasting: false, no broadcastingSince, revision: 0)
     await db.publicProfile.create({
       data: {
         id: 'prof_marcus_legacy',
@@ -56,7 +56,7 @@ describe('MR5 platform broadcasting defaults, human controls & future-only sync'
         featuredPortfolioId: 'port_platform_ai_marcus',
         broadcasting: false,
         broadcastingSince: null,
-        revision: 1,
+        revision: 0,
       },
     })
 
