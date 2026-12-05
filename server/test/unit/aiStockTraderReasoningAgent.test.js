@@ -134,6 +134,6 @@ it('retains a consumed planning claim when the final call cannot reserve budget'
   expect(f.provider.completeStructured).toHaveBeenCalledTimes(1)
   expect(f.prismaClient.botEvent.deleteMany).not.toHaveBeenCalled()
   const retry = await runStockTraderResearch({ ...f, screening, portfolioSnapshot })
-  expect(retry.reason).toBe('research_claim_exists')
+  expect(retry.reason).toBe('research_failed')
   expect(f.provider.completeStructured).toHaveBeenCalledTimes(1)
 })

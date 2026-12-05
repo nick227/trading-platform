@@ -348,7 +348,7 @@ export const engineClient = {
    * stored trace (getPredictionTrace), never on this locator.
    * Returns null when there is no publication or no signal. Network errors propagate.
    */
-  async locateResearchPrediction(ticker, tenantId = 'default', { mode = 'live', session = null } = {}) {
+  async locateResearchPrediction(ticker, tenantId = 'default', { mode = 'live', session = null, includeUnavailable = false } = {}) {
     const symbol = symbolCandidates(ticker)[0]
     if (!symbol) return null
     const key = `${tenantId}|${mode}|${session ?? ''}|${symbol}`
@@ -363,7 +363,9 @@ export const engineClient = {
       researchIndexCache.set(key, entry)
     }
     const data = entry.data ?? {}
-    if (!data.found || typeof data.predictionId !== 'string') return null
+    if (!data.found || typeof data.predictionId !== 'string') return includeUnavailable
+      ? { found: false, reason: data.reason || 'no_accepted_publication', marketDate: data.marketDate ?? null, publicationId: data.publicationId ?? null, researchQuality: data.researchQuality ?? null }
+      : null
     return {
       predictionId: data.predictionId,
       ticker: String(data.ticker ?? symbol).toUpperCase(),
@@ -421,6 +423,12 @@ export const engineClient = {
     const params = new URLSearchParams({ ticker: String(ticker).toUpperCase() })
     if (session) params.set('session', session)
     return engineFetch('/api/market/session-close?' + params.toString())
+  },
+
+  /** Exact immutable daily execution evidence; never falls back to close quotes. */
+  async getSimulationObservation(ticker, session) {
+    const params = new URLSearchParams({ ticker: String(ticker).toUpperCase(), session })
+    return engineFetch('/api/market/simulation-observation?' + params.toString())
   },
 
   async getTopRankings(limit = 20, maxFragility = null) {

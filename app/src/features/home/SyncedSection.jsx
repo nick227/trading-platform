@@ -23,8 +23,31 @@ function Unsync({ handle, onDone }) {
 const COLUMNS = [
   { id: 'name', label: 'Profile', value: row => row.displayName || row.handle },
   { id: 'status', label: 'Status', value: row => syncStatus(row).label },
+  { id: 'detail', label: 'Latest', sortable: false },
   { id: 'actions', label: 'Actions', sortable: false },
 ]
+
+function syncDetail(sync) {
+  if (!sync.broadcasting || sync.simulationStatus === 'not_broadcasting') {
+    return 'Broadcasting paused on this profile.'
+  }
+  if (sync.sourceBotEnabled === false || sync.simulationStatus === 'source_paused') {
+    return 'Source program is paused.'
+  }
+  if ((sync.pendingOrders ?? 0) > 0) {
+    return `${sync.pendingOrders} synced ${sync.pendingOrders === 1 ? 'order' : 'orders'} queued for next eligible open.`
+  }
+  if (sync.latestEvaluation?.humanSummary) {
+    return `Last check (${sync.latestEvaluation.session}): ${sync.latestEvaluation.humanSummary}`
+  }
+  if (sync.latestRefusal?.reason) {
+    return `Last synced order declined (${sync.latestRefusal.reason}).`
+  }
+  if (sync.simulationStatus === 'simulated' && sync.lastSession) {
+    return `Last simulated session: ${sync.lastSession}.`
+  }
+  return 'Watching for the next confirmed paper fill.'
+}
 
 /** Paper-account participation in profiles that broadcast. */
 export default function SyncedSection({ syncs, onUnsync }) {
@@ -38,6 +61,7 @@ export default function SyncedSection({ syncs, onUnsync }) {
           return <tr key={sync.handle}>
             <td><Link to={profilePath(sync.handle)}>{sync.displayName || sync.handle}</Link></td>
             <td><StatusMark kind={status.kind}>{status.label}</StatusMark></td>
+            <td className="tl-meta">{syncDetail(sync)}</td>
             <td><Unsync handle={sync.handle} onDone={onUnsync} /></td>
           </tr>
         })}

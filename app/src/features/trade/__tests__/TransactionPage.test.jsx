@@ -28,7 +28,7 @@ describe('transaction page', () => {
     )
 
     expect(screen.getByRole('heading', { name: 'LLY' })).toBeInTheDocument()
-    expect(screen.getByText(/Fills when the order is accepted, at the latest completed session close/)).toBeInTheDocument()
+    expect(screen.getByText(/Submitted now for the next eligible session opening/)).toBeInTheDocument()
     expect(screen.queryByLabelText('Date')).not.toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Eli Lilly & Co.' })).toBeInTheDocument()
     expect(screen.getByText('$10,000.00')).toBeInTheDocument()
@@ -42,9 +42,9 @@ describe('transaction page', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Target price' }))
     expect(screen.getByLabelText('Target price')).toBeInTheDocument()
-    expect(screen.getByText(/Buys if that close is at or below this price/)).toBeInTheDocument()
-    expect(screen.getByText(/evaluates this after that close, with the browser closed/)).toBeInTheDocument()
+    expect(screen.getByText(/Buys at an eligible opening at or below this price/)).toBeInTheDocument()
+    expect(screen.getByText(/Confirmation waits for verified daily data after the session closes/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Conditional' }))
-    expect(screen.getByText(/Buys if that close is at or above this price/)).toBeInTheDocument()
+    expect(screen.getByText(/Triggers at an eligible opening at or above this price/)).toBeInTheDocument()
   })
 })

@@ -20,7 +20,7 @@ describe('shared paper ticket', () => {
     expect(screen.getByLabelText('Order preview')).toHaveTextContent('$200.00')
     fireEvent.click(screen.getByRole('button', { name: 'Confirm simulated transaction' }))
     expect(await screen.findByText('Recorded: queued')).toBeInTheDocument()
-    expect(screen.getByText('Queued for simulation; not filled yet.')).toBeInTheDocument()
+    expect(screen.getByText('Pending for an eligible session and verified daily data. No fill has been recorded.')).toBeInTheDocument()
     expect(onRecorded).toHaveBeenCalledExactlyOnceWith(receipt)
     expect(post).toHaveBeenCalledWith('/executions', expect.objectContaining({ portfolioId: 'paper-a', price: 100, quantity: 2, requestId: expect.any(String) }))
   })

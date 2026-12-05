@@ -26,6 +26,13 @@ import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
 import { validateAndIngestDailyMarketData } from '../services/ai/aiMarketDataService.js'
 import { scheduledCoreSymbols } from '../services/securities/stockDirectory.js'
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
+import { resolveSessionFreshness } from '../services/fleet/sessionFreshnessService.js'
+import {
+  EVALUATION_KINDS,
+  EVALUATION_OUTCOMES,
+  hasRecordedEvaluation,
+  recordBotEvaluation
+} from '../services/fleet/botEvaluationService.js'
 
 export { getExpectedCompletedExchangeSession }
 
@@ -66,6 +73,7 @@ export async function runAiStrategyDailyJob({
 
   if (!activeSession) {
     console.warn(`[ai_daily_job] Fresh market data is unavailable from market engine. Skipping daily research cycle.`)
+    const expected = getExpectedCompletedExchangeSession(now)
     await recordPipelineStage({
       botId: bot.id,
       portfolioId: bot.portfolioId,
@@ -76,6 +84,20 @@ export async function runAiStrategyDailyJob({
       durationMs: Date.now() - startMs,
       prismaClient
     })
+    await recordBotEvaluation({
+      prismaClient,
+      botId: bot.id,
+      portfolioId: bot.portfolioId,
+      session: expected,
+      evaluationKind: EVALUATION_KINDS.SCHEDULED_AI_CLOSE,
+      symbolScope: 'UNIVERSE',
+      symbolsEvaluated: Array.isArray(bot.config?.tickers) ? bot.config.tickers : [],
+      outcome: EVALUATION_OUTCOMES.SKIPPED_STALE_DATA,
+      reasonCode: 'fresh_market_data_unavailable',
+      humanSummary: `Market data unavailable from Alpha Engine for expected session ${expected}`,
+      details: { expectedSession: expected },
+      evaluatedAt: now
+    }).catch(() => {})
     return {
       ok: true,
       skipped: true,
@@ -130,8 +152,9 @@ export async function runAiStrategyDailyJob({
 
   // 3. Stage 1: Market Data Freshness Validation: Require the exact expected completed exchange session
   if (!session && !force) {
-    const expectedSession = getExpectedCompletedExchangeSession(now)
-    if (activeSession < expectedSession) {
+    const freshness = resolveSessionFreshness({ latestSession: activeSession, now, clockMode: 'exchange' })
+    if (!freshness.fresh) {
+      const expectedSession = freshness.expectedSession
       console.warn(`[ai_daily_job] Market data gap: latest bar is ${activeSession}, expected completed exchange session is ${expectedSession}. Skipping new research cycle.`)
       await recordPipelineStage({
         botId: bot.id,
@@ -140,14 +163,28 @@ export async function runAiStrategyDailyJob({
         stage: 'market_data_ingestion',
         status: 'skipped',
         details: { latestBarDate: activeSession, expectedSession },
-        error: 'stale_market_data',
+        error: freshness.reasonCode,
         durationMs: Date.now() - startMs,
         prismaClient
       })
+      await recordBotEvaluation({
+        prismaClient,
+        botId: bot.id,
+        portfolioId: bot.portfolioId,
+        session: expectedSession || activeSession,
+        evaluationKind: EVALUATION_KINDS.SCHEDULED_AI_CLOSE,
+        symbolScope: 'UNIVERSE',
+        symbolsEvaluated: Array.isArray(bot.config?.tickers) ? bot.config.tickers : [],
+        outcome: EVALUATION_OUTCOMES.SKIPPED_STALE_DATA,
+        reasonCode: freshness.reasonCode,
+        humanSummary: freshness.humanSummary,
+        details: { latestBarDate: activeSession, expectedSession },
+        evaluatedAt: now
+      }).catch(() => {})
       return {
         ok: true,
         skipped: true,
-        reason: 'stale_market_data',
+        reason: freshness.reasonCode,
         latestBarDate: activeSession,
         expectedSession,
         fills: fillResults
@@ -313,6 +350,54 @@ export async function runAiStrategyDailyJob({
         prismaClient
       })
     }
+  }
+
+  const queuedExecs = Array.isArray(cycleResult?.createdExecutions) ? cycleResult.createdExecutions : []
+  const alreadyRecordedForSession = skipReason === 'already_executed_for_session' && await hasRecordedEvaluation({
+    prismaClient,
+    botId: bot.id,
+    evaluationKind: EVALUATION_KINDS.SCHEDULED_AI_CLOSE,
+    session: activeSession,
+    symbolScope: 'UNIVERSE'
+  })
+  if (!alreadyRecordedForSession && bot.portfolioId) {
+    const evalOutcome = queuedExecs.length > 0
+      ? EVALUATION_OUTCOMES.ORDER_ADMITTED
+      : researchSkipped
+        ? (skipReason === 'provider_disabled' || skipReason === 'paid_calls_disabled'
+            ? EVALUATION_OUTCOMES.PROVIDER_DISABLED
+            : skipReason === 'budget_exceeded' || skipReason === 'budget_capped'
+              ? EVALUATION_OUTCOMES.BUDGET_CAPPED
+              : EVALUATION_OUTCOMES.HOLD)
+        : EVALUATION_OUTCOMES.HOLD
+    const evalReason = queuedExecs.length > 0
+      ? 'orders_queued'
+      : (skipReason || 'no_actionable_signal')
+    const evalSummary = queuedExecs.length > 0
+      ? `AI research queued ${queuedExecs.length} order(s) for ${activeSession}`
+      : researchSkipped
+        ? `AI research skipped for ${activeSession}: ${skipReason}`
+        : `Reviewed universe for ${activeSession}: no orders queued`
+    await recordBotEvaluation({
+      prismaClient,
+      botId: bot.id,
+      portfolioId: bot.portfolioId,
+      session: activeSession,
+      evaluationKind: EVALUATION_KINDS.SCHEDULED_AI_CLOSE,
+      symbolScope: 'UNIVERSE',
+      symbolsEvaluated: Array.isArray(bot.config?.tickers) ? bot.config.tickers : [],
+      outcome: evalOutcome,
+      reasonCode: evalReason,
+      humanSummary: evalSummary,
+      executionId: queuedExecs[0]?.id ?? null,
+      details: {
+        actionableCount: cycleResult?.actionableCount ?? 0,
+        createdExecutionsCount: queuedExecs.length,
+        fillsCount: fillResults.filledExecutions?.length ?? 0,
+        equity: forwardEquity.currentEquity
+      },
+      evaluatedAt: now
+    }).catch(() => {})
   }
 
   console.log(`[ai_daily_job] Completed autonomous AI daily job for session ${activeSession}. Equity: $${forwardEquity.currentEquity} (${forwardEquity.returnPct}%)`)

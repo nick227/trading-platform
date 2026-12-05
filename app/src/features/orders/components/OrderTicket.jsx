@@ -19,11 +19,11 @@ export default function OrderTicket({ selectedStock, bankBalance, currentShares 
     </select>
     <label htmlFor={`${id}-mode`}>Paper transaction mode</label>
     <select id={`${id}-mode`} className="field-input" value={mode} onChange={event => setMode(event.target.value)}>
-      <option value="immediate">Immediate simulation</option>
+      <option value="immediate">Next-session market order</option>
       <option value="target_price" disabled>Target price — unavailable</option>
       <option value="conditional" disabled>Conditional — unavailable</option>
     </select>
-    {!supported && <p role="alert">This paper transaction mode is not supported yet. Choose immediate simulation.</p>}
+    {!supported && <p role="alert">This paper transaction mode is not supported yet. Choose a next-session market order.</p>}
     <label htmlFor={`${id}-quantity`}>Number of shares</label>
     <input id={`${id}-quantity`} className="field-input" inputMode="decimal" type="number" min="0.0001" step="0.0001" value={quantity} onChange={event => setQuantity(event.target.value)} />
     <p>Available cash: ${bankBalance.toFixed(2)} · Sellable manual shares: {currentShares}</p>

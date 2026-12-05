@@ -163,7 +163,7 @@ export async function createBacktest(userId, input = {}, { prismaClient = prisma
   if (outside.length) throw bad('unsupported_symbols', `${outside.join(', ')} ${outside.length === 1 ? 'isn’t' : 'aren’t'} supported. Choose from ${supported.join(', ')}.`, { allowed: supported })
 
   const executionModel = input.executionModel ?? 'next_open'
-  if (!EXECUTION_MODELS[executionModel]) throw bad('invalid_execution_model', 'Execution model must be next_open or same_close.')
+  if (!EXECUTION_MODELS[executionModel]) throw bad('invalid_execution_model', 'Execution model must be daily_session_v1, next_open or same_close.')
   const { start, end } = resolveRange(input, now)
 
   const owner = await prismaClient.user.findUnique({ where: { id: userId }, select: { riskSettings: true } })
@@ -221,10 +221,16 @@ export async function loadDataset({ symbols, start, end, regimeSymbols = [] }, {
   const tickers = [...new Set([BACKTEST_LIMITS.calendarTicker, ...symbols])]
   const raw = {}
   const sources = {}
+  const observations = []
   for (const t of tickers) {
     const r = await engine.getDailyBars(t, fetchStart, end)
     raw[t] = Array.isArray(r?.bars) ? r.bars : []
     sources[t] = r?.sha256 ?? null
+    // Research explicitly models zero transport delay after the source snapshot.
+    // This is not an operational receipt; no metadata is inferred from old bars.
+    for (const observation of r?.simulationObservations ?? []) {
+      observations.push({ ...observation, availableAt: observation.observedAt })
+    }
   }
   const ds = normalizeDataset(raw, { calendarTicker: BACKTEST_LIMITS.calendarTicker })
   const regimes = {}
@@ -235,8 +241,8 @@ export async function loadDataset({ symbols, start, end, regimeSymbols = [] }, {
   const coverage = Object.fromEntries(symbols.map((t) => [t, ds.availability[t] ?? null]))
   const late = symbols.filter((t) => coverage[t] && coverage[t].first > start)
   const issues = [...ds.issues, ...late.map((t) => ({ ticker: t, type: 'available_from', date: coverage[t].first }))]
-  const fingerprint = dataFingerprint({ bars: ds.bars, regimes, issues, calendar: ds.calendar, sources })
-  return { data: { bars: ds.bars, calendar: ds.calendar, regimes, unusable: ds.unusable }, issues, coverage, fingerprint }
+  const fingerprint = dataFingerprint({ bars: ds.bars, regimes, issues, calendar: ds.calendar, sources, ...(observations.length ? { observations } : {}) })
+  return { data: { bars: ds.bars, calendar: ds.calendar, regimes, unusable: ds.unusable, observations }, issues, coverage, fingerprint }
 }
 
 export const regimeSymbolsOf = (rules) => [...new Set((rules ?? []).filter((r) => r.type === 'trend_filter').map((r) => String(r.config?.symbol ?? 'SPY').toUpperCase()))]

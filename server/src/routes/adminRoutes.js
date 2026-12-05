@@ -9,6 +9,12 @@ import { getMarketDataHealth } from '../services/marketDataHealth.js'
 import { requireAdmin, requireRole } from '../middleware/requireAdmin.js'
 import { getPlatformFleetOverview, setPlatformFleetEnabled } from '../services/platformFleetService.js'
 import {
+  updatePlatformBotConfig,
+  setPlatformProfileBroadcasting,
+  runPlatformBotDiagnosticDryRun,
+  compareHistoricalFleetExperiments
+} from '../services/fleet/fleetAdminDiagnosticsService.js'
+import {
   getAdminOverview,
   getAdminActivity,
   listAdminUsers,
@@ -427,6 +433,70 @@ export default async function adminRoutes(app) {
       }
     })
   }
+
+  // PUT /api/admin/platform-fleet/:botId/config — update curated universe, cadence, and bounded notional cap
+  app.put('/platform-fleet/:botId/config', { preHandler: [adminOnly] }, async (request, reply) => {
+    try {
+      const result = await updatePlatformBotConfig(request.params.botId, request.body ?? {}, { actorUserId: request.user.id })
+      await logAdminAction({
+        adminId: request.user.id,
+        action: 'platform_fleet_config_updated',
+        targetType: 'bot',
+        targetId: request.params.botId,
+        payload: { before: result.before, after: result.after },
+        ipAddress: getIp(request)
+      })
+      return reply.send({ success: true, data: result })
+    } catch (err) {
+      return reply.code(err.statusCode ?? 500).send({
+        success: false, error: { code: err.code ?? 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message }
+      })
+    }
+  })
+
+  // POST /api/admin/platform-fleet/:botId/broadcasting — toggle linked public profile broadcasting
+  app.post('/platform-fleet/:botId/broadcasting', { preHandler: [adminOnly] }, async (request, reply) => {
+    try {
+      const result = await setPlatformProfileBroadcasting(request.params.botId, request.body?.broadcasting, { actorUserId: request.user.id })
+      await logAdminAction({
+        adminId: request.user.id,
+        action: 'platform_fleet_broadcasting_updated',
+        targetType: 'bot',
+        targetId: request.params.botId,
+        payload: result,
+        ipAddress: getIp(request)
+      })
+      return reply.send({ success: true, data: result })
+    } catch (err) {
+      return reply.code(err.statusCode ?? 500).send({
+        success: false, error: { code: err.code ?? 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message }
+      })
+    }
+  })
+
+  // POST /api/admin/platform-fleet/:botId/diagnostic-run — non-mutating readiness & risk dry run
+  app.post('/platform-fleet/:botId/diagnostic-run', { preHandler: [requireAdmin] }, async (request, reply) => {
+    try {
+      const result = await runPlatformBotDiagnosticDryRun(request.params.botId)
+      return reply.send({ success: true, data: result })
+    } catch (err) {
+      return reply.code(err.statusCode ?? 500).send({
+        success: false, error: { code: err.code ?? 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message }
+      })
+    }
+  })
+
+  // POST /api/admin/platform-fleet/experiments/compare — isolated daily_session_v1 historical comparison
+  app.post('/platform-fleet/experiments/compare', { preHandler: [requireAdmin] }, async (request, reply) => {
+    try {
+      const result = await compareHistoricalFleetExperiments(request.body ?? {})
+      return reply.send({ success: true, data: result })
+    } catch (err) {
+      return reply.code(err.statusCode ?? 500).send({
+        success: false, error: { code: err.code ?? 'ADMIN_PLATFORM_FLEET_ERROR', message: err.message }
+      })
+    }
+  })
 
   // GET /api/admin/ai/cycles — List autonomous AI research cycles with telemetry
   app.get('/ai/cycles', { preHandler: [requireAdmin] }, async (request, reply) => {

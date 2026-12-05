@@ -550,4 +550,75 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('program-rule-link')).toHaveAttribute('href', '/strategies/tmpl_alpha_research')
     expect(screen.getAllByText('No verified Alpha Engine signal for SPY')).toHaveLength(1)
   })
+
+  it('surfaces durable evaluation heartbeats on zero-trade Community rows and PublicProfilePage without changing the 6-column table', async () => {
+    vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
+      profiles: [
+        {
+          id: 'prof_eleanor',
+          handle: 'eleanor',
+          displayName: 'Eleanor',
+          profileKind: 'platform_personality',
+          symbols: ['MSFT', 'AAPL', 'AMZN'],
+          openPositions: 0,
+          simulatedCapital: 100000,
+          hasRecordedSimulation: true,
+          transactionCount: 0,
+          evaluationCadence: { label: 'Weekly', detail: 'Weekly post-close' },
+          lastTransactionAt: null,
+          lastEvaluationAt: '2026-11-27T21:30:00Z',
+          latestEvaluation: { session: '2026-11-27', outcome: 'hold', reasonCode: 'cadence_not_due', humanSummary: 'Weekly schedule not due today' },
+          broadcasting: true,
+          followerCount: 4,
+        },
+      ],
+    })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
+    vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
+
+    render(
+      <MemoryRouter initialEntries={['/profiles']}>
+        <ProfilesDirectoryPage />
+      </MemoryRouter>
+    )
+
+    const headers = (await screen.findAllByRole('columnheader')).map((h) => h.textContent.replace(/[↕↑↓]/g, '').trim())
+    expect(headers).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades', 'Last activity'])
+    expect(screen.getByText('Checked · Weekly schedule')).toBeInTheDocument()
+
+    cleanup()
+    vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
+      profile: {
+        id: 'prof_eleanor',
+        handle: 'eleanor',
+        displayName: 'Eleanor',
+        profileKind: 'platform_personality',
+        visibility: 'public',
+        headline: 'Fundamental, business-oriented',
+        broadcasting: true,
+        starter: { symbols: ['MSFT', 'AAPL', 'AMZN'], methodology: 'Evidence-first', aggressiveness: 3, riskTolerance: 3 },
+        followerCount: 4,
+        syncedCount: 2,
+      },
+      viewerRelationship: { authenticated: false, isOwner: false, isFollowing: false, synced: false },
+      capabilities: {
+        follow: { available: true, requiresAuth: true },
+        personalitySync: { available: false, broadcasting: true, synced: false, requiresAuth: true, reason: 'sign_in_required' },
+      },
+      latestEvaluation: { session: '2026-11-27', outcome: 'hold', reasonCode: 'cadence_not_due', humanSummary: 'Weekly schedule not due on mid-week session', evaluatedAt: '2026-11-27T21:30:00Z' },
+      recentEvaluations: [{ id: 'ev1', session: '2026-11-27', outcome: 'hold', reasonCode: 'cadence_not_due', humanSummary: 'Weekly schedule not due on mid-week session', evaluatedAt: '2026-11-27T21:30:00Z' }],
+      publishedResearch: [],
+      schedules: [],
+      bots: [],
+      activity: [],
+      receivedActivity: [],
+      simulation: null,
+    })
+
+    renderProfileRoute('eleanor')
+    expect(await screen.findByTestId('profile-activity-heartbeat')).toHaveTextContent('Last check (2026-11-27): Weekly schedule not due on mid-week session')
+    expect(screen.getByText('Weekly schedule not due on mid-week session')).toBeInTheDocument()
+  })
 })

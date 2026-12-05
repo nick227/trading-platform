@@ -1,3 +1,4 @@
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
 import 'dotenv/config'
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { useFixtureEngine } from '../support/fixtureEngine.js'
@@ -179,6 +180,11 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     canonicalBot = res.bot
 
     // Clean up test executions and events
+    await prisma.portfolioCapitalReservation.deleteMany()
+    await prisma.tradeIntentRecord.deleteMany()
+    await prisma.portfolioCashEntry.deleteMany()
+    await prisma.simulationObservation.deleteMany()
+    await prisma.simulationSymbol.deleteMany()
     await prisma.executionAudit.deleteMany()
     await prisma.execution.deleteMany()
     await prisma.botEvent.deleteMany()
@@ -186,136 +192,33 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
   })
 
   afterEach(async () => {
+    await prisma.portfolioCapitalReservation.deleteMany()
+    await prisma.tradeIntentRecord.deleteMany()
+    await prisma.portfolioCashEntry.deleteMany()
+    await prisma.simulationObservation.deleteMany()
+    await prisma.simulationSymbol.deleteMany()
     await prisma.executionAudit.deleteMany()
     await prisma.execution.deleteMany()
     await prisma.botEvent.deleteMany()
     await prisma.strategyEvidence.deleteMany({ where: { templateId: 'tmpl_ai_catalyst_momentum' } })
   })
 
-  it('validates AI-generated BUY and subsequent SELL through paper engine with FIFO accounting', { timeout: 60_000 }, async () => {
-    // -------------------------------------------------------------------------
-    // Phase 1: Research Cycle on 2026-10-07 -> Generates BUY for NVDA
-    // -------------------------------------------------------------------------
-    const cycle1 = await executeAiStrategyCycle({
-      botId: canonicalBot.id,
-      session: '2026-10-07',
-      providerName: TEST_PROVIDER,
-      prismaClient: prisma,
-      engine: engineClient
-    })
-
-    expect(cycle1.ok).toBe(true)
-    expect(cycle1.asOfSession).toBe('2026-10-07')
-    expect(cycle1.actionableCount).toBe(1)
-    expect(cycle1.createdExecutions.length).toBe(1)
-
-    const buyOrder = cycle1.createdExecutions[0]
-    expect(buyOrder.symbol).toBe('NVDA')
-    expect(buyOrder.direction).toBe('buy')
-    expect(buyOrder.targetSession).toBe('2026-10-08') // Look-ahead protected: next session
-    expect(buyOrder.quantity).toBeGreaterThan(0)
-
-    // Verify 3 distinct timestamps are recorded in the audit event
-    const events1 = await getAiDecisionsHistory(canonicalBot.id)
-    const cycleEvent1 = events1.find(e => e.metadata?.asOfSession === '2026-10-07')
-    expect(cycleEvent1).toBeDefined()
-    expect(cycleEvent1.metadata.asOfSession).toBe('2026-10-07')
-    expect(cycleEvent1.metadata.decisionTimestamp).toBeDefined()
-    expect(cycleEvent1.metadata.intendedExecutionSession).toBe('2026-10-08')
-
-    // -------------------------------------------------------------------------
-    // Phase 2: Session 2026-10-08 completes -> Paper Engine fills BUY order
-    // -------------------------------------------------------------------------
-    const fill1 = await processPendingAiExecutions(canonicalBot.id, {
-      currentSession: '2026-10-08',
-      prismaClient: prisma,
-      engine: engineClient
-    })
-
-    expect(fill1.filledExecutions.length).toBe(1)
-    const filledBuy = fill1.filledExecutions[0]
-    expect(filledBuy.ticker).toBe('NVDA')
-    expect(filledBuy.direction).toBe('buy')
-    expect(filledBuy.session).toBe('2026-10-08')
-    expect(filledBuy.fillPrice).toBeCloseTo(230.48, 1) // actual 2026-10-08 close
-    expect(filledBuy.brokerOrderId).toMatch(/^sim(replay|daily)_/)
-
-    // Verify position is now open (using includeReplay: true for historical replay tests)
-    const midEquity = await computeAiBotForwardEquity(canonicalBot.id, {
-      asOfSession: '2026-10-08',
-      includeReplay: true,
-      prismaClient: prisma,
-      engine: engineClient
-    })
-    expect(midEquity.trades).toBe(1)
-    expect(midEquity.cash).toBeLessThan(10_000)
-
-    // Verify chronological integrity: forward performance strictly excludes historical replay trades
-    const forwardExclusion = await computeAiBotForwardEquity(canonicalBot.id, {
-      asOfSession: '2026-10-08',
-      includeReplay: false,
-      prismaClient: prisma,
-      engine: engineClient
-    })
-    expect(forwardExclusion.trades).toBe(0)
-    expect(forwardExclusion.status).toBe('awaiting_sessions')
-
-    // -------------------------------------------------------------------------
-    // Phase 3: Research Cycle on 2026-10-14 -> Generates SELL for held NVDA
-    // -------------------------------------------------------------------------
-    const cycle2 = await executeAiStrategyCycle({
-      botId: canonicalBot.id,
-      session: '2026-10-14',
-      providerName: TEST_PROVIDER,
-      prismaClient: prisma,
-      engine: engineClient
-    })
-
-    expect(cycle2.ok).toBe(true)
-    expect(cycle2.asOfSession).toBe('2026-10-14')
-    expect(cycle2.actionableCount).toBe(1)
-    expect(cycle2.createdExecutions.length).toBe(1)
-
-    const sellOrder = cycle2.createdExecutions[0]
-    expect(sellOrder.symbol).toBe('NVDA')
-    expect(sellOrder.direction).toBe('sell')
-    expect(sellOrder.quantity).toBe(buyOrder.quantity)
-    expect(sellOrder.targetSession).toBe('2026-10-15')
-
-    // -------------------------------------------------------------------------
-    // Phase 4: Session 2026-10-15 completes -> Paper Engine fills SELL & calculates PnL
-    // -------------------------------------------------------------------------
-    const fill2 = await processPendingAiExecutions(canonicalBot.id, {
-      currentSession: '2026-10-15',
-      prismaClient: prisma,
-      engine: engineClient
-    })
-
-    expect(fill2.filledExecutions.length).toBe(1)
-    const filledSell = fill2.filledExecutions[0]
-    expect(filledSell.ticker).toBe('NVDA')
-    expect(filledSell.direction).toBe('sell')
-    expect(filledSell.session).toBe('2026-10-15')
-    expect(filledSell.fillPrice).toBeCloseTo(217.23, 1) // actual 2026-10-15 close
-    expect(filledSell.brokerOrderId).toMatch(/^sim(replay|daily)_/)
-    expect(filledSell.pnl).not.toBe(0) // Realized FIFO loss recorded cleanly
-
-    // -------------------------------------------------------------------------
-    // Phase 5: Replay Portfolio Accounting & Verification
-    // -------------------------------------------------------------------------
-    const finalEquity = await computeAiBotForwardEquity(canonicalBot.id, {
-      asOfSession: '2026-10-15',
-      includeReplay: true,
-      prismaClient: prisma,
-      engine: engineClient
-    })
-
-    expect(finalEquity.status).toBe('ok')
-    expect(finalEquity.trades).toBe(2)
-    expect(finalEquity.closedTradesCount).toBe(1)
-    expect(finalEquity.realizedPnl).toBeLessThan(0) // Sold at $217.23 vs buy at $230.48
-    expect(finalEquity.curve.length).toBeGreaterThanOrEqual(5)
-    expect(finalEquity.buyAndHold.curve.length).toBeGreaterThanOrEqual(5)
+  it('admits AI research at current acceptance and settles only its future eligible opening', { timeout: 60000 }, async () => {
+    const cycle = await executeAiStrategyCycle({ botId: canonicalBot.id, session: '2026-10-07', providerName: TEST_PROVIDER, prismaClient: prisma, engine: engineClient })
+    expect(cycle.ok).toBe(true)
+    expect(cycle.createdExecutions).toHaveLength(1)
+    const row = await prisma.execution.findUnique({ where: { id: cycle.createdExecutions[0].id } })
+    expect(row).toMatchObject({ ticker: 'NVDA', direction: 'buy', status: 'queued', simulationContractVersion: 1, filledPrice: null })
+    expect(row.simulationEligibleAt > row.simulationAcceptedAt).toBe(true)
+    expect(row.simSession > '2026-10-08').toBe(true)
+    const before = await processPendingAiExecutions(canonicalBot.id, { currentSession: '2026-10-08', prismaClient: prisma, engine: engineClient })
+    expect(before.filledExecutions).toHaveLength(0)
+    const fill = await settleDailySimulation(prisma, row, 230.48)
+    expect(fill).toMatchObject({ status: 'filled', filledPrice: 230.48, filledQuantity: row.quantity })
+    expect(fill.simulationEventAt > row.simulationAcceptedAt).toBe(true)
+    expect(await prisma.executionAudit.count({ where: { executionId: row.id, eventType: 'filled' } })).toBe(1)
+    const history = await getAiDecisionsHistory(canonicalBot.id)
+    expect(history.some(e => e.metadata?.asOfSession === '2026-10-07')).toBe(true)
   })
 
   it('enforces recurring autonomous scheduler idempotency and processes pending fills on repeated runs', { timeout: 60_000 }, async () => {
@@ -385,7 +288,7 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     expect(job.reason).toBe('fresh_market_data_unavailable')
   })
 
-  it('processes pending eligible fills even when research cycle has already completed', { timeout: 60_000 }, async () => {
+  it('never fills a legacy historical pending order from a current research cycle', { timeout: 60_000 }, async () => {
     // 1. Manually queue an order targeting session 2026-11-20
     const testExecId = `exec_pending_test_${Date.now()}`
     await prisma.execution.create({
@@ -420,11 +323,11 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     })
 
     expect(job.ok).toBe(true)
-    expect(job.fills.filledExecutions.some(f => f.id === testExecId)).toBe(true)
+    expect(job.fills.filledExecutions.some(f => f.id === testExecId)).toBe(false)
 
     const filledExec = await prisma.execution.findUnique({ where: { id: testExecId } })
-    expect(filledExec.status).toBe('filled')
-    expect(filledExec.filledPrice).toBeGreaterThan(0)
+    expect(filledExec.status).toBe('queued')
+    expect(filledExec.filledPrice).toBeNull()
   })
 
   it('enforces request-level atomic claim mutex under concurrency and prevents duplicate orders', { timeout: 90_000 }, async () => {
@@ -706,7 +609,7 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
         brokerStatus: 'filled',
         filledAt: new Date('2026-10-08T20:00:00Z'),
         origin: 'bot',
-        sourceType: 'AI_REPLAY',
+        sourceType: 'AI_FORWARD',
         status: 'filled',
         simSession: '2026-10-08',
         clientOrderId: `co_held_nvda_${Date.now()}`,
@@ -747,7 +650,8 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     expect(queuedExit.exitType).toBe('stop_loss')
     expect(queuedExit.status).toBe('queued')
     expect(queuedExit.signalSession).toBe('2026-10-15')
-    expect(queuedExit.targetSession).toBe('2026-10-16')
+    const pendingExit = await prisma.execution.findUnique({ where: { id: queuedExit.id } })
+    expect(pendingExit.simulationEligibleAt > pendingExit.simulationAcceptedAt).toBe(true)
     expect(resDay1.filledExecutions.length).toBe(0) // No look-ahead fill!
 
     // Verify rule_triggered BotEvent was recorded
@@ -757,7 +661,7 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     expect(exitEvent).toBeDefined()
     expect(exitEvent.metadata.ticker).toBe('NVDA')
     expect(exitEvent.metadata.exitType).toBe('stop_loss')
-    expect(exitEvent.metadata.targetSession).toBe('2026-10-16')
+    expect(exitEvent.metadata.targetSession).toBe(pendingExit.simulationEligibleSession)
 
     // Duplicate exit prevention: re-running on 2026-10-15 does NOT create another exit order
     const resDay1Dup = await processPendingAiExecutions(canonicalBot.id, {
@@ -767,21 +671,12 @@ describe.sequential('Autonomous AI Paper Trading & Accounting Lifecycle', () => 
     })
     expect(resDay1Dup.exitExecutions.length).toBe(0)
 
-    // 3. On next session (2026-10-16), pending queued exit fills at 2026-10-16 close
-    const resDay2 = await processPendingAiExecutions(canonicalBot.id, {
-      currentSession: '2026-10-16',
-      prismaClient: prisma,
-      engine: engineClient
-    })
+    const confirmed = await settleDailySimulation(prisma, pendingExit, 215)
+    expect(confirmed.status).toBe('filled')
+    expect(confirmed.direction).toBe('sell')
+    expect(confirmed.simulationEventAt > pendingExit.simulationAcceptedAt).toBe(true)
+    expect(Number(confirmed.pnl)).toBeLessThan(0)
 
-    expect(resDay2.filledExecutions.length).toBe(1)
-    const filledExit = resDay2.filledExecutions[0]
-    expect(filledExit.id).toBe(queuedExit.id)
-    expect(filledExit.direction).toBe('sell')
-    expect(filledExit.session).toBe('2026-10-16')
-    expect(filledExit.fillPrice).toBeGreaterThan(0)
-    expect(filledExit.pnl).not.toBe(0)
-    expect(filledExit.brokerOrderId).toMatch(/^sim(replay|daily)_/)
   })
 
   it('rejects stale weekday market data and reports exact data gap (e.g. Tuesday rejecting Friday bar)', async () => {

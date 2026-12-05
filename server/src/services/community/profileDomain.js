@@ -49,7 +49,7 @@ const FORBIDDEN_AGENT_CONFIG_KEYS = new Set([
 const ALLOWED_PROFILE_CREATE_KEYS = new Set([
   'handle', 'displayName', 'profileKind', 'visibility', 'headline', 'philosophy',
   'methodologyTags', 'researchPartnerId', 'publishedAgentSnapshotId',
-  'featuredScheduleId', 'featuredPortfolioId'
+  'featuredScheduleId', 'featuredPortfolioId', 'broadcasting'
 ])
 
 const ALLOWED_PROFILE_UPDATE_KEYS = new Set([
@@ -292,6 +292,21 @@ export function validatePublicProfileInput(rawInput, { ownerUserId, actorIsPlatf
     )
   }
 
+  let broadcasting = false
+  let broadcastingSince = null
+  if ('broadcasting' in data && data.broadcasting !== undefined) {
+    if (typeof data.broadcasting !== 'boolean') {
+      throw new CommunityValidationError('broadcasting must be true or false', { field: 'broadcasting' })
+    }
+    broadcasting = data.broadcasting
+  } else if (profileKind === 'platform_personality' && featuredPortfolioId) {
+    broadcasting = true
+  }
+  if (broadcasting && !featuredPortfolioId) {
+    throw new CommunityValidationError('Choose a paper portfolio on this profile before broadcasting.', { field: 'broadcasting' })
+  }
+  if (broadcasting) broadcastingSince = new Date()
+
   return freezeDeep({
     ownerUserId: ownerId,
     primaryOwnerKey: profileKind === 'member' ? ownerId : null,
@@ -305,7 +320,9 @@ export function validatePublicProfileInput(rawInput, { ownerUserId, actorIsPlatf
     researchPartnerId,
     publishedAgentSnapshotId,
     featuredScheduleId,
-    featuredPortfolioId
+    featuredPortfolioId,
+    broadcasting,
+    broadcastingSince
   })
 }
 

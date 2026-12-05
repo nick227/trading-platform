@@ -1,3 +1,4 @@
+import { executionSession, publicPaperInstruction } from './botAccountingService.js'
 /**
  * Recorded paper-trading results of TradeLoom's own platform bots — the public read.
  *
@@ -37,7 +38,7 @@ export function firstSessionOnOrAfter(date) {
   return d
 }
 
-const fillSession = (f) => f.simSession || new Date(f.filledAt || f.createdAt).toISOString().slice(0, 10)
+const fillSession = executionSession
 
 /**
  * Pure: equity curve, benchmark and current snapshot from recorded fills and daily closes.
@@ -188,8 +189,44 @@ async function platformBots(prismaClient) {
   })
 }
 
+const BOT_EVAL_KIND_MAP = Object.freeze({
+  order_admitted: 'order',
+  blocked_by_risk: 'held_by_risk',
+  paused: 'paused',
+  error: 'error'
+})
+
+function serializeBotEvaluation(ev) {
+  return {
+    id: ev.id,
+    session: ev.session,
+    evaluationKind: ev.evaluationKind,
+    outcome: ev.outcome,
+    reasonCode: ev.reasonCode ?? null,
+    humanSummary: ev.humanSummary,
+    symbolsEvaluated: Array.isArray(ev.symbolsEvaluated) ? ev.symbolsEvaluated : [],
+    evaluatedAt: ev.evaluatedAt
+  }
+}
+
+function mergeEvaluationActivity(eventActivity, evaluations, limit = 40) {
+  const seen = new Set(eventActivity.map(a => `${new Date(a.at).toISOString().slice(0, 10)}|${a.summary}`))
+  const evalItems = evaluations
+    .filter(ev => ev.humanSummary && !seen.has(`${new Date(ev.evaluatedAt).toISOString().slice(0, 10)}|${ev.humanSummary}`))
+    .map(ev => ({
+      at: ev.evaluatedAt,
+      kind: BOT_EVAL_KIND_MAP[ev.outcome] ?? 'waiting',
+      summary: ev.humanSummary,
+      humanSummary: ev.humanSummary,
+      reason: ev.reasonCode ?? ev.outcome
+    }))
+  return [...eventActivity, ...evalItems]
+    .sort((a, b) => new Date(b.at) - new Date(a.at))
+    .slice(0, limit)
+}
+
 async function computeBot(bot, { prismaClient, engine, today, detail }) {
-  const [template, owner, allFills, lastEvent] = await Promise.all([
+  const [template, owner, allFills, lastEvent, evalRows] = await Promise.all([
     prismaClient.botTemplate.findUnique({ where: { id: bot.templateId } }),
     prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } }),
     loadBotFills(bot.id, { prismaClient }),
@@ -197,7 +234,15 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
       where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped'] } },
       orderBy: { createdAt: 'desc' },
       select: { createdAt: true }
-    })
+    }),
+    typeof prismaClient.botEvaluation?.findMany === 'function'
+      ? prismaClient.botEvaluation.findMany({
+          where: { botId: bot.id },
+          orderBy: { evaluatedAt: 'desc' },
+          take: detail ? 25 : 1,
+          select: { id: true, session: true, evaluationKind: true, outcome: true, reasonCode: true, humanSummary: true, symbolsEvaluated: true, evaluatedAt: true }
+        }).catch(() => [])
+      : []
   ])
   // Forward results only: historical replays are research, not this bot's record.
   const fills = allFills.filter((f) => f.sourceType !== 'AI_REPLAY')
@@ -209,6 +254,18 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
   const perf = buildRecordedPerformance({ startingCapital, sessions, fills, closes })
   const stop = readEmergencyStop(owner?.riskSettings)
   const lastFill = fills.at(-1) ?? null
+  const recentEvaluations = Array.isArray(evalRows) ? evalRows.map(serializeBotEvaluation) : []
+  const latestEvaluation = recentEvaluations[0] ?? null
+  const eventEvalMs = lastEvent?.createdAt ? new Date(lastEvent.createdAt).getTime() : 0
+  const ledEvalMs = latestEvaluation?.evaluatedAt ? new Date(latestEvaluation.evaluatedAt).getTime() : 0
+  const lastEvaluationAt = Math.max(eventEvalMs, ledEvalMs) > 0
+    ? (ledEvalMs >= eventEvalMs ? latestEvaluation.evaluatedAt : lastEvent.createdAt)
+    : null
+  const configuredSymbols = Array.isArray(bot.config?.tickers)
+    ? bot.config.tickers
+    : Array.isArray(bot.config?.universe?.symbols)
+      ? bot.config.universe.symbols
+      : []
 
   const summary = {
     templateId: bot.templateId,
@@ -235,8 +292,11 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
     closedTrades: perf.closedTrades,
     transactionCount: perf.fillCount,
     openPositions: perf.positions.length,
+    symbols: configuredSymbols,
+    cadence: bot.config?.research?.cadence ?? bot.config?.personality?.cadence ?? 'daily',
     lastTransactionAt: lastFill?.filledAt ?? null,
-    lastEvaluationAt: lastEvent?.createdAt ?? null
+    lastEvaluationAt,
+    latestEvaluation
   }
   if (!detail) return summary
 
@@ -246,11 +306,17 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
     take: 400,
     select: { type: true, detail: true, metadata: true, createdAt: true }
   })
+  const instructions = await prismaClient.execution.findMany({
+    where: { botId: bot.id, portfolioId: bot.portfolioId, userId: bot.userId, simulationContractVersion: 1, status: { not: 'filled' } },
+    orderBy: [{ createdAt: 'desc' }, { id: 'desc' }], take: 50
+  })
   const rules = await prismaClient.botRule.findMany({ where: { botId: bot.id }, orderBy: { createdAt: 'asc' } })
+  const activity = mergeEvaluationActivity(summarizeActivity(events), recentEvaluations)
   return {
     ...summary,
     disclosure: DISCLOSURE,
     positions: perf.positions,
+    instructions: instructions.map(publicPaperInstruction),
     transactions: [...fills].reverse().map((f) => ({
       id: f.id,
       session: fillSession(f),
@@ -266,11 +332,12 @@ async function computeBot(bot, { prismaClient, engine, today, detail }) {
     curve: perf.curve,
     benchmark: perf.benchmark,
     fees: perf.fees,
-    activity: summarizeActivity(events),
+    activity,
+    recentEvaluations,
     configuration: {
-      symbols: bot.config?.tickers ?? [],
+      symbols: bot.config?.tickers ?? bot.config?.universe?.symbols ?? [],
       capital: startingCapital,
-      maxOrderNotional: bot.config?.maxOrderNotional ?? null,
+      maxOrderNotional: bot.config?.maxOrderNotional ?? bot.config?.execution?.maxOrderNotional ?? null,
       direction: bot.config?.direction ?? null,
       rules: rules.filter((r) => r.enabled).map((r) => ({ name: r.name, type: r.type, config: r.config })),
       exitRules: bot.config?.exit?.rules ?? []

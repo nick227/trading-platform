@@ -35,7 +35,7 @@ export async function getManualPaperContext(userId, { portfolioId = null, ticker
       availableCash: Math.max(0, microsToDollars(resources.availableCashMicros)),
       holdings, manualHoldings, sellableShares: Math.max(0, held - reservedShares),
       pendingOrders: rows.filter(row => ACTIVE_EXECUTION_STATUSES.includes(row.status)),
-      observation: priceAvailable ? { symbol: ticker, price, session: quote.session, source: quote.source ?? 'alpha-engine', model: 'daily_close' } : null,
+      observation: priceAvailable ? { symbol: ticker, price, session: quote.session, source: quote.source ?? 'alpha-engine', model: 'reservation_estimate' } : null,
       priceError: priceAvailable ? null : 'A recent simulation session close is unavailable'
     }
   })

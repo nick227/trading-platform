@@ -5,6 +5,7 @@ import prisma from './loaders/prisma.js'
 import { startSchedulers } from './jobs/scheduler.js'
 import { warmCache } from './clients/engine.js'
 import { ensurePlatformFleet } from './services/platformFleetService.js'
+import { adoptPlatformPersonalities } from './services/community/platformPersonalities.js'
 
 async function start() {
   const app = await createApp()
@@ -15,7 +16,19 @@ async function start() {
   // TradeLoom's own paper bots (one per rule-based strategy). Opt-in per environment.
   if (process.env.ENABLE_PLATFORM_FLEET === 'true') {
     ensurePlatformFleet()
-      .then((r) => console.log('[platform_fleet]', JSON.stringify(r.map(({ templateId, status }) => ({ templateId, status })))))
+      .then((r) => {
+        console.log('[platform_fleet]', JSON.stringify(r.map(({ templateId, status }) => ({ templateId, status }))))
+        return adoptPlatformPersonalities({ apply: true })
+          .then((adopted) => {
+            const summary = adopted.results.map(({ botId, status, handle, broadcastingEnabled }) => ({
+              botId,
+              status,
+              handle,
+              broadcastingEnabled: Boolean(broadcastingEnabled),
+            }))
+            console.log('[platform_personalities]', JSON.stringify(summary))
+          })
+      })
       .catch((err) => console.error('[platform_fleet] provisioning failed:', err?.message ?? err))
   }
 

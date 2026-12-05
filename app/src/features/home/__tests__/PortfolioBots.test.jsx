@@ -63,6 +63,50 @@ describe('Portfolio is the paper account', () => {
     expect(await screen.findByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
     expect(screen.getByText('Nothing has happened yet.')).toBeInTheDocument()
   })
+
+  it('communicates meaningful non-trade Sync status and evaluations on Portfolio when no fills exist', async () => {
+    get.mockImplementation(async (path) => {
+      if (path === '/account/valuation') return { source: 'simulated', simulated: true, environment: 'internal_sim', startingCash: 10000, cash: 10000, availableCash: 10000, equity: 10000, fillCount: 0, positions: [] }
+      if (path === '/portfolios') return []
+      if (path === '/community/syncs') {
+        return {
+          syncs: [
+            {
+              handle: 'julian',
+              displayName: 'Julian',
+              broadcasting: true,
+              simulationStatus: 'waiting_for_source',
+              sourceBotEnabled: true,
+              pendingOrders: 0,
+              latestEvaluation: { session: '2026-12-02', outcome: 'hold', reasonCode: 'hold_no_signal', humanSummary: 'Reviewed 10 symbols; no qualifying entry.', evaluatedAt: '2026-12-02T21:30:00Z' },
+              syncedSince: '2026-11-30T09:03:56Z',
+            },
+            {
+              handle: 'maya',
+              displayName: 'Maya',
+              broadcasting: false,
+              simulationStatus: 'not_broadcasting',
+              sourceBotEnabled: false,
+              pendingOrders: 0,
+              syncedSince: '2026-11-30T11:20:24Z',
+            },
+          ],
+        }
+      }
+      if (path === '/community/saved-buy-lists') return { buyLists: [] }
+      if (path === '/bots') return []
+      if (path === '/risk/kill-switch') return { active: false }
+      throw new Error(`unexpected GET ${path}`)
+    })
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
+    expect(await screen.findByText('All cash — no trades yet.')).toBeInTheDocument()
+    expect(screen.getByText('Not broadcasting')).toBeInTheDocument()
+    expect(screen.getByText('Broadcasting paused on this profile.')).toBeInTheDocument()
+    expect(screen.getByText('Waiting for activity')).toBeInTheDocument()
+    expect(screen.getByText(/Last check \(2026-12-02\): Reviewed 10 symbols; no qualifying entry\./)).toBeInTheDocument()
+    expect(screen.getByText(/Julian checked \(2026-12-02\): Reviewed 10 symbols; no qualifying entry\./)).toBeInTheDocument()
+    expect(screen.getByText(/Maya: broadcasting paused — Sync inactive/)).toBeInTheDocument()
+  })
 })
 
 function Where() {

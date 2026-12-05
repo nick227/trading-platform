@@ -117,6 +117,25 @@ export function TransactionsTable({ transactions = [], emptyTitle = 'No transact
   </SortableTable>
 }
 
+const INSTRUCTION_STATUS = {
+  queued: 'Pending',
+  refused: 'Refused',
+  cancelled: 'Cancelled',
+  expired: 'Expired',
+  failed: 'Failed',
+}
+
+export function InstructionsTable({ instructions = [] }) {
+  if (!instructions.length) return <p className="tl-meta" data-testid="instructions-empty">No pending or unfilled instructions.</p>
+  return <div className="tl-internal-scroll"><table className="tl-table" aria-label="Paper instructions" data-testid="instructions-table">
+    <thead><tr><th>Submitted</th><th>Instruction</th><th>Shares</th><th>Eligible session</th><th>Status</th><th>Reason</th></tr></thead>
+    <tbody>{instructions.map(row => <tr key={row.id}>
+      <td>{dateTime(row.acceptedAt)}</td><td>{row.side === 'buy' ? 'Buy' : 'Sell'} {row.symbol}</td>
+      <td>{shares(row.quantity)}</td><td>{row.eligibleSession ? sessionDate(row.eligibleSession, { year: true }) : '—'}</td>
+      <td>{INSTRUCTION_STATUS[row.status] ?? row.status}</td><td>{row.reason ? row.reason.replaceAll('_', ' ') : 'Awaiting evaluation'}</td>
+    </tr>)}</tbody></table></div>
+}
+
 export function ActivityList({ activity = [], compactEmpty = false }) {
   const rows = cleanActivityRows(activity)
   if (!rows.length) {
@@ -139,8 +158,14 @@ export function ActivityList({ activity = [], compactEmpty = false }) {
 /** The bot's most recent check and what came of it — the newest activity entry. */
 export function LatestCheck({ bot }) {
   const latest = bot.activity?.[0] ?? null
-  const at = bot.lastEvaluationAt ?? latest?.at ?? null
-  const message = explainLatest(latest) ?? (at ? 'Checked — nothing to report yet.' : 'Not checked yet.')
+  const durable = bot.latestEvaluation ?? null
+  const latestAtMs = latest?.at ? new Date(latest.at).getTime() : 0
+  const durableAtMs = durable?.evaluatedAt ? new Date(durable.evaluatedAt).getTime() : 0
+  const preferDurable = Boolean(durable && (!latest || durableAtMs >= latestAtMs))
+  const at = (preferDurable ? durable.evaluatedAt : null) ?? bot.lastEvaluationAt ?? latest?.at ?? durable?.evaluatedAt ?? null
+  const message = preferDurable
+    ? (durable.humanSummary || explainLatest({ kind: 'waiting', summary: durable.humanSummary, reason: durable.reasonCode }))
+    : (explainLatest(latest) ?? (at ? 'Checked — nothing to report yet.' : 'Not checked yet.'))
   return (
     <div className="tl-notice" data-testid="recorded-latest-check">
       <strong>Latest check{at ? `, ${dateTime(at)}` : ''}:</strong> {message}
@@ -164,6 +189,8 @@ export default function RecordedPerformance({ bot }) {
       <HoldingsTable positions={bot.positions} compactEmpty />
       <h3 className="tl-content-subheading">Transaction history</h3>
       <TransactionsTable transactions={bot.transactions} compactEmpty />
+      <h3 className="tl-content-subheading">Paper instructions</h3>
+      <InstructionsTable instructions={bot.instructions} />
       <h3 className="tl-content-subheading">Recent activity</h3>
       <ActivityList activity={bot.activity} compactEmpty />
       <p className="tl-public-disclosure tl-small tl-muted">{RECORDED_DISCLOSURE}</p>

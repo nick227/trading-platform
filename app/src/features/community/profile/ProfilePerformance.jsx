@@ -1,4 +1,4 @@
-import { PerformanceChart, HoldingsTable } from '../../platformBots/RecordedPerformance'
+import { PerformanceChart, HoldingsTable, TransactionsTable, InstructionsTable } from '../../platformBots/RecordedPerformance'
 import { historyNote } from '../../platformBots/platformBotsApi'
 import { ContentState } from '../../../components/content/ContentBlocks'
 import { money, signedMoney, tone } from '../../../ui/format'
@@ -12,12 +12,22 @@ export default function ProfilePerformance({ simulation }) {
   const positions = simulation.positions || []
   if (!traded && !positions.length) {
     return (
-      <section className="tl-card-shell" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>
-        <h2 className="tl-section-title">Paper portfolio</h2>
-        <p className="tl-metric">{money(simulation.equity)}</p>
-        <p className="tl-meta">{historyNote(simulation)} · 0 open positions</p>
-        <p className="tl-meta">{simulation.disclosure}</p>
-      </section>
+      <>
+        <section className="tl-card-shell" data-testid="profile-recorded-simulation" data-history={simulation.historyState}>
+          <h2 className="tl-section-title">Paper portfolio</h2>
+          <p className="tl-metric">{money(simulation.equity)}</p>
+          <p className="tl-meta">{historyNote(simulation)} · 0 open positions</p>
+          <p className="tl-meta">{simulation.disclosure}</p>
+        </section>
+        <section className="tl-card-shell" aria-label="Transaction history">
+          <h2 className="tl-section-title">Transaction history</h2>
+          <TransactionsTable transactions={simulation.transactions} />
+        </section>
+        <section className="tl-card-shell" aria-label="Paper instructions">
+          <h2 className="tl-section-title">Paper instructions</h2>
+          <InstructionsTable instructions={simulation.instructions} />
+        </section>
+      </>
     )
   }
   return (
@@ -43,6 +53,14 @@ export default function ProfilePerformance({ simulation }) {
         {positions.length
           ? <HoldingsTable positions={positions} />
           : <p className="tl-body">No holdings recorded.</p>}
+      </section>
+      <section className="tl-card-shell" aria-label="Transaction history">
+        <h2 className="tl-section-title">Transaction history</h2>
+        <TransactionsTable transactions={simulation.transactions} />
+      </section>
+      <section className="tl-card-shell" aria-label="Paper instructions">
+        <h2 className="tl-section-title">Paper instructions</h2>
+        <InstructionsTable instructions={simulation.instructions} />
       </section>
     </>
   )

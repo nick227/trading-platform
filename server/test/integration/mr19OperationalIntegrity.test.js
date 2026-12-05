@@ -1,3 +1,4 @@
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
 import { describe, it, expect, beforeAll, afterAll } from 'vitest'
 import { randomUUID } from 'node:crypto'
 import prisma from '../../src/loaders/prisma.js'
@@ -70,6 +71,9 @@ describe('MR 19 — Operational Integrity & Protective Exits (Real MySQL)', () =
     // Clean up created entities in reverse dependency order
     await prisma.executionAudit.deleteMany({ where: { userId: testUserId } })
     await prisma.botEvent.deleteMany({ where: { botId: testBotId } })
+    await prisma.portfolioCashEntry.deleteMany({ where: { userId: testUserId } })
+    await prisma.portfolioCapitalReservation.deleteMany({ where: { userId: testUserId } })
+    await prisma.tradeIntentRecord.deleteMany({ where: { userId: testUserId } })
     await prisma.execution.deleteMany({ where: { botId: testBotId } })
     await prisma.bot.deleteMany({ where: { id: testBotId } })
     await prisma.portfolio.deleteMany({ where: { id: testPortfolioId } })
@@ -134,7 +138,7 @@ describe('MR 19 — Operational Integrity & Protective Exits (Real MySQL)', () =
     expect(persisted[0].status).toBe('queued')
   })
 
-  it('2. Verifies CAS compare-and-swap claims fence concurrent workers cleanly', async () => {
+  it('2. Fences legacy claimers and settles admitted orders through the shared processor', async () => {
     const exec = await prisma.execution.findFirst({ where: { botId: testBotId, status: 'queued' } })
     expect(exec).toBeTruthy()
 
@@ -148,36 +152,8 @@ describe('MR 19 — Operational Integrity & Protective Exits (Real MySQL)', () =
       }))
     )
 
-    // Exactly one worker must win the claim (count === 1)
-    const winners = claims.filter(c => c === true)
-    const losers = claims.filter(c => c === false)
-    expect(winners.length).toBe(1)
-    expect(losers.length).toBe(4)
-
-    // Verify DB state is processing
-    const updated = await prisma.execution.findUnique({ where: { id: exec.id } })
-    expect(updated.status).toBe('processing')
-    expect(tokens.includes(updated.lockedBy)).toBe(true)
-
-    // Complete the execution so it is filled
-    const completed = await completeClaimedAiPaperExecution({
-      prismaClient: prisma,
-      execution: updated,
-      workerToken: updated.lockedBy,
-      fill: {
-        brokerOrderId: `sim_ord_${randomUUID().slice(0, 8)}`,
-        price: 150.00,
-        quantity: updated.quantity,
-        filledAt: new Date(),
-        pnl: 0,
-        priceModel: 'next_open',
-        auditId: `aud_fill_${randomUUID()}`,
-        session: '2026-11-23'
-      }
-    })
-    expect(completed).toBe(true)
-
-    const filledExec = await prisma.execution.findUnique({ where: { id: exec.id } })
+    expect(claims.every(claimed => claimed === false)).toBe(true)
+    const filledExec = await settleDailySimulation(prisma, exec, 150)
     expect(filledExec.status).toBe('filled')
     expect(filledExec.filledPrice).toBe(150.00)
   })
@@ -205,7 +181,9 @@ describe('MR 19 — Operational Integrity & Protective Exits (Real MySQL)', () =
     expect(result1.exitExecutions[0].ticker).toBe('AAPL')
     expect(result1.exitExecutions[0].exitType).toBe('stop_loss')
     expect(result1.exitExecutions[0].status).toBe('queued')
-    expect(result1.exitExecutions[0].targetSession).toBe(nextStockTraderSession('2026-11-23'))
+    const admittedExit = await prisma.execution.findUnique({ where: { id: result1.exitExecutions[0].id } })
+    expect(result1.exitExecutions[0].targetSession).toBe(admittedExit.simulationEligibleSession)
+    expect(admittedExit.simulationEligibleAt > admittedExit.simulationAcceptedAt).toBe(true)
 
     // Verify execution audit recorded the exact custom stopLossPct (3.5%) from entry
     const exitAudit = await prisma.executionAudit.findFirst({

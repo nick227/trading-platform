@@ -11,7 +11,7 @@ export const AI_STOCK_TRADER_VERSION = '1.0.0'
 export const AI_STOCK_TRADER_AGENT_VERSION = '2.0.0'
 export const AI_STOCK_TRADER_PLATFORM_BOT_ID = 'bot_platform_ai_stock_trader_v1'
 export const AI_STOCK_TRADER_PLATFORM_PORTFOLIO_ID = 'port_platform_ai_stock_trader_v1'
-export const AI_STOCK_TRADER_PLATFORM_USER_ID = 'usr_platform_canonical'
+export const AI_STOCK_TRADER_PLATFORM_USER_ID = 'usr_platform_ai_maya'
 
 export const AI_STOCK_TRADER_DEFAULTS = Object.freeze({
   strategyId: AI_STOCK_TRADER_STRATEGY_ID,
@@ -127,9 +127,14 @@ export function createAiStockTraderConfig(overrides = {}) {
 
 /** Opt-in autonomous two-pass research configuration; legacy v1 stays replayable. */
 export function createAiStockTraderAgentConfig(overrides = {}) {
-  const original = createAiStockTraderConfig(overrides)
+  const { allocatedAmount, personality, ...configOverrides } = overrides ?? {}
+  const original = createAiStockTraderConfig(configOverrides)
   return {
     ...original,
+    ...(Number.isFinite(Number(allocatedAmount)) && Number(allocatedAmount) > 0
+      ? { allocatedAmount: Number(allocatedAmount) }
+      : {}),
+    ...(personality && typeof personality === 'object' ? { personality } : {}),
     strategyVersion: AI_STOCK_TRADER_AGENT_VERSION,
     research: { ...original.research, maxCallsPerCycle: 2 }
   }

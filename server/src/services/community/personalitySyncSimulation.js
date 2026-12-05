@@ -1,13 +1,13 @@
+import { admitPaperMandateOrder } from '../../execution/simulation/admission.js'
 /**
- * Each fleet pass replays the source personality's paper fills for that session
- * onto the reader's internal paper account. Size follows the saved stance.
+ * Each fleet pass submits future-eligible orders based on the source personality's
+ * confirmed paper activity. Size follows the saved stance.
  * A published list is not read. A live portfolio is never written.
  */
 import { createHash } from 'node:crypto'
 import prisma from '../../loaders/prisma.js'
 import { isExplicitInternalSimPortfolio } from '../../execution/providerRegistry.js'
 import { ensureDefaultPaperPortfolio } from '../defaultPaperPortfolioService.js'
-import { simOrderId } from '../simulationService.js'
 import { generateId, ID_PREFIXES } from '../../utils/idGenerator.js'
 import { capPaperOrder, simulationStance } from './simulationStance.js'
 
@@ -66,9 +66,11 @@ export async function simulateSyncedPersonalities({ session, db = prisma, now = 
     const recorded = await db.execution.findMany({
       where: { portfolioId: profile.featuredPortfolioId, status: 'filled' }
     })
-    const since = profile.broadcasting === true
+    const broadcastSince = profile.broadcasting === true
       ? (profile.broadcastingSince ? new Date(profile.broadcastingSince).getTime() : Number.POSITIVE_INFINITY)
       : 0
+    const syncSince = sync.createdAt ? new Date(sync.createdAt).getTime() : 0
+    const since = Math.max(broadcastSince, Number.isFinite(syncSince) ? syncSince : 0)
     const sourceFills = recorded
       .filter(fill => fill.userId !== sync.userId && onSession(fill, session) && fillTime(fill) >= since && !String(fill.sourceId ?? '').startsWith('paper-sync:'))
       .sort((a, b) => new Date(a.filledAt ?? 0) - new Date(b.filledAt ?? 0))
@@ -81,6 +83,7 @@ export async function simulateSyncedPersonalities({ session, db = prisma, now = 
     const sized = capPaperOrder({ accountValue, notional: accountValue, confidence: 1, stance })
     const readerFills = await db.execution.findMany({ where: { userId: sync.userId, portfolioId: paper.id, status: 'filled' } })
     let wrote = 0
+    const refusals = []
     for (const source of sourceFills) {
       const clientOrderId = `psync_${createHash('sha256').update([sync.id, session, source.id, source.ticker, source.direction].join('|')).digest('hex').slice(0, 40)}`
       const prior = await db.execution.findFirst({ where: { clientOrderId } })
@@ -93,38 +96,40 @@ export async function simulateSyncedPersonalities({ session, db = prisma, now = 
       const quantity = source.direction === 'sell' ? Math.min(budgetQty, heldShares(readerFills, source.ticker)) : budgetQty
       if (!(quantity > 0)) continue
       const id = generateId(ID_PREFIXES.EXECUTION)
-      const created = await db.execution.create({
-        data: {
-          id,
-          userId: sync.userId,
-          portfolioId: paper.id,
-          ticker: source.ticker,
-          direction: source.direction,
-          quantity,
-          price,
-          commission: 0,
-          fees: 0,
-          pnl: 0,
-          status: 'filled',
-          origin: 'bot',
-          sourceType: 'UNKNOWN',
-          sourceId: `paper-sync:${profile.id}`,
-          clientOrderId,
-          simSession: session,
-          filledQuantity: quantity,
-          filledPrice: price,
-          filledAt: now,
-          brokerOrderId: simOrderId({ mode: 'paper_daily' }, session, clientOrderId)
-        }
-      })
-      readerFills.push(created)
-      wrote += 1
+      try {
+        const created = await admitPaperMandateOrder(db, {
+          data: {
+            id,
+            userId: sync.userId,
+            portfolioId: paper.id,
+            ticker: source.ticker,
+            direction: source.direction,
+            quantity,
+            price,
+            commission: 0,
+            fees: 0,
+            pnl: 0,
+            status: 'queued',
+            origin: 'bot',
+            sourceType: 'UNKNOWN',
+            sourceId: `paper-sync:${profile.id}`,
+            clientOrderId,
+            simSession: session
+          }
+        })
+        readerFills.push(created)
+        wrote += 1
+      } catch (error) {
+        if (error.code !== 'ORDER_REFUSED') throw error
+        refusals.push({ symbol: source.ticker, reason: error.message })
+      }
     }
     results.push({
       handle: profile.handle,
-      status: wrote > 0 ? 'simulated' : 'below_one_share',
+      status: wrote > 0 ? 'queued' : refusals.length ? 'order_refused' : 'below_one_share',
       session,
-      activity: wrote
+      activity: wrote,
+      refusals
     })
   }
   return results

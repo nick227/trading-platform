@@ -322,3 +322,19 @@ export default {
   realizedPnlSince,
   loadBotFills
 }
+
+/** Public session attribution: new-model market event, with original legacy semantics preserved. */
+export function executionSession(row) {
+  if (row.simulationContractVersion === 1 && row.simulationEventAt) return new Date(row.simulationEventAt).toISOString().slice(0, 10)
+  return row.simSession || new Date(row.filledAt || row.createdAt).toISOString().slice(0, 10)
+}
+
+/** Explicit public whitelist. Never serialize user IDs, claims, broker IDs or research payloads. */
+export function publicPaperInstruction(row) {
+  return { id: row.id, symbol: String(row.ticker).toUpperCase(), side: String(row.direction).toLowerCase(),
+    quantity: Number(row.quantity), status: row.status, orderType: row.simulationOrderType ?? null,
+    acceptedAt: row.simulationAcceptedAt ?? row.createdAt,
+    eligibleSession: row.simulationEligibleSession ?? null,
+    reason: row.status === 'queued' ? (row.simulationPendingReason ?? null)
+      : row.status === 'refused' ? 'order_refused' : row.status === 'cancelled' ? 'order_cancelled' : row.status }
+}

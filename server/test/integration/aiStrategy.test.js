@@ -1,3 +1,4 @@
+import { settleDailySimulation } from '../support/settleDailySimulation.js'
 import { describe, it, expect, beforeEach, afterEach, beforeAll, afterAll } from 'vitest'
 import { useFixtureEngine } from '../support/fixtureEngine.js'
 import prisma from '../../src/loaders/prisma.js'
@@ -218,7 +219,7 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     const created = res.createdExecutions[0]
     expect(created.symbol).toBe('NVDA')
     expect(created.direction).toBe('buy')
-    expect(created.targetSession).toBe('2026-11-23') // Next session after Friday 2026-11-20
+    expect(created.targetSession > '2026-11-23').toBe(true) // Old research cannot backdate current acceptance
 
     // Verify execution exists in DB
     const dbExec = await prisma.execution.findUnique({ where: { id: created.id } })
@@ -226,40 +227,13 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     expect(dbExec.ticker).toBe('NVDA')
     expect(dbExec.direction).toBe('buy')
     expect(dbExec.status).toBe('queued')
-    expect(dbExec.simSession).toBe('2026-11-23')
+    expect(dbExec.simSession).toBe(created.targetSession)
+    expect(dbExec.simulationEligibleAt > dbExec.simulationAcceptedAt).toBe(true)
 
-    // Process the execution through the simulated broker (mocking the next session close when it arrives)
-    const broker = new SimulatedBroker(bot.userId, {
-      config: { enabled: true, mode: 'paper_daily', startingCash: 100_000, referenceTicker: 'SPY' },
-      sessionClose: async (t, s) => ({ session: s, close: 142.50 }),
-      resolveSession: async () => '2026-11-23'
-    })
-    const filled = await broker.submitOrder({
-      ticker: dbExec.ticker,
-      side: dbExec.direction,
-      qty: dbExec.quantity,
-      clientOrderId: dbExec.clientOrderId
-    })
-
-    expect(filled.status).toBe('filled')
-    expect(filled.filledQty).toBe(dbExec.quantity)
-    expect(filled.filledAvgPrice).toBeGreaterThan(0)
-    expect(filled.simulation.session).toBe('2026-11-23')
-
-    // Update execution status to reflect fill
-    await prisma.execution.update({
-      where: { id: created.id },
-      data: {
-        status: 'filled',
-        filledQuantity: filled.filledQty,
-        filledPrice: filled.filledAvgPrice,
-        brokerOrderId: filled.alpacaOrderId,
-        filledAt: new Date()
-      }
-    })
-
-    const updatedExec = await prisma.execution.findUnique({ where: { id: created.id } })
+    const updatedExec = await settleDailySimulation(prisma, dbExec, 142.50)
     expect(updatedExec.status).toBe('filled')
+    expect(updatedExec.filledPrice).toBe(142.50)
+    expect(updatedExec.simulationObservationId).toMatch(/^simobs_/)
 
     // Verify audit events exist in BotEvent
     const events = await getAiDecisionsHistory(bot.id)
@@ -300,7 +274,7 @@ describe('AI Catalyst & Momentum Strategy Integration', () => {
     const statusData = JSON.parse(statusRes.payload)
     expect(statusData.success).toBe(true)
     expect(statusData.data.templateId).toBe('tmpl_ai_catalyst_momentum')
-    expect(statusData.data.capitalAllocated).toBe(10000)
+    expect(statusData.data.capitalAllocated).toBe(100000)
 
     const decisionsRes = await app.inject({
       method: 'GET',

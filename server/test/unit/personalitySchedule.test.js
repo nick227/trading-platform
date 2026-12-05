@@ -10,7 +10,7 @@ describe('runtimeSlots', () => {
   it('uses the fleet clock for an AI bot and market hours for a rule bot', () => {
     expect(runtimeSlots(bot).map(slot => slot.time)).toEqual(['09:50', '18:30'])
     expect(runtimeSlots({ templateId: 'tmpl_momentum_buy', botType: 'rule_based' })[0]).toMatchObject({
-      slotKey: 'session_watch', time: '09:30', target: { refType: 'bot_template', templateId: 'tmpl_momentum_buy' }
+      slotKey: 'session_watch', time: '16:30', target: { refType: 'bot_template', templateId: 'tmpl_momentum_buy' }
     })
     expect(runtimeSlots({ botType: 'rule_based' })).toEqual([])
   })

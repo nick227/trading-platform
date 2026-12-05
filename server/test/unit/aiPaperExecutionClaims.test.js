@@ -63,38 +63,38 @@ describe('MR 9 paper execution integrity', () => {
     })).toBe(false)
   })
 
-  it('rejects a next-open fill if the precise opening price is missing', async () => {
+  it('leaves an old pending order unchanged when a caller supplies no opening evidence', async () => {
     const { db, getRow } = mockDb()
     const result = await processPendingAiExecutions('paper-bot', {
       currentSession: session, prismaClient: db, engine: engine(null)
     })
     expect(result.filledExecutions).toHaveLength(0)
-    expect(result.failedExecutions[0].error).toBe('required_session_price_unavailable')
+    expect(result.failedExecutions).toHaveLength(0)
     expect(getRow().status).toBe('queued')
   })
 
-  it('under parallel processors creates one simulated fill and one audit', async () => {
+  it('parallel legacy settlement callers cannot fill or audit an order', async () => {
     const { db, getRow, audits } = mockDb()
     const args = { currentSession: session, prismaClient: db, engine: engine(105) }
     const [first, second] = await Promise.all([
       processPendingAiExecutions('paper-bot', args),
       processPendingAiExecutions('paper-bot', args)
     ])
-    expect(first.filledExecutions.length + second.filledExecutions.length).toBe(1)
-    expect(getRow().status).toBe('filled')
-    expect(getRow().filledPrice).toBe(105)
-    expect(getRow().attempts).toBe(1)
-    expect(audits.filter(a => a.eventType === 'filled')).toHaveLength(1)
+    expect(first.filledExecutions.length + second.filledExecutions.length).toBe(0)
+    expect(getRow().status).toBe('queued')
+    expect(getRow().filledPrice).toBeUndefined()
+    expect(getRow().attempts).toBe(0)
+    expect(audits.filter(a => a.eventType === 'filled')).toHaveLength(0)
   })
 
-  it('quarantines an aborted audit transaction rather than requeueing the order', async () => {
+  it('does not attempt a settlement transaction from the compatibility caller', async () => {
     const { db, getRow } = mockDb()
     db.$transaction = async () => { throw new Error('db commit uncertain') }
     const result = await processPendingAiExecutions('paper-bot', {
       currentSession: session, prismaClient: db, engine: engine(105)
     })
-    expect(result.failedExecutions[0].needsReconciliation).toBe(true)
-    expect(getRow().status).toBe('needs_reconciliation')
+    expect(result.failedExecutions).toHaveLength(0)
+    expect(getRow().status).toBe('queued')
   })
 
   it('simulator never replaces requested opening prices with closing prices', async () => {

@@ -8,6 +8,8 @@ import {
   publishCommunityResearch,
   updateCommunityProfile
 } from './communityApi'
+import BroadcastControl from './relationship/BroadcastControl'
+import StatusMark, { broadcastStatus } from './relationship/StatusMark'
 import './community.css'
 
 function parseTags(text) {
@@ -32,6 +34,7 @@ export default function ProfileStudioPage() {
   const [headline, setHeadline] = useState('')
   const [tagsText, setTagsText] = useState('')
   const [linkSimPortfolio, setLinkSimPortfolio] = useState(false)
+  const [broadcastPaperActivity, setBroadcastPaperActivity] = useState(false)
 
   // Publish Research state
   const [pubProfileId, setPubProfileId] = useState('')
@@ -52,6 +55,7 @@ export default function ProfileStudioPage() {
         setHeadline(member.headline || '')
         setTagsText((member.methodologyTags || []).join(', '))
         setLinkSimPortfolio(Boolean(member.featuredPortfolioId))
+        setBroadcastPaperActivity(Boolean(member.broadcasting))
       }
       setPubProfileId(prev => prev || data?.profiles?.[0]?.id || '')
     } catch (err) {
@@ -76,16 +80,19 @@ export default function ProfileStudioPage() {
     setNotice(null)
     try {
       if (profileMode === 'member' && memberProfile) {
+        const hasLinkedPortfolio = Boolean(linkSimPortfolio && simPortfolioId)
         await updateCommunityProfile(memberProfile.id, {
           expectedRevision: memberProfile.revision,
           displayName,
           visibility,
           headline: headline || null,
           methodologyTags: parseTags(tagsText),
-          featuredPortfolioId: linkSimPortfolio && simPortfolioId ? simPortfolioId : null
+          featuredPortfolioId: hasLinkedPortfolio ? simPortfolioId : null,
+          broadcasting: hasLinkedPortfolio && Boolean(broadcastPaperActivity)
         })
         setNotice('Updated your community member profile.')
       } else {
+        const hasLinkedPortfolio = Boolean(linkSimPortfolio && simPortfolioId)
         await createCommunityProfile({
           handle,
           displayName,
@@ -93,7 +100,8 @@ export default function ProfileStudioPage() {
           visibility,
           headline: headline || null,
           methodologyTags: parseTags(tagsText),
-          ...(linkSimPortfolio && simPortfolioId ? { featuredPortfolioId: simPortfolioId } : {})
+          ...(hasLinkedPortfolio ? { featuredPortfolioId: simPortfolioId } : {}),
+          broadcasting: hasLinkedPortfolio && Boolean(broadcastPaperActivity)
         })
         setHandle('')
         setNotice('Created your community member profile.')
@@ -162,20 +170,31 @@ export default function ProfileStudioPage() {
               />
             ) : (
               <div className="tl-profile-grid">
-                {workspace.profiles.map(p => (
-                  <article key={p.id} className="tl-profile-card" data-testid="owned-profile-card">
-                    <div className="tl-profile-card__head">
-                      <h3 className="tl-profile-card__title">
-                        <Link to={`/u/${encodeURIComponent(p.handle)}`}>{p.displayName}</Link>
-                      </h3>
-                      <span className="tl-tag">{p.visibility}</span>
-                    </div>
-                    <div className="tl-small tl-muted">
-                      @{p.handle} · {PROFILE_KIND_LABEL[p.profileKind] ?? p.profileKind}
-                    </div>
-                    {p.headline && <p className="tl-small" style={{ margin: 0 }}>{p.headline}</p>}
-                  </article>
-                ))}
+                {workspace.profiles.map(p => {
+                  const broadcast = broadcastStatus(p.broadcasting)
+                  const controlProfile = {
+                    ...p,
+                    hasFeaturedPortfolio: Boolean(p.hasFeaturedPortfolio ?? p.featuredPortfolioId)
+                  }
+                  return (
+                    <article key={p.id} className="tl-profile-card" data-testid="owned-profile-card">
+                      <div className="tl-profile-card__head">
+                        <h3 className="tl-profile-card__title">
+                          <Link to={`/u/${encodeURIComponent(p.handle)}`}>{p.displayName}</Link>
+                        </h3>
+                        <span className="tl-tag">{p.visibility}</span>
+                      </div>
+                      <div className="tl-small tl-muted">
+                        @{p.handle} · {PROFILE_KIND_LABEL[p.profileKind] ?? p.profileKind}
+                      </div>
+                      {p.headline && <p className="tl-small" style={{ margin: 0 }}>{p.headline}</p>}
+                      <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+                        <StatusMark kind={broadcast.kind}>{broadcast.label}</StatusMark>
+                        <BroadcastControl profile={controlProfile} onSaved={load} variant="inline" />
+                      </div>
+                    </article>
+                  )
+                })}
               </div>
             )}
           </ContentSection>
@@ -236,14 +255,33 @@ export default function ProfileStudioPage() {
               </div>
 
               {simPortfolioId && (
-                <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
-                  <input
-                    type="checkbox"
-                    checked={linkSimPortfolio}
-                    onChange={e => setLinkSimPortfolio(e.target.checked)}
-                  />
-                  Show simulated performance ({workspace.simulatedPortfolio.name})
-                </label>
+                <>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                    <input
+                      type="checkbox"
+                      checked={linkSimPortfolio}
+                      onChange={e => {
+                        const checked = e.target.checked
+                        setLinkSimPortfolio(checked)
+                        if (!checked) setBroadcastPaperActivity(false)
+                      }}
+                    />
+                    Show simulated performance ({workspace.simulatedPortfolio.name})
+                  </label>
+                  <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 14 }}>
+                    <input
+                      type="checkbox"
+                      data-testid="studio-broadcast-toggle"
+                      checked={linkSimPortfolio && broadcastPaperActivity}
+                      disabled={!linkSimPortfolio}
+                      onChange={e => setBroadcastPaperActivity(e.target.checked)}
+                    />
+                    Broadcast future paper fills for Sync
+                  </label>
+                  <p className="tl-small tl-muted" style={{ margin: 0 }}>
+                    Opt-in, paper-only, future-only from the time enabled, and reversible anytime. Private balances and live accounts are never shared.
+                  </p>
+                </>
               )}
 
               <div>

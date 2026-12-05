@@ -267,6 +267,30 @@ model Execution {
   refusalReason  String?
   // Simulator: the daily session (YYYY-MM-DD) this order was decided on and fills at.
   simSession     String?
+  // v1.2 simulation contract. NULL means legacy/unversioned, NOT the current model.
+  // Additive only: historical instructions/times must never be inferred or backfilled.
+  simulationContractVersion Int?
+  simulationModelVersion String? @db.VarChar(48)
+  simulationClockMode String? @db.VarChar(16)
+  simulationOrderType String? @db.VarChar(16)
+  simulationTimeInForce String? @db.VarChar(16)
+  simulationLimitPrice Decimal? @db.Decimal(20, 6)
+  simulationStopPrice Decimal? @db.Decimal(20, 6)
+  simulationDecisionAt DateTime? @db.DateTime(3)
+  simulationAcceptedAt DateTime? @db.DateTime(3)
+  simulationEligibleAt DateTime? @db.DateTime(3)
+  simulationEligibleSession String? @db.VarChar(10)
+  simulationExpiresAt DateTime? @db.DateTime(3)
+  simulationTriggeredAt DateTime? @db.DateTime(3)
+  // Market event, provider observation, availability and recording are distinct times.
+  simulationEventAt DateTime? @db.DateTime(3)
+  simulationObservedAt DateTime? @db.DateTime(3)
+  simulationAvailableAt DateTime? @db.DateTime(3)
+  simulationProcessedAt DateTime? @db.DateTime(3)
+  simulationObservationId String? @db.VarChar(191)
+  simulationObservation Json?
+  simulationPendingReason String? @db.VarChar(48)
+  simulationLastEvaluatedAt DateTime? @db.DateTime(3)
   // Cancellation intent (user requested cancel). Worker attempts broker cancel when applicable.
   cancelRequestedAt DateTime?
   cancelRequestedBy String?
@@ -302,6 +326,7 @@ model Execution {
   @@index([createdAt, id])             // cursor pagination
   @@index([userId])
   @@index([brokerConnectionId])
+  @@index([simulationContractVersion, status, simulationEligibleAt], map: "Execution_simulation_due_idx")
 }
 
 model ExecutionAudit {
@@ -1500,4 +1525,44 @@ model MarketDataJob {
   lastStartedAt DateTime?
   lastSuccessAt DateTime?
   lastError String? @db.Text
+}
+
+// Operational receipt barrier shared by ingestion, cancellation and settlement.
+model SimulationSymbol {
+  symbol String @id @db.VarChar(24)
+}
+
+// First completed daily opening snapshot wins; retries/corrections never update it.
+model SimulationObservation {
+  id String @id @db.VarChar(80)
+  symbol String @db.VarChar(24)
+  session String @db.VarChar(10)
+  modelVersion String @db.VarChar(48)
+  availableAt DateTime @db.DateTime(3)
+  evidence Json
+  @@unique([symbol, session, modelVersion])
+  @@index([symbol, availableAt])
+}
+
+// Durable, deduplicated record of every scheduled evaluation (including no-trade outcomes).
+model BotEvaluation {
+  id               String   @id @db.VarChar(191)
+  botId            String   @db.VarChar(191)
+  portfolioId      String   @db.VarChar(191)
+  session          String   @db.VarChar(10)
+  evaluationKind   String   @db.VarChar(32)
+  symbolScope      String   @db.VarChar(64)
+  symbolsEvaluated Json
+  outcome          String   @db.VarChar(32)
+  reasonCode       String?  @db.VarChar(96)
+  humanSummary     String   @db.VarChar(255)
+  details          Json?
+  executionId      String?  @db.VarChar(191)
+  evaluatedAt      DateTime @default(now()) @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @db.DateTime(3)
+
+  @@unique([botId, evaluationKind, session, symbolScope], map: "BotEvaluation_dedupe_key")
+  @@index([botId, session])
+  @@index([portfolioId, evaluatedAt])
+  @@index([session, outcome])
 }

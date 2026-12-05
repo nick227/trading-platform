@@ -19,12 +19,19 @@ import { runPersonalAiTraderCycle } from '../services/ai/personalAiTraderService
 import { recordPipelineStage } from '../services/ai/aiPipelineTracker.js'
 import { settleDuePaperOrders } from '../services/paperOrder.js'
 import { simulateSyncedPersonalities } from '../services/community/personalitySyncSimulation.js'
+import { ensurePlatformAiPersonalities } from '../services/platformFleetService.js'
+import {
+  EVALUATION_KINDS,
+  EVALUATION_OUTCOMES,
+  hasRecordedEvaluation,
+  recordBotEvaluation
+} from '../services/fleet/botEvaluationService.js'
 
 const AI_TEMPLATES = [MOMENTUM_TEMPLATE_ID, AI_STOCK_TRADER_STRATEGY_ID]
 
 export function researchKind(bot) {
-  if (bot?.templateId === MOMENTUM_TEMPLATE_ID) return 'momentum'
-  if (bot?.id === AI_STOCK_TRADER_PLATFORM_BOT_ID) return 'flagship'
+  if (bot?.id === PLATFORM_BOT_ID || (bot?.templateId === MOMENTUM_TEMPLATE_ID && bot?.id === PLATFORM_BOT_ID)) return 'momentum'
+  if (bot?.id === AI_STOCK_TRADER_PLATFORM_BOT_ID || (typeof bot?.id === 'string' && bot.id.startsWith('bot_platform_ai_'))) return 'flagship'
   if (typeof bot?.id === 'string' && bot.id.startsWith('bot_personal_ai_')) return 'personal'
   return null
 }
@@ -51,6 +58,9 @@ function byResearchOrder(bots) {
 
 async function defaultListBots(prismaClient) {
   await getOrCreateCanonicalAiBot({ prismaClient })
+  if (typeof prismaClient.user?.upsert === 'function') {
+    await ensurePlatformAiPersonalities({ prismaClient })
+  }
   const rows = await prismaClient.bot.findMany({
     where: { deletedAt: null, templateId: { in: AI_TEMPLATES } },
     include: { portfolio: true }
@@ -100,37 +110,122 @@ export async function runAiPaperFleet({
     : getExpectedCompletedExchangeSession(now)
   const settleWaiting = settlePaperOrders || (() => settleDuePaperOrders(null, { db: prismaClient, sessionClose: (ticker) => engine.getSessionClose(ticker) }))
   const simulateSources = simulateSyncs || (() => simulateSyncedPersonalities({ session, db: prismaClient, now }))
-  const [paperOrders, syncs] = await Promise.all([
-    settleWaiting(session).catch(error => ({ ok: false, error: error.message })),
-    simulateSources(session).catch(error => ({ ok: false, error: error.message }))
-  ])
+  const paperOrders = await settleWaiting(session).catch(error => ({ ok: false, error: error.message }))
   if (pass === 'open' && !isExchangeTradingDay(session)) {
+    const syncs = await simulateSources(session).catch(error => ({ ok: false, error: error.message }))
     return { ok: true, pass, skipped: true, reason: 'market_closed', session, bots: [], paperOrders, syncs }
   }
   const bots = byResearchOrder((await listBots()).filter(isSchedulableAiBot))
   const results = []
   for (const bot of bots) {
     const outcome = { botId: bot.id, kind: researchKind(bot), settled: false, researched: false }
+    const evalKind = pass === 'open' ? EVALUATION_KINDS.SCHEDULED_AI_OPEN : EVALUATION_KINDS.SCHEDULED_AI_CLOSE
+    const evalSymbols = Array.isArray(bot.config?.tickers)
+      ? bot.config.tickers
+      : Array.isArray(bot.config?.universe?.symbols)
+        ? bot.config.universe.symbols
+        : []
+    const recordFleetEval = (fields) => bot.portfolioId
+      ? recordBotEvaluation({
+          prismaClient,
+          botId: bot.id,
+          portfolioId: bot.portfolioId,
+          session,
+          evaluationKind: evalKind,
+          symbolScope: 'UNIVERSE',
+          symbolsEvaluated: evalSymbols,
+          evaluatedAt: now,
+          ...fields
+        }).catch(() => {})
+      : Promise.resolve(null)
     try {
       const block = portfolioBlocked(bot)
       if (block) {
         results.push({ ...outcome, skipped: true, reason: block })
+        await recordFleetEval({
+          outcome: EVALUATION_OUTCOMES.PAUSED,
+          reasonCode: block,
+          humanSummary: `Portfolio status is ${block}; scheduled ${pass} skipped`
+        })
         continue
       }
-      await settle(bot.id, { currentSession: session, prismaClient, engine })
+      const settleResult = await settle(bot.id, { currentSession: session, prismaClient, engine })
       outcome.settled = true
+      if (pass === 'open') {
+        const filled = Array.isArray(settleResult?.filledExecutions) ? settleResult.filledExecutions : []
+        await recordFleetEval({
+          outcome: filled.length > 0 ? EVALUATION_OUTCOMES.ORDER_ADMITTED : EVALUATION_OUTCOMES.HOLD,
+          reasonCode: filled.length > 0 ? 'open_orders_settled' : 'open_check_complete',
+          humanSummary: filled.length > 0
+            ? `Open settlement filled ${filled.length} order(s) for ${session}`
+            : `Open settlement check for ${session}: no pending orders`,
+          executionId: filled[0]?.id ?? null,
+          details: { filledCount: filled.length }
+        })
+      }
       if (pass === 'close' && bot.enabled === true && outcome.kind) {
         const research = await (outcome.kind === 'momentum' ? researchMomentum
           : outcome.kind === 'flagship' ? researchFlagship
             : researchPersonal)(bot, { env, now, prismaClient, engine })
         outcome.researched = researchRan(research)
         outcome.reason = research?.reason || research?.skipReason || null
+        if (research?.reason === 'flagship_not_enabled') {
+          await recordFleetEval({
+            outcome: EVALUATION_OUTCOMES.PROVIDER_DISABLED,
+            reasonCode: 'flagship_not_enabled',
+            humanSummary: 'AI Stock Trader requires ENABLE_FLAGSHIP_STOCK_TRADER and ENABLE_AI_PAID_CALLS'
+          })
+        } else if (bot.portfolioId && !(await hasRecordedEvaluation({
+          prismaClient,
+          botId: bot.id,
+          evaluationKind: evalKind,
+          session,
+          symbolScope: 'UNIVERSE',
+          terminalOnly: true
+        }).catch(() => false))) {
+          const queued = research?.orders?.queued ?? research?.cycle?.createdExecutions ?? []
+          const reasonStr = String(outcome.reason ?? '')
+          const detailSuffix = research?.detail ? ` (${research.detail})` : ''
+          await recordFleetEval({
+            outcome: queued.length > 0
+              ? EVALUATION_OUTCOMES.ORDER_ADMITTED
+              : research?.skipped
+                ? (/budget|quota|limit/i.test(reasonStr)
+                    ? EVALUATION_OUTCOMES.BUDGET_CAPPED
+                    : /provider|disabled|key|not_enabled|spend_not_ready/i.test(reasonStr)
+                      ? EVALUATION_OUTCOMES.PROVIDER_DISABLED
+                      : /stale|fresh/i.test(reasonStr)
+                        ? EVALUATION_OUTCOMES.SKIPPED_STALE_DATA
+                        : /failed|error|in_progress/i.test(reasonStr)
+                          ? EVALUATION_OUTCOMES.ERROR
+                          : EVALUATION_OUTCOMES.HOLD)
+                : EVALUATION_OUTCOMES.HOLD,
+            reasonCode: outcome.reason ?? (queued.length > 0 ? 'orders_queued' : 'hold'),
+            humanSummary: queued.length > 0
+              ? `Close cycle queued ${queued.length} order(s) for ${session}`
+              : outcome.reason
+                ? `Close cycle (${session}): ${outcome.reason}${detailSuffix}`
+                : `Close cycle reviewed universe for ${session}: no orders queued`,
+            executionId: queued[0]?.id ?? null
+          })
+        }
       } else if (pass === 'close' && bot.enabled !== true) {
         outcome.reason = 'paused'
+        await recordFleetEval({
+          outcome: EVALUATION_OUTCOMES.PAUSED,
+          reasonCode: 'bot_paused',
+          humanSummary: 'Bot is paused'
+        })
       }
       results.push(outcome)
     } catch (error) {
       results.push({ ...outcome, ok: false, error: error.message })
+      await recordFleetEval({
+        outcome: EVALUATION_OUTCOMES.ERROR,
+        reasonCode: 'cycle_error',
+        humanSummary: `Scheduled ${pass} pass failed: ${error.message}`,
+        details: { error: error.message }
+      })
       await recordFailure(bot, { session, pass, error, prismaClient }).catch(() => {})
     }
   }
@@ -142,5 +237,6 @@ export async function runAiPaperFleet({
     })
     scheduled = await runDue().catch(error => ({ ok: false, error: error.message, admitted: [] }))
   }
+  const syncs = await simulateSources(session).catch(error => ({ ok: false, error: error.message }))
   return { ok: results.every(row => row.ok !== false) && paperOrders?.ok !== false && syncs?.ok !== false, pass, session, bots: results, scheduled, paperOrders, syncs }
 }

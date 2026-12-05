@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, within, waitFor } from '@testing-library/react'
+import { cleanup, render, screen, within, waitFor } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { get } from '../../../api/client'
 import PlatformBotSummary from '../PlatformBotSummary'
@@ -55,8 +55,8 @@ describe('platform bot results components', () => {
     expect(screen.getByTestId('recorded-history-note')).toHaveTextContent('Early record')
     const latest = screen.getByTestId('recorded-latest-check')
     expect(latest).toHaveTextContent('Latest check')
-    expect(latest).toHaveTextContent('No trade — trading volume was too low to trade safely.')
-    expect(latest).not.toHaveTextContent(/execution|moderate|risk/i)
+    expect(latest).toHaveTextContent('No trade — order confidence did not meet the safety threshold.')
+    expect(latest).not.toHaveTextContent(/execution|risk/i)
   })
 
   it('explains each latest outcome in plain words', () => {
@@ -95,6 +95,17 @@ describe('platform bot results components', () => {
     expect(screen.queryByTestId('transactions-table')).not.toBeInTheDocument()
     expect(screen.getByTestId('activity-empty')).toHaveTextContent('No activity recorded yet.')
     expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Checked — nothing to report yet.')
+
+    cleanup()
+    render(<RecordedPerformance bot={detail({
+      latestEvaluation: {
+        session: '2026-12-03',
+        outcome: 'hold',
+        reasonCode: 'cadence_not_due',
+        humanSummary: 'Reviewed 8 curated symbols; weekly schedule not due today.'
+      }
+    })} />)
+    expect(screen.getByTestId('recorded-latest-check')).toHaveTextContent('Reviewed 8 curated symbols; weekly schedule not due today.')
   })
 })
 

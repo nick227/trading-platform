@@ -1,5 +1,5 @@
 import { isExplicitInternalSimPortfolio } from '../execution/providerRegistry.js'
-import { createPaperOrder, settleDuePaperOrders } from '../services/paperOrder.js'
+import { createPaperOrder } from '../services/paperOrder.js'
 import prisma from '../loaders/prisma.js'
 import executionsService from '../services/executionsService.js'
 import { getExecutionResearch } from '../services/executionResearchService.js'
@@ -18,7 +18,6 @@ export default async function executionsRoutes(app) {
 
   // GET /api/executions — authenticated and strictly user-scoped
   app.get('/', { preHandler: [authenticate] }, async (request, reply) => {
-    await settleDuePaperOrders(request.user.id).catch(() => [])
     const result = await executionsService.getExecutions({
       ...request.query,
       userId: request.user.id

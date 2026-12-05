@@ -38,7 +38,7 @@ export class OpenAIProvider extends BaseLLMProvider {
     const payload = {
       model,
       messages: [
-        { role: 'system', content: systemPrompt },
+        { role: 'system', content: `${systemPrompt || ''}\nReturn a valid JSON object only.` },
         { role: 'user', content: userPrompt }
       ],
       response_format: { type: 'json_object' },

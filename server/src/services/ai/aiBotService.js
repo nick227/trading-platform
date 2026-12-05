@@ -1,3 +1,4 @@
+import { admitPaperMandateOrder } from '../../execution/simulation/admission.js'
 import { createProductionExternalEvidenceRegistry } from './evidence/productionEvidenceFetchers.js'
 import { loadAiDecisionMemory } from './decisionMemory.js'
 import { intelligenceInstructions, latestHypotheses, validateAnalyticalReview } from './analyticalIntelligence.js'
@@ -79,8 +80,11 @@ export async function getOrCreateCanonicalAiBot({ prismaClient = prisma } = {}) 
         id: PLATFORM_PORTFOLIO_ID,
         userId: user.id,
         name: 'AI Strategies Paper Portfolio',
-        cashBalance: 10_000,
-        totalValue: 10_000
+        environment: 'internal_sim',
+        accountKind: 'platform_strategy',
+        status: 'active',
+        cashBalance: 100_000,
+        totalValue: 100_000
       }
     })
   }
@@ -108,7 +112,7 @@ export async function getOrCreateCanonicalAiBot({ prismaClient = prisma } = {}) 
           model: 'gpt-4o-mini',
           tickers: DEFAULT_TRADABLE_SYMBOLS,
           capitalMode: 'allocated',
-          allocatedAmount: 10_000,
+          allocatedAmount: 100_000,
           maxOrderNotional: 2_000
         }
       }
@@ -128,12 +132,12 @@ export async function getOrCreateCanonicalAiBot({ prismaClient = prisma } = {}) 
 
 /**
  * Executes a full autonomous AI research & decision cycle.
- * 
+ *
  * 1. Assembles point-in-time market, catalyst, and portfolio context.
  * 2. Calls LLM through provider registry.
  * 3. Records complete structured decision audit (including HOLD decisions).
  * 4. Validates and submits eligible orders for next session execution.
- * 
+ *
  * @param {object} options
  * @param {string} [options.botId]
  * @param {string} [options.session] Point-in-time session (YYYY-MM-DD)
@@ -512,8 +516,9 @@ export async function executeAiStrategyCycle({
   const currentWallClockDate = decisionTimestamp.slice(0, 10)
   const nextSession = nextTradingSession(asOfSession)
 
-  const isReplayMode = Boolean(isReplay || mode === 'replay' || nextSession < currentWallClockDate)
-  const sourceType = isReplayMode ? 'AI_REPLAY' : 'AI_FORWARD'
+  const isReplayMode = Boolean(isReplay || mode === 'replay')
+  if (isReplayMode) throw new Error('RESEARCH_ISOLATION_REQUIRED: replay cannot write operational portfolios')
+  const sourceType = 'AI_FORWARD'
 
   const usage = llmResponse.usage || { prompt_tokens: 0, completion_tokens: 0, total_tokens: 0 }
   const totalUsage = usageCalls.length ? usageCalls.reduce((sum, call) => ({ prompt_tokens: sum.prompt_tokens + (call.usage?.prompt_tokens || 0), completion_tokens: sum.completion_tokens + (call.usage?.completion_tokens || 0) }), { prompt_tokens: 0, completion_tokens: 0 }) : usage
@@ -721,7 +726,15 @@ export async function executeAiStrategyCycle({
 
         const execId = `exec_ai_${randomUUID().replace(/-/g, '').slice(0, 16)}`
 
-        const execution = await prismaClient.execution.create({
+        const execution = await admitPaperMandateOrder(prismaClient, { auditMetadata: {
+              asOfSession,
+              decisionTimestamp,
+              targetSession: nextSession,
+              isReplay: isReplayMode,
+              thesis: decision.thesis,
+              exitRule: decision.exitRule,
+              entryType: decision.entryType
+            },
           data: {
             id: execId,
             userId: bot.userId,
@@ -745,25 +758,7 @@ export async function executeAiStrategyCycle({
           }
         })
 
-        await prismaClient.executionAudit.create({
-          data: {
-            id: `aud_${randomUUID()}`,
-            executionId: execution.id,
-            userId: execution.userId,
-            workerId: 'ai_daily_job',
-            eventType: 'execution_created',
-            detail: `Queued AI BUY order for ${decision.symbol} @ $${currentPrice.toFixed(2)}${isReplayMode ? ' [REPLAY]' : ''}`,
-            metadata: {
-              asOfSession,
-              decisionTimestamp,
-              targetSession: nextSession,
-              isReplay: isReplayMode,
-              thesis: decision.thesis,
-              exitRule: decision.exitRule,
-              entryType: decision.entryType
-            }
-          }
-        })
+
 
         createdExecutions.push({
           id: execution.id,
@@ -771,7 +766,7 @@ export async function executeAiStrategyCycle({
           direction: 'buy',
           quantity,
           intentPrice: currentPrice,
-          targetSession: nextSession,
+          targetSession: execution.simSession,
           thesis: decision.thesis,
           isReplay: isReplayMode
         })
@@ -802,7 +797,15 @@ export async function executeAiStrategyCycle({
 
         const execId = `exec_ai_${randomUUID().replace(/-/g, '').slice(0, 16)}`
 
-        const execution = await prismaClient.execution.create({
+        const execution = await admitPaperMandateOrder(prismaClient, { auditMetadata: {
+              asOfSession,
+              decisionTimestamp,
+              targetSession: nextSession,
+              isReplay: isReplayMode,
+              thesis: decision.thesis,
+              exitRule: decision.exitRule,
+              entryType: decision.entryType
+            },
           data: {
             id: execId,
             userId: bot.userId,
@@ -826,25 +829,7 @@ export async function executeAiStrategyCycle({
           }
         })
 
-        await prismaClient.executionAudit.create({
-          data: {
-            id: `aud_${randomUUID()}`,
-            executionId: execution.id,
-            userId: execution.userId,
-            workerId: 'ai_daily_job',
-            eventType: 'execution_created',
-            detail: `Queued AI SELL order for ${decision.symbol} @ $${currentPrice.toFixed(2)}${isReplayMode ? ' [REPLAY]' : ''}`,
-            metadata: {
-              asOfSession,
-              decisionTimestamp,
-              targetSession: nextSession,
-              isReplay: isReplayMode,
-              thesis: decision.thesis,
-              exitRule: decision.exitRule,
-              entryType: decision.entryType
-            }
-          }
-        })
+
 
         createdExecutions.push({
           id: execution.id,
@@ -852,7 +837,7 @@ export async function executeAiStrategyCycle({
           direction: 'sell',
           quantity,
           intentPrice: currentPrice,
-          targetSession: nextSession,
+          targetSession: execution.simSession,
           thesis: decision.thesis,
           isReplay: isReplayMode
         })
@@ -1044,7 +1029,17 @@ export async function processPendingAiExecutions(botId, {
             const qty = pos.quantity
 
             try {
-              const execution = await prismaClient.execution.create({
+              const execution = await admitPaperMandateOrder(prismaClient, { auditMetadata: {
+                    exitType,
+                    returnPct,
+                    thresholdPct: exitType === 'stop_loss' ? -stopLossPct : takeProfitPct,
+                    avgCost: pos.avgPrice,
+                    signalSession: currentSession,
+                    targetSession,
+                    isReplay: isReplayMode,
+                    entryExecutionIds: openExecutionIds,
+                    exitModel: 'close_triggered_next_open'
+                  },
                 data: {
                   id: execId,
                   botId,
@@ -1068,27 +1063,7 @@ export async function processPendingAiExecutions(botId, {
                 }
               })
 
-              await prismaClient.executionAudit.create({
-                data: {
-                  id: `aud_${randomUUID()}`,
-                  executionId: execution.id,
-                  userId: execution.userId,
-                  workerId: 'ai_daily_job',
-                  eventType: 'execution_created',
-                  detail: `Queued AI protective ${exitType} order for ${ticker} (${returnPct > 0 ? '+' : ''}${returnPct.toFixed(2)}% vs threshold ${exitType === 'stop_loss' ? -stopLossPct : takeProfitPct}%) @ ref $${currentPrice.toFixed(2)}. Target session: ${targetSession} [close-triggered next-open execution]`,
-                  metadata: {
-                    exitType,
-                    returnPct,
-                    thresholdPct: exitType === 'stop_loss' ? -stopLossPct : takeProfitPct,
-                    avgCost: pos.avgPrice,
-                    signalSession: currentSession,
-                    targetSession,
-                    isReplay: isReplayMode,
-                    entryExecutionIds: openExecutionIds,
-                    exitModel: 'close_triggered_next_open'
-                  }
-                }
-              })
+
 
               await prismaClient.botEvent.create({
                 data: {
@@ -1096,7 +1071,7 @@ export async function processPendingAiExecutions(botId, {
                   botId,
                   portfolioId: bot.portfolioId,
                   type: 'rule_triggered',
-                  detail: `AI protective ${exitType} triggered for ${ticker} (${returnPct > 0 ? '+' : ''}${returnPct.toFixed(2)}%). Order queued for ${targetSession}`,
+                  detail: `AI protective ${exitType} triggered for ${ticker} (${returnPct > 0 ? '+' : ''}${returnPct.toFixed(2)}%). Order queued for ${execution.simulationEligibleSession}`,
                   metadata: {
                     ticker,
                     exitType,
@@ -1104,7 +1079,7 @@ export async function processPendingAiExecutions(botId, {
                     thresholdPct: exitType === 'stop_loss' ? -stopLossPct : takeProfitPct,
                     avgCost: pos.avgPrice,
                     signalSession: currentSession,
-                    targetSession,
+                    targetSession: execution.simulationEligibleSession,
                     exitModel: 'close_triggered_next_open'
                   }
                 }
@@ -1117,7 +1092,7 @@ export async function processPendingAiExecutions(botId, {
                 quantity: qty,
                 referencePrice: currentPrice,
                 signalSession: currentSession,
-                targetSession,
+                targetSession: execution.simulationEligibleSession,
                 exitType,
                 returnPct,
                 status: 'queued'

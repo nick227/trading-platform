@@ -1,3 +1,4 @@
+import { executionSession, publicPaperInstruction } from '../botAccountingService.js'
 /**
  * Unified Public Profile & Owner Publishing Read/Write Service
  *
@@ -42,7 +43,7 @@ import { CommunityNotFoundError, CommunityValidationError } from './errors.js'
 const BENCHMARK = 'SPY'
 const DEFAULT_STARTING_CAPITAL = 10_000
 const round2 = n => Math.round(n * 100) / 100
-const fillSession = f => f.simSession || new Date(f.filledAt || f.createdAt).toISOString().slice(0, 10)
+const fillSession = executionSession
 
 const WEEKDAY_LABELS = {
   MON: 'Monday',
@@ -207,7 +208,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     return { simulation: null, bots: [], activity: [] }
   }
 
-  const [owner, bots, rawExecutions, rawEvents] = await Promise.all([
+  const [owner, bots, rawExecutions, rawEvents, rawEvaluations] = await Promise.all([
     prismaClient.user.findUnique({
       where: { id: profile.ownerUserId },
       select: { riskSettings: true }
@@ -221,7 +222,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
       orderBy: { createdAt: 'asc' }
     }),
     prismaClient.execution.findMany({
-      where: { portfolioId: portfolio.id, userId: profile.ownerUserId, status: 'filled' },
+      where: { portfolioId: portfolio.id, userId: profile.ownerUserId },
       orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }]
     }),
     prismaClient.botEvent.findMany({
@@ -229,7 +230,15 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
       orderBy: { createdAt: 'desc' },
       take: 400,
       select: { botId: true, type: true, detail: true, metadata: true, createdAt: true }
-    })
+    }),
+    typeof prismaClient.botEvaluation?.findMany === 'function'
+      ? prismaClient.botEvaluation.findMany({
+          where: { portfolioId: portfolio.id },
+          orderBy: { evaluatedAt: 'desc' },
+          take: 25,
+          select: { id: true, botId: true, session: true, evaluationKind: true, outcome: true, reasonCode: true, humanSummary: true, symbolsEvaluated: true, evaluatedAt: true }
+        }).catch(() => [])
+      : []
   ])
 
   const canonical = bots.filter(bot => CANONICAL_PLATFORM_BOT_IDS.has(bot.id))
@@ -241,7 +250,21 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
   const scopedEvents = profile.profileKind === 'platform_personality'
     ? rawEvents.filter(event => shownIds.has(event.botId))
     : rawEvents
-  const fills = scopedExecutions.filter(f => isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
+  const recentEvaluations = (profile.profileKind === 'platform_personality'
+    ? rawEvaluations.filter(ev => shownIds.has(ev.botId))
+    : rawEvaluations
+  ).slice(0, 12).map(ev => ({
+    id: ev.id,
+    session: ev.session,
+    evaluationKind: ev.evaluationKind,
+    outcome: ev.outcome,
+    reasonCode: ev.reasonCode ?? null,
+    humanSummary: ev.humanSummary,
+    symbolsEvaluated: Array.isArray(ev.symbolsEvaluated) ? ev.symbolsEvaluated : [],
+    evaluatedAt: ev.evaluatedAt
+  }))
+  const latestEvaluation = recentEvaluations[0] ?? null
+  const fills = scopedExecutions.filter(f => f.status === 'filled' && isBrokerFill(f) && f.sourceType !== 'AI_REPLAY')
   const startingCapital = await resolveStartingCapital(portfolio, shown, prismaClient)
   const earliestDate = shown.length
     ? new Date(Math.min(new Date(portfolio.createdAt).getTime(), ...shown.map(b => new Date(b.createdAt).getTime())))
@@ -304,9 +327,19 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     transactionCount: perf.fillCount,
     openPositions: perf.positions.length,
     lastTransactionAt: lastFill?.filledAt ?? null,
-    lastEvaluationAt: lastEvalEvent?.createdAt ?? null,
+    lastEvaluationAt: Math.max(
+      lastEvalEvent?.createdAt ? new Date(lastEvalEvent.createdAt).getTime() : 0,
+      latestEvaluation?.evaluatedAt ? new Date(latestEvaluation.evaluatedAt).getTime() : 0
+    ) > 0
+      ? (new Date(latestEvaluation?.evaluatedAt ?? 0).getTime() >= new Date(lastEvalEvent?.createdAt ?? 0).getTime()
+          ? latestEvaluation.evaluatedAt
+          : lastEvalEvent.createdAt)
+      : null,
+    latestEvaluation,
+    recentEvaluations,
     positions: perf.positions,
-    transactions: [...fills].reverse().slice(0, 50).map(f => ({
+    instructions: scopedExecutions.filter(row => row.status !== 'filled' && row.simulationContractVersion === 1).reverse().slice(0, 50).map(publicPaperInstruction),
+    transactions: [...fills].reverse().map(f => ({
       id: f.id,
       session: fillSession(f),
       filledAt: f.filledAt,
@@ -326,7 +359,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
       : 'Simulated paper trading, including losses. Fills are simulated at Alpha Engine daily prices; no real money or investor accounts are involved. Past results do not predict future results.'
   }
 
-  return { simulation, bots: sanitizedBots, activity }
+  return { simulation, bots: sanitizedBots, activity, latestEvaluation, recentEvaluations }
 }
 
 function serializePublication(pub) {
@@ -636,6 +669,21 @@ async function loadDirectorySimulations(profiles, prismaClient) {
   let fundingByPortfolio = new Map()
   let execsByPortfolio = new Map()
   let eventsByPortfolio = new Map()
+  let evalsByPortfolio = new Map()
+
+  const evalRows = typeof prismaClient.botEvaluation?.findMany === 'function'
+    ? await prismaClient.botEvaluation.findMany({
+        where: { portfolioId: { in: validPortfolioIds } },
+        orderBy: { evaluatedAt: 'desc' },
+        take: 200,
+        select: { id: true, botId: true, portfolioId: true, session: true, evaluationKind: true, outcome: true, reasonCode: true, humanSummary: true, symbolsEvaluated: true, evaluatedAt: true }
+      }).catch(() => [])
+    : []
+  for (const ev of evalRows) {
+    const list = evalsByPortfolio.get(ev.portfolioId) ?? []
+    list.push(ev)
+    evalsByPortfolio.set(ev.portfolioId, list)
+  }
 
   if (canBatch) {
     const [bots, cashEntries, executions, eventGroups] = await Promise.all([
@@ -760,6 +808,14 @@ async function loadDirectorySimulations(profiles, prismaClient) {
     const scopedEvents = profile.profileKind === 'platform_personality'
       ? rawEvents.filter(e => shownIds.has(e.botId))
       : rawEvents
+    const rawEvals = evalsByPortfolio.get(portfolio.id) ?? []
+    const scopedEvals = profile.profileKind === 'platform_personality'
+      ? rawEvals.filter(ev => shownIds.has(ev.botId))
+      : rawEvals
+    const latestEv = scopedEvals[0] ?? null
+    const eventAt = latestTimestamp(scopedEvents, e => e.createdAt)
+    const evalAt = latestEv?.evaluatedAt ?? null
+    const bestEvalAt = (evalAt && (!eventAt || new Date(evalAt) >= new Date(eventAt))) ? evalAt : eventAt
 
     summaries.set(profile.id, {
       simulatedCapital,
@@ -768,7 +824,15 @@ async function loadDirectorySimulations(profiles, prismaClient) {
       transactionCount: fills.length,
       cadence: summarizeBotsCadence(shown),
       lastTransactionAt: latestTimestamp(fills, f => f.filledAt || f.createdAt),
-      lastEvaluationAt: latestTimestamp(scopedEvents, e => e.createdAt)
+      lastEvaluationAt: bestEvalAt,
+      latestEvaluation: latestEv ? {
+        id: latestEv.id,
+        session: latestEv.session,
+        outcome: latestEv.outcome,
+        reasonCode: latestEv.reasonCode ?? null,
+        humanSummary: latestEv.humanSummary,
+        evaluatedAt: latestEv.evaluatedAt
+      } : null
     })
   }
   return summaries
@@ -833,9 +897,11 @@ export async function listPublicProfileDirectory({
     const starterTicker = TICKER_TOKEN.test(starterUniverse) ? starterUniverse : null
     const symbols = sim?.symbols?.length
       ? sim.symbols
-      : starterTicker
-        ? [starterTicker]
-        : []
+      : Array.isArray(starter?.symbols) && starter.symbols.length
+        ? starter.symbols
+        : starterTicker
+          ? [starterTicker]
+          : []
     const universeLabel = !symbols.length && starterUniverse ? starterUniverse : null
 
     return {
@@ -858,6 +924,7 @@ export async function listPublicProfileDirectory({
       evaluationCadence: sim?.cadence ?? meta.scheduleCadence ?? null,
       lastTransactionAt: sim?.lastTransactionAt ?? null,
       lastEvaluationAt: sim?.lastEvaluationAt ?? null,
+      latestEvaluation: sim?.latestEvaluation ?? null,
       broadcasting: Boolean(profile.broadcasting),
       followerCount: meta.followerCount,
       publishedScheduleCount: meta.publishedScheduleCount,
@@ -968,7 +1035,7 @@ export async function getPublicProfileDetail(
       where: { userId_profileId: { userId: viewerUserId, profileId: profile.id } }
     })
     : null
-  const sharedActivity = await sharedPaperActivity(prismaClient, profile.featuredPortfolioId)
+  const sharedActivity = simBundle.simulation ? await sharedPaperActivity(prismaClient, profile.featuredPortfolioId) : []
   const receivedActivity = viewerUserId && !isOwner
     ? await receivedPaperActivity(prismaClient, viewerUserId, profile.id)
     : []
@@ -991,6 +1058,7 @@ export async function getPublicProfileDetail(
       featuredScheduleId: profile.featuredScheduleId ?? null,
       hasFeaturedPortfolio: Boolean(profile.featuredPortfolioId),
       broadcasting: Boolean(profile.broadcasting),
+      broadcastingSince: profile.broadcasting ? (profile.broadcastingSince ?? null) : null,
       syncedCount,
       sharedActivity,
       operatedBy: operatorMemberProfile
@@ -1049,6 +1117,8 @@ export async function getPublicProfileDetail(
     simulation: simBundle.simulation,
     bots: simBundle.bots,
     activity: simBundle.activity,
+    latestEvaluation: simBundle.latestEvaluation ?? null,
+    recentEvaluations: simBundle.recentEvaluations ?? [],
     participation,
     receivedActivity
   }
@@ -1110,6 +1180,9 @@ export async function getOwnerPublishingWorkspace(userId, { prismaClient = prism
       publishedAgentSnapshotId: p.publishedAgentSnapshotId ?? null,
       featuredScheduleId: p.featuredScheduleId ?? null,
       featuredPortfolioId: p.featuredPortfolioId ?? null,
+      hasFeaturedPortfolio: Boolean(p.featuredPortfolioId),
+      broadcasting: Boolean(p.broadcasting),
+      broadcastingSince: p.broadcastingSince ?? null,
       revision: p.revision,
       createdAt: p.createdAt
     })),

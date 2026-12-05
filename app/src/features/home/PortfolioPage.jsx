@@ -10,6 +10,7 @@ import SyncedSection from './SyncedSection'
 import SavedListsSection from './SavedListsSection'
 import SortableTable, { toggleTableSort } from '../../ui/SortableTable'
 import { TransactionsTable } from '../platformBots/RecordedPerformance'
+import ActivityFeed from '../../ui/ActivityFeed'
 import { useBotControls } from '../../ui/useBotControls'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
@@ -42,6 +43,82 @@ async function loadPortfolio(portfolioId) {
     transactions: transactionsResult.status === 'fulfilled' ? transactionsResult.value?.items ?? [] : [],
     portfolios: portfoliosResult.status === 'fulfilled' && Array.isArray(portfoliosResult.value) ? portfoliosResult.value : [],
   }
+}
+
+function syncAndOrderActivity(transactions, simulated, syncs) {
+  const txItems = (transactions ?? []).flatMap(row => {
+    const side = String(row.side || '').toLowerCase()
+    const sell = side === 'sell'
+    if (row.status === 'filled' && Number(row.filledQuantity) > 0) {
+      return [{
+        id: `fill:${row.id}`,
+        at: row.filledAt || row.createdAt,
+        kind: 'trade',
+        category: 'fill',
+        title: `${sell ? 'Sold' : 'Bought'} ${shares(row.filledQuantity)} at ${money(row.filledPrice)}`,
+        symbol: row.symbol,
+        simulated
+      }]
+    }
+    if (PENDING.has(row.status)) {
+      return [{
+        id: `queued:${row.id}`,
+        at: row.createdAt || row.scheduledFor,
+        kind: 'decision',
+        category: 'order',
+        title: `Queued ${side.toUpperCase()} ${shares(row.quantity)} for next eligible open`,
+        symbol: row.symbol,
+        simulated
+      }]
+    }
+    if (row.status === 'refused' || row.refusalReason) {
+      return [{
+        id: `refused:${row.id}`,
+        at: row.createdAt,
+        kind: 'risk',
+        category: 'risk',
+        title: `Declined ${side.toUpperCase()} ${shares(row.quantity)} — ${row.refusalReason || 'policy_refused'}`,
+        symbol: row.symbol,
+        simulated
+      }]
+    }
+    return []
+  })
+  const syncItems = (syncs ?? []).flatMap(sync => {
+    const label = sync.displayName || sync.handle
+    if (!sync.broadcasting || sync.simulationStatus === 'not_broadcasting') {
+      return [{
+        id: `sync:${sync.handle}:paused`,
+        at: sync.broadcastingSince || sync.syncedSince,
+        kind: 'decision',
+        category: 'signal',
+        title: `${label}: broadcasting paused — Sync inactive`,
+        simulated: true
+      }]
+    }
+    if (sync.sourceBotEnabled === false || sync.simulationStatus === 'source_paused') {
+      return [{
+        id: `sync:${sync.handle}:source_paused`,
+        at: sync.latestEvaluation?.evaluatedAt || sync.syncedSince,
+        kind: 'decision',
+        category: 'signal',
+        title: `${label}: source program is paused`,
+        simulated: true
+      }]
+    }
+    if (sync.latestEvaluation?.humanSummary) {
+      return [{
+        id: `sync:${sync.handle}:eval:${sync.latestEvaluation.session}`,
+        at: sync.latestEvaluation.evaluatedAt || sync.syncedSince,
+        kind: 'decision',
+        category: 'signal',
+        title: `${label} checked (${sync.latestEvaluation.session}): ${sync.latestEvaluation.humanSummary}`,
+        simulated: true
+      }]
+    }
+    return []
+  })
+  return [...txItems, ...syncItems]
 }
 
 export function sortPortfolioPositions(positions, column, direction = 'desc') {
@@ -100,6 +177,7 @@ export default function PortfolioPage() {
   const [sort, setSort] = useState({ column: 'marketValue', direction: 'desc' })
   const [open, setOpen] = useState(null)
   const [showAllHoldings, setShowAllHoldings] = useState(false)
+  const [showAllActivity, setShowAllActivity] = useState(false)
 
   const selectedId = params.get('portfolio')
   const load = useCallback(async () => {
@@ -130,6 +208,8 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
+  const activity = useMemo(() => syncAndOrderActivity(data?.transactions, data?.valuation?.simulated === true, data?.syncs)
+    .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
   const portfolios = data?.portfolios ?? []
   const accountLabel = v?.environment ? portfolioTypeLabel(v.environment) : (v?.simulated ? 'TradeLoom Paper' : 'Portfolio')
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
@@ -235,7 +315,15 @@ export default function PortfolioPage() {
       </TableSection>
 
       <SavedListsSection lists={data.savedLists ?? []} />
-      
+
+      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
+          {activity.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
+        </div>
+        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
+      </section>
+
       <SyncedSection
         syncs={data.syncs ?? []}
         onUnsync={handle => setState(current => current.data ? {

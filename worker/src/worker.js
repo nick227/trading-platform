@@ -63,6 +63,13 @@ async function main() {
       startHeartbeat()
       return
     }
+    if (sim.mode === 'historical_replay') {
+      log.error('research_isolation_required: historical replay cannot start operational order processing')
+      for (const key of ['orderWorker', 'alpacaWs', 'alpacaRest', 'calendar']) healthState[key] = 'disabled'
+      startHeartbeat()
+      startBacktestLoop()
+      return
+    }
     log.warn({ mode: sim.mode, session: sim.session ?? 'latest' },
       sim.mode === 'paper_daily'
         ? 'simulator_mode: paper trading on the latest daily close; no broker orders are submitted'
