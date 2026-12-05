@@ -1,4 +1,4 @@
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { describe, expect, it } from 'vitest'
 import { runAiPaperFleet } from '../../src/jobs/aiPaperFleetJob.js'
 import { createPaperOrder, settleDuePaperOrders } from '../../src/services/paperOrder.js'
 import { simulateSyncedPersonalities } from '../../src/services/community/personalitySyncSimulation.js'
@@ -63,13 +63,6 @@ function paperAccount(overrides = {}) {
 }
 
 describe('background paper simulation', () => {
-  // Fixture closes must not become stale as the CI calendar advances.
-  beforeEach(() => {
-    vi.useFakeTimers({ toFake: ['Date'] })
-    vi.setSystemTime(new Date('2026-11-27T21:00:00Z'))
-  })
-  afterEach(() => vi.useRealTimers())
-
   it('fills a waiting paper order on the fleet pass without an HTTP request', async () => {
     const { db, executions } = store()
     executions.push({
