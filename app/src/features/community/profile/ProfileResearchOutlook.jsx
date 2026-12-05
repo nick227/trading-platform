@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
 import { loadProfileResearch } from '../communityApi'
+import EvidenceChip from '../../../ui/EvidenceChip'
 
 const THESIS_STATUS = Object.freeze({
   forming: 'Forming', investigating: 'Investigating', active: 'Active', under_review: 'Under review',
@@ -13,6 +15,16 @@ const RESOLVED_LABEL = Object.freeze({
 })
 const KIND_NOUN = Object.freeze({
   objective: 'Objective', thesis: 'Thesis', question: 'Question', watch_item: 'Event', plan: 'Paper plan'
+})
+const INPUT_STATUS = Object.freeze({
+  available: { label: 'Connected', className: 'tl-tag tl-tag--sim', title: 'Used in this agent\'s research today' },
+  ready: { label: 'Ready', className: 'tl-tag tl-tag--sim', title: 'Served by Alpha Engine now; the agent starts citing it at its first research session' },
+  planned: { label: 'Not connected yet', className: 'tl-tag', title: 'Planned input' }
+})
+const RELATION = Object.freeze({ supports: 'supports', contradicts: 'contradicts', informs: 'informs' })
+const RUN_STATUS = Object.freeze({
+  completed: null, skipped: 'Nothing due; no research run', failed: 'Session failed; it retries next session',
+  budget_blocked: 'Paused: monthly research budget reached'
 })
 const CADENCE = Object.freeze({ weekly: 'Reviewed weekly', monthly: 'Reviewed monthly', quarterly: 'Reviewed quarterly' })
 
@@ -63,12 +75,17 @@ function Methodology({ methodology }) {
               {methodology.inputs.map(input => (
                 <li key={input.id}>
                   {input.label}
-                  <span className={input.status === 'available' ? 'tl-tag tl-tag--sim' : 'tl-tag'}>
-                    {input.status === 'available' ? 'Connected' : 'Not connected yet'}
+                  <span className={INPUT_STATUS[input.status]?.className ?? 'tl-tag'} title={INPUT_STATUS[input.status]?.title}>
+                    {INPUT_STATUS[input.status]?.label ?? 'Not connected yet'}
                   </span>
                 </li>
               ))}
             </ul>
+            {methodology.inputs.some(i => i.status === 'ready') && (
+              <p className="tl-small">
+                <Link to="/alpha-engine/evidence">See the Alpha Engine evidence</Link> this agent can cite.
+              </p>
+            )}
             <h4>Self-evaluation</h4>
             <p className="tl-small">{methodology.selfEvaluation}</p>
           </div>
@@ -89,6 +106,74 @@ function EvidenceLine({ evidence, challenges }) {
   if (evidence?.contradicts) parts.push(`${evidence.contradicts} contradicting`)
   if (challenges) parts.push(`challenged ${challenges}×`)
   return parts.length ? <span className="tl-small tl-muted">{parts.join(' · ')}</span> : null
+}
+
+function Citation({ c }) {
+  const label = c.url
+    ? <a href={c.url} target="_blank" rel="noopener noreferrer">{c.title}</a>
+    : c.sourceKind === 'engine' ? <Link to="/alpha-engine/evidence">{c.title}</Link> : c.title
+  return (
+    <li>
+      <EvidenceChip evidenceClass={c.evidenceClass} />{' '}
+      <span className="tl-small">{label}</span>
+      <span className="tl-small tl-muted"> · {RELATION[c.relation] ?? c.relation} · {sessionDate(c.session)}</span>
+    </li>
+  )
+}
+
+function Findings({ findings, name }) {
+  return (
+    <div className="tl-research-findings" data-testid="research-findings">
+      <h3 className="tl-research-panel__title">Published findings <span className="tl-count">{findings.length}</span></h3>
+      {findings.length === 0
+        ? <Empty testId="research-findings-empty">{name} has not published a finding yet. Findings must cite evidence and state their limits.</Empty>
+        : (
+          <ul className="tl-research-findings__list">
+            {findings.map(f => (
+              <li key={f.id} className="tl-research-finding">
+                <p className="tl-small tl-muted">
+                  {sessionDate(f.openedSession)}{f.symbol ? ` · ${f.symbol}` : ''}
+                  {f.relatesTo ? ` · ${f.relatesTo.kind === 'question' ? 'answers' : 'on'} “${f.relatesTo.title}”` : ''}
+                </p>
+                <p className="tl-research-finding__claim">{f.body.claim}</p>
+                <p className="tl-small">{f.body.basis}</p>
+                {f.body.limitations?.length > 0 && (
+                  <p className="tl-small tl-muted">Limits: {f.body.limitations.join(' ')}</p>
+                )}
+                {f.citations?.length > 0 && <ul className="tl-research-citations">{f.citations.map((c, i) => <Citation key={i} c={c} />)}</ul>}
+              </li>
+            ))}
+          </ul>
+        )}
+    </div>
+  )
+}
+
+function LastSession({ run, latest, budget, name }) {
+  if (!run && !budget) return null
+  const note = latest && latest.session !== run?.session ? RUN_STATUS[latest.status] : null
+  return (
+    <div className="tl-research-session" data-testid="research-last-session">
+      {note && <p className="tl-small tl-muted" data-testid="research-latest-run">{sessionDate(latest.session)}: {note}</p>}
+      {run
+        ? (
+          <>
+            <p className="tl-small tl-muted">
+              Last research session {sessionDate(run.session)} · {run.evidenceCount} evidence items reviewed · {run.changes.length} {run.changes.length === 1 ? 'change' : 'changes'}
+              {run.refused ? ` · ${run.refused} proposal${run.refused === 1 ? '' : 's'} refused for missing evidence or rules` : ''}
+            </p>
+            {run.summary && <p>{run.summary}</p>}
+          </>
+        )
+        : <p className="tl-small tl-muted">{name} has not run a research session yet.</p>}
+      {budget && budget.usedPct != null && (
+        <p className="tl-small tl-muted" data-testid="research-budget">
+          Research budget: {budget.usedPct}% of this month's allowance used · {budget.sessions} {budget.sessions === 1 ? 'session' : 'sessions'}
+          {budget.enabled ? '' : ' · scheduled research is off'}
+        </p>
+      )}
+    </div>
+  )
 }
 
 /** Where the agent is going: methodology, objectives, theses, upcoming events, plans and its own record. */
@@ -144,7 +229,11 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
           : <p className="tl-small tl-muted">{name} has not published an outlook yet. The first one comes from its first scheduled review.</p>}
       </div>
 
+      <LastSession run={d.lastSession} latest={d.recentRuns?.[0]} budget={d.budget} name={name} />
+
       <Methodology methodology={d.methodology} />
+
+      {d.findings && <Findings findings={d.findings} name={name} />}
 
       <div className="tl-research-grid">
         <Panel title="Standing objectives" count={d.objectives.length} testId="research-objectives">
@@ -272,7 +361,7 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
             {d.activity.slice(0, 6).map(a => (
               <li key={`${a.entryId}-${a.revision}`}>
                 <span>{name} {a.label}: {a.symbol ? `${a.symbol} · ` : ''}{a.title}</span>
-                <span className="tl-small tl-muted">{sessionDate(a.session)}{a.actor === 'mandate' ? ' · from methodology' : ''}</span>
+                <span className="tl-small tl-muted">{sessionDate(a.session)}{a.actor === 'mandate' ? ' · from methodology' : a.actor === 'system' ? ' · automatic' : ''}</span>
               </li>
             ))}
           </ul>

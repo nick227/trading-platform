@@ -22,12 +22,13 @@ function callId(audience, userId, botId, jobKey) {
 export function createAiUsageGovernor({
   userId = null,
   audience = null,
+  researchBudgetCents = null,
   prismaClient = prisma,
   env = process.env,
   now = () => new Date()
 } = {}) {
   const resolved = audience || (userId ? 'personal' : 'flagship')
-  if (!['momentum', 'flagship', 'personal'].includes(resolved)) {
+  if (!['momentum', 'flagship', 'personal', 'research'].includes(resolved)) {
     throw new Error('AI usage audience required')
   }
   const cleanUserId = String(userId ?? '').trim()
@@ -36,7 +37,16 @@ export function createAiUsageGovernor({
   const userCap = positiveInt(env.AI_USER_TRADER_MONTHLY_BUDGET_CENTS)
   const reserveCents = positiveInt(env.AI_STOCK_TRADER_RESERVE_CENTS_PER_CALL) || 5
 
+  // Research workflows: the same aggregate platform ceiling, plus one cap per research agent.
+  const researchCap = resolved === 'research' ? positiveInt(researchBudgetCents) : 0
+
   function scopeIds(botId, period) {
+    if (resolved === 'research') {
+      return [
+        { id: `platform:${period}`, budgetCents: platformCap },
+        { id: `research:${botId}:${period}`, budgetCents: researchCap }
+      ]
+    }
     if (resolved === 'personal') {
       return [
         { id: `platform:${period}`, budgetCents: platformCap },
@@ -54,13 +64,17 @@ export function createAiUsageGovernor({
     if (resolved === 'flagship' && env.ENABLE_FLAGSHIP_STOCK_TRADER !== 'true') {
       throw new Error('AI provider spending is not enabled')
     }
+    if (resolved === 'research' && env.ENABLE_RESEARCH_WORKFLOWS !== 'true') {
+      throw new Error('Research workflow spending is not enabled')
+    }
     if (resolved === 'personal') {
       if (!cleanUserId) throw new Error('User attribution required for Personal AI Trader budget')
       if (env.ENABLE_USER_AI_TRADERS !== 'true') {
         throw new Error('Personal AI Trader provider spending is not enabled')
       }
     }
-    const caps = resolved === 'personal' ? [platformCap, userCap] : [platformCap, botCap]
+    const caps = resolved === 'personal' ? [platformCap, userCap]
+      : resolved === 'research' ? [platformCap, researchCap] : [platformCap, botCap]
     if (caps.some(cap => !cap) || reserveCents > Math.min(...caps)) {
       throw new Error(resolved === 'personal'
         ? 'Personal AI Trader budget missing or too small for reserved call'
@@ -104,8 +118,10 @@ export function createAiUsageGovernor({
   function tokenCost(usage) {
     const inputTokens = positiveInt(usage?.prompt_tokens)
     const outputTokens = positiveInt(usage?.completion_tokens)
-    const inputRate = Number(env.AI_OPENAI_INPUT_USD_PER_MILLION ?? 0.15)
-    const outputRate = Number(env.AI_OPENAI_OUTPUT_USD_PER_MILLION ?? 0.60)
+    // Research workflows may run a different model; their prices are configured separately.
+    const research = resolved === 'research'
+    const inputRate = Number((research && env.RESEARCH_INPUT_USD_PER_MILLION) || env.AI_OPENAI_INPUT_USD_PER_MILLION || 0.15)
+    const outputRate = Number((research && env.RESEARCH_OUTPUT_USD_PER_MILLION) || env.AI_OPENAI_OUTPUT_USD_PER_MILLION || 0.60)
     if (![inputRate, outputRate].every(n => Number.isFinite(n) && n >= 0)) {
       throw new Error('Invalid AI token pricing configuration')
     }

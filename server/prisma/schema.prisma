@@ -1630,6 +1630,10 @@ model ResearchLedgerEvidence {
   summary     String?   @db.Text
   url         String?   @db.VarChar(500)
   contentHash String    @db.VarChar(64)
+  /// validated | supported | rejected | experimental | measured | descriptive | absent
+  evidenceClass String? @db.VarChar(24)
+  /// Source contract, method, as-of, fingerprint and limitations, as published by the source
+  provenance  Json?
   createdAt   DateTime  @default(now())
 
   @@unique([ownerKind, ownerId, contentHash])
@@ -1652,4 +1656,27 @@ model ResearchLedgerLink {
   @@index([toEntryId])
   @@index([evidenceId])
   @@index([ownerKind, ownerId, session])
+}
+
+/// One research session per owner per trading day: the idempotency guard and public run log.
+model ResearchRun {
+  id            String   @id @default(cuid()) @db.VarChar(191)
+  ownerKind     String   @db.VarChar(32)
+  ownerId       String   @db.VarChar(191)
+  session       String   @db.VarChar(10)
+  workflow      String   @db.VarChar(48)
+  /// running | completed | skipped | failed | budget_blocked
+  status        String   @db.VarChar(24)
+  reason        String?  @db.VarChar(300)
+  model         String?  @db.VarChar(80)
+  costCents     Int?
+  evidenceCount Int      @default(0)
+  summary       String?  @db.Text
+  applied       Json?
+  rejected      Json?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@unique([ownerKind, ownerId, session])
+  @@index([ownerKind, ownerId, createdAt])
 }

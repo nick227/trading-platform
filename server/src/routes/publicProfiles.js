@@ -6,7 +6,9 @@ import {
   listPublicProfileDirectory
 } from '../services/community/index.js'
 import { canonicalProfileHandle, listPersonalityRoster } from '../services/community/personalityRoster.js'
-import { getPersonalityResearchOutlook } from '../services/researchLedger/index.js'
+import { getPersonalityResearchOutlook, getResearchPulse } from '../services/researchLedger/index.js'
+import { researchUsage } from '../services/researchWorkflows/budgets.js'
+import { engineInputAvailability } from '../services/researchLedger/engineEvidence.js'
 
 async function resolveOptionalViewerId(request, prismaClient = prisma) {
   try {
@@ -68,6 +70,13 @@ export default async function publicProfileRoutes(app) {
     }
   })
 
+  // Research pulse across the platform personalities (homepage + Community).
+  app.get('/research-pulse', async (_request, reply) => {
+    const data = await getResearchPulse()
+    reply.header('Cache-Control', 'public, max-age=120')
+    return { data }
+  })
+
   app.get('/:handle/calendar', async (request, reply) => {
     try {
       const data = await getProfileCalendar(String(request.params.handle ?? ''), { month: request.query?.month })
@@ -82,10 +91,20 @@ export default async function publicProfileRoutes(app) {
   app.get('/:handle/research', async (request, reply) => {
     try {
       const handle = canonicalProfileHandle(request.params.handle)
-      const data = await getPersonalityResearchOutlook(handle)
+      const availability = await engineInputAvailability().catch(() => null)
+      const data = await getPersonalityResearchOutlook(handle, { inputAvailability: availability })
       if (!data) {
         return reply.code(404).send({ error: { code: 'RESEARCH_OUTLOOK_NOT_FOUND', message: 'This profile has no published research outlook.' } })
       }
+      // Transparent research budget: share of this month's cap used and sessions run (no raw costs).
+      const usage = await researchUsage([handle]).catch(() => null)
+      const mine = usage?.agents?.[handle]
+      data.budget = mine ? {
+        period: usage.period,
+        enabled: usage.enabled,
+        usedPct: mine.budgetCents ? Math.min(100, Math.round(100 * (mine.spentCents + mine.reservedCents) / mine.budgetCents)) : null,
+        sessions: mine.sessions
+      } : null
       reply.header('Cache-Control', 'public, max-age=60')
       return { data }
     } catch (err) {

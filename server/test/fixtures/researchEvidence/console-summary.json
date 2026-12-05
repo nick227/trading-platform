@@ -1,0 +1,623 @@
+{
+ "summary_contract": "research-console-summary/v1",
+ "lifecycle": {
+  "market_session": "2026-12-04",
+  "complete": true
+ },
+ "headline": {
+  "status": "no_verified_result",
+  "items": [],
+  "rule": "forward evidence only: n >= 30, Wilson 95% lower bound > always-up rate of the same windows, mean excess over SPY > 0"
+ },
+ "research_lab": {
+  "evidence": "historical_simulation",
+  "registered": "2026-11-29",
+  "panel": {
+   "rows": 441000,
+   "dates": 441,
+   "first": "2025-02-27",
+   "last": "2026-11-27",
+   "names_per_date": 1000.0,
+   "later_delisted_share": 0.0279297052154195
+  },
+  "data_quality": {
+   "source": "Polygon grouped daily (split-adjusted, not dividend-adjusted)",
+   "sessions": 500,
+   "first": "2024-11-29",
+   "last": "2026-11-27",
+   "holidays": 21,
+   "bars_per_session": [
+    10503,
+    11617,
+    12854
+   ],
+   "missing_sessions_vs_independent_calendar": 0,
+   "delisted_in_window": 1133,
+   "delisted_with_bars": 1119,
+   "bars_after_delisting_date": 0,
+   "ticker_symbol_reuse": 0,
+   "return_agreement_vs_yahoo": "daily-return correlation >= 0.998 on SPY, AAPL, NVDA, JPM, XOM; largest gaps on ex-dividend days",
+   "point_in_time_check": "panel rebuilt from data truncated at 2026-03-02: identical universe and features"
+  },
+  "tests": 16,
+  "supported": [],
+  "hypotheses": [
+   {
+    "id": "H01",
+    "name": "short-term reversal (5d)",
+    "horizon_sessions": 5,
+    "evidence": "historical_simulation",
+    "dates": 436,
+    "nonoverlapping_dates": 88,
+    "rank_ic": 0.018091518008517455,
+    "ic_t_nw": 0.9420880144907132,
+    "p_value": 0.3461475802834285,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.05377018881960123,
+    "decile_spread": 0.005224183473737661,
+    "decile_spread_ci95": [
+     -0.0045048808996370525,
+     0.017054225212877406
+    ],
+    "hit_vs_median": 0.5076996834143116,
+    "hit_ci95": [
+     0.4941321595477945,
+     0.5246415897257762
+    ],
+    "halves_ic": [
+     0.014750619342734833,
+     0.017456069243960065
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H02",
+    "name": "1-day reversal",
+    "horizon_sessions": 5,
+    "evidence": "historical_simulation",
+    "dates": 436,
+    "nonoverlapping_dates": 88,
+    "rank_ic": 0.007335063137166675,
+    "ic_t_nw": 0.3200904384334758,
+    "p_value": 0.7488997736914367,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.06416366850750253,
+    "decile_spread": 0.0009297658966576683,
+    "decile_spread_ci95": [
+     -0.009289530557239873,
+     0.012812226166356562
+    ],
+    "hit_vs_median": 0.5026573808097947,
+    "hit_ci95": [
+     0.48714786282813816,
+     0.5201217535572474
+    ],
+    "halves_ic": [
+     0.00878087652945534,
+     0.012864071290855318
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H03",
+    "name": "1-month reversal",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.02666814103977278,
+    "ic_t_nw": -0.8868547255047232,
+    "p_value": 0.3751571195624155,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.08419732427863813,
+    "decile_spread": -0.0093206397669786,
+    "decile_spread_ci95": [
+     -0.03925947210366693,
+     0.012253239195704438
+    ],
+    "hit_vs_median": 0.4863337349166271,
+    "hit_ci95": [
+     0.464919591415185,
+     0.5062268622958531
+    ],
+    "halves_ic": [
+     -0.02792467276067188,
+     0.013645036986007641
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H04",
+    "name": "12-1 momentum",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 227,
+    "nonoverlapping_dates": 11,
+    "rank_ic": 2.498179264401071e-05,
+    "ic_t_nw": 0.0003784455858605468,
+    "p_value": 0.9996980441171456,
+    "p_holm": 1.0,
+    "p_bh": 0.9996980441171456,
+    "min_detectable_ic_80pct_power": 0.18483243567017177,
+    "decile_spread": 0.012859756730447964,
+    "decile_spread_ci95": [
+     -0.06041875714703403,
+     0.09139788048043025
+    ],
+    "hit_vs_median": 0.503519670111446,
+    "hit_ci95": [
+     0.4639093349433432,
+     0.5566408340458143
+    ],
+    "halves_ic": [
+     0.10702046671294177,
+     -0.1239730295754951
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H05",
+    "name": "6-month momentum",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 353,
+    "nonoverlapping_dates": 17,
+    "rank_ic": 0.010538321747641296,
+    "ic_t_nw": 0.23942634551818404,
+    "p_value": 0.8107750032120056,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.12324166260623393,
+    "decile_spread": 0.014496698776319102,
+    "decile_spread_ci95": [
+     -0.025940501547554482,
+     0.06559432947750338
+    ],
+    "hit_vs_median": 0.5040855269880157,
+    "hit_ci95": [
+     0.4775494682045073,
+     0.5393589622778278
+    ],
+    "halves_ic": [
+     0.049725481365921205,
+     -0.04132383785185097
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H06",
+    "name": "low volatility",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.02672415196891339,
+    "ic_t_nw": -0.5482332805022313,
+    "p_value": 0.583531733063635,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.13648865943418942,
+    "decile_spread": -0.021982767350201392,
+    "decile_spread_ci95": [
+     -0.07372013830010082,
+     0.01372290324887122
+    ],
+    "hit_vs_median": 0.4891285127150235,
+    "hit_ci95": [
+     0.4423997229364247,
+     0.5189109023913755
+    ],
+    "halves_ic": [
+     -0.10663667114412614,
+     0.06965877764230562
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H07",
+    "name": "low idiosyncratic volatility",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 400,
+    "nonoverlapping_dates": 20,
+    "rank_ic": 0.0010886878455256654,
+    "ic_t_nw": 0.027637610887032187,
+    "p_value": 0.9779511839637041,
+    "p_holm": 1.0,
+    "p_bh": 0.9996980441171456,
+    "min_detectable_ic_80pct_power": 0.11029629080211721,
+    "decile_spread": -0.0132737682155863,
+    "decile_spread_ci95": [
+     -0.060688064180297194,
+     0.015640535149683565
+    ],
+    "hit_vs_median": 0.49891484119824425,
+    "hit_ci95": [
+     0.46729808353223173,
+     0.5181197733469823
+    ],
+    "halves_ic": [
+     -0.08314973366976361,
+     0.06795765338464026
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H08",
+    "name": "lottery (MAX) effect",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.028262034414864252,
+    "ic_t_nw": -0.6446628241076768,
+    "p_value": 0.5191457127145365,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.12275207038835288,
+    "decile_spread": -0.012840961751691558,
+    "decile_spread_ci95": [
+     -0.05818863109450276,
+     0.02445670079023956
+    ],
+    "hit_vs_median": 0.4850881288471596,
+    "hit_ci95": [
+     0.44902522359799973,
+     0.5106644015808436
+    ],
+    "halves_ic": [
+     -0.0929004995619637,
+     0.05928964170566373
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H09",
+    "name": "low beta",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.023006324861328357,
+    "ic_t_nw": -0.37115863233039537,
+    "p_value": 0.7105193825549546,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.17355843027888004,
+    "decile_spread": -0.02196355078419963,
+    "decile_spread_ci95": [
+     -0.0874177923750626,
+     0.02330625903383089
+    ],
+    "hit_vs_median": 0.48783123993096805,
+    "hit_ci95": [
+     0.4301522305894531,
+     0.5217164728979234
+    ],
+    "halves_ic": [
+     -0.10870327443320216,
+     0.0830436306529648
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H10",
+    "name": "RSI(14) mean reversion",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.02934739829222993,
+    "ic_t_nw": -0.9488532557269508,
+    "p_value": 0.34269525152917335,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.08660213233424416,
+    "decile_spread": -0.010484112967636867,
+    "decile_spread_ci95": [
+     -0.0344871116652157,
+     0.013459099165881309
+    ],
+    "hit_vs_median": 0.4894834853720692,
+    "hit_ci95": [
+     0.47116623759126663,
+     0.5080170103786785
+    ],
+    "halves_ic": [
+     -0.021922175669340155,
+     0.011145762313008293
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H11",
+    "name": "proximity to 126-day high",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 420,
+    "nonoverlapping_dates": 20,
+    "rank_ic": 0.013186603902789456,
+    "ic_t_nw": 0.37597679652551697,
+    "p_value": 0.7069341462759137,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.09820417448368945,
+    "decile_spread": -0.0034675590054812355,
+    "decile_spread_ci95": [
+     -0.04230094712074286,
+     0.028403004902784783
+    ],
+    "hit_vs_median": 0.5048105359244617,
+    "hit_ci95": [
+     0.4764858482323546,
+     0.5293419594496965
+    ],
+    "halves_ic": [
+     -0.018818529617737587,
+     0.028946026431002855
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H12",
+    "name": "defensive + reversal composite",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 400,
+    "nonoverlapping_dates": 20,
+    "rank_ic": -0.02683692625831467,
+    "ic_t_nw": -0.538870151577818,
+    "p_value": 0.5899764541608173,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.13944619738773867,
+    "decile_spread": -0.019478921461817525,
+    "decile_spread_ci95": [
+     -0.06054860177429288,
+     0.012454070400631654
+    ],
+    "hit_vs_median": 0.490390245212669,
+    "hit_ci95": [
+     0.4536348223964516,
+     0.5140273660206978
+    ],
+    "halves_ic": [
+     -0.12008707394221864,
+     0.06634719103406017
+    ],
+    "oos_r2": null,
+    "brier_skill": null,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H13",
+    "name": "ridge on within-date ranks",
+    "horizon_sessions": 5,
+    "evidence": "historical_simulation",
+    "dates": 179,
+    "nonoverlapping_dates": 36,
+    "rank_ic": 0.01093713629655048,
+    "ic_t_nw": 0.28710003083092256,
+    "p_value": 0.7740357285704852,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.10666659122853336,
+    "decile_spread": 0.003224398752000218,
+    "decile_spread_ci95": [
+     -0.017327336819000724,
+     0.02318650125860447
+    ],
+    "hit_vs_median": 0.5024026804257886,
+    "hit_ci95": [
+     0.4760307564688227,
+     0.5300367405334964
+    ],
+    "halves_ic": [
+     0.009890534309529549,
+     0.0074580337714644784
+    ],
+    "oos_r2": -0.0020836783413467064,
+    "brier_skill": -0.004221631394454528,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H14",
+    "name": "ridge on within-date ranks",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 147,
+    "nonoverlapping_dates": 7,
+    "rank_ic": -0.06808401954736579,
+    "ic_t_nw": -0.7556236504546625,
+    "p_value": 0.4498748719076518,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.25228862889338893,
+    "decile_spread": -0.010080326548452397,
+    "decile_spread_ci95": [
+     -0.08191487832478417,
+     0.038587960479895385
+    ],
+    "hit_vs_median": 0.48265424255192024,
+    "hit_ci95": [
+     0.42858842365599753,
+     0.5069241505031514
+    ],
+    "halves_ic": [
+     -0.07122339808828242,
+     -0.07157094731408757
+    ],
+    "oos_r2": -0.022428145390036347,
+    "brier_skill": -0.03381275280906726,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H15",
+    "name": "gradient boosting on within-date ranks",
+    "horizon_sessions": 5,
+    "evidence": "historical_simulation",
+    "dates": 179,
+    "nonoverlapping_dates": 36,
+    "rank_ic": -0.0054249099992811885,
+    "ic_t_nw": -0.17666560045767735,
+    "p_value": 0.8597710626630893,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.08598022455212631,
+    "decile_spread": -0.00014173994542097238,
+    "decile_spread_ci95": [
+     -0.018408124392509644,
+     0.015684381567822165
+    ],
+    "hit_vs_median": 0.4973255979291679,
+    "hit_ci95": [
+     0.4737144108242729,
+     0.5168969120152781
+    ],
+    "halves_ic": [
+     -0.015404813601821157,
+     -0.004697619341988045
+    ],
+    "oos_r2": -0.00664021865578035,
+    "brier_skill": -0.01486728796235215,
+    "supported": false,
+    "verified": false
+   },
+   {
+    "id": "H16",
+    "name": "gradient boosting on within-date ranks",
+    "horizon_sessions": 21,
+    "evidence": "historical_simulation",
+    "dates": 147,
+    "nonoverlapping_dates": 7,
+    "rank_ic": -0.06651328558903544,
+    "ic_t_nw": -0.9582447949010864,
+    "p_value": 0.33793933400088355,
+    "p_holm": 1.0,
+    "p_bh": 0.9825955001863879,
+    "min_detectable_ic_80pct_power": 0.19435242501737074,
+    "decile_spread": -0.011699865938704345,
+    "decile_spread_ci95": [
+     -0.09233532943448607,
+     0.011241363092438363
+    ],
+    "hit_vs_median": 0.47272331556224295,
+    "hit_ci95": [
+     0.4307154745079088,
+     0.48518245858023035
+    ],
+    "halves_ic": [
+     -0.09564410185604903,
+     -0.04805900017967511
+    ],
+    "oos_r2": -0.041629452236239706,
+    "brier_skill": -0.05885982619529129,
+    "supported": false,
+    "verified": false
+   }
+  ],
+  "note": "every registered test is reported, pass or fail; p-values are adjusted across all of them"
+ },
+ "price_range_forecasts": {
+  "historical_simulation": [
+   {
+    "horizon_sessions": 5,
+    "coverage80": 0.8015089959373186,
+    "coverage80_ci95": [
+     0.770058875741271,
+     0.8344540837917899
+    ],
+    "test_dates": 51,
+    "forecasts": 6892,
+    "test_window": [
+     "2025-12-02",
+     "2026-12-03"
+    ],
+    "coverage50": 0.5031921067904818,
+    "mean_width80_pct": 0.12223991022865026,
+    "computed_at": "2026-12-04T22:10:37.772227+00:00",
+    "status": "calibrated"
+   },
+   {
+    "horizon_sessions": 21,
+    "coverage80": 0.7883355176933159,
+    "coverage80_ci95": [
+     0.7173145833982165,
+     0.8741096733003207
+    ],
+    "test_dates": 12,
+    "forecasts": 1526,
+    "test_window": [
+     "2025-11-07",
+     "2026-11-05"
+    ],
+    "coverage50": 0.5216251638269986,
+    "mean_width80_pct": 0.267376557274851,
+    "computed_at": "2026-12-04T22:10:37.772227+00:00",
+    "status": "calibrated"
+   }
+  ],
+  "forward": [
+   {
+    "horizon_sessions": 5,
+    "coverage80": 0.8633093525179856,
+    "coverage80_ci95": [
+     0.8633093525179856,
+     0.8633093525179856
+    ],
+    "test_dates": null,
+    "forecasts": 139,
+    "test_window": null,
+    "coverage50": 0.6474820143884892,
+    "mean_width80_pct": 0.1298069551653157,
+    "computed_at": null,
+    "status": "insufficient_forward_history (1 < 20 forecast dates)"
+   }
+  ]
+ },
+ "unavailable": [
+  {
+   "metric": "verified_headline",
+   "reason": "no forward result or publication has passed validation yet"
+  }
+ ]
+}

@@ -14,6 +14,17 @@ function publicationCard(pub, profile) {
     conclusions: Array.isArray(payload.conclusions) ? payload.conclusions : projected.conclusions,
     hypothesisRevisions: Array.isArray(payload.hypothesisRevisions) ? payload.hypothesisRevisions : [],
     outcomes: Array.isArray(payload.outcomes) ? payload.outcomes : [],
+    // Research-ledger findings carry their basis, limits and cited evidence (with evidence class).
+    ...(payload.sourceKind === 'research_ledger_finding' ? {
+      kind: 'finding',
+      symbol: payload.symbol ?? null,
+      basis: payload.basis ?? null,
+      limitations: Array.isArray(payload.limitations) ? payload.limitations : [],
+      evidence: Array.isArray(payload.evidence) ? payload.evidence.map(e => ({
+        title: e.title, relation: e.relation, evidenceClass: e.evidenceClass, sourceKind: e.sourceKind, url: e.url ?? null
+      })) : [],
+      relatesTo: payload.relatesTo ?? null
+    } : {}),
     profile: {
       handle: profile.handle,
       displayName: profile.displayName,

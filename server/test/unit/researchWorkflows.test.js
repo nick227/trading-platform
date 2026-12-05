@@ -1,0 +1,256 @@
+import { describe, it, expect, beforeEach, vi } from 'vitest'
+import { readFileSync } from 'node:fs'
+import { createMemoryPrisma } from '../support/memoryPrisma.js'
+import { MockLLMProvider } from '../../src/services/ai/providers/mockProvider.js'
+import { ensureStandingObjectives, createEntry, PERSONALITY_METHODOLOGIES } from '../../src/services/researchLedger/index.js'
+import { WORKFLOWS, rotate, weekday } from '../../src/services/researchWorkflows/workflows.js'
+import { runResearchSession, attention } from '../../src/services/researchWorkflows/runner.js'
+import { researchBudgets, researchUsage, ResearchBudgetConfigError } from '../../src/services/researchWorkflows/budgets.js'
+import { buildEvidencePack } from '../../src/services/researchWorkflows/evidencePack.js'
+import { resetEngineInputAvailabilityCache } from '../../src/services/researchLedger/engineEvidence.js'
+
+const CONTEXT = JSON.parse(readFileSync(new URL('../fixtures/researchEvidence/aapl-research-context-v1.2.json', import.meta.url)))
+const SESSION = '2026-12-04' // a Friday: Victor's workflow day
+const KNOWLEDGE = {
+  contract: 'alpha-engine-research-knowledge/v1', as_of_session: SESSION,
+  summary: { total_findings: 1, directional_hypotheses_tested: 16, directional_hypotheses_supported: 0 },
+  findings: [{ id: 'pit:H04', category: 'directional_hypothesis', title: 'H04: 12-1 momentum', status: 'unsupported',
+    evidence_kind: 'historical_simulation', horizon_sessions: 21, metrics: { rank_ic: 0.004, p_holm: 1 },
+    limitations: ['Failed Holm-Bonferroni gate.'], source_ref: 'alpha-engine:pit-findings:H04' }],
+  experiments: { holdout_governance: { agent_holdout_access: 'forbidden' } }, limitations: []
+}
+
+function fakeEngine() {
+  return {
+    getResearchKnowledge: vi.fn(async () => KNOWLEDGE),
+    getMarketResearchContext: vi.fn(async (symbol, asOf) => ({ ...CONTEXT, symbol, asOfSession: asOf })),
+    getRegimeHistory: vi.fn(async () => ({ history: [{ asOf: '2026-12-03', regime: 'risk_on' }] }))
+  }
+}
+function fakeGovernor() {
+  return {
+    reserve: vi.fn(async a => ({ id: 'call1', ...a, period: '2026-12', reservedCents: 5 })),
+    settle: vi.fn(async () => ({ settled: true, status: 'completed', actualCents: 1 })),
+    release: vi.fn(async () => ({ settled: true }))
+  }
+}
+
+let db
+beforeEach(async () => {
+  db = createMemoryPrisma()
+  resetEngineInputAvailabilityCache()
+  await ensureStandingObjectives({ prismaClient: db, now: new Date('2026-12-04T20:00:00Z'), log: { log() {}, warn() {} } })
+  await db.publicProfile.create({ data: { id: 'prof_victor', handle: 'victor', displayName: 'Victor', profileKind: 'platform_personality',
+    status: 'active', visibility: 'public', ownerUserId: 'usr_platform_ai_victor' } })
+})
+
+describe('workflows', () => {
+  it('gives each personality a distinct workflow with its own evidence request', () => {
+    expect(Object.keys(WORKFLOWS).sort()).toEqual(Object.keys(PERSONALITY_METHODOLOGIES).sort())
+    expect(new Set(Object.values(WORKFLOWS).map(w => w.id)).size).toBe(8)
+    expect(WORKFLOWS.marcus.evidence([], SESSION).peers).toBe(true)
+    expect(WORKFLOWS.eleanor.evidence(['MSFT', 'AAPL', 'AMZN', 'GOOGL'], SESSION).filings).toHaveLength(3)
+    expect(WORKFLOWS.victor.evidence(['SPY', 'TLT', 'GLD', 'QQQ'], SESSION).regime.slice(0, 3)).toEqual(['SPY', 'TLT', 'GLD'])
+  })
+  it('rotates deterministically', () => {
+    const u = ['A', 'B', 'C', 'D', 'E']
+    expect(rotate(u, SESSION, 2, 'x')).toEqual(rotate(u, SESSION, 2, 'x'))
+    expect(rotate(u, SESSION, 2, 'x')).toHaveLength(2)
+    expect(weekday(SESSION)).toBe('fri')
+  })
+  it('attends on workflow days, first sessions and due work only', () => {
+    const quiet = { total: 3, questions: [], theses: [], watch: [], outlooks: [{ openedSession: '2026-12-03' }] }
+    expect(attention(WORKFLOWS.claire, quiet, '2026-12-03').run).toBe(false) // Thursday
+    expect(attention(WORKFLOWS.claire, { ...quiet, total: 0 }, '2026-12-03').run).toBe(true)
+    expect(attention(WORKFLOWS.claire, { ...quiet, watch: [{ status: 'scheduled', eventDate: '2026-12-05', title: 'X' }] }, '2026-12-03').due[0]).toMatch(/within 3 days/)
+  })
+})
+
+describe('budgets', () => {
+  const handles = Object.keys(PERSONALITY_METHODOLOGIES)
+  it('defaults per-agent caps and applies overrides within the ceiling', () => {
+    const b = researchBudgets(handles, { AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '500', RESEARCH_AGENT_BUDGETS: '{"victor": 60}' })
+    expect(b.perAgent.victor).toBe(60)
+    expect(b.perAgent.marcus).toBe(25)
+    expect(b.totalCents).toBe(60 + 7 * 25)
+  })
+  it('refuses a configuration above the aggregate ceiling', () => {
+    expect(() => researchBudgets(handles, { AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '100' })).toThrow(ResearchBudgetConfigError)
+    expect(() => researchBudgets(handles, { AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '500', RESEARCH_AGENT_BUDGETS: '[1]' })).toThrow(/object/)
+  })
+  it('reports usage per agent', async () => {
+    await db.aiUsageBucket.create({ data: { id: 'research:victor:2026-12', period: '2026-12', budgetCents: 25, spentCents: 3, reservedCents: 0 } })
+    await db.aiUsageCall.create({ data: { id: 'c1', botId: 'victor', period: '2026-12', jobKey: 'research:2026-12-04', model: 'gpt-4o-mini', status: 'completed', reservedCents: 5, actualCents: 3 } })
+    const u = await researchUsage(['victor'], { period: '2026-12', prismaClient: db, env: { AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '500' } })
+    expect(u.agents.victor).toMatchObject({ budgetCents: 25, spentCents: 3, sessions: 1 })
+    expect(u.enabled).toBe(false)
+  })
+})
+
+describe('evidence pack', () => {
+  it('builds cite-able items from the consolidated gateway', async () => {
+    const pack = await buildEvidencePack({ handle: 'victor', request: WORKFLOWS.victor.evidence(['SPY', 'TLT', 'GLD', 'QQQ'], SESSION),
+      session: SESSION, engine: fakeEngine(), prismaClient: db })
+    expect(pack.items[0]).toMatchObject({ ref: 'E1', kind: 'engine_finding' })
+    expect(pack.items[0].text).toMatch(/H04/)
+    const regime = pack.items.find(i => i.kind === 'regime')
+    expect(regime.text).toMatch(/regime risk_on.*VIX 21\.7/)
+    const range = pack.items.find(i => i.kind === 'range_and_base_rates')
+    expect(range.text).toMatch(/21-session 80% range \$313\.06–\$387\.42/)
+    expect(pack.errors).toEqual([])
+  })
+})
+
+describe('runResearchSession', () => {
+  function provider(structured) {
+    return new MockLLMProvider({ handler: async () => ({ structured, model: 'mock', usage: { prompt_tokens: 10, completion_tokens: 10 } }) })
+  }
+  const run = (llm, extra = {}) => runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), provider: llm,
+    governor: fakeGovernor(), prismaClient: db, ...extra })
+
+  it('applies a cited thesis, question, watch item and finding, and publishes the finding', async () => {
+    const llm = provider({
+      workSummary: 'Regime is risk-on with VIX elevated; opened a regime thesis.',
+      theses: [{ op: 'open', objective: 'O1', title: 'Risk-on, but volatility elevated', symbol: 'SPY', statement: 'Equities trend up while VIX stays above 20.',
+        status: 'active', conviction: 0.5, invalidationConditions: ['SPY regime turns risk_off'], evidence: [{ ref: 'E2', relation: 'supports' }] }],
+      questions: [{ op: 'open', objective: 'O1', title: 'Does VIX term structure invert?', question: 'Will VIX/VIX3M exceed 1?', dueBy: '2026-12-18' }],
+      watchItems: [{ op: 'open', title: 'CPI release', eventType: 'macro', eventDate: '2026-12-10', expectation: 'Core CPI at or below 0.3% m/m' }],
+      findings: [{ objective: 'O1', title: 'Momentum is not a validated edge', claim: 'Alpha Engine rejected 12-1 momentum (H04).',
+        basis: 'Registry H04 failed the Holm gate.', limitations: ['Historical simulation only'], evidence: [{ ref: 'E1', relation: 'supports' }] }],
+      outlook: { stance: 'Risk-on with elevated volatility.', priorities: ['Watch VIX term structure'] }
+    })
+    const out = await run(llm)
+    expect(out.status).toBe('completed')
+    expect(out.rejected.filter(r => r.type !== 'evidence')).toEqual([])
+    expect(out.applied.map(a => a.type)).toEqual(['thesis_opened', 'question_opened', 'watch_opened', 'finding_published', 'outlook_published'])
+    const thesis = (await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'thesis' } }))[0]
+    expect(thesis.status).toBe('active')
+    const watch = (await db.researchLedgerEntry.findMany({ where: { kind: 'watch_item' } }))[0]
+    expect(watch.eventDateBasis).toBe('estimated')
+    const ev = await db.researchLedgerEvidence.findMany({ where: { ownerId: 'victor' } })
+    expect(ev.map(e => e.evidenceClass).sort()).toEqual(['descriptive', 'rejected'])
+    expect(ev.every(e => e.provenance?.contentHash)).toBe(true)
+    const pubs = await db.publicResearchPublication.findMany({})
+    expect(pubs).toHaveLength(1)
+    expect(pubs[0].publicPayload.evidence[0].evidenceClass).toBe('rejected')
+    expect(pubs[0].publicPayload.limitations).toEqual(['Historical simulation only'])
+    // The prompt carries the evidence and forbids trading.
+    expect(llm.calls[0].userPrompt).toMatch(/E1 \[engine_finding\]/)
+    expect(llm.calls[0].systemPrompt).toMatch(/cannot place, size or schedule trades/)
+    // Idempotent per session.
+    expect((await run(llm)).id).toBe(out.id)
+    expect(llm.calls).toHaveLength(1)
+  })
+
+  it('refuses uncited conclusions and invented evidence', async () => {
+    const out = await run(provider({
+      theses: [{ op: 'open', title: 'Active without evidence', statement: 'x', status: 'active', invalidationConditions: ['y'] }],
+      findings: [{ objective: 'O1', title: 'Uncited', claim: 'x', basis: 'y', limitations: ['z'], evidence: [] },
+        { objective: 'O1', title: 'Invented', claim: 'x', basis: 'y', limitations: ['z'], evidence: [{ ref: 'E99', relation: 'supports' }] }],
+      watchItems: [{ op: 'open', title: 'No expectation', eventType: 'macro', eventDate: '2026-12-10', expectation: 'measurable' },
+        { op: 'open', title: 'Earnings', eventType: 'earnings', eventDate: '2026-12-10', expectation: 'Revenue grows at least 10% year over year' }]
+    }))
+    expect(out.status).toBe('completed')
+    // The unsupported "active" thesis is kept as investigating; everything else is refused.
+    expect(out.applied).toEqual([expect.objectContaining({ type: 'thesis_opened', status: 'investigating' })])
+    expect(out.rejected.map(r => r.reason)).toEqual(expect.arrayContaining(['an earnings event needs its company symbol',
+      'an active thesis must cite supporting evidence; opened as investigating', 'a finding must cite evidence', 'an expectation must be written before the event']))
+    expect(await db.publicResearchPublication.findMany({})).toHaveLength(0)
+  })
+
+  it('logs a budget block without writing research', async () => {
+    const governor = fakeGovernor()
+    governor.reserve.mockRejectedValue(new Error('Research budget exhausted'))
+    const out = await run(provider({}), { governor })
+    expect(out.status).toBe('budget_blocked')
+    expect(await db.researchLedgerEntry.findMany({ where: { kind: 'thesis' } })).toHaveLength(0)
+  })
+
+  it('skips quiet days without a model call', async () => {
+    await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'outlook', status: 'published', session: '2026-12-02', title: 'Outlook', body: { stance: 'x' } }, { prismaClient: db })
+    const llm = provider({})
+    const out = await runResearchSession({ handle: 'victor', session: '2026-12-03', engine: fakeEngine(), provider: llm, governor: fakeGovernor(), prismaClient: db })
+    expect(out.status).toBe('skipped')
+    expect(llm.calls).toHaveLength(0)
+  })
+
+  it('lets the skeptic challenge another agent\'s thesis', async () => {
+    const { entry } = await createEntry({ ownerKind: 'platform_agent', ownerId: 'julian', kind: 'thesis', session: '2026-12-01', title: 'NVDA momentum continues',
+      symbol: 'NVDA', body: { statement: 'Momentum persists.', conviction: 0.7 } }, { prismaClient: db })
+    const out = await runResearchSession({ handle: 'marcus', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: provider({ challenges: [{ target: 'P1', title: 'Momentum was rejected', argument: 'H04 failed the Holm gate.', withdrawIf: 'a forward test passes', evidence: [{ ref: 'E1', relation: 'contradicts' }] }] }) })
+    expect(out.applied[0]).toMatchObject({ type: 'challenge_opened', target: '@julian' })
+    const links = await db.researchLedgerLink.findMany({ where: { toEntryId: entry.id } })
+    expect(links[0].relation).toBe('challenges')
+  })
+})
+
+describe('outlook and pulse after a session', () => {
+  it('shows the finding with its citations, the last session and the pulse', async () => {
+    const { getPersonalityResearchOutlook, getResearchPulse } = await import('../../src/services/researchLedger/index.js')
+    await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async () => ({ model: 'mock', usage: {}, structured: {
+        workSummary: 'Checked the regime.',
+        watchItems: [{ op: 'open', title: 'FOMC decision', eventType: 'macro', eventDate: '2026-12-16', expectation: 'The Fed holds its policy rate unchanged' }],
+        findings: [{ objective: 'O1', title: 'Momentum is not validated', claim: 'H04 was rejected.', basis: 'Holm gate failed.',
+          limitations: ['Historical only'], evidence: ['E1'] }] } }) }) })
+    const o = await getPersonalityResearchOutlook('victor', { prismaClient: db, inputAvailability: { engine_regime: true }, now: new Date('2026-12-05T15:00:00Z') })
+    expect(o.findings[0].citations[0]).toMatchObject({ evidenceClass: 'rejected', sourceKind: 'engine' })
+    expect(o.findings[0].relatesTo.kind).toBe('objective')
+    expect(o.lastSession).toMatchObject({ session: SESSION, summary: 'Checked the regime.', workflow: 'macro_regime' })
+    expect(o.methodology.inputs.find(i => i.id === 'engine_regime').status).toBe('available')
+    expect(o.activity.some(a => a.label === 'published a finding')).toBe(true)
+    const pulse = await getResearchPulse({ prismaClient: db, now: new Date('2026-12-05T15:00:00Z') })
+    expect(pulse.totals.findings).toBe(1)
+    expect(pulse.findings[0]).toMatchObject({ handle: 'victor', evidenceClasses: ['rejected'] })
+    expect(pulse.upcoming[0]).toMatchObject({ title: 'FOMC decision', eventDateBasis: 'estimated' })
+    expect(pulse.lastResearchSession).toBe(SESSION)
+  })
+})
+
+describe('earnings date grounding', () => {
+  it('estimates the next report from the last periodic filing and snaps recalled dates to it', async () => {
+    const { nextReportEstimate } = await import('../../src/services/researchWorkflows/evidencePack.js')
+    expect(nextReportEstimate('2026-11-19', SESSION)).toBe('2027-02-18')
+    let sym = null
+    const filingsClient = { getFilings: async ({ symbols }) => { sym = symbols[0]; return [
+      { symbol: sym, filingType: '10-Q', title: `${sym} Form 10-Q Filing (2026-11-19)`, url: 'https://www.sec.gov/10q', publishedAt: '2026-11-19T21:00:00Z' },
+      { symbol: sym, filingType: '8-K', title: `${sym} Form 8-K Filing (2026-11-23)`, url: 'https://www.sec.gov/8k', publishedAt: '2026-11-23T13:00:00Z' }] } }
+    const out = await runResearchSession({ handle: 'maya', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, filingsClient, force: true,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => {
+        expect(userPrompt).toContain(`earnings_date_estimate] ${sym} next report (estimated 2027-02-18)`)
+        return { model: 'mock', usage: {}, structured: { watchItems: [{ op: 'open', title: `${sym} quarterly earnings`, symbol: sym, eventType: 'earnings',
+          eventDate: '2027-01-10', expectation: 'The 5-session move stays inside the cited 80% range' }] } }
+      } }) })
+    expect(out.status).toBe('completed')
+    expect(out.applied[0]).toMatchObject({ type: 'watch_opened', eventDate: '2027-02-18', eventDateBasis: 'estimated' })
+  })
+})
+
+describe('publishPendingFindings', () => {
+  it('publishes findings written before the profile existed, once', async () => {
+    const { publishPendingFindings } = await import('../../src/services/researchWorkflows/runner.js')
+    await db.publicProfile.update({ where: { id: 'prof_victor' }, data: { visibility: 'private' } })
+    await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async () => ({ model: 'mock', usage: {}, structured: {
+        findings: [{ objective: 'O1', title: 'Momentum is not validated', claim: 'H04 was rejected.', basis: 'Holm gate failed.',
+          limitations: ['Historical only'], evidence: ['E1'] }] } }) }) })
+    expect(await db.publicResearchPublication.findMany({})).toHaveLength(0)
+    await db.publicProfile.update({ where: { id: 'prof_victor' }, data: { visibility: 'public' } })
+    expect(await publishPendingFindings('victor', { prismaClient: db })).toBe(1)
+    expect(await publishPendingFindings('victor', { prismaClient: db })).toBe(0)
+    const [pub] = await db.publicResearchPublication.findMany({})
+    expect(pub.publicPayload.evidence[0]).toMatchObject({ evidenceClass: 'rejected', relation: 'supports' })
+  })
+})
+
+describe('stripRefs', () => {
+  it('removes internal evidence refs from public prose', async () => {
+    const { stripRefs } = await import('../../src/services/researchWorkflows/runner.js')
+    expect(stripRefs('E6 directly states the regime (E6, E7).')).toBe('the cited evidence directly states the regime.')
+    expect(stripRefs('E1-E5, E10-E11 all report unsupported results')).toBe('the cited evidence all report unsupported results')
+    expect(stripRefs('No edge is validated by the Alpha Engine (E7).')).toBe('No edge is validated by the Alpha Engine.')
+    expect(stripRefs('Challenge to P1 holds')).toBe('Challenge to the challenged thesis holds')
+    expect(stripRefs('S&P 500 and Q3 EPS')).toBe('S&P 500 and Q3 EPS')
+  })
+})

@@ -1,0 +1,38 @@
+/**
+ * Nightly research workflows for the eight platform personalities.
+ * Opt-in: ENABLE_RESEARCH_WORKFLOWS=true (and ENABLE_AI_PAID_CALLS=true for model calls).
+ * Each agent runs at most once per Alpha Engine session; budgets come from researchBudgets().
+ */
+import prisma from '../loaders/prisma.js'
+import { engineClient } from '../clients/engine.js'
+import { getProvider } from '../services/ai/providers/providerRegistry.js'
+import { createAiUsageGovernor } from '../services/ai/aiUsageGovernor.js'
+import { PERSONALITY_METHODOLOGIES } from '../services/researchLedger/methodologies.js'
+import { researchBudgets } from '../services/researchWorkflows/budgets.js'
+import { runResearchSession, researchModel } from '../services/researchWorkflows/runner.js'
+
+export const RESEARCH_WORKFLOW_CRON = '30 19 * * 1-5' // 7:30 PM ET, after Alpha Engine's nightly publish
+
+export async function runResearchWorkflows({
+  handles = Object.keys(PERSONALITY_METHODOLOGIES), engine = engineClient, provider = null, env = process.env,
+  prismaClient = prisma, governorFor = null, session = null, force = false, log = console
+} = {}) {
+  if (env.ENABLE_RESEARCH_WORKFLOWS !== 'true') return { status: 'disabled', runs: [] }
+  const budgets = researchBudgets(Object.keys(PERSONALITY_METHODOLOGIES), env) // throws on an over-ceiling configuration
+  researchModel(env) // throws when a non-default model has no prices configured
+  const at = session ?? (await engine.getResearchConsole('summary').catch(() => null))?.lifecycle?.market_session
+  if (!at) {
+    log.warn('[research_workflows] Alpha Engine session unavailable; skipping tonight')
+    return { status: 'engine_unavailable', runs: [] }
+  }
+  const llm = provider ?? getProvider('openai')
+  const runs = []
+  for (const handle of handles) {
+    const governor = governorFor ? governorFor(handle, budgets.perAgent[handle])
+      : createAiUsageGovernor({ audience: 'research', researchBudgetCents: budgets.perAgent[handle], prismaClient, env })
+    const run = await runResearchSession({ handle, session: at, engine, provider: llm, governor, prismaClient, force, env })
+    runs.push({ handle, status: run.status, reason: run.reason })
+    log.log(`[research_workflows] ${handle} ${at}: ${run.status}${run.reason ? ` (${run.reason})` : ''}`)
+  }
+  return { status: 'ran', session: at, runs }
+}

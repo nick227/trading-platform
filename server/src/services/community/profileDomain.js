@@ -23,7 +23,7 @@ import { CommunityForbiddenError, CommunityValidationError } from './errors.js'
 export const PROFILE_KINDS = Object.freeze(['platform_personality', 'member', 'agent'])
 export const PROFILE_VISIBILITIES = Object.freeze(['private', 'public'])
 export const PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION = '1.0.0'
-export const PUBLIC_RESEARCH_SOURCE_KINDS = Object.freeze(['research_session', 'bot_research_bundle'])
+export const PUBLIC_RESEARCH_SOURCE_KINDS = Object.freeze(['research_session', 'bot_research_bundle', 'research_ledger_finding'])
 
 export const RESERVED_PROFILE_HANDLES = Object.freeze(new Set([
   'admin', 'api', 'app', 'assets', 'auth', 'alpha-engine', 'ai-stock-trader', 'bots',
@@ -639,6 +639,44 @@ export function buildPublicResearchPublication({
       findings,
       ...projectPublishedResearch(report),
       citedEvidenceRefs: sanitizeEvidenceRefs(report.evidenceReferences ?? report.sources ?? [])
+    }
+  } else if (sourceKind === 'research_ledger_finding') {
+    // A published research-ledger finding: claim, basis, limits and the cited evidence with provenance.
+    const finding = assertRecord(sourceRecord, 'sourceRecord')
+    sourceRefId = optionalOpaqueId(finding.id, 'sourceRecord.id')
+    if (!sourceRefId) throw new CommunityValidationError('Research finding id is required', { field: 'sourceRecord.id' })
+    if (finding.kind !== 'finding' || finding.status !== 'published') {
+      throw new CommunityValidationError('Only published research findings can be projected', { code: 'UNPUBLISHED_FINDING', field: 'sourceRecord.status' })
+    }
+    const body = assertRecord(finding.body, 'sourceRecord.body')
+    const claim = requiredTrimmedText(body.claim, 'claim', 800)
+    const evidence = (Array.isArray(finding.evidence) ? finding.evidence : []).slice(0, 12).map((e, i) => ({
+      title: requiredTrimmedText(e.title, `evidence[${i}].title`, 300),
+      relation: optionalTrimmedText(e.relation, `evidence[${i}].relation`, 24),
+      sourceKind: optionalTrimmedText(e.sourceKind, `evidence[${i}].sourceKind`, 24),
+      evidenceClass: optionalTrimmedText(e.evidenceClass, `evidence[${i}].evidenceClass`, 24),
+      sourceRef: optionalTrimmedText(e.sourceRef, `evidence[${i}].sourceRef`, 300),
+      url: typeof e.url === 'string' && e.url.startsWith('https://') ? e.url.slice(0, 500) : null,
+      asOf: optionalTrimmedText(e.session, `evidence[${i}].session`, 10)
+    }))
+    if (!evidence.length) {
+      throw new CommunityValidationError('A public finding must cite evidence', { code: 'UNCITED_FINDING', field: 'sourceRecord.evidence' })
+    }
+    publicPayload = {
+      projectionVersion: '1.0.0',
+      sourceKind: 'research_ledger_finding',
+      workflow: optionalTrimmedText(body.workflow, 'workflow', 80),
+      symbol: optionalTrimmedText(finding.symbol, 'symbol', 16),
+      claim,
+      basis: requiredTrimmedText(body.basis, 'basis', 1500),
+      implications: Array.isArray(body.implications) ? body.implications.slice(0, 5).map(x => String(x).slice(0, 300)) : [],
+      limitations: Array.isArray(body.limitations) ? body.limitations.slice(0, 5).map(x => String(x).slice(0, 300)) : [],
+      relatesTo: finding.relatesTo && typeof finding.relatesTo === 'object'
+        ? { kind: optionalTrimmedText(finding.relatesTo.kind, 'relatesTo.kind', 24), title: optionalTrimmedText(finding.relatesTo.title, 'relatesTo.title', 300) }
+        : null,
+      evidence,
+      conclusions: [{ claim, reasoning: requiredTrimmedText(body.basis, 'basis', 1200), ...(finding.symbol ? { symbol: String(finding.symbol).slice(0, 12) } : {}) }],
+      citedEvidenceRefs: evidence.filter(e => e.sourceRef).map(e => ({ source: e.sourceKind || 'engine', sourceItemId: e.sourceRef.slice(0, 191), asOf: e.asOf }))
     }
   } else {
     const event = assertRecord(sourceRecord, 'sourceRecord')

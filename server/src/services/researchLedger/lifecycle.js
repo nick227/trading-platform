@@ -177,6 +177,23 @@ const KINDS = {
       }
     }
   },
+  // A public research publication: a conclusion, the evidence behind it, and its limits.
+  // Retraction keeps the original text and says why.
+  finding: {
+    statuses: ['published', 'retracted'],
+    initial: ['published'],
+    terminal: ['retracted'],
+    transitions: { published: ['retracted'] },
+    body: (b, status) => ({
+      claim: text(b.claim, 800, 'claim', { required: true }),
+      basis: text(b.basis, 1500, 'basis', { required: true }),
+      implications: list(b.implications, 5, 300, 'implications'),
+      limitations: list(b.limitations, 5, 300, 'limitations', { required: true }),
+      evidenceRefs: list(b.evidenceRefs, 8, 300, 'evidenceRefs', { required: true }),
+      workflow: text(b.workflow, 80, 'workflow'),
+      retraction: text(b.retraction, 800, 'retraction', { required: status === 'retracted' })
+    })
+  },
   outlook: {
     statuses: ['published'],
     initial: ['published'],

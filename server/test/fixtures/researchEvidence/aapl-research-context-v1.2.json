@@ -1,0 +1,392 @@
+{
+ "contract": "alpha-engine-market-research/v1.2",
+ "symbol": "AAPL",
+ "asOfSession": "2026-12-04",
+ "source": "alpha-engine price_context and session bars",
+ "unavailableSymbols": [],
+ "method": "build_price_context_for_event_with_resolution/1d",
+ "units": {
+  "returns": "fraction",
+  "returnHorizons": "calendar_days",
+  "prices": "USD"
+ },
+ "limitations": [
+  "Reconstructed from currently stored bars; not a historical data-vintage guarantee.",
+  "Relative return is not correlation or evidence of causality.",
+  "Prices are as stored; corporate-action discontinuities may affect results.",
+  "Ranges describe the size of likely moves, not their direction."
+ ],
+ "status": "available",
+ "metrics": {
+  "entry_price": 345.8699951171875,
+  "realized_volatility": 0.011538055823851697,
+  "volume_ratio": 0.7618030438705673,
+  "vwap_distance": -0.013323487269030702,
+  "range_expansion": 0.9407847652497605,
+  "zscore_20": -1.093732385744511,
+  "return_1d": -0.0028254604845981916,
+  "return_7d": -0.03533779529697014,
+  "return_30d": -0.009662751356622118
+ },
+ "priceRange": {
+  "method": "price_range/v2",
+  "featureSession": "2026-12-04",
+  "availableAt": "2026-12-04T22:10:37.772227+00:00",
+  "close": 345.8699951171875,
+  "horizons": {
+   "5": {
+    "lower80": 329.6919665539586,
+    "upper80": 363.92220045461386,
+    "lower50": 337.9961881388826,
+    "upper50": 355.009793847159,
+    "width80Pct": 0.09896849794402487,
+    "width50Pct": 0.04919075360241032
+   },
+   "21": {
+    "lower80": 313.06235744010917,
+    "upper80": 387.4185577101566,
+    "lower50": 329.48055525489474,
+    "upper50": 367.3750781552219,
+    "width80Pct": 0.2149830899464237,
+    "width50Pct": 0.10956290928760026
+   }
+  },
+  "units": {
+   "bounds": "USD",
+   "widthPct": "fraction of close"
+  }
+ },
+ "rangeReliability": {
+  "scope": "pooled across the forecast universe; not specific to this ticker",
+  "target": {
+   "coverage80": 0.8,
+   "coverage50": 0.5
+  },
+  "historicalSimulation": [
+   {
+    "horizonSessions": 5,
+    "coverage80": 0.8015089959373186,
+    "coverage50": 0.5031921067904818,
+    "n": 6892,
+    "asOf": "2026-12-04T22:10:37.772227+00:00",
+    "testWindow": [
+     "2025-12-02",
+     "2026-12-03"
+    ]
+   },
+   {
+    "horizonSessions": 21,
+    "coverage80": 0.7883355176933159,
+    "coverage50": 0.5216251638269986,
+    "n": 1526,
+    "asOf": "2026-12-04T22:10:37.772227+00:00",
+    "testWindow": [
+     "2025-11-07",
+     "2026-11-05"
+    ]
+   }
+  ],
+  "forward": [
+   {
+    "horizonSessions": 5,
+    "coverage80": 0.8633093525179856,
+    "coverage50": 0.6474820143884892,
+    "n": 139,
+    "forecastDates": 1,
+    "asOf": "2026-12-04",
+    "status": "insufficient_forward_history (1 < 20 forecast dates)"
+   }
+  ]
+ },
+ "marketState": {
+  "asOfSession": "2026-12-04",
+  "vixClose": 21.670000076293945,
+  "vixToVix3m": 0.9614019164198847,
+  "spyRealizedVol21": 0.3105320757496515,
+  "units": {
+   "vixClose": "index points",
+   "vixToVix3m": "ratio (> 1: near-term stress above 3-month)",
+   "spyRealizedVol21": "annualized standard deviation of 21 daily returns"
+  }
+ },
+ "directionalSignal": {
+  "status": "none_validated",
+  "validatedStrategies": 0,
+  "method": "forward_eval/v1.2",
+  "asOf": "2026-12-04T22:10:41.379610+00:00"
+ },
+ "baseRates": {
+  "tableAsOf": "2026-05-27",
+  "dataset": "pit_v4",
+  "builtAt": "2026-12-01T08:57:10+00:00",
+  "evidence": "historical frequencies pooled over the survivorship-free panel (~1,000 stocks a day); not a forecast",
+  "minEpisodes": 30,
+  "status": "available",
+  "state": {
+   "move1": {
+    "value": -0.1560906163003641,
+    "bucket": "-1..1"
+   },
+   "volst": {
+    "value": 19.10569105691057,
+    "bucket": "low"
+   },
+   "dhigh": {
+    "value": 0.9646622047030299,
+    "bucket": ">=0.95"
+   },
+   "mkt": {
+    "value": 21.670000076293945,
+    "bucket": "15-25"
+   }
+  },
+  "views": [
+   {
+    "view": "move1",
+    "dimensions": [
+     "move1"
+    ],
+    "cell": "move1=-1..1",
+    "horizons": {
+     "1": {
+      "n": 235025,
+      "episodes": 308,
+      "label": "no reliable difference",
+      "pct_up": 0.5074183597489629,
+      "median": 0.0003524436090225347,
+      "p10": -0.02635432850068646,
+      "p90": 0.027601653167900156,
+      "mean": 0.0007634327313570184,
+      "diff_from_normal": -9.877453869364414e-05,
+      "diff_ci95": [
+       -0.0014364945037638745,
+       0.0012022455367143004
+      ],
+      "spread_ratio": 0.956099444078474,
+      "spread_ci95": [
+       0.91511966531335,
+       1.0005958410312406
+      ],
+      "spread_label": "no reliable spread difference",
+      "std_spread_ratio": 0.9568924695288035,
+      "std_spread_ci95": [
+       0.9171707818263943,
+       0.9986378901884531
+      ],
+      "std_spread_label": "less than its usual range"
+     },
+     "5": {
+      "n": 232060,
+      "episodes": 61,
+      "label": "no reliable difference",
+      "pct_up": 0.5276480220632594,
+      "median": 0.0025616555585248335,
+      "p10": -0.06090572426063599,
+      "p90": 0.06788869979606282,
+      "mean": 0.004029912351680711,
+      "diff_from_normal": 6.125252026275749e-05,
+      "diff_ci95": [
+       -0.004688396532942259,
+       0.005044669008566362
+      ],
+      "spread_ratio": 0.9729430991744127,
+      "spread_ci95": [
+       0.909912886251106,
+       1.0484679344127301
+      ],
+      "spread_label": "no reliable spread difference",
+      "std_spread_ratio": 0.9741394910383295,
+      "std_spread_ci95": [
+       0.9080712324013047,
+       1.03955036295416
+      ],
+      "std_spread_label": "no reliable difference from its usual range"
+     },
+     "21": {
+      "n": 219955,
+      "episodes": 14,
+      "label": "too few episodes"
+     }
+    }
+   },
+   {
+    "view": "full",
+    "dimensions": [
+     "move1",
+     "volst",
+     "dhigh",
+     "mkt"
+    ],
+    "cell": "move1=-1..1|volst=low|dhigh=>=0.95|mkt=15-25",
+    "horizons": {
+     "1": {
+      "n": 12677,
+      "episodes": 152,
+      "label": "no reliable difference",
+      "pct_up": 0.5039835923325708,
+      "median": 0.00014631648255192253,
+      "p10": -0.02086675151474073,
+      "p90": 0.019858260647498304,
+      "mean": 0.00012018221611709917,
+      "diff_from_normal": -0.0007391969151103833,
+      "diff_ci95": [
+       -0.0019721919511282056,
+       0.0003585400270355683
+      ],
+      "spread_ratio": 0.7216467995628222,
+      "spread_ci95": [
+       0.682660154952603,
+       0.7606629302660108
+      ],
+      "spread_label": "narrower than normal",
+      "std_spread_ratio": 1.0182345914232358,
+      "std_spread_ci95": [
+       0.967375183452104,
+       1.0735959464672873
+      ],
+      "std_spread_label": "no reliable difference from its usual range"
+     },
+     "5": {
+      "n": 12477,
+      "episodes": 33,
+      "label": "no reliable difference",
+      "pct_up": 0.5068526088001923,
+      "median": 0.00041436464088406844,
+      "p10": -0.04886933643200888,
+      "p90": 0.048322363613938026,
+      "mean": 0.0007469049897848498,
+      "diff_from_normal": -0.0018269731991627297,
+      "diff_ci95": [
+       -0.007155668971555212,
+       0.0025817242488910945
+      ],
+      "spread_ratio": 0.7342087559249049,
+      "spread_ci95": [
+       0.6971272150923371,
+       0.7951992188020574
+      ],
+      "spread_label": "narrower than normal",
+      "std_spread_ratio": 1.0509517806656437,
+      "std_spread_ci95": [
+       0.976980502870168,
+       1.1345992868443016
+      ],
+      "std_spread_label": "no reliable difference from its usual range"
+     },
+     "21": {
+      "n": 11680,
+      "episodes": 8,
+      "label": "too few episodes"
+     }
+    }
+   }
+  ],
+  "units": {
+   "move1": "today's return in units of the stock's daily volatility (sigma_v2)",
+   "volst": "percentile of today's volatility within the stock's last 252 sessions",
+   "dhigh": "close / highest close of the last 126 sessions",
+   "mkt": "VIX close",
+   "returns": "fraction, close to close"
+  },
+  "summary": "Historically, situations like today's (33 independent episodes) were followed by a rise 51% of the time over 5 sessions; no reliable difference from a normal week."
+ },
+ "summary": "AAPL closed at $345.87 on 2026-12-04. Over the next 5 sessions its 80% range is $329.69-$363.92 (about \u00b14.9%); historically such ranges held about 80% of the time across stocks. Market volatility is elevated (VIX 21.7). No directional signal is validated.",
+ "benchmarks": {
+  "SPY": {
+   "entry_price": 728.0800170898438,
+   "return_1d": -0.01501660718082526,
+   "return_7d": -0.00032951207156412226,
+   "return_30d": -0.05050792320400146
+  },
+  "QQQ": {
+   "entry_price": 654.4099731445312,
+   "return_1d": -0.02640740405436684,
+   "return_7d": 0.005253510747415576,
+   "return_30d": -0.054252530385486906
+  },
+  "XLK": {
+   "entry_price": 160.80999755859375,
+   "return_1d": -0.03758452879846508,
+   "return_7d": 0.0041211594584011,
+   "return_30d": -0.08889519796830736
+  },
+  "HYG": {
+   "entry_price": 76.3499984741211,
+   "return_1d": 0.0002619761900525812,
+   "return_7d": -0.003393840675617188,
+   "return_30d": -0.01509285629013195
+  },
+  "LQD": {
+   "entry_price": 103.23999786376953,
+   "return_1d": 0.0026220903162631095,
+   "return_7d": -0.007307712848369892,
+   "return_30d": -0.012057436710339414
+  }
+ },
+ "relativeReturns": {
+  "rel_return_1d_vs_SPY": 0.012191146696227069,
+  "rel_return_7d_vs_SPY": -0.03500828322540602,
+  "rel_return_30d_vs_SPY": 0.04084517184737934,
+  "rel_return_1d_vs_QQQ": 0.02358194356976865,
+  "rel_return_7d_vs_QQQ": -0.04059130604438572,
+  "rel_return_30d_vs_QQQ": 0.04458977902886479,
+  "rel_return_1d_vs_XLK": 0.03475906831386689,
+  "rel_return_7d_vs_XLK": -0.03945895475537124,
+  "rel_return_30d_vs_XLK": 0.07923244661168524,
+  "rel_return_1d_vs_HYG": -0.0030874366746507726,
+  "rel_return_7d_vs_HYG": -0.03194395462135295,
+  "rel_return_30d_vs_HYG": 0.005430104933509832,
+  "rel_return_1d_vs_LQD": -0.0054475508008613015,
+  "rel_return_7d_vs_LQD": -0.02803008244860025,
+  "rel_return_30d_vs_LQD": 0.0023946853537172956
+ },
+ "regime": {
+  "asOf": "2026-12-04",
+  "regime": "risk_on",
+  "score": 1,
+  "sma20": 351.1165,
+  "sma200": 306.6071,
+  "close": 345.87,
+  "confirmedBars": 5
+ },
+ "barFingerprints": {
+  "AAPL": "a3168efd47451ee108110aa542151523a0fbc1f850073cc94f783f3977fb2bb7",
+  "SPY": "8bb62db02645b14066b3eb2258c4f5fb34e122e0cd18db3db345864573f95678",
+  "QQQ": "433a5901ff890e3f30542912242270c3f35e1994815ee8afb13fd44b39f6fd1f",
+  "XLK": "3b5784ed112e4d3d3f8f455f15213f5ea6cfe13e6b07a810711f9943fae0510d",
+  "HYG": "686c6b2dba5c1bd5de3fcb20bb75f38310d86733de3b395bc7b1fe0c0b531f42",
+  "LQD": "02269fc25af02eaea993896fce371822b0e527b5d0c3f9ecaca4e0a833dd0eaf"
+ },
+ "observedSessions": {
+  "AAPL": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  },
+  "SPY": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  },
+  "QQQ": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  },
+  "XLK": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  },
+  "HYG": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  },
+  "LQD": {
+   "first": "2025-11-21",
+   "last": "2026-12-04",
+   "count": 260
+  }
+ }
+}
