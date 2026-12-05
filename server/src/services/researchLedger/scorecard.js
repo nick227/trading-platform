@@ -13,6 +13,7 @@ const REFUSAL_LABELS = Object.freeze({
   watch_check: 'watch-item checks without usable bounds',
   thesis_downgraded: 'theses marked active without supporting evidence',
   finding: 'findings without evidence or a parent',
+  finding_off_method: "findings that did not rest on the methodology's own evidence",
   question: 'answers without evidence',
   thesis: 'thesis changes citing unknown evidence',
   challenge: 'challenges without evidence',

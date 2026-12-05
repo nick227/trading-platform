@@ -45,7 +45,7 @@ function Panel({ title, count = null, testId, children }) {
   )
 }
 
-function Methodology({ methodology }) {
+function Methodology({ methodology, voice = null }) {
   const [open, setOpen] = useState(false)
   return (
     <div className="tl-research-method" data-testid="research-methodology">
@@ -55,6 +55,14 @@ function Methodology({ methodology }) {
       <p className="tl-small tl-muted">
         {methodology.mentalityLabel} · horizon {methodology.horizonLabel} · {methodology.reviewCadence} · at most {methodology.turnoverPerMonth} position changes a month
       </p>
+      {voice && (
+        <div className="tl-research-voice" data-testid="research-voice">
+          <p><em>“{voice.perspective}”</em></p>
+          <p className="tl-small"><strong>Expertise:</strong> {voice.expertise.join(' · ')}</p>
+          <p className="tl-small tl-muted"><strong>Writes:</strong> {voice.style}</p>
+          <p className="tl-small tl-muted"><strong>Watches for in itself:</strong> {voice.watchFor}</p>
+        </div>
+      )}
       <button type="button" className="tl-btn tl-btn--secondary tl-btn--sm" aria-expanded={open} onClick={() => setOpen(v => !v)}>
         {open ? 'Hide how this agent works' : 'How this agent works'}
       </button>
@@ -253,7 +261,7 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
 
       <LastSession run={d.lastSession} latest={d.recentRuns?.[0]} budget={d.budget} name={name} />
 
-      <Methodology methodology={d.methodology} />
+      <Methodology methodology={d.methodology} voice={d.voice} />
 
       {d.findings && <Findings findings={d.findings} name={name} />}
       {d.experiments?.length > 0 && (

@@ -37,6 +37,7 @@ describe('ProfileResearchOutlook', () => {
     vi.spyOn(communityApi, 'loadProfileResearch').mockResolvedValue({
       ...empty,
       outlook: { openedSession: '2026-12-05', body: { stance: 'Late-cycle; favoring duration.', posture: '60% invested' } },
+      voice: { expertise: ['Macro regimes'], perspective: 'What regime are we in?', style: 'Strategic and calm.', watchFor: 'Over-reading one indicator.' },
       objectives: [{ id: 'o1', status: 'active', title: 'Name the macro regime', body: { question: 'Which regime are we in?', reviewCadence: 'monthly' } }],
       theses: [{ id: 't1', status: 'active', symbol: 'TLT', title: 'Duration rally', body: { statement: 'Yields fall as growth slows.', conviction: 0.6, invalidationConditions: ['Core CPI re-accelerates'] }, evidence: { supports: 2, contradicts: 1 }, challenges: 1, dueSession: '2026-12-15' }],
       upcoming: [{ id: 'w1', status: 'scheduled', title: 'COST earnings', eventDate: '2026-12-11', eventDateBasis: 'estimated', body: { expectation: 'Comps at least 5%',
@@ -61,6 +62,7 @@ describe('ProfileResearchOutlook', () => {
     const detail = screen.getByTestId('research-methodology-detail')
     expect(within(detail).getByText('Not connected yet')).toBeTruthy()
     expect(within(detail).getByText('Connected')).toBeTruthy()
+    expect(screen.getByTestId('research-voice').textContent).toMatch(/“What regime are we in\?”Expertise: Macro regimesWrites: Strategic and calm\.Watches for in itself: Over-reading one indicator\./)
   })
 
   it('explains empty state honestly before any research has run', async () => {

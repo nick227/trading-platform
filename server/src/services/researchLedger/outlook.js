@@ -4,6 +4,7 @@
  */
 import { challengeThreads } from './threads.js'
 import { peerRequests, researchRelationships } from './collaboration.js'
+import { voiceOf } from './voices.js'
 import { HORIZONS, OUTLOOK_FOCUS } from '../researchWorkflows/horizons.js'
 import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
@@ -231,13 +232,12 @@ export async function getPersonalityResearchOutlook(handle, { inputAvailability 
     methodology.inputs = methodology.inputs.map(i => (i.status === 'ready' ? { ...i, status: 'available' } : i))
   }
   return {
-    handle: ownerId, methodology, ...state,
+    handle, methodology, voice: voiceOf(handle) ? { ...voiceOf(handle), signatureEvidence: undefined } : null, ...state,
     lastSession: lastWorked ? runView(lastWorked) : null,
     recentRuns: runs.slice(0, 5).map(r => ({ session: r.session, status: r.status }))
   }
 }
 
-/** Public view of one research run: what was investigated and what changed. No prompts, no costs. */
 /** A commissioned experiment for display: pre-registered spec, status, signed verdict, interpretation. */
 export function experimentView(v) {
   const b = v.body ?? {}
@@ -246,6 +246,7 @@ export function experimentView(v) {
     verdict: b.verdict ?? null, result: b.result ?? null, interpretation: b.interpretation ?? null }
 }
 
+/** Public view of one research run: what was investigated and what changed. No prompts, no costs. */
 export function runView(run) {
   const applied = Array.isArray(run.applied) ? run.applied : []
   const rejected = Array.isArray(run.rejected) ? run.rejected : []

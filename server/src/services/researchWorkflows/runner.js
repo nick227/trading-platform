@@ -22,6 +22,7 @@ import { buildExperimentRequest, labCatalogText } from './experiments.js'
 import { resultSummary, syncCommissionedExperiments } from './labSync.js'
 import { commissionExperiment } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { researchScorecard, scorecardText } from '../researchLedger/scorecard.js'
+import { voiceOf, voiceText } from '../researchLedger/voices.js'
 import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
@@ -240,6 +241,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     `You are ${persona.name}, a TradeLoom research agent. Personality: ${persona.personality}. Mandate: ${persona.mandate}`,
     `Methodology: ${methodology.name}. ${methodology.approach}`,
     `Mentality: ${methodology.mentalityLabel}; horizon ${methodology.horizonLabel}.`,
+    voiceText(handle),
     'You do research, not trading. You cannot place, size or schedule trades. Paper plans are not available in this session.',
     'Rules:',
     '- In "evidence" lists, cite by E-ref. In prose (claims, basis, statements, summaries) never write E-refs: readers do not see them; name the evidence instead (for example "the H04 momentum test", "the SPY 21-session range").',
@@ -519,6 +521,13 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     if (!parent) { fail('finding', 'a finding must attach to a question, thesis or objective', title); continue }
     if (!citations(f.evidence).length) { fail('finding', 'a finding must cite evidence', title); continue }
     if (unknownRefs(f.evidence).length) { fail('finding', `unknown evidence refs: ${unknownRefs(f.evidence).join(', ')}`, title); continue }
+    // A finding must rest on the methodology's own kind of evidence when this session has any.
+    // Alpha Engine registry findings count for every methodology.
+    const signature = [...(voiceOf(handle)?.signatureEvidence ?? []), 'engine_finding']
+    const offered = pack.items.filter(i => signature.includes(i.kind))
+    if (offered.length && !citations(f.evidence).some(e => signature.includes(itemByRef.get(e.ref)?.kind))) {
+      fail('finding_off_method', `cite your methodology's evidence (${signature.join(' or ')}): ${offered.slice(0, 3).map(i => i.ref).join(', ')} are available`, title); continue
+    }
     await run('finding_published', title, async () => {
       const refsCited = []
       for (const e of citations(f.evidence)) refsCited.push((await cite(e.ref)).sourceRef)
@@ -670,7 +679,10 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
       statements.push(statement)
       const c = x?.check
       if (c && typeof c === 'object') {
-        const symbol = String(c.symbol ?? '').toUpperCase()
+        // The symbol comes from the check, or from the statement when it names exactly one ticker with a cited range.
+        const ranged = [...new Set(pack.items.filter(i => i.kind === 'range_and_base_rates').map(i => i.title.split(' ')[0]))]
+        const named = ranged.filter(t => new RegExp(`\\b${t}\\b`).test(statement))
+        const symbol = String(c.symbol ?? (named.length === 1 ? named[0] : '')).toUpperCase()
         const bounds = numeric(c.lower) && numeric(c.upper) ? { lower: Number(c.lower), upper: Number(c.upper) } : engineRangeBounds(pack, symbol, HORIZONS[h].sessions)
         const check = { symbol, metric: 'close_within_range', anchorSession: session, horizonSessions: HORIZONS[h].sessions, lower: bounds?.lower ?? NaN, upper: bounds?.upper ?? NaN }
         if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(check.symbol) && check.lower > 0 && check.upper > check.lower) checks.push({ statement, check })
@@ -788,7 +800,7 @@ export async function runResearchSession({ handle, session, engine, provider, go
     const symbols = allowedSymbols({ persona, state })
     let plan = null
     try {
-      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog: typeof engine?.submitExperimentRequest === 'function' ? labCatalogText() : null })
+      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols, voice: voiceOf(handle), labCatalog: typeof engine?.submitExperimentRequest === 'function' ? labCatalogText() : null })
       const planned = await guardedModelCall({
         governor, botId: handle, userId: persona.userId, cycleId: `research:${handle}:${session}`, jobKey: `research-plan:${session}`, model,
         run: () => provider.completeStructured({ systemPrompt: planPrompt.system, userPrompt: planPrompt.user, model, temperature: 0.4, maxTokens: 500 })

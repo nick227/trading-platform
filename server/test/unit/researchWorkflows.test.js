@@ -427,7 +427,8 @@ describe('check bounds', () => {
     const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
       provider: new MockLLMProvider({ handler: async ({ systemPrompt }) => /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : ({ model: 'mock', usage: {}, structured: { outlooks: [
         { horizon: 'monthly', stance: 'Range-bound month.', expectations: [{ statement: 'SPY closes the month inside its 21-session 80% range', check: { symbol: 'SPY', lower: '<bound>', upper: '<bound>' } }] },
-        { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] }] } }) }) })
+        { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] },
+        { horizon: 'annual', stance: 'Range-bound year.', expectations: [{ statement: 'SPY closes the next 21 sessions inside its 80% range', check: {} }] }] } }) }) })
     expect(out.applied.find(a => a.horizon === 'monthly')).toMatchObject({ checks: 1 })
     expect(out.applied.find(a => a.horizon === 'quarterly')).toMatchObject({ checks: 0 })
     const [w] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'watch_item' } })
@@ -591,5 +592,25 @@ describe('self-evaluation', () => {
     expect(planPrompt).toMatch(/\[self_evaluation\] From your last self-evaluation: Does TLT lead SPY around CPI releases\?/)
     expect(mainPrompt).toMatch(/Method change you committed to: Every expectation gets a number/)
     expect(mainPrompt).not.toMatch(/SELF-EVALUATION DUE/)
+  })
+})
+
+describe('research voices', () => {
+  it('gives each agent its own voice and refuses findings that skip the methodology evidence on offer', async () => {
+    const { RESEARCH_VOICES } = await import('../../src/services/researchLedger/index.js')
+    expect(Object.keys(RESEARCH_VOICES).sort()).toEqual(Object.keys(PERSONALITY_METHODOLOGIES).sort())
+    expect(new Set(Object.values(RESEARCH_VOICES).map(v => v.style)).size).toBe(8)
+    let sys
+    const out = await runResearchSession({ handle: 'eleanor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      filingsClient: { async listFilings() { return [] } },
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+        if (/Plan this session/.test(systemPrompt)) return { model: 'mock', usage: {}, structured: {} }
+        sys = systemPrompt
+        const range = userPrompt.match(/(E\d+) \[range_and_base_rates\]/)?.[1]
+        return { model: 'mock', usage: {}, structured: { findings: [{ objective: 'O1', title: 'AAPL range', claim: 'AAPL moves within its range.', basis: 'Range.', limitations: ['x'], evidence: [{ ref: range, relation: 'supports' }] }] } }
+      } }) })
+    expect(sys).toMatch(/How you write: Owner-like and plain\. Cites the filing by form and date/)
+    expect(out.rejected.find(r => r.type === 'finding_off_method').reason).toMatch(/cite your methodology's evidence \(filing or earnings_date_estimate or engine_finding\)/)
+    expect(out.applied.some(a => a.type === 'finding_published')).toBe(false)
   })
 })
