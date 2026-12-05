@@ -5,7 +5,7 @@ import { normalizeValuation } from './homeApi'
 import { loadMyBots } from '../bots/botsApi'
 import { useBotControls } from '../../ui/useBotControls'
 import BotRow from '../../ui/BotRow'
-import ActivityFeed from '../../ui/ActivityFeed'
+import PortfolioTransactions from './PortfolioTransactions'
 import CompareBots from '../bots/compare/CompareBots'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
@@ -82,7 +82,7 @@ export default function PortfolioPage() {
   // Old /bots and /history links land on these sections.
   useEffect(() => {
     if (state.status !== 'ready' || !location.hash) return
-    document.getElementById(location.hash.slice(1))?.scrollIntoView?.({ block: 'start' })
+    document.getElementById(location.hash === '#activity' ? 'transactions' : location.hash.slice(1))?.scrollIntoView?.({ block: 'start' })
   }, [state.status, location.hash])
 
   const controls = useBotControls(fn => setState(current => current.data
@@ -205,12 +205,7 @@ export default function PortfolioPage() {
         <CompareBots inline />
       </section>}
 
-      {data.bots.length > 0 && <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-activity-title">Activity</h2>
-        </div>
-        <ActivityFeed items={data.decisions} limit={12} routine="summary" details={false} testId="decision-list" empty="Nothing has happened yet." />
-      </section>}
+      <PortfolioTransactions decisions={data.decisions} bots={data.bots} refreshKey={data} />
 
       <p className="tl-portfolio-disclaimer">
         {v?.simulated ? 'Simulated account · Not a real-money brokerage balance.' :

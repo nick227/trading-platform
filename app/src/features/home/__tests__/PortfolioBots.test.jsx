@@ -27,7 +27,7 @@ function mockApi({ bots = [], platform = [] } = {}) {
 beforeEach(() => vi.clearAllMocks())
 
 describe('Portfolio holds a person’s bots', () => {
-  it('lists bots with Pause/Resume, one Add bot action, and their activity', async () => {
+  it('lists bots with Pause/Resume, one Add bot action, and their transactions', async () => {
     mockApi({ bots: [spyBot] })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
     const section = await screen.findByTestId('portfolio-bots')
@@ -38,15 +38,15 @@ describe('Portfolio holds a person’s bots', () => {
     expect(within(row).getByRole('link', { name: 'Edit SPY Accumulator settings' })).toHaveAttribute('href', '/bots/bot_1/edit')
     expect(within(row).getByRole('button', { name: 'Pause SPY Accumulator' })).toBeInTheDocument()
     expect(screen.getAllByRole('link', { name: 'Add bot' })).toHaveLength(1)
-    expect(screen.getByRole('heading', { name: 'Activity' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Transactions' })).toBeInTheDocument()
   })
 
-  it('points a new account at the public strategies and hides Activity', async () => {
+  it('points a new account at the public strategies and shows Transactions', async () => {
     mockApi()
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
     const section = await screen.findByTestId('portfolio-bots')
     expect(within(section).getByRole('link', { name: 'Browse strategies' })).toHaveAttribute('href', '/strategies')
-    expect(screen.queryByRole('heading', { name: 'Activity' })).not.toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Transactions' })).toBeInTheDocument()
   })
 })
 
