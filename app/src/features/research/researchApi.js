@@ -5,3 +5,4 @@ export const listPublications = (params = {}) => get('/public/research/findings'
 export const getProfileResearch = handle => get(`/public/profiles/${encodeURIComponent(handle)}/research`)
 
 export const getNetwork = () => get('/public/research/network')
+export const getCalendar = (params = {}) => get('/public/research/calendar', params)
