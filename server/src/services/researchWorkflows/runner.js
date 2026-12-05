@@ -18,6 +18,9 @@ import { correctFinding } from '../researchLedger/corrections.js'
 import { challengeThreads } from '../researchLedger/threads.js'
 import { peerFindings, peerRequests } from '../researchLedger/collaboration.js'
 import { PERSONALITY_METHODOLOGIES } from '../researchLedger/methodologies.js'
+import { buildExperimentRequest, labCatalogText } from './experiments.js'
+import { resultSummary, syncCommissionedExperiments } from './labSync.js'
+import { commissionExperiment } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
@@ -82,6 +85,7 @@ async function loadState(handle, prismaClient) {
   const findings = await Promise.all(rows.filter(r => r.kind === 'finding' && r.status === 'published').slice(-5).map(withBody))
   const resolved = await Promise.all(rows.filter(r => r.kind === 'watch_item' && r.status === 'reviewed').slice(-6).map(withBody))
   const answered = await Promise.all(rows.filter(r => r.kind === 'question' && r.status === 'answered').slice(-4).map(withBody))
+  const experiments = await Promise.all(rows.filter(r => r.kind === 'experiment').slice(-6).map(withBody))
   const incoming = await challengeThreads({ targetOwnerId: handle }, { prismaClient })
   const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
   const peerWork = await peerFindings(handle, { prismaClient })
@@ -92,7 +96,7 @@ async function loadState(handle, prismaClient) {
     watch: await open('watch_item'), findings, resolved, answered, handle,
     outlooks: await Promise.all(rows.filter(r => r.kind === 'outlook').slice(-16).map(withBody)),
     incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
-    outgoing, peerWork, requestsMade, requestsReceived,
+    outgoing, peerWork, requestsMade, requestsReceived, experiments,
     total: rows.filter(r => r.kind !== 'objective').length
   }
 }
@@ -132,6 +136,9 @@ export function attention(workflow, state, session) {
   for (const w of state.resolved ?? []) {
     if (w.body?.grade && (w.body.grade.observedSession ?? '') >= addDays(session, -7)) due.push(`expectation graded: ${w.title}`)
   }
+  for (const x of state.experiments ?? []) {
+    if (['published', 'failed'].includes(x.status) && !x.body?.interpretation) due.push(`lab result to interpret: ${x.title}`)
+  }
   const outlooks = dueHorizons(state.handle, state.outlooks, session)
   for (const h of outlooks) due.push(`${HORIZONS[h].label.toLowerCase()} outlook due`)
   const scheduled = workflow.days.includes(weekday(session))
@@ -149,7 +156,8 @@ function refs(state, peers) {
     incoming: (state.incoming ?? []).map((t, i) => { map[`C${i + 1}`] = { ...t, kind: 'challenge_thread' }; return { ref: `C${i + 1}`, r: t } }),
     outgoing: state.outgoing ?? [], answered: tag('A', state.answered ?? []),
     peerWork: (state.peerWork ?? []).map((f, i) => { map[`PF${i + 1}`] = { ...f, kind: 'peer_finding' }; return { ref: `PF${i + 1}`, r: f } }),
-    requestsMade: state.requestsMade ?? [], requestsReceived: state.requestsReceived ?? []
+    requestsMade: state.requestsMade ?? [], requestsReceived: state.requestsReceived ?? [],
+    experiments: tag('X', state.experiments ?? [])
   }
 }
 
@@ -231,6 +239,8 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '- If you challenged another agent and their reply convinces you, withdraw the challenge by answering your challenge question; otherwise keep it open and say why.',
     '- Outlooks: write one for each horizon marked DUE, about that horizon only, following its focus. Horizon is the period the outlook covers; it is revisited more often than it expires. Revisit your previous outlook for the horizon honestly: say what changed and why, or that nothing did. An expectation with a price range gets a "check" (symbol and bounds from cited evidence) so Alpha Engine can grade it at the end of the period.',
     `- Collaboration: you work alongside ${Object.keys(PERSONALITY_METHODOLOGIES).filter(h => h !== handle).map(h => `@${h} (${PERSONALITY_METHODOLOGIES[h].name})`).join(', ')}. Add "builds": ["PF1"] to a thesis or finding that relies on another agent's finding. Challenge a peer thesis (P-ref) only when your evidence disagrees with it. Ask a peer one question (requests) when their methodology is better placed to answer it than yours.`,
+    '- Commissioned research: when your investigation or a question can only be settled by a new test that no cited evidence covers (for example "does X predict Y beyond the baseline?"), commission one bounded experiment from the Alpha Engine laboratory against that question\'s Q-ref (the investigation question counts). It is pre-registered, screened without the holdout, and its verdict arrives in a later session. Interpret every returned result (interpretations), including failures: a not_supported or inconclusive verdict is a result, not something to explain away.',
+    'LAB VOCABULARY', labCatalogText(),
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -257,6 +267,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(view.peerWork.length ? ['', "OTHER AGENTS' RECENT FINDINGS (build on them with \"builds\", or challenge the thesis behind them)", ...view.peerWork.map(x => `${x.ref} @${x.r.owner} ${x.r.session} ${x.r.title}: ${x.r.claim}${x.r.corrected.length ? ` | CORRECTED: ${x.r.corrected.join(' / ')}` : ''}`)] : []),
     ...(view.requestsReceived.length ? ['', 'RESEARCH REQUESTS FROM OTHER AGENTS (answer them through the matching Q-ref when your evidence allows)', ...view.requestsReceived.map(r => `${view.questions.find(q => q.r.id === r.questionId)?.ref ?? '?'} from @${r.from} (about "${r.about.title}"): ${r.question}${r.why ? ` | why: ${r.why}` : ''}`)] : []),
     ...(view.requestsMade.length ? ['', 'REQUESTS YOU MADE', ...view.requestsMade.map(r => `to @${r.to}: ${r.question} [${r.status}]${r.answer ? ` | answer: ${r.answer}` : ''}`)] : []),
+    '', 'YOUR COMMISSIONED EXPERIMENTS (Alpha Engine laboratory)', ...(view.experiments.length ? view.experiments.map(x => `${x.ref} [${x.r.status}] ${x.r.body.hypothesis} | ${x.r.body.spec?.target} via ${x.r.body.spec?.method} on ${(x.r.body.spec?.inputs ?? []).join(', ')}${x.r.body.result ? ` | ${resultSummary(x.r.body.spec, x.r.body.result)}` : ''}${x.r.body.interpretation ? ` | your interpretation: ${x.r.body.interpretation}` : ['published', 'failed'].includes(x.r.status) ? ' | NOT YET INTERPRETED' : ''}`) : ['(none)']),
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
@@ -283,6 +294,8 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(focus.outlooks.length ? [` "outlooks": [{"horizon": "${focus.outlooks.join('|')}", "stance": "<your view for that period, in your own analytical voice>", "posture": "<e.g. defensive, neutral, constructive>", "drivers": ["<what will drive the period, from evidence>"], "expectations": [{"statement": "<measurable expectation with a number or threshold, by the end of the period>", "check": {"symbol": "<ticker>", "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}}], "wouldChangeMind": ["<observable signpost>"], "changeFromPrevious": "<how and why this differs from your previous outlook for this horizon; required when one exists>"}],`] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
     ...(plan ? [' "investigation": {"conclusion": "answered|refuted|inconclusive|contradicted", "summary": "<what the evidence showed about the question, in your own analysis>", "nextStep": "<what to examine next, if anything>"},'] : []),
+    ' "experiments": [{"question": "Q1 or T1", "hypothesis": "<the testable claim, stated so it can fail>", "target": "<lab target>", "method": "ridge", "inputs": ["<expression>"], "family": "<short_slug>"}],',
+    ...(view.experiments.some(x => ['published', 'failed'].includes(x.r.status) && !x.r.body.interpretation) ? [' "interpretations": [{"experiment": "X1", "interpretation": "<what the verdict means for your question and theses>"}],'] : []),
     ' "requests": [{"to": "<another agent handle>", "about": "T1|Q1|O1", "question": "<a question their methodology is better placed to answer>", "why": "<what it would change in your research>"}],',
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
@@ -292,7 +305,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
 }
 
 /** Applies the model's proposal through the ledger. Each operation stands or falls alone. */
-export async function applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish }) {
+export async function applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish, engine = null }) {
   const owner = { ownerKind: 'platform_agent', ownerId: handle }
   const reason = `research:${workflow.id}:${session}`
   const applied = []
@@ -549,6 +562,36 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     })
   }
 
+  for (const ex of (Array.isArray(proposal.experiments) ? proposal.experiments : []).slice(0, 1)) {
+    const parent = get(ex?.question, 'question') ?? get(ex?.question, 'thesis')
+    if (!parent) { fail('experiment', 'an experiment must serve one of your questions or theses (Q or T ref)'); continue }
+    const pending = view.experiments.filter(x => ['queued', 'running'].includes(x.r.status)).length
+    if (pending >= 3) { fail('experiment', `${pending} experiments are still running; wait for results`, str(ex.hypothesis, 300)); continue }
+    const built = buildExperimentRequest({ handle, proposal: ex, ledgerRef: parent.id })
+    if (built.error) { fail('experiment', built.error, str(ex.hypothesis, 300)); continue }
+    const lab = await commissionExperiment(engine, built.request)
+    if (!['queued', 'deduplicated'].includes(lab.status)) { fail('experiment', `laboratory ${lab.status}: ${lab.reason ?? ''}`, built.request.hypothesis); continue }
+    const req = lab.request ?? {}
+    await run('experiment_commissioned', built.request.hypothesis, async () => {
+      const { entry } = await createEntry({ ...owner, kind: 'experiment', status: 'queued', session, parentId: parent.id,
+        title: built.request.hypothesis.slice(0, 300),
+        body: { requestId: req.request_id ?? 'unknown', preregistrationHash: req.preregistration_hash ?? null, hypothesis: built.request.hypothesis,
+          spec: { target: built.request.target, method: built.request.method, inputs: built.request.inputs, dataset: built.request.dataset, lane: built.request.lane, baseline: built.request.baseline, horizon: built.request.horizon, family: built.request.family },
+          deduplicated: lab.status === 'deduplicated' }, reason }, { prismaClient })
+      return { entryId: entry.id, requestId: req.request_id ?? null, deduplicated: lab.status === 'deduplicated' }
+    })
+  }
+  for (const it of (Array.isArray(proposal.interpretations) ? proposal.interpretations : []).slice(0, 3)) {
+    const x = get(it?.experiment, 'experiment')
+    const text = str(it?.interpretation, 1200)
+    if (!x || !['published', 'failed'].includes(x.status) || !text || !concrete(text)) { fail('interpretation', 'needs a returned experiment and an interpretation'); continue }
+    await run('experiment_interpreted', x.title, async () => {
+      const { entry } = await reviseEntry({ entryId: x.id, expectedRevision: x.currentRevision, session, status: 'interpreted', body: { interpretation: text }, reason }, { prismaClient })
+      x.currentRevision = entry.currentRevision
+      return { entryId: x.id, verdict: x.body?.verdict ?? null }
+    })
+  }
+
   for (const rq of (Array.isArray(proposal.requests) ? proposal.requests : []).slice(0, 1)) {
     const to = typeof rq?.to === 'string' ? rq.to.replace(/^@/, '').toLowerCase() : ''
     const question = str(rq?.question, 600)
@@ -687,8 +730,9 @@ export async function runResearchSession({ handle, session, engine, provider, go
   const finish = data => prismaClient.researchRun.update({ where: { id: run.id }, data })
 
   try {
+    const labChanges = await syncCommissionedExperiments({ handle, engine, session, prismaClient }).catch(() => [])
     const state = await loadState(handle, prismaClient)
-    const swept = await sweep(handle, state, session, prismaClient)
+    const swept = [...labChanges, ...await sweep(handle, state, session, prismaClient)]
     const focus = attention(workflow, state, session)
     if (!focus.run && !force) {
       return finish({ status: 'skipped', reason: `not a ${workflow.id} day and nothing due`, applied: swept })
@@ -700,7 +744,7 @@ export async function runResearchSession({ handle, session, engine, provider, go
     const symbols = allowedSymbols({ persona, state })
     let plan = null
     try {
-      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols })
+      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog: typeof engine?.submitExperimentRequest === 'function' ? labCatalogText() : null })
       const planned = await guardedModelCall({
         governor, botId: handle, userId: persona.userId, cycleId: `research:${handle}:${session}`, jobKey: `research-plan:${session}`, model,
         run: () => provider.completeStructured({ systemPrompt: planPrompt.system, userPrompt: planPrompt.user, model, temperature: 0.4, maxTokens: 500 })
@@ -733,7 +777,11 @@ export async function runResearchSession({ handle, session, engine, provider, go
     }
 
     const proposal = result?.structured && typeof result.structured === 'object' ? scrub(result.structured) : {}
-    const out = await applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish: await publisher(handle, prismaClient) })
+    // An experiment designed in the plan serves the investigation question, unless the session commissioned its own.
+    if (plan?.experiment && investigationRef && !(Array.isArray(proposal.experiments) && proposal.experiments.length)) {
+      proposal.experiments = [{ ...plan.experiment, question: investigationRef }]
+    }
+    const out = await applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish: await publisher(handle, prismaClient), engine })
     if (plan) out.applied.unshift(investigationRecord(plan, proposal.investigation, out.applied))
     await publishPendingFindings(handle, { prismaClient }).catch(() => 0)
     const call = await prismaClient.aiUsageCall.findFirst({ where: { botId: handle, jobKey: `research:${session}` } }).catch(() => null)

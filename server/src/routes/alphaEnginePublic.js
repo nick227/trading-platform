@@ -168,64 +168,6 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }
   })
 
-  app.get('/laboratory', async (_request, reply) => {
-    try {
-      const data = await remember('laboratory', async () => {
-        const loaders = {
-          discoveries: engine.getResearchDiscoveries ? engine.getResearchDiscoveries({ limit: 100 }) : null,
-          horizons: engine.getResearchHorizons ? engine.getResearchHorizons() : null,
-          fundamentals: engine.getResearchFundamentals ? engine.getResearchFundamentals() : null,
-          macro: engine.getResearchMacro ? engine.getResearchMacro() : null,
-          graph: engine.getResearchGraph ? engine.getResearchGraph() : null,
-          commissioned: engine.getCommissionedExperiments ? engine.getCommissionedExperiments({ limit: 40 }) : null,
-          macroAnalogs: engine.getResearchAnalogs ? engine.getResearchAnalogs({ ticker: 'SPY', horizon: 21, top_k: 12, mode: 'macro' }) : null,
-        }
-        const keys = Object.keys(loaders)
-        const settled = await Promise.allSettled(keys.map((k) => loaders[k] ?? Promise.resolve(null)))
-        const result = { contract: 'tradeloom-public-laboratory/v1', partialFailures: [] }
-        let okCount = 0
-        keys.forEach((k, idx) => {
-          const item = settled[idx]
-          if (item.status === 'fulfilled' && item.value) {
-            result[k] = item.value
-            okCount += 1
-          } else {
-            result[k] = null
-            if (loaders[k] !== null) result.partialFailures.push(k)
-          }
-        })
-        if (okCount === 0) {
-          throw Object.assign(new Error('all_laboratory_endpoints_failed'), { allFailed: true })
-        }
-        return result
-      })
-      return { data }
-    } catch {
-      return unavailable(reply)
-    }
-  })
-
-  app.get('/analogs', async (request, reply) => {
-    const rawTicker = String(request.query?.ticker ?? 'SPY').trim().toUpperCase()
-    const rawMode = String(request.query?.mode ?? 'macro').trim().toLowerCase()
-    const horizon = Number(request.query?.horizon ?? 21)
-    const topK = Number(request.query?.top_k ?? 15)
-    if (!TICKER.test(rawTicker)) return reply.code(400).send({ error: 'invalid_ticker' })
-    if (!['ticker', 'macro'].includes(rawMode)) return reply.code(400).send({ error: 'invalid_mode' })
-    if (![5, 21, 63].includes(horizon)) return reply.code(400).send({ error: 'invalid_horizon' })
-    if (!Number.isInteger(topK) || topK < 5 || topK > 30) return reply.code(400).send({ error: 'invalid_top_k' })
-    if (!engine.getResearchAnalogs) return unavailable(reply)
-    try {
-      const data = await remember(`analogs:${rawMode}:${rawTicker}:${horizon}:${topK}`, () =>
-        engine.getResearchAnalogs({ ticker: rawTicker, mode: rawMode, horizon, top_k: topK })
-      )
-      return { data }
-    } catch (err) {
-      if (err?.statusCode === 422) return reply.code(422).send({ error: 'insufficient_history', detail: err.message })
-      return unavailable(reply)
-    }
-  })
-
   app.get('/my-stocks', { preHandler: [authenticate] }, async (request, reply) => {
     let holdings
     try {

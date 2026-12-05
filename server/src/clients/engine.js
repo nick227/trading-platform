@@ -414,74 +414,14 @@ export const engineClient = {
     return engineFetch(`/api/research/knowledge${query ? `?${query}` : ''}`)
   },
 
-  /** MR 2: Automated pre-holdout empirical discoveries (alpha-engine-research-discoveries/v1). Read-only. */
-  async getResearchDiscoveries(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/discoveries${query ? `?${query}` : ''}`)
+  /** Commissioned laboratory (alpha-engine-experiment-request/v1): pre-register and enqueue. */
+  async submitExperimentRequest(payload) {
+    return engineFetch('/api/research/experiments/requests', { method: 'POST', body: JSON.stringify(payload) })
   },
 
-  /** MR 3: Historical analog intelligence (alpha-engine-historical-analogs/v1). Read-only. */
-  async getResearchAnalogs(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/analogs${query ? `?${query}` : ''}`)
-  },
-
-  /** MR 4: Multi-horizon scaling & calibration (alpha-engine-multi-horizon-science/v1). Read-only. */
-  async getResearchHorizons(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/horizons${query ? `?${query}` : ''}`)
-  },
-
-  /** MR 5: Point-in-time SEC EDGAR fundamentals (alpha-engine-fundamental-intelligence/v1). Read-only. */
-  async getResearchFundamentals(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/fundamentals${query ? `?${query}` : ''}`)
-  },
-
-  /** MR 6: ALFRED point-in-time macro regimes (alpha-engine-macro-intelligence/v1). Read-only. */
-  async getResearchMacro(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/macro${query ? `?${query}` : ''}`)
-  },
-
-  /** MR 7: Scientific Knowledge Graph (alpha-engine-scientific-knowledge-graph/v1). Read-only. */
-  async getResearchGraph(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/graph${query ? `?${query}` : ''}`)
-  },
-
-  /** MR 1: Commissioned experiment queue & signed results (read-only list). */
-  async getCommissionedExperiments(params = {}) {
-    const search = new URLSearchParams()
-    for (const [key, value] of Object.entries(params)) {
-      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
-    }
-    const query = search.toString()
-    return engineFetch(`/api/research/experiments/requests${query ? `?${query}` : ''}`)
+  /** One commissioned experiment and its signed result, if published. Read-only. */
+  async getExperimentRequest(requestId) {
+    return engineFetch(`/api/research/experiments/requests/${encodeURIComponent(requestId)}`)
   },
 
   /** Declared research-data/v1 table catalog. Read-only. */

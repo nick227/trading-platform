@@ -17,6 +17,9 @@ export async function investigationLeads({ handle, state, prismaClient }) {
   if (state.lastInvestigation?.nextStep && state.lastInvestigation.conclusion !== 'answered') {
     add('continue', `Continue last investigation ("${state.lastInvestigation.question}"): ${state.lastInvestigation.nextStep}`)
   }
+  for (const x of state.experiments ?? []) {
+    if (['published', 'failed'].includes(x.status) && !x.body?.interpretation) add('experiment_result', `Your commissioned experiment "${x.body?.hypothesis ?? x.title}" returned: ${x.body?.verdict ?? x.status}. What does it change?`)
+  }
   for (const t of state.incoming ?? []) add('challenge', `@${t.challenger} challenges your thesis "${t.target.title}": ${t.argument ?? t.title}`, { thesisId: t.target.id })
   for (const w of state.resolved ?? []) {
     const missed = w.body?.grade?.result === 'fail' || (!w.body?.grade && w.body?.expectationMet === 'no')
@@ -51,12 +54,13 @@ export function allowedSymbols({ persona, state }) {
   return [...new Set([...(persona.symbols ?? []), ...state.theses, ...state.questions, ...state.watch].map(x => typeof x === 'string' ? x : x.symbol).filter(s => s && SYMBOL.test(s)))].slice(0, 24)
 }
 
-export function buildPlanPrompt({ persona, methodology, session, leads, symbols }) {
+export function buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog = null }) {
   const system = [
     `You are ${persona.name}, a TradeLoom research agent. ${methodology.approach}`,
     'Plan this session\'s investigation before you see any evidence. Pick ONE line of inquiry: a lead below or a new question your methodology raises.',
     'State a hypothesis that could be wrong and what result would settle it, then request only the evidence that would test it.',
-    'Prefer questions that could change one of your theses, or settle a disagreement, over restating what you already know.'
+    'Prefer questions that could change one of your theses, or settle a disagreement, over restating what you already know.',
+    ...(labCatalog ? ['If no evidence you can request could settle the question (it needs a new test of whether some input predicts ranges, ranks or big moves beyond the baseline), also design an experiment for Alpha Engine\'s laboratory. It is pre-registered and screened without the holdout; the verdict arrives in a later session.', 'LAB VOCABULARY', labCatalog] : [])
   ].join('\n')
   const user = [
     `Session ${session}.`, '', 'LEADS', ...(leads.length ? leads.map(l => `${l.ref} [${l.kind}] ${l.text}`) : ['(none: propose a new question from your methodology)']),
@@ -66,7 +70,7 @@ export function buildPlanPrompt({ persona, methodology, session, leads, symbols 
     `- filings (SEC metadata and next-report estimate) for: ${symbols.join(', ')}`,
     `- knowledge (Alpha Engine registry) categories: ${KNOWLEDGE_CATEGORIES.join(', ')}`,
     '', 'Return JSON: {"lead": "L1 or null", "question": "<the question you will investigate>", "hypothesis": "<what you expect to find>", "wouldSettle": "<the result that would answer it either way>",',
-    ` "retrieve": {"context": ["<ticker>"], "regime": ["<ticker>"], "filings": ["<ticker>"], "knowledge": ["<category>"]}} (at most ${PER_TYPE} per list)`
+    ` "retrieve": {"context": ["<ticker>"], "regime": ["<ticker>"], "filings": ["<ticker>"], "knowledge": ["<category>"]}${labCatalog ? ', "experiment": {"hypothesis": "<testable claim that can fail>", "target": "<lab target>", "method": "ridge", "inputs": ["<expression>"], "family": "<short_slug>"} (omit unless needed)' : ''}} (at most ${PER_TYPE} per list)`
   ].join('\n')
   return { system, user }
 }
@@ -83,6 +87,7 @@ export function normalizePlan(raw, { leads, symbols }) {
     lead: leads.find(l => l.ref === raw.lead) ?? null,
     question,
     hypothesis: typeof raw.hypothesis === 'string' ? raw.hypothesis.trim().slice(0, 600) : null,
+    experiment: raw.experiment && typeof raw.experiment === 'object' && !Array.isArray(raw.experiment) ? raw.experiment : null,
     wouldSettle: typeof raw.wouldSettle === 'string' ? raw.wouldSettle.trim().slice(0, 600) : null,
     retrieve: {
       context: pick(r.context, sym).map(s => s.toUpperCase()),

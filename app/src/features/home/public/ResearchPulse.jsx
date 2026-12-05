@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { get } from '../../../api/client'
 import { sessionDate } from '../../../ui/format'
 import EvidenceChip from '../../../ui/EvidenceChip'
-import { Corrections, DebateThread, ExpectationResult, PeerRequest } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, PeerRequest, Experiment } from '../../../ui/research/ResearchRecord'
 
 /**
  * Research pulse: what the AI personalities are working on and publishing, and what Alpha Engine
@@ -64,6 +64,7 @@ export default function ResearchPulse() {
   const requests = research?.requests ?? []
   const resolved = research?.resolved ?? []
   const longView = research?.longView ?? []
+  const lab = research?.lab ?? []
   return (
     <section className="tl-home-section" id="research-pulse" aria-labelledby="research-pulse-title" data-testid="research-pulse">
       <header className="tl-home-section-head">
@@ -137,6 +138,12 @@ export default function ResearchPulse() {
               </ul>
             </div>
           ) : null}
+        </div>
+      ) : null}
+      {lab.length ? (
+        <div className="tl-home-pulse__panel" data-testid="research-pulse-lab">
+          <h3>In the laboratory</h3>
+          {lab.slice(0, 3).map((x) => <Experiment key={x.id} item={x} who={<Link to={`/u/${encodeURIComponent(x.handle)}`}>{x.name}</Link>} />)}
         </div>
       ) : null}
       {longView.length ? (

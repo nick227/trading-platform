@@ -197,6 +197,24 @@ const KINDS = {
       corrections: corrections(b.corrections)
     })
   },
+  // A commissioned Alpha Engine laboratory experiment (parent: the question it serves).
+  experiment: {
+    // published / failed: the lab returned; interpreted: the agent has said what the result means.
+    statuses: ['queued', 'running', 'published', 'failed', 'cancelled', 'interpreted'],
+    initial: ['queued'],
+    terminal: ['cancelled', 'interpreted'],
+    transitions: { queued: ['running', 'published', 'failed', 'cancelled'], running: ['queued', 'published', 'failed', 'cancelled'], published: ['interpreted'], failed: ['interpreted'] },
+    body: b => ({
+      requestId: text(b.requestId, 80, 'requestId', { required: true }),
+      preregistrationHash: text(b.preregistrationHash, 80, 'preregistrationHash'),
+      hypothesis: text(b.hypothesis, 500, 'hypothesis', { required: true }),
+      spec: b.spec && typeof b.spec === 'object' && !Array.isArray(b.spec) ? b.spec : fail('spec is required', 'spec'),
+      deduplicated: b.deduplicated === true,
+      verdict: b.verdict == null ? null : oneOf(b.verdict, ['supported', 'inconclusive', 'not_supported', 'error'], 'verdict'),
+      result: b.result && typeof b.result === 'object' && !Array.isArray(b.result) ? b.result : null,
+      interpretation: text(b.interpretation, 1200, 'interpretation')
+    })
+  },
   // An agent's reply to a challenge of one of its theses (parent: that thesis).
   response: {
     statuses: ['published'],
@@ -341,6 +359,13 @@ export function assertFrozenFields(kind, previousStatus, previousBody, nextBody)
     if (JSON.stringify(nextBody.corrections.slice(0, before.length)) !== JSON.stringify(before)) {
       fail('Corrections are append-only', 'corrections')
     }
+  }
+  // A commissioned experiment's pre-registered spec never changes; its result is written once.
+  if (kind === 'experiment' && previousBody) {
+    for (const f of ['requestId', 'hypothesis', 'spec', 'preregistrationHash']) {
+      if (JSON.stringify(previousBody[f] ?? null) !== JSON.stringify(nextBody[f] ?? null)) fail(`An experiment's ${f} is pre-registered and cannot change`, f)
+    }
+    if (previousBody.result && JSON.stringify(previousBody.result) !== JSON.stringify(nextBody.result)) fail('An experiment result cannot change once recorded', 'result')
   }
   // A machine-checkable expectation is frozen from the moment it is recorded.
   if (kind === 'watch_item' && previousBody?.check && JSON.stringify(previousBody.check) !== JSON.stringify(nextBody.check)) {
