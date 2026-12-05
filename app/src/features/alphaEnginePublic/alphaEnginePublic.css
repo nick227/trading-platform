@@ -273,3 +273,11 @@
 }
 .aep-filter-pill:hover { color: var(--tl-ink); border-color: var(--tl-line-strong); }
 .aep-filter-pill.is-active { background: var(--tl-accent-soft); color: var(--tl-accent-ink); border-color: transparent; font-weight: 650; }
+.aep-lab-subnav { display: flex; flex-wrap: wrap; gap: 8px; margin: 12px 0 18px; }
+.aep-lab-controls { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; margin-bottom: 14px; }
+.aep-lab-select { padding: 6px 10px; border: 1px solid var(--tl-border); border-radius: 6px; background: var(--tl-surface); color: inherit; font-size: 0.9rem; }
+.aep-lab-table { width: 100%; border-collapse: collapse; font-size: 0.88rem; }
+.aep-lab-table th, .aep-lab-table td { text-align: left; padding: 8px 10px; border-bottom: 1px solid var(--tl-border); vertical-align: top; }
+.aep-lab-table th { font-weight: 650; color: var(--tl-muted); font-size: 0.8rem; text-transform: uppercase; letter-spacing: 0.03em; }
+.aep-lab-scroll { overflow-x: auto; }
+.aep-lab-banner { padding: 10px 14px; border-radius: 8px; background: var(--tl-surface-subtle, rgba(128,128,128,0.08)); border: 1px solid var(--tl-border); font-size: 0.88rem; margin-bottom: 14px; }
