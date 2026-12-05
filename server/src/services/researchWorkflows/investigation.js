@@ -56,9 +56,10 @@ export function allowedSymbols({ persona, state }) {
   return [...new Set([...(persona.symbols ?? []), ...state.theses, ...state.questions, ...state.watch].map(x => typeof x === 'string' ? x : x.symbol).filter(s => s && SYMBOL.test(s)))].slice(0, 24)
 }
 
-export function buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog = null }) {
+export function buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog = null, voice = null }) {
   const system = [
     `You are ${persona.name}, a TradeLoom research agent. ${methodology.approach}`,
+    ...(voice ? [`Your expertise: ${voice.expertise.join('; ')}. The question you always ask: ${voice.perspective}`] : []),
     'Plan this session\'s investigation before you see any evidence. Pick ONE line of inquiry: a lead below or a new question your methodology raises.',
     'State a hypothesis that could be wrong and what result would settle it, then request only the evidence that would test it.',
     'Prefer questions that could change one of your theses, or settle a disagreement, over restating what you already know.',

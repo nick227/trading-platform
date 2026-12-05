@@ -593,3 +593,23 @@ describe('self-evaluation', () => {
     expect(mainPrompt).not.toMatch(/SELF-EVALUATION DUE/)
   })
 })
+
+describe('research voices', () => {
+  it('gives each agent its own voice and refuses findings that skip the methodology evidence on offer', async () => {
+    const { RESEARCH_VOICES } = await import('../../src/services/researchLedger/index.js')
+    expect(Object.keys(RESEARCH_VOICES).sort()).toEqual(Object.keys(PERSONALITY_METHODOLOGIES).sort())
+    expect(new Set(Object.values(RESEARCH_VOICES).map(v => v.style)).size).toBe(8)
+    let sys
+    const out = await runResearchSession({ handle: 'eleanor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db, force: true,
+      filingsClient: { async listFilings() { return [] } },
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+        if (/Plan this session/.test(systemPrompt)) return { model: 'mock', usage: {}, structured: {} }
+        sys = systemPrompt
+        const range = userPrompt.match(/(E\d+) \[range_and_base_rates\]/)?.[1]
+        return { model: 'mock', usage: {}, structured: { findings: [{ objective: 'O1', title: 'AAPL range', claim: 'AAPL moves within its range.', basis: 'Range.', limitations: ['x'], evidence: [{ ref: range, relation: 'supports' }] }] } }
+      } }) })
+    expect(sys).toMatch(/How you write: Owner-like and plain\. Cites the filing by form and date/)
+    expect(out.rejected.find(r => r.type === 'finding_off_method').reason).toMatch(/cite your methodology's evidence \(filing or earnings_date_estimate or engine_finding\)/)
+    expect(out.applied.some(a => a.type === 'finding_published')).toBe(false)
+  })
+})
