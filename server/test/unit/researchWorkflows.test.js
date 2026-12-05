@@ -633,6 +633,9 @@ describe('public intelligence pulse', () => {
     expect(pulse.investigations[0]).toMatchObject({ handle: 'victor', conclusion: 'refuted' })
     expect(pulse.answered[0]).toMatchObject({ question: 'Do ranges widen?', answer: 'No.', requestedBy: 'maya' })
     expect(pulse.wrong.map(w => w.kind)).toEqual(expect.arrayContaining(['correction', 'invalidated', 'refuted']))
+    expect(pulse.perspectives).toHaveLength(8)
+    expect(pulse.perspectives.find(x => x.handle === 'victor')).toMatchObject({ name: 'Victor', methodology: 'Macro regime rotation', stance: 'Backwardated.' })
+    expect(pulse.publications.map(x => x.title)).toEqual(['Risk-off'])
   })
 })
 
