@@ -1,5 +1,5 @@
-import PublicHome from './public/PublicHome'
+import ResearchFront from './front/ResearchFront'
 
 export default function Welcome() {
-  return <PublicHome />
+  return <ResearchFront />
 }

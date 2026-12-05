@@ -5,7 +5,6 @@ import { get } from '../../../api/client'
 import PlatformBotSummary from '../PlatformBotSummary'
 import RecordedPerformance from '../RecordedPerformance'
 import { cleanActivityRows, explainActivity, explainLatest, historyNote } from '../platformBotsApi'
-import LiveBotsSection, { featuredBots } from '../../home/public/LiveBotsSection'
 import StrategyDetail from '../../strategies/StrategyDetail'
 import StrategiesIndex from '../../strategies/StrategiesIndex'
 
@@ -111,32 +110,6 @@ describe('platform bot results components', () => {
 
 describe('website integration', () => {
   beforeEach(() => { get.mockReset() })
-
-  it('home features the AI bot first, then the most active bots', () => {
-    const ids = featuredBots([
-      { ...base, templateId: 'a', name: 'A', transactionCount: 0 },
-      { ...base, templateId: 'b', name: 'B', transactionCount: 5 },
-      { ...base, templateId: 'ai', name: 'AI', kind: 'ai', transactionCount: 0 },
-      { ...base, templateId: 'c', name: 'C', transactionCount: 2 },
-    ]).map((b) => b.templateId)
-    expect(ids).toEqual(['ai', 'b', 'c'])
-  })
-
-  it('home section shows recorded bot results and links to each bot', async () => {
-    get.mockImplementation(async (url) => (url === '/public/platform-bots' ? { bots: [base, traded] } : null))
-    render(<MemoryRouter><LiveBotsSection /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: 'TradeLoom bot performance' })).toBeInTheDocument()
-    const cards = await screen.findAllByTestId('public-result-card')
-    expect(cards).toHaveLength(2)
-    expect(within(cards[0]).getByRole('link', { name: /View results/ })).toHaveAttribute('href', '/strategies/tmpl_momentum_buy#recorded')
-    expect(screen.getByText(/including losses/)).toBeInTheDocument()
-  })
-
-  it('home section degrades to a notice when results are unavailable', async () => {
-    get.mockImplementation(async () => { throw new Error('down') })
-    render(<MemoryRouter><LiveBotsSection /></MemoryRouter>)
-    expect(await screen.findByText(/Performance data is temporarily unavailable/)).toBeInTheDocument()
-  })
 
   it('strategy cards carry the recorded line, and strategies without a bot say so', async () => {
     get.mockImplementation(async (url) => {

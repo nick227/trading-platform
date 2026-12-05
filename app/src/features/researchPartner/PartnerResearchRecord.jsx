@@ -79,7 +79,7 @@ export default function PartnerResearchRecord({ partnerId }) {
         </div>
         <div>
           <h3 className="tl-research-panel__title">Agenda</h3>
-          <ul className="tl-home-pulse__list" data-testid="partner-agenda">
+          <ul className="rk-agenda" data-testid="partner-agenda">
             {(d.theses ?? []).map(t => <li key={t.id} className="tl-small"><strong>Thesis [{t.status}]</strong> {t.title}</li>)}
             {(d.questions ?? []).map(q => <li key={q.id} className="tl-small"><strong>Question [{q.status}]</strong> {q.body.question ?? q.title}</li>)}
             {(d.upcoming ?? []).map(w => <li key={w.id} className="tl-small"><strong>{sessionDate(w.eventDate)}{w.eventDateBasis === 'estimated' ? ' (estimated)' : ''}</strong> {w.title}</li>)}

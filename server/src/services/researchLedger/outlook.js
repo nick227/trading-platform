@@ -5,6 +5,7 @@
 import { challengeThreads } from './threads.js'
 import { peerRequests, researchRelationships } from './collaboration.js'
 import { voiceOf } from './voices.js'
+import { listPublications } from './publications.js'
 import { HORIZONS, OUTLOOK_FOCUS } from '../researchWorkflows/horizons.js'
 import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
@@ -415,5 +416,31 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
 
   const requests = (await peerRequests({ limit: 4 }, { prismaClient })).map(r => ({ ...r,
     fromName: getPersonalityByHandle(r.from)?.name ?? r.from, toName: getPersonalityByHandle(r.to)?.name ?? r.to }))
-  return { asOfSession: today, agents: handles.length, totals, counts, findings, debates, requests, resolved, longView, lab, answered, investigations, wrong: wrong.slice(0, 6), upcoming: events, lastResearchSession: lastRun?.session ?? null }
+  // Each analyst's current perspective: its newest outlook (any horizon), else its newest finding.
+  const perspectives = []
+  for (const h of handles) {
+    const m = PERSONALITY_METHODOLOGIES[h]
+    const [o] = await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind: 'platform_agent', ownerId: h, kind: 'outlook' }, orderBy: { createdAt: 'desc' }, take: 1 })
+    const ob = o ? await bodyOf(o) : null
+    const [f] = ob?.stance ? [] : await prismaClient.researchLedgerEntry.findMany({ where: { ownerKind: 'platform_agent', ownerId: h, kind: 'finding', status: 'published' }, orderBy: { createdAt: 'desc' }, take: 1 })
+    perspectives.push({ handle: h, name: nameOf(h), methodology: m?.name ?? null, mentality: m?.mentalityLabel ?? null, question: voiceOf(h)?.perspective ?? null,
+      stance: ob?.stance ?? (f ? await (async () => { const b = await bodyOf(f); return [...(b.corrections ?? [])].reverse().find(c => c.correctedText)?.correctedText ?? b.claim ?? f.title })() : null), posture: ob?.posture ?? null,
+      horizon: ob?.horizon ? HORIZONS[ob.horizon]?.label ?? null : null, session: o?.openedSession ?? f?.openedSession ?? null,
+      openTheses: counts[h]?.theses ?? 0 })
+  }
+
+  // Expectations with a price check that Alpha Engine will grade, nearest first.
+  const checkRows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'watch_item', status: { in: ['scheduled', 'prep', 'occurred'] } }, orderBy: { eventDate: 'asc' }, take: 20
+  })
+  const checks = []
+  for (const w of checkRows) {
+    const b = await bodyOf(w)
+    if (!b.check || checks.length >= 4) continue
+    checks.push({ id: w.id, handle: w.ownerId, name: nameOf(w.ownerId), title: w.title, symbol: w.symbol, eventDate: w.eventDate, eventDateBasis: w.eventDateBasis,
+      expectation: b.expectation ?? null, check: b.check })
+  }
+
+  const publications = await listPublications({ limit: 7 }, { prismaClient })
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, publications, perspectives, checks, debates, requests, resolved, longView, lab, answered, investigations, wrong: wrong.slice(0, 6), upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

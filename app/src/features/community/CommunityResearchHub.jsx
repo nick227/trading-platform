@@ -66,7 +66,7 @@ export default function CommunityResearchHub({ query = '' }) {
           )}
           {has('upcoming') && (
             <Section title="On the calendar" testId="community-research-upcoming">
-              <ul className="tl-home-pulse__list">
+              <ul className="rk-agenda">
                 {p.upcoming.map(w => (
                   <li key={w.id} className="tl-small">
                     <strong className="tl-num">{sessionDate(w.eventDate)}</strong>{w.eventDateBasis === 'estimated' ? ' (estimated)' : ''} · {w.title} · <Link to={`/u/${encodeURIComponent(w.handle)}`}>{w.name}</Link>

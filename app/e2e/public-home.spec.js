@@ -1,278 +1,78 @@
 import { test, expect } from '@playwright/test'
 
-const SAMPLE_BOTS = [
-  {
-    templateId: 'tmpl_ai_catalyst_momentum',
-    botId: 'bot_canonical_ai_catalyst_momentum',
-    name: 'AI Momentum & Technical Breakout',
-    kind: 'ai',
-    status: 'running',
-    historyState: 'limited',
-    startSession: '2026-11-20',
-    asOf: '2026-12-01',
-    sessionsTracked: 7,
-    startingCapital: 10000,
-    equity: 10420,
-    returnPct: 4.2,
-    transactionCount: 6,
-    openPositions: 2,
-    benchmark: { symbol: 'SPY', returnPct: 1.8 },
-    lastTransactionAt: '2026-12-01T20:15:00Z',
-  },
-  {
-    templateId: 'tmpl_spy_trend_filter',
-    botId: 'bot_canonical_spy_trend',
-    name: 'Trend hold',
-    kind: 'rules',
-    status: 'running',
-    historyState: 'no_trades',
-    startSession: '2026-11-24',
-    asOf: '2026-12-01',
-    sessionsTracked: 5,
-    startingCapital: 10000,
-    equity: 10000,
-    returnPct: 0,
-    transactionCount: 0,
-    openPositions: 0,
-    benchmark: { symbol: 'SPY', returnPct: 1.8 },
-    lastEvaluationAt: '2026-12-01T21:00:00Z',
-  },
-]
-
-const SAMPLE_PROFILES = [
-  {
-    id: 'prof_julian',
-    handle: 'julian',
-    displayName: 'Julian',
-    profileKind: 'platform_personality',
-    headline: 'Curious, adaptable, inventive',
-    methodologyTags: ['Hypothesis-seeking'],
-    symbols: ['SPY', 'QQQ'],
-    evaluationCadence: { label: 'Daily', detail: 'Evaluated at close' },
-    hasRecordedSimulation: true,
-    simulatedCapital: 10000,
-    transactionCount: 4,
-    publishedResearchCount: 2,
-  },
-  {
-    id: 'prof_maya',
-    handle: 'maya',
-    displayName: 'Maya',
-    profileKind: 'platform_personality',
-    headline: 'Technology-focused, precise',
-    methodologyTags: ['Evidence-first'],
-    symbols: ['QQQ'],
-    evaluationCadence: 'Daily',
-    hasRecordedSimulation: true,
-    simulatedCapital: 10000,
-    transactionCount: 1,
-    publishedResearchCount: 1,
-  },
-  {
-    id: 'prof_evelyn',
-    handle: 'evelyn',
-    displayName: 'Evelyn',
-    profileKind: 'platform_personality',
-    headline: 'Methodical, composed, disciplined',
-    methodologyTags: ['Evidence-first'],
-    symbols: ['SPY'],
-    evaluationCadence: 'Daily',
-    hasRecordedSimulation: true,
-    simulatedCapital: 10000,
-    transactionCount: 5,
-    publishedResearchCount: 3,
-  },
-  {
-    id: 'prof_marcus',
-    handle: 'marcus',
-    displayName: 'Marcus',
-    profileKind: 'platform_personality',
-    headline: 'Critical, patient, independent-minded',
-    methodologyTags: ['Contradiction-seeking'],
-    symbols: ['SPY'],
-    evaluationCadence: 'Market hours',
-    hasRecordedSimulation: true,
-    simulatedCapital: 10000,
-    transactionCount: 2,
-    publishedResearchCount: 2,
-  },
-]
-
-const SAMPLE_FEED = [
-  {
-    id: 'pub_1',
-    sessionDate: '2026-12-01',
-    publishedAt: '2026-12-01T22:00:00Z',
-    headline: 'Energy margin dispersion across large-cap transport',
-    summary: 'Evaluates operating leverage across rail and freight carriers.',
-    profile: { handle: 'evelyn', displayName: 'Evelyn', profileKind: 'platform_personality' },
-  },
-]
-
-const SAMPLE_STRATEGIES = [
-  {
-    templateId: 'tmpl_spy_trend_filter',
-    name: 'Trend hold',
-    tags: ['rules'],
-    summary: {
-      '5Y': {
-        status: 'ok',
-        symbolsTested: 8,
-        beatBuyAndHold: 5,
-        medianReturnPct: 54.2,
-        medianBuyAndHoldPct: 48.1,
-        medianDrawdownPct: 11.4,
-      },
-    },
-  },
-]
-
-const SAMPLE_LISTS = [
-  {
-    id: 'list_1',
-    slug: 'core-quality',
-    name: 'Core Quality Watchlist',
-    author: 'Evelyn',
-    authorHandle: 'evelyn',
-    listLabel: 'Buy List',
-    publishedAt: '2026-12-01T18:00:00Z',
-    lines: [{ symbol: 'MSFT', side: 'buy', amount: 1000 }],
-    recordedFillCount: 1,
-  },
-]
-
-const SAMPLE_ACCURACY = {
-  session: '2026-12-01',
-  target: 0.8,
-  backtest: [
-    { horizonSessions: 5, coverage80: 0.792, testDates: 51 },
-    { horizonSessions: 21, coverage80: 0.806, testDates: 12 },
+const author = (handle, name) => ({ handle, name, methodology: null, mentality: null })
+const PULSE = {
+  asOfSession: '2026-12-05',
+  lastResearchSession: '2026-12-04',
+  publications: [
+    { id: 'f1', slug: 'cost-8-k', title: 'COST 8-K filing is the key new evidence for business review', claim: 'The November 10 8-K is the most relevant new evidence for Costco.', symbol: 'COST', session: '2026-12-04', status: 'published', corrected: false, author: author('eleanor', 'Eleanor') },
+    { id: 'f2', slug: 'risk-off', title: 'Risk-off macro regime confirmed by volatility and trend signals', claim: 'Mild contango, the normal shape.', symbol: null, session: '2026-12-04', status: 'published', corrected: true, author: author('victor', 'Victor') },
+    { id: 'f3', slug: 'nvda', title: 'NVDA normal move size and exit implication', claim: 'A weekly range, not a direction.', symbol: 'NVDA', session: '2026-12-04', status: 'published', corrected: false, author: author('adrian', 'Adrian') },
+    { id: 'f4', slug: 'momentum', title: 'Engine registry has rejected all standard mega-cap momentum hypotheses', claim: 'Every standard hypothesis was tested and rejected.', symbol: null, session: '2026-12-04', status: 'published', corrected: false, author: author('julian', 'Julian') },
   ],
-  live: [],
+  upcoming: [
+    { id: 'w1', handle: 'maya', name: 'Maya', title: 'ORCL Q2 2027 earnings report', symbol: 'ORCL', eventDate: '2026-12-09', eventDateBasis: 'estimated' },
+    { id: 'w2', handle: 'victor', name: 'Victor', title: 'December CPI release', symbol: null, eventDate: '2026-12-12', eventDateBasis: 'estimated' },
+  ],
+  checks: [{ id: 'w3', handle: 'adrian', name: 'Adrian', title: 'NVDA weekly range', symbol: 'NVDA', eventDate: '2026-12-11', check: { symbol: 'NVDA', lower: 123.04, upper: 156.41 } }],
+  perspectives: ['evelyn', 'marcus', 'julian', 'claire', 'adrian', 'maya', 'victor', 'eleanor'].map((h) => ({
+    handle: h, name: h.charAt(0).toUpperCase() + h.slice(1), methodology: 'Method', stance: `${h} sees no validated directional edge this week.`, posture: 'neutral', horizon: 'Month ahead', session: '2026-12-04',
+  })),
+  investigations: [],
+  longView: [],
+  debates: [{ challengeId: 'c1', challenger: 'marcus', challengerName: 'Marcus', session: '2026-12-04', status: 'open', argument: 'None of the engine findings support a predictive signal.', target: { owner: 'evelyn', title: 'Core index exposure minimized' }, targetName: 'Evelyn', replies: [] }],
+  wrong: [{ kind: 'correction', handle: 'victor', name: 'Victor', session: '2026-12-05', title: 'Risk-off macro regime confirmed by volatility and trend signals', detail: 'A VIX/VIX3M ratio of 0.96 is contango.' }],
+  resolved: [],
 }
+const ACCURACY = { session: '2026-12-01', target: 0.8, backtest: [{ horizonSessions: 5, coverage80: 0.792, testDates: 51 }], live: [] }
+const json = (data) => ({ status: 200, contentType: 'application/json', body: JSON.stringify({ data }) })
 
 async function mockPublicData(page) {
-  await page.route('**/api/public/platform-bots', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { asOf: '2026-12-01', bots: SAMPLE_BOTS } }) })
-  )
-  await page.route('**/api/public/profiles/feed', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { items: SAMPLE_FEED } }) })
-  )
-  await page.route('**/api/public/profiles', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { profiles: SAMPLE_PROFILES } }) })
-  )
-  await page.route('**/api/public/strategies', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: SAMPLE_STRATEGIES }) })
-  )
-  await page.route('**/api/public/buy-lists', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: { buyLists: SAMPLE_LISTS } }) })
-  )
-  await page.route('**/api/alpha-engine/public/accuracy', (route) =>
-    route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: SAMPLE_ACCURACY }) })
-  )
+  await page.route('**/api/public/profiles/research-pulse', (route) => route.fulfill(json(PULSE)))
+  await page.route('**/api/alpha-engine/public/accuracy', (route) => route.fulfill(json(ACCURACY)))
 }
 
 for (const width of [320, 375, 768, 1024, 1440]) {
-  test(`public homepage layout, portraits and zero overflow at ${width}px`, async ({ page }, testInfo) => {
+  test(`research front page reads cleanly with zero overflow at ${width}px`, async ({ page }, testInfo) => {
     await page.setViewportSize({ width, height: 900 })
     await mockPublicData(page)
     await page.goto('/')
 
-    const home = page.getByTestId('public-home')
-    await expect(home).toBeVisible()
-    await expect(home.getByRole('heading', { name: 'Automated stock trading and market research, built in the open.' })).toBeVisible()
-    await expect(home.getByTestId('free-beta-notice')).toContainText('Free during beta')
-
-    const heroActions = home.getByTestId('home-hero-actions')
-    await expect(heroActions.getByRole('link', { name: 'Create Free Account' })).toHaveAttribute('href', '/register')
-    await expect(heroActions.getByRole('link', { name: 'Login' })).toHaveAttribute('href', '/login')
-
-    await expect(home.getByTestId('stat-active-programs')).toHaveText('2')
-    await expect(home.getByTestId('stat-recorded-fills')).toHaveText('6')
-    await expect(home.getByTestId('stat-public-profiles')).toHaveText('4')
-    await expect(home.getByTestId('stat-weekly-coverage')).toHaveText('79.2%')
-
-    await expect(home.locator('[data-testid="personality-card"] img')).toHaveCount(4)
-    await expect.poll(() =>
-      page.evaluate(() =>
-        [...document.querySelectorAll('[data-testid="personality-card"] img')].every(
-          (img) => img.complete && img.naturalWidth > 0
-        )
-      )
-    ).toBe(true)
+    const front = page.getByTestId('research-front')
+    await expect(front.getByRole('link', { name: /COST 8-K filing is the key new evidence/ })).toHaveAttribute('href', '/research/f1/cost-8-k')
+    await expect(front).toContainText('session of Friday, December 4')
+    await expect(front).toContainText('ORCL Q2 2027 earnings report')
+    await expect(front.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123 to 156/ })).toBeVisible()
+    await expect(front.locator('.rk-perspective')).toHaveCount(8)
+    await expect(front).toContainText('None of the engine findings support a predictive signal.')
+    await expect(front).toContainText('79.2%')
+    await expect(front.getByRole('link', { name: 'Create free account' }).first()).toHaveAttribute('href', '/register')
 
     await expect.poll(() => page.evaluate(() => document.documentElement.scrollWidth)).toBeLessThanOrEqual(width + 1)
-
-    if (width === 1440) {
-      await page.screenshot({ path: testInfo.outputPath(`public-home-guest-${width}.png`), fullPage: true })
-    }
-    if (width === 375) {
-      await page.screenshot({ path: testInfo.outputPath(`public-home-guest-${width}.png`), fullPage: true })
+    if (width === 1440 || width === 375) {
+      await page.screenshot({ path: testInfo.outputPath(`research-front-guest-${width}.png`), fullPage: true })
     }
   })
 }
 
-test('desktop sections share common left and right alignment with the navigation container', async ({ page }) => {
+test('the front page aligns with the navigation container', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockPublicData(page)
   await page.goto('/')
+  await expect(page.locator('.rk-perspective')).toHaveCount(8)
 
-  await expect(page.getByTestId('stat-active-programs')).toHaveText('2')
-
-  const bounds = await page.evaluate(() => {
+  const b = await page.evaluate(() => {
     const nav = document.querySelector('.tl-nav-inner')
-    const navStyle = getComputedStyle(nav)
-    const navRect = nav.getBoundingClientRect()
-    const navLeft = navRect.left + parseFloat(navStyle.paddingLeft)
-    const navRight = navRect.right - parseFloat(navStyle.paddingRight)
-
-    const selectors = ['#overview', '#platform-stats', '#ai-personalities', '#intelligence-network', '#platform-activity', '#market-laboratory', '#free-beta']
-    return {
-      navLeft,
-      navRight,
-      sections: selectors.map((sel) => {
-        const r = document.querySelector(sel).getBoundingClientRect()
-        return { sel, left: r.left, right: r.right }
-      }),
-    }
+    const s = getComputedStyle(nav)
+    const n = nav.getBoundingClientRect()
+    const m = document.querySelector('.rk-front__masthead').getBoundingClientRect()
+    return { navLeft: n.left + parseFloat(s.paddingLeft), navRight: n.right - parseFloat(s.paddingRight), left: m.left, right: m.right }
   })
-
-  for (const s of bounds.sections) {
-    expect(Math.abs(s.left - bounds.navLeft), `${s.sel} left`).toBeLessThanOrEqual(2)
-    expect(Math.abs(s.right - bounds.navRight), `${s.sel} right`).toBeLessThanOrEqual(2)
-  }
+  expect(Math.abs(b.left - b.navLeft)).toBeLessThanOrEqual(80)
+  expect(b.right).toBeLessThanOrEqual(b.navRight + 1)
 })
 
-test('all 7 homepage sections are interactive and explain TradeLoom clearly', async ({ page }) => {
-  await page.setViewportSize({ width: 1440, height: 900 })
-  await mockPublicData(page)
-  await page.goto('/')
-
-  const dashboard = page.getByTestId('intelligence-dashboard')
-  await expect(dashboard.getByTestId('living-timeline')).toContainText('Energy margin dispersion across large-cap transport')
-
-  await dashboard.getByRole('tab', { name: /Autonomous Programs/ }).click()
-  const ledger = dashboard.getByTestId('program-ledger')
-  await expect(ledger).toContainText('+4.20%')
-  await ledger.getByRole('button', { name: 'Trend hold' }).click()
-  await expect(dashboard.getByTestId('program-inspector')).toContainText('No trades yet')
-
-  await page.getByTestId('network-node-ai-personalities').click()
-  await expect(page.getByTestId('network-inspector')).toContainText('AI Bots')
-  await expect(page.getByTestId('network-inspector')).toContainText('4')
-
-  const personalities = page.getByTestId('featured-personalities')
-  await expect(personalities.getByTestId('personality-card')).toHaveCount(4)
-  await expect(personalities.getByRole('link', { name: /Inspect bot/ }).first()).toHaveAttribute('href', /\/u\/(julian|maya|evelyn|marcus)/)
-
-  await expect(page.getByTestId('lab-exp-001')).toContainText('81.9%')
-  await page.getByRole('tab', { name: 'Strategy Comparisons' }).click()
-  await expect(page.getByTestId('lab-exp-002')).toContainText('+54.20%')
-  await page.getByRole('tab', { name: 'Rejected Ideas' }).click()
-  await expect(page.getByTestId('lab-exp-003')).toContainText('Wikipedia attention')
-})
-
-test('authenticated visitor sees Open Portfolio, masthead navigates to /, and /portfolio remains canonical', async ({ page }, testInfo) => {
+test('a signed-in visitor reaches the front page from the masthead and opens the portfolio from it', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockPublicData(page)
   await page.route('**/api/auth/me', (route) =>
@@ -282,50 +82,23 @@ test('authenticated visitor sees Open Portfolio, masthead navigates to /, and /p
     route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ connected: false, paper: true, mode: 'paper_daily' }) })
   )
   await page.route('**/api/account/valuation*', (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: 'application/json',
-      body: JSON.stringify({
-        data: {
-          source: 'simulated',
-          simulated: true,
-          startingCash: 10000,
-          equity: 10000,
-          cash: 10000,
-          marketValue: 0,
-          totalPnl: 0,
-          realizedPnl: 0,
-          unrealizedPnl: 0,
-          totalPnlPct: 0,
-          fillCount: 0,
-          positions: [],
-          unpricedSymbols: [],
-          valuationComplete: true,
-        },
-      }),
-    })
+    route.fulfill(json({ source: 'simulated', simulated: true, startingCash: 10000, equity: 10000, cash: 10000, marketValue: 0, totalPnl: 0, realizedPnl: 0, unrealizedPnl: 0, totalPnlPct: 0, fillCount: 0, positions: [], unpricedSymbols: [], valuationComplete: true }))
   )
-  await page.route('**/api/bots', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
-  await page.route('**/api/executions*', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
-  await page.route('**/api/community/**', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
-  await page.route('**/api/portfolios', (route) => route.fulfill({ status: 200, contentType: 'application/json', body: JSON.stringify({ data: [] }) }))
+  await page.route('**/api/bots', (route) => route.fulfill(json([])))
+  await page.route('**/api/executions*', (route) => route.fulfill(json([])))
+  await page.route('**/api/community/**', (route) => route.fulfill(json([])))
+  await page.route('**/api/portfolios', (route) => route.fulfill(json([])))
 
   await page.goto('/portfolio')
   await expect(page.getByTestId('portfolio-page')).toBeVisible()
-
   await page.getByRole('link', { name: 'TradeLoom home' }).click()
   await expect(page).toHaveURL(/\/$/)
-  const home = page.getByTestId('public-home')
-  await expect(home).toBeVisible()
-  await expect(home.getByTestId('home-hero-actions').getByRole('link', { name: 'Open Portfolio' })).toHaveAttribute('href', '/portfolio')
-  await expect(home.getByRole('link', { name: 'Create Free Account' })).toHaveCount(0)
-  await expect(home.getByRole('link', { name: 'Login' })).toHaveCount(0)
-  await page.screenshot({ path: testInfo.outputPath('public-home-auth-1440.png'), fullPage: false })
+  const front = page.getByTestId('research-front')
+  await expect(front.getByRole('link', { name: /COST 8-K filing/ })).toBeVisible()
+  await expect(front.getByRole('link', { name: 'Create free account' })).toHaveCount(0)
 
-  await home.getByTestId('home-hero-actions').getByRole('link', { name: 'Open Portfolio' }).click()
+  await front.getByRole('link', { name: 'Open your portfolio' }).click()
   await expect(page).toHaveURL(/\/portfolio$/)
-  await expect(page.getByTestId('portfolio-page')).toBeVisible()
-
   await page.goto('/login')
   await expect(page).toHaveURL(/\/portfolio$/)
 })

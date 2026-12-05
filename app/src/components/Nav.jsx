@@ -10,7 +10,7 @@ const research = { path: '/research', label: 'Research', match: p => p === '/res
 const stocks = { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') }
 const community = { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/lists') || p.startsWith('/strategies') }
 // Public discovery, one list for guests.
-const guestRoutes = [research, community, stocks, { path: '/ai-stock-trader', label: 'AI Trader', match: p => p.startsWith('/ai-stock-trader') }]
+const guestRoutes = [research, community, stocks, { path: '/ai-stock-trader', label: 'AI Trader', match: p => p.startsWith('/ai-stock-trader'), wide: true }]
 const routes = [
   { path: '/portfolio', label: 'Portfolio', match: p => p === '/portfolio' },
   research,
@@ -100,7 +100,7 @@ export default function Nav() {
             <>
               {guestRoutes.map(route => {
                 const active = route.match(location.pathname)
-                return <Link key={route.path} to={route.path} className={`tl-nav-link ${active ? 'is-active' : ''}`} aria-current={active ? 'page' : undefined}>{route.label}</Link>
+                return <Link key={route.path} to={route.path} className={`tl-nav-link${active ? ' is-active' : ''}${route.wide ? ' tl-nav-link--wide' : ''}`} aria-current={active ? 'page' : undefined}>{route.label}</Link>
               })}
               <Link to="/auth" className="tl-nav-link">Sign in</Link>
             </>

@@ -1596,3 +1596,6 @@ select.tl-input--inline { width: auto; }
   .tl-nav-inner { padding-inline: 6px; gap: 4px; }
   .tl-nav-right .tl-nav-link { padding-inline: 3px; letter-spacing: 0; }
 }
+@media (max-width: 400px) {
+  .tl-nav-link--wide { display: none; }
+}
