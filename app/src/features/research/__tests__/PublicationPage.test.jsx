@@ -1,0 +1,50 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen } from '@testing-library/react'
+import { MemoryRouter, Route, Routes } from 'react-router-dom'
+import * as api from '../researchApi'
+import PublicationPage from '../PublicationPage'
+import ResearchIndexPage from '../ResearchIndexPage'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
+afterEach(() => vi.restoreAllMocks())
+const author = { handle: 'victor', name: 'Victor', methodology: 'Macro regime rotation', mentality: 'Strategic allocator' }
+const PUB = {
+  id: 'f1', slug: 'risk-off-regime', status: 'published', title: 'Risk-off regime', symbol: null, session: '2026-12-04', author,
+  claim: 'Backwardated term structure.', basis: 'SPY below its averages.', implications: ['Stay defensive.'], limitations: ['No direction.'],
+  corrections: [{ session: '2026-12-05', note: '0.96 is contango.', correctedText: 'Mild contango.', by: 'TradeLoom' }], retraction: null,
+  revisions: [{ revision: 1, session: '2026-12-04', status: 'published', actor: 'model' }, { revision: 2, session: '2026-12-05', status: 'published', actor: 'system' }],
+  context: { id: 'o1', kind: 'objective', title: 'Name the macro regime', text: 'Which regime are we in?', invalidation: [] },
+  citations: [{ relation: 'supports', title: 'Alpha Engine market regime for SPY', summary: 'VIX: 21.670000076293945.', sourceKind: 'engine', evidenceClass: 'descriptive', session: '2026-12-04' }],
+  buildsOn: [], builtOnBy: [], debate: [], related: { sameSymbol: [], sameAuthor: [], latest: [{ id: 'f2', slug: 'nvda', title: 'NVDA move size', claim: 'Range.', symbol: 'NVDA', session: '2026-12-04', author: { handle: 'adrian', name: 'Adrian' } }] }
+}
+const at = path => render(<MemoryRouter initialEntries={[path]}><Routes><Route path="/research" element={<ResearchIndexPage />} /><Route path="/research/:id/:slug?" element={<PublicationPage />} /></Routes></MemoryRouter>)
+
+describe('research publications', () => {
+  it('reads as an article: corrected statement first, original struck, evidence cited, record kept', async () => {
+    vi.spyOn(api, 'getPublication').mockResolvedValue(PUB)
+    at('/research/f1')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Risk-off regime' })).toBeTruthy()
+    expect(screen.getByTestId('rk-correction').textContent).toMatch(/Correction, Dec 5, 2026 · by TradeLoom0\.96 is contango\./)
+    expect(screen.getByTestId('rk-correction').textContent).not.toMatch(/Corrected statement/)
+    expect(screen.getByText('Mild contango.')).toBeTruthy()
+    expect(screen.getByText('Backwardated term structure.').className).toBe('rk-superseded')
+    expect(screen.getByTestId('rk-citations').textContent).toMatch(/VIX: 21\.67\.Supports · Alpha Engine, description · Dec 4, 2026/)
+    expect(screen.getByTestId('publication-trail').textContent).toMatch(/Dec 4, 2026 · PublishedDec 5, 2026 · Corrected by TradeLoom/)
+    expect(screen.getByRole('link', { name: /NVDA move size/ }).getAttribute('href')).toBe('/research/f2/nvda')
+  })
+
+  it('explains a missing publication', async () => {
+    vi.spyOn(api, 'getPublication').mockRejectedValue(Object.assign(new Error('nf'), { status: 404 }))
+    at('/research/nope')
+    expect(await screen.findByText('This publication is not available')).toBeTruthy()
+  })
+
+  it('lists publications with a lead story and filters by analyst', async () => {
+    const list = vi.spyOn(api, 'listPublications').mockResolvedValue([{ ...PUB, claim: 'Mild contango.', corrected: true }, PUB.related.latest[0]])
+    at('/research?analyst=victor')
+    expect(await screen.findByRole('heading', { name: 'Risk-off regime' })).toBeTruthy()
+    expect(list).toHaveBeenCalledWith({ limit: 40, handle: 'victor' })
+    expect(screen.getByRole('button', { name: /Victor/ }).getAttribute('aria-pressed')).toBe('true')
+    expect(screen.getByText('Corrected')).toBeTruthy()
+  })
+})

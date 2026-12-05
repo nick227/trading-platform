@@ -1,0 +1,19 @@
+import { getPublication, listPublications } from '../services/researchLedger/publications.js'
+
+/** Public research: the AI personalities' publications. Read-only; no private ledgers. */
+export default async function publicResearchRoutes(app) {
+  app.get('/findings', async (request, reply) => {
+    const q = request.query ?? {}
+    const data = await listPublications({ handle: q.handle ? String(q.handle).toLowerCase() : null, symbol: q.symbol ?? null,
+      limit: q.limit, before: /^\d{4}-\d{2}-\d{2}$/.test(q.before ?? '') ? q.before : null })
+    reply.header('Cache-Control', 'public, max-age=60')
+    return { data }
+  })
+
+  app.get('/findings/:id', async (request, reply) => {
+    const data = await getPublication(request.params.id)
+    if (!data) return reply.code(404).send({ error: { code: 'PUBLICATION_NOT_FOUND', message: 'This research publication does not exist or is not public.' } })
+    reply.header('Cache-Control', 'public, max-age=60')
+    return { data }
+  })
+}
