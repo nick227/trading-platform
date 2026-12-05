@@ -15,7 +15,11 @@ export const AGENT_INFORMATION_SOURCES = Object.freeze({
   engine_discovery: Object.freeze({ tools: Object.freeze(['get_discovery_score']) }),
   engine_forecast: Object.freeze({ tools: Object.freeze(['get_statistical_forecast']) }),
   engine_related: Object.freeze({ tools: Object.freeze(['get_related_assets']) }),
-  engine_history: Object.freeze({ tools: Object.freeze(['get_historical_behavior']) })
+  engine_history: Object.freeze({ tools: Object.freeze(['get_historical_behavior']) }),
+  engine_knowledge: Object.freeze({ tools: Object.freeze(['get_research_knowledge']) }),
+  engine_base_rates: Object.freeze({ tools: Object.freeze(['get_historical_base_rates']) }),
+  engine_regime: Object.freeze({ tools: Object.freeze(['get_market_regime']) }),
+  engine_portfolio_risk: Object.freeze({ tools: Object.freeze(['get_portfolio_risk']) })
 })
 
 const TOOL_USAGE = Object.freeze({
@@ -28,7 +32,11 @@ const TOOL_USAGE = Object.freeze({
   get_discovery_score: '{symbol} published discovery candidates and scores.',
   get_statistical_forecast: '{symbol} published price-range forecast. Median drift is not a direction call.',
   get_related_assets: '{symbol} current catalog sector/industry peer proxies. Only authorizedResearchSymbols grant further research; no trade eligibility.',
-  get_historical_behavior: '{symbol} dated Alpha Engine market behavior and benchmark-relative returns; not realized trading profit.'
+  get_historical_behavior: '{symbol} dated Alpha Engine market behavior and benchmark-relative returns; not realized trading profit.',
+  get_research_knowledge: '{category?,status?} Alpha Engine Research Knowledge Registry: tested hypotheses, calibrated ranges, closed paths and limitations.',
+  get_historical_base_rates: '{symbol} dated Alpha Engine historical base-rate cell, dispersion ratios and calibrated price range. Not a directional forecast.',
+  get_market_regime: '{symbol,lookbackDays?} dated ticker regime, VIX/term-structure market state and bounded regime history (1..90 days).',
+  get_portfolio_risk: '{} calibrated portfolio range and concentration across current paper holdings. Never invent holdings.'
 })
 
 function uniqueList(values, allowed, field) {

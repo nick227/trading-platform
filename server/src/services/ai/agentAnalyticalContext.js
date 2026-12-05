@@ -3,6 +3,13 @@
  */
 import { COMPANY_DIRECTORY, ETF_AND_BENCHMARK_SYMBOLS } from './stockUniverseCatalog.js'
 
+export const SUPPORTED_MARKET_RESEARCH_CONTRACTS = Object.freeze([
+  'alpha-engine-market-research/v1',
+  'alpha-engine-market-research/v1.1',
+  'alpha-engine-market-research/v1.2'
+])
+const SUPPORTED_MARKET_RESEARCH_SET = new Set(SUPPORTED_MARKET_RESEARCH_CONTRACTS)
+
 const FORECAST_FIELDS = [
   'ticker', 'horizon_sessions', 'feature_session', 'method', 'close',
   'lower80', 'lower50', 'median', 'upper50', 'upper80', 'median_move_pct',
@@ -73,11 +80,31 @@ export function projectRelated(consensus, rankings) {
 async function datedMarket(engine, symbol, ctx) {
   if (!engine?.getMarketResearchContext) return { symbol, status: 'unavailable', reason: 'dated_market_read_required' }
   const result = await readOrUnavailable(() => engine.getMarketResearchContext(symbol, ctx.asOfSession))
-  if (result?.contract !== 'alpha-engine-market-research/v1' || result.symbol !== symbol ||
+  if (!SUPPORTED_MARKET_RESEARCH_SET.has(result?.contract) || result.symbol !== symbol ||
       result.asOfSession !== ctx.asOfSession || result.status !== 'available') {
     return { symbol, status: 'unavailable', reason: 'dated_market_context_unavailable' }
   }
-  return result
+  const projected = {
+    contract: result.contract,
+    symbol: result.symbol,
+    asOfSession: result.asOfSession,
+    status: result.status,
+    ...(result.source ? { source: result.source } : {}),
+    ...(result.method ? { method: result.method } : {}),
+    ...(result.units ? { units: result.units } : {}),
+    ...(result.metrics ? { metrics: result.metrics } : {}),
+    ...(result.benchmarks ? { benchmarks: result.benchmarks } : {}),
+    ...(result.relativeReturns ? { relativeReturns: result.relativeReturns } : {}),
+    ...(result.regime ? { regime: result.regime } : {}),
+    ...(result.priceRange ? { priceRange: result.priceRange } : {}),
+    ...(result.rangeReliability ? { rangeReliability: result.rangeReliability } : {}),
+    ...(result.marketState ? { marketState: result.marketState } : {}),
+    ...(result.directionalSignal ? { directionalSignal: result.directionalSignal } : {}),
+    ...(result.baseRates ? { baseRates: result.baseRates } : {}),
+    ...(result.summary ? { summary: result.summary } : {}),
+    ...(Array.isArray(result.limitations) ? { limitations: result.limitations } : {})
+  }
+  return projected
 }
 
 export async function readEngineMarket(engine, symbol, ctx = null) {

@@ -13,4 +13,5 @@ export const VERDICT = { shipped: 'Shipped', passed: 'Passed', did_not_help: "Di
 export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed', testing: 'testing' }
 
 export const loadAccuracy = () => get('/alpha-engine/public/accuracy')
+export const loadEvidence = () => get('/alpha-engine/public/evidence')
 export const loadPotions = () => Promise.resolve(potions)

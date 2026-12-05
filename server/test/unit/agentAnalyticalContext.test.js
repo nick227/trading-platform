@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { resolveInformationAccess } from '../../src/services/ai/agentInformationCatalog.js'
 import { validateAgentConfiguration } from '../../src/services/ai/agentConfiguration.js'
-import { projectForecast, readStatisticalForecast } from '../../src/services/ai/agentAnalyticalContext.js'
+import { projectForecast, readEngineMarket, readStatisticalForecast } from '../../src/services/ai/agentAnalyticalContext.js'
 import { createDefaultAiResearchTools } from '../../src/services/ai/researchToolGateway.js'
 
 const forecastPayload = {
@@ -75,5 +75,49 @@ describe('agent information access', () => {
     await expect(session.execute('get_engine_market', { symbol: 'MSFT' })).resolves.toMatchObject({
       symbol: 'MSFT', metrics: { entry_price: 200 }, regime: { sma20: 190 }
     })
+  })
+
+  it('accepts research-context v1.1 and v1.2 context packs and rejects unsupported versions', async () => {
+    const v12 = {
+      contract: 'alpha-engine-market-research/v1.2',
+      symbol: 'AAPL',
+      asOfSession: '2026-12-04',
+      status: 'available',
+      metrics: { entry_price: 345.87 },
+      priceRange: { method: 'price_range/v2', horizons: { 5: { lower80: 329.69, upper80: 363.92 } } },
+      rangeReliability: { target: { coverage80: 0.8 } },
+      marketState: { vixClose: 21.7, spyRealizedVol21: 0.14 },
+      directionalSignal: { status: 'none_validated', validatedStrategies: 0 },
+      baseRates: { status: 'available', cells: { full: { horizon5: { std_spread_ratio: 1.1 } } } },
+      regime: { regime: 'risk_off', asOf: '2026-12-04' },
+      summary: 'AAPL closed at $345.87 on 2026-12-04.'
+    }
+    const res12 = await readEngineMarket({ getMarketResearchContext: async () => v12 }, 'AAPL', { asOfSession: '2026-12-04' })
+    expect(res12.contract).toBe('alpha-engine-market-research/v1.2')
+    expect(res12.priceRange.horizons[5].lower80).toBe(329.69)
+    expect(res12.baseRates.status).toBe('available')
+    expect(res12.marketState.vixClose).toBe(21.7)
+    expect(res12.directionalSignal.status).toBe('none_validated')
+
+    const res11 = await readEngineMarket(
+      { getMarketResearchContext: async () => ({ ...v12, contract: 'alpha-engine-market-research/v1.1' }) },
+      'AAPL',
+      { asOfSession: '2026-12-04' }
+    )
+    expect(res11.contract).toBe('alpha-engine-market-research/v1.1')
+
+    const resV2 = await readEngineMarket(
+      { getMarketResearchContext: async () => ({ ...v12, contract: 'alpha-engine-market-research/v2' }) },
+      'AAPL',
+      { asOfSession: '2026-12-04' }
+    )
+    expect(resV2).toEqual({ symbol: 'AAPL', status: 'unavailable', reason: 'dated_market_context_unavailable' })
+
+    const resMismatch = await readEngineMarket(
+      { getMarketResearchContext: async () => ({ ...v12, asOfSession: '2026-12-05' }) },
+      'AAPL',
+      { asOfSession: '2026-12-04' }
+    )
+    expect(resMismatch).toEqual({ symbol: 'AAPL', status: 'unavailable', reason: 'dated_market_context_unavailable' })
   })
 })

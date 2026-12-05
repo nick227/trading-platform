@@ -397,8 +397,51 @@ export const engineClient = {
   },
 
   /** Portfolio risk (alpha-engine-portfolio-risk/v1) for long positions [{ ticker, shares }]. Read-only. */
-  async getPortfolioRisk(positions) {
-    return engineFetch('/api/portfolio/risk', { method: 'POST', body: JSON.stringify({ positions }) })
+  async getPortfolioRisk(positions, session = null) {
+    return engineFetch('/api/portfolio/risk', {
+      method: 'POST',
+      body: JSON.stringify({ positions, ...(session ? { session } : {}) })
+    })
+  },
+
+  /** Canonical Research Knowledge Registry (alpha-engine-research-knowledge/v1). Read-only. */
+  async getResearchKnowledge(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/knowledge${query ? `?${query}` : ''}`)
+  },
+
+  /** Declared research-data/v1 table catalog. Read-only. */
+  async getResearchDataCatalog() {
+    return engineFetch('/api/research-data/catalog')
+  },
+
+  /** Research input freshness report. Read-only. */
+  async getResearchDataFreshness() {
+    return engineFetch('/api/research-data/freshness')
+  },
+
+  /** Paginated research-data/v1 table rows. Read-only. */
+  async getResearchDataTable(table, params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research-data/tables/${encodeURIComponent(String(table))}${query ? `?${query}` : ''}`)
+  },
+
+  /** Prediction scoreboard summary. Read-only. */
+  async getPredictionsScoreboard(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/predictions/scoreboard${query ? `?${query}` : ''}`)
   },
 
   /** Alpha Engine operational health check. */
