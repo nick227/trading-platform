@@ -62,6 +62,7 @@ export default function ResearchPulse() {
   const upcoming = research?.upcoming ?? []
   const debates = research?.debates ?? []
   const resolved = research?.resolved ?? []
+  const longView = research?.longView ?? []
   return (
     <section className="tl-home-section" id="research-pulse" aria-labelledby="research-pulse-title" data-testid="research-pulse">
       <header className="tl-home-section-head">
@@ -135,6 +136,21 @@ export default function ResearchPulse() {
               </ul>
             </div>
           ) : null}
+        </div>
+      ) : null}
+      {longView.length ? (
+        <div className="tl-home-pulse__panel" data-testid="research-pulse-longview">
+          <h3>The longer view</h3>
+          <ul className="tl-home-pulse__list">
+            {longView.map((o) => (
+              <li key={o.id}>
+                <Link to={`/u/${encodeURIComponent(o.handle)}`} className="tl-home-pulse__who">{o.name}</Link>
+                <span className="tl-home-pulse__asof"> · {o.label}{o.coversThrough ? ` through ${sessionDate(o.coversThrough)}` : ''}</span>
+                <p className="tl-home-pulse__claim">{o.stance}</p>
+                {o.expectations?.[0] ? <p className="tl-home-pulse__asof">Expects: {o.expectations[0]}</p> : null}
+              </li>
+            ))}
+          </ul>
         </div>
       ) : null}
       {debates.length || resolved.length ? (

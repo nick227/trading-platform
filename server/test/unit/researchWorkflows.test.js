@@ -167,7 +167,9 @@ describe('runResearchSession', () => {
   })
 
   it('skips quiet days without a model call', async () => {
-    await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'outlook', status: 'published', session: '2026-12-02', title: 'Outlook', body: { stance: 'x' } }, { prismaClient: db })
+    for (const horizon of ['monthly', 'quarterly', 'annual']) {
+      await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'outlook', status: 'published', session: '2026-12-02', title: 'Outlook', body: { stance: 'x', horizon } }, { prismaClient: db })
+    }
     const llm = provider({})
     const out = await runResearchSession({ handle: 'victor', session: '2026-12-03', engine: fakeEngine(), provider: llm, governor: fakeGovernor(), prismaClient: db })
     expect(out.status).toBe('skipped')
@@ -346,4 +348,40 @@ describe('continuity and debate', () => {
       provider: new MockLLMProvider({ handler: async ({ userPrompt }) => { seen = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
     expect(seen).toMatch(/YOUR PREVIOUS FINDINGS[\s\S]*Risk-off regime: Volatility term structure is backwardated\. \| CORRECTED: A VIX\/VIX3M ratio of 0\.96/)
   })
+})
+
+describe('horizon outlooks', () => {
+  it('writes only due horizons, turns checked expectations into graded watch items and requires revisiting the previous outlook', async () => {
+    const { dueHorizons } = await import('../../src/services/researchWorkflows/horizons.js')
+    let prompt
+    const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ userPrompt }) => {
+        prompt = userPrompt
+        return { model: 'mock', usage: {}, structured: { outlooks: [
+          { horizon: 'monthly', stance: 'Risk-off regime persists into January.', drivers: ['VIX near 17'],
+            expectations: [{ statement: 'SPY closes the month inside $640-$700', check: { symbol: 'SPY', lower: 640, upper: 700 } }, 'Rates fall somewhat'],
+            wouldChangeMind: ['VIX below 13'] },
+          { horizon: 'weekly', stance: 'not one of my horizons' }] } }
+      } }) })
+    expect(prompt).toMatch(/YOUR OUTLOOKS BY HORIZON\nMonth ahead \[DUE: write it this session\] \(focus: The macro regime/)
+    expect(prompt).toMatch(/"horizon": "monthly\|quarterly\|annual"/)
+    expect(out.applied.find(a => a.type === 'outlook_published')).toMatchObject({ horizon: 'monthly', expectations: 1, checks: 1 })
+    expect(out.rejected.map(r => r.type)).toEqual(expect.arrayContaining(['outlook', 'outlook_expectation']))
+    const [w] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'watch_item' } })
+    expect(w).toMatchObject({ eventDate: '2027-01-03', title: 'Month ahead outlook: SPY' })
+    const rev = await db.researchLedgerRevision.findFirst({ where: { entryId: w.id, revision: 1 } })
+    expect(rev.body.check).toMatchObject({ symbol: 'SPY', anchorSession: SESSION, horizonSessions: 21, lower: 640, upper: 700 })
+
+    const outlooks = []
+    for (const e of await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'outlook' } })) {
+      outlooks.push({ ...e, body: (await db.researchLedgerRevision.findFirst({ where: { entryId: e.id, revision: 1 } })).body })
+    }
+    expect(dueHorizons('victor', outlooks, '2026-12-10')).toEqual(['quarterly', 'annual'])
+    expect(dueHorizons('victor', outlooks, '2026-12-18')).toEqual(['monthly', 'quarterly', 'annual'])
+
+    const again = await runResearchSession({ handle: 'victor', session: '2026-12-18', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: provider({ outlooks: [{ horizon: 'monthly', stance: 'Same view.' }] }) })
+    expect(again.rejected.find(r => r.type === 'outlook').reason).toMatch(/what changed since the previous outlook/)
+  })
+  function provider(structured) { return new MockLLMProvider({ handler: async () => ({ structured, model: 'mock', usage: {} }) }) }
 })

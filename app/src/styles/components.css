@@ -1032,3 +1032,8 @@
 .tl-research-expectation__result { font-weight: 700; }
 .tl-research-expectation[data-result="pass"] .tl-research-expectation__result { color: var(--tl-pos); }
 .tl-research-expectation[data-result="fail"] .tl-research-expectation__result { color: var(--tl-neg); }
+.tl-research-horizons { display: grid; gap: 12px; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); margin: 12px 0; }
+.tl-research-horizon { padding: 10px 12px; border: 1px solid var(--tl-line); border-radius: 8px; background: var(--tl-surface-2); }
+.tl-research-horizon p { margin: 3px 0; }
+.tl-research-horizon__stance { font-weight: 600; }
+.tl-research-horizon__expect { margin: 4px 0; padding-left: 18px; }

@@ -16,6 +16,7 @@ import { createEntry, reviseEntry, recordEvidence, linkEntries } from '../resear
 import { citeEngineEvidence } from '../researchLedger/engineEvidence.js'
 import { correctFinding } from '../researchLedger/corrections.js'
 import { challengeThreads } from '../researchLedger/threads.js'
+import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { getPersonalityByHandle } from '../community/personalityRoster.js'
 import { buildPublicResearchPublication } from '../community/profileDomain.js'
@@ -82,7 +83,8 @@ async function loadState(handle, prismaClient) {
   const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
   return {
     objectives: await open('objective'), theses: await open('thesis'), questions: await open('question'),
-    watch: await open('watch_item'), findings, resolved, answered, outlooks: rows.filter(r => r.kind === 'outlook'),
+    watch: await open('watch_item'), findings, resolved, answered, handle,
+    outlooks: await Promise.all(rows.filter(r => r.kind === 'outlook').slice(-16).map(withBody)),
     incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
     outgoing,
     total: rows.filter(r => r.kind !== 'objective').length
@@ -124,10 +126,10 @@ export function attention(workflow, state, session) {
   for (const w of state.resolved ?? []) {
     if (w.body?.grade && (w.body.grade.observedSession ?? '') >= addDays(session, -7)) due.push(`expectation graded: ${w.title}`)
   }
-  const lastOutlook = state.outlooks.at(-1)?.openedSession
-  if (!lastOutlook || lastOutlook <= addDays(session, -7)) due.push('outlook older than a week')
+  const outlooks = dueHorizons(state.handle, state.outlooks, session)
+  for (const h of outlooks) due.push(`${HORIZONS[h].label.toLowerCase()} outlook due`)
   const scheduled = workflow.days.includes(weekday(session))
-  return { run: scheduled || due.length > 0, scheduled, due }
+  return { run: scheduled || due.length > 0, scheduled, due, outlooks }
 }
 
 function refs(state, peers) {
@@ -163,6 +165,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '- Continuity: build on your previous findings and resolved expectations. If a later fact shows one of your findings was wrong, publish a correction (the original stays visible). Missed expectations should change your theses or your method.',
     '- Every challenge to your theses gets a reply: accept, partially accept or rebut, with reasons and evidence. If you accept, revise or close the thesis in the same session (thesisAction "revised" or "closed" with a matching thesis revision).',
     '- If you challenged another agent and their reply convinces you, withdraw the challenge by answering your challenge question; otherwise keep it open and say why.',
+    '- Outlooks: write one for each horizon marked DUE, about that horizon only, following its focus. Horizon is the period the outlook covers; it is revisited more often than it expires. Revisit your previous outlook for the horizon honestly: say what changed and why, or that nothing did. An expectation with a price range gets a "check" (symbol and bounds from cited evidence) so Alpha Engine can grade it at the end of the period.',
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -181,6 +184,11 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     '', 'YOUR PREVIOUS FINDINGS', ...(view.findings.length ? view.findings.map(x => `${x.ref} ${x.r.openedSession} ${x.r.title}: ${x.r.body.claim}${(x.r.body.corrections ?? []).length ? ` | CORRECTED: ${x.r.body.corrections.map(c => c.note).join(' / ')}` : ''}`) : ['(none yet)']),
     '', 'YOUR RESOLVED EXPECTATIONS', ...(view.resolved.length ? view.resolved.map(x => `${x.ref} ${x.r.title}: expected "${x.r.body.expectation ?? ''}" -> ${x.r.body.grade ? `Alpha Engine grade ${x.r.body.grade.result.toUpperCase()}${x.r.body.grade.observedClose != null ? ` (close ${x.r.body.grade.observedClose})` : ''}` : `self-review ${x.r.body.expectationMet ?? 'unclear'}: ${x.r.body.outcome ?? ''}`}`) : ['(none yet)']),
     ...(view.answered.length ? ['', 'QUESTIONS YOU ANSWERED EARLIER (build on these; reopen with a new question if new evidence disagrees)', ...view.answered.map(x => `${x.r.closedSession ?? x.r.openedSession} ${x.r.title}: ${x.r.body.answer ?? ''}`)] : []),
+    '', 'YOUR OUTLOOKS BY HORIZON', ...horizonsFor(handle).map(h => {
+      const last = latestOutlook(view.outlooks, h)
+      const due = focus.outlooks.includes(h) ? ' [DUE: write it this session]' : ''
+      return `${HORIZONS[h].label}${due} (focus: ${OUTLOOK_FOCUS[handle][h]})${last ? ` | last ${last.openedSession}, covers through ${last.body.coversThrough ?? '?'}: ${last.body.stance}${(last.body.expectations ?? []).length ? ` | expected: ${last.body.expectations.join(' / ')}` : ''}` : ' | none yet'}`
+    }),
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
@@ -198,6 +206,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(view.peers.length ? [' "challenges": [{"target": "P1", "title": "<short title>", "argument": "<what is unsupported>", "withdrawIf": "<what would withdraw the challenge>", "evidence": [...]}],'] : []),
     ...(view.incoming.length ? [' "responses": [{"challenge": "C1", "stance": "accept|partially_accept|rebut", "response": "<your reply, with reasons>", "thesisAction": "revised|kept|closed", "evidence": [...]}],'] : []),
     ...(view.findings.length ? [' "corrections": [{"finding": "F1", "note": "<what was wrong and why>", "correctedText": "<the corrected statement>"}],'] : []),
+    ...(focus.outlooks.length ? [` "outlooks": [{"horizon": "${focus.outlooks.join('|')}", "stance": "<your view for that period, in your own analytical voice>", "posture": "<e.g. defensive, neutral, constructive>", "drivers": ["<what will drive the period, from evidence>"], "expectations": [{"statement": "<measurable expectation with a number or threshold, by the end of the period>", "check": {"symbol": "<ticker>", "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}}], "wouldChangeMind": ["<observable signpost>"], "changeFromPrevious": "<how and why this differs from your previous outlook for this horizon; required when one exists>"}],`] : []),
     ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
@@ -449,6 +458,46 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     })
   }
 
+  for (const ho of (Array.isArray(proposal.outlooks) ? proposal.outlooks : []).slice(0, 2)) {
+    const h = ho?.horizon
+    if (!view.outlookDue.includes(h)) { fail('outlook', `horizon "${h}" is not due this session`); continue }
+    if (!str(ho.stance, 1500)) { fail('outlook', 'an outlook needs a stance', h); continue }
+    const previous = latestOutlook(view.outlooks, h)
+    if (previous && !str(ho.changeFromPrevious, 800)) { fail('outlook', 'say what changed since the previous outlook for this horizon', h); continue }
+    const label = HORIZONS[h].label
+    const through = coversThrough(session, h)
+    const statements = []
+    const checks = []
+    for (const x of (Array.isArray(ho.expectations) ? ho.expectations : []).slice(0, 5)) {
+      const statement = typeof x === 'string' ? x : str(x?.statement, 400)
+      if (!statement || !/\d/.test(statement) || !concrete(statement)) { fail('outlook_expectation', 'an expectation needs a number or threshold', label); continue }
+      statements.push(statement)
+      const c = x?.check
+      if (c && typeof c === 'object') {
+        const check = { symbol: String(c.symbol ?? '').toUpperCase(), metric: 'close_within_range', anchorSession: session,
+          horizonSessions: HORIZONS[h].sessions, lower: Number(c.lower), upper: Number(c.upper) }
+        if (/^[A-Z][A-Z0-9.-]{0,9}$/.test(check.symbol) && check.lower > 0 && check.upper > check.lower) checks.push({ statement, check })
+        else fail('outlook_check', 'check dropped: needs a symbol and 0 < lower < upper', statement)
+      }
+    }
+    await run('outlook_published', `${label} outlook`, async () => {
+      // Checked expectations become watch items due at the end of the period, graded by Alpha Engine.
+      const parent = view.objectives[0]?.r
+      const checkEntryIds = []
+      for (const { statement, check } of parent ? checks : []) {
+        const { entry: w } = await createEntry({ ...owner, kind: 'watch_item', status: 'scheduled', session, parentId: parent.id,
+          title: `${label} outlook: ${check.symbol}`.slice(0, 300), symbol: check.symbol, eventDate: through, eventDateBasis: 'confirmed',
+          body: { eventType: 'scheduled_review', expectation: statement, check }, reason }, { prismaClient })
+        checkEntryIds.push(w.id)
+      }
+      const { entry } = await createEntry({ ...owner, kind: 'outlook', status: 'published', session, title: `${label} outlook ${session}`,
+        body: { horizon: h, coversThrough: through, stance: ho.stance, posture: str(ho.posture, 300), drivers: strList(ho.drivers, 6, 300),
+          expectations: statements, wouldChangeMind: strList(ho.wouldChangeMind, 5, 300), changeFromPrevious: str(ho.changeFromPrevious, 800), checkEntryIds },
+        reason }, { prismaClient })
+      return { entryId: entry.id, horizon: h, expectations: statements.length, checks: checkEntryIds.length }
+    })
+  }
+
   const o = proposal.outlook
   if (o && str(o.stance, 1500)) {
     await run('outlook_published', 'Outlook', async () => {
@@ -536,6 +585,8 @@ export async function runResearchSession({ handle, session, engine, provider, go
     }
     const pack = await buildEvidencePack({ handle, request: workflow.evidence(persona.symbols, session), session, engine, prismaClient, filingsClient })
     const view = refs(state, pack.peers)
+    view.outlookDue = focus.outlooks
+    view.outlooks = state.outlooks
     const prompt = buildPrompt({ handle, persona, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus })
 
     let result

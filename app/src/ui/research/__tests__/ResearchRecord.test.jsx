@@ -29,3 +29,16 @@ describe('ResearchRecord', () => {
     expect(screen.getByTestId('research-expectation').textContent).toMatch(/Met \(self-reviewed\)/)
   })
 })
+
+describe('HorizonOutlook', () => {
+  it('shows the stance, what changed, expectations and the previous view', async () => {
+    const { HorizonOutlook } = await import('../ResearchRecord')
+    wrap(<HorizonOutlook item={{ horizon: 'quarterly', label: 'Quarter ahead', focus: 'x', revisions: 2,
+      latest: { openedSession: '2026-12-18', body: { stance: 'Neutral.', coversThrough: '2027-03-19', changeFromPrevious: 'Volatility fell.', expectations: ['SPY inside $640-$700'] } },
+      previous: { openedSession: '2026-12-04', body: { stance: 'Defensive.' } } }} />)
+    const t = screen.getByTestId('research-horizon').textContent
+    expect(t).toMatch(/Quarter ahead · written Dec 18 · covers through Mar 19 · revision 2/)
+    expect(t).toMatch(/What changed: Volatility fell\./)
+    expect(t).toMatch(/Previously \(Dec 4\): Defensive\./)
+  })
+})
