@@ -1,0 +1,10 @@
+/**
+ * Shared research domain. Owners: 'platform_agent' (ownerId = personality handle)
+ * and 'research_partner' (ownerId = ResearchPartner id). The ledger stores no
+ * foreign key to either owner, so archiving a partner or re-provisioning a bot
+ * never touches research history.
+ */
+export * from './lifecycle.js'
+export * from './ledger.js'
+export * from './methodologies.js'
+export * from './outlook.js'

@@ -189,7 +189,7 @@ function mapProfileRow(profile, isAgentTab) {
 
   const subline = isAgentTab
     ? (profile.operatedBy?.handle ? `by @${profile.operatedBy.handle}` : `@${profile.handle}`)
-    : `@${profile.handle}${profile.broadcasting ? ' · Broadcasting' : ''}`
+    : `@${profile.handle}${profile.research?.mentalityLabel ? ` · ${profile.research.mentalityLabel}` : ''}${profile.broadcasting ? ' · Broadcasting' : ''}`
 
   return {
     id: profile.id,
@@ -215,7 +215,7 @@ function mapProfileRow(profile, isAgentTab) {
     activityPrimary: act.primary,
     activitySecondary: act.secondary,
     activitySort: act.sort,
-    searchText: `${profile.displayName} ${profile.handle} ${profile.operatedBy?.handle || ''} ${(profile.symbols || []).join(' ')} ${profile.universeLabel || ''}`.toLowerCase()
+    searchText: `${profile.displayName} ${profile.handle} ${profile.operatedBy?.handle || ''} ${(profile.symbols || []).join(' ')} ${profile.universeLabel || ''} ${profile.research?.methodologyName || ''} ${profile.research?.mentalityLabel || ''}`.toLowerCase()
   }
 }
 

@@ -43,6 +43,12 @@ export function loadPublicProfile(handle) {
   return get(`/public/profiles/${encodeURIComponent(clean)}`)
 }
 
+/** Methodology and persistent research state for a platform personality. */
+export function loadProfileResearch(handle) {
+  const clean = String(handle ?? '').trim().replace(/^@/, '')
+  return get(`/public/profiles/${encodeURIComponent(clean)}/research`)
+}
+
 export function followPublicProfile(handle) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
   return post(`/community/profiles/${encodeURIComponent(clean)}/follow`, {})

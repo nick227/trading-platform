@@ -1,0 +1,272 @@
+/**
+ * Research ledger lifecycles. Each kind has a closed set of statuses, the
+ * transitions allowed between them, and a body validator. Validation is the only
+ * gate between a writer (model, system, user) and the append-only ledger.
+ */
+
+export const OWNER_KINDS = Object.freeze(['platform_agent', 'research_partner'])
+export const ACTORS = Object.freeze(['model', 'system', 'user', 'mandate'])
+export const SESSION = /^\d{4}-\d{2}-\d{2}$/
+const TICKER = /^[A-Z][A-Z0-9.]{0,9}$/
+
+export class LedgerValidationError extends Error {
+  constructor(message, field = null) {
+    super(message)
+    this.name = 'LedgerValidationError'
+    this.code = 'LEDGER_INVALID'
+    this.statusCode = 400
+    this.field = field
+  }
+}
+
+const fail = (message, field) => { throw new LedgerValidationError(message, field) }
+const text = (value, max, field, { required = false } = {}) => {
+  if (value == null || value === '') {
+    if (required) fail(`${field} is required`, field)
+    return null
+  }
+  if (typeof value !== 'string') fail(`${field} must be text`, field)
+  const out = value.trim().slice(0, max)
+  if (required && !out) fail(`${field} is required`, field)
+  return out || null
+}
+const list = (value, maxItems, maxLen, field, { required = false } = {}) => {
+  if (value == null) {
+    if (required) fail(`${field} is required`, field)
+    return []
+  }
+  if (!Array.isArray(value)) fail(`${field} must be a list`, field)
+  const out = value.map(v => text(v, maxLen, field)).filter(Boolean).slice(0, maxItems)
+  if (required && !out.length) fail(`${field} needs at least one item`, field)
+  return out
+}
+const oneOf = (value, allowed, field, { required = false } = {}) => {
+  if (value == null) {
+    if (required) fail(`${field} is required`, field)
+    return null
+  }
+  if (!allowed.includes(value)) fail(`${field} must be one of ${allowed.join(', ')}`, field)
+  return value
+}
+const unit = (value, field) => {
+  if (value == null) return null
+  const n = Number(value)
+  if (!Number.isFinite(n) || n < 0 || n > 1) fail(`${field} must be between 0 and 1`, field)
+  return Math.round(n * 1000) / 1000
+}
+const session = (value, field, { required = false } = {}) => {
+  if (value == null) {
+    if (required) fail(`${field} is required`, field)
+    return null
+  }
+  if (!SESSION.test(String(value)) || Number.isNaN(Date.parse(`${value}T00:00:00Z`))) fail(`${field} must be YYYY-MM-DD`, field)
+  return String(value)
+}
+
+const CADENCE = ['weekly', 'monthly', 'quarterly']
+const EVENT_TYPES = ['earnings', 'macro', 'filing', 'price_condition', 'regime', 'scheduled_review', 'other']
+const PLAN_ACTIONS = ['buy', 'add', 'trim', 'sell']
+
+/**
+ * Body validators return a normalized copy; `status` is the status the revision
+ * will have, so required fields can depend on lifecycle stage.
+ */
+const KINDS = {
+  objective: {
+    statuses: ['active', 'paused', 'achieved', 'abandoned'],
+    initial: ['active', 'paused'],
+    terminal: ['achieved', 'abandoned'],
+    transitions: { active: ['paused', 'achieved', 'abandoned'], paused: ['active', 'abandoned'] },
+    body: (b, status) => ({
+      question: text(b.question, 600, 'question', { required: true }),
+      rationale: text(b.rationale, 1200, 'rationale'),
+      successCriteria: list(b.successCriteria, 6, 300, 'successCriteria', { required: true }),
+      reviewCadence: oneOf(b.reviewCadence, CADENCE, 'reviewCadence', { required: true }),
+      progress: text(b.progress, 1200, 'progress'),
+      outcome: text(b.outcome, 1200, 'outcome', { required: ['achieved', 'abandoned'].includes(status) })
+    })
+  },
+  thesis: {
+    statuses: ['forming', 'investigating', 'active', 'under_review', 'confirmed', 'invalidated', 'expired', 'abandoned'],
+    initial: ['forming', 'investigating'],
+    terminal: ['confirmed', 'invalidated', 'expired', 'abandoned'],
+    transitions: {
+      forming: ['investigating', 'abandoned'],
+      investigating: ['active', 'forming', 'abandoned', 'invalidated'],
+      active: ['under_review', 'confirmed', 'invalidated', 'expired'],
+      under_review: ['active', 'confirmed', 'invalidated', 'expired']
+    },
+    body: (b, status) => {
+      const live = ['active', 'under_review'].includes(status)
+      return {
+        statement: text(b.statement, 600, 'statement', { required: true }),
+        conviction: unit(b.conviction, 'conviction'),
+        convictionBasis: 'uncalibrated',
+        expectedCatalysts: list(b.expectedCatalysts, 6, 300, 'expectedCatalysts'),
+        // A thesis cannot be acted on without saying what would prove it wrong.
+        invalidationConditions: list(b.invalidationConditions, 6, 300, 'invalidationConditions', { required: live }),
+        assumptions: list(b.assumptions, 8, 300, 'assumptions'),
+        resolution: text(b.resolution, 1200, 'resolution', {
+          required: ['confirmed', 'invalidated', 'expired', 'abandoned'].includes(status)
+        })
+      }
+    }
+  },
+  question: {
+    statuses: ['open', 'investigating', 'answered', 'abandoned'],
+    initial: ['open'],
+    terminal: ['answered', 'abandoned'],
+    transitions: { open: ['investigating', 'answered', 'abandoned'], investigating: ['open', 'answered', 'abandoned'] },
+    body: (b, status) => ({
+      question: text(b.question, 600, 'question', { required: true }),
+      whyItMatters: text(b.whyItMatters, 600, 'whyItMatters'),
+      method: text(b.method, 600, 'method'),
+      answer: text(b.answer, 1500, 'answer', { required: status === 'answered' }),
+      abandonedReason: text(b.abandonedReason, 600, 'abandonedReason', { required: status === 'abandoned' })
+    })
+  },
+  watch_item: {
+    statuses: ['scheduled', 'prep', 'occurred', 'reviewed', 'cancelled'],
+    initial: ['scheduled', 'prep'],
+    terminal: ['reviewed', 'cancelled'],
+    transitions: { scheduled: ['prep', 'occurred', 'cancelled'], prep: ['occurred', 'cancelled'], occurred: ['reviewed'] },
+    body: (b, status) => ({
+      eventType: oneOf(b.eventType, EVENT_TYPES, 'eventType', { required: true }),
+      expectation: text(b.expectation, 800, 'expectation', { required: ['occurred', 'reviewed'].includes(status) }),
+      plannedResponse: text(b.plannedResponse, 800, 'plannedResponse'),
+      outcome: text(b.outcome, 1200, 'outcome', { required: status === 'reviewed' }),
+      expectationMet: b.expectationMet == null ? null : oneOf(b.expectationMet, ['yes', 'partly', 'no', 'unclear'], 'expectationMet')
+    })
+  },
+  plan: {
+    statuses: ['armed', 'triggered', 'executed', 'expired', 'cancelled'],
+    initial: ['armed'],
+    terminal: ['executed', 'expired', 'cancelled'],
+    transitions: { armed: ['triggered', 'expired', 'cancelled'], triggered: ['executed', 'expired', 'cancelled'] },
+    body: (b, status) => {
+      const size = Number(b.sizePctOfCapital)
+      if (!Number.isFinite(size) || size <= 0 || size > 20) fail('sizePctOfCapital must be above 0 and at most 20', 'sizePctOfCapital')
+      return {
+        condition: text(b.condition, 600, 'condition', { required: true }),
+        action: oneOf(b.action, PLAN_ACTIONS, 'action', { required: true }),
+        sizePctOfCapital: Math.round(size * 100) / 100,
+        expiresSession: session(b.expiresSession, 'expiresSession', { required: true }),
+        // Plans only ever execute inside the paper simulation, behind its safeguards.
+        venue: 'paper_simulation',
+        executionNote: text(b.executionNote, 600, 'executionNote', { required: ['expired', 'cancelled'].includes(status) })
+      }
+    }
+  },
+  evaluation: {
+    statuses: ['recorded'],
+    initial: ['recorded'],
+    terminal: ['recorded'],
+    transitions: {},
+    body: b => {
+      const from = session(b.periodFrom, 'periodFrom', { required: true })
+      const to = session(b.periodTo, 'periodTo', { required: true })
+      if (from > to) fail('periodFrom must not be after periodTo', 'periodFrom')
+      return {
+        periodFrom: from,
+        periodTo: to,
+        summary: text(b.summary, 1500, 'summary', { required: true }),
+        wentWell: list(b.wentWell, 6, 300, 'wentWell'),
+        wentWrong: list(b.wentWrong, 6, 300, 'wentWrong'),
+        changes: list(b.changes, 6, 300, 'changes'),
+        scorecard: b.scorecard && typeof b.scorecard === 'object' && !Array.isArray(b.scorecard) ? b.scorecard : {}
+      }
+    }
+  },
+  outlook: {
+    statuses: ['published'],
+    initial: ['published'],
+    terminal: ['published'],
+    transitions: {},
+    body: b => ({
+      stance: text(b.stance, 1500, 'stance', { required: true }),
+      posture: text(b.posture, 300, 'posture'),
+      priorities: list(b.priorities, 6, 300, 'priorities'),
+      watching: list(b.watching, 8, 300, 'watching')
+    })
+  }
+}
+
+export const LEDGER_KINDS = Object.freeze(Object.keys(KINDS))
+
+export const LINK_RELATIONS = Object.freeze({
+  // evidence → entry
+  supports: 'evidence', contradicts: 'evidence', informs: 'evidence',
+  // entry → entry, same owner
+  serves: 'entry', tests: 'entry', answers: 'entry', refines: 'entry', supersedes: 'entry', evaluates: 'entry',
+  // entry → entry, may cross owners (one agent challenging another's thesis)
+  challenges: 'cross_owner', cites: 'cross_owner'
+})
+
+export function kindSpec(kind) {
+  const spec = KINDS[kind]
+  if (!spec) fail(`Unknown research ledger kind: ${kind}`, 'kind')
+  return spec
+}
+
+export function isTerminal(kind, status) {
+  return kindSpec(kind).terminal.includes(status)
+}
+
+export function assertInitialStatus(kind, status) {
+  const spec = kindSpec(kind)
+  if (!spec.initial.includes(status)) fail(`A new ${kind} must start as ${spec.initial.join(' or ')}`, 'status')
+}
+
+export function assertTransition(kind, from, to) {
+  if (from === to) return
+  const allowed = kindSpec(kind).transitions[from] || []
+  if (!allowed.includes(to)) fail(`A ${kind} cannot move from ${from} to ${to}`, 'status')
+}
+
+export function normalizeBody(kind, body, status) {
+  if (!body || typeof body !== 'object' || Array.isArray(body)) fail('body must be an object', 'body')
+  return kindSpec(kind).body(body, status)
+}
+
+/** Fields fixed once recorded, so a later revision cannot rewrite what was expected. */
+export function assertFrozenFields(kind, previousStatus, previousBody, nextBody) {
+  if (kind === 'watch_item' && ['occurred', 'reviewed'].includes(previousStatus) &&
+      previousBody?.expectation !== nextBody.expectation) {
+    fail('A watch item expectation is frozen once the event has occurred', 'expectation')
+  }
+  if (kind === 'plan' && previousStatus !== 'armed' &&
+      (previousBody?.condition !== nextBody.condition || previousBody?.action !== nextBody.action ||
+       previousBody?.sizePctOfCapital !== nextBody.sizePctOfCapital)) {
+    fail('A plan cannot change its condition, action or size after it triggers', 'condition')
+  }
+}
+
+export function normalizeHeader({ title, symbol, horizonDays, dueSession, eventDate, eventDateBasis }) {
+  const out = {
+    title: text(title, 300, 'title', { required: true }),
+    symbol: symbol == null || symbol === '' ? null : String(symbol).trim().toUpperCase(),
+    horizonDays: horizonDays == null ? null : Number(horizonDays),
+    dueSession: session(dueSession, 'dueSession'),
+    eventDate: session(eventDate, 'eventDate'),
+    eventDateBasis: eventDateBasis == null ? null : oneOf(eventDateBasis, ['confirmed', 'estimated'], 'eventDateBasis')
+  }
+  if (out.symbol && !TICKER.test(out.symbol)) fail('symbol must be a ticker', 'symbol')
+  if (out.horizonDays != null && (!Number.isInteger(out.horizonDays) || out.horizonDays < 1 || out.horizonDays > 1100)) {
+    fail('horizonDays must be a whole number from 1 to 1100', 'horizonDays')
+  }
+  if (out.eventDate && !out.eventDateBasis) fail('eventDateBasis is required with eventDate', 'eventDateBasis')
+  return out
+}
+
+export function assertSession(value, field = 'session') {
+  return session(value, field, { required: true })
+}
+
+export function assertOwner(ownerKind, ownerId) {
+  if (!OWNER_KINDS.includes(ownerKind)) fail('Unknown research owner kind', 'ownerKind')
+  if (typeof ownerId !== 'string' || !ownerId.trim() || ownerId.length > 191) fail('ownerId is required', 'ownerId')
+}
+
+export function assertActor(actor) {
+  if (!ACTORS.includes(actor)) fail('Unknown ledger actor', 'actor')
+}

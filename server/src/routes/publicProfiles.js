@@ -5,7 +5,8 @@ import {
   listCommunityResearchFeed,
   listPublicProfileDirectory
 } from '../services/community/index.js'
-import { listPersonalityRoster } from '../services/community/personalityRoster.js'
+import { canonicalProfileHandle, listPersonalityRoster } from '../services/community/personalityRoster.js'
+import { getPersonalityResearchOutlook } from '../services/researchLedger/index.js'
 
 async function resolveOptionalViewerId(request, prismaClient = prisma) {
   try {
@@ -70,6 +71,21 @@ export default async function publicProfileRoutes(app) {
   app.get('/:handle/calendar', async (request, reply) => {
     try {
       const data = await getProfileCalendar(String(request.params.handle ?? ''), { month: request.query?.month })
+      reply.header('Cache-Control', 'public, max-age=60')
+      return { data }
+    } catch (err) {
+      return sendCommunityError(reply, err)
+    }
+  })
+
+  // Research Outlook: methodology plus the agent's persistent research state.
+  app.get('/:handle/research', async (request, reply) => {
+    try {
+      const handle = canonicalProfileHandle(request.params.handle)
+      const data = await getPersonalityResearchOutlook(handle)
+      if (!data) {
+        return reply.code(404).send({ error: { code: 'RESEARCH_OUTLOOK_NOT_FOUND', message: 'This profile has no published research outlook.' } })
+      }
       reply.header('Cache-Control', 'public, max-age=60')
       return { data }
     } catch (err) {

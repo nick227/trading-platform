@@ -14,6 +14,7 @@ import { createResearchBacktestService } from '../../services/researchPartner/pa
 import { createPaperForwardService } from '../../services/researchPartner/paperStrategyForwardService.js'
 import { publicConfigurationSchema } from '../../services/ai/agentConfiguration.js'
 import { proposeConfigurationChange } from '../../services/ai/configurationProposal.js'
+import { getResearchOutlook } from '../../services/researchLedger/index.js'
 
 const repo = createResearchPartnerRepository()
 const sessions = createResearchSessionService()
@@ -368,6 +369,14 @@ export default async function researchPartnerRoutes(app) {
     properties: { statement: { type: 'string', minLength: 1, maxLength: 600 } }
   } } }, async (request, reply) => {
     try { return reply.code(201).send({ data: await theses.create(owned(request), request.params.id, request.body.statement) }) }
+    catch (e) { return handle(reply, e) }
+  })
+  // The partner's state in the shared research ledger (same model as platform personalities).
+  app.get('/:id/research-ledger', async (request, reply) => {
+    try {
+      await repo.get(owned(request), request.params.id)
+      return { data: await getResearchOutlook({ ownerKind: 'research_partner', ownerId: request.params.id }) }
+    }
     catch (e) { return handle(reply, e) }
   })
   app.get('/:id/theses', async (request, reply) => {

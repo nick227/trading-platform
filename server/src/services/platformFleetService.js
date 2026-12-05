@@ -20,6 +20,7 @@ import {
 } from './ai/strategies/aiStockTraderStrategy.js'
 import { STRATEGY_ID as CATALYST_STRATEGY_ID } from './ai/strategies/catalystMomentumStrategy.js'
 import { AI_PERSONALITY_ROSTER } from './community/personalityRoster.js'
+import { ensureStandingObjectives } from './researchLedger/outlook.js'
 import { formatRiskFailureSummary } from './fleet/botEvaluationService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
 
@@ -320,6 +321,14 @@ export async function ensurePlatformAiPersonalities({ prismaClient = prisma, log
     } catch (err) {
       log.error?.(`[platform_fleet] AI personality ${p.handle} provisioning failed: ${err?.message ?? err}`)
       results.push({ handle: p.handle, botId: p.botId, status: 'error', error: err?.message ?? String(err) })
+    }
+  }
+  // Standing research objectives from each published methodology (idempotent, research-only).
+  if (typeof prismaClient.researchLedgerEntry?.findUnique === 'function') {
+    try {
+      await ensureStandingObjectives({ prismaClient, log })
+    } catch (err) {
+      log.error?.(`[platform_fleet] standing research objectives failed: ${err?.message ?? err}`)
     }
   }
   return results
