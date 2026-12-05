@@ -17,6 +17,8 @@ export async function investigationLeads({ handle, state, prismaClient }) {
   if (state.lastInvestigation?.nextStep && state.lastInvestigation.conclusion !== 'answered') {
     add('continue', `Continue last investigation ("${state.lastInvestigation.question}"): ${state.lastInvestigation.nextStep}`)
   }
+  const lastEval = state.evaluations?.at(-1)
+  for (const next of (lastEval?.body?.investigateNext ?? []).slice(0, 2)) add('self_evaluation', `From your last self-evaluation: ${next}`)
   for (const x of state.experiments ?? []) {
     if (['published', 'failed'].includes(x.status) && !x.body?.interpretation) add('experiment_result', `Your commissioned experiment "${x.body?.hypothesis ?? x.title}" returned: ${x.body?.verdict ?? x.status}. What does it change?`)
   }

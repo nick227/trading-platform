@@ -21,6 +21,7 @@ import { PERSONALITY_METHODOLOGIES } from '../researchLedger/methodologies.js'
 import { buildExperimentRequest, labCatalogText } from './experiments.js'
 import { resultSummary, syncCommissionedExperiments } from './labSync.js'
 import { commissionExperiment } from '../ai/evidence/alphaEngineEvidenceGateway.js'
+import { researchScorecard, scorecardText } from '../researchLedger/scorecard.js'
 import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, OUTLOOK_FOCUS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
@@ -86,6 +87,8 @@ async function loadState(handle, prismaClient) {
   const resolved = await Promise.all(rows.filter(r => r.kind === 'watch_item' && r.status === 'reviewed').slice(-6).map(withBody))
   const answered = await Promise.all(rows.filter(r => r.kind === 'question' && r.status === 'answered').slice(-4).map(withBody))
   const experiments = await Promise.all(rows.filter(r => r.kind === 'experiment').slice(-6).map(withBody))
+  const evaluations = await Promise.all(rows.filter(r => r.kind === 'evaluation').slice(-2).map(withBody))
+  const firstActivity = rows.filter(r => r.kind !== 'objective').map(r => r.openedSession).sort()[0] ?? null
   const incoming = await challengeThreads({ targetOwnerId: handle }, { prismaClient })
   const outgoing = await challengeThreads({ challengerOwnerId: handle }, { prismaClient })
   const peerWork = await peerFindings(handle, { prismaClient })
@@ -96,7 +99,7 @@ async function loadState(handle, prismaClient) {
     watch: await open('watch_item'), findings, resolved, answered, handle,
     outlooks: await Promise.all(rows.filter(r => r.kind === 'outlook').slice(-16).map(withBody)),
     incoming: incoming.filter(t => t.status === 'open' && OPEN.thesis.includes(t.target.status)),
-    outgoing, peerWork, requestsMade, requestsReceived, experiments,
+    outgoing, peerWork, requestsMade, requestsReceived, experiments, evaluations, firstActivity,
     total: rows.filter(r => r.kind !== 'objective').length
   }
 }
@@ -115,6 +118,19 @@ async function sweep(handle, state, session, prismaClient) {
   }
   state.watch = state.watch.filter(w => w.status !== 'cancelled')
   return changed
+}
+
+/**
+ * A self-evaluation is due on the methodology's cadence (monthly, or quarterly where it says so),
+ * the first one two weeks after research starts, and early once three expectations have been graded.
+ */
+export function evaluationDue(handle, state, session) {
+  const cadence = /^Quarterly/i.test(getMethodology(handle)?.selfEvaluation ?? '') ? 91 : 30
+  const last = state.evaluations?.at(-1) ?? null
+  const since = last?.body?.periodTo ?? null
+  const gradedSince = (state.resolved ?? []).filter(w => w.body?.grade && (!since || (w.body.grade.observedSession ?? '') > since)).length
+  if (!last) return Boolean(state.firstActivity && state.firstActivity <= addDays(session, -14)) || gradedSince >= 3
+  return since <= addDays(session, -cadence) || gradedSince >= 3
 }
 
 export function attention(workflow, state, session) {
@@ -139,10 +155,12 @@ export function attention(workflow, state, session) {
   for (const x of state.experiments ?? []) {
     if (['published', 'failed'].includes(x.status) && !x.body?.interpretation) due.push(`lab result to interpret: ${x.title}`)
   }
+  const evaluation = evaluationDue(state.handle, state, session)
+  if (evaluation) due.push('self-evaluation due')
   const outlooks = dueHorizons(state.handle, state.outlooks, session)
   for (const h of outlooks) due.push(`${HORIZONS[h].label.toLowerCase()} outlook due`)
   const scheduled = workflow.days.includes(weekday(session))
-  return { run: scheduled || due.length > 0, scheduled, due, outlooks }
+  return { run: scheduled || due.length > 0, scheduled, due, outlooks, evaluation }
 }
 
 function refs(state, peers) {
@@ -241,6 +259,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     `- Collaboration: you work alongside ${Object.keys(PERSONALITY_METHODOLOGIES).filter(h => h !== handle).map(h => `@${h} (${PERSONALITY_METHODOLOGIES[h].name})`).join(', ')}. Add "builds": ["PF1"] to a thesis or finding that relies on another agent's finding. Challenge a peer thesis (P-ref) only when your evidence disagrees with it. Ask a peer one question (requests) when their methodology is better placed to answer it than yours.`,
     '- Commissioned research: when your investigation or a question can only be settled by a new test that no cited evidence covers (for example "does X predict Y beyond the baseline?"), commission one bounded experiment from the Alpha Engine laboratory against that question\'s Q-ref (the investigation question counts). It is pre-registered, screened without the holdout, and its verdict arrives in a later session. Interpret every returned result (interpretations), including failures: a not_supported or inconclusive verdict is a result, not something to explain away.',
     'LAB VOCABULARY', labCatalogText(),
+    '- Self-evaluation (when due): be specific and unflattering where the scorecard warrants it. Cite its numbers. Name the refusal types and missed expectations as mistakes if they recur; do not claim success the scorecard does not show. Your next sessions will be held to the changes you commit to.',
     '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
     `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
     `Requirement: ${workflow.must}`,
@@ -268,6 +287,9 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ...(view.requestsReceived.length ? ['', 'RESEARCH REQUESTS FROM OTHER AGENTS (answer them through the matching Q-ref when your evidence allows)', ...view.requestsReceived.map(r => `${view.questions.find(q => q.r.id === r.questionId)?.ref ?? '?'} from @${r.from} (about "${r.about.title}"): ${r.question}${r.why ? ` | why: ${r.why}` : ''}`)] : []),
     ...(view.requestsMade.length ? ['', 'REQUESTS YOU MADE', ...view.requestsMade.map(r => `to @${r.to}: ${r.question} [${r.status}]${r.answer ? ` | answer: ${r.answer}` : ''}`)] : []),
     '', 'YOUR COMMISSIONED EXPERIMENTS (Alpha Engine laboratory)', ...(view.experiments.length ? view.experiments.map(x => `${x.ref} [${x.r.status}] ${x.r.body.hypothesis} | ${x.r.body.spec?.target} via ${x.r.body.spec?.method} on ${(x.r.body.spec?.inputs ?? []).join(', ')}${x.r.body.result ? ` | ${resultSummary(x.r.body.spec, x.r.body.result)}` : ''}${x.r.body.interpretation ? ` | your interpretation: ${x.r.body.interpretation}` : ['published', 'failed'].includes(x.r.status) ? ' | NOT YET INTERPRETED' : ''}`) : ['(none)']),
+    ...(view.lastEvaluation ? ['', `YOUR LAST SELF-EVALUATION (${view.lastEvaluation.body.periodFrom} to ${view.lastEvaluation.body.periodTo})`, view.lastEvaluation.body.summary,
+      ...(view.lastEvaluation.body.recurringMistakes ?? []).map(m => `Mistake to avoid: ${m}`), ...(view.lastEvaluation.body.changes ?? []).map(c => `Method change you committed to: ${c}`)] : []),
+    ...(view.evaluation ? ['', 'SELF-EVALUATION DUE THIS SESSION', `Your methodology asks: ${methodology.selfEvaluation}`, 'Scorecard (computed from your ledger, not from your own claims):', scorecardText(view.evaluation.scorecard)] : []),
     '', 'CHALLENGES TO YOUR THESES (reply to each)', ...(view.incoming.length ? view.incoming.map(x => `${x.ref} @${x.r.challenger} challenges your thesis "${x.r.target.title}" (${view.theses.find(t => t.r.id === x.r.target.id)?.ref ?? 'closed'}): ${x.r.argument ?? x.r.title}${x.r.withdrawIf ? ` | would withdraw if: ${x.r.withdrawIf}` : ''}${x.r.replies.length ? ` | your earlier replies: ${x.r.replies.filter(r => r.by === handle).map(r => `[${r.stance}] ${r.response}`).join(' / ')}` : ''}`) : ['(none)']),
     ...(view.outgoing.length ? ['', 'CHALLENGES YOU MADE', ...view.outgoing.map(t => `${view.questions.find(q => q.r.id === t.challengeId)?.ref ?? '(closed)'} to @${t.target.owner} on "${t.target.title}" [${t.status}]: ${t.argument ?? t.title}${t.replies.length ? ` | replies: ${t.replies.map(r => `@${r.by} [${r.stance}] ${r.response}`).join(' / ')}` : ' | no reply yet'}`)] : []),
     ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
@@ -297,6 +319,7 @@ function buildPrompt({ handle, persona, methodology, workflow, session, view, pa
     ' "experiments": [{"question": "Q1 or T1", "hypothesis": "<the testable claim, stated so it can fail>", "target": "<lab target>", "method": "ridge", "inputs": ["<expression>"], "family": "<short_slug>"}],',
     ...(view.experiments.some(x => ['published', 'failed'].includes(x.r.status) && !x.r.body.interpretation) ? [' "interpretations": [{"experiment": "X1", "interpretation": "<what the verdict means for your question and theses>"}],'] : []),
     ' "requests": [{"to": "<another agent handle>", "about": "T1|Q1|O1", "question": "<a question their methodology is better placed to answer>", "why": "<what it would change in your research>"}],',
+    ...(view.evaluation ? [' "selfEvaluation": {"summary": "<honest assessment citing scorecard numbers>", "wentWell": ["<...>"], "wentWrong": ["<...>"], "recurringMistakes": ["<a pattern, e.g. a refusal type that keeps happening, or expectations that keep missing>"], "unsupportedAssumptions": ["<assumption you relied on without evidence>"], "knowledgeGaps": ["<what you do not know that matters>"], "investigateNext": ["<a concrete question to investigate>"], "changes": ["<how you will change your method>"]},'] : []),
     ' "noFindingReason": "<only if you publish no finding>",',
     ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
     `Limits this session: ${LIMITS.openTheses} new theses, ${LIMITS.openQuestions} new questions, ${LIMITS.openWatch} new watch items, ${LIMITS.findings} findings${view.peers.length ? `, ${PERSONALITY_METHODOLOGIES[handle]?.mentality === 'skeptic' ? LIMITS.challenges : 1} challenge(s)` : ''}, 1 request.`
@@ -562,6 +585,27 @@ export async function applyProposal({ handle, session, workflow, proposal, view,
     })
   }
 
+  const se = proposal.selfEvaluation
+  if (se && view.evaluation) {
+    const summary = str(se.summary, 1500)
+    const lists = ['wentWell', 'wentWrong', 'recurringMistakes', 'unsupportedAssumptions', 'knowledgeGaps', 'investigateNext', 'changes']
+    const body = Object.fromEntries(lists.map(k => [k, strList(se[k], k === 'investigateNext' ? 4 : 6, 300)]))
+    const sc = view.evaluation.scorecard
+    const problems = sc.refusals.length + sc.expectations.missed + sc.theses.invalidated + sc.findings.corrected + sc.challengesReceived.accepted
+    if (!summary || !concrete(summary) || !/\d/.test(summary)) fail('self_evaluation', 'the summary must cite scorecard numbers')
+    else if (problems > 0 && !body.recurringMistakes.length && !body.wentWrong.length) fail('self_evaluation', 'the scorecard shows problems; name them', summary)
+    else {
+      await run('self_evaluation', `Self-evaluation ${view.evaluation.from}–${view.evaluation.to}`, async () => {
+        const parent = view.objectives[0]?.r
+        if (!parent) throw new Error('no active objective')
+        const { entry } = await createEntry({ ...owner, kind: 'evaluation', status: 'recorded', session, parentId: parent.id,
+          title: `Self-evaluation ${view.evaluation.from} to ${view.evaluation.to}`,
+          body: { periodFrom: view.evaluation.from, periodTo: view.evaluation.to, summary, ...body, scorecard: sc }, reason }, { prismaClient })
+        return { entryId: entry.id, mistakes: body.recurringMistakes.length, gaps: body.knowledgeGaps.length }
+      })
+    }
+  }
+
   for (const ex of (Array.isArray(proposal.experiments) ? proposal.experiments : []).slice(0, 1)) {
     const parent = get(ex?.question, 'question') ?? get(ex?.question, 'thesis')
     if (!parent) { fail('experiment', 'an experiment must serve one of your questions or theses (Q or T ref)'); continue }
@@ -759,6 +803,11 @@ export async function runResearchSession({ handle, session, engine, provider, go
     const pack = await buildEvidencePack({ handle, request: { ...mergeRequest(workflow.evidence(persona.symbols, session), plan), peers: true }, session, engine, prismaClient, filingsClient })
     const view = refs(state, pack.peers)
     view.outlookDue = focus.outlooks
+    view.lastEvaluation = state.evaluations?.at(-1) ?? null
+    if (focus.evaluation) {
+      const from = view.lastEvaluation?.body?.periodTo ? addDays(view.lastEvaluation.body.periodTo, 1) : (state.firstActivity ?? session)
+      view.evaluation = { from, to: session, scorecard: await researchScorecard(handle, { from, to: session }, { prismaClient }) }
+    }
     view.outlooks = state.outlooks
     const investigationRef = plan?.questionEntry ? view.questions.find(q => q.r.id === plan.questionEntry.id)?.ref ?? null : null
     const prompt = buildPrompt({ handle, persona, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus, plan, investigationRef })

@@ -1,4 +1,4 @@
-import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships, Experiment } from '../../../ui/research/ResearchRecord'
+import { Corrections, DebateThread, ExpectationResult, HorizonOutlook, Investigation, PeerRequest, Relationships, Experiment, SelfEvaluation } from '../../../ui/research/ResearchRecord'
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate } from '../../../ui/format'
@@ -384,10 +384,7 @@ export default function ProfileResearchOutlook({ handle, displayName }) {
         <Panel title="Accountability" testId="research-accountability">
           {latestEval
             ? (
-              <div className="tl-research-eval" data-testid="research-latest-evaluation">
-                <p className="tl-small tl-muted">Self-evaluation {sessionDate(latestEval.body.periodFrom)}–{sessionDate(latestEval.body.periodTo)}</p>
-                <p>{latestEval.body.summary}</p>
-              </div>
+              <SelfEvaluation item={latestEval} />
             )
             : <Empty testId="research-evaluation-empty">No self-evaluation yet. {d.methodology.selfEvaluation}</Empty>}
           {d.resolved.length > 0 && (

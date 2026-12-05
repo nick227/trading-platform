@@ -175,6 +175,12 @@ const KINDS = {
         wentWell: list(b.wentWell, 6, 300, 'wentWell'),
         wentWrong: list(b.wentWrong, 6, 300, 'wentWrong'),
         changes: list(b.changes, 6, 300, 'changes'),
+        // Research evolution: what keeps going wrong, what was assumed without support, what is
+        // not known yet, and what to investigate next. Grounded in the scorecard.
+        recurringMistakes: list(b.recurringMistakes, 5, 300, 'recurringMistakes'),
+        unsupportedAssumptions: list(b.unsupportedAssumptions, 5, 300, 'unsupportedAssumptions'),
+        knowledgeGaps: list(b.knowledgeGaps, 5, 300, 'knowledgeGaps'),
+        investigateNext: list(b.investigateNext, 4, 300, 'investigateNext'),
         scorecard: b.scorecard && typeof b.scorecard === 'object' && !Array.isArray(b.scorecard) ? b.scorecard : {}
       }
     }

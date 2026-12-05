@@ -77,3 +77,16 @@ describe('Experiment', () => {
     expect(t).toMatch(/Dropping this line\./)
   })
 })
+
+describe('SelfEvaluation', () => {
+  it('shows the ledger scorecard and the mistakes, gaps and changes', async () => {
+    const { SelfEvaluation } = await import('../ResearchRecord')
+    wrap(<SelfEvaluation item={{ body: { periodFrom: '2026-11-16', periodTo: '2026-12-04', summary: '1 thesis invalidated.',
+      recurringMistakes: ['Expectations without thresholds'], knowledgeGaps: ['CPI reactions'], changes: ['Every expectation gets a number'],
+      scorecard: { findings: { published: 3, corrected: 1 }, theses: { invalidated: 1, confirmed: 0 }, expectations: { gradedByAlphaEngine: 2, passed: 1 }, refusals: [{ count: 2 }] } } }} />)
+    expect(screen.getByTestId('research-scorecard').textContent).toMatch(/3 findings \(1 corrected\) · 1 theses invalidated, 0 confirmed · 1\/2 expectations passed Alpha Engine grading · 2 proposals refused/)
+    const t = screen.getByTestId('research-latest-evaluation').textContent
+    expect(t).toMatch(/Recurring mistakes.*Expectations without thresholds/)
+    expect(t).toMatch(/Method changes.*Every expectation gets a number/)
+  })
+})
