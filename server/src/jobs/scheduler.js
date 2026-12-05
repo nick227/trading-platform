@@ -134,6 +134,14 @@ async function startCronSchedulers() {
     }), { timezone: AI_FLEET_CLOCK.timezone })
   }
 
+  // Research workflows (theses, questions, findings) for the platform personalities. Opt-in.
+  if (process.env.ENABLE_RESEARCH_WORKFLOWS === 'true') {
+    cron.schedule('30 19 * * 1-5', () => import('./researchWorkflowJob.js')
+      .then(m => m.runResearchWorkflows())
+      .catch(err => console.error('[scheduler] research workflows error:', err?.message ?? err)), { timezone: 'America/New_York' })
+    console.log('[scheduler] research workflows scheduled (7:30 PM ET, Mon–Fri)')
+  }
+
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
   if (process.env.ENABLE_RESEARCH_PARTNER_MONITORING === 'true') {
     armResearchMonitor(cron)

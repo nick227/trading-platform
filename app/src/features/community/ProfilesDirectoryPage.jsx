@@ -6,13 +6,15 @@ import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { loadPublicStrategies } from '../strategies/strategiesApi'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
+import CommunityResearchFeed from './CommunityResearchFeed'
 import './community.css'
 
 const TABS = [
   { id: 'people', label: 'People' },
   { id: 'agents', label: 'Agents' },
   { id: 'rules', label: 'Rules' },
-  { id: 'lists', label: 'Lists' }
+  { id: 'lists', label: 'Lists' },
+  { id: 'research', label: 'Research' }
 ]
 
 const LIST_FILTERS = [
@@ -32,7 +34,8 @@ const SEARCH_COPY = {
   people: 'Search people, handles, or symbols',
   agents: 'Search agents or symbols',
   rules: 'Search rules or symbols',
-  lists: 'Search lists, symbols, or authors'
+  lists: 'Search lists, symbols, or authors',
+  research: 'Search findings, symbols, or agents'
 }
 
 const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
@@ -42,6 +45,7 @@ function normalizeInitialTab(requested) {
   if (requested === 'agents' || requested === 'bots') return 'agents'
   if (requested === 'rules') return 'rules'
   if (requested === 'lists') return 'lists'
+  if (requested === 'research' || requested === 'findings') return 'research'
   return 'people'
 }
 
@@ -198,7 +202,8 @@ export default function ProfilesDirectoryPage() {
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {state.status === 'ready' && (
+      {tab === 'research' && <CommunityResearchFeed query={query} />}
+      {state.status === 'ready' && tab !== 'research' && (
         <CommunityCatalog
           tab={tab}
           query={query}

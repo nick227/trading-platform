@@ -1,5 +1,8 @@
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, cleanup, within } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 import ProfileResearchOutlook from '../profile/ProfileResearchOutlook'
 import * as communityApi from '../communityApi'
 
@@ -65,6 +68,43 @@ describe('ProfileResearchOutlook', () => {
     expect(screen.getByTestId('research-stance').textContent).toMatch(/has not published an outlook yet/)
     expect(screen.getByTestId('research-evaluation-empty').textContent).toMatch(/Quarterly: were regime calls right/)
     expect(screen.queryByTestId('research-activity')).toBeNull()
+  })
+
+  it('marks Alpha Engine inputs served by the gateway as ready and links to the evidence', async () => {
+    const withReady = { ...empty, methodology: { ...methodology, inputs: [...methodology.inputs,
+      { id: 'engine_regime', label: 'Alpha Engine market regime', status: 'ready' }] } }
+    vi.spyOn(communityApi, 'loadProfileResearch').mockResolvedValue(withReady)
+    render(<MemoryRouter><ProfileResearchOutlook handle="victor" displayName="Victor" /></MemoryRouter>)
+    fireEvent.click(await screen.findByRole('button', { name: 'How this agent works' }))
+    const detail = screen.getByTestId('research-methodology-detail')
+    expect(within(detail).getByText('Ready').getAttribute('title')).toMatch(/starts citing it/)
+    expect(within(detail).getByText('See the Alpha Engine evidence').getAttribute('href')).toBe('/alpha-engine/evidence')
+  })
+
+  it('shows published findings with cited evidence, the last session and budget use', async () => {
+    vi.spyOn(communityApi, 'loadProfileResearch').mockResolvedValue({
+      ...empty,
+      findings: [{ id: 'f1', openedSession: '2026-12-04', symbol: 'SPY', relatesTo: { kind: 'question', title: 'Is momentum an edge?' },
+        body: { claim: 'Momentum is not a validated edge.', basis: 'H04 failed the Holm gate.', limitations: ['Historical simulation only.'] },
+        citations: [{ relation: 'supports', title: 'H04: 12-1 momentum', sourceKind: 'engine', evidenceClass: 'rejected', session: '2026-12-04' },
+          { relation: 'informs', title: 'AAPL Form 10-Q', sourceKind: 'filing', evidenceClass: 'descriptive', url: 'https://www.sec.gov/x', session: '2026-12-04' }] }],
+      lastSession: { session: '2026-12-04', workflow: 'macro_regime', status: 'completed', summary: 'Checked the regime.', evidenceCount: 9, changes: [{ type: 'finding_published' }], refused: 1 },
+      recentRuns: [{ session: '2026-12-05', status: 'budget_blocked' }, { session: '2026-12-04', status: 'completed' }],
+      budget: { period: '2026-12', enabled: true, usedPct: 20, sessions: 2 }
+    })
+    render(<MemoryRouter><ProfileResearchOutlook handle="victor" displayName="Victor" /></MemoryRouter>)
+    const findings = await screen.findByTestId('research-findings')
+    expect(within(findings).getByText('Momentum is not a validated edge.')).toBeTruthy()
+    expect(within(findings).getByText(/answers “Is momentum an edge\?”/)).toBeTruthy()
+    expect(within(findings).getByText('Rejected idea')).toBeTruthy()
+    expect(within(findings).getByText('H04: 12-1 momentum').getAttribute('href')).toBe('/alpha-engine/evidence')
+    expect(within(findings).getByText('AAPL Form 10-Q').getAttribute('href')).toBe('https://www.sec.gov/x')
+    expect(within(findings).getByText(/Limits: Historical simulation only/)).toBeTruthy()
+    const session = screen.getByTestId('research-last-session')
+    expect(session.textContent).toMatch(/9 evidence items reviewed · 1 change · 1 proposal refused/)
+    expect(within(session).getByText('Checked the regime.')).toBeTruthy()
+    expect(screen.getByTestId('research-latest-run').textContent).toMatch(/monthly research budget reached/)
+    expect(screen.getByTestId('research-budget').textContent).toMatch(/20% of this month's allowance used · 2 sessions/)
   })
 
   it('renders nothing when the outlook is unavailable', async () => {

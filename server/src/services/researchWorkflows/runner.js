@@ -1,0 +1,495 @@
+/**
+ * One research session for one platform personality.
+ *
+ *  1. Deterministic sweep (system actor): watch items whose date has passed become "occurred".
+ *  2. Attention: run on the workflow's days, on the first session, or when work is due.
+ *  3. Evidence pack from the consolidated Alpha Engine gateway (+ filings / peer theses).
+ *  4. One budget-gated model call (research audience: per-agent cap inside the aggregate ceiling).
+ *  5. Validated ledger operations: theses, questions, events, findings, challenges, outlook.
+ *     The model may cite only evidence in the pack; uncited conclusions are refused.
+ *  6. Published findings are projected into the public research feed; the run is logged.
+ *
+ * Nothing here can place, size or schedule a trade. Plans are not an available operation.
+ */
+import prisma from '../../loaders/prisma.js'
+import { createEntry, reviseEntry, recordEvidence, linkEntries } from '../researchLedger/ledger.js'
+import { citeEngineEvidence } from '../researchLedger/engineEvidence.js'
+import { getMethodology } from '../researchLedger/methodologies.js'
+import { getPersonalityByHandle } from '../community/personalityRoster.js'
+import { buildPublicResearchPublication } from '../community/profileDomain.js'
+import { guardedModelCall, isSpendBlock } from '../ai/aiProviderCall.js'
+import { buildEvidencePack } from './evidencePack.js'
+import { workflowFor, weekday } from './workflows.js'
+
+export const DEFAULT_RESEARCH_MODEL = 'gpt-4o-mini'
+// A different model needs its prices set too (RESEARCH_INPUT/OUTPUT_USD_PER_MILLION), or usage is under-counted.
+export function researchModel(env = process.env) {
+  const m = env.RESEARCH_MODEL || DEFAULT_RESEARCH_MODEL
+  if (m !== DEFAULT_RESEARCH_MODEL && !(env.RESEARCH_INPUT_USD_PER_MILLION && env.RESEARCH_OUTPUT_USD_PER_MILLION)) {
+    throw new Error(`RESEARCH_MODEL ${m} needs RESEARCH_INPUT_USD_PER_MILLION and RESEARCH_OUTPUT_USD_PER_MILLION`)
+  }
+  return m
+}
+const LIMITS = { openTheses: 2, openQuestions: 3, openWatch: 4, findings: 2, challenges: 2, revisions: 6 }
+const RELATIONS = ['supports', 'contradicts', 'informs']
+const EVENT_TYPES = ['earnings', 'macro', 'filing', 'price_condition', 'regime', 'scheduled_review', 'other']
+const OPEN = {
+  objective: ['active', 'paused'], thesis: ['forming', 'investigating', 'active', 'under_review'],
+  question: ['open', 'investigating'], watch_item: ['scheduled', 'prep', 'occurred']
+}
+const SESSION = /^\d{4}-\d{2}-\d{2}$/
+
+const addDays = (s, n) => { const d = new Date(`${s}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + n); return d.toISOString().slice(0, 10) }
+const str = (v, max) => (typeof v === 'string' && v.trim() ? v.trim().slice(0, max) : null)
+// Rejects empty text and echoed schema placeholders ("...", "<...>", "measurable").
+const concrete = v => typeof v === 'string' && v.trim().length >= 12 && !/^<.*>$/.test(v.trim()) && !/^(\.\.\.|measurable|tbd|n\/a)$/i.test(v.trim())
+// Public prose must not carry internal evidence refs ("E3", "(E1, E2)", "E1-E5"): strip them.
+const REF = String.raw`E\d{1,2}`
+const REF_GROUP = new RegExp(String.raw`\s*\((?:see\s+)?${REF}(?:\s*(?:[-–,/]|and)\s*${REF})*\)`, 'g')
+const REF_LIST = new RegExp(String.raw`\b${REF}(?:\s*(?:[-–,/]|and)\s*${REF})*\b`, 'g')
+export function stripRefs(text) {
+  if (typeof text !== 'string') return text
+  return text.replace(REF_GROUP, '').replace(REF_LIST, 'the cited evidence')
+    .replace(/\bP\d{1,2}\b/g, 'the challenged thesis').replace(/\s{2,}/g, ' ').trim()
+}
+function scrub(value) {
+  if (typeof value === 'string') return stripRefs(value)
+  if (Array.isArray(value)) return value.map(scrub)
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, ['evidence', 'objective', 'thesis', 'answers', 'question', 'watch', 'target', 'ref'].includes(k) ? v : scrub(v)]))
+  }
+  return value
+}
+const strList = (v, n, max) => (Array.isArray(v) ? v.map(x => str(x, max)).filter(Boolean).slice(0, n) : [])
+
+async function loadState(handle, prismaClient) {
+  const rows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: handle }, orderBy: { createdAt: 'asc' }, take: 400
+  })
+  const withBody = async r => {
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: r.id, revision: r.currentRevision } })
+    return { ...r, body: rev?.body ?? {} }
+  }
+  const open = async kind => Promise.all(rows.filter(r => r.kind === kind && OPEN[kind].includes(r.status)).map(withBody))
+  const recent = async kind => Promise.all(rows.filter(r => r.kind === kind).slice(-3).map(withBody))
+  return {
+    objectives: await open('objective'), theses: await open('thesis'), questions: await open('question'),
+    watch: await open('watch_item'), findings: await recent('finding'), outlooks: rows.filter(r => r.kind === 'outlook'),
+    total: rows.filter(r => r.kind !== 'objective').length
+  }
+}
+
+/** Deterministic, model-free state changes. */
+async function sweep(handle, state, session, prismaClient) {
+  const changed = []
+  for (const w of state.watch) {
+    if (!['scheduled', 'prep'].includes(w.status) || !w.eventDate || w.eventDate >= session) continue
+    const status = w.body?.expectation ? 'occurred' : 'cancelled'
+    await reviseEntry({ entryId: w.id, expectedRevision: w.currentRevision, session, actor: 'system', status,
+      reason: status === 'occurred' ? 'event date passed' : 'event date passed without a written expectation' }, { prismaClient })
+    changed.push({ type: `watch_${status}`, entryId: w.id, title: w.title })
+    w.status = status; w.currentRevision += 1
+  }
+  state.watch = state.watch.filter(w => w.status !== 'cancelled')
+  return changed
+}
+
+export function attention(workflow, state, session) {
+  const due = []
+  if (state.total === 0) due.push('first research session: no theses, questions or findings yet')
+  for (const q of state.questions) if (q.dueSession && q.dueSession <= session) due.push(`question due: ${q.title}`)
+  for (const t of state.theses) if (t.dueSession && t.dueSession <= session) due.push(`thesis review due: ${t.title}`)
+  for (const w of state.watch) {
+    if (w.status === 'occurred') due.push(`event to review: ${w.title}`)
+    else if (w.eventDate && w.eventDate <= addDays(session, 3)) due.push(`event within 3 days: ${w.title}`)
+  }
+  const lastOutlook = state.outlooks.at(-1)?.openedSession
+  if (!lastOutlook || lastOutlook <= addDays(session, -7)) due.push('outlook older than a week')
+  const scheduled = workflow.days.includes(weekday(session))
+  return { run: scheduled || due.length > 0, scheduled, due }
+}
+
+function refs(state, peers) {
+  const map = {}
+  const tag = (prefix, rows) => rows.map((r, i) => { map[`${prefix}${i + 1}`] = r; return { ref: `${prefix}${i + 1}`, r } })
+  return {
+    map,
+    objectives: tag('O', state.objectives), theses: tag('T', state.theses), questions: tag('Q', state.questions),
+    watch: tag('W', state.watch), peers: peers.map(p => { map[p.ref] = p; return { ref: p.ref, r: p } })
+  }
+}
+
+function buildPrompt({ handle, persona, methodology, workflow, session, view, pack, focus }) {
+  const system = [
+    `You are ${persona.name}, a TradeLoom research agent. Personality: ${persona.personality}. Mandate: ${persona.mandate}`,
+    `Methodology: ${methodology.name}. ${methodology.approach}`,
+    `Mentality: ${methodology.mentalityLabel}; horizon ${methodology.horizonLabel}.`,
+    'You do research, not trading. You cannot place, size or schedule trades. Paper plans are not available in this session.',
+    'Rules:',
+    '- In "evidence" lists, cite by E-ref. In prose (claims, basis, statements, summaries) never write E-refs: readers do not see them; name the evidence instead (for example "the H04 momentum test", "the SPY 21-session range").',
+    '- Cite evidence only by the E-refs given. Never state a number that is not in the evidence. If evidence is missing, open a question instead of guessing.',
+    '- Alpha Engine has validated no directional signal unless an E-item says otherwise. Never present a range, regime or base rate as a prediction of direction.',
+    '- Conviction is a 0-1 self-assessment and is uncalibrated.',
+    '- A thesis that is "active" must list invalidation conditions. A finding must cite at least one E-ref, state its limitations, and attach to a question, thesis or objective.',
+    '- Event dates you supply are your estimates; say so in the expectation if uncertain.',
+    '- Findings are the main public output: when an evidence item settles something relevant to an objective or question (for example the registry shows an idea failed, or a range or base rate answers a question), publish it as a finding with its limits. Do not restate the evidence; say what it means for your objective.',
+    '- An "active" thesis needs at least one evidence item that supports it. Ideas only contradicted or untested stay "investigating".',
+    '- Watch items are specific dated events: a named company earnings report (with its symbol), or a named macro release (CPI, jobs report, FOMC decision). No generic monitoring items. For earnings, use the estimated date from an earnings_date_estimate E-item when one exists. Expectations must be checkable afterwards and include a number or threshold (for example: "the 5-session move stays inside the cited 80% range $X-$Y", "revenue growth of at least 10% year over year").',
+    '- Prefer fewer, better items. Doing nothing is acceptable when nothing changed.',
+    `Workflow "${workflow.id}":`, ...workflow.steps.map((s, i) => `${i + 1}. ${s}`),
+    `Requirement: ${workflow.must}`,
+    `Finding this session: ${workflow.finding}`,
+    'Each session, either publish one finding (two at most) or fill "noFindingReason" with why the evidence settles nothing new. A finding states what the cited evidence establishes for your objective; it is not a prediction.',
+    `A thesis must include: ${methodology.thesisRequires.join('; ')}.`
+  ].join('\n')
+
+  const line = (x, extra = '') => `${x.ref} [${x.r.status}] ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}${extra}`
+  const user = [
+    `Session: ${session}. Attention: ${focus.due.length ? focus.due.join('; ') : 'scheduled review'}.`,
+    '', 'OBJECTIVES', ...view.objectives.map(x => line(x, `: ${x.r.body.question ?? ''}`)),
+    '', 'OPEN THESES', ...(view.theses.length ? view.theses.map(x => line(x, `: ${x.r.body.statement ?? ''} | invalidation: ${(x.r.body.invalidationConditions ?? []).join('; ') || 'none'}${x.r.dueSession ? ` | review by ${x.r.dueSession}` : ''}`)) : ['(none)']),
+    '', 'OPEN QUESTIONS', ...(view.questions.length ? view.questions.map(x => line(x, `: ${x.r.body.question ?? ''}${x.r.dueSession ? ` | due ${x.r.dueSession}` : ''}`)) : ['(none)']),
+    '', 'WATCH ITEMS', ...(view.watch.length ? view.watch.map(x => line(x, ` on ${x.r.eventDate} (${x.r.eventDateBasis}) | expectation: ${x.r.body.expectation ?? 'none yet'}`)) : ['(none)']),
+    ...(view.peers.length ? ['', "OTHER AGENTS' THESES (challenge targets)", ...view.peers.map(x => `${x.ref} @${x.r.owner} ${x.r.title}${x.r.symbol ? ` (${x.r.symbol})` : ''}: ${x.r.statement} | invalidation: ${x.r.invalidation.join('; ') || 'none'}`)] : []),
+    '', 'EVIDENCE', ...(pack.items.length ? pack.items.map(i => `${i.ref} [${i.kind}] ${i.title}: ${i.text}`) : ['(no evidence available this session: open questions only)']),
+    '', 'Return JSON with these optional keys (omit what you do not use):',
+    'Values in <angle brackets> describe what to write; never copy them literally. Every "evidence" list uses objects: [{"ref": "E1", "relation": "supports|contradicts|informs", "note": "<why>"}].',
+    '{"objectiveProgress": [{"objective": "O1", "progress": "<what this session established for the objective>"}],',
+    ' "findings": [{"answers": "Q1", "thesis": "T1", "objective": "O1", "title": "<headline>", "symbol": "<ticker or omit>", "claim": "<the conclusion, one or two sentences>", "basis": "<how the cited evidence supports it>", "implications": ["<what it changes for your research>"], "limitations": ["<what it does not show>"], "evidence": [...]}],',
+    ' "theses": [{"op": "open", "objective": "O1", "title": "<short title>", "symbol": "<ticker or omit>", "statement": "<the claim>", "status": "investigating|active", "conviction": 0.5, "invalidationConditions": ["<observable condition that would prove it wrong>"], "assumptions": ["<assumption>"], "horizonDays": 90, "reviewBy": "YYYY-MM-DD", "evidence": [{"ref": "E1", "relation": "supports|contradicts|informs", "note": "<why>"}]},',
+    '             {"op": "revise", "thesis": "T1", "status": "active|under_review|confirmed|invalidated|expired|abandoned", "statement": "<revised claim>", "conviction": 0.4, "invalidationConditions": ["<condition>"], "resolution": "<required when closing: what happened>", "reviewBy": "YYYY-MM-DD", "evidence": [...]}],',
+    ' "questions": [{"op": "open", "objective": "O1", "thesis": "T1", "title": "<short title>", "question": "<the question>", "whyItMatters": "<why>", "method": "<what evidence would answer it>", "dueBy": "YYYY-MM-DD"},',
+    '               {"op": "answer", "question": "Q1", "answer": "<the answer>", "evidence": [...]}],',
+    ' "watchItems": [{"op": "open", "thesis": "T1", "title": "<e.g. NVDA Q3 earnings, or November CPI release>", "symbol": "<ticker; required for earnings>", "eventType": "earnings|macro|filing|price_condition|regime|scheduled_review|other", "eventDate": "YYYY-MM-DD", "expectation": "<concrete, checkable expectation written now>", "plannedResponse": "<what you will do with the result>"},',
+    '                {"op": "review", "watch": "W1", "outcome": "<what happened, from the evidence>", "expectationMet": "yes|partly|no|unclear"}],',
+    ...(view.peers.length ? [' "challenges": [{"target": "P1", "title": "<short title>", "argument": "<what is unsupported>", "withdrawIf": "<what would withdraw the challenge>", "evidence": [...]}],'] : []),
+    ' "outlook": {"stance": "<your current view in 1-3 sentences>", "posture": "<e.g. defensive, neutral, constructive>", "priorities": ["<next research priority>"], "watching": ["<what you are watching>"]},',
+    ' "noFindingReason": "<only if you publish no finding>",',
+    ' "workSummary": "<written last: 2-3 sentences on what you investigated and what you actually published above>"}',
+    `Limits this session: ${LIMITS.openTheses} new theses, ${LIMITS.openQuestions} new questions, ${LIMITS.openWatch} new watch items, ${LIMITS.findings} findings${view.peers.length ? `, ${LIMITS.challenges} challenges` : ''}.`
+  ].join('\n')
+  return { system, user }
+}
+
+/** Applies the model's proposal through the ledger. Each operation stands or falls alone. */
+export async function applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish }) {
+  const owner = { ownerKind: 'platform_agent', ownerId: handle }
+  const reason = `research:${workflow.id}:${session}`
+  const applied = []
+  const rejected = []
+  const evidenceIds = new Map()
+  const itemByRef = new Map(pack.items.map(i => [i.ref, i]))
+  const get = (ref, kind) => { const r = view.map[ref]; return r && (!kind || r.kind === kind) ? r : null }
+  const fail = (type, why, title) => rejected.push({ type, reason: String(why).slice(0, 300), title: title ?? null })
+
+  const cite = async ref => {
+    if (evidenceIds.has(ref)) return evidenceIds.get(ref)
+    const item = itemByRef.get(ref)
+    if (!item) return null
+    const ev = item.cite.type === 'engine'
+      ? (await citeEngineEvidence({ ...owner, record: item.cite.record, session }, { prismaClient })).evidence
+      : (await recordEvidence({ ...owner, sourceKind: 'filing', sourceRef: item.cite.sourceRef, session, title: item.cite.title,
+          summary: item.text, url: item.cite.url, observedAt: item.cite.observedAt, evidenceClass: 'descriptive',
+          provenance: { source: 'sec_edgar', kind: 'filing_metadata' } }, { prismaClient })).evidence
+    const out = { id: ev.id, title: ev.title, sourceKind: ev.sourceKind, sourceRef: ev.sourceRef, url: ev.url, session: ev.session, evidenceClass: ev.evidenceClass }
+    evidenceIds.set(ref, out)
+    return out
+  }
+  // Evidence may come as {ref, relation, note} or as a bare "E1" (read as supporting).
+  const norm = list => (Array.isArray(list) ? list : []).map(e => (typeof e === 'string' ? { ref: e.trim(), relation: 'supports' } : e))
+    .filter(e => e && typeof e.ref === 'string')
+  const citations = list => norm(list)
+    .map(e => ({ ...e, relation: RELATIONS.includes(e.relation) ? e.relation : 'informs' }))
+    .filter(e => itemByRef.has(e.ref)).slice(0, 6)
+  const linkAll = async (entryId, list) => {
+    const out = []
+    for (const e of citations(list)) {
+      const ev = await cite(e.ref)
+      await linkEntries({ fromEntryId: entryId, evidenceId: ev.id, relation: e.relation, session, note: str(e.note, 300) }, { prismaClient })
+      out.push({ ...ev, relation: e.relation })
+    }
+    return out
+  }
+  const run = async (type, title, fn) => {
+    try { const r = await fn(); if (r) applied.push({ type, title, ...r }) } catch (e) { fail(type, e.message, title) }
+  }
+  const unknownRefs = list => norm(list).filter(e => !itemByRef.has(e.ref)).map(e => e.ref)
+
+  for (const p of (proposal.objectiveProgress ?? []).slice(0, 4)) {
+    const o = get(p.objective, 'objective')
+    const progress = str(p.progress, 1200)
+    if (!o || !concrete(progress)) { fail('objective_progress', 'unknown objective or empty progress'); continue }
+    if (o.openedSession > session) continue // objective set after this session's data
+    await run('objective_progress', o.title, async () => {
+      const { entry } = await reviseEntry({ entryId: o.id, expectedRevision: o.currentRevision, session, body: { progress }, reason }, { prismaClient })
+      o.currentRevision = entry.currentRevision
+      return { entryId: o.id }
+    })
+  }
+
+  let opened = 0
+  for (const t of (proposal.theses ?? []).slice(0, LIMITS.openTheses + LIMITS.revisions)) {
+    const title = str(t.title, 300)
+    if (t.op === 'open') {
+      if (opened >= LIMITS.openTheses) { fail('thesis', 'session limit reached', title); continue }
+      let status = t.status === 'active' ? 'active' : 'investigating'
+      if (status === 'active' && !citations(t.evidence).some(e => e.relation === 'supports')) {
+        // Kept, but not as a conviction: without supporting evidence it stays under investigation.
+        status = 'investigating'
+        fail('thesis_downgraded', 'an active thesis must cite supporting evidence; opened as investigating', title)
+      }
+      if (unknownRefs(t.evidence).length) { fail('thesis', `unknown evidence refs: ${unknownRefs(t.evidence).join(', ')}`, title); continue }
+      const parent = get(t.objective, 'objective')
+      await run('thesis_opened', title, async () => {
+        // Theses open as investigating; an active one is promoted in the same session.
+        const { entry } = await createEntry({ ...owner, kind: 'thesis', status: 'investigating', session, title,
+          symbol: str(t.symbol, 16)?.toUpperCase() ?? null, horizonDays: Number.isInteger(t.horizonDays) ? Math.min(730, Math.max(1, t.horizonDays)) : null,
+          dueSession: SESSION.test(t.reviewBy ?? '') && t.reviewBy > session ? t.reviewBy : null, parentId: parent?.id ?? null,
+          body: { statement: t.statement, conviction: t.conviction, invalidationConditions: strList(t.invalidationConditions, 6, 300), assumptions: strList(t.assumptions, 8, 300) },
+          reason }, { prismaClient })
+        let current = entry
+        if (status === 'active') current = (await reviseEntry({ entryId: entry.id, expectedRevision: 1, session, status: 'active', reason }, { prismaClient })).entry
+        const evidence = await linkAll(entry.id, t.evidence)
+        opened += 1
+        return { entryId: current.id, status: current.status, evidence: evidence.length }
+      })
+    } else if (t.op === 'revise') {
+      const row = get(t.thesis, 'thesis')
+      if (!row) { fail('thesis', 'unknown thesis ref', title); continue }
+      if (unknownRefs(t.evidence).length) { fail('thesis', `unknown evidence refs: ${unknownRefs(t.evidence).join(', ')}`, row.title); continue }
+      const body = {}
+      if (str(t.statement, 600)) body.statement = t.statement
+      if (typeof t.conviction === 'number') body.conviction = t.conviction
+      if (Array.isArray(t.invalidationConditions)) body.invalidationConditions = strList(t.invalidationConditions, 6, 300)
+      if (str(t.resolution, 1200)) body.resolution = t.resolution
+      const status = typeof t.status === 'string' && t.status !== row.status ? t.status : null
+      await run('thesis_revised', row.title, async () => {
+        const { entry } = await reviseEntry({ entryId: row.id, expectedRevision: row.currentRevision, session, status, body, reason,
+          dueSession: SESSION.test(t.reviewBy ?? '') && t.reviewBy > session ? t.reviewBy : undefined }, { prismaClient })
+        row.currentRevision = entry.currentRevision; row.status = entry.status
+        const evidence = await linkAll(row.id, t.evidence)
+        return { entryId: row.id, status: entry.status, evidence: evidence.length }
+      })
+    } else fail('thesis', 'unknown op', title)
+  }
+
+  let asked = 0
+  for (const q of (proposal.questions ?? []).slice(0, LIMITS.openQuestions + LIMITS.revisions)) {
+    if (q.op === 'open') {
+      const title = str(q.title, 300)
+      if (asked >= LIMITS.openQuestions) { fail('question', 'session limit reached', title); continue }
+      const parent = get(q.thesis, 'thesis') ?? get(q.objective, 'objective')
+      await run('question_opened', title, async () => {
+        const { entry } = await createEntry({ ...owner, kind: 'question', status: 'open', session, title, parentId: parent?.id ?? null,
+          dueSession: SESSION.test(q.dueBy ?? '') && q.dueBy > session ? q.dueBy : null,
+          body: { question: q.question, whyItMatters: q.whyItMatters, method: q.method }, reason }, { prismaClient })
+        asked += 1
+        return { entryId: entry.id }
+      })
+    } else if (q.op === 'answer') {
+      const row = get(q.question, 'question')
+      if (!row) { fail('question', 'unknown question ref'); continue }
+      if (!citations(q.evidence).length) { fail('question', 'an answer must cite evidence', row.title); continue }
+      if (unknownRefs(q.evidence).length) { fail('question', `unknown evidence refs: ${unknownRefs(q.evidence).join(', ')}`, row.title); continue }
+      await run('question_answered', row.title, async () => {
+        const { entry } = await reviseEntry({ entryId: row.id, expectedRevision: row.currentRevision, session, status: 'answered', body: { answer: q.answer }, reason }, { prismaClient })
+        row.currentRevision = entry.currentRevision; row.status = entry.status
+        const evidence = await linkAll(row.id, q.evidence)
+        return { entryId: row.id, evidence: evidence.length }
+      })
+    } else fail('question', 'unknown op', str(q.title, 300))
+  }
+
+  let watched = 0
+  for (const w of (proposal.watchItems ?? []).slice(0, LIMITS.openWatch + LIMITS.revisions)) {
+    if (w.op === 'open') {
+      const title = str(w.title, 300) ?? (str(w.symbol, 16) && EVENT_TYPES.includes(w.eventType) ? `${w.symbol.toUpperCase()} ${w.eventType.replace('_', ' ')}` : null)
+      if (watched >= LIMITS.openWatch) { fail('watch_item', 'session limit reached', title); continue }
+      if (!SESSION.test(w.eventDate ?? '') || w.eventDate < session || w.eventDate > addDays(session, 400)) { fail('watch_item', 'event date must be within the next 400 days', title); continue }
+      if (!EVENT_TYPES.includes(w.eventType)) { fail('watch_item', 'unknown event type', title); continue }
+      if (!concrete(w.expectation)) { fail('watch_item', 'an expectation must be written before the event', title); continue }
+      if (w.eventType === 'earnings' && !str(w.symbol, 16)) { fail('watch_item', 'an earnings event needs its company symbol', title); continue }
+      if (['earnings', 'price_condition'].includes(w.eventType) && !/\d/.test(w.expectation)) { fail('watch_item', 'the expectation needs a measurable threshold', title); continue }
+      const parent = get(w.thesis, 'thesis')
+      // A filing-history estimate beats a recalled date: snap earnings dates more than 3 weeks off.
+      const sym = str(w.symbol, 16)?.toUpperCase()
+      const grounded = w.eventType === 'earnings' && pack.estimates?.[sym]
+      if (grounded && Math.abs(new Date(w.eventDate) - new Date(grounded)) > 21 * 86400000) w.eventDate = grounded
+      await run('watch_opened', title, async () => {
+        const { entry } = await createEntry({ ...owner, kind: 'watch_item', status: 'scheduled', session, title,
+          symbol: str(w.symbol, 16)?.toUpperCase() ?? null, eventDate: w.eventDate, eventDateBasis: 'estimated', parentId: parent?.id ?? null,
+          body: { eventType: w.eventType, expectation: w.expectation, plannedResponse: w.plannedResponse }, reason }, { prismaClient })
+        watched += 1
+        return { entryId: entry.id, eventDate: w.eventDate, eventDateBasis: 'estimated' }
+      })
+    } else if (w.op === 'review') {
+      const row = get(w.watch, 'watch_item')
+      if (!row || row.status !== 'occurred') { fail('watch_item', 'only an occurred event can be reviewed'); continue }
+      await run('watch_reviewed', row.title, async () => {
+        const { entry } = await reviseEntry({ entryId: row.id, expectedRevision: row.currentRevision, session, status: 'reviewed',
+          body: { outcome: w.outcome, expectationMet: w.expectationMet }, reason }, { prismaClient })
+        row.currentRevision = entry.currentRevision
+        return { entryId: row.id, expectationMet: w.expectationMet ?? null }
+      })
+    } else fail('watch_item', 'unknown op', str(w.title, 300))
+  }
+
+  for (const f of (proposal.findings ?? []).slice(0, LIMITS.findings)) {
+    const title = str(f.title, 300)
+    const parent = get(f.answers, 'question') ?? get(f.thesis, 'thesis') ?? get(f.objective, 'objective')
+    if (!parent) { fail('finding', 'a finding must attach to a question, thesis or objective', title); continue }
+    if (!citations(f.evidence).length) { fail('finding', 'a finding must cite evidence', title); continue }
+    if (unknownRefs(f.evidence).length) { fail('finding', `unknown evidence refs: ${unknownRefs(f.evidence).join(', ')}`, title); continue }
+    await run('finding_published', title, async () => {
+      const refsCited = []
+      for (const e of citations(f.evidence)) refsCited.push((await cite(e.ref)).sourceRef)
+      const body = { claim: f.claim, basis: f.basis, implications: strList(f.implications, 5, 300),
+        limitations: strList(f.limitations, 5, 300), evidenceRefs: refsCited, workflow: workflow.id }
+      const { entry } = await createEntry({ ...owner, kind: 'finding', status: 'published', session, title,
+        symbol: str(f.symbol, 16)?.toUpperCase() ?? null, parentId: parent.id, body, reason }, { prismaClient })
+      const evidence = await linkAll(entry.id, f.evidence)
+      if (parent.kind === 'question') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'answers', session }, { prismaClient })
+      else if (parent.kind === 'thesis') await linkEntries({ fromEntryId: entry.id, toEntryId: parent.id, relation: 'tests', session }, { prismaClient })
+      const publication = await publish({ entry, body, evidence, relatesTo: { kind: parent.kind, title: parent.title } })
+      return { entryId: entry.id, evidence: evidence.length, published: Boolean(publication) }
+    })
+  }
+
+  for (const c of (proposal.challenges ?? []).slice(0, LIMITS.challenges)) {
+    const title = str(c.title, 300)
+    const target = view.map[c.target]
+    if (!target?.entryId) { fail('challenge', 'unknown peer thesis', title); continue }
+    if (!citations(c.evidence).length) { fail('challenge', 'a challenge must cite evidence', title); continue }
+    await run('challenge_opened', title, async () => {
+      const { entry } = await createEntry({ ...owner, kind: 'question', status: 'open', session, title: title ?? `Challenge to @${target.owner}: ${target.title}`,
+        symbol: target.symbol ?? null, body: { question: c.argument, whyItMatters: c.withdrawIf ? `Would withdraw if: ${c.withdrawIf}` : null,
+          method: `Challenge to @${target.owner}'s thesis "${target.title}"` }, reason }, { prismaClient })
+      await linkEntries({ fromEntryId: entry.id, toEntryId: target.entryId, relation: 'challenges', session, note: str(c.argument, 300) }, { prismaClient })
+      const evidence = await linkAll(entry.id, c.evidence)
+      return { entryId: entry.id, target: `@${target.owner}`, evidence: evidence.length }
+    })
+  }
+
+  const o = proposal.outlook
+  if (o && str(o.stance, 1500)) {
+    await run('outlook_published', 'Outlook', async () => {
+      const { entry } = await createEntry({ ...owner, kind: 'outlook', status: 'published', session, title: `Outlook ${session}`,
+        body: { stance: o.stance, posture: o.posture, priorities: strList(o.priorities, 6, 300), watching: strList(o.watching, 8, 300) }, reason }, { prismaClient })
+      return { entryId: entry.id }
+    })
+  }
+
+  return { applied, rejected, cited: evidenceIds.size }
+}
+
+async function publisher(handle, prismaClient) {
+  const profile = await prismaClient.publicProfile.findFirst({ where: { handle, profileKind: 'platform_personality', status: 'active' } })
+  return async ({ entry, body, evidence, relatesTo }) => {
+    if (!profile || profile.visibility !== 'public') return null
+    const data = buildPublicResearchPublication({
+      profile, publishedByUserId: profile.ownerUserId, sourceKind: 'research_ledger_finding',
+      sourceRecord: { ...entry, body, evidence, relatesTo }, sessionDate: entry.openedSession,
+      headline: entry.title, summary: body.claim
+    })
+    return prismaClient.publicResearchPublication.create({ data })
+  }
+}
+
+/**
+ * Publishes any of the agent's published findings that have no public projection yet (for
+ * example, findings written before the personality's public profile existed). Idempotent.
+ */
+export async function publishPendingFindings(handle, { prismaClient = prisma } = {}) {
+  const profile = await prismaClient.publicProfile.findFirst({ where: { handle, profileKind: 'platform_personality', status: 'active' } })
+  if (!profile || profile.visibility !== 'public') return 0
+  const findings = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: handle, kind: 'finding', status: 'published' }, take: 50
+  })
+  const publish = await publisher(handle, prismaClient)
+  let count = 0
+  for (const f of findings) {
+    const prior = await prismaClient.publicResearchPublication.findFirst({
+      where: { profileId: profile.id, sourceKind: 'research_ledger_finding', sourceRefId: f.id }
+    })
+    if (prior) continue
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: f.id, revision: f.currentRevision } })
+    const links = await prismaClient.researchLedgerLink.findMany({ where: { fromEntryId: f.id } })
+    const evIds = links.filter(l => l.evidenceId).map(l => l.evidenceId)
+    const rows = evIds.length ? await prismaClient.researchLedgerEvidence.findMany({ where: { id: { in: evIds } } }) : []
+    const evidence = links.filter(l => l.evidenceId).flatMap(l => {
+      const e = rows.find(r => r.id === l.evidenceId)
+      return e ? [{ title: e.title, sourceKind: e.sourceKind, sourceRef: e.sourceRef, url: e.url, session: e.session, evidenceClass: e.evidenceClass, relation: l.relation }] : []
+    })
+    const parent = f.parentId ? await prismaClient.researchLedgerEntry.findFirst({ where: { id: f.parentId } }) : null
+    try {
+      if (await publish({ entry: f, body: rev?.body ?? {}, evidence, relatesTo: parent ? { kind: parent.kind, title: parent.title } : null })) count += 1
+    } catch { /* an unpublishable finding (e.g. no evidence) stays private */ }
+  }
+  return count
+}
+
+/**
+ * Runs (at most once per session) one personality's research workflow.
+ * Returns the ResearchRun row. Never throws for model or budget failures; they are logged.
+ */
+export async function runResearchSession({ handle, session, engine, provider, governor, prismaClient = prisma, filingsClient = null, force = false, env = process.env }) {
+  const model = researchModel(env)
+  const workflow = workflowFor(handle)
+  const methodology = getMethodology(handle)
+  const persona = getPersonalityByHandle(handle)
+  if (!workflow || !methodology || !persona) throw new Error(`No research workflow for ${handle}`)
+  if (!SESSION.test(session)) throw new Error('session must be YYYY-MM-DD')
+  const key = { ownerKind: 'platform_agent', ownerId: handle, session }
+
+  const prior = await prismaClient.researchRun.findFirst({ where: key })
+  if (prior && ['completed', 'skipped', 'running'].includes(prior.status) && !force) return prior
+  const run = prior
+    ? await prismaClient.researchRun.update({ where: { id: prior.id }, data: { status: 'running', reason: null } })
+    : await prismaClient.researchRun.create({ data: { ...key, workflow: workflow.id, status: 'running' } })
+  const finish = data => prismaClient.researchRun.update({ where: { id: run.id }, data })
+
+  try {
+    const state = await loadState(handle, prismaClient)
+    const swept = await sweep(handle, state, session, prismaClient)
+    const focus = attention(workflow, state, session)
+    if (!focus.run && !force) {
+      return finish({ status: 'skipped', reason: `not a ${workflow.id} day and nothing due`, applied: swept })
+    }
+    const pack = await buildEvidencePack({ handle, request: workflow.evidence(persona.symbols, session), session, engine, prismaClient, filingsClient })
+    const view = refs(state, pack.peers)
+    const prompt = buildPrompt({ handle, persona, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus })
+
+    let result
+    try {
+      result = await guardedModelCall({
+        governor, botId: handle, userId: persona.userId, cycleId: `research:${handle}:${session}`,
+        jobKey: `research:${session}`, model,
+        run: () => provider.completeStructured({ systemPrompt: prompt.system, userPrompt: prompt.user, model, temperature: 0.3, maxTokens: 2500 })
+      })
+    } catch (error) {
+      const blocked = isSpendBlock(error)
+      return finish({ status: blocked ? 'budget_blocked' : 'failed', reason: String(error.message).slice(0, 300),
+        evidenceCount: pack.items.length, applied: swept })
+    }
+
+    const proposal = result?.structured && typeof result.structured === 'object' ? scrub(result.structured) : {}
+    const out = await applyProposal({ handle, session, workflow, proposal, view, pack, prismaClient, publish: await publisher(handle, prismaClient) })
+    await publishPendingFindings(handle, { prismaClient }).catch(() => 0)
+    const call = await prismaClient.aiUsageCall.findFirst({ where: { botId: handle, jobKey: `research:${session}` } }).catch(() => null)
+    return finish({
+      status: 'completed', model: result.model ?? model, costCents: call?.actualCents ?? null,
+      evidenceCount: pack.items.length, summary: str(proposal.workSummary, 2000),
+      reason: focus.due.length ? focus.due.join('; ').slice(0, 300) : 'scheduled review',
+      applied: [...swept, ...out.applied],
+      rejected: [
+        ...out.rejected,
+        // Why no finding was published, in the agent's words (shown to operators, not counted as a refusal).
+        ...(!out.applied.some(a => a.type === 'finding_published') && str(proposal.noFindingReason, 300)
+          ? [{ type: 'no_finding', reason: str(proposal.noFindingReason, 300) }] : []),
+        ...pack.errors.map(e => ({ type: 'evidence', reason: e }))
+      ]
+    })
+  } catch (error) {
+    return finish({ status: 'failed', reason: String(error?.message ?? error).slice(0, 300) })
+  }
+}

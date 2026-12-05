@@ -986,3 +986,22 @@
   padding-bottom: 0;
   border-bottom: 0;
 }
+
+/* Evidence class chips: how strong the evidence behind a research claim is. */
+.tl-evidence-chip {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 8px;
+  border-radius: 999px;
+  border: 1px solid var(--tl-line);
+  background: var(--tl-surface-2);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--tl-muted);
+  white-space: nowrap;
+}
+.tl-evidence-chip--validated, .tl-evidence-chip--supported { color: var(--tl-pos); background: var(--tl-pos-soft); border-color: transparent; }
+.tl-evidence-chip--rejected { color: var(--tl-neg); background: var(--tl-neg-soft); border-color: transparent; }
+.tl-evidence-chip--experimental { color: var(--tl-warn); background: var(--tl-warn-soft); border-color: transparent; }
+.tl-evidence-chip--measured { color: var(--tl-accent-ink); background: var(--tl-accent-soft); border-color: transparent; }

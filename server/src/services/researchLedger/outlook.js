@@ -6,6 +6,7 @@ import prisma from '../../loaders/prisma.js'
 import { createEntry, easternSession } from './ledger.js'
 import { PERSONALITY_METHODOLOGIES, methodologyView } from './methodologies.js'
 import { assertOwner } from './lifecycle.js'
+import { getPersonalityByHandle } from '../community/personalityRoster.js'
 
 const OPEN = Object.freeze({
   objective: ['active', 'paused'],
@@ -15,6 +16,7 @@ const OPEN = Object.freeze({
   plan: ['armed', 'triggered']
 })
 const RESOLVED_WINDOW_DAYS = 45
+const FINDINGS_LIMIT = 6
 const ACTIVITY_LIMIT = 20
 
 function addDays(session, days) {
@@ -60,10 +62,11 @@ const ACTIVITY_VERB = Object.freeze({
   watch_item: { scheduled: 'added an upcoming event', prep: 'is preparing for an event', occurred: 'recorded an event', reviewed: 'reviewed an event', cancelled: 'cancelled a watch item' },
   plan: { armed: 'armed a paper plan', triggered: 'triggered a paper plan', executed: 'executed a paper plan', expired: 'let a paper plan expire', cancelled: 'cancelled a paper plan' },
   evaluation: { recorded: 'published a self-evaluation' },
-  outlook: { published: 'published an outlook' }
+  outlook: { published: 'published an outlook' },
+  finding: { published: 'published a finding', retracted: 'retracted a finding' }
 })
 
-const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook' })
+const NOUN = Object.freeze({ objective: 'an objective', thesis: 'a thesis', question: 'a question', watch_item: 'a watch item', plan: 'a paper plan', evaluation: 'a self-evaluation', outlook: 'an outlook', finding: 'a finding' })
 
 /** A revision that keeps its status is a revision; one that changes it is named by the new status. */
 export function activityLabel(kind, status, previousStatus = null) {
@@ -114,10 +117,33 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
       }
     })
 
+  // Published findings, newest first, with the evidence each one cites (provenance kept).
+  const findingViews = byKind('finding').filter(v => v.status === 'published')
+    .sort((a, b) => b.openedSession.localeCompare(a.openedSession) || new Date(b.createdAt) - new Date(a.createdAt))
+    .slice(0, FINDINGS_LIMIT)
+  const citeLinks = links.filter(l => l.evidenceId && findingViews.some(f => f.id === l.fromEntryId))
+  const evidenceRows = citeLinks.length
+    ? await prismaClient.researchLedgerEvidence.findMany({ where: { id: { in: [...new Set(citeLinks.map(l => l.evidenceId))] } } })
+    : []
+  const evidenceById = new Map(evidenceRows.map(e => [e.id, e]))
+  const findings = findingViews.map(f => {
+    const parent = f.parentId ? entryById.get(f.parentId) : null
+    return {
+      ...f,
+      relatesTo: parent ? { id: parent.id, kind: parent.kind, title: parent.title } : null,
+      citations: citeLinks.filter(l => l.fromEntryId === f.id).flatMap(l => {
+        const e = evidenceById.get(l.evidenceId)
+        return e ? [{ relation: l.relation, title: e.title, sourceKind: e.sourceKind, sourceRef: e.sourceRef,
+          evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session }] : []
+      })
+    }
+  })
+
   return {
     ownerKind,
     ownerId,
     asOfSession: today,
+    findings,
     outlook: latestOf('outlook'),
     latestEvaluation: latestOf('evaluation'),
     objectives: open('objective').sort((a, b) => a.openedSession.localeCompare(b.openedSession) || new Date(a.createdAt) - new Date(b.createdAt)),
@@ -139,17 +165,59 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
       questions: open('question').length,
       watching: open('watch_item').length,
       plans: open('plan').length,
-      evaluations: byKind('evaluation').length
+      evaluations: byKind('evaluation').length,
+      findings: byKind('finding').filter(v => v.status === 'published').length
     }
   }
 }
 
 /** Personality outlook: methodology plus ledger state. */
-export async function getPersonalityResearchOutlook(handle, options = {}) {
+/**
+ * `inputAvailability` (from the evidence gateway) marks planned Alpha Engine inputs that are
+ * being served as 'ready': reachable now, first used when research workflows run. It never
+ * upgrades an input to 'available', which means the agent's research already uses it.
+ */
+export async function getPersonalityResearchOutlook(handle, { inputAvailability = null, ...options } = {}) {
   const methodology = methodologyView(handle)
   if (!methodology) return null
-  const state = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId: String(handle).toLowerCase() }, options)
-  return { handle: String(handle).toLowerCase(), methodology, ...state }
+  if (inputAvailability) {
+    methodology.inputs = methodology.inputs.map(i =>
+      i.status === 'planned' && inputAvailability[i.id] === true ? { ...i, status: 'ready' } : i)
+  }
+  const ownerId = String(handle).toLowerCase()
+  const state = await getResearchOutlook({ ownerKind: 'platform_agent', ownerId }, options)
+  const prismaClient = options.prismaClient ?? prisma
+  const runs = await prismaClient.researchRun.findMany({
+    where: { ownerKind: 'platform_agent', ownerId, status: { in: ['completed', 'skipped', 'failed', 'budget_blocked'] } },
+    orderBy: { createdAt: 'desc' }, take: 10
+  }).catch(() => [])
+  const lastWorked = runs.find(r => r.status === 'completed') ?? null
+  if (lastWorked) {
+    // Once a workflow has run and cited the engine, its served inputs are in use, not merely ready.
+    methodology.inputs = methodology.inputs.map(i => (i.status === 'ready' ? { ...i, status: 'available' } : i))
+  }
+  return {
+    handle: ownerId, methodology, ...state,
+    lastSession: lastWorked ? runView(lastWorked) : null,
+    recentRuns: runs.slice(0, 5).map(r => ({ session: r.session, status: r.status }))
+  }
+}
+
+/** Public view of one research run: what was investigated and what changed. No prompts, no costs. */
+export function runView(run) {
+  const applied = Array.isArray(run.applied) ? run.applied : []
+  const rejected = Array.isArray(run.rejected) ? run.rejected : []
+  return {
+    session: run.session,
+    workflow: run.workflow,
+    status: run.status,
+    summary: run.summary ?? null,
+    attention: run.reason ?? null,
+    evidenceCount: run.evidenceCount ?? 0,
+    changes: applied.slice(0, 12).map(a => ({ type: a.type, title: a.title ?? null })),
+    refused: rejected.filter(r => !['evidence', 'no_finding', 'thesis_downgraded'].includes(r.type)).length,
+    noFindingReason: rejected.find(r => r.type === 'no_finding')?.reason ?? null
+  }
 }
 
 /**
@@ -186,11 +254,49 @@ export async function getResearchCounts(ownerKind, ownerIds, { prismaClient = pr
     where: { ownerKind, ownerId: { in: ownerIds } },
     take: 5000
   })
-  const out = Object.fromEntries(ownerIds.map(id => [id, { objectives: 0, theses: 0, questions: 0, watching: 0, plans: 0 }]))
+  const out = Object.fromEntries(ownerIds.map(id => [id, { objectives: 0, theses: 0, questions: 0, watching: 0, plans: 0, findings: 0 }]))
   const key = { objective: 'objectives', thesis: 'theses', question: 'questions', watch_item: 'watching', plan: 'plans' }
   for (const r of rows) {
     const k = key[r.kind]
     if (k && OPEN[r.kind].includes(r.status) && out[r.ownerId]) out[r.ownerId][k] += 1
+    if (r.kind === 'finding' && r.status === 'published' && out[r.ownerId]) out[r.ownerId].findings += 1
   }
   return out
+}
+
+/**
+ * Platform-wide research pulse for the homepage and Community: what the agents are working on,
+ * their latest published findings (with evidence classes) and the next estimated events.
+ */
+export async function getResearchPulse({ prismaClient = prisma, now = new Date(), findingsLimit = 5, eventsLimit = 6 } = {}) {
+  const handles = Object.keys(PERSONALITY_METHODOLOGIES)
+  const today = easternSession(now)
+  const counts = await getResearchCounts('platform_agent', handles, { prismaClient })
+  const totals = Object.values(counts).reduce((t, c) => {
+    for (const [k, v] of Object.entries(c)) t[k] = (t[k] ?? 0) + v
+    return t
+  }, {})
+  const findingRows = await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'finding', status: 'published' },
+    orderBy: { createdAt: 'desc' }, take: findingsLimit
+  })
+  const findings = []
+  for (const f of findingRows) {
+    const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: f.id, revision: f.currentRevision } })
+    const links = await prismaClient.researchLedgerLink.findMany({ where: { fromEntryId: f.id, evidenceId: { not: null } }, take: 8 })
+    const ev = links.length ? await prismaClient.researchLedgerEvidence.findMany({ where: { id: { in: links.map(l => l.evidenceId) } } }) : []
+    findings.push({
+      id: f.id, handle: f.ownerId, name: getPersonalityByHandle(f.ownerId)?.name ?? f.ownerId, session: f.openedSession, title: f.title, symbol: f.symbol,
+      claim: rev?.body?.claim ?? null, limitations: rev?.body?.limitations ?? [],
+      evidenceClasses: [...new Set(ev.map(e => e.evidenceClass).filter(Boolean))], citations: ev.length
+    })
+  }
+  const events = (await prismaClient.researchLedgerEntry.findMany({
+    where: { ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'watch_item', status: { in: ['scheduled', 'prep'] }, eventDate: { gte: today } },
+    orderBy: { eventDate: 'asc' }, take: eventsLimit
+  })).map(w => ({ id: w.id, handle: w.ownerId, name: getPersonalityByHandle(w.ownerId)?.name ?? w.ownerId, title: w.title, symbol: w.symbol, eventDate: w.eventDate, eventDateBasis: w.eventDateBasis }))
+  const lastRun = await prismaClient.researchRun.findFirst({
+    where: { ownerKind: 'platform_agent', status: 'completed' }, orderBy: { createdAt: 'desc' }
+  }).catch(() => null)
+  return { asOfSession: today, agents: handles.length, totals, counts, findings, upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }

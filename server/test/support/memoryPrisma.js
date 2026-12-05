@@ -220,7 +220,7 @@ export function createMemoryPrisma() {
   const txContext = new AsyncLocalStorage()
   let txQueue = Promise.resolve()
   const client = { _store: store, $queryRaw: async strings => String(strings).includes('UTC_TIMESTAMP') ? [{ at: new Date() }] : [] }
-  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation', 'publicProfile', 'defaultPaperPortfolio', 'personalitySync', 'researchPartner', 'publishedAgentSnapshot', 'publicResearchPublication', 'researchSession', 'researchLedgerEntry', 'researchLedgerRevision', 'researchLedgerEvidence', 'researchLedgerLink']) {
+  for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation', 'publicProfile', 'defaultPaperPortfolio', 'personalitySync', 'researchPartner', 'publishedAgentSnapshot', 'publicResearchPublication', 'researchSession', 'researchLedgerEntry', 'researchLedgerRevision', 'researchLedgerEvidence', 'researchLedgerLink', 'researchRun', 'aiUsageBucket', 'aiUsageCall']) {
     client[name] = model(store, name)
   }
   client.$transaction = async (arg) => {

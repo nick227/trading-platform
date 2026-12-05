@@ -7,6 +7,7 @@ import FeaturedPersonalities from './FeaturedPersonalities'
 import IntelligenceNetwork from './IntelligenceNetwork'
 import IntelligenceDashboard from './IntelligenceDashboard'
 import MarketLaboratory from './MarketLaboratory'
+import ResearchPulse from './ResearchPulse'
 import './public-home.css'
 
 function StatValue({ loading, value, testId }) {
@@ -171,6 +172,9 @@ export default function PublicHome() {
         profilesState={profilesState}
         featuredPersonalities={featuredPersonalities}
       />
+
+      {/* 3b. What the agents are researching, and what Alpha Engine can tell them */}
+      <ResearchPulse />
 
       {/* 4. How TradeLoom works */}
       <IntelligenceNetwork stats={stats} isAuthenticated={isAuthenticated} />

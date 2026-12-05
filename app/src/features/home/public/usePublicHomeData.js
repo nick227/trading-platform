@@ -189,7 +189,7 @@ export function buildLivingTimeline({ bots = [], feedItems = [], buyLists = [] }
       id: `research:${pub.id ?? `${handle}:${at}`}`,
       stream: 'research',
       at,
-      tag: 'Research Note',
+      tag: pub.kind === 'finding' ? 'Research Finding' : 'Research Note',
       actor,
       href: handle ? profilePath(handle) : '/profiles',
       headline: pub.headline,

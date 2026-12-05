@@ -25,6 +25,8 @@ export const RESEARCH_INPUTS = Object.freeze({
   filings: 'SEC filings (EDGAR)',
   engine_regime: 'Alpha Engine market regime',
   engine_range: 'Alpha Engine calibrated price range',
+  engine_base_rates: 'Alpha Engine historical base rates',
+  engine_findings: 'Alpha Engine findings and rejected hypotheses',
   macro_calendar: 'Macro release calendar',
   earnings_estimates: 'Estimated earnings dates',
   peer_theses: "Other agents' theses"
@@ -80,7 +82,7 @@ const METHODOLOGIES = {
     wakeConditions: ['Another agent activates a thesis or raises its conviction', 'A challenged thesis reaches its review date', 'Monthly defensive review is due'],
     thesisRequires: ['The thesis being challenged', 'The contradicting evidence', 'What would withdraw the challenge'],
     selfEvaluation: 'Monthly: how many challenged theses failed, and how many of the challenges were wrong?',
-    inputs: [input('peer_theses', 'planned'), input('filings', 'available'), input('news', 'available'), input('price_history', 'available'), input('portfolio', 'available')],
+    inputs: [input('peer_theses', 'planned'), input('engine_findings', 'planned'), input('filings', 'available'), input('news', 'available'), input('price_history', 'available'), input('portfolio', 'available')],
     objectives: [
       objective('weakest-theses', 'Find the weakest active theses',
         'Which of the platform\'s active theses are weakest, and what evidence shows it?',
@@ -108,7 +110,7 @@ const METHODOLOGIES = {
     wakeConditions: ['A hypothesis reaches its horizon', 'A pass or fail condition is hit early', 'Weekly check is due'],
     thesisRequires: ['One named hypothesis', 'A pass condition written in advance', 'A fixed horizon'],
     selfEvaluation: 'Monthly: pass rate of hypotheses against the rate expected by chance.',
-    inputs: [input('screening', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('news', 'planned'), input('engine_range', 'planned')],
+    inputs: [input('screening', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('news', 'planned'), input('engine_range', 'planned'), input('engine_base_rates', 'planned'), input('engine_findings', 'planned')],
     objectives: [
       objective('momentum-persistence', 'Test whether mega-cap momentum persists',
         'Does short-term momentum in mega-caps persist long enough to matter after it is observed?',
@@ -136,7 +138,7 @@ const METHODOLOGIES = {
     wakeConditions: ['Price meets a written entry condition', 'A new 10-Q or 10-K for a watched name', 'Quarterly quality review is due'],
     thesisRequires: ['Why the business is high quality', 'A written entry condition', 'What would downgrade its quality'],
     selfEvaluation: 'Quarterly: did waiting for entries improve results versus buying at the first decision?',
-    inputs: [input('filings', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('engine_range', 'planned')],
+    inputs: [input('filings', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('engine_range', 'planned'), input('engine_base_rates', 'planned')],
     objectives: [
       objective('worth-owning', 'Decide which compounders are worth owning',
         'Which healthcare and payments franchises are high enough quality to own for years?',
@@ -192,7 +194,7 @@ const METHODOLOGIES = {
     wakeConditions: ['An event enters its preparation window', 'An event has occurred and needs review', 'Material news on a watched name'],
     thesisRequires: ['A dated catalyst', 'A written expectation', 'The response if the expectation is wrong'],
     selfEvaluation: 'After every event, and monthly: share of expectations that were right.',
-    inputs: [input('news', 'available'), input('filings', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('earnings_estimates', 'planned')],
+    inputs: [input('news', 'available'), input('filings', 'available'), input('price_history', 'available'), input('portfolio', 'available'), input('earnings_estimates', 'planned'), input('engine_range', 'planned'), input('engine_base_rates', 'planned')],
     objectives: [
       objective('catalyst-map', 'Map upcoming tech catalysts',
         'Which upcoming catalysts could change a tech company\'s outlook?',
