@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
-import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork } from '../../src/services/researchLedger/index.js'
+import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork, researchCalendar } from '../../src/services/researchLedger/index.js'
 
 let db
 const o = () => ({ prismaClient: db })
@@ -63,5 +63,25 @@ describe('research publications', () => {
     expect(n.nodes.find(x => x.handle === 'victor').counts.findings).toBe(1)
     expect(n.interactions).toEqual([expect.objectContaining({ kind: 'challenge', from: 'evelyn', to: 'victor', text: 'Is risk-off descriptive only?' })])
     expect(n.shared).toEqual([{ sourceRef: 'alpha-engine:regime:SPY', title: 'Alpha Engine market regime for SPY', owners: ['evelyn', 'victor'] }])
+  })
+
+  it('dates the research: watched events, theses due for review, questions due, outlook revisits; never private profiles', async () => {
+    const at = (owner, kind, extra) => createEntry({ ownerKind: 'platform_agent', ownerId: owner, session: '2026-12-04', ...extra, kind }, o())
+    await at('victor', 'watch_item', { status: 'scheduled', title: 'December CPI release', eventDate: '2026-12-12', eventDateBasis: 'estimated', body: { eventType: 'macro', expectation: 'No regime change.' } })
+    await at('victor', 'thesis', { status: 'investigating', title: 'Risk-off regime', dueSession: '2027-01-10', body: { statement: 'Risk-off persists.', conviction: 0.8 } })
+    await at('evelyn', 'question', { status: 'open', title: 'Is the trend broken?', dueSession: '2026-12-20', body: { question: 'Is the trend broken?' } })
+    await at('evelyn', 'outlook', { status: 'published', title: 'Month ahead outlook', body: { horizon: 'monthly', coversThrough: '2027-01-04', stance: 'Defensive.' } })
+    await at('maya', 'watch_item', { status: 'scheduled', title: 'Private event', eventDate: '2026-12-10', eventDateBasis: 'confirmed', body: { eventType: 'earnings' } })
+    await at('victor', 'thesis', { status: 'investigating', title: 'Too far out', dueSession: '2027-09-01', body: { statement: 'Later.' } })
+
+    const c = await researchCalendar({ now: new Date('2026-12-05T20:00:00Z') }, o())
+    expect(c).toMatchObject({ today: '2026-12-05', from: '2026-11-21', to: '2027-03-05' })
+    expect(c.items.map(i => [i.date, i.type, i.author.handle, i.title])).toEqual([
+      ['2026-12-12', 'economic', 'victor', 'December CPI release'],
+      ['2026-12-20', 'investigation', 'evelyn', 'Is the trend broken?'],
+      ['2027-01-04', 'outlook_revisit', 'evelyn', 'Month ahead outlook'],
+      ['2027-01-10', 'thesis_review', 'victor', 'Risk-off regime']
+    ])
+    expect(c.items[0]).toMatchObject({ dateBasis: 'estimated', text: 'No regime change.' })
   })
 })

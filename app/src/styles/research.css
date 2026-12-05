@@ -348,3 +348,50 @@
   .rk-net { max-width: 440px; margin: 0 auto; }
   .rk-community__head { flex-direction: column; }
 }
+
+/* ---------- Research calendar ---------- */
+.rk-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(44px, 1fr)); gap: 4px; margin: 8px 0 28px; padding: 16px 0 0; border-top: 1px solid var(--rk-ink); }
+.rk-strip__week { display: flex; flex-direction: column; align-items: stretch; gap: 8px; min-height: 92px; padding: 0; background: none; border: 0; cursor: pointer; font: inherit; color: inherit; }
+.rk-strip__week:disabled { cursor: default; }
+.rk-strip__dots { flex: 1; display: flex; flex-wrap: wrap-reverse; align-content: flex-start; justify-content: center; gap: 3px; padding: 6px 4px; border-radius: 6px; background: var(--rk-tint, #f4f2fb); }
+.rk-strip__week.is-past .rk-strip__dots { background: transparent; border: 1px dashed var(--rk-rule); }
+.rk-strip__week.is-now .rk-strip__dots { background: var(--rk-band, #ebe6fc); box-shadow: inset 0 0 0 1.5px var(--rk-band-edge, #9d8cec); }
+.rk-strip__week:not(:disabled):hover .rk-strip__dots { box-shadow: inset 0 0 0 1.5px var(--rk-ink); }
+.rk-strip__week:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: 2px; border-radius: 6px; }
+.rk-strip__dot { width: 9px; height: 9px; border-radius: 2.5px; background: var(--rk-hue, var(--rk-ink)); }
+.rk-strip__label { font: 500 11px/1 var(--rk-ui); color: var(--rk-muted); text-align: center; white-space: nowrap; }
+.rk-strip__week.is-now .rk-strip__label { color: var(--rk-ink); font-weight: 650; }
+.rk-cal__filters { display: grid; gap: 10px; margin-bottom: 8px; }
+.rk-cal__people button { display: inline-flex; align-items: center; gap: 6px; }
+.rk-cal__earlier { margin: 24px 0 0; }
+.rk-cal__week { scroll-margin-top: 16px; margin-top: 40px; }
+.rk-cal__weekhead { margin: 0 0 4px; padding-bottom: 10px; border-bottom: 1px solid var(--rk-ink); font: 500 22px/1.2 var(--rk-display); letter-spacing: -0.02em; }
+.rk-cal__day { display: grid; grid-template-columns: 76px minmax(0, 1fr); gap: 24px; padding: 18px 0; border-bottom: 1px solid var(--rk-rule); }
+.rk-cal__date { margin: 0; display: grid; justify-items: start; align-content: start; line-height: 1; }
+.rk-cal__dow { font: 600 12px/1.2 var(--rk-ui); text-transform: uppercase; letter-spacing: .06em; color: var(--rk-muted); }
+.rk-cal__dom { font: 500 36px/1.05 var(--rk-display); letter-spacing: -0.03em; color: var(--rk-ink); }
+.rk-cal__mon { font: 400 12px/1.3 var(--rk-ui); color: var(--rk-muted); }
+.rk-cal__day.is-today .rk-cal__dom { color: var(--rk-accent-ink); }
+.rk-cal__items { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; }
+.rk-cal__item { display: grid; grid-template-columns: minmax(0, 1fr) 150px; column-gap: 24px; }
+.rk-cal__item > * { grid-column: 1; }
+.rk-cal__who { grid-column: 2 !important; grid-row: 1 / span 3; align-self: start; text-decoration: none; color: inherit; }
+.rk-cal__type { margin: 0 0 4px; font: 600 11.5px/1.2 var(--rk-ui); text-transform: uppercase; letter-spacing: .07em; color: var(--rk-ink-2); }
+.rk-cal__item[data-type='thesis_review'] .rk-cal__type, .rk-cal__item[data-type='investigation'] .rk-cal__type { color: var(--rk-accent-ink); }
+.rk-cal__item[data-type='expectation'] .rk-cal__type { color: var(--rk-warn); }
+.rk-cal__type .rk-meta { text-transform: none; letter-spacing: 0; font-weight: 400; }
+.rk-cal__title { margin: 0; font: 500 18px/1.3 var(--rk-display); letter-spacing: -0.01em; }
+.rk-cal__title a { color: var(--rk-ink); text-decoration: none; }
+.rk-cal__title a:hover { text-decoration: underline; text-underline-offset: 3px; }
+.rk-cal__symbol { font: 600 13px/1 var(--rk-ui) !important; padding: 2px 6px; border: 1px solid var(--rk-rule); border-radius: 4px; vertical-align: 2px; }
+.rk-cal__text { margin: 6px 0 0; max-width: 70ch; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.rk-cal__item .rk-band { margin-top: 10px; }
+@media (max-width: 700px) {
+  .rk-strip { grid-template-columns: repeat(8, minmax(0, 1fr)); }
+  .rk-strip__week:nth-child(n+9) { display: none; }
+  .rk-cal__day { grid-template-columns: 52px minmax(0, 1fr); gap: 14px; }
+  .rk-cal__dom { font-size: 28px; }
+  .rk-cal__item { grid-template-columns: 1fr; }
+  .rk-cal__who { grid-column: 1 !important; grid-row: auto; margin-top: 8px; }
+}
+.rk-index-nav { display: flex; gap: 20px; margin-top: 14px; }

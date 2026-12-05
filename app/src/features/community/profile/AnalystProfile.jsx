@@ -170,7 +170,7 @@ function Record({ r, history, name }) {
                   <strong>{x.symbol ?? x.title}</strong> · {x.grade ? (x.grade.result === 'pass' ? 'Passed Alpha Engine’s grading' : x.grade.result === 'fail' ? 'Missed, graded by Alpha Engine' : 'Not gradeable') : 'Awaiting Alpha Engine’s grade'}
                 </p>
                 <p>{x.expectation}</p>
-                {x.check ? <RangeBand lower={x.check.lower} upper={x.check.upper} observed={x.grade?.observed ?? null} result={x.grade?.result ?? null} label={`${x.check.symbol} expectation`} /> : null}
+                {x.check ? <RangeBand lower={x.check.lower} upper={x.check.upper} observed={x.grade?.observedClose ?? null} result={x.grade?.result ?? null} label={`${x.check.symbol} expectation`} /> : null}
               </li>
             ))}
           </ul>

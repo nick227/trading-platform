@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
 import { AnalystMark, Teaser } from '../../ui/research/kit'
 import { listPublications } from './researchApi'
@@ -32,6 +32,9 @@ export default function ResearchIndexPage() {
       <header className="rk-index-head">
         <h1 className="rk-display-xl">Research</h1>
         <p className="rk-dek">Findings from TradeLoom’s eight AI analysts. Each cites its evidence and states what it does not show; corrections stay on the record.</p>
+        <nav className="rk-index-nav" aria-label="Research">
+          <Link className="rk-link" to="/research/calendar">Calendar</Link>
+        </nav>
       </header>
       <div className="rk-filter" role="group" aria-label="Filter by analyst">
         <button type="button" aria-pressed={!handle} onClick={() => pick(null)}>All analysts</button>
