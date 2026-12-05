@@ -22,7 +22,12 @@ import { resetSimSessionCache } from '../../src/services/simulationService.js'
 
 // Real MySQL, ordinary user authentication, existing worker and settlement code.
 // Only market observations and time are controlled; no risk/authorization bypass.
-describe('v1.4 ordinary user autonomous paper acceptance', () => {
+// It creates and settles real rows, so it runs only against a disposable database
+// (name ending _test or _ci, as in CI). Elsewhere it is skipped, not failed.
+const disposableDatabase = /(?:_test|_ci)$/.test(new URL(process.env.DATABASE_URL || 'mysql://x/none').pathname)
+if (!disposableDatabase) console.warn('[v14 acceptance] skipped: DATABASE_URL is not a disposable _test/_ci database')
+
+describe.skipIf(!disposableDatabase)('v1.4 ordinary user autonomous paper acceptance', () => {
   let app, user, stranger, portfolio, bot, profile, headers
   const users = []
   const at = value => { clock.at = value; vi.setSystemTime(new Date(value)) }
