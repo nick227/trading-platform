@@ -238,7 +238,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('bots-empty')).toBeInTheDocument()
   })
 
-  it('renders unified 6-column quantitative directory across People, Agents, Rules, and Lists without All tab, returns, or Action column', async () => {
+  it('gives each content type its own layout: members and strategies compare in tables, analysts and lists read as rosters', async () => {
     vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({
       profiles: [{ id: 'prof_1', handle: 'maya' }]
     })
@@ -402,8 +402,10 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByPlaceholderText('Search analysts or symbols')).toBeInTheDocument()
     expect(within(followingBar()).getByRole('tab', { name: 'Following' })).toBeEnabled()
     expect(screen.getByText('Evelyn')).toBeInTheDocument()
-    expect(screen.getByTestId('community-ai-mark')).toHaveTextContent('AI')
-    expect(screen.getByText('Simulated capital')).toBeInTheDocument()
+    // Analysts are a roster to recognise, not a trading table.
+    expect(screen.getByTestId('community-catalog').tagName).toBe('UL')
+    expect(screen.queryByRole('columnheader')).not.toBeInTheDocument()
+    expect(screen.queryByText('Simulated capital')).not.toBeInTheDocument()
     expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
 
     // Strategies: AI and rule strategies together; no filters apply
@@ -417,6 +419,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Buy with a stop')).toBeInTheDocument()
     expect(screen.getByText('Every 30 days')).toBeInTheDocument()
     expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
+    expect(screen.getAllByRole('columnheader').map(h => h.textContent.replace(/[↕↑↓]/g, '').trim())).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades'])
 
     // Lists tab shows List types only
     fireEvent.click(screen.getByRole('tab', { name: 'Lists' }))
@@ -425,11 +428,11 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(within(screen.getByRole('tablist', { name: 'List types' })).getByRole('tab', { name: 'All lists' })).toBeEnabled()
     expect(screen.getByText('Broad Market')).toBeInTheDocument()
     expect(screen.getByText('Proposed total')).toBeInTheDocument()
-    expect(screen.getByText('One-time')).toBeInTheDocument()
+    expect(screen.getByTestId('community-catalog').tagName).toBe('UL')
 
     // Back to Analysts and click a row to navigate to profile detail
     fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
-    fireEvent.click(screen.getByText('Evelyn').closest('tr'))
+    fireEvent.click(screen.getByText('Evelyn').closest('a'))
     expect(screen.getByText('Profile Detail')).toBeInTheDocument()
   })
 
@@ -574,7 +577,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getAllByText('No Alpha Engine research for SPY yet, so no trade.')).toHaveLength(1)
   })
 
-  it('surfaces durable evaluation heartbeats on zero-trade Community rows and PublicProfilePage without changing the 6-column table', async () => {
+  it('surfaces durable evaluation heartbeats on zero-trade Community rows and PublicProfilePage', async () => {
     vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({
       profiles: [
         {
@@ -607,9 +610,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
       </MemoryRouter>
     )
 
-    const headers = (await screen.findAllByRole('columnheader')).map((h) => h.textContent.replace(/[↕↑↓]/g, '').trim())
-    expect(headers).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades', 'Last activity'])
-    expect(screen.getByText('Checked · Weekly schedule')).toBeInTheDocument()
+    // The analysts roster keeps the latest evaluation beside each analyst.
+    expect(await screen.findByText('Checked · Weekly schedule')).toBeInTheDocument()
 
     cleanup()
     vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
