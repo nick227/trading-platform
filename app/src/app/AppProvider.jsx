@@ -1,4 +1,4 @@
-import { createContext, useContext, useReducer } from 'react'
+import { createContext, useContext, useMemo, useReducer } from 'react'
 
 const AppCtx = createContext()
 
@@ -28,9 +28,10 @@ function reducer(state, action){
 
 export function AppProvider({ children }){
   const [state, dispatch] = useReducer(reducer, initial)
+  const value = useMemo(() => ({ state, dispatch }), [state])
 
   return (
-    <AppCtx.Provider value={{ state, dispatch }}>
+    <AppCtx.Provider value={value}>
       {children}
     </AppCtx.Provider>
   )
