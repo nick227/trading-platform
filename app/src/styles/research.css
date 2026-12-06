@@ -462,3 +462,40 @@
   .rk-persps__backdrop .rk-label { grid-row: auto; }
   .rk-persps__grid { grid-template-columns: 1fr; }
 }
+
+/* ── Research charts ─────────────────────────────────────────────── */
+.rk-chart { margin: 0; display: grid; gap: 10px; min-width: 0; --c: var(--rk-hue, var(--rk-accent)); }
+.rk-chart > div[role="img"] { min-width: 0; }
+.rk-chart svg { display: block; overflow: visible; }
+.rk-chart__head { display: grid; gap: 2px; }
+.rk-chart__title { font: 600 15px/1.3 var(--rk-ui); color: var(--rk-ink); }
+.rk-chart__caption { font: 400 13px/1.4 var(--rk-ui); color: var(--rk-muted); }
+.rk-chart__grid, .rk-chart__axis { stroke: var(--rk-rule); stroke-width: 1; }
+.rk-chart__zero { stroke: var(--rk-rule-strong); stroke-width: 1; }
+.rk-chart__tick, .rk-chart__rowlabel, .rk-chart__note { font: 400 11px/1 var(--rk-ui); fill: var(--rk-muted); font-variant-numeric: tabular-nums; }
+.rk-chart__rowlabel { font-size: 12px; fill: var(--rk-ink-2); }
+.rk-chart__end, .rk-chart__value { font: 600 12px/1 var(--rk-ui); fill: var(--rk-ink); font-variant-numeric: tabular-nums; }
+.rk-chart__line { fill: none; stroke: var(--c); stroke-width: 2; stroke-linejoin: round; stroke-linecap: round; }
+.rk-chart__dot { fill: var(--c); stroke: var(--rk-paper, #fff); stroke-width: 2; }
+.rk-chart__dot--soft { fill-opacity: .85; }
+.rk-chart__peer { fill: var(--rk-rule-strong); stroke: var(--rk-paper, #fff); stroke-width: 2; }
+.rk-chart__band { fill: var(--c); fill-opacity: .1; }
+.rk-chart__band--inner { fill-opacity: .14; }
+.rk-chart__marker { stroke: var(--rk-ink-2); stroke-width: 1; }
+.rk-chart__cross { stroke: var(--rk-rule-strong); stroke-width: 1; }
+.rk-chart__median { stroke: var(--rk-ink-2); stroke-width: 1.5; }
+.rk-chart__median--hue { stroke: var(--c); stroke-width: 2; }
+.rk-chart__bar { fill: var(--c); fill-opacity: .35; }
+.rk-chart__bar.is-last { fill-opacity: 1; }
+.rk-chart__range { stroke: var(--c); stroke-opacity: .3; stroke-width: 4; stroke-linecap: round; }
+.rk-chart__range--iqr { stroke-opacity: .6; stroke-width: 8; }
+.rk-chart__readout { margin: 2px 0 0; min-height: 1.3em; font: 400 12px/1.3 var(--rk-ui); color: var(--rk-muted); }
+.rk-chart__group { margin: 8px 0 0; font: 600 12px/1.3 var(--rk-ui); color: var(--rk-ink-2); }
+.rk-chart__strip { margin-top: 6px; }
+.rk-chart__table summary { cursor: pointer; width: fit-content; font: 500 12px/1.3 var(--rk-ui); color: var(--rk-muted); }
+.rk-chart__table summary:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: 2px; }
+.rk-chart__table table { margin-top: 8px; width: 100%; border-collapse: collapse; font: 400 13px/1.4 var(--rk-ui); }
+.rk-chart__table th, .rk-chart__table td { padding: 5px 8px 5px 0; border-bottom: 1px solid var(--rk-rule); text-align: left; }
+.rk-chart__table td { text-align: right; }
+.rk-chart__table thead th { color: var(--rk-muted); font-weight: 500; }
+.rk-figures { display: grid; gap: 32px; margin: 28px 0 8px; }

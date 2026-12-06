@@ -3,6 +3,7 @@ import { researchNetwork } from '../services/researchLedger/network.js'
 import { researchCalendar } from '../services/researchLedger/calendar.js'
 import { researchAccuracy } from '../services/researchLedger/accuracy.js'
 import { symbolResearch } from '../services/researchLedger/symbolResearch.js'
+import { publicationPrices } from '../services/researchLedger/publicationPrices.js'
 
 /** Public research: the AI personalities' publications. Read-only; no private ledgers. */
 export default async function publicResearchRoutes(app) {
@@ -18,6 +19,13 @@ export default async function publicResearchRoutes(app) {
     const data = await getPublication(request.params.id)
     if (!data) return reply.code(404).send({ error: { code: 'PUBLICATION_NOT_FOUND', message: 'This research publication does not exist or is not public.' } })
     reply.header('Cache-Control', 'public, max-age=60')
+    return { data }
+  })
+
+  app.get('/findings/:id/prices', async (request, reply) => {
+    const data = await publicationPrices(request.params.id)
+    if (!data) return reply.code(404).send({ error: { code: 'PUBLICATION_NOT_FOUND', message: 'This research publication does not exist or is not public.' } })
+    reply.header('Cache-Control', 'public, max-age=900')
     return { data }
   })
 

@@ -71,7 +71,8 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
   const citations = outLinks.filter(l => l.evidenceId).flatMap(l => {
     const e = evidenceRows.find(r => r.id === l.evidenceId)
     return e ? [{ relation: l.relation, note: l.note ?? null, title: e.title, summary: e.summary ?? null, sourceKind: e.sourceKind,
-      evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null }] : []
+      evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
+      chart: e.provenance?.chart ?? null }] : []
   })
 
   // What the finding answers or supports, as written in the ledger.

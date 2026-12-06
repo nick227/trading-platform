@@ -23,6 +23,14 @@ function rangeText(pr) {
     `${k}-session 80% range ${usd(h[k].lower80)}–${usd(h[k].upper80)} (50%: ${usd(h[k].lower50)}–${usd(h[k].upper50)})`).join('; ')
 }
 
+/** The cited ranges as a chart series: today's close and the 50% and 80% bounds per horizon. */
+function rangeChart(symbol, session, pr) {
+  const h = pr?.horizons ?? {}
+  const horizons = Object.fromEntries(['5', '21'].filter(k => h[k]).map(k => [k, {
+    lower80: h[k].lower80 ?? null, upper80: h[k].upper80 ?? null, lower50: h[k].lower50 ?? null, upper50: h[k].upper50 ?? null }]))
+  return typeof pr?.close === 'number' && Object.keys(horizons).length ? { type: 'range', symbol, session, close: pr.close, horizons } : null
+}
+
 function baseRateText(br) {
   if (!br || br.status !== 'available') return null
   const views = (br.views ?? []).map(v => {
@@ -85,7 +93,7 @@ export async function buildEvidencePack({ handle, request, session, engine, pris
       add('range_and_base_rates', `${symbol} ranges and base rates ${session}`,
         `${symbol} close ${usd(b.priceRange?.close)}. ${rangeText(b.priceRange)}. Ranges describe move size, not direction. ` +
         `Base rates: ${baseRateText(b.baseRates) ?? 'none'}. Directional signal: ${b.directionalSignal?.status ?? 'n/a'}.`,
-        { type: 'engine', record: b })
+        { type: 'engine', record: { ...b, chart: rangeChart(symbol, session, b.priceRange) } })
     } catch (e) { errors.push(`context ${symbol}: ${e.statusCode === 404 ? 'not published for this session' : e.message}`) }
   }
 
