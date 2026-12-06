@@ -50,8 +50,10 @@ describe('Stocks directory', () => {
     expect(get.mock.calls.some(call => String(call[0]).includes('discovery'))).toBe(false)
 
     expect(screen.getByRole('button', { name: 'Last' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Bid' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Volume' })).toBeInTheDocument()
+    // No quotes in view: Bid, Ask and Volume are left out rather than shown as columns of dashes.
+    expect(screen.queryByRole('button', { name: 'Bid' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Volume' })).not.toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Last' }))
     await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ sort: 'price', dir: 'desc' })))
 

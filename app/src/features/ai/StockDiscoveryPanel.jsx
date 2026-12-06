@@ -2,16 +2,34 @@ import { Link } from 'react-router-dom'
 import { money, signedPct, shares, tone } from '../../ui/format'
 import { rowChange, rowName, rowPrice, rowSymbol } from '../assets/directoryModel'
 
+// `wide` columns give way on phones; `value` columns with no data in view are left out entirely.
 const COLUMNS = [
-  { key: 'symbol', label: 'Symbol', numeric: false },
-  { key: 'name', label: 'Name', numeric: false },
-  { key: 'sector', label: 'Sector', numeric: false },
-  { key: 'price', label: 'Last', numeric: true },
-  { key: 'change', label: 'Change', numeric: true },
-  { key: 'bid', label: 'Bid', numeric: true },
-  { key: 'ask', label: 'Ask', numeric: true },
-  { key: 'volume', label: 'Volume', numeric: true }
+  { key: 'symbol', label: 'Symbol', numeric: false, col: 'is-symbol' },
+  { key: 'name', label: 'Name', numeric: false, col: 'is-name' },
+  { key: 'sector', label: 'Sector', numeric: false, col: 'is-sector', wide: true },
+  { key: 'price', label: 'Last', numeric: true, col: 'is-num' },
+  { key: 'change', label: 'Change', numeric: true, col: 'is-num', value: rowChange },
+  { key: 'bid', label: 'Bid', numeric: true, col: 'is-num', wide: true, value: r => r.bid },
+  { key: 'ask', label: 'Ask', numeric: true, col: 'is-num', wide: true, value: r => r.ask },
+  { key: 'volume', label: 'Volume', numeric: true, col: 'is-num', wide: true, value: r => r.volume }
 ]
+const present = v => v != null && v !== '' && Number.isFinite(Number(v))
+const cellClass = (column, extra = '') => [column.numeric && 'is-numeric', column.wide && 'is-wide', extra].filter(Boolean).join(' ') || undefined
+
+function cell(column, row) {
+  switch (column.key) {
+    case 'symbol': {
+      const symbol = rowSymbol(row)
+      return symbol ? <Link to={`/assets/${encodeURIComponent(symbol)}`}>{symbol}</Link> : '—'
+    }
+    case 'name': return rowName(row) || '—'
+    case 'sector': return row.sector || '—'
+    case 'price': return <>{money(rowPrice(row))}{row.freshness && row.freshness !== 'fresh' ? <small className="tl-muted"> {row.freshness}</small> : null}</>
+    case 'change': return signedPct(rowChange(row))
+    case 'volume': return shares(row.volume)
+    default: return money(row[column.key])
+  }
+}
 
 export default function StockDiscoveryPanel({
   rows = [],
@@ -27,6 +45,7 @@ export default function StockDiscoveryPanel({
   onPage
 }) {
   const pages = Math.max(1, Math.ceil(total / pageSize))
+  const columns = COLUMNS.filter(column => !column.value || rows.some(row => present(column.value(row))))
   return (
     <section aria-label="Stocks" data-testid="ai-stock-discovery">
       {status === 'loading' && <p role="status">Loading stocks…</p>}
@@ -36,22 +55,15 @@ export default function StockDiscoveryPanel({
         <div className="tl-stocks-table-wrap">
           <table className="tl-stocks-table" data-testid="stocks-table">
             <colgroup>
-              <col className="is-symbol" />
-              <col className="is-name" />
-              <col className="is-sector" />
-              <col className="is-num" />
-              <col className="is-num" />
-              <col className="is-num" />
-              <col className="is-num" />
-              <col className="is-num" />
+              {columns.map(column => <col key={column.key} className={[column.col, column.wide && 'is-wide'].filter(Boolean).join(' ')} />)}
               <col className="is-watch" />
             </colgroup>
             <thead>
               <tr>
-                {COLUMNS.map(column => {
+                {columns.map(column => {
                   const active = sort.key === column.key
                   return (
-                    <th key={column.key} scope="col" className={column.numeric ? 'is-numeric' : ''} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
+                    <th key={column.key} scope="col" className={cellClass(column)} aria-sort={active ? (sort.dir === 'asc' ? 'ascending' : 'descending') : 'none'}>
                       <button type="button" onClick={() => onSort?.(column.key)}>
                         {column.label}
                         {active && <span aria-hidden="true">{sort.dir === 'asc' ? '↑' : '↓'}</span>}
@@ -65,18 +77,16 @@ export default function StockDiscoveryPanel({
             <tbody>
               {rows.map(row => {
                 const symbol = rowSymbol(row)
-                const change = rowChange(row)
                 const watching = watched.includes(symbol)
                 return (
-                  <tr key={symbol || rowName(row)} data-testid={symbol ? `stock-row-${symbol}` : undefined}>
-                    <td>{symbol ? <Link to={`/assets/${encodeURIComponent(symbol)}`} onClick={() => onOpen?.(symbol)}>{symbol}</Link> : '—'}</td>
-                    <td>{rowName(row) || '—'}</td>
-                    <td className="tl-muted">{row.sector || '—'}</td>
-                    <td className="is-numeric tl-num" title={`${row.freshness ?? 'unknown'} · ${row.observedAt ?? 'Observation time unavailable'} · ${row.source ?? 'unknown source'}`}>{money(rowPrice(row))}<small className="tl-muted"> {row.freshness ?? 'unknown'}</small></td>
-                    <td className={`is-numeric tl-num ${tone(change)}`}>{signedPct(change)}</td>
-                    <td className="is-numeric tl-num">{money(row.bid)}</td>
-                    <td className="is-numeric tl-num">{money(row.ask)}</td>
-                    <td className="is-numeric tl-num">{shares(row.volume)}</td>
+                  <tr key={symbol || rowName(row)} data-testid={symbol ? `stock-row-${symbol}` : undefined} onClickCapture={e => { if (symbol && e.target.closest('a')) onOpen?.(symbol) }}>
+                    {columns.map(column => (
+                      <td key={column.key}
+                        className={cellClass(column, [column.numeric && 'tl-num', column.key === 'sector' && 'tl-muted', column.key === 'change' && tone(rowChange(row))].filter(Boolean).join(' '))}
+                        title={column.key === 'price' ? `${row.freshness ?? 'unknown'} · ${row.observedAt ?? 'Observation time unavailable'} · ${row.source ?? 'unknown source'}` : undefined}>
+                        {cell(column, row)}
+                      </td>
+                    ))}
                     <td>
                       {symbol && (
                         <button type="button" className="tl-stocks-watch" aria-pressed={watching} onClick={() => onWatch?.(symbol)}>

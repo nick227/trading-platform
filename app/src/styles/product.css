@@ -84,7 +84,7 @@
   --tl-gap-inline: 8px;
   --tl-gap-card: 24px;
   --tl-gap-section: 44px;
-  --tl-page-gutter-mobile: 16px;
+  --tl-page-gutter-mobile: 20px;
 
   /* Shadows & Elevation */
   --tl-shadow-sm: 0 1px 2px rgba(23, 23, 26, 0.05);
@@ -97,8 +97,9 @@
   --tl-dur-med: 200ms;
 
   /* Layout */
-  --tl-width: 1280px;
-  --tl-gutter: 24px;
+  /* Matches the research pages (--rk-page, --rk-gutter) so every page shares one edge. */
+  --tl-width: 1180px;
+  --tl-gutter: clamp(20px, 4vw, 40px);
 }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
@@ -147,12 +148,13 @@ body {
   gap: 16px;
   margin-bottom: var(--tl-gap-card);
 }
-.tl-title {
+/* One page-title style everywhere (same as the research pages' .rk-display-l). */
+.tl-title,
+:where(.tl-page) h1:not([class]) {
   margin: 0;
-  font-size: 30px;
-  line-height: 1.15;
-  font-weight: 650;
-  letter-spacing: -0.022em;
+  font: 500 clamp(30px, 4.2vw, 44px)/1.07 'Space Grotesk', var(--tl-font);
+  letter-spacing: -0.03em;
+  text-wrap: balance;
 }
 .tl-lede {
   margin: 6px 0 0;
@@ -197,10 +199,8 @@ body {
 }
 .tl-section-title {
   margin: 0;
-  font-size: var(--tl-text-section);
-  line-height: 1.3;
-  font-weight: 640;
-  letter-spacing: -0.012em;
+  font: 500 var(--tl-text-section)/1.2 'Space Grotesk', var(--tl-font);
+  letter-spacing: -0.015em;
 }
 .tl-section-title .tl-count { color: var(--tl-faint); font-weight: 500; margin-left: 6px; }
 .tl-section-aside { display: flex; align-items: center; gap: 8px; font-size: 14px; }
@@ -475,6 +475,12 @@ body {
 .tl-stack-related > * + * { margin-top: var(--tl-gap-related); }
 .tl-stack-card > * + * { margin-top: var(--tl-gap-card); }
 .tl-flow-chart, .tl-flow-card { margin-top: var(--tl-gap-card); }
+/* Question-and-answer status lists: one ruled row each, question as a quiet label. */
+.tl-flow-card dl { margin: 0; }
+.tl-flow-card dl > div { display: grid; grid-template-columns: minmax(0, 2fr) minmax(0, 3fr); gap: 4px 24px; padding: 12px 0; border-bottom: 1px solid var(--tl-line); }
+.tl-flow-card dt { color: var(--tl-muted); font-size: 13px; }
+.tl-flow-card dd { margin: 0; color: var(--tl-ink); font-size: 14px; }
+@media (max-width: 640px) { .tl-flow-card dl > div { grid-template-columns: minmax(0, 1fr); } }
 .tl-flow-metrics { margin-top: var(--tl-gap-card); }
 .tl-flow-notice { margin-top: var(--tl-gap-related); }
 .tl-flow-footer { margin-top: var(--tl-gap-section); }
@@ -847,8 +853,6 @@ div[style*='grid'] > .tl-field, .tl-grid > .tl-field { margin-top: 0; }
 /* ── Responsive ──────────────────────────────────────────────────────────── */
 
 @media (max-width: 720px) {
-  .tl-page { padding: 24px 18px 96px; }
-  .tl-title { font-size: 26px; }
   .tl-hero-value { font-size: 36px; }
   .tl-header { flex-direction: column; align-items: stretch; }
   .tl-header .tl-btn { align-self: flex-start; }
