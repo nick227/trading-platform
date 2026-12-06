@@ -16,7 +16,7 @@ describe('Shared agent experience',()=>{
     render(<AgentHeader title="Research Agent" kind="research" status="question_saved"
       description="Explore ideas" detail="No brokerage connection."/>)
     expect(screen.getByRole('heading',{name:'Research Agent',level:1})).toBeInTheDocument()
-    expect(screen.getByLabelText('Agent status: Ready for research')).toBeInTheDocument()
+    expect(screen.getByLabelText('Status: Ready for research')).toBeInTheDocument()
     expect(screen.getByText(/research has not started/)).toBeInTheDocument()
     expect(screen.getByText('No brokerage connection.')).toBeInTheDocument()
   })

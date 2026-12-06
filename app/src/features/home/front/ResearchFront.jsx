@@ -56,7 +56,7 @@ function WeekAhead({ events, checks }) {
           ))}
         </div>
       )}
-      <Link className="rk-link" to="/research/calendar">Full research calendar</Link>
+      <Link className="rk-link" to="/research/calendar">All upcoming research</Link>
     </aside>
   )
 }
@@ -231,7 +231,7 @@ export default function ResearchFront() {
 
           <section className={`rk-section ${wrong.length || !(p.wrong ?? []).length ? 'rk-front__split' : 'rk-front__solo'}`} aria-label="Research accuracy">
             <div>
-              <SectionHead title="Research accuracy" action={<Link to="/research/accuracy">Full accuracy record</Link>} />
+              <SectionHead title="Analyst track record" action={<Link to="/research/accuracy">Full track record</Link>} />
               {wrong.length === 0 ? <p className="rk-empty">No corrections or missed calls yet.</p> : (
                 <ul className="rk-list">
                   {wrong.slice(0, 3).map((w, i) => (

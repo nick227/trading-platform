@@ -505,7 +505,7 @@ export default function ResearchPartnerWorkspace() {
               <form className="rp-form" onSubmit={onSaveConfiguration}>
                 <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
                 <button className="rk-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
-                <p className="rk-meta">Saving writes the next configuration version. Existing conversations stay with this agent. The research objective stays unchanged.</p>
+                <p className="rk-meta">Saving writes the next configuration version. Existing conversations stay with this partner. The research objective stays unchanged.</p>
               </form>
             </section>}
           </section>}

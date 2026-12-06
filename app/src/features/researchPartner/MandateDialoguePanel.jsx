@@ -61,7 +61,7 @@ export default function MandateDialoguePanel({ partner, onApproved, initialMessa
         placeholder="Focus on energy infrastructure with stable cash flow..." />
       <label className="rp-ai-optin">
         <input type="checkbox" checked={useAI} onChange={e => setUseAI(e.target.checked)} />
-        Use AI to interpret my instructions (requires an enabled model budget)
+        Use AI to interpret my instructions (only when AI research is turned on)
       </label>
       <button className="tl-btn tl-btn--secondary" disabled={busy || (draft?.transcript?.length ?? 0) >= 10} type="submit">
         {draft ? 'Add to research direction' : 'Start research conversation'}

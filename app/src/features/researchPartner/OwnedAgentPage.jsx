@@ -34,7 +34,7 @@ export default function OwnedAgentPage() {
     })
   }, [id])
 
-  useEffect(() => { load().catch(err => setError(err.serverMessage || err.message || 'This agent could not be loaded.')) }, [load])
+  useEffect(() => { load().catch(err => setError(err.serverMessage || err.message || 'This Research Partner could not be loaded.')) }, [load])
 
   const save = async event => {
     event.preventDefault()
@@ -86,9 +86,9 @@ export default function OwnedAgentPage() {
 
   return (
     <main className="tl-page" data-testid="owned-agent-page">
-      <SmartBack href="/profile/programs" label="Programs" />
+      <SmartBack href="/profile/programs" label="Bots" />
       {error && <p role="alert">{error}</p>}
-      {!partner && !error && <p role="status">Loading agent…</p>}
+      {!partner && !error && <p role="status">Loading Research Partner…</p>}
       {partner && content && form && <>
         <header className="tl-add__heading"><h1>{partner.name}</h1></header>
         <p className="tl-add__lead">Configuration v{partner.configuration.version}. Paper only.</p>

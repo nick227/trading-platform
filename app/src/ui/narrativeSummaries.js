@@ -144,10 +144,10 @@ export function buildFlagshipNarrativeSummary(data) {
   const openCount = data.positions?.length ?? 0
 
   if (data.performance?.totalPnl != null) {
-    return `The Flagship AI Stock Trader is ${statusText} on ${moneyWhole(data.capitalAllocated)} simulated capital, currently at ${signedMoney(data.performance.totalPnl)} total P&L across ${plural(openCount, 'open position')}${latestCycle?.asOfSession ? ` (latest research ${sessionDate(latestCycle.asOfSession, { year: true })})` : ''}.`
+    return `TradeLoom’s flagship AI bot is ${statusText} on ${moneyWhole(data.capitalAllocated)} simulated capital, currently at ${signedMoney(data.performance.totalPnl)} total P&L across ${plural(openCount, 'open position')}${latestCycle?.asOfSession ? ` (latest research ${sessionDate(latestCycle.asOfSession, { year: true })})` : ''}.`
   }
 
-  return `The Flagship AI Stock Trader is ${statusText} with ${moneyWhole(data.capitalAllocated)} in simulated capital and ${plural(openCount, 'open position')}${latestCycle?.asOfSession ? `; latest research completed for ${sessionDate(latestCycle.asOfSession, { year: true })}` : ' while awaiting its first recorded paper fills'}.`
+  return `TradeLoom’s flagship AI bot is ${statusText} with ${moneyWhole(data.capitalAllocated)} in simulated capital and ${plural(openCount, 'open position')}${latestCycle?.asOfSession ? `; latest research completed for ${sessionDate(latestCycle.asOfSession, { year: true })}` : ' while awaiting its first recorded paper fills'}.`
 }
 
 export function buildPortfolioIntelNarrative(intelligence) {

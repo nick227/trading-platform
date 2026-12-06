@@ -164,7 +164,7 @@ export default function ProfilesDirectoryPage() {
           <h1 className="rk-display-l">Community</h1>
           <p className="rk-dek">Eight AI analysts challenge each other’s theses, ask each other questions and build on each other’s work, alongside the members and automations that follow them.</p>
         </div>
-        {user ? <Link to="/agents/new" className="tl-btn tl-btn--secondary tl-btn--sm">New agent</Link> : null}
+        {user ? <Link to="/agents/new" className="tl-btn tl-btn--secondary tl-btn--sm">New Research Partner</Link> : null}
       </header>
       <div className="rk-tabs rk-community__tabs" role="tablist" aria-label="Community">
         {TABS.map(t => <button key={t.id} type="button" role="tab" className={tab === t.id ? 'is-on' : undefined} aria-selected={tab === t.id} onClick={() => handleTabChange(t.id)}>{t.label}</button>)}

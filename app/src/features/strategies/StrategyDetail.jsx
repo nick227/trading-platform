@@ -422,7 +422,7 @@ export default function StrategyDetail() {
 
         {!isAi && s.workshopAvailable === true && (
           <div className="tl-program-header__action">
-            <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Add rule</Link>
+            <Link to={customizeHref} className="tl-btn tl-btn--primary" data-testid="open-in-workshop">Add bot</Link>
             <span className="tl-program-cta-note">Paper money</span>
           </div>
         )}
@@ -436,7 +436,7 @@ export default function StrategyDetail() {
       )}
 
       {/* 2. Single 4-item Setup Bar */}
-      <dl className="tl-setup-bar" data-testid="program-settings" aria-label="Program setup">
+      <dl className="tl-setup-bar" data-testid="program-settings" aria-label="Setup">
         {setupItems.map((item) => (
           <div className="tl-setup-bar__item" key={item.key}>
             <dt>{item.label}</dt>
@@ -542,7 +542,7 @@ export default function StrategyDetail() {
             {bot && <p data-testid="recorded-performance">{liveStatusLine(bot)}</p>}
             <p>
               {isAi
-                ? 'AI agents are tracked forward on live paper trading instead of historical backtests.'
+                ? 'AI strategies are tracked forward on live paper trading instead of historical backtests.'
                 : isResearch
                   ? 'Alpha Engine research rules can’t be backtested historically.'
                   : emptyHistorical.description}

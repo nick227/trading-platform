@@ -84,7 +84,7 @@ function PaperSimulationSection({ data, state, refresh }) {
       {state.status === 'ready' && data?.brief && <AiBotBrief brief={data.brief} />}
       {state.status === 'ready' && data?.status === 'not_initialized' && (
         <div className="tl-ai-selected__empty" data-testid="flagship-uninitialized">
-          <h4>Awaiting beta initialization</h4>
+          <h4>No activity recorded yet</h4>
           <p>
             No recorded paper-trading decisions or fills are published for this window yet. Activity and simulated holdings will appear here once recorded.
           </p>
@@ -369,7 +369,7 @@ export default function StockTraderDashboard() {
               ))}
             </ul>
           ) : (
-            <p className="rk-empty">No open commissioned experiments in queue right now.</p>
+            <p className="rk-empty">No experiments are waiting in the lab right now.</p>
           )}
         </div>
       </section>
@@ -396,7 +396,7 @@ export default function StockTraderDashboard() {
         </div>
 
         <div>
-          <SectionHead title="Research accuracy" action={<Link to="/research/accuracy">Accuracy record</Link>} />
+          <SectionHead title="Analyst track record" action={<Link to="/research/accuracy">Full track record</Link>} />
           <p className="rk-meta" style={{ marginBottom: '14px' }}>
             Alpha Engine independently evaluates measurable expectations. Previous findings, corrections and unsuccessful hypotheses remain part of each analyst&apos;s public research history.
           </p>

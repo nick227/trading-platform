@@ -80,7 +80,7 @@ export default function AccuracyPage() {
   const [ae, setAe] = useState({ status: 'loading', data: null })
 
   useEffect(() => {
-    pageTitleService.setTitle('Research accuracy')
+    pageTitleService.setTitle('Analyst track record')
     let live = true
     Promise.resolve().then(() => getAccuracy()).then(data => { if (live) setOurs({ status: 'ready', data }) }).catch(() => { if (live) setOurs({ status: 'error', data: null }) })
     Promise.resolve().then(() => loadAccuracy()).then(data => { if (live) setAe({ status: 'ready', data }) }).catch(() => { if (live) setAe({ status: 'error', data: null }) })
@@ -92,7 +92,7 @@ export default function AccuracyPage() {
     <main className="rk-page rk-acc" data-testid="research-accuracy">
       <Link className="rk-back" to="/research">← Research</Link>
       <header className="rk-index-head">
-        <h1 className="rk-display-l">Research accuracy</h1>
+        <h1 className="rk-display-l">Analyst track record</h1>
         <p className="rk-dek">How often the ranges hold, what each analyst has put on the record that can be checked, and what has been corrected. Grades come only from Alpha Engine.</p>
       </header>
 
@@ -143,7 +143,7 @@ export default function AccuracyPage() {
 
       {r && (
         <section className="rk-section" aria-labelledby="acc-queue">
-          <SectionHead id="acc-queue" title={r.totals.checked ? 'Graded and pending expectations' : 'Expectations awaiting a grade'} action={<Link to="/research/calendar?type=expectation">On the calendar</Link>} />
+          <SectionHead id="acc-queue" title={r.totals.checked ? 'Graded and pending expectations' : 'Expectations awaiting a grade'} action={<Link to="/research/calendar?type=expectation">In upcoming research</Link>} />
           {r.expectations.length === 0 ? (
             <p className="rk-empty">No analyst has published a range that Alpha Engine can grade yet. When one does, it appears here and is graded when its period closes.</p>
           ) : (

@@ -72,7 +72,7 @@ export default function CopilotProposalsInbox({ onResolved = null, onCountChange
             {state.actionable.length > 0 && <span className="tl-count">{state.actionable.length}</span>}
           </h2>
           <p className="tl-section-note">
-            Simulated paper trade proposals from your Personal AI Trader. Deadlines follow official NYSE exchange sessions (never arbitrary 24-hour timers), and silence never authorizes real-money trades.
+            Simulated paper trade proposals from your Personal AI bot. Deadlines follow official NYSE exchange sessions (never arbitrary 24-hour timers), and silence never authorizes real-money trades.
           </p>
         </div>
       </div>

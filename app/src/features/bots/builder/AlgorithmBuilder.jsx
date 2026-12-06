@@ -208,11 +208,11 @@ function LegacyAlgorithmBuilder() {
   if (loadError) {
     return (
       <main className="tl-page tl-builder">
-        <Link to="/profile/programs" className="tl-back">← Programs</Link>
+        <Link to="/profile/programs" className="tl-back">← Bots</Link>
         <h1 className="tl-title">Unavailable</h1>
         <p className="tl-lede">{loadError}</p>
         <div style={{ marginTop: 20 }}>
-          <Link to="/profile/programs" className="tl-btn tl-btn--primary">Go to Programs</Link>
+          <Link to="/profile/programs" className="tl-btn tl-btn--primary">Go to Bots</Link>
         </div>
       </main>
     )

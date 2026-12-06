@@ -95,7 +95,7 @@ export function AiTraderCatalogCard() {
             <span className="tl-strategy-catalog-card__family" data-testid="strategy-family-tag">Autonomous AI</span>
             <span className="tl-strategy-catalog-card__mode">Personalized</span>
           </div>
-          <h2>Personal AI Stock Trader</h2>
+          <h2>Personal AI bot</h2>
           <p className="tl-strategy-catalog-card__description">Researches stocks based on your preferred sectors, risk settings, and trade approval preferences.</p>
         </header>
         <section className="tl-strategy-catalog-card__evidence" aria-label="Published test results">

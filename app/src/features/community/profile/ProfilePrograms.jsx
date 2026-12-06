@@ -13,10 +13,10 @@ function title(program, profileName) {
 
 export default function ProfilePrograms({ handle, profileName, programs = [] }) {
   return (
-    <section className="tl-card-shell" data-testid="section-bots" aria-label="Programs">
-      <h2 className="tl-section-title">Programs</h2>
+    <section className="tl-card-shell" data-testid="section-bots" aria-label="Bots">
+      <h2 className="tl-section-title">Bots</h2>
       {!programs.length
-        ? <ContentState title="No programs" testId="bots-empty" />
+        ? <ContentState title="No bots" testId="bots-empty" />
         : programs.map(program => (
           <article key={program.slug || program.id} className="tl-program-card" data-testid="profile-bot-card">
             <h3>{program.slug ? <Link to={programPath(handle, program.slug)}>{title(program, profileName)}</Link> : title(program, profileName)}</h3>

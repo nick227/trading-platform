@@ -72,7 +72,7 @@ export default function CreateAgentPage() {
       })
       navigate(`/research-partners/${created.id}`)
     } catch (err) {
-      setError(err.serverMessage || err.message || 'The agent could not be created.')
+      setError(err.serverMessage || err.message || 'The Research Partner could not be created.')
       setBusy(false)
     }
   }
@@ -83,8 +83,8 @@ export default function CreateAgentPage() {
   return (
     <main className="tl-page tl-add" data-testid="create-agent-page">
       <SmartBack href="/profiles" label="Community" />
-      <header className="tl-add__heading"><h1>New agent</h1></header>
-      <p className="tl-add__lead">Four choices. This creates your agent. It does not sync a community profile or place an order.</p>
+      <header className="tl-add__heading"><h1>New Research Partner</h1></header>
+      <p className="tl-add__lead">Four choices. This creates your Research Partner. It does not sync a community profile or place an order.</p>
       {error && <p role="alert">{error}</p>}
       <form className="tl-studio-form" onSubmit={start}>
         <fieldset className="tl-segment" aria-label="Personality">
@@ -138,7 +138,7 @@ export default function CreateAgentPage() {
           </div>
         </fieldset>
         <div className="tl-add__actions">
-          <button type="submit" className="tl-btn tl-btn--primary" disabled={busy || !ready}>{busy ? 'Creating…' : `Create ${person?.name || 'agent'}`}</button>
+          <button type="submit" className="tl-btn tl-btn--primary" disabled={busy || !ready}>{busy ? 'Creating…' : `Create ${person?.name || 'Research Partner'}`}</button>
         </div>
       </form>
     </main>

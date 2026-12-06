@@ -69,9 +69,9 @@ export function programMeta(strategy) {
     ? AUTOMATION_PURPOSES[id]
     : hasCurated || published
       ? catalogOverview(strategy)
-      : 'A complete explanation of this program’s approach has not been published yet.'
+      : 'A complete explanation of this strategy’s approach has not been published yet.'
   return {
-    typeLabel: isAi ? 'AI Agent' : 'Rule',
+    typeLabel: isAi ? 'AI strategy' : 'Rule strategy',
     author: 'TradeLoom',
     purpose,
     isAi,

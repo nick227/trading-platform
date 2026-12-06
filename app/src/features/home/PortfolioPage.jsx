@@ -101,7 +101,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: sync.latestEvaluation?.evaluatedAt || sync.syncedSince,
         kind: 'decision',
         category: 'signal',
-        title: `${label}’s program is paused`,
+        title: `${label}’s bot is paused`,
         simulated: true
       }]
     }

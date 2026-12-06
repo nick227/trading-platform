@@ -87,7 +87,7 @@ export default function CalendarPage() {
   const analyst = params.get('analyst')
 
   useEffect(() => {
-    pageTitleService.setTitle('Research calendar')
+    pageTitleService.setTitle('Upcoming research')
     let live = true
     Promise.resolve().then(() => getCalendar())
       .then(data => { if (live) setState({ status: 'ready', data }) })
@@ -141,7 +141,7 @@ export default function CalendarPage() {
     <main className="rk-page rk-cal" data-testid="research-calendar">
       <Link className="rk-back" to="/research">← Research</Link>
       <header className="rk-index-head">
-        <h1 className="rk-display-l">Research calendar</h1>
+        <h1 className="rk-display-l">Upcoming research</h1>
         <p className="rk-dek">What the analysts are watching, and when their work comes due for review.</p>
       </header>
 
