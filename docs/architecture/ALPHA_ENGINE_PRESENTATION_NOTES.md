@@ -28,8 +28,9 @@ Alpha Engine code. Each item names what we saw on production (`/alpha-engine/sto
 4. **"SEC XBRL filings" → "SEC filings".** `StockDossierPage.jsx:221` ("Show all N SEC XBRL filings").
    XBRL is the transport format, not something a reader needs.
 5. **Methodology and experiment history behind disclosures.** On a phone the file is 4.5 screens before
-   the reader reaches the history table. Keep the conclusion, range, comparison and contradictions open;
-   put method notes and experiment history behind the same ruled disclosure the analyst profile uses
+   the reader reaches the history table. The page already folds two sections; extending that, keep the
+   conclusion, range, comparison and contradictions open and fold method notes and experiment history,
+   ideally in the same ruled disclosure the analyst profile uses
    (`.rk-disclosure` in `styles/research.css`, a line that opens).
 6. **Type scale.** Alpha Engine pages use 9 text sizes on the stock file; the rest of the product uses the
    8 `--tl-fs-*` tokens in `styles/product.css` (meta 13, ui 15, input 16, read 18, section 22, lead,
