@@ -1,5 +1,6 @@
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
+import { authPath } from '../../app/authDestination'
 import { money, sessionDate, signedPct, tone } from '../../ui/format'
 import { PendingValue } from './PendingValue'
 
@@ -13,7 +14,7 @@ function closeNote(quote, lastSession) {
 export default function StockIdentity({ symbol, company, identity, price, change, quote, lastSession, pending, notice }) {
   const { user } = useAuth()
   const name = identity?.name || company?.shortName || company?.longName || company?.name || company?.companyName || symbol
-  const tradeTo = user ? `/trade/${encodeURIComponent(symbol)}` : `/auth?next=${encodeURIComponent(`/trade/${symbol}`)}`
+  const tradeTo = user ? `/trade/${encodeURIComponent(symbol)}` : authPath(`/trade/${symbol}`)
   const sector = [identity?.sector ?? company?.sector, identity?.industry ?? company?.industry].filter(Boolean).join(' · ')
   const note = pending ? null : closeNote(quote, lastSession)
   return (

@@ -1,7 +1,8 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useLocation } from 'react-router-dom'
 import { get } from '../../api/client'
 import { useAuth } from '../../app/AuthProvider'
+import { authPath, locationPath } from '../../app/authDestination'
 import pageTitleService from '../../services/pageTitleService'
 import { money, signedMoney, ratioPct, sessionDate, shares, dateTime, tone } from '../../ui/format'
 import { evidenceLines } from '../../ui/evidenceText'
@@ -254,6 +255,7 @@ function PaperSimulationSection({ data, state, refresh }) {
 
 export default function StockTraderDashboard() {
   const { user, sessionLoading } = useAuth() || {}
+  const here = locationPath(useLocation())
   const [selectedHandle, setSelectedHandle] = useState('victor')
   const [pulse, setPulse] = useState(null)
   const [state, setState] = useState({ status: 'loading', data: null })
@@ -299,7 +301,7 @@ export default function StockTraderDashboard() {
           TradeLoom&apos;s AI analysts conduct ongoing financial research using company reports, economic data, historical market behavior and quantitative evidence from Alpha Engine. Each analyst has an independent research methodology, maintains long-term outlooks and publishes findings that can be examined over time.
         </p>
         <div className="rk-front__actions">
-          {!user && <Link className="rk-btn rk-btn--primary" to="/register">Create free account</Link>}
+          {!user && <Link className="rk-btn rk-btn--primary" to={authPath(here, 'register')}>Create free account</Link>}
           <Link className="rk-link" to="/research">All publications →</Link>
           <Link className="rk-link" to="/alpha-engine">Explore Alpha Engine →</Link>
         </div>
@@ -446,8 +448,8 @@ export default function StockTraderDashboard() {
           </div>
           {!user && !sessionLoading && (
             <div className="rk-front__actions">
-              <Link className="rk-btn rk-btn--primary" to="/register">Create free account</Link>
-              <Link className="rk-link" to="/auth">Sign in →</Link>
+              <Link className="rk-btn rk-btn--primary" to={authPath(here, 'register')}>Create free account</Link>
+              <Link className="rk-link" to={authPath(here, 'login')}>Sign in →</Link>
             </div>
           )}
           {user && (

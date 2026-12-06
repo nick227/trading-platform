@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
+import { authPath, locationPath } from '../app/authDestination'
 import { loadCommunityWorkspace } from '../features/community/communityApi'
 import { prefetchByPath } from '../app/pagePrefetch'
 import ModeBadge from './ModeBadge'
@@ -102,7 +103,7 @@ export default function Nav() {
                 const active = route.match(location.pathname)
                 return <Link key={route.path} to={route.path} className={`tl-nav-link${active ? ' is-active' : ''}${route.wide ? ' tl-nav-link--wide' : ''}`} aria-current={active ? 'page' : undefined}>{route.label}</Link>
               })}
-              <Link to="/auth" className="tl-nav-link">Sign in</Link>
+              <Link to={authPath(locationPath(location))} className="tl-nav-link">Sign in</Link>
             </>
           )}
         </div>
