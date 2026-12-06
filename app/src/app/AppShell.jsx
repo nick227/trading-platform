@@ -17,6 +17,7 @@ import PageSkeleton from '../components/PageSkeleton'
 import AdminRoute from '../features/admin/AdminRoute'
 import { DEFAULT_DESTINATION, authPath, locationPath, safeDestination } from './authDestination'
 import { useAuth } from './AuthProvider'
+import { KeepQueryRedirect, LegacyProfileBotRedirect } from './LegacyRedirects'
 import pageTitleService from '../services/pageTitleService'
 import { canonicalHandle, LEGACY_PROFILE_HANDLES, profilePath } from '../features/community/paths'
 
@@ -60,8 +61,13 @@ const SchedulePage = lazy(() => import('../features/community/SchedulePage'))
 
 function ProfileGate() {
   const { handle } = useParams()
+  const location = useLocation()
   const next = canonicalHandle(handle)
-  if (next !== String(handle || '').toLowerCase()) return <Navigate to={profilePath(next)} replace />
+  if (next !== String(handle || '').toLowerCase()) {
+    // Keep the rest of the path (e.g. a bot) when a retired handle is renamed.
+    const rest = location.pathname.split('/').slice(3).join('/')
+    return <Navigate to={`${profilePath(next)}${rest ? `/${rest}` : ''}${location.search}`} replace />
+  }
   return <PublicProfilePage />
 }
 
@@ -92,12 +98,6 @@ function BotHistoryRedirect() {
 /** "/" — public explanatory homepage for both guests and signed-in visitors. */
 function HomeRoute() {
   return <Welcome />
-}
-
-/** AI Trader is now Analysts; old links keep their query and section anchor. */
-function AnalystsRedirect() {
-  const location = useLocation()
-  return <Navigate to={`/analysts${location.search}${location.hash}`} replace />
 }
 
 function CommunityCatalogRedirect() {
@@ -131,7 +131,7 @@ function AppLayout() {
       '/profiles': 'Community',
       '/buy-lists': 'List',
       '/lists': 'List',
-      '/agents/new': 'New Research Partner',
+      '/research-partners/new': 'New Research Partner',
       '/research': 'Research',
       '/research-partners': 'Research Partner',
       '/opportunities': 'Stocks',
@@ -220,8 +220,9 @@ export function AppShell() {
         </Route>
         <Route path="/tasks" element={<Navigate to="/admin/tasks" replace />} />
         <Route path="/tasks/:taskId" element={<LegacyTaskRedirect />} />
-        <Route path="/my-agents" element={<Navigate to="/agents/new" replace />} />
-        <Route path="/agents/new" element={<Protected><Suspense fallback={<PageSkeleton />}><CreateAgentPage /></Suspense></Protected>} />
+        <Route path="/my-agents" element={<Navigate to="/research-partners/new" replace />} />
+        <Route path="/agents/new" element={<KeepQueryRedirect to="/research-partners/new" />} />
+        <Route path="/research-partners/new" element={<Protected><Suspense fallback={<PageSkeleton />}><CreateAgentPage /></Suspense></Protected>} />
         <Route path="/research-partners/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><OwnedAgentPage /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
@@ -244,7 +245,7 @@ export function AppShell() {
         <Route path="/strategies/:templateId/history" element={<FeaturedRedirect />} />
         {/* Public read-only flagship paper-trading evidence & intelligence. */}
         <Route path="/analysts" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
-        <Route path="/ai-stock-trader" element={<AnalystsRedirect />} />
+        <Route path="/ai-stock-trader" element={<KeepQueryRedirect to="/analysts" />} />
         {/* Public: platform strategy evidence, no account needed. */}
         <Route path="/strategies" element={<CommunityCatalogRedirect />} />
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
@@ -257,7 +258,8 @@ export function AppShell() {
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/u/:handle/lists/:listSlug" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
-        <Route path="/u/:handle/programs/:programSlug" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
+        <Route path="/u/:handle/bots/:botSlug" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
+        <Route path="/u/:handle/programs/:botSlug" element={<LegacyProfileBotRedirect />} />
         <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
         <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
@@ -266,7 +268,8 @@ export function AppShell() {
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
-        <Route path="/profile/programs" element={<Protected><ProgramsPage /></Protected>} />
+        <Route path="/profile/bots" element={<Protected><ProgramsPage /></Protected>} />
+        <Route path="/profile/programs" element={<Navigate to="/profile/bots" replace />} />
         <Route path="/profile/lists" element={<Protected><ListsPage /></Protected>} />
         <Route path="/profile/public" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileStudioPage /></Suspense></Protected>} />
         <Route path="/profile/account" element={<Navigate to="/profile" replace />} />

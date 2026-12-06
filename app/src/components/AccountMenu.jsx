@@ -6,7 +6,7 @@ import { loadCommunityWorkspace } from '../features/community/communityApi'
 // Personal places, in one menu. Research Partner lives here while its AI is turned off.
 const ACCOUNT_LINKS = Object.freeze([
   { path: '/research-partners', label: 'Research Partner', match: p => p.startsWith('/research-partners') || p.startsWith('/agents') || p.startsWith('/schedule') },
-  { path: '/profile/programs', label: 'Bots', match: p => p.startsWith('/profile/programs') || p.startsWith('/bots') },
+  { path: '/profile/bots', label: 'Bots', match: p => p.startsWith('/profile/bots') || p.startsWith('/bots') },
   { path: '/profile/lists', label: 'Lists', match: p => p.startsWith('/profile/lists') || p.startsWith('/buy-lists') },
   { path: '/profile', label: 'Account settings', match: p => p === '/profile' },
 ])

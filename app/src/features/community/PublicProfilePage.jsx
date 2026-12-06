@@ -48,7 +48,7 @@ function syncExplainerText({ capabilities, viewerRelationship, syncDisabled }) {
 }
 
 export default function PublicProfilePage() {
-  const { handle, programSlug } = useParams()
+  const { handle, botSlug: programSlug } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
   const [state, setState] = useState({ status: 'loading', data: null, error: null })

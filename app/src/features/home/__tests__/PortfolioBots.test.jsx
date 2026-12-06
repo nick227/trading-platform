@@ -124,7 +124,7 @@ const landAt = (path) => {
 
 describe('old /bots links', () => {
   it('send programs to the profile and strategies to the strategy list', () => {
-    expect(landAt('/bots')).toBe('/profile/programs')
+    expect(landAt('/bots')).toBe('/profile/bots')
     expect(landAt('/bots#activity')).toBe('/portfolio#activity')
     expect(landAt('/bots?featured=tmpl_dca')).toBe('/strategies/tmpl_dca')
     expect(landAt('/bots?template=tmpl_dca&ticker=nvda')).toBe('/strategies/tmpl_dca?symbol=NVDA')

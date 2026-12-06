@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { ContentState } from '../../../components/content/ContentBlocks'
 import { STATUS_LABEL } from '../../platformBots/platformBotsApi'
 import { moneyWhole } from '../../../ui/format'
-import { programPath } from '../paths'
+import { botPath } from '../paths'
 
 /** Agents and rules on this profile. Names and status, not engine identifiers. */
 function title(program, profileName) {
@@ -19,7 +19,7 @@ export default function ProfilePrograms({ handle, profileName, programs = [] }) 
         ? <ContentState title="No bots" testId="bots-empty" />
         : programs.map(program => (
           <article key={program.slug || program.id} className="tl-program-card" data-testid="profile-bot-card">
-            <h3>{program.slug ? <Link to={programPath(handle, program.slug)}>{title(program, profileName)}</Link> : title(program, profileName)}</h3>
+            <h3>{program.slug ? <Link to={botPath(handle, program.slug)}>{title(program, profileName)}</Link> : title(program, profileName)}</h3>
             <p className="tl-muted tl-program-card__meta">
               {STATUS_LABEL[program.status] ?? program.status}
               {Array.isArray(program.symbols) && program.symbols.length > 0 ? ` · ${program.symbols.join(', ')}` : ''}

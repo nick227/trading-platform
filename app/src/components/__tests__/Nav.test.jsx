@@ -95,7 +95,7 @@ describe('Nav', () => {
     const account = screen.getByRole('list', { name: 'Your account' })
     expect(within(account).getAllByRole('link').map((a) => a.textContent)).toEqual(['Your profile', 'Research Partner', 'Bots', 'Lists', 'Account settings'])
     expect(within(account).getByRole('link', { name: 'Research Partner' })).toHaveAttribute('href', '/research-partners')
-    expect(within(account).getByRole('link', { name: 'Bots' })).toHaveAttribute('href', '/profile/programs')
+    expect(within(account).getByRole('link', { name: 'Bots' })).toHaveAttribute('href', '/profile/bots')
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
     fireEvent.keyDown(document, { key: 'Escape' })
     expect(button).toHaveAttribute('aria-expanded', 'false')

@@ -86,7 +86,7 @@ export default function OwnedAgentPage() {
 
   return (
     <main className="tl-page" data-testid="owned-agent-page">
-      <SmartBack href="/profile/programs" label="Bots" />
+      <SmartBack href="/profile/bots" label="Bots" />
       {error && <p role="alert">{error}</p>}
       {!partner && !error && <p role="status">Loading Research Partner…</p>}
       {partner && content && form && <>

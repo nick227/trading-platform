@@ -51,7 +51,7 @@ function NumberSetting({ label, value, error, onChange, onBlur, help, placeholde
 export default function SimpleCreateBot() {
   const navigate = useNavigate()
   const location = useLocation()
-  const back = backTarget(location, { href: '/profile/programs', label: 'Bots' })
+  const back = backTarget(location, { href: '/profile/bots', label: 'Bots' })
   const [params, setParams] = useSearchParams()
   const { brokerStatus, brokerStatusLoading, brokerStatusError } = useAuth()
   const mode = getTradingMode(brokerStatus, { loading: brokerStatusLoading, error: brokerStatusError })
