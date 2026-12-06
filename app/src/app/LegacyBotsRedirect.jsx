@@ -13,5 +13,5 @@ export default function LegacyBotsRedirect() {
   if (template) return <Navigate to={`/strategies/${encodeURIComponent(template)}${symbolQuery}`} replace />
   if (symbol) return <Navigate to={`/strategies${symbolQuery}`} replace />
   if (location.hash === '#activity') return <Navigate to="/portfolio#activity" replace />
-  return <Navigate to="/profile/programs" replace />
+  return <Navigate to="/profile/bots" replace />
 }

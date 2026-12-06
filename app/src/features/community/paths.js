@@ -1,4 +1,4 @@
-/** One place for public profile, list, and program URLs. */
+/** One place for public profile, list, and bot URLs. */
 
 export const LEGACY_PROFILE_HANDLES = Object.freeze({
   'trend-hold': 'evelyn',
@@ -26,6 +26,6 @@ export function listPath(list) {
   return `/lists/${encodeURIComponent(list?.id || '')}`
 }
 
-export function programPath(handle, slug) {
-  return `${profilePath(handle)}/programs/${encodeURIComponent(slug)}`
+export function botPath(handle, slug) {
+  return `${profilePath(handle)}/bots/${encodeURIComponent(slug)}`
 }

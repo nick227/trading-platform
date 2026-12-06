@@ -29,7 +29,7 @@ export default function ProgramsPage() {
       <header className="tl-portfolio-header">
         <h1>Bots{count > 0 && <span className="tl-count">{count}</span>}</h1>
         <span style={{ display: 'flex', gap: 8 }}>
-          <Link to="/agents/new" className="tl-btn tl-btn--secondary tl-btn--sm">New Research Partner</Link>
+          <Link to="/research-partners/new" className="tl-btn tl-btn--secondary tl-btn--sm">New Research Partner</Link>
           <Link to="/bots/new" className="tl-btn tl-btn--primary tl-btn--sm">Add bot</Link>
         </span>
       </header>
