@@ -346,7 +346,7 @@ export async function ensurePlatformAiPersonalities({ prismaClient = prisma, log
  * first funding ($5k/$10k), SPY only and an order cap derived for $100k. A member that has never
  * traded is brought to what provisioning creates today, without rewriting anything recorded:
  * the top-up is an appended external_deposit cash entry (idempotent per portfolio), and the config
- * change is logged as a bot event. Risk settings are untouched; members with any order keep theirs.
+ * change is written to the immutable admin audit log (BotEventType is a closed enum). Risk settings are untouched; members with any order keep theirs.
  */
 /** Cash of a fleet paper account: opening cash plus appended cash entries, less what its fills spent (cost basis). */
 export async function fleetBookCash(portfolio, accounting, prismaClient = prisma) {
@@ -385,14 +385,14 @@ async function alignLegacyFleetMember({ prismaClient, template, bot, portfolioId
       })
     }
     await tx.bot.update({ where: { id: bot.id }, data: { config } })
-    await tx.botEvent.create({
+    await tx.adminAuditLog.create({
       data: {
-        id: `evt_platform_align_${slugOf(template.id)}`,
-        botId: bot.id,
-        portfolioId,
-        type: 'config_updated',
-        detail: `Paper account aligned with platform opening capital: $${bookCash.toFixed(0)} to $${PLATFORM_OPENING_CAPITAL.toFixed(0)} before its first trade`,
-        metadata: { platformFleet: true, reason: 'align_opening_capital', topUp,
+        id: `aud_platform_align_${slugOf(template.id)}`,
+        adminId: 'system',
+        action: 'platform_fleet_opening_capital_aligned',
+        targetType: 'bot',
+        targetId: bot.id,
+        payload: { portfolioId, topUp, fromCash: bookCash, toCash: PLATFORM_OPENING_CAPITAL,
           before: { tickers: before.tickers ?? null, allocatedAmount: before.allocatedAmount ?? null, maxOrderNotional: before.maxOrderNotional ?? null },
           after: { tickers: config.tickers ?? null, allocatedAmount: config.allocatedAmount, maxOrderNotional: config.maxOrderNotional } }
       }
@@ -561,7 +561,7 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       prismaClient.portfolio.findUnique({ where: { id: bot.portfolioId } }),
       prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } }),
       prismaClient.botEvent.findFirst({
-        where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped', 'config_updated', ...ERROR_EVENT_TYPES] } },
+        where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped', ...ERROR_EVENT_TYPES] } },
         orderBy: { createdAt: 'desc' },
         select: { type: true, detail: true, metadata: true, createdAt: true }
       }),

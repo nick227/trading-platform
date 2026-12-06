@@ -83,7 +83,7 @@ beforeEach(async () => {
 
   // Seed sample activity
   await h.db.botEvent.create({
-    data: { id: 'evt_1', botId: 'bot_test_1', portfolioId: 'port_1', type: 'ai_decision', detail: 'AI decided BUY AAPL', createdAt: new Date() }
+    data: { id: 'evt_1', botId: 'bot_test_1', portfolioId: 'port_1', type: 'decision_made', detail: 'AI decided BUY AAPL', createdAt: new Date() }
   })
   await h.db.executionAudit.create({
     data: { id: 'aud_1', executionId: 'exec_1', userId: 'usr_reg', eventType: 'fill_processed', detail: 'Filled 5 AAPL at 350', createdAt: new Date() }

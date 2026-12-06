@@ -1,3 +1,4 @@
+import { readFileSync } from 'node:fs'
 import { AsyncLocalStorage } from 'node:async_hooks'
 // Minimal in-memory Prisma stand-in for deterministic runtime tests.
 // Supports the query shapes used by the order worker, eligibility checks, accounting,
@@ -215,6 +216,10 @@ function model(store, name) {
   }
 }
 
+const BOT_EVENT_TYPES = new Set(
+  readFileSync(new URL('../../prisma/schema.prisma', import.meta.url), 'utf8').match(/enum BotEventType \{([^}]*)\}/)[1].split(/\s+/).filter(Boolean)
+)
+
 export function createMemoryPrisma() {
   const store = {}
   const txContext = new AsyncLocalStorage()
@@ -223,6 +228,21 @@ export function createMemoryPrisma() {
   for (const name of ['execution', 'executionAudit', 'bot', 'botRule', 'botEvent', 'botEvaluation', 'user', 'portfolio', 'brokerAccount', 'botTemplate', 'backtestRun', 'strategyVersion', 'strategyEvidence', 'workerStatus', 'subscription', 'fill', 'adminAuditLog', 'portfolioCapitalReservation', 'tradeIntentRecord', 'portfolioCashEntry', 'positionLot', 'simulationSymbol', 'simulationObservation', 'publicProfile', 'defaultPaperPortfolio', 'personalitySync', 'researchPartner', 'publishedAgentSnapshot', 'publicResearchPublication', 'researchSession', 'researchLedgerEntry', 'researchLedgerRevision', 'researchLedgerEvidence', 'researchLedgerLink', 'researchRun', 'aiUsageBucket', 'aiUsageCall', 'researchMandateVersion']) {
     client[name] = model(store, name)
   }
+  // BotEvent.type is a closed database enum: MySQL/Prisma reject other values, so this store does too.
+  const eventModel = client.botEvent
+  const checkType = (t) => {
+    const values = t && typeof t === 'object' ? [t.equals, ...(t.in ?? []), ...(t.notIn ?? []), t.not].filter((v) => v !== undefined) : [t]
+    for (const v of values) if (v !== undefined && !BOT_EVENT_TYPES.has(v)) throw new Error(`Invalid value for argument \`type\`. Expected BotEventType. (got ${v})`)
+  }
+  client.botEvent = new Proxy(eventModel, { get(target, key) {
+    const fn = target[key]
+    if (typeof fn !== 'function') return fn
+    return (args = {}) => {
+      if (args.data) for (const d of [args.data].flat()) checkType(d.type)
+      if (args.where?.type !== undefined) checkType(args.where.type)
+      return fn.call(target, args)
+    }
+  } })
   client.$transaction = async (arg) => {
     if (Array.isArray(arg)) {
       const out = []

@@ -102,8 +102,9 @@ describe('MR6 centralized fleet administration & diagnostics', () => {
     expect(aiRes.after.symbols).toEqual(['MSFT', 'AAPL', 'COST'])
     expect(aiRes.after.cadence).toBe('daily')
 
-    const events = await db.botEvent.findMany({ where: { botId, type: 'config_updated' } })
-    expect(events).toHaveLength(1)
+    // Recorded by the admin route in the audit log; bot event types are a closed enum without one for this.
+    expect(aiRes.before).toBeDefined()
+    expect((await db.botEvent.findMany({ where: { botId } })).map((e) => e.type)).not.toContain('config_updated')
   })
 
   it('toggles profile broadcasting while preserving operator pause overrides against provisioning adoption', async () => {
