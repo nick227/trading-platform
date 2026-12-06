@@ -501,3 +501,23 @@
 .rk-figures { display: grid; gap: 32px; margin: 28px 0 8px; }
 .rk-followup { margin-top: 14px; padding-left: 14px; border-left: 2px solid var(--rk-rule); }
 .rk-followup .rk-list > li { padding: 10px 0; }
+
+/* Front page: each analyst's stance stays a glance, not an essay. */
+.rk-perspective__stance { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+@media (max-width: 640px) { .rk-perspective__stance { -webkit-line-clamp: 2; } }
+.rk-front__lead > .rk-link { display: inline-block; margin-top: 12px; }
+
+/* Calendar: one filter row; far-off items as a short list. */
+.rk-cal__filters { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.rk-cal__analyst select { font: 500 13px/1.2 var(--rk-ui); color: var(--rk-ink); background: transparent; border: 1px solid var(--rk-rule); border-radius: 999px; padding: 7px 28px 7px 12px; min-height: 36px; }
+.rk-cal__analyst select:focus-visible { outline: 2px solid var(--rk-accent); outline-offset: 2px; }
+.rk-cal__later { display: grid; gap: 0; }
+.rk-cal__item--brief { display: grid; grid-template-columns: 56px 1fr auto; align-items: baseline; gap: 12px; padding: 10px 0; border-bottom: 1px solid var(--rk-rule); }
+.rk-cal__item--brief .rk-cal__title { margin: 0; font-size: 15px; }
+.rk-cal__later { gap: 0; }
+.rk-cal__item.rk-cal__item--brief { grid-template-columns: 56px minmax(0, 1fr) auto; }
+.rk-cal__item--brief > .rk-cal__when { grid-column: 1; }
+.rk-cal__item--brief > .rk-cal__title { grid-column: 2; }
+.rk-cal__item--brief > .rk-cal__who { grid-column: 3 !important; grid-row: 1; margin: 0; align-self: center; }
+.rk-cal__when { font: 500 13px/1.3 var(--rk-ui); color: var(--rk-muted); }
+.rk-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
