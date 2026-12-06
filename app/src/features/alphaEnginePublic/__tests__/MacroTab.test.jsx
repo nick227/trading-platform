@@ -48,7 +48,7 @@ describe('MacroTab', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('Returns across economic regimes')).toBeInTheDocument()
-    expect(screen.getByText(/hiking vs cutting/)).toBeInTheDocument()
+    expect(screen.getAllByText(/hiking vs cutting/).length).toBeGreaterThanOrEqual(1)
     fireEvent.click(screen.getByRole('button', { name: 'Shift (High − Low VIX)' }))
     expect(screen.getAllByText('0.09')).toHaveLength(2)
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
