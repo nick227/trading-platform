@@ -84,7 +84,7 @@ export default function HorizonsTab() {
       </header>
 
       <section className="aep-ed-section" aria-labelledby="horizon-chart-head">
-        <SectionHead id="horizon-chart-head" title="Scaling & range accuracy across horizons" />
+        <SectionHead id="horizon-chart-head" title="Scaling & range hit rate across horizons" />
         <div className="aep-ed-controls">
           <select
             aria-label="Select asset group"

@@ -179,7 +179,7 @@
 .aep-proportion__did_not_help { background: var(--tl-line-strong); }
 @media (max-width: 560px) {
   .aep-hide-sm { display: none; }
-  .aep-tabs { -webkit-mask-image: linear-gradient(90deg, #000 85%, transparent); mask-image: linear-gradient(90deg, #000 85%, transparent); }
+  .aep-tabs { -webkit-mask-image: linear-gradient(90deg, #000 88%, transparent); mask-image: linear-gradient(90deg, #000 88%, transparent); padding-right: 24px; scrollbar-width: none; }
   .aep-tabs .aep-tabs__link { padding: 10px 8px; font-size: 14px; }
 }
 
@@ -376,6 +376,8 @@
 .aep-row-link:hover { color: var(--tl-accent-ink); text-decoration: underline; }
 
 .aep-breadcrumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--tl-muted); margin-bottom: 12px; }
+.aep-breadcrumb a { color: var(--tl-ink); text-decoration: none; }
+.aep-breadcrumb a:hover { color: var(--tl-accent-ink); text-decoration: underline; }
 .aep-dossier-head { margin-bottom: 16px; }
 .aep-dossier-title { margin: 10px 0 6px; font-size: 24px; font-weight: 700; color: var(--tl-ink); }
 .aep-dossier-hyp { margin: 0; font-size: 15px; color: var(--tl-ink-2); max-width: 780px; }

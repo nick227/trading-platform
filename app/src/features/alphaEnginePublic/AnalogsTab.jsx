@@ -88,6 +88,9 @@ export default function AnalogsTab() {
 
         {res.status === 'loading' ? <div className="aep-skeleton" aria-hidden="true" /> : null}
         {res.status === 'error' ? <p className="rk-prose">No analog matches are available for this selection.</p> : null}
+        {res.status === 'ready' && !analogs.length ? (
+          <p className="rk-meta">No historical matches met the similarity threshold for this selection.</p>
+        ) : null}
 
         {d && analogs.length ? (
           <>

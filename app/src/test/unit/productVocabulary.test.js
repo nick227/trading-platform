@@ -1,9 +1,8 @@
 import { describe, it, expect } from 'vitest'
 
 // Product vocabulary guard: operational and retired terms must not reach user-facing text.
-// Scans string literals and JSX text in app code. Admin screens keep raw diagnostics;
-// alphaEnginePublic is maintained separately and is reviewed there.
-const sources = import.meta.glob(['../../**/*.{js,jsx}', '!../../**/__tests__/**', '!../../test/**', '!../../features/admin/**', '!../../features/alphaEnginePublic/**'], { query: '?raw', import: 'default', eager: true })
+// Scans string literals and JSX text in app code. Admin screens keep raw diagnostics.
+const sources = import.meta.glob(['../../**/*.{js,jsx}', '!../../**/__tests__/**', '!../../test/**', '!../../features/admin/**'], { query: '?raw', import: 'default', eager: true })
 
 const BANNED = [
   [/\bcommissioned\b/i, 'internal lab term: say "lab experiment" or "requested"'],

@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadRecord, statusLabel } from './data'
+import { cleanScientificCopy, formatHorizonPlain, humanizeRecordId, loadRecord, statusLabel } from './data'
 import { MetricComparisonChart } from './SciCharts'
 import { Details } from './parts'
 
@@ -130,7 +130,7 @@ export default function ExperimentDetailPage() {
         <div className="aep-ed-meta-grid">
           <div><span className="rk-meta">Dataset</span><strong>{r.dataset || 'pit_v4'}</strong></div>
           <div><span className="rk-meta">Sample / Folds</span><strong>{String(sample.folds ?? sample.independent_episodes ?? sample.n ?? sample.dates ?? '—')}</strong></div>
-          <div><span className="rk-meta">Requested by</span><strong>{r.requested_by_agent || 'Alpha Engine Lab'}</strong></div>
+          <div><span className="rk-meta">Requested by</span><strong>{humanizeRecordId(r.requested_by_agent) || 'Alpha Engine Lab'}</strong></div>
           <div><span className="rk-meta">Holdout lock</span><strong>{gov.holdout_lock_from ?? '2026-05-28'} (Untouched)</strong></div>
         </div>
         {r.methodology ? <p className="rk-prose">{cleanScientificCopy(r.methodology)}</p> : null}

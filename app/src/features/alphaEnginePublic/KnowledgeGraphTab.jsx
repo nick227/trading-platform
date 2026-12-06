@@ -3,7 +3,7 @@ import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
 import { useWidth } from './TrackRecordCharts'
-import { cleanScientificCopy, loadGraph } from './data'
+import { cleanScientificCopy, loadGraph, statusLabel } from './data'
 
 const NODE_COLS = {
   dataset: 0,
@@ -136,6 +136,12 @@ export default function KnowledgeGraphTab() {
 
   return (
     <div className="aep-ed" data-testid="alpha-engine-graph">
+      <nav className="aep-breadcrumb" aria-label="Knowledge graph breadcrumb">
+        <Link to="/alpha-engine">← Research</Link>
+        <span>·</span>
+        <Link to="/alpha-engine/library">Library</Link>
+      </nav>
+
       <header className="aep-ed-lead">
         <p className="rk-kicker">Knowledge Graph</p>
         <h2 className="rk-display-l">
@@ -176,7 +182,7 @@ export default function KnowledgeGraphTab() {
         {selected ? (
           <div className="aep-graph-focus" aria-label="Focused topic">
             <p className="rk-kicker">
-              {String(selected.node_type || '').replace(/_/g, ' ')} · {String(selected.status || '').replace(/_/g, ' ')}
+              {String(selected.node_type || '').replace(/_/g, ' ')} · {statusLabel(selected.status)}
             </p>
             <h3 className="rk-display-m">{tidyNumbers(cleanScientificCopy(selected.label || selected.id))}</h3>
             <p className="aep-ed-actions">

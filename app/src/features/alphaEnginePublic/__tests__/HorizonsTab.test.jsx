@@ -41,7 +41,7 @@ describe('HorizonsTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Scaling & range accuracy across horizons')).toBeInTheDocument()
+    expect(await screen.findByText('Scaling & range hit rate across horizons')).toBeInTheDocument()
     expect(screen.getByText('Too short')).toBeInTheDocument()
     fireEvent.change(screen.getByLabelText('Select asset group'), { target: { value: 'sector_etf' } })
     expect(screen.getByText('XLE')).toBeInTheDocument()

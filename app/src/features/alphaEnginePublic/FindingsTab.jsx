@@ -55,7 +55,7 @@ function Answer({ s }) {
   return (
     <TabIntro question="Has the engine found anything reliable?" value={String(verified)}
               answer={`proven ways to pick winning stocks. ${tests} ideas tested so far.`}>
-      <span>The engine's price ranges are tested separately; see Accuracy.</span>
+      <span>The engine's price ranges are tested separately; see Statistical validation.</span>
     </TabIntro>
   )
 }

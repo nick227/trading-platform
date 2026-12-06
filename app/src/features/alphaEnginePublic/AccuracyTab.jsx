@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadAccuracy, loadEvaluation } from './data'
+import { cleanScientificCopy, formatHorizonPlain, humanizeRecordId, loadAccuracy, loadEvaluation } from './data'
 import { pct } from './rules'
 import { shortDate } from './parts'
 import staticData from '../alphaEngine/consoleStatic.json'
@@ -139,7 +139,7 @@ export default function AccuracyTab() {
         <SectionHead
           id="acc-big-head"
           title="After big moves"
-          action={<Link to="/research/accuracy">Analyst grades →</Link>}
+          action={<Link to="/research/accuracy">Analyst track record →</Link>}
         />
         <p className="rk-prose">
           The current range misses slightly more often right after an unusually large single-day move; the updated volatility cluster model closes that gap.
@@ -191,9 +191,9 @@ export default function AccuracyTab() {
             {labBench.slice(0, 3).map((b) => (
               <li key={b.run_id || b.scenario_id} className="aep-ed-row">
                 <div className="aep-ed-row__main">
-                  <p className="aep-ed-row__title">{cleanScientificCopy(b.scenario_id)}</p>
+                  <p className="aep-ed-row__title">{cleanScientificCopy(b.title || humanizeRecordId(b.scenario_id))}</p>
                   <p className="aep-ed-row__body">
-                    Compared against {b.baseline_name || 'price_range_v2'} (interval score {b.candidate_interval_score.toFixed(4)} vs {b.baseline_interval_score.toFixed(4)})
+                    Compared against {b.baseline_label || 'the current baseline'} (interval score {b.candidate_interval_score.toFixed(4)} vs {b.baseline_interval_score.toFixed(4)})
                   </p>
                 </div>
                 <span className={b.candidate_interval_score < b.baseline_interval_score ? 'aep-ed-status aep-ed-status--pos' : 'aep-ed-status'}>
