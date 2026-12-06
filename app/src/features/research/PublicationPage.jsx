@@ -3,7 +3,8 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
 import { sessionDate } from '../../ui/format'
 import { Byline, Citations, CorrectionNote, SectionHead, Teaser, Thread, AnalystMark, profilePath, publicationPath } from '../../ui/research/kit'
-import { getPublication } from './researchApi'
+import { EvidenceChart, PriceSince, hasEvidenceChart } from '../../ui/research/charts'
+import { getPublication, getPublicationPrices } from './researchApi'
 
 /**
  * A permanent research publication: one finding, readable as an article. The address is the
@@ -21,6 +22,31 @@ function ShareButton() {
     } catch { /* dismissed */ }
   }
   return <button type="button" className="rk-btn" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>
+}
+
+/**
+ * The numbers behind the finding: the price since publication (with any cited range drawn ahead of
+ * it), then a chart for each cited Alpha Engine series. Loads after the article and never blocks it.
+ */
+function Figures({ p }) {
+  const [prices, setPrices] = useState(null)
+  useEffect(() => {
+    let live = true
+    if (!p.symbol) return undefined
+    Promise.resolve().then(() => getPublicationPrices(p.id)).then(d => { if (live) setPrices(d) }).catch(() => {})
+    return () => { live = false }
+  }, [p.id, p.symbol])
+  const range = p.citations.find(c => c.chart?.type === 'range' && c.chart.symbol === p.symbol)?.chart ?? null
+  const charts = p.citations.filter(c => hasEvidenceChart(c.chart))
+  const seen = new Set()
+  const unique = charts.filter(c => { const k = JSON.stringify([c.chart.type, c.chart.symbol, c.chart.asset, c.chart.horizon]); return !seen.has(k) && seen.add(k) })
+  if (!unique.length && !(prices?.closes?.length >= 5)) return null
+  return (
+    <section className="rk-figures" aria-label="The numbers" data-analyst={p.author.handle}>
+      {prices ? <PriceSince data={prices} range={range} authorName={p.author.name} /> : null}
+      {unique.map((c, i) => <EvidenceChart key={i} chart={c.chart} />)}
+    </section>
+  )
 }
 
 export default function PublicationPage() {
@@ -88,6 +114,8 @@ export default function PublicationPage() {
           </div>
 
           {p.basis ? <div className="rk-prose"><p>{p.basis}</p></div> : null}
+
+          <Figures p={p} />
 
           {p.implications.length > 0 && (
             <section className="rk-article__block">

@@ -633,3 +633,21 @@ export async function gradeExpectationChecks(engine, checks) {
   })
   return { status: 'available', latestMarketSession: raw.latestMarketSession ?? null, grades }
 }
+
+// ── Price history for research context ───────────────────────────────────────────────────────────
+
+/** Daily closes for one symbol over [start, end], from Alpha Engine's canonical session bars. */
+export async function readDailyCloses(engine, symbol, { start, end } = {}) {
+  const sym = String(symbol ?? '').toUpperCase()
+  if (!SYMBOL.test(sym) || !validSession(start) || !validSession(end)) throw new Error('readDailyCloses needs a symbol and YYYY-MM-DD start and end')
+  if (typeof engine?.getDailyBars !== 'function') return { status: 'unavailable', closes: [] }
+  try {
+    const r = await engine.getDailyBars(sym, start, end)
+    const closes = (Array.isArray(r?.bars) ? r.bars : [])
+      .filter(b => Array.isArray(b) && SESSION.test(String(b[0])) && Number.isFinite(Number(b[4])) && Number(b[4]) > 0)
+      .map(b => ({ session: String(b[0]), close: Math.round(Number(b[4]) * 10000) / 10000 }))
+    return { status: closes.length ? 'available' : 'missing', symbol: sym, closes, sourceRef: r?.sha256 ? `alpha-engine:bars:${sym}:${r.sha256.slice(0, 16)}` : null }
+  } catch (error) {
+    return { status: error?.statusCode === 404 ? 'missing' : 'unavailable', closes: [] }
+  }
+}
