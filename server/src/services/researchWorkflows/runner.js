@@ -238,6 +238,10 @@ async function investigationQuestion({ handle, plan, state, session, prismaClien
       reason: `investigation:${session}` }, { prismaClient })
     const { entry: moved } = await reviseEntry({ entryId: entry.id, expectedRevision: entry.currentRevision, session, status: 'investigating', body: {}, reason: `investigation:${session}` }, { prismaClient })
     const rev = await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: entry.id, revision: moved.currentRevision } })
+    const follows = plan.lead?.target?.followsQuestionId
+    if (follows && follows !== entry.id) {
+      await linkEntries({ fromEntryId: entry.id, toEntryId: follows, relation: 'refines', session, note: 'follow-up investigation' }, { prismaClient }).catch(() => null)
+    }
     const row = { ...moved, body: rev?.body ?? {} }
     state.questions.push(row)
     return row
@@ -251,7 +255,9 @@ function investigationRecord(plan, raw, applied) {
     type: 'investigation', title: plan.question, question: plan.question, lead: plan.lead?.kind ?? 'new_question',
     hypothesis: plan.hypothesis, wouldSettle: plan.wouldSettle, questionId: plan.questionEntry?.id ?? null,
     retrieved: [...plan.retrieve.context.map(x => `${x} ranges`), ...plan.retrieve.regime.map(x => `${x} regime`), ...plan.retrieve.filings.map(x => `${x} filings`),
+      ...(plan.retrieve.fundamentals ?? []).map(x => `${x} fundamentals`), ...(plan.retrieve.analogs ?? []).map(a => `${a.symbol} analogs`),
       ...plan.retrieve.knowledge.map(k => `registry: ${k.category.replace(/_/g, ' ')}`)].slice(0, 12),
+    followsQuestionId: plan.lead?.target?.followsQuestionId ?? null,
     conclusion: CONCLUSIONS.includes(c.conclusion) ? c.conclusion : (answered ? 'answered' : 'inconclusive'),
     summary: typeof c.summary === 'string' ? c.summary.trim().slice(0, 1200) : null,
     nextStep: typeof c.nextStep === 'string' ? c.nextStep.trim().slice(0, 600) : null
@@ -619,6 +625,11 @@ export async function applyProposal({ handle, profile = agentProfile(handle), se
       await correctFinding({ entryId: f.id, note, correctedText: str(c.correctedText, 800), by: 'agent', byHandle: profile.ownerKind === 'platform_agent' ? handle : null, session, actor: 'model' }, { prismaClient })
       return { entryId: f.id }
     })
+  }
+
+  const replied = new Set(applied.filter(a => a.type === 'challenge_answered').map(a => a.title))
+  for (const t of view.incoming ?? []) {
+    if (!t.r.replies?.some(x => x.by === t.r.target.owner) && !replied.has(t.r.title)) fail('response', 'challenge left without a reply; carried to the next session', t.r.title)
   }
 
   const se = proposal.selfEvaluation

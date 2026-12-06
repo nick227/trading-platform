@@ -499,3 +499,5 @@
 .rk-chart__table td { text-align: right; }
 .rk-chart__table thead th { color: var(--rk-muted); font-weight: 500; }
 .rk-figures { display: grid; gap: 32px; margin: 28px 0 8px; }
+.rk-followup { margin-top: 14px; padding-left: 14px; border-left: 2px solid var(--rk-rule); }
+.rk-followup .rk-list > li { padding: 10px 0; }

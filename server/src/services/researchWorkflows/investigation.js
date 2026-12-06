@@ -14,15 +14,22 @@ export async function investigationLeads({ handle, state, prismaClient }) {
   const leads = []
   const add = (kind, text, target = null) => leads.push({ ref: `L${leads.length + 1}`, kind, text, target })
 
+  // A challenge still owed a reply comes first, then the step the last investigation left open.
+  for (const t of state.incoming ?? []) {
+    if (!t.replies?.some(r => r.by === t.target.owner)) add('challenge', `Owed a reply: @${t.challenger} challenges your thesis "${t.target.title}": ${t.argument ?? t.title}`, { thesisId: t.target.id })
+  }
   if (state.lastInvestigation?.nextStep && state.lastInvestigation.conclusion !== 'answered') {
-    add('continue', `Continue last investigation ("${state.lastInvestigation.question}"): ${state.lastInvestigation.nextStep}`)
+    add('continue', `Continue last investigation ("${state.lastInvestigation.question}"): ${state.lastInvestigation.nextStep}`,
+      state.lastInvestigation.questionId ? { followsQuestionId: state.lastInvestigation.questionId } : null)
   }
   const lastEval = state.evaluations?.at(-1)
   for (const next of (lastEval?.body?.investigateNext ?? []).slice(0, 2)) add('self_evaluation', `From your last self-evaluation: ${next}`)
   for (const x of state.experiments ?? []) {
     if (['published', 'failed'].includes(x.status) && !x.body?.interpretation) add('experiment_result', `Your commissioned experiment "${x.body?.hypothesis ?? x.title}" returned: ${x.body?.verdict ?? x.status}. What does it change?`)
   }
-  for (const t of state.incoming ?? []) add('challenge', `@${t.challenger} challenges your thesis "${t.target.title}": ${t.argument ?? t.title}`, { thesisId: t.target.id })
+  for (const t of state.incoming ?? []) {
+    if (t.replies?.some(r => r.by === t.target.owner)) add('challenge', `@${t.challenger} challenges your thesis "${t.target.title}" (you replied; is it settled?): ${t.argument ?? t.title}`, { thesisId: t.target.id })
+  }
   for (const w of state.resolved ?? []) {
     const missed = w.body?.grade?.result === 'fail' || (!w.body?.grade && w.body?.expectationMet === 'no')
     if (missed) add('missed_expectation', `Your expectation "${w.body.expectation}" for ${w.title} was missed: why?`)
