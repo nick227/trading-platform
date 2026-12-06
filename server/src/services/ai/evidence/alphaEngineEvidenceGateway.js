@@ -563,6 +563,14 @@ export async function fetchFundamentalIntelligence(engine, { symbol = null, asOf
   )
 }
 
+export async function fetchIndustryResearch(engine, { sector = null, tickers = null } = {}) {
+  return boundedLabCall(engine?.getResearchIndustries, { sector, tickers: Array.isArray(tickers) ? tickers.join(',') : tickers }, 'getResearchIndustries')
+}
+
+export async function fetchHorizonStatistics(engine, { entity = null, horizon = null } = {}) {
+  return boundedLabCall(engine?.getResearchHorizons, { entity: entity ? String(entity).toUpperCase() : null, horizon }, 'getResearchHorizons')
+}
+
 export async function fetchMacroIntelligence(engine, { regimeType = null, asset = null, horizon = null } = {}) {
   return boundedLabCall(engine?.getResearchMacro, { regime_type: regimeType, asset, horizon }, 'getResearchMacro')
 }

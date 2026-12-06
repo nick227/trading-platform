@@ -610,7 +610,7 @@ describe('research voices', () => {
         return { model: 'mock', usage: {}, structured: { findings: [{ objective: 'O1', title: 'AAPL range', claim: 'AAPL moves within its range.', basis: 'Range.', limitations: ['x'], evidence: [{ ref: range, relation: 'supports' }] }] } }
       } }) })
     expect(sys).toMatch(/How you write: Owner-like and plain\. Cites the filing by form and date/)
-    expect(out.rejected.find(r => r.type === 'finding_off_method').reason).toMatch(/cite your methodology's evidence \(filing or earnings_date_estimate or engine_finding\)/)
+    expect(out.rejected.find(r => r.type === 'finding_off_method').reason).toMatch(/cite your methodology's evidence \(filing or fundamentals or earnings_date_estimate or engine_finding\)/)
     expect(out.applied.some(a => a.type === 'finding_published')).toBe(false)
   })
 })

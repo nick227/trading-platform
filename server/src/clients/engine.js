@@ -459,6 +459,16 @@ export const engineClient = {
     return engineFetch(`/api/research/fundamentals${query ? `?${query}` : ''}`)
   },
 
+  /** Comparative company and sector research from SEC filings (alpha-engine-industry-research/v1). Read-only. */
+  async getResearchIndustries(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/industries${query ? `?${query}` : ''}`)
+  },
+
   /** ALFRED macroeconomic regimes & cross-asset sensitivities (alpha-engine-macro-intelligence/v1). Read-only. */
   async getResearchMacro(params = {}) {
     const search = new URLSearchParams()
