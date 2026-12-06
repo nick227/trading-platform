@@ -22,7 +22,7 @@ describe('authenticated AI Trader experience', () => {
     render(<MemoryRouter><StockTraderDashboard /></MemoryRouter>)
     expect(await screen.findByTestId('flagship-uninitialized')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Your research partner' })).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/auth')
+    expect(screen.getByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/auth?mode=login')
     expect(screen.queryByTestId('personal-config')).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalledWith('/ai/personal-trader')
   })

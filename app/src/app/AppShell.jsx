@@ -15,6 +15,7 @@ import ListsPage from '../features/account/ListsPage'
 import Auth from '../features/Auth'
 import PageSkeleton from '../components/PageSkeleton'
 import AdminRoute from '../features/admin/AdminRoute'
+import { DEFAULT_DESTINATION, authPath, locationPath, safeDestination } from './authDestination'
 import { useAuth } from './AuthProvider'
 import pageTitleService from '../services/pageTitleService'
 import { canonicalHandle, LEGACY_PROFILE_HANDLES, profilePath } from '../features/community/paths'
@@ -69,10 +70,13 @@ function LegacyTaskRedirect() {
   return <Navigate to={`/admin/tasks/${encodeURIComponent(taskId)}`} replace />
 }
 
-/** Redirects logged-in users away from auth pages to their portfolio. */
+/** Signed-in visitors skip the auth page: on to their intended destination, else Portfolio. */
 function AuthScreen() {
   const { user } = useAuth()
-  return user ? <Navigate to="/portfolio" replace /> : <Auth />
+  const location = useLocation()
+  if (!user) return <Auth />
+  const next = safeDestination(new URLSearchParams(location.search).get('next'))
+  return <Navigate to={next ?? DEFAULT_DESTINATION} replace />
 }
 
 function FeaturedRedirect() {
@@ -95,11 +99,12 @@ function CommunityCatalogRedirect() {
   return <Navigate to={`/profiles${location.search}`} replace />
 }
 
-/** Redirects unauthenticated users to /auth while session resolves. */
+/** Sends signed-out visitors to /auth, remembering the page they asked for. */
 function Protected({ children }) {
   const { user, sessionLoading } = useAuth()
+  const location = useLocation()
   if (sessionLoading) return <PageSkeleton />
-  return user ? children : <Navigate to="/auth" replace />
+  return user ? children : <Navigate to={authPath(locationPath(location))} replace />
 }
 
 function AppLayout() {

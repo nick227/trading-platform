@@ -1,16 +1,18 @@
-import { Link, Navigate } from 'react-router-dom'
+import { Link, Navigate, useLocation } from 'react-router-dom'
+import { authPath, locationPath } from '../../app/authDestination'
 import { useAuth } from '../../app/AuthProvider'
 import PageSkeleton from '../../components/PageSkeleton'
 
 export default function AdminRoute({ children }) {
   const { user, sessionLoading } = useAuth()
+  const location = useLocation()
 
   if (sessionLoading) {
     return <PageSkeleton />
   }
 
   if (!user) {
-    return <Navigate to="/auth" replace />
+    return <Navigate to={authPath(locationPath(location))} replace />
   }
 
   const role = user.role || 'user'

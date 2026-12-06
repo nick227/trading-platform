@@ -3,6 +3,7 @@ import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from '../home/homeApi'
 import { useAuth } from '../../app/AuthProvider'
+import { authPath, locationPath } from '../../app/authDestination'
 import { money, moneyWhole, sessionDate, shares } from '../../ui/format'
 import { loadPublishedBuyList, loadSavedLists, savePublishedList, unsavePublishedList } from './communityApi'
 import { companyName, previewLines, withWeights } from './listPreview'
@@ -64,7 +65,7 @@ export default function PublishedListPage() {
 
   const requireSignIn = () => {
     if (user) return true
-    navigate('/auth')
+    navigate(authPath(locationPath(location)))
     return false
   }
 

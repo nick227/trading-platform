@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useState } from 'react'
-import { Link, useNavigate, useParams } from 'react-router-dom'
+import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
+import { authPath, locationPath } from '../../app/authDestination'
 import { ContentState } from '../../components/content/ContentBlocks'
 import {
   followPublicProfile,
@@ -49,6 +50,7 @@ function syncExplainerText({ capabilities, viewerRelationship, syncDisabled }) {
 export default function PublicProfilePage() {
   const { handle, programSlug } = useParams()
   const navigate = useNavigate()
+  const location = useLocation()
   const [state, setState] = useState({ status: 'loading', data: null, error: null })
   const [followBusy, setFollowBusy] = useState(false)
   const [followError, setFollowError] = useState(null)
@@ -79,7 +81,7 @@ export default function PublicProfilePage() {
     const data = state.data
     if (!data) return
     if (!data.viewerRelationship?.authenticated) {
-      navigate('/auth')
+      navigate(authPath(locationPath(location)))
       return
     }
     setFollowBusy(true)
@@ -150,7 +152,7 @@ export default function PublicProfilePage() {
           signedIn={Boolean(viewerRelationship?.authenticated)}
           followBusy={followBusy}
           onFollow={toggleFollow}
-          onNeedAuth={() => navigate('/auth')}
+          onNeedAuth={() => navigate(authPath(locationPath(location)))}
           onSynced={next => setState(curr => curr.data ? ({
             ...curr,
             data: {

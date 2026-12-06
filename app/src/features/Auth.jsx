@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import PasswordRecovery from './auth/PasswordRecovery'
+import { DEFAULT_DESTINATION, safeDestination } from '../app/authDestination'
 
 export default function Auth() {
   const { login, register } = useAuth()
@@ -35,7 +36,7 @@ export default function Auth() {
   const [email,    setEmail]    = useState('')
   const [password, setPassword] = useState('')
 
-  const destination = next && next.startsWith('/') && !next.startsWith('//') ? next : '/portfolio'
+  const destination = safeDestination(next) ?? DEFAULT_DESTINATION
 
   const handleLoginSubmit = async (e) => {
     e.preventDefault()
@@ -60,7 +61,7 @@ export default function Auth() {
     setLoading(true)
     try {
       await register(email, password, fullName)
-      navigate('/portfolio')
+      navigate(destination)
     } catch (err) {
       setError(err.message || 'Registration failed')
     } finally {
