@@ -7,6 +7,7 @@ import {
   isPlatformUserId,
   PLATFORM_OPENING_CAPITAL,
   safeFleetMaxOrderNotional,
+  fleetBookCash,
 } from '../platformFleetService.js'
 import { formatRiskCheckDetail, formatRiskFailureSummary } from './botEvaluationService.js'
 import { runFleetHistoricalValidation } from '../../testing/fleetBenchmarkRunner.js'
@@ -243,7 +244,7 @@ export async function runPlatformBotDiagnosticDryRun(
     (sum, p) => sum + Number(p?.quantity ?? 0) * Number(p?.avgPrice ?? 0),
     0
   )
-  const cashBalance = Number(portfolio?.cashBalance ?? PLATFORM_OPENING_CAPITAL)
+  const cashBalance = portfolio ? await fleetBookCash(portfolio, accounting, prismaClient) : PLATFORM_OPENING_CAPITAL
   const totalValue = cashBalance + openMarketValue
 
   const blockReasons = []

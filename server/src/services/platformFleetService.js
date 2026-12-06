@@ -22,6 +22,8 @@ import { STRATEGY_ID as CATALYST_STRATEGY_ID } from './ai/strategies/catalystMom
 import { AI_PERSONALITY_ROSTER } from './community/personalityRoster.js'
 import { ensureStandingObjectives } from './researchLedger/outlook.js'
 import { formatRiskFailureSummary } from './fleet/botEvaluationService.js'
+import { internalBookCash } from './internalPortfolioCash.js'
+import { recordPortfolioCashFlow } from './portfolioAccountingService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
 import { DEFAULT_RISK_SETTINGS, orderNotionalLimit } from '../../../worker/src/risk/riskCore.js'
 
@@ -339,6 +341,66 @@ export async function ensurePlatformAiPersonalities({ prismaClient = prisma, log
  * Creates any missing fleet member across every published rule-based strategy (and all 8 AI
  * personalities when includeAiPersonalities=true). Never modifies an existing bot or portfolio.
  */
+/**
+ * Fleet members created before platform opening capital and curated universes (Nov 29) kept their
+ * first funding ($5k/$10k), SPY only and an order cap derived for $100k. A member that has never
+ * traded is brought to what provisioning creates today, without rewriting anything recorded:
+ * the top-up is an appended external_deposit cash entry (idempotent per portfolio), and the config
+ * change is logged as a bot event. Risk settings are untouched; members with any order keep theirs.
+ */
+/** Cash of a fleet paper account: opening cash plus appended cash entries, less what its fills spent (cost basis). */
+export async function fleetBookCash(portfolio, accounting, prismaClient = prisma) {
+  const book = await internalBookCash(portfolio, prismaClient)
+  if (!accounting?.hasFills) return book
+  return Math.round((book + Number(accounting.realizedPnlNetOfFees ?? 0) - Number(accounting.capitalInUse ?? 0)) * 100) / 100
+}
+
+export const OPENING_CAPITAL_ALIGNMENT_ID = (portfolioId) => `platform_fleet_opening_capital_v1:${portfolioId}`
+
+async function alignLegacyFleetMember({ prismaClient, template, bot, portfolioId }) {
+  if (typeof prismaClient.portfolioCashEntry?.create !== 'function') return null
+  const portfolio = await prismaClient.portfolio.findUnique({ where: { id: portfolioId } })
+  if (!portfolio || portfolio.environment !== 'internal_sim') return null
+  const orders = await prismaClient.execution.count({ where: { portfolioId } })
+  if (orders > 0) return null
+  const bookCash = await internalBookCash(portfolio, prismaClient)
+  const topUp = Math.round((PLATFORM_OPENING_CAPITAL - bookCash) * 100) / 100
+  const curated = RULE_UNIVERSE_DEFAULTS[template.id]
+  const config = {
+    ...(bot.config ?? {}),
+    ...(curated ? { tickers: [...curated] } : {}),
+    allocatedAmount: PLATFORM_OPENING_CAPITAL,
+    maxOrderNotional: safeFleetMaxOrderNotional(template, PLATFORM_OPENING_CAPITAL)
+  }
+  const before = bot.config ?? {}
+  const changed = topUp > 0 || ['tickers', 'allocatedAmount', 'maxOrderNotional'].some((k) => JSON.stringify(before[k]) !== JSON.stringify(config[k]))
+  if (!changed) return null
+  assertValidConfig(config)
+  await prismaClient.$transaction(async (tx) => {
+    if (topUp > 0) {
+      await recordPortfolioCashFlow({
+        prismaClient: tx, portfolioId, userId: portfolio.userId, entryType: 'external_deposit', amount: topUp,
+        externalActivityId: OPENING_CAPITAL_ALIGNMENT_ID(portfolioId),
+        metadata: { platformFleet: true, reason: 'align_opening_capital', fromCash: bookCash, toCash: PLATFORM_OPENING_CAPITAL }
+      })
+    }
+    await tx.bot.update({ where: { id: bot.id }, data: { config } })
+    await tx.botEvent.create({
+      data: {
+        id: `evt_platform_align_${slugOf(template.id)}`,
+        botId: bot.id,
+        portfolioId,
+        type: 'config_updated',
+        detail: `Paper account aligned with platform opening capital: $${bookCash.toFixed(0)} to $${PLATFORM_OPENING_CAPITAL.toFixed(0)} before its first trade`,
+        metadata: { platformFleet: true, reason: 'align_opening_capital', topUp,
+          before: { tickers: before.tickers ?? null, allocatedAmount: before.allocatedAmount ?? null, maxOrderNotional: before.maxOrderNotional ?? null },
+          after: { tickers: config.tickers ?? null, allocatedAmount: config.allocatedAmount, maxOrderNotional: config.maxOrderNotional } }
+      }
+    })
+  })
+  return { topUp, tickers: config.tickers ?? null, maxOrderNotional: config.maxOrderNotional }
+}
+
 export async function ensurePlatformFleet({ prismaClient = prisma, log = console, includeAiPersonalities = true } = {}) {
   const results = []
   // While the platform is emergency-stopped, new members start stopped and paused too.
@@ -371,7 +433,8 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
             data: { name: `${template.name} · TradeLoom paper` },
           })
         }
-        results.push({ templateId, botId: ids.botId, status: 'exists', enabled: existing.enabled })
+        const aligned = await alignLegacyFleetMember({ prismaClient, template, bot: existing, portfolioId: ids.portfolioId })
+        results.push({ templateId, botId: ids.botId, status: 'exists', enabled: existing.enabled, ...(aligned ? { aligned } : {}) })
         continue
       }
 
@@ -498,7 +561,7 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       prismaClient.portfolio.findUnique({ where: { id: bot.portfolioId } }),
       prismaClient.user.findUnique({ where: { id: bot.userId }, select: { riskSettings: true } }),
       prismaClient.botEvent.findFirst({
-        where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped', ...ERROR_EVENT_TYPES] } },
+        where: { botId: bot.id, type: { notIn: ['bot_paused', 'bot_resumed', 'bot_stopped', 'config_updated', ...ERROR_EVENT_TYPES] } },
         orderBy: { createdAt: 'desc' },
         select: { type: true, detail: true, metadata: true, createdAt: true }
       }),
@@ -585,7 +648,7 @@ export async function getPlatformFleetHealth({ prismaClient = prisma } = {}) {
       cadence,
       schedule,
       profile,
-      portfolio: portfolio && { id: portfolio.id, cash: Number(portfolio.cashBalance), environment: portfolio.environment, status: portfolio.status },
+      portfolio: portfolio && { id: portfolio.id, cash: await fleetBookCash(portfolio, accounting, prismaClient).catch(() => Number(portfolio.cashBalance)), environment: portfolio.environment, status: portfolio.status },
       lastEvaluation: lastEvaluation && { type: lastEvaluation.type, detail: lastEvaluation.detail, createdAt: lastEvaluation.createdAt },
       latestEvaluationRecord,
       recentEvaluations: Array.isArray(recentEvaluations) ? recentEvaluations : [],
