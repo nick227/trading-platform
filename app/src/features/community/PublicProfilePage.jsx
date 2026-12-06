@@ -4,6 +4,7 @@ import { authPath, locationPath } from '../../app/authDestination'
 import { ContentState } from '../../components/content/ContentBlocks'
 import {
   followPublicProfile,
+  isAnalystProfile,
   loadPublicProfile,
   profileAudience,
   unfollowPublicProfile
@@ -129,7 +130,7 @@ export default function PublicProfilePage() {
     : (bots || []).flatMap(b => b.symbols || []).filter((v, i, a) => a.indexOf(v) === i)
   const matched = programSlug ? (bots || []).filter(bot => bot.slug === programSlug) : (bots || [])
   const programs = programSlug && matched.length === 0 ? (bots || []) : matched
-  const ai = profileAudience(profile) === 'ai' || profile.profileKind === 'platform_personality' || profile.profileKind === 'agent'
+  const audience = profileAudience(profile)
   const broadcast = broadcastStatus(profile.broadcasting)
   const owner = Boolean(viewerRelationship?.isOwner)
   const ownerMember = owner && profile.profileKind === 'member'
@@ -140,7 +141,8 @@ export default function PublicProfilePage() {
   const syncNote = syncExplainerText({ capabilities, viewerRelationship, syncDisabled })
   const purpose = summarizePurpose(profile.philosophy) || profile.headline
 
-  const analystPage = profile.profileKind === 'platform_personality'
+  // Only the eight analysts get the analyst page; a platform strategy bot keeps the standard profile.
+  const analystPage = isAnalystProfile(profile)
   // On an analyst's page Follow is the one header action; Sync sits with the portfolio it mirrors.
   const syncControls = analystPage && capabilities?.personalitySync && !owner ? (
     <div className="rk-analyst__sync-row">
@@ -205,7 +207,8 @@ export default function PublicProfilePage() {
           <h1>{profile.displayName}</h1>
           <p className="tl-meta">
             @{profile.handle}
-            {ai && <span data-testid="profile-kind-badge"> AI</span>}
+            {audience === 'ai' && <span data-testid="profile-kind-badge"> AI</span>}
+            {audience === 'rules' && <span data-testid="profile-kind-badge"> · Rules-based strategy</span>}
           </p>
           {purpose && <p className="tl-profile-purpose" data-testid="profile-purpose">{purpose}</p>}
           {profile.operatedBy && (

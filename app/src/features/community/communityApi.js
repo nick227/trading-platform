@@ -1,4 +1,6 @@
 import { del, get, patch, post } from '../../api/client'
+import { ANALYST_HANDLES } from '../../ui/research/analysts'
+import { canonicalHandle } from './paths'
 
 export const PROFILE_KIND_LABEL = Object.freeze({
   platform_personality: 'Analyst',
@@ -19,6 +21,13 @@ export function profileAudience(profile) {
   if (tags.includes('Rules-based')) return 'rules'
   return 'ai'
 }
+
+/**
+ * One of the eight AI analysts. Platform strategy bots share the platform profile kind (it is
+ * what lets members follow and sync them) but are rules, not analysts.
+ */
+export const isAnalystProfile = profile =>
+  profile?.profileKind === 'platform_personality' && ANALYST_HANDLES.has(canonicalHandle(profile.handle))
 
 export const SLOT_CATEGORY_LABEL = Object.freeze({
   research: 'Research',

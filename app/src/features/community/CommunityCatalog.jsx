@@ -4,6 +4,7 @@ import { strategyDisplayName } from '../../ui/strategyPresentation'
 import { DASH, ago, listJoin, moneyWhole, plural, sessionDate } from '../../ui/format'
 import { strategyCategoryMeta } from '../strategies/strategyCatalogCopy'
 import { listPath, profilePath } from './paths'
+import { isAnalystProfile } from './communityApi'
 import { AnalystMark } from '../../ui/research/kit'
 
 const RULE_MECHANISMS = Object.freeze({
@@ -597,7 +598,7 @@ export default function CommunityCatalog({
     const isFollowed = p => !followingOnly || followed.has(p.id)
     if (tab === 'analysts') {
       items = (profiles ?? [])
-        .filter(p => p.profileKind === 'platform_personality' && isFollowed(p))
+        .filter(p => isAnalystProfile(p) && isFollowed(p))
         .map(p => mapProfileRow(p, false))
     } else if (tab === 'members') {
       // People, and the Research Partners they chose to publish.

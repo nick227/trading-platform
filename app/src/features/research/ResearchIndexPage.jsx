@@ -4,11 +4,8 @@ import pageTitleService from '../../services/pageTitleService'
 import { AnalystMark, Teaser } from '../../ui/research/kit'
 import { listPublications } from './researchApi'
 import { profilePath } from '../community/paths'
+import { ANALYSTS } from '../../ui/research/analysts'
 
-const ANALYSTS = Object.freeze([
-  ['evelyn', 'Evelyn'], ['marcus', 'Marcus'], ['julian', 'Julian'], ['claire', 'Claire'],
-  ['adrian', 'Adrian'], ['maya', 'Maya'], ['victor', 'Victor'], ['eleanor', 'Eleanor']
-])
 
 /** Every published finding, newest first, filterable by analyst. */
 export default function ResearchIndexPage() {
