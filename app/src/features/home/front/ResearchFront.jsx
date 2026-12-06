@@ -64,19 +64,18 @@ function WeekAhead({ events, checks }) {
 function Perspectives({ items }) {
   return (
     <section className="rk-section" aria-labelledby="front-perspectives">
-      <SectionHead id="front-perspectives" title="Meet our AI analysts" action={<Link to="/analysts">How the analysts work</Link>} />
-      <ul className="rk-perspectives">
+      <SectionHead id="front-perspectives" title="The analysts" action={<Link to="/analysts">How the analysts work</Link>} />
+      {/* Who they are and where each stands today; their full outlooks live on their profiles. */}
+      <ul className="rk-perspectives rk-perspectives--strip">
         {items.map(p => (
           <li key={p.handle}>
-            <Link to={profilePath(p.handle)} className="rk-perspective">
-              <div className="rk-perspective__who">
-                <AnalystAvatar handle={p.handle} name={p.name} />
-                <span><strong>{p.name}</strong><span className="rk-meta">{p.methodology}</span></span>
-              </div>
-              {p.stance
-                ? <p className="rk-perspective__stance">{p.stance}</p>
-                : <p className="rk-perspective__stance rk-perspective__stance--quiet">{p.question ?? 'No view published yet.'}</p>}
-              <p className="rk-meta">{[sentence(p.posture), p.horizon, p.session ? sessionDate(p.session) : null].filter(Boolean).join(' · ')}</p>
+            <Link to={profilePath(p.handle)} className="rk-perspective" title={p.stance ?? undefined}>
+              <AnalystAvatar handle={p.handle} name={p.name} />
+              <span className="rk-perspective__id">
+                <strong>{p.name}</strong>
+                <span className="rk-meta">{p.methodology}</span>
+                <span className="rk-meta rk-perspective__posture">{[sentence(p.posture) ?? 'No view yet', p.session ? sessionDate(p.session) : null].filter(Boolean).join(' · ')}</span>
+              </span>
             </Link>
           </li>
         ))}
@@ -129,16 +128,15 @@ export default function ResearchFront() {
         <div className="rk-front__mast-top">
           <p className="rk-meta">{p.lastResearchSession ? <>Research desk · session of {longDate(p.lastResearchSession)}</> : 'Research desk'}</p>
         </div>
-        <h1 className="rk-display-l">AI-powered stock market research</h1>
-        <p className="rk-dek">
-          TradeLoom combines eight independent AI analysts, quantitative market research and automated paper trading in one platform.
-        </p>
-        {!user && (
-          <div className="rk-front__actions">
-            <Link className="rk-btn rk-btn--primary" to="/register">Create free account</Link>
-            <Link className="rk-link" to="/research">Explore research →</Link>
-          </div>
-        )}
+        <div className="rk-front__statement">
+          <h1>Eight AI analysts research the stock market in public. Every call is checked and every trade is paper.</h1>
+          {!user && (
+            <div className="rk-front__actions">
+              <Link className="rk-btn rk-btn--primary" to="/register">Create free account</Link>
+              <span className="rk-meta">Free during beta</span>
+            </div>
+          )}
+        </div>
       </header>
 
       {failed && !pulse ? <p className="rk-empty">Research could not load. Try again in a moment.</p> : null}
@@ -148,13 +146,14 @@ export default function ResearchFront() {
         <>
           <div className="rk-front__top">
             <div className="rk-front__lead">
-              <SectionHead title="Latest research" action={publications.length > 0 ? <Link to="/research">All publications</Link> : null} />
+              <h2 className="tl-visually-hidden">Latest research</h2>
               {lead ? <Teaser item={lead} variant="lead" /> : <p className="rk-empty">No research has been published yet.</p>}
               {more.length > 0 && (
                 <ul className="rk-front__also">
                   {more.slice(0, 4).map(item => <li key={item.id}><Teaser item={item} variant="compact" /></li>)}
                 </ul>
               )}
+              {publications.length > 0 ? <Link className="rk-link rk-front__all" to="/research">All publications →</Link> : null}
             </div>
             <WeekAhead events={p.upcoming ?? []} checks={p.checks ?? []} />
           </div>
@@ -162,12 +161,9 @@ export default function ResearchFront() {
           {(p.perspectives ?? []).length > 0 && <Perspectives items={p.perspectives} />}
 
           <section className="rk-section" aria-labelledby="front-engine">
-            <SectionHead id="front-engine" title="Research backed by Alpha Engine" action={<Link to="/alpha-engine">Explore Alpha Engine</Link>} />
-            <p className="rk-meta">
-              Alpha Engine examines historical market data, corporate financial reports and economic indicators to establish what the evidence supports.
-            </p>
+            <SectionHead id="front-engine" title="What the evidence supports" action={<Link to="/alpha-engine">Alpha Engine</Link>} />
             {(leadSyn || topDiscoveries.length > 0) && (
-              <ul className="rk-list" style={{ marginTop: '14px' }}>
+              <ul className="rk-list">
                 {leadSyn && (
                   <li>
                     <p className="rk-meta">Synthesis · {leadSyn.topic}</p>
@@ -176,12 +172,11 @@ export default function ResearchFront() {
                         {cleanScientificCopy(leadSyn.title)}
                       </Link>
                     </p>
-                    {leadSyn.dek ? <p className="rk-meta">{cleanScientificCopy(leadSyn.dek)}</p> : null}
                   </li>
                 )}
                 {topDiscoveries.map(d => (
                   <li key={d.id}>
-                    <p className="rk-meta">Supported scientific finding</p>
+                    <p className="rk-meta">Supported finding</p>
                     <p className="rk-display-s">
                       <Link className="rk-teaser" to={`/alpha-engine/records/${encodeURIComponent(`discovery:${d.id}`)}`}>
                         {cleanScientificCopy(d.hypothesis)}
@@ -228,7 +223,7 @@ export default function ResearchFront() {
             </section>
           )}
 
-          <section className={`rk-section ${wrong.length || !(p.wrong ?? []).length ? 'rk-front__split' : 'rk-front__solo'}`} aria-label="Research accuracy">
+          <section className="rk-section rk-front__split" aria-label="Research accuracy">
             <div>
               <SectionHead title="Analyst track record" action={<Link to="/research/accuracy">Full track record</Link>} />
               {wrong.length === 0 ? <p className="rk-empty">No corrections or missed calls yet.</p> : (
@@ -257,23 +252,12 @@ export default function ResearchFront() {
           </section>
 
           <section className="rk-section" aria-labelledby="front-auto">
-            <SectionHead id="front-auto" title="Explore automated trading" action={<Link to="/profiles?group=strategies">Browse strategies</Link>} />
-            <p className="rk-meta">
-              Explore automated strategies and their recorded results in a paper trading environment.
-            </p>
+            <SectionHead id="front-auto" title="Automated paper trading" action={<Link to="/profiles?group=strategies">Browse strategies</Link>} />
+            <p className="rk-meta">Strategies run as paper bots, and every simulated trade is recorded.</p>
           </section>
         </>
       )}
 
-      {!user && (
-        <section className="rk-section rk-front__join" aria-label="Free during beta">
-          <div>
-            <h2 className="rk-display-m">Free during beta</h2>
-            <p className="rk-dek">All TradeLoom accounts are currently free while the platform is in development. Paper money only.</p>
-          </div>
-          <Link className="rk-btn rk-btn--primary" to="/register">Create free account</Link>
-        </section>
-      )}
     </main>
   )
 }

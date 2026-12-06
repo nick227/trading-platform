@@ -35,24 +35,28 @@ describe('ResearchFront', () => {
       featuredDiscoveries: [{ id: 'vol_vix25', hypothesis: 'Higher VIX precedes wider weekly swings.' }],
     })
     render(<MemoryRouter><ResearchFront /></MemoryRouter>)
-    expect(screen.getByRole('heading', { name: 'AI-powered stock market research' })).toBeTruthy()
+    // One concise product statement above the lead story.
+    expect(screen.getByRole('heading', { level: 1, name: /Eight AI analysts research the stock market in public/ })).toBeTruthy()
     const lead = await screen.findByRole('link', { name: /COST 8-K filing is the key new evidence/ })
     expect(lead.getAttribute('href')).toBe('/research/f1/cost')
     expect(screen.getByText(/session of Friday, December 4/)).toBeTruthy()
     expect(screen.getByText('ORCL Q2 earnings report')).toBeTruthy()
     expect(screen.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123.0 to 156.4, awaiting the close/ })).toBeTruthy()
-    expect(screen.getByText('Meet our AI analysts')).toBeTruthy()
-    expect(screen.getByText('The regime is risk_off.')).toBeTruthy()
-    expect(screen.getByText('Defensive · Month ahead · Dec 4')).toBeTruthy()
+    // Analysts strip: identity and standing posture; full outlooks live on their profiles.
+    expect(screen.getByText('The analysts')).toBeTruthy()
+    expect(screen.getByText('Defensive · Dec 4')).toBeTruthy()
+    expect(screen.queryByText('The regime is risk_off.')).toBeNull()
     expect(await screen.findByText('How Accurately Can Price Ranges Be Estimated?')).toBeTruthy()
     expect(screen.getByText('No validated signal.')).toBeTruthy()
     // A correction already among the lead stories is not repeated on the record.
     expect(screen.queryByText('0.96 is contango.')).toBeNull()
     expect(screen.getByText('ORCL closed above the range.')).toBeTruthy()
     expect(await screen.findByText('80.2%')).toBeTruthy()
-    expect(screen.getByText('Explore automated trading')).toBeTruthy()
+    expect(screen.getByText('Automated paper trading')).toBeTruthy()
     expect(screen.getByText('Free during beta')).toBeTruthy()
-    expect(screen.getAllByRole('link', { name: 'Create free account' })).toHaveLength(2)
+    // One sign-up action per view.
+    expect(screen.getAllByRole('link', { name: 'Create free account' })).toHaveLength(1)
+    expect(screen.getByRole('link', { name: 'All publications →' }).getAttribute('href')).toBe('/research')
     expect(screen.queryByText('Under investigation')).toBeNull()
   })
 
