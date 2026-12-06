@@ -571,7 +571,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('sync-explainer')).toHaveTextContent('Sign in to Sync')
     expect(screen.queryByTestId('profile-snapshot')).not.toBeInTheDocument()
     expect(screen.getByTestId('program-rule-link')).toHaveAttribute('href', '/strategies/tmpl_alpha_research')
-    expect(screen.getAllByText('No verified Alpha Engine signal for SPY')).toHaveLength(1)
+    expect(screen.getAllByText('No Alpha Engine research for SPY yet, so no trade.')).toHaveLength(1)
   })
 
   it('surfaces durable evaluation heartbeats on zero-trade Community rows and PublicProfilePage without changing the 6-column table', async () => {

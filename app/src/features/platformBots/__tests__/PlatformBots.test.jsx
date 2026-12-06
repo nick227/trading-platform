@@ -73,7 +73,7 @@ describe('platform bot results components', () => {
 
   it('translates raw activity reason codes into plain English and deduplicates same-day entries', () => {
     expect(explainActivity({ kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' })).toBe('Market isn’t in an uptrend')
-    expect(explainActivity({ kind: 'waiting', summary: 'No ranked Alpha prediction for SPY', reason: 'no_research_prediction' })).toBe('No verified Alpha Engine signal for SPY')
+    expect(explainActivity({ kind: 'waiting', summary: 'No ranked Alpha prediction for SPY', reason: 'no_research_prediction' })).toBe('No Alpha Engine research for SPY yet, so no trade.')
     const cleaned = cleanActivityRows([
       { at: '2026-12-03T05:44:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },
       { at: '2026-12-02T21:00:00Z', kind: 'waiting', summary: 'Rule "SPY uptrend" blocked: trend_filter_not_confirmed', reason: 'trend_filter_not_confirmed' },

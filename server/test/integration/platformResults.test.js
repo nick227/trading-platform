@@ -64,8 +64,8 @@ describe('recorded performance (pure)', () => {
       { type: 'error_occurred', detail: 'OPENAI_API_KEY is not configured', createdAt: at('18') }
     ]
     expect(summarizeActivity(events)).toEqual([
-      { at: at('22'), kind: 'held_by_risk', summary: 'Risk check held the trade', reason: 'execution_moderate' },
-      { at: at('18'), kind: 'error', summary: 'The bot could not complete a check', reason: null }
+      { at: at('22'), kind: 'held_by_risk', summary: 'Held: trading volume was too low.', reason: 'execution_moderate' },
+      { at: at('18'), kind: 'error', summary: 'The check did not finish; it runs again next session.', reason: null }
     ])
   })
 

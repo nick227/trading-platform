@@ -65,7 +65,8 @@ describe('MR7 public activity heartbeats & v1.3 acceptance', () => {
     expect(eleanorDir.latestEvaluation).toMatchObject({
       session: '2026-11-27',
       reasonCode: 'cadence_not_due',
-      humanSummary: 'Weekly schedule not due on mid-week session',
+      // Public wording; the technical summary stays in the database for Admin.
+      humanSummary: 'Not a scheduled trading day for this bot.',
     })
     expect(eleanorDir.lastEvaluationAt).toBeTruthy()
 
@@ -84,7 +85,7 @@ describe('MR7 public activity heartbeats & v1.3 acceptance', () => {
     const alphaDetail = await getPlatformResult('tmpl_alpha_research', { prismaClient: db, engine: stubEngine })
     expect(alphaDetail.recentEvaluations).toHaveLength(1)
     expect(alphaDetail.activity[0]).toMatchObject({
-      summary: 'Checked 8 curated symbols; external Alpha Pipeline disabled',
+      summary: 'Alpha Engine research was unavailable, so it did not trade.',
       reason: 'alpha_pipeline_disabled',
     })
   })

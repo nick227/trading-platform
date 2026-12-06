@@ -1,3 +1,4 @@
+import { plainActivity, plainEvaluation } from './fleet/plainStatus.js'
 import { executionSession, publicPaperInstruction } from './botAccountingService.js'
 /**
  * Recorded paper-trading results of TradeLoom's own platform bots — the public read.
@@ -167,7 +168,10 @@ export function summarizeActivity(events, limit = 20) {
     const key = `${day}|${a.kind}|${a.summary}`
     if (seen.has(key)) continue
     seen.add(key)
-    out.push({ at: e.createdAt, ...a })
+    // Public wording: plain sentences; internal plumbing is left out. Orders keep their own detail.
+    const summary = a.kind === 'order' ? a.summary : plainActivity(a)
+    if (!summary) continue
+    out.push({ at: e.createdAt, ...a, summary })
     if (out.length >= limit) break
   }
   return out
@@ -203,7 +207,8 @@ function serializeBotEvaluation(ev) {
     evaluationKind: ev.evaluationKind,
     outcome: ev.outcome,
     reasonCode: ev.reasonCode ?? null,
-    humanSummary: ev.humanSummary,
+    // Public: one plain sentence. The technical summary stays in the database for Admin.
+    humanSummary: plainEvaluation(ev),
     symbolsEvaluated: Array.isArray(ev.symbolsEvaluated) ? ev.symbolsEvaluated : [],
     evaluatedAt: ev.evaluatedAt
   }
