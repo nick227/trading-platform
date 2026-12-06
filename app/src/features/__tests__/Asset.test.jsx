@@ -91,7 +91,7 @@ describe('stock detail', () => {
     expect(screen.getByText('44.1%')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Full research file →' })).toHaveAttribute('href', '/alpha-engine/stocks/LLY')
     expect(screen.getByText(/Alpha Engine’s 80% range for the next month/)).toBeInTheDocument()
-    expect(screen.getByText('Market value $720b; about 3,200,000 shares traded a day.')).toBeInTheDocument()
+    expect(screen.getByText('Market value $720b; about 3.2M shares traded a day.')).toBeInTheDocument()
     expect(screen.queryByText('—')).not.toBeInTheDocument()
     expect(screen.queryByRole('status', { name: 'Loading' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Strategies/ })).not.toBeInTheDocument()

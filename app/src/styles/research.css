@@ -565,3 +565,5 @@ h2.rk-label, h3.rk-label, h4.rk-label { font: 500 var(--tl-fs-read)/1.3 var(--rk
 .rk-analyst__trade-line { margin: 0 0 16px; font: 400 var(--tl-fs-read)/1.5 var(--rk-serif); color: var(--rk-ink-2); }
 .rk-analyst__sync-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px; }
 .rk-analyst__sync-row .tl-action-row { margin: 0; }
+
+svg.rk-mark--portrait { overflow: hidden; background: #15171b; }

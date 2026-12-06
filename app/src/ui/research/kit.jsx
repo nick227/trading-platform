@@ -14,6 +14,9 @@ export { hasPortrait } from './portraits'
 
 /** A personality's monogram in its own hue. */
 export function AnalystMark({ handle, name, size = 'md' }) {
+  const cls = `rk-mark${size === 'md' ? '' : ` rk-mark--${size}`}`
+  // An analyst's mark is their portrait, at every size; other profiles keep a monogram.
+  if (hasPortrait(handle)) return <AnalystPortrait handle={handle} size={28} className={`${cls} rk-mark--portrait`} />
   const letter = String(name || handle || '?').trim().charAt(0).toUpperCase()
   return <span className={`rk-mark${size === 'md' ? '' : ` rk-mark--${size}`}`} data-analyst={handle} aria-hidden="true">{letter}</span>
 }
