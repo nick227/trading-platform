@@ -182,6 +182,11 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
     expect(screen.queryByTestId('action-converse')).not.toBeInTheDocument()
     expect(screen.getByTestId('action-sync')).toBeDisabled()
+    // Follow is the one header action; Sync sits with the portfolio it mirrors, which opens on request.
+    expect(screen.getByTestId('action-follow').closest('.rk-analyst__head')).not.toBeNull()
+    expect(screen.getByTestId('action-sync').closest('.rk-analyst__head')).toBeNull()
+    expect(screen.getByTestId('analyst-portfolio')).not.toHaveAttribute('open')
+    expect(screen.getByTestId('analyst-portfolio')).toContainElement(screen.getByTestId('profile-recorded-simulation'))
     expect(screen.queryByTestId('action-customize')).not.toBeInTheDocument()
     expect(screen.queryByTestId('action-publish')).not.toBeInTheDocument()
 

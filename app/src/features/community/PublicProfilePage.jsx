@@ -139,6 +139,31 @@ export default function PublicProfilePage() {
   const syncNote = syncExplainerText({ capabilities, viewerRelationship, syncDisabled })
   const purpose = summarizePurpose(profile.philosophy) || profile.headline
 
+  const analystPage = profile.profileKind === 'platform_personality'
+  // On an analyst's page Follow is the one header action; Sync sits with the portfolio it mirrors.
+  const syncControls = analystPage && capabilities?.personalitySync && !owner ? (
+    <div className="rk-analyst__sync-row">
+      <RelationshipControls
+        handle={profile.handle}
+        synced={viewerRelationship?.synced}
+        canFollow={false}
+        showSync
+        syncDisabled={syncDisabled}
+        signedIn={Boolean(viewerRelationship?.authenticated)}
+        onNeedAuth={() => navigate(authPath(locationPath(location)))}
+        onSynced={next => setState(curr => curr.data ? ({
+          ...curr,
+          data: {
+            ...curr.data,
+            viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
+            profile: { ...curr.data.profile, syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1)) }
+          }
+        }) : curr)}
+      />
+      {syncNote && <p className="rk-meta rk-analyst__sync" data-testid="sync-explainer">{syncNote}</p>}
+    </div>
+  ) : null
+
   const controls = (
     <>
       <div className="tl-action-row">
@@ -147,7 +172,7 @@ export default function PublicProfilePage() {
           following={viewerRelationship?.isFollowing}
           synced={viewerRelationship?.synced}
           canFollow={capabilities?.follow?.available}
-          showSync={Boolean(capabilities?.personalitySync) && !owner}
+          showSync={!analystPage && Boolean(capabilities?.personalitySync) && !owner}
           syncDisabled={syncDisabled}
           signedIn={Boolean(viewerRelationship?.authenticated)}
           followBusy={followBusy}
@@ -172,9 +197,9 @@ export default function PublicProfilePage() {
     </>
   )
 
-  if (profile.profileKind === 'platform_personality') {
+  if (analystPage) {
     return (
-      <AnalystProfile profile={profile} controls={<>{controls}{syncNote && <p className="rk-meta rk-analyst__sync" data-testid="sync-explainer">{syncNote}</p>}</>}>
+      <AnalystProfile profile={profile} controls={controls} tradeControls={syncControls}>
         <ProfilePerformance simulation={simulation} compact />
         <ProfileActivity
           activity={activity?.length ? activity : simulation?.activity}

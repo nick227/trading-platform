@@ -18,7 +18,7 @@ const sentence = v => {
   const t = String(v ?? '').trim().replace(/\.$/, '')
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : null
 }
-const SECTIONS = [['outlook', 'Outlook'], ['agenda', 'Agenda'], ['publications', 'Publications'], ['debates', 'Debates'], ['record', 'Record'], ['portfolio', 'Paper portfolio']]
+const SECTIONS = [['outlook', 'Outlook'], ['agenda', 'Agenda'], ['publications', 'Publications'], ['debates', 'Debates'], ['record', 'Record'], ['portfolio', 'Trading']]
 
 function useLoad(loader, key) {
   const [state, setState] = useState({ status: 'loading', data: null })
@@ -200,8 +200,8 @@ function Record({ r, history, name }) {
         </div>
       )}
       {h && (
-        <div className="rk-analyst__timeline" data-testid="analyst-timeline">
-          <h3 className="rk-label">How {name}’s thinking changed</h3>
+        <details className="rk-analyst__timeline rk-disclosure" data-testid="analyst-timeline">
+          <summary><span className="rk-label">How {name}’s thinking changed</span> <span className="rk-meta">{h.counts.events} recorded {h.counts.events === 1 ? 'change' : 'changes'}</span></summary>
           {weeks.length === 0 ? <p className="rk-empty">Nothing recorded yet.</p> : shown.map(w => (
             <div key={w.week} className="rk-week">
               <p className="rk-week__head rk-num">Week of {sessionDate(w.week, { year: true })}</p>
@@ -219,7 +219,7 @@ function Record({ r, history, name }) {
             </div>
           ))}
           {weeks.length > 2 && !all ? <button type="button" className="rk-btn" onClick={() => setAll(true)}>Show {weeks.length - 2} earlier {weeks.length - 2 === 1 ? 'week' : 'weeks'}</button> : null}
-        </div>
+        </details>
       )}
     </section>
   )
@@ -230,9 +230,9 @@ function Aside({ r, name }) {
   const inputs = (m.inputs ?? []).filter(i => i.status === 'available')
   return (
     <aside className="rk-aside rk-analyst__aside">
+      {r.upcoming.length > 0 && (
       <div>
         <p className="rk-label">Coming up</p>
-        {r.upcoming.length === 0 ? <p className="rk-meta">Nothing dated on {name}’s calendar.</p> : (
           <ul className="rk-agenda">
             {r.upcoming.map(w => (
               <li key={w.id}>
@@ -241,8 +241,8 @@ function Aside({ r, name }) {
               </li>
             ))}
           </ul>
-        )}
       </div>
+      )}
       {m.method?.length ? (
         <div>
           <p className="rk-label">Method</p>
@@ -272,7 +272,7 @@ function Aside({ r, name }) {
   )
 }
 
-export default function AnalystProfile({ profile, controls = null, children = null }) {
+export default function AnalystProfile({ profile, controls = null, tradeControls = null, children = null }) {
   const handle = profile.handle
   const name = profile.displayName
   const research = useLoad(() => loadProfileResearch(handle), handle)
@@ -336,8 +336,13 @@ export default function AnalystProfile({ profile, controls = null, children = nu
 
       <section className="rk-section rk-analyst__portfolio" id="portfolio" aria-labelledby="h-portfolio">
         <SectionHead id="h-portfolio" title="Trading the research" />
-        <p className="rk-meta">{name} trades a simulated portfolio from this research. Paper money only; not investment advice.</p>
-        {children}
+        <p className="rk-analyst__trade-line">{name} trades a simulated portfolio from this research. Paper money only; not investment advice.</p>
+        {tradeControls}
+        {/* Secondary to the research: one line, the portfolio on request. */}
+        <details className="rk-disclosure" data-testid="analyst-portfolio">
+          <summary><span className="rk-label">Paper portfolio, activity and bots</span></summary>
+          {children}
+        </details>
       </section>
     </main>
   )
