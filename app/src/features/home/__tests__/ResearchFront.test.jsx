@@ -26,23 +26,32 @@ const PULSE = {
 }
 
 describe('ResearchFront', () => {
-  it('leads with the newest discovery and shows the week ahead, perspectives, debate and the record', async () => {
+  it('leads with platform value and live research across analysts, Alpha Engine, debate, and accuracy', async () => {
     vi.spyOn(auth, 'useAuth').mockReturnValue({ user: null })
     vi.spyOn(client, 'get').mockResolvedValue(PULSE)
     vi.spyOn(ae, 'loadAccuracy').mockResolvedValue({ backtest: [{ horizonSessions: 5, coverage80: 0.802 }] })
+    vi.spyOn(ae, 'loadOverview').mockResolvedValue({
+      syntheses: [{ synthesis_id: 'syn_vol', topic: 'Uncertainty & Volatility', title: 'How Accurately Can Price Ranges Be Estimated?', dek: 'Volatility bands bracket 80% of outcomes.' }],
+      featuredDiscoveries: [{ id: 'vol_vix25', hypothesis: 'Higher VIX precedes wider weekly swings.' }],
+    })
     render(<MemoryRouter><ResearchFront /></MemoryRouter>)
+    expect(screen.getByRole('heading', { name: 'AI-powered stock market research' })).toBeTruthy()
     const lead = await screen.findByRole('link', { name: /COST 8-K filing is the key new evidence/ })
     expect(lead.getAttribute('href')).toBe('/research/f1/cost')
     expect(screen.getByText(/session of Friday, December 4/)).toBeTruthy()
     expect(screen.getByText('ORCL Q2 earnings report')).toBeTruthy()
     expect(screen.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123.0 to 156.4, awaiting the close/ })).toBeTruthy()
+    expect(screen.getByText('Meet our AI analysts')).toBeTruthy()
     expect(screen.getByText('The regime is risk_off.')).toBeTruthy()
     expect(screen.getByText('Defensive · Month ahead · Dec 4')).toBeTruthy()
+    expect(await screen.findByText('How Accurately Can Price Ranges Be Estimated?')).toBeTruthy()
     expect(screen.getByText('No validated signal.')).toBeTruthy()
     // A correction already among the lead stories is not repeated on the record.
     expect(screen.queryByText('0.96 is contango.')).toBeNull()
     expect(screen.getByText('ORCL closed above the range.')).toBeTruthy()
     expect(await screen.findByText('80.2%')).toBeTruthy()
+    expect(screen.getByText('Explore automated trading')).toBeTruthy()
+    expect(screen.getByText('Free during beta')).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Create free account' })).toHaveLength(2)
     expect(screen.queryByText('Under investigation')).toBeNull()
   })
@@ -51,6 +60,7 @@ describe('ResearchFront', () => {
     vi.spyOn(auth, 'useAuth').mockReturnValue({ user: { id: 'u1' } })
     vi.spyOn(client, 'get').mockResolvedValue(PULSE)
     vi.spyOn(ae, 'loadAccuracy').mockRejectedValue(new Error('down'))
+    vi.spyOn(ae, 'loadOverview').mockRejectedValue(new Error('down'))
     render(<MemoryRouter><ResearchFront /></MemoryRouter>)
     await screen.findByText('ORCL Q2 earnings report')
     expect(screen.queryByRole('link', { name: 'Create free account' })).toBeNull()
