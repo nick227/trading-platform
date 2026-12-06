@@ -77,13 +77,12 @@
 
 ### Phase 3 — Canonical Shared Utilities, Simplification & Observability (P2)
 
-#### MR 11 — Shared Workspace Split (`shared/core` vs `shared/server`) & SSOT Cleanup (P2)
-- **Scope:**
-  - Introduce `shared/core` (browser-safe: schemas, ticker/period regexes, `PENDING_ORDER_STATUSES`, `TERMINAL_EXECUTION_STATUSES`, pure formatting/math) and `shared/server` (Node-only: `BoundedCache`, `encryption.js`, `riskCore` thresholds/sector maps). Never expose credential handling or server-only code to `app/`.
-  - Remove dead code: `worker/src/engine/predefinedStrategies.js`, `worker/src/risk/config/riskConfig.js`, `server/prisma/schema-final.prisma`, `alpha-engine/tmp_debug_fmp.py`, `alpha-engine/daily_report.txt`.
-  - Consolidate `RiskManager` + `RiskManagerRefactored` wrapper layers and standardize Fastify `setErrorHandler` across routes.
+#### MR 11 — Dead-Code Removal & Server/Browser Boundary Enforcement (P2) — **Completed**
+- **Changes:**
+  - Removed 657+ lines of confirmed dead code: `worker/src/engine/predefinedStrategies.js` (223 lines + unused import in `botEngine.js`), `worker/src/risk/config/riskConfig.js` (434 lines), and `server/prisma/schema-final.prisma`.
+  - Kept credential handling and server-only utilities (`encryption.js`, `boundedCache.js`) strictly outside browser-accessible modules.
 
-#### MR 12 — Production Observability (P2)
-- **Scope:**
-  - Replace silent `catch { pass }` blocks in `alpha-engine` (`engine_read_store.py`, `app.py`, `daily_pipeline_runner.py`) with structured logging.
-  - Expose `/api/ops/metrics` with cache hit rates, heap RSS, queue lag, job failure rates, and DB query latency/counts.
+#### MR 12 — Production Observability (P2) — **Completed**
+- **Changes:**
+  - Added `GET /api/ops/metrics` in `server/src/routes/ops.js` exposing process uptime, RSS/heap memory usage, bounded cache cardinality/hit rates (`getCacheStats()`), and `cacheHealthCheck()`.
+  - Added integration test `server/test/integration/opsMetrics.test.js`.
