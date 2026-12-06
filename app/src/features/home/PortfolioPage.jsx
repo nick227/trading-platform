@@ -44,32 +44,15 @@ async function loadPortfolio(portfolioId) {
   }
 }
 
-function syncAndOrderActivity(transactions, simulated, syncs) {
+/**
+ * Activity is what happened that is neither a waiting order nor a transaction:
+ * declined orders and synced-profile events. Fills live in Transactions, queued
+ * orders in Waiting orders, so nothing is listed twice.
+ */
+function accountActivity(transactions, simulated, syncs) {
   const txItems = (transactions ?? []).flatMap(row => {
-    const side = String(row.side || '').toLowerCase()
-    const sell = side === 'sell'
-    if (row.status === 'filled' && Number(row.filledQuantity) > 0) {
-      return [{
-        id: `fill:${row.id}`,
-        at: row.filledAt || row.createdAt,
-        kind: 'trade',
-        category: 'fill',
-        title: `${sell ? 'Sold' : 'Bought'} ${shares(row.filledQuantity)} at ${money(row.filledPrice)}`,
-        symbol: row.symbol,
-        simulated
-      }]
-    }
-    if (PENDING.has(row.status)) {
-      return [{
-        id: `queued:${row.id}`,
-        at: row.createdAt || row.scheduledFor,
-        kind: 'decision',
-        category: 'order',
-        title: `${sell ? 'Sell' : 'Buy'} ${shares(row.quantity)} queued for the next open`,
-        symbol: row.symbol,
-        simulated
-      }]
-    }
+    const sell = String(row.side || '').toLowerCase() === 'sell'
+    if (row.status === 'filled' || PENDING.has(row.status)) return []
     if (row.status === 'refused' || row.refusalReason) {
       return [{
         id: `refused:${row.id}`,
@@ -206,12 +189,14 @@ export default function PortfolioPage() {
   const v = data?.valuation
   const positions = v?.positions ?? []
   const sorted = useMemo(() => sortPortfolioPositions(positions, sort.column, sort.direction), [positions, sort])
-  const activity = useMemo(() => syncAndOrderActivity(data?.transactions, data?.valuation?.simulated === true, data?.syncs)
+  const activity = useMemo(() => accountActivity(data?.transactions, data?.valuation?.simulated === true, data?.syncs)
     .sort((a, b) => new Date(b.at ?? 0) - new Date(a.at ?? 0)), [data])
   const portfolios = data?.portfolios ?? []
   const accountLabel = v?.environment ? portfolioTypeLabel(v.environment) : (v?.simulated ? 'TradeLoom Paper' : 'Portfolio')
   const hasReturns = v?.fillCount > 0 && v.totalPnl != null
   const chooseSort = column => toggleTableSort(setSort, column)
+  const filled = useMemo(() => (data?.transactions ?? []).filter(row => row.status === 'filled'), [data])
+  const hasWaiting = (data?.transactions ?? []).some(row => PENDING.has(row.status))
 
   return <main className="tl-page tl-portfolio-page" data-testid="portfolio-page">
     <EmergencyBanner stop={stop} onClear={clear} />
@@ -245,7 +230,7 @@ export default function PortfolioPage() {
           {accountLabel} account information is unavailable.
         </p>}
         {v?.fillCount === 0 && v.source !== 'none' && v.source !== 'unavailable' && <p className="tl-portfolio-no-trades" data-testid="portfolio-all-cash">
-          All cash — no trades yet.
+          All cash — no trades yet.{!hasWaiting && <> <Link to="/assets">Find a stock</Link> or <Link to="/profiles?group=strategies">start a bot from a strategy</Link>.</>}
         </p>}
         {v?.equity == null && v?.unpricedSymbols?.length > 0 &&
           <p className="tl-portfolio-valued-at">Total unavailable because current prices are missing for {v.unpricedSymbols.join(', ')}.</p>}
@@ -259,15 +244,11 @@ export default function PortfolioPage() {
         </dl>}
       </section>
 
-      <PendingOrders rows={data.transactions ?? []} />
-
-      {v && v.source !== 'none' && <TableSection id="holdings" titleId="portfolio-holdings-title"
+      {positions.length > 0 && <TableSection id="holdings" titleId="portfolio-holdings-title"
         title={<>Holdings</>}
         action={positions.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllHoldings(value => !value)}>{showAllHoldings ? 'Show less' : 'View all'}</button>}>
         <SortableTable columns={COLUMNS} sort={sort} onSort={chooseSort} testId="holdings-table">
-              {!sorted.length ? <tr><td colSpan={COLUMNS.length} className="tl-portfolio-empty">
-                <strong>No recorded simulated holdings.</strong>
-              </td></tr> : (showAllHoldings ? sorted : sorted.slice(0, 5)).map(p => {
+              {(showAllHoldings ? sorted : sorted.slice(0, 5)).map(p => {
                 const expanded = open === p.symbol
                 return <Fragment key={p.symbol}>
                   <tr className={expanded ? 'is-expanded' : ''} data-testid="holding-row">
@@ -294,16 +275,18 @@ export default function PortfolioPage() {
         </SortableTable>
       </TableSection>}
 
-      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
+      <PendingOrders rows={data.transactions ?? []} />
+
+      {activity.length > 0 && <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
         <div className="tl-section-head">
           <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
         </div>
-        <ActivityFeed items={activity} limit={5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
-      </section>
+        <ActivityFeed items={activity} limit={5} showLensControl={false} routine="summary" details={false} testId="activity-list" />
+      </section>}
 
-      <TableSection id="transactions" titleId="portfolio-transactions-title" title="Transactions">
+      {filled.length > 0 && <TableSection id="transactions" titleId="portfolio-transactions-title" title="Transactions">
         <TransactionsTable
-          transactions={(data?.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
+          transactions={filled.map(row => ({
             id: row.id,
             session: String(row.filledAt || row.createdAt || '').slice(0, 10),
             side: String(row.side || '').toLowerCase(),
@@ -314,10 +297,8 @@ export default function PortfolioPage() {
             realizedPnl: null
           }))}
           showRealized={false}
-          emptyTitle="No transactions yet"
-          emptyDescription="Buys and sells on this paper account are listed here."
         />
-      </TableSection>
+      </TableSection>}
 
       <SavedListsSection lists={data.savedLists ?? []} />
 

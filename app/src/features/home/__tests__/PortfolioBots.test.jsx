@@ -30,20 +30,20 @@ beforeEach(() => {
 })
 
 describe('Portfolio is the paper account', () => {
-  it('shows activity and leaves program and list management off the page', async () => {
+  it('leaves bot and list management off the page', async () => {
     mockApi({ bots: [spyBot] })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
+    expect(await screen.findByTestId('balance-equity')).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Add program' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: /My Programs/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'New list' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Manage' })).not.toBeInTheDocument()
     expect(screen.queryByRole('heading', { name: 'Schedule' })).not.toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Synced' })).toBeInTheDocument()
-    expect(screen.getByText('No synced profiles.')).toBeInTheDocument()
+    // Nothing synced: no empty Synced section.
+    expect(screen.queryByRole('heading', { name: 'Synced' })).not.toBeInTheDocument()
   })
 
-  it('records a holding’s acquisition in recent activity', async () => {
+  it('records a fill once, in Transactions, not again in activity', async () => {
     mockApi()
     getPage.mockResolvedValue({ data: [{
       id: 'exe_spy', ticker: 'SPY', direction: 'buy', status: 'filled',
@@ -51,17 +51,21 @@ describe('Portfolio is the paper account', () => {
       filledAt: '2026-11-25T21:30:00.000Z'
     }] })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    expect(await screen.findByText(/Bought 0\.0796 at \$703\.33/)).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Transactions' })).toBeInTheDocument()
+    expect(document.getElementById('transactions')).toHaveTextContent('SPY')
+    expect(screen.queryByRole('heading', { name: 'Recent activity' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'All' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Trades' })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: 'Decisions' })).not.toBeInTheDocument()
   })
 
-  it('keeps an empty activity list when nothing has been recorded', async () => {
+  it('shows no empty sections when nothing has been recorded', async () => {
     mockApi()
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    expect(await screen.findByRole('heading', { name: 'Recent activity' })).toBeInTheDocument()
-    expect(screen.getByText('Nothing has happened yet.')).toBeInTheDocument()
+    expect(await screen.findByTestId('balance-equity')).toBeInTheDocument()
+    for (const name of ['Holdings', 'Waiting orders', 'Recent activity', 'Transactions', 'Synced']) {
+      expect(screen.queryByRole('heading', { name })).not.toBeInTheDocument()
+    }
   })
 
   it('communicates meaningful non-trade Sync status and evaluations on Portfolio when no fills exist', async () => {
@@ -99,7 +103,7 @@ describe('Portfolio is the paper account', () => {
       throw new Error(`unexpected GET ${path}`)
     })
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
-    expect(await screen.findByText('All cash — no trades yet.')).toBeInTheDocument()
+    expect(await screen.findByTestId('portfolio-all-cash')).toHaveTextContent('All cash — no trades yet.')
     expect(screen.getByText('Not broadcasting')).toBeInTheDocument()
     expect(screen.getByText('Broadcasting paused on this profile.')).toBeInTheDocument()
     expect(screen.getByText('Waiting for activity')).toBeInTheDocument()
