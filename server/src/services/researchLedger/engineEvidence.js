@@ -20,7 +20,8 @@ const STATUS_CLASS = {
 }
 const RECORD_CLASS = {
   base_rates: 'measured', portfolio_risk: 'measured', market_regime: 'descriptive', research_knowledge: 'measured',
-  fundamentals: 'measured', horizon_statistics: 'measured', macro_regimes: 'measured', historical_analogs: 'descriptive'
+  fundamentals: 'measured', horizon_statistics: 'measured', macro_regimes: 'measured', historical_analogs: 'descriptive',
+  company_dossier: 'measured', research_synthesis: 'measured', research_contradiction: 'descriptive'
 }
 
 export function evidenceClassOf(recordOrFinding) {
@@ -65,7 +66,9 @@ export async function citeEngineEvidence({ ownerKind, ownerId, record, session }
       category: record.category ?? null, status: record.status ?? null, limitations: p.limitations,
       // The numbers a publication may chart: exactly what was cited, nothing fetched later.
       // Provenance is capped at 8 KB, so an oversized series is dropped rather than failing the citation.
-      ...(record.chart && JSON.stringify(record.chart).length <= 5000 ? { chart: record.chart } : {})
+      ...(record.chart && JSON.stringify(record.chart).length <= 5000 ? { chart: record.chart } : {}),
+      // An Alpha Engine page for the cited record (its own site path), when it has one.
+      ...(typeof record.link === 'string' && /^\/alpha-engine\/[\w\-/%]+$/.test(record.link) ? { link: record.link } : {})
     }
   }, opts)
 }

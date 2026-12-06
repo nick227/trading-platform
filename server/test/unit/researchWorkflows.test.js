@@ -426,9 +426,11 @@ describe('autonomous investigation', () => {
 
     // Next session the unfinished investigation is the first lead.
     let nextPlan
+    let sessionPrompt
     const next = await runResearchSession({ handle: 'victor', session: '2026-12-07', engine, governor: fakeGovernor(), prismaClient: db, force: true,
       provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
         if (!/Plan this session/.test(systemPrompt)) {
+          sessionPrompt = userPrompt
           const ref = userPrompt.match(/Question \((Q\d+)\): Do credit spreads/)[1]
           return { model: 'mock', usage: {}, structured: { findings: [{ title: 'Credit spreads do not confirm risk-off', claim: 'Credit spreads are not widening, so the bond market does not confirm risk-off.',
             basis: 'The regime evidence shows SPY below trend while credit conditions are unchanged.', answers: ref, limitations: ['One session of evidence.'], evidence: [{ ref: 'E1', relation: 'supports' }] }] } }
@@ -436,6 +438,9 @@ describe('autonomous investigation', () => {
         nextPlan = userPrompt
         return { model: 'mock', usage: {}, structured: { lead: 'L1', question: 'Do credit spreads confirm the risk-off regime?', hypothesis: 'Spreads are widening', wouldSettle: 'Spreads widening alongside SPY risk-off', retrieve: { regime: ['SPY'] } } }
       } }) })
+    // What the earlier investigation concluded stays in the agent's memory, for the plan and the session.
+    expect(nextPlan).toMatch(/YOUR EARLIER INVESTIGATIONS[^\n]*\n\S+ Does the bond trend confirm the risk-off regime\? -> refuted: TLT is not rising/)
+    expect(sessionPrompt).toMatch(/WHAT YOUR EARLIER INVESTIGATIONS FOUND[^\n]*\n\S+ Does the bond trend confirm/)
     expect(nextPlan).toMatch(/L1 \[continue\] Continue last investigation \("Does the bond trend confirm the risk-off regime\?"\): Check credit spreads/)
     // The follow-up question records the investigation it continues, and its publication says so.
     expect(next.applied[0]).toMatchObject({ type: 'investigation', lead: 'continue', followsQuestionId: q.id })

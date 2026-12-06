@@ -9,11 +9,11 @@ import {
 } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { fetchSecFilingsEvidence } from '../ai/evidence/secFilingsEvidenceFetcher.js'
 import { findingRecord } from '../researchLedger/engineEvidence.js'
-import { analogsItem, fundamentalsItem, horizonsItem, industryCache, macroItem } from './labEvidence.js'
+import { analogsItem, contradictionItems, dossierItem, fundamentalsItem, horizonsItem, industryCache, macroItem, synthesisCache, synthesisItem } from './labEvidence.js'
 
 const MAX_ITEMS = 24
 // Alpha Engine's longer research summaries carry more numbers; they get more room.
-const LONG_KINDS = new Set(['fundamentals', 'historical_analogs', 'horizon_statistics', 'macro_regimes'])
+const LONG_KINDS = new Set(['fundamentals', 'company_dossier', 'historical_analogs', 'horizon_statistics', 'macro_regimes', 'research_synthesis', 'research_contradiction'])
 const pct = x => (typeof x === 'number' ? `${(x * 100).toFixed(1)}%` : 'n/a')
 const usd = x => (typeof x === 'number' ? `$${x.toFixed(2)}` : 'n/a')
 
@@ -126,16 +126,21 @@ export async function buildEvidencePack({ handle, request, session, engine, pris
   // Longer-form Alpha Engine research: reported fundamentals with sector context, historical
   // analogs, return statistics by holding period, and macro regime tables.
   const industries = industryCache(engine)
+  const syntheses = synthesisCache(engine)
   const lab = [
-    ...(request.fundamentals ?? []).map(symbol => ['fundamentals', symbol, () => fundamentalsItem(engine, symbol, session, industries)]),
+    ...(request.syntheses ?? []).map(topic => ['synthesis', topic, () => synthesisItem(syntheses, topic, session)]),
+    // Fundamentals come as Alpha Engine's company file where it has one, otherwise the plain filings.
+    ...(request.fundamentals ?? []).map(symbol => ['fundamentals', symbol, async () => (await dossierItem(engine, symbol, session, industries).catch(() => null)) ?? fundamentalsItem(engine, symbol, session, industries)]),
     ...(request.analogs ?? []).map(q => ['analogs', `${q.mode ?? 'macro'} ${q.symbol ?? 'SPY'}`, () => analogsItem(engine, q, session)]),
     ...(request.horizons ?? []).map(symbol => ['horizons', symbol, () => horizonsItem(engine, symbol, session)]),
-    ...(request.macro ?? []).map(q => ['macro', q.asset ?? 'SPY', () => macroItem(engine, q, session)])
+    ...(request.macro ?? []).map(q => ['macro', q.asset ?? 'SPY', () => macroItem(engine, q, session)]),
+    ...(request.contradictions ? [['contradictions', 'matching', () => contradictionItems(engine, request.contradictions, session)]] : [])
   ]
   for (const [label, subject, build] of lab) {
     try {
-      const item = await build()
-      if (item && !items.some(i => i.cite?.record?.source_ref === item.cite.record.source_ref)) add(item.kind, item.title, item.text, item.cite)
+      for (const item of [await build()].flat()) {
+        if (item && !items.some(i => i.cite?.record?.source_ref === item.cite.record.source_ref)) add(item.kind, item.title, item.text, item.cite)
+      }
     } catch (e) { errors.push(`${label} ${subject}: ${e.message}`) }
   }
 

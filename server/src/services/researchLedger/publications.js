@@ -88,7 +88,7 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     const e = evidenceRows.find(r => r.id === l.evidenceId)
     return e ? [{ relation: l.relation, note: l.note ?? null, title: e.title, summary: e.summary ?? null, sourceKind: e.sourceKind,
       evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
-      chart: e.provenance?.chart ?? null }] : []
+      chart: e.provenance?.chart ?? null, link: e.provenance?.link ?? null }] : []
   })
 
   // What the finding answers or supports, as written in the ledger.

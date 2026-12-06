@@ -339,7 +339,28 @@ function RegimesChart({ chart }) {
   )
 }
 
-const CHARTS = Object.freeze({ fundamentals: FundamentalsChart, analogs: AnalogsChart, horizons: HorizonsChart, regimes: RegimesChart })
+const CONTRA_STATUS = Object.freeze({ regime_explained: 'Explained by conditions', sample_limited: 'Limited by sample size', unresolved: 'Unresolved' })
+/** Two of Alpha Engine's own results that disagree, side by side, with what may explain the difference. */
+function ContradictionChart({ chart }) {
+  if (!chart.sideA?.claim || !chart.sideB?.claim) return null
+  return (
+    <Figure title={`Where the evidence disagrees: ${chart.title}`} caption={CONTRA_STATUS[chart.status] ?? null}
+      label={`One result: ${chart.sideA.claim} The other: ${chart.sideB.claim}${chart.condition ? ` What may explain it: ${chart.condition}` : ''}`}>
+      <div className="rk-contra">
+        {[['One result', chart.sideA], ['The other', chart.sideB]].map(([label, side]) => (
+          <div key={label} className="rk-contra__side">
+            <p className="rk-label">{label}</p>
+            {side.metric ? <p className="rk-contra__metric rk-num">{side.metric}</p> : null}
+            <p className="rk-meta">{side.claim}</p>
+          </div>
+        ))}
+      </div>
+      {chart.condition ? <p className="rk-contra__why"><strong>What may explain it.</strong> {chart.condition}</p> : null}
+    </Figure>
+  )
+}
+
+const CHARTS = Object.freeze({ fundamentals: FundamentalsChart, analogs: AnalogsChart, horizons: HorizonsChart, regimes: RegimesChart, contradiction: ContradictionChart })
 /** The chart for one citation's stored series, or nothing when the series has no chart of its own. */
 export function EvidenceChart({ chart }) {
   const C = CHARTS[chart?.type]

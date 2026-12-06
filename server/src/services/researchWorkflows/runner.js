@@ -22,7 +22,7 @@ import { buildExperimentRequest, labCatalogText } from './experiments.js'
 import { resultSummary, syncCommissionedExperiments } from './labSync.js'
 import { commissionExperiment } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { researchScorecard, scorecardText } from '../researchLedger/scorecard.js'
-import { allowedSymbols, buildPlanPrompt, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
+import { allowedSymbols, buildPlanPrompt, investigationHistoryLines, investigationLeads, mergeRequest, normalizePlan } from './investigation.js'
 import { HORIZONS, coversThrough, dueHorizons, horizonsFor, latestOutlook } from './horizons.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { buildPublicResearchPublication } from '../community/profileDomain.js'
@@ -202,7 +202,7 @@ const FUNDAMENTAL_METRICS = new Set(['revenue_yoy_pct', 'operating_margin', 'net
  */
 export function fundamentalCheck(raw, symbol, eventDate, session, pack) {
   const sym = String(raw.symbol ?? symbol ?? '').toUpperCase()
-  if (!pack.items.some(i => i.kind === 'fundamentals' && i.cite?.record?.symbol === sym)) return null
+  if (!pack.items.some(i => ['fundamentals', 'company_dossier'].includes(i.kind) && i.cite?.record?.symbol === sym)) return null
   const metric = raw.fundamentalMetric
   if (!FUNDAMENTAL_METRICS.has(metric)) return null
   let lower = Number(raw.lower)
@@ -264,7 +264,7 @@ function investigationRecord(plan, raw, applied) {
   }
 }
 
-function buildPrompt({ handle, profile = agentProfile(handle), methodology, workflow, session, view, pack, focus, plan = null, investigationRef = null }) {
+function buildPrompt({ handle, profile = agentProfile(handle), methodology, workflow, session, view, pack, focus, plan = null, investigationRef = null, history = [] }) {
   const system = [
     profile.intro,
     `Methodology: ${methodology.name}. ${methodology.approach}`,
@@ -284,6 +284,7 @@ function buildPrompt({ handle, profile = agentProfile(handle), methodology, work
     '- When an expectation is about where a price will close (for example inside a cited range), add "check" with the symbol, the horizon in sessions after the event, and the lower/upper bounds taken from the cited evidence. Alpha Engine grades checks independently from actual closes; you cannot grade them yourself.',
     '- Continuity: build on your previous findings and resolved expectations. If a later fact shows one of your findings was wrong, publish a correction (the original stays visible). Missed expectations should change your theses or your method.',
     ...(profile.collaborate ? [] : ["- Other TradeLoom research (the AI personalities' published findings and theses) is context: weigh it, say where you agree or disagree, but cite only E-refs. You cannot challenge them, ask them questions or commission laboratory experiments."]),
+    '- When the evidence includes an Alpha Engine contradiction or synthesis, use it whole: say which side of a contradiction applies to your case and why, and never cite only the side that agrees with you.',
     '- Every challenge to your theses gets a reply: accept, partially accept or rebut, with reasons and evidence. If you accept, revise or close the thesis in the same session (thesisAction "revised" or "closed" with a matching thesis revision).',
     '- If you challenged another agent and their reply convinces you, withdraw the challenge by answering your challenge question; otherwise keep it open and say why.',
     '- Outlooks: write one for each horizon marked DUE, about that horizon only, following its focus. Horizon is the period the outlook covers; it is revisited more often than it expires. Revisit your previous outlook for the horizon honestly: say what changed and why, or that nothing did. An expectation with a price range gets a "check" (symbol and bounds from cited evidence) so Alpha Engine can grade it at the end of the period.',
@@ -308,6 +309,7 @@ function buildPrompt({ handle, profile = agentProfile(handle), methodology, work
     '', 'WATCH ITEMS', ...(view.watch.length ? view.watch.map(x => line(x, ` on ${x.r.eventDate} (${x.r.eventDateBasis}) | expectation: ${x.r.body.expectation ?? 'none yet'}${x.r.body.check ? ' | graded by Alpha Engine (do not review it yourself)' : ''}`)) : ['(none)']),
     '', 'YOUR PREVIOUS FINDINGS', ...(view.findings.length ? view.findings.map(x => `${x.ref} ${x.r.openedSession} ${x.r.title}: ${x.r.body.claim}${(x.r.body.corrections ?? []).length ? ` | CORRECTED: ${x.r.body.corrections.map(c => c.note).join(' / ')}` : ''}`) : ['(none yet)']),
     '', 'YOUR RESOLVED EXPECTATIONS', ...(view.resolved.length ? view.resolved.map(x => `${x.ref} ${x.r.title}: expected "${x.r.body.expectation ?? ''}" -> ${x.r.body.grade ? `Alpha Engine grade ${x.r.body.grade.result.toUpperCase()}${x.r.body.grade.observedClose != null ? ` (close ${x.r.body.grade.observedClose})` : ''}` : `self-review ${x.r.body.expectationMet ?? 'unclear'}: ${x.r.body.outcome ?? ''}`}`) : ['(none yet)']),
+    ...(history.length ? ['', 'WHAT YOUR EARLIER INVESTIGATIONS FOUND (build on them; do not repeat a refuted or settled line without new evidence)', ...investigationHistoryLines(history)] : []),
     ...(view.answered.length ? ['', 'QUESTIONS YOU ANSWERED EARLIER (build on these; reopen with a new question if new evidence disagrees)', ...view.answered.map(x => `${x.r.closedSession ?? x.r.openedSession} ${x.r.title}: ${x.r.body.answer ?? ''}`)] : []),
     '', 'YOUR OUTLOOKS BY HORIZON', ...horizonsFor(handle, profile.focus).map(h => {
       const last = latestOutlook(view.outlooks, h)
@@ -836,13 +838,18 @@ export async function runOwnerResearchSession({ profile, session, engine, provid
       return finish({ status: 'skipped', reason: `not a ${workflow.id} day and nothing due`, applied: swept })
     }
     // Step 1: plan an investigation from the agent's own record, then retrieve what it asked for.
-    const previousRuns = await prismaClient.researchRun.findMany({ where: { ownerKind: profile.ownerKind, ownerId: handle, status: 'completed' }, orderBy: { createdAt: 'desc' }, take: 5 })
-    state.lastInvestigation = previousRuns.filter(r => r.session < session).map(r => (Array.isArray(r.applied) ? r.applied : []).find(a => a.type === 'investigation')).find(Boolean) ?? null
+    const previousRuns = await prismaClient.researchRun.findMany({ where: { ownerKind: profile.ownerKind, ownerId: handle, status: 'completed' }, orderBy: { createdAt: 'desc' }, take: 12 })
+    // What earlier investigations concluded, newest first: the agent's working memory across sessions.
+    const history = previousRuns.filter(r => r.session < session)
+      .map(r => { const inv = (Array.isArray(r.applied) ? r.applied : []).find(a => a.type === 'investigation'); return inv ? { ...inv, session: r.session } : null })
+      .filter(Boolean)
+    state.lastInvestigation = history[0] ?? null
+    const recalled = history.slice(0, 6)
     const leads = await investigationLeads({ handle, state, prismaClient })
     const symbols = allowedSymbols({ persona, state })
     let plan = null
     try {
-      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols, voice: profile.voice, labCatalog: profile.lab && typeof engine?.submitExperimentRequest === 'function' ? labCatalogText() : null })
+      const planPrompt = buildPlanPrompt({ persona, methodology, session, leads, symbols, voice: profile.voice, history: recalled, labCatalog: profile.lab && typeof engine?.submitExperimentRequest === 'function' ? labCatalogText() : null })
       const planned = await guardedModelCall({
         governor, botId: profile.botId, userId: profile.userId, cycleId: `research:${handle}:${session}`, jobKey: `research-plan:${session}`, model,
         run: () => provider.completeStructured({ systemPrompt: planPrompt.system, userPrompt: planPrompt.user, model, temperature: 0.4, maxTokens: 500 })
@@ -864,7 +871,7 @@ export async function runOwnerResearchSession({ profile, session, engine, provid
     }
     view.outlooks = state.outlooks
     const investigationRef = plan?.questionEntry ? view.questions.find(q => q.r.id === plan.questionEntry.id)?.ref ?? null : null
-    const prompt = buildPrompt({ handle, profile, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus, plan, investigationRef })
+    const prompt = buildPrompt({ handle, profile, methodology: { ...methodology, thesisRequires: methodology.thesisRequires }, workflow, session, view, pack, focus, plan, investigationRef, history: recalled })
 
     let result
     try {

@@ -1,0 +1,609 @@
+{
+ "contract": "alpha-engine-stock-dossier/v1",
+ "generated_at": "2026-12-06T05:53:49+00:00",
+ "identity": {
+  "ticker": "ORCL",
+  "name": "Oracle Corp.",
+  "sector": "Technology",
+  "industry": "Enterprise Software & Databases",
+  "coverage_flags": {
+   "has_fundamentals": true,
+   "has_industry_peers": true,
+   "has_live_range": true,
+   "has_trailing_bars": true,
+   "has_analogs": false
+  }
+ },
+ "plain_summary": [
+  "Oracle Corp. (ORCL) in Technology last filed quarterly SEC numbers on 2026-09-11. Revenue grew +29.6% year over year with an operating margin of 34.8%.",
+  "Within its sector, the company shows higher operating margin than 56% of tracked Technology peers.",
+  "Calibrated 1-month uncertainty spans 76.25 to 124.46 (80% expected interval around 97.52)."
+ ],
+ "uncertainty_and_behavior": {
+  "trailing": {
+   "as_of_session": "2026-12-04",
+   "last_close": 97.52,
+   "return_5s": -0.089704,
+   "return_21s": -0.211832,
+   "return_63s": -0.383545,
+   "realized_vol_21s_ann": 0.8282
+  },
+  "price_range": {
+   "method": "price_range/v2",
+   "featureSession": "2026-12-04",
+   "availableAt": "2026-12-04T22:10:37.772227+00:00",
+   "close": 97.5199966430664,
+   "horizons": {
+    "5": {
+     "lower80": 87.03175942874391,
+     "upper80": 109.22326512727027,
+     "lower50": 92.41539721393994,
+     "upper50": 103.44534019135178,
+     "width80Pct": 0.22755851581650105,
+     "width50Pct": 0.11310442326800527
+    },
+    "21": {
+     "lower80": 76.25076194899283,
+     "upper80": 124.45598446667869,
+     "lower50": 86.89470120525867,
+     "upper50": 111.4617702859478,
+     "width80Pct": 0.49431115850139035,
+     "width50Pct": 0.2519182724196271
+    }
+   },
+   "units": {
+    "bounds": "USD",
+    "widthPct": "fraction of close"
+   }
+  },
+  "range_reliability": {
+   "scope": "pooled across the forecast universe; not specific to this ticker",
+   "target": {
+    "coverage80": 0.8,
+    "coverage50": 0.5
+   },
+   "historicalSimulation": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.8015089959373186,
+     "coverage50": 0.5031921067904818,
+     "n": 6892,
+     "asOf": "2026-12-04T22:10:37.772227+00:00",
+     "testWindow": [
+      "2025-12-02",
+      "2026-12-03"
+     ]
+    },
+    {
+     "horizonSessions": 21,
+     "coverage80": 0.7883355176933159,
+     "coverage50": 0.5216251638269986,
+     "n": 1526,
+     "asOf": "2026-12-04T22:10:37.772227+00:00",
+     "testWindow": [
+      "2025-11-07",
+      "2026-11-05"
+     ]
+    }
+   ],
+   "forward": [
+    {
+     "horizonSessions": 5,
+     "coverage80": 0.8633093525179856,
+     "coverage50": 0.6474820143884892,
+     "n": 139,
+     "forecastDates": 1,
+     "asOf": "2026-12-05",
+     "status": "insufficient_forward_history (1 < 20 forecast dates)"
+    }
+   ]
+  },
+  "market_state": null
+ },
+ "fundamentals": {
+  "ticker": "ORCL",
+  "name": "Oracle Corp.",
+  "sector": "Technology",
+  "industry": "Enterprise Software & Databases",
+  "filings_known_count": 20,
+  "filings_first_filed": "2022-03-11",
+  "filings_latest_filed": "2026-09-11",
+  "latest_filing": {
+   "period_end": "2026-08-31",
+   "filed": "2026-09-11",
+   "period_type": "quarterly",
+   "form": "10-Q",
+   "metrics": {
+    "revenue": 19345000000.0,
+    "operating_income": 6728000000.0,
+    "net_income": 4760000000.0,
+    "eps_diluted": 1.56,
+    "cfo": 23103000000.0,
+    "total_assets": 303259000000.0,
+    "stockholders_equity": 66772000000.0,
+    "cash_and_equivalents": 36369000000.0
+   },
+   "derived": {
+    "revenue_yoy_pct": 0.296061,
+    "net_income_yoy_pct": 0.626238,
+    "eps_yoy_pct": 0.544554,
+    "operating_margin": 0.34779,
+    "net_margin": 0.246058,
+    "cfo_margin": 1.194262,
+    "operating_margin_yoy_bps": 612.4,
+    "cfo_to_net_income": 4.853571
+   }
+  },
+  "latest_quarterly": {
+   "period_end": "2026-08-31",
+   "filed": "2026-09-11",
+   "period_type": "quarterly",
+   "form": "10-Q",
+   "metrics": {
+    "revenue": 19345000000.0,
+    "operating_income": 6728000000.0,
+    "net_income": 4760000000.0,
+    "eps_diluted": 1.56,
+    "cfo": 23103000000.0,
+    "total_assets": 303259000000.0,
+    "stockholders_equity": 66772000000.0,
+    "cash_and_equivalents": 36369000000.0
+   },
+   "derived": {
+    "revenue_yoy_pct": 0.296061,
+    "net_income_yoy_pct": 0.626238,
+    "eps_yoy_pct": 0.544554,
+    "operating_margin": 0.34779,
+    "net_margin": 0.246058,
+    "cfo_margin": 1.194262,
+    "operating_margin_yoy_bps": 612.4,
+    "cfo_to_net_income": 4.853571
+   }
+  },
+  "history": [
+   {
+    "period_end": "2024-11-30",
+    "filed": "2024-12-10",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 14059000000.0,
+     "operating_income": 4220000000.0,
+     "net_income": 3151000000.0,
+     "eps_diluted": 1.1,
+     "total_assets": 148483000000.0,
+     "stockholders_equity": 13746000000.0,
+     "cash_and_equivalents": 10941000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.086392,
+     "net_income_yoy_pct": 0.258889,
+     "eps_yoy_pct": 0.235955,
+     "operating_margin": 0.300164,
+     "net_margin": 0.224127,
+     "operating_margin_yoy_bps": 202.8
+    }
+   },
+   {
+    "period_end": "2025-02-28",
+    "filed": "2025-03-11",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 14130000000.0,
+     "operating_income": 4358000000.0,
+     "net_income": 2936000000.0,
+     "eps_diluted": 1.02,
+     "total_assets": 161378000000.0,
+     "stockholders_equity": 16730000000.0,
+     "cash_and_equivalents": 17406000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.064006,
+     "net_income_yoy_pct": 0.222824,
+     "eps_yoy_pct": 0.2,
+     "operating_margin": 0.308422,
+     "net_margin": 0.207785,
+     "operating_margin_yoy_bps": 260.4
+    }
+   },
+   {
+    "period_end": "2025-05-31",
+    "filed": "2025-06-18",
+    "period_type": "annual",
+    "form": "10-K",
+    "metrics": {
+     "revenue": 57399000000.0,
+     "operating_income": 17678000000.0,
+     "net_income": 12443000000.0,
+     "eps_diluted": 4.34,
+     "cfo": 20821000000.0,
+     "total_assets": 168361000000.0,
+     "stockholders_equity": 20451000000.0,
+     "cash_and_equivalents": 10786000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.083798,
+     "net_income_yoy_pct": 0.188784,
+     "eps_yoy_pct": 0.169811,
+     "operating_margin": 0.307984,
+     "net_margin": 0.216781,
+     "cfo_margin": 0.362742,
+     "operating_margin_yoy_bps": 180.9,
+     "cfo_to_net_income": 1.67331
+    }
+   },
+   {
+    "period_end": "2025-08-31",
+    "filed": "2025-09-10",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 14926000000.0,
+     "operating_income": 4277000000.0,
+     "net_income": 2927000000.0,
+     "eps_diluted": 1.01,
+     "cfo": 8140000000.0,
+     "total_assets": 180449000000.0,
+     "stockholders_equity": 24154000000.0,
+     "cash_and_equivalents": 10445000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.121665,
+     "net_income_yoy_pct": -0.000683,
+     "eps_yoy_pct": -0.019417,
+     "operating_margin": 0.286547,
+     "net_margin": 0.196101,
+     "cfo_margin": 0.545357,
+     "operating_margin_yoy_bps": -133.7,
+     "cfo_to_net_income": 2.781004
+    }
+   },
+   {
+    "period_end": "2025-11-30",
+    "filed": "2025-12-11",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 16058000000.0,
+     "operating_income": 4731000000.0,
+     "net_income": 6135000000.0,
+     "eps_diluted": 2.1,
+     "total_assets": 204984000000.0,
+     "stockholders_equity": 29951000000.0,
+     "cash_and_equivalents": 19241000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.142186,
+     "net_income_yoy_pct": 0.947001,
+     "eps_yoy_pct": 0.909091,
+     "operating_margin": 0.29462,
+     "net_margin": 0.382053,
+     "operating_margin_yoy_bps": -55.4
+    }
+   },
+   {
+    "period_end": "2026-02-28",
+    "filed": "2026-03-11",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 17190000000.0,
+     "operating_income": 5464000000.0,
+     "net_income": 3721000000.0,
+     "eps_diluted": 1.27,
+     "total_assets": 245240000000.0,
+     "stockholders_equity": 38495000000.0,
+     "cash_and_equivalents": 38455000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.216561,
+     "net_income_yoy_pct": 0.267371,
+     "eps_yoy_pct": 0.245098,
+     "operating_margin": 0.317859,
+     "net_margin": 0.216463,
+     "operating_margin_yoy_bps": 94.4
+    }
+   },
+   {
+    "period_end": "2026-05-31",
+    "filed": "2026-06-22",
+    "period_type": "annual",
+    "form": "10-K",
+    "metrics": {
+     "revenue": 67357000000.0,
+     "operating_income": 20606000000.0,
+     "net_income": 17087000000.0,
+     "eps_diluted": 5.83,
+     "cfo": 31977000000.0,
+     "total_assets": 261759000000.0,
+     "stockholders_equity": 42508000000.0,
+     "cash_and_equivalents": 31289000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.173487,
+     "net_income_yoy_pct": 0.373222,
+     "eps_yoy_pct": 0.343318,
+     "operating_margin": 0.305922,
+     "net_margin": 0.253678,
+     "cfo_margin": 0.474739,
+     "operating_margin_yoy_bps": -20.6,
+     "cfo_to_net_income": 1.871423
+    }
+   },
+   {
+    "period_end": "2026-08-31",
+    "filed": "2026-09-11",
+    "period_type": "quarterly",
+    "form": "10-Q",
+    "metrics": {
+     "revenue": 19345000000.0,
+     "operating_income": 6728000000.0,
+     "net_income": 4760000000.0,
+     "eps_diluted": 1.56,
+     "cfo": 23103000000.0,
+     "total_assets": 303259000000.0,
+     "stockholders_equity": 66772000000.0,
+     "cash_and_equivalents": 36369000000.0
+    },
+    "derived": {
+     "revenue_yoy_pct": 0.296061,
+     "net_income_yoy_pct": 0.626238,
+     "eps_yoy_pct": 0.544554,
+     "operating_margin": 0.34779,
+     "net_margin": 0.246058,
+     "cfo_margin": 1.194262,
+     "operating_margin_yoy_bps": 612.4,
+     "cfo_to_net_income": 4.853571
+    }
+   }
+  ]
+ },
+ "industry_comparison": {
+  "company": {
+   "ticker": "ORCL",
+   "name": "Oracle Corp.",
+   "sector": "Technology",
+   "industry": "Enterprise Software & Databases",
+   "latest_filed": "2026-09-11",
+   "latest_period_end": "2026-08-31",
+   "metrics": {
+    "revenue_yoy_pct": 0.296061,
+    "operating_margin": 0.34779,
+    "net_margin": 0.246058,
+    "cfo_margin": 1.194262
+   },
+   "sector_percentiles": {
+    "revenue_yoy_pct": 66.7,
+    "operating_margin": 55.6,
+    "net_margin": 55.6,
+    "cfo_margin": 100.0
+   },
+   "peer_tickers": [
+    "AAPL",
+    "ADBE",
+    "AMD",
+    "AVGO",
+    "CRM",
+    "CSCO",
+    "INTC",
+    "MSFT",
+    "NVDA"
+   ]
+  },
+  "sector_benchmark": {
+   "sector": "Technology",
+   "company_count": 10,
+   "tickers": [
+    "AAPL",
+    "ADBE",
+    "AMD",
+    "AVGO",
+    "CRM",
+    "CSCO",
+    "INTC",
+    "MSFT",
+    "NVDA",
+    "ORCL"
+   ],
+   "benchmarks": {
+    "revenue_yoy_pct": {
+     "n": 10,
+     "p25": 0.169685,
+     "median": 0.226824,
+     "p75": 0.409106,
+     "min": 0.128925,
+     "max": 1.058511
+    },
+    "gross_margin": {
+     "n": 9,
+     "p25": 0.538985,
+     "median": 0.677933,
+     "p75": 0.749753,
+     "min": 0.429722,
+     "max": 0.88713
+    },
+    "operating_margin": {
+     "n": 10,
+     "p25": 0.246925,
+     "median": 0.337009,
+     "p75": 0.460232,
+     "min": 0.152728,
+     "max": 0.662371
+    },
+    "net_margin": {
+     "n": 10,
+     "p25": 0.186393,
+     "median": 0.245943,
+     "p75": 0.271755,
+     "min": 0.114302,
+     "max": 0.620322
+    },
+    "cfo_margin": {
+     "n": 10,
+     "p25": 0.248525,
+     "median": 0.365378,
+     "p75": 0.578218,
+     "min": 0.080725,
+     "max": 1.194262
+    },
+    "debt_to_equity": {
+     "n": 9,
+     "p25": 0.141346,
+     "median": 0.403058,
+     "p75": 0.573448,
+     "min": 0.066077,
+     "max": 0.95928
+    },
+    "cash_to_debt": {
+     "n": 9,
+     "p25": 0.419385,
+     "median": 0.554303,
+     "p75": 0.693413,
+     "min": 0.168571,
+     "max": 1.04591
+    }
+   },
+   "post_filing_21s_return": {
+    "n": 129,
+    "p25": -0.102503,
+    "median": -0.010129,
+    "p75": 0.017299,
+    "min": -0.184561,
+    "max": 0.496487
+   },
+   "plain_takeaway": "Technology covers 10 tracked companies. Typical operating margin sits at 33.7% (middle half 24.7% to 46.0%). Median revenue growth is +22.7% year over year. Typical long-term debt to equity is 0.40x."
+  }
+ },
+ "historical_analogs": null,
+ "scientific_evidence": {
+  "records": [
+   {
+    "record_id": "investigation:inv_sector_relative_growth_post_21s",
+    "title": "Do sector-relative revenue leaders outperform slow peers after SEC filings?",
+    "kind": "connected_investigation",
+    "status": "not_supported",
+    "relevance": "Applies across tracked equities"
+   },
+   {
+    "record_id": "investigation:inv_balance_sheet_leverage_yield_curve",
+    "title": "Does lower debt protect post-filing returns when the yield curve is flat or inverted?",
+    "kind": "connected_investigation",
+    "status": "insufficient_sample",
+    "relevance": "Applies across tracked equities"
+   },
+   {
+    "record_id": "investigation:inv_long_horizon_asset_class_scaling",
+    "title": "Why do stock indexes mean-revert at 6-12 months while major currencies trend?",
+    "kind": "connected_investigation",
+    "status": "insufficient_sample",
+    "relevance": "Applies across tracked equities"
+   },
+   {
+    "record_id": "investigation:inv_knn_conformal_stock_vs_macro_divergence",
+    "title": "Why nearest-neighbor range calibration helps macro ETFs but hurts individual stocks",
+    "kind": "connected_investigation",
+    "status": "supported",
+    "relevance": "Applies across tracked equities"
+   },
+   {
+    "record_id": "investigation:inv_post_filing_vol_decay_21s",
+    "title": "Does post-filing price turbulence persist into weeks 2-4 or fade back to baseline?",
+    "kind": "connected_investigation",
+    "status": "supported",
+    "relevance": "Applies across tracked equities"
+   },
+   {
+    "record_id": "contradiction:contra_knn_conformal_macro_vs_stock",
+    "title": "Nearest-neighbor conformal ranges help macro indexes but underperform on individual stocks",
+    "kind": "contradiction",
+    "status": "regime_explained",
+    "relevance": "Related to Technology"
+   },
+   {
+    "record_id": "contradiction:contra_rate_cycles_commodities_vs_tech",
+    "title": "Federal Reserve policy cycles separate crude oil returns more reliably than growth stocks",
+    "kind": "contradiction",
+    "status": "unresolved",
+    "relevance": "Related to Technology"
+   },
+   {
+    "record_id": "contradiction:contra_company_quality_vs_short_drift",
+    "title": "Sectors differ dramatically in operating margins, yet filing fundamentals rarely predict 21-day drift",
+    "kind": "contradiction",
+    "status": "regime_explained",
+    "relevance": "Related to Technology"
+   },
+   {
+    "record_id": "base_rates:pit_v4_summary",
+    "title": "Historical base rates across 404 market/stock condition cells",
+    "kind": "base_rates",
+    "status": "calibration",
+    "relevance": "Relevant to ORCL / fundamentals"
+   },
+   {
+    "record_id": "fundamental_study:fund_high_vs_low_rev_yoy_post_21s_ret",
+    "title": "Post-filing 21s equity returns differ when YoY revenue growth >= 10% vs < 10% (pre-holdout pit_bars).",
+    "kind": "fundamental_study",
+    "status": "unsupported",
+    "relevance": "Relevant to ORCL / fundamentals"
+   },
+   {
+    "record_id": "fundamental_study:fund_margin_expand_vs_compress_post_5s_z",
+    "title": "Post-filing 5s standardized move dispersion |z5| differs when operating margins expand vs compress YoY.",
+    "kind": "fundamental_study",
+    "status": "unsupported",
+    "relevance": "Relevant to ORCL / fundamentals"
+   },
+   {
+    "record_id": "fundamental_study:fund_high_vs_low_rev_yoy_post_5s_z",
+    "title": "Post-filing 5s standardized move dispersion |z5| differs for >= 10% YoY revenue growth vs < 10%.",
+    "kind": "fundamental_study",
+    "status": "unsupported",
+    "relevance": "Relevant to ORCL / fundamentals"
+   }
+  ],
+  "syntheses": [
+   {
+    "synthesis_id": "syn_volatility_and_range_calibration",
+    "slug": "how-accurately-can-price-ranges-be-estimated",
+    "title": "How Accurately Can Daily and Weekly Price Ranges Be Estimated?",
+    "dek": "Volatility-scaled probability bands reliably bracket 80% of outcomes across daily and weekly windows, whereas complex ML range models repeatedly fail to beat simple volatility scaling on individual stocks.",
+    "topic": "Uncertainty & Volatility"
+   },
+   {
+    "synthesis_id": "syn_directional_signals_fail_oos",
+    "slug": "why-most-short-term-stock-signals-fail",
+    "title": "Why Most Short-Term Directional Stock Signals Fail Out of Sample",
+    "dek": "Zero of 16 classic pre-registered directional stock anomalies survived strict point-in-time testing on survivorship-free data once multiple-testing controls were applied.",
+    "topic": "Directional Signals"
+   },
+   {
+    "synthesis_id": "syn_fundamentals_and_sector_context",
+    "slug": "what-sec-filings-tell-us-across-sectors",
+    "title": "What SEC Financial Statements Actually Tell Us Across Sectors",
+    "dek": "Across 75 major U.S. companies in 11 sectors, GAAP filings sharply distinguish business profitability and leverage\u2014but neither raw nor sector-relative revenue growth predicts 21-day post-filing stock returns.",
+    "topic": "Corporate Fundamentals"
+   },
+   {
+    "synthesis_id": "syn_where_evidence_disagrees",
+    "slug": "where-our-evidence-disagrees",
+    "title": "Where Our Evidence Disagrees \u2014 Open Scientific Questions",
+    "dek": "Cataloging 6 documented contradictions and active methodological boundaries where results flip by asset class, sample depth, or macro regime.",
+    "topic": "Open Questions & Conflicts"
+   }
+  ]
+ },
+ "limitations": [
+  "SEC filings are indexed strictly by public SEC `filed` dates; unaudited consensus estimates are excluded.",
+  "Calibrated price ranges describe uncertainty bounds around current prices, not directional forecasts.",
+  "Research holdout periods (< 2026-05-28 gate) remain locked for model training and validation."
+ ],
+ "governance": {
+  "point_in_time_key": "sec_filed_date",
+  "holdout_used": false,
+  "agent_holdout_access": "forbidden",
+  "holdout_lock_from": "2026-05-28"
+ },
+ "dossier_sha256": "f2159c8a7e9d6c0a2668b65a8bfce059eab979d853dad686c7ca4084b5d114ce"
+}
