@@ -92,3 +92,4 @@ API paths (`/public/ai-stock-trader`, `programs`, `agents`) are internal contrac
 | 6 | #294 | Research Partner: availability stated first (`aiAvailable` on configuration-schema), question desk first, personality/sources folded, views split into primary + More, AI-only options hidden while AI is off |
 | 7 | #295 | Analysts = roster (method, outlook, latest work, profile) + "How their work is checked" + flagship AI bot record + personal AI bot; live investigations/debates/track record stay on Home and Research |
 | 8 | — | Community: participation-first intro, "Publish a list" for members, per-tab empty states that invite contribution (Members → publish your profile, Lists → publish one) |
+| 9 | — | Stocks is the company overview: "Company overview" section with "Full research file →" to Alpha Engine as deeper evidence; analyst perspectives link to /research?symbol= (Research filters by ticker, combinable with analyst) |

@@ -60,4 +60,13 @@ describe('research publications', () => {
     expect(screen.getByRole('button', { name: /Victor/ }).getAttribute('aria-pressed')).toBe('true')
     expect(screen.getByText('Corrected')).toBeTruthy()
   })
+
+  it('narrows to one stock from the stock page, keeping the analyst filter', async () => {
+    const list = vi.spyOn(api, 'listPublications').mockResolvedValue([])
+    at('/research?analyst=victor&symbol=lly')
+    expect(await screen.findByText('Victor has not published a finding about LLY yet.')).toBeTruthy()
+    expect(list).toHaveBeenCalledWith({ limit: 40, handle: 'victor', symbol: 'LLY' })
+    expect(screen.getByRole('link', { name: 'LLY' }).getAttribute('href')).toBe('/assets/LLY')
+    expect(screen.getByRole('button', { name: 'All stocks' })).toBeTruthy()
+  })
 })
