@@ -55,7 +55,7 @@ export function buildActivityFeed({ activity = [], research = [], evaluations = 
     const key = `${String(at || '').slice(0, 10)}|${text}`
     if (!text || seenEvalText.has(key)) continue
     seenEvalText.add(key)
-    rows.push({ at, kind: 'Evaluation', text })
+    rows.push({ at, kind: 'Check', text })
   }
   for (const item of research) {
     const plain = String(item.headline || '').match(/^([A-Z][A-Z0-9.]*)\s+HOLD$/)

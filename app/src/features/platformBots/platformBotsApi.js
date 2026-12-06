@@ -59,7 +59,7 @@ const WHY_NOT = [
   ['position_limit', 'it already holds as many shares as allowed', 'Already holds the maximum shares allowed'],
   ['daily_loss', 'it hit its daily loss limit', 'Reached its daily loss limit'],
   ['relative_volume', 'trading volume is too low', 'Trading volume is too low'],
-  ['no_research_prediction', 'there’s no research signal for this stock', 'No verified Alpha Engine signal for this stock'],
+  ['no_research_prediction', 'there’s no research signal for this stock', 'No Alpha Engine research for this stock yet'],
   ['research', 'there’s no usable research signal', 'No usable research signal'],
   ['no_position', 'it has no shares to sell', 'No shares to sell'],
   ['stop_loss_not_hit', 'the price hasn’t fallen to its stop level', 'Price hasn’t fallen to its stop level'],
@@ -84,7 +84,7 @@ export function explainActivity(a) {
   if (a.kind === 'waiting' || a.kind === 'rule') {
     const symMatch = summary.match(/\bfor\s+([A-Z]{1,5})\b/)
     if (code.startsWith('no_research_prediction') || /no ranked alpha prediction/i.test(summary)) {
-      return symMatch ? `No verified Alpha Engine signal for ${symMatch[1]}` : 'No verified Alpha Engine signal for this stock'
+      return symMatch ? `No Alpha Engine research for ${symMatch[1]} yet, so no trade.` : 'No Alpha Engine research for this stock yet'
     }
     const hit = WHY_NOT.find(([prefix]) => code.startsWith(prefix))
     if (hit) return hit[2]

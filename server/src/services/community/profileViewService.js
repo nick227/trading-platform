@@ -1,3 +1,4 @@
+import { plainEvaluation } from '../fleet/plainStatus.js'
 import { executionSession, publicPaperInstruction } from '../botAccountingService.js'
 /**
  * Unified Public Profile & Owner Publishing Read/Write Service
@@ -261,7 +262,7 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
     evaluationKind: ev.evaluationKind,
     outcome: ev.outcome,
     reasonCode: ev.reasonCode ?? null,
-    humanSummary: ev.humanSummary,
+    humanSummary: plainEvaluation(ev),
     symbolsEvaluated: Array.isArray(ev.symbolsEvaluated) ? ev.symbolsEvaluated : [],
     evaluatedAt: ev.evaluatedAt
   }))
@@ -832,7 +833,7 @@ async function loadDirectorySimulations(profiles, prismaClient) {
         session: latestEv.session,
         outcome: latestEv.outcome,
         reasonCode: latestEv.reasonCode ?? null,
-        humanSummary: latestEv.humanSummary,
+        humanSummary: plainEvaluation(latestEv),
         evaluatedAt: latestEv.evaluatedAt
       } : null
     })
