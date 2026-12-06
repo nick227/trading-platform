@@ -175,11 +175,8 @@
 
 .tl-stock-price span:last-child { font-size: var(--tl-fs-read); font-weight: 600; letter-spacing: 0; }
 
-.tl-stock-chart {
-  border: 1px solid var(--tl-line);
-  border-radius: var(--tl-card-radius);
-  padding: 8px 8px 4px;
-}
+/* The chart stands on the page, not in a box (Apple Stocks). */
+.tl-stock-chart { padding: 0; }
 
 .tl-stock-chart .card { border: 0; box-shadow: none; background: transparent; }
 
@@ -298,4 +295,11 @@
 /* Narrow phones: the Trade button sizes to its label so the price keeps its full figure size. */
 @media (max-width: 400px) {
   .tl-stock-actions .tl-btn { min-width: 0; padding: 0 18px; }
+}
+
+/* Phone: name, price, then the one action; the kicker no longer shares a row with the button. */
+@media (max-width: 640px) {
+  .tl-stock-identity { flex-direction: column; gap: 14px; }
+  .tl-stock-actions { width: 100%; }
+  .tl-stock-actions .tl-btn { flex: 1; }
 }
