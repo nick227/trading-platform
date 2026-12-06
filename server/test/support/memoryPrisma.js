@@ -31,6 +31,7 @@ function matchValue(actual, cond) {
       else if (op === 'not') { if (v !== null && typeof v === 'object' && !(v instanceof Date) ? matchValue(actual, v) : (v === null ? actual == null : actual === v)) return false }
       else if (op === 'gt') { if (actual == null || cmp(actual, v) <= 0) return false }
       else if (op === 'startsWith') { if (typeof actual !== 'string' || !actual.startsWith(v)) return false }
+      else if (op === 'contains') { if (typeof actual !== 'string' || !actual.includes(v)) return false }
       else if (op === 'gte') { if (actual == null || cmp(actual, v) < 0) return false }
       else if (op === 'lt') { if (actual == null || cmp(actual, v) >= 0) return false }
       else if (op === 'lte') { if (actual == null || cmp(actual, v) > 0) return false }
@@ -212,6 +213,115 @@ function model(store, name) {
         if (idx !== -1) rows().splice(idx, 1)
       }
       return { count: hit.length }
+    },
+    async aggregate({ where, _count, _sum, _avg, _min, _max } = {}) {
+      const hit = rows().filter((r) => matches(r, where))
+      const out = {}
+      if (_count) {
+        if (_count === true) out._count = hit.length
+        else {
+          out._count = {}
+          for (const [f, enabled] of Object.entries(_count)) {
+            if (!enabled) continue
+            out._count[f] = f === '_all' ? hit.length : hit.filter((r) => r[f] != null).length
+          }
+        }
+      }
+      if (_sum) {
+        out._sum = {}
+        for (const [f, enabled] of Object.entries(_sum)) {
+          if (!enabled) continue
+          const vals = hit.map((r) => r[f]).filter((v) => v != null)
+          out._sum[f] = vals.length > 0 ? vals.reduce((s, v) => s + Number(v), 0) : null
+        }
+      }
+      if (_avg) {
+        out._avg = {}
+        for (const [f, enabled] of Object.entries(_avg)) {
+          if (!enabled) continue
+          const vals = hit.map((r) => r[f]).filter((v) => v != null)
+          out._avg[f] = vals.length > 0 ? vals.reduce((s, v) => s + Number(v), 0) / vals.length : null
+        }
+      }
+      if (_min) {
+        out._min = {}
+        for (const [f, enabled] of Object.entries(_min)) {
+          if (!enabled) continue
+          const vals = hit.map((r) => r[f]).filter((v) => v != null)
+          out._min[f] = vals.length > 0 ? vals.reduce((a, b) => (cmp(a, b) <= 0 ? a : b)) : null
+        }
+      }
+      if (_max) {
+        out._max = {}
+        for (const [f, enabled] of Object.entries(_max)) {
+          if (!enabled) continue
+          const vals = hit.map((r) => r[f]).filter((v) => v != null)
+          out._max[f] = vals.length > 0 ? vals.reduce((a, b) => (cmp(a, b) >= 0 ? a : b)) : null
+        }
+      }
+      return out
+    },
+    async groupBy({ by = [], where, _count, _sum, _avg, orderBy, take } = {}) {
+      const hit = rows().filter((r) => matches(r, where))
+      const byFields = Array.isArray(by) ? by : [by]
+      const buckets = new Map()
+      for (const r of hit) {
+        const keyObj = {}
+        for (const f of byFields) keyObj[f] = r[f] ?? null
+        const k = JSON.stringify(keyObj)
+        if (!buckets.has(k)) buckets.set(k, { keyObj, rows: [] })
+        buckets.get(k).rows.push(r)
+      }
+      let out = []
+      for (const { keyObj, rows: groupRows } of buckets.values()) {
+        const entry = { ...keyObj }
+        if (_count) {
+          if (_count === true) entry._count = groupRows.length
+          else {
+            entry._count = {}
+            for (const [f, enabled] of Object.entries(_count)) {
+              if (!enabled) continue
+              entry._count[f] = f === '_all' ? groupRows.length : groupRows.filter((r) => r[f] != null).length
+            }
+          }
+        }
+        if (_sum) {
+          entry._sum = {}
+          for (const [f, enabled] of Object.entries(_sum)) {
+            if (!enabled) continue
+            const vals = groupRows.map((r) => r[f]).filter((v) => v != null)
+            entry._sum[f] = vals.length > 0 ? vals.reduce((s, v) => s + Number(v), 0) : null
+          }
+        }
+        if (_avg) {
+          entry._avg = {}
+          for (const [f, enabled] of Object.entries(_avg)) {
+            if (!enabled) continue
+            const vals = groupRows.map((r) => r[f]).filter((v) => v != null)
+            entry._avg[f] = vals.length > 0 ? vals.reduce((s, v) => s + Number(v), 0) / vals.length : null
+          }
+        }
+        out.push(entry)
+      }
+      if (orderBy) {
+        const orders = Array.isArray(orderBy) ? orderBy : [orderBy]
+        out.sort((a, b) => {
+          for (const o of orders) {
+            const [field, dir] = Object.entries(o)[0]
+            if (field === '_count' && typeof dir === 'object') {
+              const [cf, cdir] = Object.entries(dir)[0]
+              const diff = cmp(a._count?.[cf] ?? 0, b._count?.[cf] ?? 0)
+              if (diff !== 0) return cdir === 'desc' ? -diff : diff
+            } else {
+              const diff = cmp(a[field], b[field])
+              if (diff !== 0) return dir === 'desc' ? -diff : diff
+            }
+          }
+          return 0
+        })
+      }
+      if (typeof take === 'number') out = out.slice(0, take)
+      return out
     },
   }
 }

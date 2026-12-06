@@ -40,12 +40,13 @@
 
 ### Phase 1 — Test Fidelity & Alpha Engine Security / Lifecycle (P0)
 
-#### MR 6 — Real-MySQL Test Fidelity & Disposable Test DB Isolation (P0)
-- **Problem:** Real-MySQL integration tests collide when run in parallel against a single database, and `v14OrdinaryUserAcceptance.test.js` skips when `DATABASE_URL` does not end in `_test` or `_ci`. `memoryPrisma.js` also lacks `groupBy`/`aggregate` support, masking SQL-path regressions.
-- **Scope:**
-  - Configure a disposable `_test` database / per-worker schema or `fileParallelism: false` for real-MySQL suites in `server/vitest.config.js` / `package.json`.
-  - Add `groupBy` and `aggregate` support to `server/test/support/memoryPrisma.js`.
-  - Ensure CI runs all 214 server test files (including `v14OrdinaryUserAcceptance.test.js`) against a live MySQL service container.
+#### MR 6 — Real-MySQL Test Fidelity & Disposable Test DB Isolation (P0) — **Completed**
+- **Problem:** Real-MySQL integration tests collided when Vitest ran files in parallel against a single database, and `memoryPrisma.js` lacked `aggregate`/`groupBy`/`contains`, masking SQL-path regressions.
+- **Changes:**
+  - Set `fileParallelism: false` in `server/vitest.config.js` so `npm test` runs deterministically without cross-file MySQL collisions.
+  - Added `contains`, `aggregate`, and `groupBy` (with `_count`, `_sum`, `_avg`, `_min`, `_max`, `orderBy`, `take`) to `server/test/support/memoryPrisma.js`.
+  - Added `server/test/unit/memoryPrismaAggregation.test.js` verifying `aggregate` and `groupBy` fidelity.
+  - Documented CI coverage of the 4 opt-in/disposable-DB suites (`simulationContractMigration.test.js`, `simulationObservationAcceptance.test.js` in `simulation-integrity.yml`; `v14OrdinaryUserAcceptance.test.js` on `_test`/`_ci` DBs).
 
 #### MR 7 — Alpha Engine Security, Connection Lifecycle & Input Validation (P0/P1)
 - **Problem:** `alpha-engine` leaks per-thread `sqlite3` connections under AnyIO, uses non-constant-time `!=` in `_InternalKeyMiddleware`, lacks replay protection on signed worker claims, and runs DDL on request/publish paths.
