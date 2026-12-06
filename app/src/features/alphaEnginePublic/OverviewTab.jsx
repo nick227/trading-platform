@@ -171,9 +171,9 @@ export default function OverviewTab() {
         <p className="rk-meta">
           {d.session ? <>Market data through {shortDate(d.session)} · </> : null}
           {fund.companies_covered ? <>{fund.companies_covered} companies covered · </> : null}
-          <Link to="/alpha-engine/graph">Knowledge graph ({graph.total_nodes ?? 0} nodes)</Link>
+          <Link to="/alpha-engine/graph">Knowledge graph ({graph.total_nodes ?? 0} topics)</Link>
           {' · '}
-          <Link to="/alpha-engine/experiments">Commissioned lab queue</Link>
+          <Link to="/alpha-engine/experiments">Experiments pipeline</Link>
         </p>
 
         <Details label="Methodology, baseline statistics &amp; governance">

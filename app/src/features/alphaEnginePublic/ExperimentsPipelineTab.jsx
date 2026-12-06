@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadPipeline, statusLabel } from './data'
+import { cleanScientificCopy, humanizeRecordId, loadPipeline, statusLabel } from './data'
 import { Details } from './parts'
 
 export default function ExperimentsPipelineTab() {
@@ -14,7 +14,7 @@ export default function ExperimentsPipelineTab() {
     return (
       <section className="aep-ed-empty" id="pipeline-offline">
         <h2 className="rk-display-m">Laboratory queue unavailable</h2>
-        <p className="rk-prose">Commissioned laboratory state is temporarily unreachable.</p>
+        <p className="rk-prose">Lab experiments queue is temporarily unreachable.</p>
       </section>
     )
   }
@@ -52,10 +52,16 @@ export default function ExperimentsPipelineTab() {
 
   return (
     <div className="aep-ed" data-testid="alpha-engine-pipeline">
+      <nav className="aep-breadcrumb" aria-label="Pipeline breadcrumb">
+        <Link to="/alpha-engine">← Research</Link>
+        <span>·</span>
+        <Link to="/alpha-engine/library">Library</Link>
+      </nav>
+
       <header className="aep-ed-lead">
         <h2 className="rk-display-l">Research Pipeline</h2>
         <p className="rk-dek">
-          {queuedRunning.length} queued, {openQuestions.length} open questions, and {completedAll.length} completed investigations run strictly off holdout data.
+          {queuedRunning.length} queued, {openQuestions.length} open questions, and {completedAll.length} completed investigations run strictly on pre-holdout data.
         </p>
       </header>
 
@@ -82,7 +88,7 @@ export default function ExperimentsPipelineTab() {
               {queuedRunning.map((r) => (
                 <li key={r.request_id} className="aep-ed-row">
                   <div className="aep-ed-row__main">
-                    <p className="aep-ed-row__meta">Requested by {r.requested_by_agent}</p>
+                    <p className="aep-ed-row__meta">Requested by {humanizeRecordId(r.requested_by_agent) || 'Research team'}</p>
                     <h3 className="aep-ed-row__title">
                       <Link to={`/alpha-engine/experiments/${encodeURIComponent(r.request_id)}`}>
                         {tidyNumbers(cleanScientificCopy(r.hypothesis))}
@@ -94,7 +100,7 @@ export default function ExperimentsPipelineTab() {
               ))}
             </ul>
           ) : (
-            <p className="rk-meta">No studies queued right now. Submitted specifications run locally off holdout data every 5 minutes.</p>
+            <p className="rk-meta">No studies queued right now. New experiment specifications are queued and checked automatically.</p>
           )}
         </section>
       ) : null}
@@ -141,11 +147,11 @@ export default function ExperimentsPipelineTab() {
         </section>
       ) : null}
 
-      <Details label="Worker quotas &amp; governance">
+      <Details label="Queue limits &amp; governance">
         <div className="aep-ed-meta-grid">
           <div><span className="rk-meta">Queue capacity</span><strong>{reqs.length} / {quotas.max_active_requests ?? 25}</strong></div>
-          <div><span className="rk-meta">Per-agent 24h cap</span><strong>{quotas.max_agent_requests_24h ?? 10}</strong></div>
-          <div><span className="rk-meta">Per-family 7d cap</span><strong>{quotas.max_family_requests_7d ?? 20}</strong></div>
+          <div><span className="rk-meta">Daily limit per requester</span><strong>{quotas.max_agent_requests_24h ?? 10}</strong></div>
+          <div><span className="rk-meta">Weekly limit per topic</span><strong>{quotas.max_family_requests_7d ?? 20}</strong></div>
           <div><span className="rk-meta">Holdout access</span><strong>Forbidden (lock {gov.holdout_lock_from ?? '2026-05-28'})</strong></div>
         </div>
       </Details>

@@ -5,7 +5,7 @@ Every public surface under `/alpha-engine` (plus `/` Homepage and `/ai-stock-tra
 ## 1. Visual & Structural Principles
 
 - **Mobile-first, single-subject focus:** Lead each view or tab with one clear question or headline conclusion and one primary visualization or table — never dense boxed card walls, gradients, or decorative blobs/illustrations.
-- **5-tab primary navigation (`AlphaEngineLayout.jsx`):** `Research`, `Library`, `Companies`, `Markets` (`Horizons` + `Macro` + `Analogs`), and `Accuracy`. Deep views (`Syntheses`, `Stock Dossiers`, `Record Detail`, `Pipeline`, `Graph`) are linked naturally from content rather than expanding the top navigation.
+- **5-tab primary navigation (`AlphaEngineLayout.jsx`):** `Research`, `Library`, `Companies`, `Markets` (`Horizons` + `Macro` + `Analogs`), and `Statistical validation`. Deep views (`Syntheses`, `Stock Dossiers`, `Record Detail`, `Pipeline`, `Graph`) are linked naturally from content rather than expanding the top navigation.
 - **Plain conclusions first, technical IDs collapsed:** Every finding, synthesis, and dossier opens with plain English and concrete numbers (with units). Raw IDs, test statistics (`p_holm`, Newey-West lags, `n_independent`), method names, and holdout boundaries live inside collapsed `<details>` blocks (`Details` in `parts.jsx`).
 - **Editorial hairlines & responsive charts:** All `SciCharts.jsx` and `TrackRecordCharts.jsx` SVGs measure container width cleanly via `useWidth()` and provide an accessible `<details>` data-table fallback (`320px`–`1440px`, zero horizontal overflow).
 

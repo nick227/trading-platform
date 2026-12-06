@@ -111,17 +111,17 @@ export default function StockDossierPage() {
 
   return (
     <article className="aep-ed rk-page--narrow" data-testid="alpha-engine-stock-dossier">
-      <nav className="aep-ed-crumb" aria-label="Dossier breadcrumb">
+      <nav className="aep-breadcrumb" aria-label="Dossier breadcrumb">
         <Link to="/alpha-engine/fundamentals">← Companies</Link>
-        <span aria-hidden="true">/</span>
-        <span>{id.ticker}</span>
+        <span>·</span>
+        <Link to={`/assets/${encodeURIComponent(id.ticker)}`}>{id.ticker} stock page</Link>
       </nav>
 
       <header className="aep-ed-lead">
         <p className="rk-kicker">
-          {[id.sector, id.industry].filter(Boolean).join(' · ') || 'Company dossier'}
+          {[ 'Full research file', id.sector, id.industry ].filter(Boolean).join(' · ')}
         </p>
-        <h1 className="rk-display-xl">{id.name} ({id.ticker})</h1>
+        <h2 className="rk-display-xl">{id.name} ({id.ticker})</h2>
         {(d.plain_summary ?? []).map((line, i) => (
           <p key={i} className={i === 0 ? 'rk-dek' : 'rk-prose'}>
             {tidyNumbers(cleanScientificCopy(line))}

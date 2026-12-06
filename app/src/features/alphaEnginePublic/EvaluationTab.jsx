@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadAccuracy, loadEvaluation } from './data'
+import { cleanScientificCopy, formatHorizonPlain, humanizeRecordId, loadAccuracy, loadEvaluation } from './data'
 import { BandChart } from './TrackRecordCharts'
 import { MetricComparisonChart, MultiSeriesLineChart } from './SciCharts'
 import { pct } from './rules'
@@ -49,13 +49,13 @@ export default function EvaluationTab() {
   return (
     <div className="aep-ed" data-testid="alpha-engine-evaluation">
       <nav className="aep-breadcrumb" aria-label="Evaluation breadcrumb">
-        <Link to="/alpha-engine/accuracy">← Consolidated Accuracy view</Link>
+        <Link to="/alpha-engine/accuracy">← Statistical validation</Link>
       </nav>
 
       <header className="aep-ed-lead">
         <p className="rk-kicker">Independent Evaluation</p>
         <h2 className="rk-display-l">
-          {sim5?.coverage80 != null ? `${pct(sim5.coverage80, 1)} weekly range accuracy` : 'Interval calibration'} vs{' '}
+          {sim5?.coverage80 != null ? `${pct(sim5.coverage80, 1)} weekly range hit rate` : 'Interval calibration'} vs{' '}
           {s.directional_hypotheses_supported ?? 0}/{s.directional_hypotheses_tested ?? 16} supported directional checks.
         </h2>
         <p className="rk-dek">
@@ -107,7 +107,7 @@ export default function EvaluationTab() {
         <SectionHead id="eval-bench-head" title="Model Benchmarks & Version Progression" />
         {topLab ? (
           <div className="aep-ed-group">
-            <h3 className="rk-display-s">Latest Benchmarked Lab Run: {cleanScientificCopy(topLab.scenario_id)}</h3>
+            <h3 className="rk-display-s">Latest Benchmarked Lab Run: {cleanScientificCopy(topLab.title || humanizeRecordId(topLab.scenario_id))}</h3>
             <MetricComparisonChart
               pairs={[
                 { label: 'Interval score (lower better)', candidate: topLab.candidate_interval_score, baseline: topLab.baseline_interval_score, format: (v) => v.toFixed(4) },
@@ -115,8 +115,8 @@ export default function EvaluationTab() {
                   ? [{ label: '80% coverage', candidate: topLab.candidate_coverage80, baseline: topLab.baseline_coverage80, format: (v) => pct(v, 1) }]
                   : []),
               ]}
-              candidateLabel={topLab.scenario_id}
-              baselineLabel={topLab.baseline_name || 'price_range_v2'}
+              candidateLabel={topLab.title || humanizeRecordId(topLab.scenario_id)}
+              baselineLabel={topLab.baseline_label || 'Current baseline'}
             />
           </div>
         ) : null}

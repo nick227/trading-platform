@@ -71,6 +71,7 @@ describe('StockDossierPage', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('Apple Inc. (AAPL)')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'AAPL stock page' })).toHaveAttribute('href', '/assets/AAPL')
     expect(screen.getByText('Expected price range')).toBeInTheDocument()
     expect(screen.getByText('How AAPL compares in Technology')).toBeInTheDocument()
     expect(screen.getByText('67th pct')).toBeInTheDocument()

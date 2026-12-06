@@ -47,7 +47,7 @@ describe('MarketsTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Scaling & range accuracy across horizons')).toBeInTheDocument()
+    expect(await screen.findByText('Scaling & range hit rate across horizons')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Economic Cycles' }))
     expect(await screen.findByText('Returns across economic regimes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Historical Analogs' }))

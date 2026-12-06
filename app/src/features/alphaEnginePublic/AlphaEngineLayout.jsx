@@ -22,7 +22,7 @@ export function tabsFor(user) {
     { to: '/alpha-engine/library', label: 'Library' },
     { to: '/alpha-engine/fundamentals', label: 'Companies' },
     { to: '/alpha-engine/markets', label: 'Markets' },
-    { to: '/alpha-engine/accuracy', label: 'Accuracy' },
+    { to: '/alpha-engine/accuracy', label: 'Statistical validation' },
   ]
 }
 
@@ -37,7 +37,7 @@ export default function AlphaEngineLayout() {
           {acc.data?.session ? <span className="aep-updated rk-num">Prices up to {shortDate(acc.data.session)}</span> : null}
         </div>
         <p className="rk-dek aep-intro__line">
-          Tested market research, company fundamentals, and measured price-range accuracy.
+          Tested market research, company fundamentals, and statistical validation.
         </p>
       </header>
       <nav className="aep-tabs" aria-label="Alpha Engine">
