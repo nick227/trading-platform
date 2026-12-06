@@ -493,3 +493,19 @@
 .aep-ed-details-inline[open] summary { color: var(--tl-ink); margin-bottom: 6px; }
 
 
+
+/* ── Companies & Stock Dossier (MR F3) ─────────────────────────────────── */
+.aep-sector-iqr { stroke: color-mix(in srgb, var(--tl-accent) 42%, var(--tl-line-strong)); stroke-width: 6; stroke-linecap: round; }
+.aep-peer-bars { margin: 0 0 12px; display: flex; flex-direction: column; gap: 10px; }
+.aep-peer-row {
+  display: grid; grid-template-columns: 140px minmax(0, 1fr) 64px; gap: 12px; align-items: center;
+}
+.aep-peer-row dt { font-size: 13.5px; color: var(--tl-ink-2); margin: 0; }
+.aep-peer-row dd { margin: 0; }
+.aep-peer-row__track { height: 8px; border-radius: 4px; background: var(--tl-surface-2); overflow: hidden; }
+.aep-peer-row__bar { display: block; height: 100%; background: var(--tl-accent); border-radius: 4px; }
+.aep-peer-row__val { text-align: right; font-size: 13px; color: var(--tl-ink); font-weight: 600; }
+@media (max-width: 480px) {
+  .aep-peer-row { grid-template-columns: 1fr auto; gap: 4px 10px; }
+  .aep-peer-row__track { grid-column: 1 / -1; order: 3; }
+}
