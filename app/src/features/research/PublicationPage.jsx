@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useParams } from 'react-router-dom'
+import { useTimeout } from '../../hooks/useTimeout'
 import pageTitleService from '../../services/pageTitleService'
 import { sessionDate } from '../../ui/format'
 import { Byline, Citations, CorrectionNote, SectionHead, Teaser, Thread, AnalystMark, profilePath, publicationPath } from '../../ui/research/kit'
@@ -14,11 +15,12 @@ const CONTEXT = Object.freeze({ question: 'Answers the question', thesis: 'Bears
 
 function ShareButton() {
   const [copied, setCopied] = useState(false)
+  const later = useTimeout()
   const share = async () => {
     const url = window.location.href
     try {
       if (navigator.share) await navigator.share({ url, title: document.title })
-      else { await navigator.clipboard.writeText(url); setCopied(true); setTimeout(() => setCopied(false), 2000) }
+      else { await navigator.clipboard.writeText(url); setCopied(true); later(() => setCopied(false), 2000) }
     } catch { /* dismissed */ }
   }
   return <button type="button" className="rk-btn" onClick={share}>{copied ? 'Link copied' : 'Share'}</button>

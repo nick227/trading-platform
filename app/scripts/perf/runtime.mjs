@@ -54,6 +54,8 @@ function api(role) {
   return (path, params) => {
     if (path === '/api/auth/me') return role ? { id: 'u_perf', fullName: 'Perf', email: 'perf@example.test', role } : null
     if (path === '/api/account/broker-credentials') return { mode: 'paper_daily', connected: false, paper: true }
+    if (path === '/api/account/valuation') return { startingCash: 10000, cash: 10000, availableCash: 10000, positions: [] }
+    if (path === '/api/community/workspace') return { profiles: [] }
     if (path === '/api/bots/bot_1') return BOT
     if (path.startsWith('/api/bots/bot_1/events')) return []
     if (path === '/api/executions') return { data: [], nextCursor: null }
@@ -65,11 +67,14 @@ function api(role) {
     return []
   }
 }
-async function mock(page, role) {
+// passthrough: only the signed-in user is mocked; every other GET goes to the proxied API.
+const SESSION_PATHS = new Set(['/api/auth/me', '/api/account/broker-credentials', '/api/account/valuation', '/api/community/workspace'])
+async function mock(page, role, { passthrough = false } = {}) {
   const answer = api(role)
   await page.route(url => url.pathname.startsWith('/api/'), route => {
     const url = new URL(route.request().url())
     if (route.request().method() !== 'GET') return route.fulfill({ status: 405, body: '{}' })
+    if (passthrough && !SESSION_PATHS.has(url.pathname)) return route.continue()
     const body = answer(url.pathname, url.searchParams)
     if (body === null) return route.fulfill({ status: 401, contentType: 'application/json', body: '{"error":"unauthenticated"}' })
     // /auth/me answers with the user itself; everything else uses the { data } envelope.
@@ -79,11 +84,11 @@ async function mock(page, role) {
 }
 
 // ── Harness ─────────────────────────────────────────────────────────────────
-async function session(browser, { role, clock = false, mocked = Boolean(role) } = {}) {
+async function session(browser, { role, clock = false, mocked = Boolean(role), passthrough = false } = {}) {
   const page = await browser.newPage({ viewport: { width: 1280, height: 900 } })
   await page.addInitScript(RENDER_HOOK)
   if (clock) await page.clock.install({ time: new Date(nowIso) })
-  if (mocked) await mock(page, role)
+  if (mocked) await mock(page, role, { passthrough })
   const requests = []
   page.on('request', r => {
     const u = new URL(r.url())
@@ -202,6 +207,27 @@ const scenarios = {
       }
       await page.close()
     }
+    return out
+  },
+  // Stock page: switching chart range and back, then moving to the trade page in-app.
+  async stockNavigation(browser) {
+    const { page, requests } = await session(browser, { role: 'user', passthrough: true })
+    await page.goto(BASE + '/assets/NVDA')
+    await settle(page)
+    const history = () => requests.filter(r => r.path.includes('/api/history/')).length
+    const dashboard = () => requests.filter(r => r.path.includes('/ticker/NVDA/dashboard')).length
+    const before = history()
+    for (const label of ['1 month', '1 year']) {
+      await page.getByRole('button', { name: label, exact: true }).click()
+      await page.waitForTimeout(800)
+    }
+    const rangeRoundTrip = history() - before
+    const dashboardBefore = dashboard()
+    await page.evaluate(() => { window.history.pushState({}, '', '/trade/NVDA'); window.dispatchEvent(new PopStateEvent('popstate')) })
+    await settle(page)
+    await page.waitForTimeout(800)
+    const out = { rangeRoundTripHistoryRequests: rangeRoundTrip, tradePageDashboardRequests: dashboard() - dashboardBefore }
+    await page.close()
     return out
   },
   // Render work on the signed-in portfolio, where auth and broker status settle after mount.

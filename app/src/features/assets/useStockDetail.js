@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
-import { alphaFetch } from '../../api/services/alphaEngineService.js'
+import { useMemo, useState } from 'react'
+import { useResource } from '../../data/useResource'
 import { loadStockDossier } from '../alphaEnginePublic/data'
 import { computeRange, transformHistory } from './stockDetailModel'
-import { loadOnce, settle } from './loadOnce'
+import { loadStockDashboard, loadStockHistory, stockDashboardKey, stockHistoryKey } from './stockData'
 
 const emptyRange = { min: 0, max: 0, range: 0 }
+const NO_POINTS = []
 
 function readNumbers(quote, stats) {
   const price = Number(quote?.price ?? quote?.last ?? stats?.price)
@@ -15,89 +16,48 @@ function readNumbers(quote, stats) {
   }
 }
 
-function applyHistory(data, setHistory, setPriceRange) {
-  const points = transformHistory(data)
-  setHistory(points)
-  setPriceRange(computeRange(points))
-}
-
 export function useStockDetail(symbol) {
-  const [shown, setShown] = useState(symbol)
-  const [range, setRange] = useState('1Y')
-  const [profileLoading, setProfileLoading] = useState(Boolean(symbol))
-  const [chartLoading, setChartLoading] = useState(Boolean(symbol))
-  const [error, setError] = useState(null)
-  const [quote, setQuote] = useState(null)
-  const [stats, setStats] = useState(null)
-  const [company, setCompany] = useState(null)
-  const [dossier, setDossier] = useState(null)
-  const [history, setHistory] = useState([])
-  const [priceRange, setPriceRange] = useState(emptyRange)
+  // The range belongs to the symbol it was chosen for; a new symbol starts at 1Y.
+  const [chosen, setChosen] = useState({ symbol, range: '1Y' })
+  const range = chosen.symbol === symbol ? chosen.range : '1Y'
+  const setRange = next => setChosen({ symbol, range: next })
 
-  if (shown !== symbol) {
-    setShown(symbol)
-    setRange('1Y')
-    setError(null)
-    setQuote(null)
-    setStats(null)
-    setCompany(null)
-    setDossier(null)
-    setHistory([])
-    setPriceRange(emptyRange)
-    setProfileLoading(Boolean(symbol))
-    setChartLoading(Boolean(symbol))
-  }
+  const dashboard = useResource(symbol ? stockDashboardKey(symbol) : null, ({ signal }) => loadStockDashboard(symbol, { signal }))
+  // Alpha Engine's company file (SEC figures, sector rank, calibrated range); absent for uncovered names.
+  const dossierRes = useResource(symbol ? `stocks/${symbol}/dossier` : null, () => loadStockDossier(symbol))
+  const historyRes = useResource(symbol ? stockHistoryKey(symbol, range) : null, ({ signal }) => loadStockHistory(symbol, range, { signal }))
 
-  useEffect(() => {
-    if (!symbol) return undefined
-    let live = true
-    const encoded = encodeURIComponent(symbol)
-    loadOnce(`profile:${symbol}`, () => settle(alphaFetch(`/ticker/${encoded}/dashboard?interval=1D`)))
-      .then(result => {
-        if (!live) return
-        if (result.ok) {
-          const data = result.value
-          setQuote(data?.quote ?? null)
-          setStats(data?.stats ?? null)
-          setCompany(data?.company ?? null)
-          if (!data?.quote && !data?.stats && !data?.company) setError('Stock data is unavailable.')
-        } else {
-          setError(result.error?.message || 'Stock data is unavailable.')
-        }
-      })
-      .finally(() => { if (live) setProfileLoading(false) })
-    // Alpha Engine's company file (SEC figures, sector rank, calibrated range); absent for uncovered names.
-    loadOnce(`dossier:${symbol}`, () => settle(loadStockDossier(symbol)))
-      .then(result => { if (live) setDossier(result.ok ? result.value ?? null : null) })
-    return () => { live = false }
-  }, [symbol])
+  // While another range loads, the chart keeps the last one it drew for this symbol.
+  const loaded = useMemo(() => (historyRes.data === undefined ? null : transformHistory(historyRes.data)), [historyRes.data])
+  const [drawn, setDrawn] = useState({ symbol: null, points: NO_POINTS })
+  if (loaded && drawn.points !== loaded) setDrawn({ symbol, points: loaded })
+  const history = loaded ?? (drawn.symbol === symbol ? drawn.points : NO_POINTS)
+  const priceRange = useMemo(() => (history.length ? computeRange(history) : emptyRange), [history])
 
-  useEffect(() => {
-    if (!symbol) return undefined
-    let live = true
-    const encoded = encodeURIComponent(symbol)
-    loadOnce(`history:${symbol}:${range}`, () => settle(alphaFetch(`/api/history/${encoded}?range=${encodeURIComponent(range)}&interval=1D`)))
-      .then(result => {
-        if (!live) return
-        if (result.ok) applyHistory(result.value, setHistory, setPriceRange)
-        else setError(result.error?.message || 'Chart data is unavailable.')
-      })
-      .finally(() => { if (live) setChartLoading(false) })
-    return () => { live = false }
-  }, [symbol, range])
+  const data = dashboard.data
+  const quote = data?.quote ?? null
+  const stats = data?.stats ?? null
+  const company = data?.company ?? null
+  const error = dashboard.error
+    ? (dashboard.error.message || 'Stock data is unavailable.')
+    : data && !quote && !stats && !company
+      ? 'Stock data is unavailable.'
+      : historyRes.error
+        ? (historyRes.error.message || 'Chart data is unavailable.')
+        : null
 
   return {
     ...readNumbers(quote, stats),
     quote,
     stats,
     company,
-    dossier,
+    dossier: dossierRes.data ?? null,
     history,
     priceRange,
     range,
     setRange,
-    profileLoading,
-    chartLoading,
+    profileLoading: Boolean(symbol) && dashboard.loading,
+    chartLoading: Boolean(symbol) && historyRes.loading && history.length === 0,
     error
   }
 }

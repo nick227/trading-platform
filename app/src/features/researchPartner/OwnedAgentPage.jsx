@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useParams } from 'react-router-dom'
 import SmartBack from '../../ui/SmartBack'
 import { ASSETS, METHODS, SOURCES, assetLabel, symbolsFor, toolsFor } from '../community/agentStart'
@@ -16,10 +16,14 @@ export default function OwnedAgentPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
 
+  // Latest load wins: an answer for a previous partner (or an older reload) never seeds the form.
+  const loadSeq = useRef(0)
   const load = useCallback(async () => {
+    const seq = ++loadSeq.current
     const [next, history, feed] = await Promise.all([
       getResearchPartner(id), listResearchSessions(id), listResearchActivity(id)
     ])
+    if (seq !== loadSeq.current) return
     const content = next.configuration?.content || {}
     setPartner(next)
     setSessions(Array.isArray(history) ? history : [])

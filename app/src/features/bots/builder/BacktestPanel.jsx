@@ -20,6 +20,28 @@ export function parseVariantValues(text) {
   return vals.slice(0, 3)
 }
 const POLL_MS = 1500
+
+// Resolves after ms; rejects if the signal aborts first.
+function pause(ms, signal) {
+  return new Promise((resolve, reject) => {
+    const timer = setTimeout(resolve, ms)
+    signal.addEventListener('abort', () => { clearTimeout(timer); reject(signal.reason) }, { once: true })
+  })
+}
+
+// Resolves once the tab is visible; rejects if the signal aborts first.
+function whenVisible(signal) {
+  if (typeof document === 'undefined' || document.visibilityState !== 'hidden') return Promise.resolve()
+  return new Promise((resolve, reject) => {
+    const onChange = () => {
+      if (document.visibilityState === 'hidden') return
+      document.removeEventListener('visibilitychange', onChange)
+      resolve()
+    }
+    document.addEventListener('visibilitychange', onChange)
+    signal.addEventListener('abort', () => { document.removeEventListener('visibilitychange', onChange); reject(signal.reason) }, { once: true })
+  })
+}
 const MAX_POLLS = 160
 
 const signedPct = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`)
@@ -215,8 +237,9 @@ export default function BacktestPanel({ preview, blockedReason = null, linkBotId
   const [variantText, setVariantText] = useState('')
   const [ranParam, setRanParam] = useState(null)
   const [state, setState] = useState({ status: 'idle', run: null, error: null })
-  const live = useRef(true)
-  useEffect(() => () => { live.current = false }, [])
+  // The run being watched; aborted when a new run starts or the panel closes.
+  const runRef = useRef(null)
+  useEffect(() => () => runRef.current?.abort(), [])
 
   useEffect(() => {
     if (!applicableParams.some((p) => p.id === variantParam)) {
@@ -224,20 +247,24 @@ export default function BacktestPanel({ preview, blockedReason = null, linkBotId
     }
   }, [applicableParams, variantParam])
 
-  async function poll(id) {
-    for (let i = 0; i < MAX_POLLS && live.current; i++) {
-      await new Promise((r) => setTimeout(r, POLL_MS))
+  async function poll(id, signal) {
+    for (let i = 0; i < MAX_POLLS; i++) {
+      await pause(POLL_MS, signal)
+      // Time with the tab hidden does not spend attempts; the job keeps running server-side.
+      await whenVisible(signal)
       let run
-      try { run = await get(`/backtests/${id}`) } catch { continue }
-      if (!live.current) return
+      try { run = await get(`/backtests/${id}`, {}, { signal }) } catch (err) { if (signal.aborted) throw err; continue }
       if (run?.status === 'succeeded') return setState({ status: 'done', run, error: null })
       if (run?.status === 'failed') return setState({ status: 'error', run, error: run.error || 'The backtest failed.' })
       setState((s) => ({ ...s, status: run?.status === 'running' ? 'running' : 'queued' }))
     }
-    if (live.current) setState((s) => ({ ...s, status: 'error', error: 'The backtest is taking longer than expected. Try again in a minute.' }))
+    setState((s) => ({ ...s, status: 'error', error: 'The backtest is taking longer than expected. Try again in a minute.' }))
   }
 
   async function start() {
+    runRef.current?.abort()
+    const controller = new AbortController()
+    runRef.current = controller
     setState({ status: 'queued', run: null, error: null })
     try {
       const values = parseVariantValues(variantText)
@@ -247,8 +274,10 @@ export default function BacktestPanel({ preview, blockedReason = null, linkBotId
         ...(linkBotId ? { linkBotId } : {}),
         ...(values.length ? { variants: values.map((v) => ({ set: { [variantParam]: v } })) } : {}),
       })
-      await poll(created.id)
+      if (controller.signal.aborted) return
+      await poll(created.id, controller.signal)
     } catch (err) {
+      if (controller.signal.aborted) return
       setState({ status: 'error', run: null, error: err?.serverMessage || 'The backtest couldn’t start.' })
     }
   }

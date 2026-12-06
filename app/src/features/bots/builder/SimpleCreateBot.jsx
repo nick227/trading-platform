@@ -93,10 +93,11 @@ export default function SimpleCreateBot() {
       return undefined
     }
     let active = true
+    const controller = new AbortController()
     setQuoteDefault({ status: 'loading', ticker, price: null, updatedAt: null })
-    // Delayed when typing a ticker to avoid one market request per keystroke.
+    // Delayed when typing a ticker to avoid one market request per keystroke; typing on cancels it.
     const timeout = setTimeout(() => {
-      get('/market/quote/' + encodeURIComponent(ticker)).then(quote => {
+      get('/market/quote/' + encodeURIComponent(ticker), {}, { signal: controller.signal }).then(quote => {
         if (!active) return
         const price = Number(quote?.price)
         if (!validPrice(price)) throw new Error('Price is unavailable')
@@ -110,7 +111,7 @@ export default function SimpleCreateBot() {
         if (active) setQuoteDefault({ status: 'unavailable', ticker, price: null, updatedAt: null })
       })
     }, 120)
-    return () => { active = false; clearTimeout(timeout) }
+    return () => { active = false; clearTimeout(timeout); controller.abort() }
   }, [template?.id, draft?.symbolsText, marketLinkedPrice])
   const errors = useMemo(() => draft ? validateBuilderDraft(draft, {
     buyingPower: data?.buyingPower ?? null,
