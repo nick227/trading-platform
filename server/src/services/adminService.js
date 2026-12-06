@@ -1301,13 +1301,18 @@ export async function listAdminAiSymbolDecisions({
     prismaClient
   })
 
+  const cycleIds = cyclesRes.cycles.map((c) => c.id)
+  const rawEvents = cycleIds.length > 0
+    ? await prismaClient.botEvent.findMany({
+        where: { id: { in: cycleIds } },
+        select: { id: true, metadata: true }
+      })
+    : []
+  const metadataById = new Map(rawEvents.map((e) => [e.id, e.metadata]))
+
   const allSymbolDecisions = []
   for (const c of cyclesRes.cycles) {
-    const raw = await prismaClient.botEvent.findUnique({
-      where: { id: c.id },
-      select: { metadata: true }
-    })
-    const evals = raw?.metadata?.symbolEvaluations || []
+    const evals = metadataById.get(c.id)?.symbolEvaluations || []
     for (const ev of evals) {
       if (symbol && ev.symbol?.toUpperCase() !== symbol.toUpperCase()) continue
       if (action && ev.action?.toUpperCase() !== action.toUpperCase()) continue
@@ -1453,12 +1458,11 @@ export async function getResearchPublicationDiagnostics({
     // optional
   }
 
-  // Check universe research signals
-  const symbols = []
+  // Check universe research signals concurrently
   let latestPubId = null
   let latestPubInfo = null
 
-  for (const sym of universe) {
+  const symbols = await Promise.all(universe.map(async (sym) => {
     try {
       const found = await engine.locateResearchPrediction(sym, 'default', { mode: 'live' })
       if (found) {
@@ -1472,7 +1476,7 @@ export async function getResearchPublicationDiagnostics({
           ev = trace?.evidence?.snapshot ?? trace?.evidence ?? null
         } catch { /* optional */ }
         const q = found.quality ?? {}
-        symbols.push({
+        return {
           symbol: sym,
           status: 'signal',
           direction: ev?.direction ?? 'BUY',
@@ -1482,29 +1486,28 @@ export async function getResearchPublicationDiagnostics({
           edgeOverBaseline: q.edgeOverBaseline ?? false,
           genuineOutOfSample: q.genuineOutOfSample ?? false,
           qualityVerdict: found.researchQuality?.verdict ?? 'unverified'
-        })
-      } else {
-        symbols.push({
-          symbol: sym,
-          status: 'no_signal',
-          direction: null,
-          score: null,
-          predictionId: null,
-          eligibleForTrading: false,
-          edgeOverBaseline: false,
-          genuineOutOfSample: false,
-          qualityVerdict: 'no_signal'
-        })
+        }
+      }
+      return {
+        symbol: sym,
+        status: 'no_signal',
+        direction: null,
+        score: null,
+        predictionId: null,
+        eligibleForTrading: false,
+        edgeOverBaseline: false,
+        genuineOutOfSample: false,
+        qualityVerdict: 'no_signal'
       }
     } catch (err) {
-      symbols.push({
+      return {
         symbol: sym,
         status: 'error',
         error: err.message,
         eligibleForTrading: false
-      })
+      }
     }
-  }
+  }))
 
   let publicationRecord = null
   if (latestPubId && typeof engine.getResearchPublication === 'function') {
