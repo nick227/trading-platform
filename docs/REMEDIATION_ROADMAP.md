@@ -42,7 +42,7 @@
 
 ---
 
-## Measured Benchmarks
+## Measured Benchmarks & Limitations
 
 - **Cache cardinality (5,000 unique keys):** Unbounded `Map` retained `5,000` entries vs `BoundedCache({ maxSize: 500 })` capped at `500` (`4,500` evictions, **90% cardinality reduction**).
 - **Eastern Time clock parsing (10,000 calls):** `toLocaleString` + `new Date` took `370.99 ms` vs cached `Intl.DateTimeFormat.formatToParts` at `27.94 ms` (**13.28× faster**).
@@ -50,3 +50,4 @@
   - `getAdminOverview` (100 users, 200 bots, 500 executions): `p50 = 0.546 ms`, `p95 = 1.300 ms`.
   - `GET /api/ops/metrics` auth gate: `p50 = 0.202 ms`, `p95 = 0.450 ms`.
   - Process heap: `39.54 MB` after benchmark runs (`-4.67 MB` net after GC).
+- **Benchmark limitation:** The endpoint latency and heap measurements above used the in-memory `memoryPrisma` stand-in rather than the deployed MySQL database; they validate JS/Fastify overhead only and must **not** be interpreted as production database latency measurements.
