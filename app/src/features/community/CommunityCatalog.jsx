@@ -4,6 +4,7 @@ import { strategyDisplayName } from '../../ui/strategyPresentation'
 import { DASH, ago, listJoin, moneyWhole, plural, sessionDate } from '../../ui/format'
 import { strategyCategoryMeta } from '../strategies/strategyCatalogCopy'
 import { listPath, profilePath } from './paths'
+import { AnalystMark } from '../../ui/research/kit'
 
 const RULE_MECHANISMS = Object.freeze({
   tmpl_momentum_buy: 'Price trigger buy',
@@ -36,6 +37,10 @@ const COLUMNS = [
   { id: 'trades', label: 'Trades', colClass: 'tl-community-col--trades', numeric: true, value: row => row.tradesSort },
   { id: 'lastActivity', label: 'Last activity', colClass: 'tl-community-col--activity', numeric: true, value: row => row.activitySort }
 ]
+
+// Each content type gets its own shape: analysts are people to recognise, strategies are
+// compared side by side, lists are read. Members keep the full comparison table.
+const STRATEGY_COLUMNS = COLUMNS.filter(c => c.id !== 'lastActivity')
 
 function frequencyRank(label) {
   return label ? (FREQUENCY_RANK[label] ?? 99) : null
@@ -204,6 +209,8 @@ function mapProfileRow(profile, isAgentTab) {
     id: profile.id,
     kind: isPersonality ? 'personality' : isAgentTab ? 'agent' : 'person',
     researchLine,
+    handle: profile.handle,
+    method: profile.research?.methodologyName || null,
     isAi,
     avatarText: avatarMonogram(profile.displayName, profile.handle),
     name: profile.displayName,
@@ -435,7 +442,54 @@ function mapListRow(list) {
   }
 }
 
-function CommunityRow({ item }) {
+/** Analysts: a roster to recognise — portrait, method, open research, last activity. */
+function AnalystRoster({ rows }) {
+  return (
+    <ul className="tl-community-roster" data-testid="community-catalog">
+      {rows.map(item => (
+        <li key={item.id} data-testid="community-catalog-row" data-kind={item.kind}>
+          <Link to={item.detailHref} className="tl-community-roster__row">
+            <AnalystMark handle={item.handle} name={item.name} size="lg" />
+            <span className="tl-community-roster__id">
+              <strong className="tl-community-name">{item.name}</strong>
+              {item.method ? <span className="tl-community-secondary">{item.method}</span> : null}
+              {item.researchLine ? <span className="tl-community-secondary tl-community-research" data-testid="community-research-line">{item.researchLine}</span> : null}
+            </span>
+            <span className="tl-community-roster__when">
+              <span className="tl-community-primary">{item.activityPrimary}</span>
+              {item.activitySecondary ? <span className="tl-community-secondary">{item.activitySecondary}</span> : null}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+/** Lists: read like a reading list — the name, who made it, what is in it, what it adds up to. */
+function ListShelf({ rows }) {
+  return (
+    <ul className="tl-community-roster tl-community-roster--lists" data-testid="community-catalog">
+      {rows.map(item => (
+        <li key={item.id} data-testid="community-catalog-row" data-kind={item.kind}>
+          <Link to={item.detailHref} className="tl-community-roster__row">
+            <span className="tl-community-roster__id">
+              <strong className="tl-community-name">{item.name}</strong>
+              <span className="tl-community-secondary">{item.subline}</span>
+              <span className="tl-community-primary">{item.securitiesPrimary}{item.securitiesSecondary ? <span className="tl-community-secondary"> · {item.securitiesSecondary}</span> : null}</span>
+            </span>
+            <span className="tl-community-roster__when">
+              <span className="tl-community-primary tl-num">{item.amountPrimary}</span>
+              {item.amountSecondary ? <span className="tl-community-secondary">{item.amountSecondary}</span> : null}
+            </span>
+          </Link>
+        </li>
+      ))}
+    </ul>
+  )
+}
+
+function CommunityRow({ item, columns = COLUMNS }) {
   const navigate = useNavigate()
 
   const handleRowClick = event => {
@@ -495,10 +549,10 @@ function CommunityRow({ item }) {
         <span className="tl-community-primary">{item.tradesPrimary}</span>
         {item.tradesSecondary && <span className="tl-community-secondary">{item.tradesSecondary}</span>}
       </td>
-      <td className="is-numeric">
+      {columns.some(c => c.id === 'lastActivity') && <td className="is-numeric">
         <span className="tl-community-primary">{item.activityPrimary}</span>
         {item.activitySecondary && <span className="tl-community-secondary">{item.activitySecondary}</span>}
-      </td>
+      </td>}
     </tr>
   )
 }
@@ -565,6 +619,8 @@ export default function CommunityCatalog({
     }
 
     const filtered = needle ? items.filter(item => item.searchText.includes(needle)) : items
+    // Analysts read most recent first; the other tabs follow the chosen sort.
+    if (tab === 'analysts') return sortCommunityRows(filtered, COLUMNS, { column: 'lastActivity', direction: 'desc' })
     return sortCommunityRows(filtered, COLUMNS, sort)
   }, [botsByTemplate, followed, followingOnly, lists, needle, profiles, sort, strategies, symbolQuery, tab])
 
@@ -572,15 +628,19 @@ export default function CommunityCatalog({
     return <EmptyCatalog tab={tab} filtered={Boolean(needle || followingOnly)} signedIn={signedIn} />
   }
 
+  if (tab === 'analysts') return <AnalystRoster rows={rows} />
+  if (tab === 'lists') return <ListShelf rows={rows} />
+  const columns = tab === 'strategies' ? STRATEGY_COLUMNS : COLUMNS
+
   return (
     <div className="tl-community-table-wrap">
-      <table className="tl-community-table" data-testid="community-catalog">
+      <table className={`tl-community-table tl-community-table--${tab}`} data-testid="community-catalog">
         <colgroup>
-          {COLUMNS.map(column => <col key={column.id} className={column.colClass} />)}
+          {columns.map(column => <col key={column.id} className={column.colClass} />)}
         </colgroup>
         <thead>
           <tr>
-            {COLUMNS.map(column => (
+            {columns.map(column => (
               <th
                 key={column.id}
                 scope="col"
@@ -602,7 +662,7 @@ export default function CommunityCatalog({
           </tr>
         </thead>
         <tbody>
-          {rows.map(item => <CommunityRow key={`${item.kind}-${item.id}`} item={item} />)}
+          {rows.map(item => <CommunityRow key={`${item.kind}-${item.id}`} item={item} columns={columns} />)}
         </tbody>
       </table>
     </div>
