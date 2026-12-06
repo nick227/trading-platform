@@ -1,6 +1,7 @@
 import { authenticate } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 import { valuePortfolio } from '../services/portfolioValuationService.js'
+import { BoundedCache } from '../utils/boundedCache.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -12,15 +13,16 @@ import { valuePortfolio } from '../services/portfolioValuationService.js'
  */
 const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/
 const TTL_MS = 10 * 60 * 1000
+const MAX_CACHE_ENTRIES = 500
 const MAX_HOLDINGS = 40
 
-export function cache(ttl = TTL_MS, now = () => Date.now()) {
-  const store = new Map()
+export function cache(ttl = TTL_MS, now = () => Date.now(), maxSize = MAX_CACHE_ENTRIES) {
+  const store = new BoundedCache({ maxSize, defaultTtlMs: ttl, now })
   return async (key, load) => {
     const hit = store.get(key)
-    if (hit && now() - hit.at < ttl) return hit.value
+    if (hit !== undefined) return hit
     const value = await load()
-    store.set(key, { value, at: now() })
+    store.set(key, value, ttl)
     return value
   }
 }

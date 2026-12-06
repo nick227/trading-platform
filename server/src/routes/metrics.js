@@ -139,8 +139,12 @@ export default async function metricsRoutes(app, opts) {
       const userId = request.user.id
       const { period = '30d' } = request.query
 
-      // Calculate period dates
-      const days = parseInt(period.replace('d', ''))
+      // Validate and bound period (e.g. "7d", "30d", "90d", "365d")
+      const match = typeof period === 'string' ? /^(\d{1,3})d$/i.exec(period.trim()) : null
+      if (!match) {
+        return reply.code(400).send({ error: 'Invalid period parameter; expected <days>d (1d-365d)' })
+      }
+      const days = Math.min(365, Math.max(1, Number.parseInt(match[1], 10)))
       const endDate = new Date()
       const startDate = new Date(endDate.getTime() - days * 24 * 60 * 60 * 1000)
 
