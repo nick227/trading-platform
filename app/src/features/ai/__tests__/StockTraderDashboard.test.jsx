@@ -45,8 +45,10 @@ describe('AI Trader public showcase', () => {
     expect(screen.queryByText(/Catalyst Research Trader|Defensive AI Trader|Planned concept/i)).toBeNull()
 
     expect(await screen.findByText('Yield curve remains inverted across short bills.')).toBeInTheDocument()
-    expect(screen.getByText('Do sector-pooled residuals narrow weekly ranges?')).toBeInTheDocument()
-    expect(screen.getByText('Post-filing return direction has not held out of sample.')).toBeInTheDocument()
+    // Live investigations and debates belong to Home and Research, not to the Analysts page.
+    expect(screen.queryByText('Do sector-pooled residuals narrow weekly ranges?')).toBeNull()
+    expect(screen.queryByText('Post-filing return direction has not held out of sample.')).toBeNull()
+    expect(screen.getByTestId('analysts-method')).toHaveTextContent('graded by Alpha Engine')
 
     fireEvent.click(screen.getByTestId('ai-analyst-select-maya'))
     expect(screen.getByTestId('ai-analyst-focus')).toHaveTextContent('Cloud capex filings show sustained demand.')
