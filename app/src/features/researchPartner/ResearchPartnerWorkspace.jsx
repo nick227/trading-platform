@@ -1,4 +1,3 @@
-
 import { useCallback, useEffect, useState } from 'react'
 import {
   approveMandate, createResearchPartner, createResearchSession, getResearchPartner,
@@ -13,69 +12,77 @@ import ThesisHistory from './ThesisHistory'
 import PaperStrategyStudio from './PaperStrategyStudio'
 import ResearchMonitorPanel from './ResearchMonitorPanel'
 import ResearchActivityTimeline from './ResearchActivityTimeline'
-import AgentHeader from '../../ui/agents/AgentHeader'
-import ResearchViewLinks from './ResearchViewLinks'
-import { researchAgentStatus } from '../../ui/agents/agentExperience'
+import { AGENT_STATES, researchAgentStatus } from '../../ui/agents/agentExperience'
 import { resolveResearchIntent } from './researchIntent'
 import AgentConfigurationFields from './AgentConfigurationFields'
-import AgentRoster from './AgentRoster'
-import AgentHistory from './AgentHistory'
+import { SectionHead } from '../../ui/research/kit'
 import './researchPartnerWorkspace.css'
 
 const message = error => error?.serverMessage || error?.message || 'Request failed'
 
+const ASSESSMENT = Object.freeze({ supported: 'Supported', partially_supported: 'Partly supported', unsupported: 'Not supported', contradicted: 'Contradicted', inconclusive: 'Inconclusive' })
+const STATUS = Object.freeze({ queued: 'Saved, not yet run', running: 'Running', completed: 'Completed', failed: 'Could not complete' })
+
+/** One investigation, set as a short research paper: the question, what was found, the cited sources, what is uncertain. */
 function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy }) {
   const report = session?.report
   const [feedback, setFeedback] = useState('')
   const [category, setCategory] = useState('challenge')
   const [followUp, setFollowUp] = useState('')
-  return <section className="tl-section" aria-label="Research report">
-    <div className="tl-section-head"><h2 className="tl-section-title">Investigation</h2>
-      <span className="tl-tag">{session.status}</span></div>
-    <p className="tl-lead-sentence">{session.question}</p>
-    {!report && <p className="tl-section-note">{session.status === 'queued'
+  const sourceNumber = id => (report?.evidence ?? []).findIndex(e => e.id === id) + 1
+  return <article className="rk-ws__report" aria-label="Research report">
+    <p className="rk-kicker">Investigation · {STATUS[session.status] ?? session.status}</p>
+    <h2 className="rk-display-m">{session.question}</h2>
+    {!report && <p className="rk-meta">{session.status === 'queued'
       ? 'Research question saved. Model execution is optional and requires operator enablement.'
       : session.status === 'failed' ? 'Research could not be completed. The question remains in history.'
       : 'No research report available yet.'}</p>}
-    {!report && session.status === 'queued' && <button className="tl-btn tl-btn--primary" type="button"
+    {!report && session.status === 'queued' && <button className="rk-btn rk-btn--primary" type="button"
       disabled={busy} onClick={onRun}>Run research (uses configured AI budget)</button>}
     {report && <>
-      <p>{report.summary}</p>
-      {report.findings?.length > 0 && <div className="rp-findings">
-        {report.findings.map((finding, i) => <article className="tl-card tl-card-shell" key={i}>
-          <h3>{finding.claim}</h3>
-          <p className="tl-small tl-muted">{finding.assessment}</p>
-          <p>{finding.reasoning}</p>
-          {finding.evidenceIds?.length > 0 && <p className="tl-small">Evidence: {finding.evidenceIds.map(id =>
-            <a key={id} href={'#rp-source-' + encodeURIComponent(id)} className="rp-evidence-link">
-              {report.evidence?.find(e => e.id === id)?.title || id}
+      <p className="rk-dek">{report.summary}</p>
+      {report.findings?.length > 0 && <ol className="rk-ws__findings">
+        {report.findings.map((finding, i) => <li key={i}>
+          <p className="rk-label">{ASSESSMENT[finding.assessment] ?? finding.assessment}</p>
+          <h3 className="rk-display-s">{finding.claim}</h3>
+          <div className="rk-prose"><p>{finding.reasoning}</p></div>
+          {finding.evidenceIds?.length > 0 && <p className="rk-meta">Sources {finding.evidenceIds.map(id =>
+            <a key={id} href={'#rp-source-' + encodeURIComponent(id)} className="rp-evidence-link" title={report.evidence?.find(e => e.id === id)?.title || id}>
+              [{sourceNumber(id) || '?'}]
             </a>)}</p>}
-        </article>)}
-      </div>}
-      {report.evidence?.length > 0 && <div className="rp-sources">
+        </li>)}
+      </ol>}
+      {report.evidence?.length > 0 && <section className="rk-article__block">
         <h3>Sources consulted</h3>
-        <ul>{report.evidence.map(e => <li key={e.id} id={'rp-source-' + encodeURIComponent(e.id)}>
-          {e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer">{e.title || e.source}</a> : (e.title || e.source)}
-          <span className="tl-small tl-muted"> · {e.quality} · {e.publishedAt}</span>
-        </li>)}</ul>
-      </div>}
-      {report.unavailableSources?.length > 0 && <p className="tl-section-note">
-        Unavailable sources: {report.unavailableSources.map(e => e.sourceId).join(', ')}.
-      </p>}
-      {report.limitations?.length > 0 && <p className="tl-section-note">{report.limitations.join(' ')}</p>}
-      {report.uncertainties?.length > 0 && <div><h3>Uncertainties</h3><ul>{report.uncertainties.map((item,i) => <li key={i}>{item}</li>)}</ul></div>}
-      {report.followUpQuestions?.length > 0 && <div><h3>Follow-up questions</h3><ul>{report.followUpQuestions.map((item,i) => <li key={i}>{item}</li>)}</ul></div>}
+        <ol className="rk-citations">{report.evidence.map(e => <li key={e.id} id={'rp-source-' + encodeURIComponent(e.id)}>
+          <div>
+            <p className="rk-cite__title">{e.url ? <a href={e.url} target="_blank" rel="noopener noreferrer">{e.title || e.source}</a> : (e.title || e.source)}</p>
+            <p className="rk-meta">{[e.quality, e.publishedAt].filter(Boolean).join(' · ')}</p>
+          </div>
+        </li>)}</ol>
+      </section>}
+      {(report.limitations?.length > 0 || report.uncertainties?.length > 0 || report.unavailableSources?.length > 0) && <section className="rk-article__block">
+        <h3>What it does not show</h3>
+        <div className="rk-prose"><ul>
+          {(report.limitations ?? []).map((item, i) => <li key={'l' + i}>{item}</li>)}
+          {(report.uncertainties ?? []).map((item, i) => <li key={'u' + i}>{item}</li>)}
+          {report.unavailableSources?.length > 0 && <li>Unavailable sources: {report.unavailableSources.map(e => e.sourceId).join(', ')}.</li>}
+        </ul></div>
+      </section>}
+      {report.followUpQuestions?.length > 0 && <section className="rk-article__block">
+        <h3>Questions it raises</h3>
+        <div className="rk-prose"><ul>{report.followUpQuestions.map((item, i) => <li key={i}>{item}</li>)}</ul></div>
+      </section>}
 
-      {report.findings?.length>0&&<div className="rp-research-to-strategy">
+      {report.findings?.length > 0 && <section className="rk-article__block rp-research-to-strategy">
         <h3>Develop a paper strategy from this research</h3>
-        <p className="tl-section-note">Create measurable rules based on these findings. Research claims remain unverified until independently supported; no trades are placed.</p>
-        <button type="button" className="tl-btn tl-btn--primary" disabled={busy}
-          onClick={onCreateStrategy}>Review paper strategy ideas</button>
-      </div>}
-      <div className="rp-preview">
-        <h3>Review or challenge these findings</h3>
+        <p className="rk-meta">Create measurable rules based on these findings. Research claims remain unverified until independently supported; no trades are placed.</p>
+        <button type="button" className="rk-btn" disabled={busy} onClick={onCreateStrategy}>Review paper strategy ideas</button>
+      </section>}
+      <section className="rk-article__block rk-ws__respond">
+        <h3>Respond</h3>
         {session.messages?.filter(m => m.sources?.kind === 'feedback').map(m =>
-          <p key={m.id} className="tl-section-note">{m.sources.category}: {m.content}</p>)}
+          <p key={m.id} className="rk-meta">{m.sources.category}: {m.content}</p>)}
         <form className="rp-form" onSubmit={async event => {
           event.preventDefault()
           if (await onFeedback({ text: feedback, category })) setFeedback('')
@@ -90,7 +97,7 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
           <label htmlFor="rp-feedback-text">Your feedback</label>
           <textarea id="rp-feedback-text" required maxLength={2000} rows={3}
             value={feedback} onChange={e => setFeedback(e.target.value)}/>
-          <button className="tl-btn tl-btn--secondary" disabled={busy} type="submit">Save feedback</button>
+          <button className="rk-btn" disabled={busy} type="submit">Save feedback</button>
         </form>
         <form className="rp-form" onSubmit={async event => {
           event.preventDefault()
@@ -99,11 +106,27 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
           <label htmlFor="rp-follow-up-question">Investigate a follow-up question</label>
           <textarea id="rp-follow-up-question" required maxLength={6000} rows={2}
             value={followUp} onChange={e => setFollowUp(e.target.value)}/>
-          <button className="tl-btn tl-btn--primary" disabled={busy} type="submit">Save follow-up investigation</button>
+          <button className="rk-btn" disabled={busy} type="submit">Save follow-up investigation</button>
         </form>
-      </div>
+      </section>
     </>}
-  </section>
+  </article>
+}
+
+const VIEWS = Object.freeze([
+  ['research', 'Desk'], ['investigations', 'Investigations'], ['record', 'Research record'], ['theses', 'Hypotheses'],
+  ['strategies', 'Paper strategies'], ['monitoring', 'Monitoring'], ['activity', 'Activity'], ['settings', 'Settings']
+])
+
+function InvestigationList({ sessions, onOpen, limit = null, selectedId = null }) {
+  const list = limit ? sessions.slice(0, limit) : sessions
+  if (!sessions.length) return <p className="rk-empty">No investigations yet. Ask a question to start one.</p>
+  return <ul className="rk-ws__list">{list.map(s => <li key={s.id}>
+    <button type="button" onClick={() => onOpen(s)} aria-current={s.id === selectedId ? 'true' : undefined}>
+      <span className="rk-ws__q">{s.question}</span>
+      <span className="rk-meta">{s.report?.summary || STATUS[s.status] || s.status}</span>
+    </button>
+  </li>)}</ul>
 }
 
 export default function ResearchPartnerWorkspace() {
@@ -229,6 +252,7 @@ export default function ResearchPartnerWorkspace() {
       }
       // Stage the governed dialogue. Approval is a separate user action.
       setDirectionSeed(intent.text)
+      setFocus('settings')
       setQuestion('')
       setNotice('Review the direction proposal below. Your mandate will not change without approval.')
       return true
@@ -328,149 +352,166 @@ export default function ResearchPartnerWorkspace() {
       setSessions(old => old.map(s => s.id === selected.id ? completed : s))
     })
   }
-  return <main className="tl-page rp-page" data-testid="research-partner-workspace">
-    <section className="tl-section">
-      <AgentHeader title="My Agents" kind="research"
-        status={researchAgentStatus({partner,selected,busy,error})}
-        description="Create an agent, talk with it, and keep each agent's research and simulated decisions separate."
-        detail="Research only. No trade orders or brokerage connection."/>
-    </section>
-    {error && <div role="alert" className="tl-notice tl-notice--error">{error}</div>}
-    {notice && <p role="status" className="tl-section-note">{notice}</p>}
-    {!!partners.length && <AgentRoster partners={partners} selectedId={partner?.id} disabled={busy}
-      onSelect={onSelect} onCreate={() => setCreating(true)} />}
-    {(!partner || creating) && <section className="tl-section">
-      <h2 className="tl-section-title">{partner ? 'New agent' : 'Create an agent'}</h2>
-      <form className="rp-form" onSubmit={onCreate}>
-        <label htmlFor="rp-name">Name</label>
-        <input id="rp-name" value={name} onChange={e => setName(e.target.value)}
-          maxLength={120} required placeholder="AI infrastructure researcher" />
-        <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
-        <label htmlFor="rp-objective">What should it investigate?</label>
-        <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
-          rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
-        <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Create agent</button>
-        {partner && <button className="tl-btn" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button>}
-      </form>
-    </section>}
-    {partner && !creating && <>
-      <section className="tl-section rp-context">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title">{partner.name}</h2>
-          <span className="tl-tag">Mandate v{partner.currentMandateVersion}</span>
-          {partner.configuration && <span className="tl-tag">Configuration v{partner.configuration.version}</span>}
-        </div>
-        <p>{partner.mandate?.content?.objective}</p>
-      </section>
-      <div className="rp-focused-workspace" key={partner.id}>
-        {focus === 'research' && <>
-          <section className="tl-section">
-            <h2 className="tl-section-title">Investigate</h2>
-            {configProposal && <section className="rp-intent-proposal" aria-label="Proposed configuration change">
-              <h3>Review configuration change</h3>
-              <p>Approval writes the next configuration version. Existing conversations stay on this partner.</p>
-              <ul>{configProposal.changes.map((change, index) =>
-                <li key={index}>{change.label}: {String(change.from)} to {String(change.to)}</li>)}</ul>
-              <button className="tl-btn tl-btn--primary" type="button" disabled={busy || configProposal.expectedVersion == null}
-                onClick={onApproveConfiguration}>Approve and save</button>
-              <button className="tl-btn" type="button" disabled={busy} onClick={() => setConfigProposal(null)}>Dismiss</button>
-            </section>}
-            <form className="rp-form" onSubmit={onResearch}>
-              <label htmlFor="rp-question">Ask your Research Partner</label>
-              <textarea id="rp-question" value={question}
-                onChange={e => { setQuestion(e.target.value); setProposedIntent(null) }}
-                rows={3} maxLength={interpretWithAI ? 2000 : 6000} required
-                placeholder="Ask a question, request a follow-up, or change your research direction…" />
-              <label className="rp-ai-optin">
-                <input type="checkbox" checked={interpretWithAI} disabled={busy}
-                  onChange={e => { setInterpretWithAI(e.target.checked); setProposedIntent(null) }} />
-                Use AI to interpret my request (uses configured research AI budget)
-              </label>
-              <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>
-                {interpretWithAI ? 'Interpret request' : 'Continue'}
-              </button>
-            </form>
-            {proposedIntent && <section className="rp-intent-proposal" aria-label="Proposed research action">
-              <h3>{proposedIntent.proposal.type === 'clarify' ? 'Clarification needed' : 'Review proposed action'}</h3>
-              <p>{proposedIntent.proposal.type === 'clarify'
-                ? proposedIntent.proposal.clarification : proposedIntent.proposal.explanation}</p>
-              <p className="tl-small tl-muted">Original request: {proposedIntent.requestText}</p>
-              {proposedIntent.answerText && <p className="tl-small">Your clarification: {proposedIntent.answerText}</p>}
-              {proposedIntent.proposal.type === 'clarify' && !proposedIntent.answerText && <form className="rp-form"
-                onSubmit={onAnswerClarification}>
-                <label htmlFor="rp-clarification-answer">Your answer</label>
-                <textarea id="rp-clarification-answer" required maxLength={700} rows={2}
-                  value={clarificationAnswer} onChange={e => setClarificationAnswer(e.target.value)} />
-                <button type="submit" className="tl-btn tl-btn--primary" disabled={busy}>Continue interpretation</button>
-              </form>}
-              {proposedIntent.proposal.type !== 'clarify' && <>
-                <p className="tl-small tl-muted">{
-                  proposedIntent.proposal.type === 'mandate_proposal' ? 'Propose research direction' :
-                    proposedIntent.proposal.type === 'follow_up' ? 'Save a linked follow-up' :
-                      'Save a new investigation'
-                } · No automatic model run, mandate approval, or trade.</p>
-                <button type="button" className="tl-btn tl-btn--primary"
-                  disabled={busy} onClick={onConfirmInterpretation}>Confirm proposed action</button>
-              </>}
-              <button type="button" className="tl-btn tl-btn--secondary"
-                disabled={busy} onClick={onDismissInterpretation}>Dismiss proposal</button>
-            </section>}
-          </section>
-          {selected && <Report key={selected.id} session={selected} onFeedback={onFeedback}
-            onFollowUp={onFollowUp} onRun={onRun}
-            onCreateStrategy={()=>setFocus('strategies')} busy={busy}/>}
-          <AgentHistory sessions={sessions} strategies={strategies} onOpen={onSelectSession} />
-          {!selected && <section className="tl-section rp-workspace-empty">
-            <h3>Current investigation</h3>
-            <p className="tl-section-note">Ask a question or open a previous investigation to review its findings.</p>
-            {!!sessions.length && <button type="button" className="tl-btn tl-btn--secondary"
-              onClick={() => setFocus('history')}>Open research history</button>}
-          </section>}
-        </>}
-        {focus === 'strategies' && <PaperStrategyStudio key={'studio-'+partner.id}
-          partnerId={partner.id} session={selected}/>}
-        {focus === 'activity' && <ResearchActivityTimeline key={'activity-'+partner.id}
-          partnerId={partner.id}
-          onOpenSession={async sessionId => {
-            await action(async () => {
-              setSelected(await getResearchSession(partner.id, sessionId))
-              setFocus('research')
-            })
-          }}
-          onOpenStrategy={() => setFocus('strategies')}/>}
-        {focus === 'monitoring' && <ResearchMonitorPanel key={'monitor-'+partner.id}
-          partnerId={partner.id} watchlist={partner.mandate?.content?.watchlist || []}/>}
-        {focus === 'theses' && <ThesisHistory key={partner.id} partnerId={partner.id} session={selected}/>}
-        {focus === 'record' && <PartnerResearchRecord key={'record-'+partner.id} partnerId={partner.id}/>}
-        {focus === 'history' && <section className="tl-section" aria-label="Research history">
-          <h2 className="tl-section-title">Research history</h2>
-          {!sessions.length && <p className="tl-section-note">No investigations yet.</p>}
-          <div className="rp-history">{sessions.map(s => <button className="rp-history-item"
-            key={s.id} onClick={() => onSelectSession(s)} type="button">
-            <span>{s.question}</span>
-            <span className="tl-small tl-muted">{s.status} · Mandate v{s.mandateVersion}</span>
-          </button>)}</div>
+  const status = AGENT_STATES[researchAgentStatus({ partner, selected, busy, error })] ?? AGENT_STATES.unavailable
+  return <main className="rk-page rk-ws" data-testid="research-partner-workspace">
+    <div className="rk-ws__frame">
+      <aside className="rk-ws__rail" aria-label="Research workspace">
+        <p className="rk-kicker">Private workspace</p>
+        <h1 className="rk-display-s">Research Partners</h1>
+        {!!partners.length && <ul className="rk-ws__roster" aria-label="Your research partners">
+          {partners.map(agent => <li key={agent.id}><button type="button" disabled={busy}
+            aria-current={agent.id === partner?.id && !creating ? 'true' : undefined} onClick={() => onSelect(agent.id)}>
+            <span className="rk-ws__dot" aria-hidden="true" />{agent.name}</button></li>)}
+        </ul>}
+        {!!partners.length && <button className="rk-btn rk-ws__new" type="button" disabled={busy} onClick={() => setCreating(true)}>New partner</button>}
+        {partner && !creating && <nav className="rk-ws__views" aria-label={`${partner.name} workspace`}>
+          {VIEWS.map(([id, label]) => <button key={id} type="button" aria-current={focus === id ? 'page' : undefined} onClick={() => setFocus(id)}>
+            {label}{id === 'investigations' && sessions.length ? <span className="rk-num">{sessions.length}</span> : null}
+          </button>)}
+        </nav>}
+        <p className="rk-meta rk-ws__safety">Private to you. Research only. No trade orders or brokerage connection. AI runs start only when you ask and use your research budget.</p>
+      </aside>
+
+      <div className="rk-ws__main">
+        {error && <div role="alert" className="tl-notice tl-notice--error">{error}</div>}
+        {notice && <p role="status" className="rk-ws__notice">{notice}</p>}
+
+        {(!partner || creating) && <section aria-labelledby="rp-create-title">
+          <h2 id="rp-create-title" className="rk-display-m">{partner ? 'New research partner' : 'Create a research partner'}</h2>
+          <p className="rk-dek">Give it a name and a question to pursue. It keeps its own agenda, cites its evidence and never trades.</p>
+          <form className="rp-form" onSubmit={onCreate}>
+            <label htmlFor="rp-name">Name</label>
+            <input id="rp-name" value={name} onChange={e => setName(e.target.value)}
+              maxLength={120} required placeholder="AI infrastructure researcher" />
+            <label htmlFor="rp-objective">What should it investigate?</label>
+            <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
+              rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
+            <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+            <div className="rk-ws__actions">
+              <button className="rk-btn rk-btn--primary" type="submit" disabled={busy}>Create research partner</button>
+              {partner && <button className="rk-btn" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button>}
+            </div>
+          </form>
         </section>}
+
+        {partner && !creating && <div key={partner.id}>
+          <header className="rk-ws__head">
+            <p className="rk-kicker">{partner.name} · <span className={`rk-ws__status rk-ws__status--${status[2]}`}>{status[0]}</span></p>
+            <p className="rk-ws__mandate">{partner.mandate?.content?.objective}</p>
+            <p className="rk-meta">Mandate v{partner.currentMandateVersion}{partner.configuration ? ` · configuration v${partner.configuration.version}` : ''}</p>
+          </header>
+
+          {focus === 'research' && <div className="rk-ws__desk">
+            <div>
+              <section className="rk-ws__compose" aria-label="Ask">
+                {configProposal && <section className="rp-intent-proposal" aria-label="Proposed configuration change">
+                  <h3>Review configuration change</h3>
+                  <p>Approval writes the next configuration version. Existing conversations stay on this partner.</p>
+                  <ul>{configProposal.changes.map((change, index) =>
+                    <li key={index}>{change.label}: {String(change.from)} to {String(change.to)}</li>)}</ul>
+                  <button className="rk-btn rk-btn--primary" type="button" disabled={busy || configProposal.expectedVersion == null}
+                    onClick={onApproveConfiguration}>Approve and save</button>
+                  <button className="rk-btn" type="button" disabled={busy} onClick={() => setConfigProposal(null)}>Dismiss</button>
+                </section>}
+                <form className="rp-form" onSubmit={onResearch}>
+                  <label htmlFor="rp-question">Ask your Research Partner</label>
+                  <textarea id="rp-question" value={question}
+                    onChange={e => { setQuestion(e.target.value); setProposedIntent(null) }}
+                    rows={3} maxLength={interpretWithAI ? 2000 : 6000} required
+                    placeholder="Ask a question, request a follow-up, or change your research direction…" />
+                  <div className="rk-ws__actions">
+                    <label className="rp-ai-optin">
+                      <input type="checkbox" checked={interpretWithAI} disabled={busy}
+                        onChange={e => { setInterpretWithAI(e.target.checked); setProposedIntent(null) }} />
+                      Use AI to interpret my request (uses configured research AI budget)
+                    </label>
+                    <button className="rk-btn rk-btn--primary" type="submit" disabled={busy}>
+                      {interpretWithAI ? 'Interpret request' : 'Continue'}
+                    </button>
+                  </div>
+                </form>
+                {proposedIntent && <section className="rp-intent-proposal" aria-label="Proposed research action">
+                  <h3>{proposedIntent.proposal.type === 'clarify' ? 'Clarification needed' : 'Review proposed action'}</h3>
+                  <p>{proposedIntent.proposal.type === 'clarify'
+                    ? proposedIntent.proposal.clarification : proposedIntent.proposal.explanation}</p>
+                  <p className="rk-meta">Original request: {proposedIntent.requestText}</p>
+                  {proposedIntent.answerText && <p className="rk-meta">Your clarification: {proposedIntent.answerText}</p>}
+                  {proposedIntent.proposal.type === 'clarify' && !proposedIntent.answerText && <form className="rp-form"
+                    onSubmit={onAnswerClarification}>
+                    <label htmlFor="rp-clarification-answer">Your answer</label>
+                    <textarea id="rp-clarification-answer" required maxLength={700} rows={2}
+                      value={clarificationAnswer} onChange={e => setClarificationAnswer(e.target.value)} />
+                    <button type="submit" className="rk-btn rk-btn--primary" disabled={busy}>Continue interpretation</button>
+                  </form>}
+                  {proposedIntent.proposal.type !== 'clarify' && <>
+                    <p className="rk-meta">{
+                      proposedIntent.proposal.type === 'mandate_proposal' ? 'Propose research direction' :
+                        proposedIntent.proposal.type === 'follow_up' ? 'Save a linked follow-up' :
+                          'Save a new investigation'
+                    } · No automatic model run, mandate approval, or trade.</p>
+                    <button type="button" className="rk-btn rk-btn--primary"
+                      disabled={busy} onClick={onConfirmInterpretation}>Confirm proposed action</button>
+                  </>}
+                  <button type="button" className="rk-btn"
+                    disabled={busy} onClick={onDismissInterpretation}>Dismiss proposal</button>
+                </section>}
+              </section>
+              {selected
+                ? <Report key={selected.id} session={selected} onFeedback={onFeedback}
+                  onFollowUp={onFollowUp} onRun={onRun} onCreateStrategy={() => setFocus('strategies')} busy={busy}/>
+                : <p className="rk-empty rk-ws__idle">Ask a question, or open an investigation to read its findings.</p>}
+            </div>
+            <aside className="rk-ws__side">
+              <SectionHead title="Recent investigations" action={sessions.length > 5 ? <button type="button" className="rk-link" onClick={() => setFocus('investigations')}>All {sessions.length}</button> : null} />
+              <InvestigationList sessions={sessions} onOpen={onSelectSession} limit={5} selectedId={selected?.id} />
+              <SectionHead title="Paper strategies" action={<button type="button" className="rk-link" onClick={() => setFocus('strategies')}>Open</button>} />
+              {!strategies.length ? <p className="rk-meta">No paper strategies yet.</p> : <ul className="rk-ws__list rk-ws__list--plain">
+                {strategies.map(st => <li key={st.id}><span className="rk-ws__q">{st.name}</span><span className="rk-meta">{st.status} · paper</span></li>)}
+              </ul>}
+            </aside>
+          </div>}
+
+          {focus === 'investigations' && <section aria-label="Investigations">
+            <SectionHead title="Investigations" />
+            <InvestigationList sessions={sessions} onOpen={onSelectSession} selectedId={selected?.id} />
+          </section>}
+          {focus === 'strategies' && <PaperStrategyStudio key={'studio-'+partner.id}
+            partnerId={partner.id} session={selected}/>}
+          {focus === 'activity' && <ResearchActivityTimeline key={'activity-'+partner.id}
+            partnerId={partner.id}
+            onOpenSession={async sessionId => {
+              await action(async () => {
+                setSelected(await getResearchSession(partner.id, sessionId))
+                setFocus('research')
+              })
+            }}
+            onOpenStrategy={() => setFocus('strategies')}/>}
+          {focus === 'monitoring' && <ResearchMonitorPanel key={'monitor-'+partner.id}
+            partnerId={partner.id} watchlist={partner.mandate?.content?.watchlist || []}/>}
+          {focus === 'theses' && <ThesisHistory key={partner.id} partnerId={partner.id} session={selected}/>}
+          {focus === 'record' && <PartnerResearchRecord key={'record-'+partner.id} partnerId={partner.id}/>}
+          {focus === 'settings' && <section aria-label="Settings" className="rk-ws__settings">
+            <section className="rk-section" aria-labelledby="rp-direction">
+              <SectionHead id="rp-direction" title="Research direction" />
+              <p className="rk-meta">Research goals are hypotheses, not verified claims. Changes require approval.</p>
+              <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
+                onApproved={async () => {
+                  setPartner(await getResearchPartner(partner.id))
+                  setDirectionSeed('')
+                  setNotice('Your approved research mandate is saved as a new version.')
+                }} />
+            </section>
+            {partner.configuration && <section className="rk-section" aria-labelledby="rp-personality">
+              <SectionHead id="rp-personality" title="Personality and research" />
+              <form className="rp-form" onSubmit={onSaveConfiguration}>
+                <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+                <button className="rk-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
+                <p className="rk-meta">Saving writes the next configuration version. Existing conversations stay with this agent. The research objective stays unchanged.</p>
+              </form>
+            </section>}
+          </section>}
+        </div>}
       </div>
-      <details className="rp-direction-disclosure">
-        <summary>Personality and research</summary>
-        {partner.configuration && <form className="rp-form" onSubmit={onSaveConfiguration}>
-          <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
-          <button className="tl-btn" type="submit" disabled={busy || !draft}>Save configuration</button>
-          <p className="tl-section-note">Saving writes the next configuration version. Existing conversations stay with this agent. The research objective stays unchanged.</p>
-        </form>}
-      </details>
-      <details className="rp-direction-disclosure" open={directionSeed ? true : undefined} key={directionSeed || ('direction-' + partner.id)}>
-        <summary>Change research direction</summary>
-        <p className="tl-section-note">Research goals are hypotheses, not verified claims. Changes require approval.</p>
-        <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
-          onApproved={async () => {
-            setPartner(await getResearchPartner(partner.id))
-            setDirectionSeed('')
-            setNotice('Your approved research mandate is saved as a new version.')
-          }} />
-      </details>
-      <ResearchViewLinks current={focus} onSelect={setFocus}/>
-    </>}
+    </div>
   </main>
 }
