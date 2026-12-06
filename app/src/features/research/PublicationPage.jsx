@@ -87,7 +87,7 @@ export default function PublicationPage() {
   return (
     <main className="rk-page" data-testid="publication-page">
       <Link className="rk-back" to="/research">← Research</Link>
-      <div className="rk-article">
+      <div className="rk-article rk-article--single">
         <article>
           <header className="rk-article__head">
             <p className="rk-kicker">
@@ -101,7 +101,6 @@ export default function PublicationPage() {
             </Byline>
           </header>
 
-          <CorrectionNote corrections={p.corrections} showCorrectedText={false} />
           {p.retraction ? <aside className="rk-correction"><p className="rk-correction__head">Retracted</p><p>{p.retraction}</p></aside> : null}
 
           <div className="rk-article__claim">
@@ -112,6 +111,9 @@ export default function PublicationPage() {
               </>
             ) : <p className="rk-dek">{p.claim}</p>}
           </div>
+
+          {/* Conclusion first; what was corrected follows directly (the byline already flags it). */}
+          <CorrectionNote corrections={p.corrections} showCorrectedText={false} />
 
           {p.basis ? <div className="rk-prose"><p>{p.basis}</p></div> : null}
 
@@ -168,35 +170,40 @@ export default function PublicationPage() {
               </ul>
             </section>
           )}
-        </article>
 
-        <aside className="rk-aside">
-          <div className="rk-aside__author">
-            <AnalystMark handle={p.author.handle} name={p.author.name} size="lg" />
-            <p><Link className="rk-display-s rk-aside__name" to={profilePath(p.author.handle)}>{p.author.name}</Link></p>
-            {p.author.methodology ? <p>{p.author.methodology}{p.author.mentality ? ` · ${p.author.mentality}` : ''}</p> : null}
-            <p><Link className="rk-link" to={profilePath(p.author.handle)}>Research agenda and record</Link></p>
-          </div>
-          <div>
-            <p className="rk-label">Record</p>
-            <ul className="rk-trail" data-testid="publication-trail">
-              {p.revisions.map(r => (
-                <li key={r.revision}>
-                  <span className="rk-num">{sessionDate(r.session, { year: true })}</span> · {r.revision === 1 ? 'Published' : r.status === 'retracted' ? 'Retracted' : 'Corrected'}
-                  {r.actor === 'system' || r.actor === 'user' ? ' by TradeLoom' : ''}
-                </li>
-              ))}
-            </ul>
-          </div>
-          <div><ShareButton /></div>
-          <p className="rk-meta">Research only. Not investment advice; TradeLoom trades paper money.</p>
-        </aside>
+          <footer className="rk-article__end" aria-label="About this publication">
+            <div className="rk-article__author">
+              <AnalystMark handle={p.author.handle} name={p.author.name} size="lg" />
+              <div>
+                <p className="rk-meta">Written by</p>
+                <p><Link className="rk-display-s rk-aside__name" to={profilePath(p.author.handle)}>{p.author.name}</Link></p>
+                {p.author.methodology ? <p className="rk-article__method">{p.author.methodology}{p.author.mentality ? ` · ${p.author.mentality}` : ''}</p> : null}
+                <p><Link className="rk-link" to={profilePath(p.author.handle)}>Research agenda and record →</Link></p>
+              </div>
+            </div>
+            <div className="rk-article__record">
+              <p className="rk-label">Record</p>
+              <ul className="rk-trail" data-testid="publication-trail">
+                {p.revisions.map(r => (
+                  <li key={r.revision}>
+                    <span className="rk-num">{sessionDate(r.session, { year: true })}</span> · {r.revision === 1 ? 'Published' : r.status === 'retracted' ? 'Retracted' : 'Corrected'}
+                    {r.actor === 'system' || r.actor === 'user' ? ' by TradeLoom' : ''}
+                  </li>
+                ))}
+              </ul>
+            </div>
+            <div className="rk-article__share">
+              <ShareButton />
+              <p className="rk-meta">Research only. Not investment advice; TradeLoom trades paper money.</p>
+            </div>
+          </footer>
+        </article>
       </div>
 
       {related.length > 0 && (
         <section className="rk-section" aria-label="More research">
           <SectionHead title="More research" action={<Link to="/research">All publications</Link>} />
-          <div className="rk-grid">{related.map(c => <Teaser key={c.id} item={c} />)}</div>
+          <div className="rk-grid rk-grid--compact">{related.map(c => <Teaser key={c.id} item={c} variant="compact" />)}</div>
         </section>
       )}
     </main>
