@@ -230,6 +230,20 @@ const scenarios = {
     await page.close()
     return out
   },
+  // Guest moves Home → Analysts → Home in-app: requests for the shared research pulse.
+  async researchNavigation(browser) {
+    const { page, requests } = await session(browser)
+    await page.goto(BASE + '/')
+    await settle(page)
+    for (const name of ['Analysts', 'TradeLoom home']) {
+      await page.getByRole('link', { name, exact: true }).first().click()
+      await settle(page)
+      await page.waitForTimeout(800)
+    }
+    const out = { pulseRequests: requests.filter(r => r.path.endsWith('/research-pulse')).length }
+    await page.close()
+    return out
+  },
   // Render work on the signed-in portfolio, where auth and broker status settle after mount.
   async signedInPortfolio(browser) {
     const { page, requests } = await session(browser, { role: 'user' })

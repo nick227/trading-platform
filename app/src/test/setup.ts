@@ -24,14 +24,6 @@ vi.mock('react-router-dom', () => ({
   useLocation: () => ({ state: null })
 }))
 
-// Mock App Provider
-vi.mock('../app/AppProvider', () => ({
-  useApp: () => ({
-    state: { bots: [] },
-    dispatch: vi.fn()
-  })
-}))
-
 // Global test utilities
 declare global {
   var testUtils: {
