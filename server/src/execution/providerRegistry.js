@@ -23,10 +23,12 @@ import { InternalSimulatorProvider } from './providers/InternalSimulatorProvider
 import { AlpacaPaperProvider } from './providers/AlpacaPaperProvider.js'
 import { AlpacaLiveProvider } from './providers/AlpacaLiveProvider.js'
 import { LiveExecutionDisabledError } from './providers/ExecutionProvider.js'
+import { BoundedCache } from '../utils/boundedCache.js'
 
-const simCacheByPortfolio = new Map()
-const paperCacheByConnection = new Map()
 const CACHE_TTL_MS = 60_000
+const SIM_CACHE_TTL_MS = 10 * 60_000
+const simCacheByPortfolio = new BoundedCache({ maxSize: 500, defaultTtlMs: SIM_CACHE_TTL_MS })
+const paperCacheByConnection = new BoundedCache({ maxSize: 500, defaultTtlMs: CACHE_TTL_MS })
 
 export function clearProviderRegistryCache() {
   simCacheByPortfolio.clear()
@@ -81,27 +83,26 @@ export async function resolveExecutionProviderForPortfolio({
   //    executes via InternalSimulatorProvider side-by-side with `alpaca_paper` portfolios!
   if (isExplicitInternalSimPortfolio(portfolio)) {
     const cacheKey = `${userId}:${portfolio.id}`
-    if (!simCacheByPortfolio.has(cacheKey)) {
-      simCacheByPortfolio.set(
-        cacheKey,
-        new InternalSimulatorProvider(userId, {
-          portfolioId: portfolio.id,
-          startingCash: persistedInternalCash(portfolio),
-          prismaClient,
-          ...(engine ? { sessionClose: (t, s) => engine.getSessionClose(t, s) } : {})
-        })
-      )
+    let provider = simCacheByPortfolio.get(cacheKey)
+    if (!provider) {
+      provider = new InternalSimulatorProvider(userId, {
+        portfolioId: portfolio.id,
+        startingCash: persistedInternalCash(portfolio),
+        prismaClient,
+        ...(engine ? { sessionClose: (t, s) => engine.getSessionClose(t, s) } : {})
+      })
+      simCacheByPortfolio.set(cacheKey, provider)
     }
-    return simCacheByPortfolio.get(cacheKey)
+    return provider
   }
 
   if (sim.enabled && fallbackGetBrokerClient) return fallbackGetBrokerClient(userId)
 
   // 5. Explicit `BrokerConnection`-bound `alpaca_paper` portfolio
   if (portfolio?.brokerConnectionId && typeof prismaClient?.brokerConnection?.findUnique === 'function') {
-    const cached = paperCacheByConnection.get(portfolio.brokerConnectionId)
-    if (cached && Date.now() - cached.at < CACHE_TTL_MS) {
-      return cached.provider
+    const cachedProvider = paperCacheByConnection.get(portfolio.brokerConnectionId)
+    if (cachedProvider) {
+      return cachedProvider
     }
     const creds = await resolvePortfolioBrokerCredentials(portfolio, { prismaClient })
     if (creds.environment === PORTFOLIO_ENVIRONMENTS.ALPACA_LIVE) {
@@ -114,7 +115,7 @@ export async function resolveExecutionProviderForPortfolio({
       externalAccountId: creds.externalAccountId,
       clientFactory: alpacaClientFactory
     })
-    paperCacheByConnection.set(portfolio.brokerConnectionId, { provider, at: Date.now() })
+    paperCacheByConnection.set(portfolio.brokerConnectionId, provider)
     return provider
   }
 

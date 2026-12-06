@@ -6,6 +6,29 @@ const PENDING_EXECUTION_STATUSES = ['queued', 'processing']
 const ERROR_EVENT_TYPES = ['error_occurred', 'strategy_error', 'execution_failed', 'risk_evaluation_failed']
 import prisma from '../../db/prisma.js'
 
+const EASTERN_DTF = new Intl.DateTimeFormat('en-US', {
+  timeZone: 'America/New_York',
+  weekday: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false
+})
+
+function getEasternClock(now = new Date()) {
+  const parts = EASTERN_DTF.formatToParts(now)
+  let weekday = ''
+  let hour = 0
+  let minute = 0
+  for (const p of parts) {
+    if (p.type === 'weekday') weekday = p.value
+    else if (p.type === 'hour') hour = Number(p.value) % 24
+    else if (p.type === 'minute') minute = Number(p.value)
+  }
+  const isWeekend = weekday === 'Sat' || weekday === 'Sun'
+  const timeInMinutes = hour * 60 + minute
+  return { isWeekend, timeInMinutes }
+}
+
 export class OperationalRiskService {
   constructor() {
     this.thresholds = {
@@ -38,12 +61,19 @@ export class OperationalRiskService {
         return cached.data
       }
 
+      const [brokerHealth, quoteFreshness, dbLatency, queueBacklog, recentErrors] = await Promise.all([
+        this.scoreBrokerHealth(portfolioId),
+        this.scoreQuoteFreshness(portfolioId),
+        this.scoreDbLatency(),
+        this.scoreQueueBacklog(),
+        this.scoreRecentErrors(portfolioId)
+      ])
       const scores = {
-        brokerHealth: await this.scoreBrokerHealth(portfolioId),
-        quoteFreshness: await this.scoreQuoteFreshness(portfolioId),
-        dbLatency: await this.scoreDbLatency(),
-        queueBacklog: await this.scoreQueueBacklog(),
-        recentErrors: await this.scoreRecentErrors(portfolioId),
+        brokerHealth,
+        quoteFreshness,
+        dbLatency,
+        queueBacklog,
+        recentErrors,
         clockCertainty: this.scoreClockCertainty()
       }
 
@@ -77,9 +107,21 @@ export class OperationalRiskService {
         label: this.getLabel(score),
         breakdown: scores,
         recommendation: this.getRecommendation(score),
-        details: await this.getOperationalDetails(portfolioId)
+        details: {
+          lastQuoteUpdate: quoteFreshness.updatedAt ?? null,
+          quoteAge: quoteFreshness.age ?? null,
+          failedOrdersLast5min: brokerHealth.failedOrders ?? 0,
+          errorEventsLast5min: recentErrors.count ?? 0,
+          pendingQueueSize: queueBacklog.count ?? 0,
+          currentTime: new Date(),
+          isMarketHours: scores.clockCertainty.status === 'market_hours'
+        }
       }
 
+      if (this.healthCache.size >= 200) {
+        const oldestKey = this.healthCache.keys().next().value
+        if (oldestKey !== undefined) this.healthCache.delete(oldestKey)
+      }
       this.healthCache.set(cacheKey, { data: result, timestamp: Date.now() })
       return result
 
@@ -110,14 +152,14 @@ export class OperationalRiskService {
       })
 
       if (failedOrders >= 3) {
-        return { score: 0, penalty: this.penalties.brokerDown, status: 'down' }
+        return { score: 0, penalty: this.penalties.brokerDown, status: 'down', failedOrders }
       }
 
       if (failedOrders >= 1) {
-        return { score: 40, penalty: this.penalties.recentOrderFailures, status: 'degraded' }
+        return { score: 40, penalty: this.penalties.recentOrderFailures, status: 'degraded', failedOrders }
       }
 
-      return { score: 100, penalty: 0, status: 'healthy' }
+      return { score: 100, penalty: 0, status: 'healthy', failedOrders }
 
     } catch (error) {
       console.error('Failed to score broker health:', error)
@@ -138,10 +180,10 @@ export class OperationalRiskService {
       const freshness = Date.now() - latest.updatedAt.getTime()
 
       if (freshness > this.thresholds.quoteFreshnessMax) {
-        return { score: 20, penalty: this.penalties.staleQuotes, status: 'stale', age: freshness }
+        return { score: 20, penalty: this.penalties.staleQuotes, status: 'stale', age: freshness, updatedAt: latest.updatedAt }
       }
 
-      return { score: 100, penalty: 0, status: 'fresh', age: freshness }
+      return { score: 100, penalty: 0, status: 'fresh', age: freshness, updatedAt: latest.updatedAt }
 
     } catch (error) {
       console.error('Failed to score quote freshness:', error)
@@ -235,20 +277,14 @@ export class OperationalRiskService {
   // Score clock/market-hours certainty (0-100, penalty to subtract)
   scoreClockCertainty() {
     try {
-      // Use timezone-aware US Eastern time
-      const now = new Date()
-      const easternTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }))
-      const hour = easternTime.getHours()
-      const minutes = easternTime.getMinutes()
-      const day = easternTime.getDay()
+      const { isWeekend, timeInMinutes } = getEasternClock(new Date())
 
       // Weekends are uncertain for trading
-      if (day === 0 || day === 6) {
+      if (isWeekend) {
         return { score: 60, penalty: this.penalties.clockUncertainty, status: 'weekend' }
       }
 
       // Outside market hours (9:30 AM - 4:00 PM ET)
-      const timeInMinutes = hour * 60 + minutes
       const marketOpen = 9 * 60 + 30 // 9:30 AM
       const marketClose = 16 * 60 // 4:00 PM
 
@@ -309,20 +345,10 @@ export class OperationalRiskService {
 
   // Check if currently in market hours (timezone-aware US Eastern)
   isMarketHours() {
-    const now = new Date()
-    const easternTime = new Date(now.toLocaleString('en-US', { timeZone: 'America/New_York' }))
-    const hour = easternTime.getHours()
-    const minutes = easternTime.getMinutes()
-    const day = easternTime.getDay()
-
-    // Weekends
-    if (day === 0 || day === 6) return false
-
-    // Market hours 9:30 AM - 4:00 PM ET
-    const timeInMinutes = hour * 60 + minutes
+    const { isWeekend, timeInMinutes } = getEasternClock(new Date())
+    if (isWeekend) return false
     const marketOpen = 9 * 60 + 30 // 9:30 AM
     const marketClose = 16 * 60 // 4:00 PM
-
     return timeInMinutes >= marketOpen && timeInMinutes < marketClose
   }
 

@@ -30,24 +30,65 @@ export async function refreshCalendar(broker) {
   return { isOpen, marketOpen, marketClose, msUntilOpen, msUntilClose, lastRefreshedAt }
 }
 
+const MAX_TIMEOUT_MS = 2_147_483_647
+let openTimer = null
+let closeTimer = null
+
 // Schedule a callback at market open (ms from now)
 export function onMarketOpen(msUntilOpen, callback) {
+  if (openTimer) {
+    clearTimeout(openTimer)
+    openTimer = null
+  }
   if (msUntilOpen <= 0) {
     callback()
     return
   }
-  log.info({ inMinutes: Math.round(msUntilOpen / 60000) }, 'market_open_scheduled')
-  setTimeout(callback, msUntilOpen)
+  const delay = Math.min(msUntilOpen, MAX_TIMEOUT_MS)
+  log.info({ inMinutes: Math.round(delay / 60000) }, 'market_open_scheduled')
+  openTimer = setTimeout(() => {
+    openTimer = null
+    if (msUntilOpen > MAX_TIMEOUT_MS) {
+      onMarketOpen(msUntilOpen - MAX_TIMEOUT_MS, callback)
+    } else {
+      callback()
+    }
+  }, delay)
+  openTimer.unref?.()
 }
 
 // Schedule a callback at market close (ms from now)
 export function onMarketClose(msUntilClose, callback) {
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
   if (msUntilClose <= 0) {
     callback()
     return
   }
-  log.info({ inMinutes: Math.round(msUntilClose / 60000) }, 'market_close_scheduled')
-  setTimeout(callback, msUntilClose)
+  const delay = Math.min(msUntilClose, MAX_TIMEOUT_MS)
+  log.info({ inMinutes: Math.round(delay / 60000) }, 'market_close_scheduled')
+  closeTimer = setTimeout(() => {
+    closeTimer = null
+    if (msUntilClose > MAX_TIMEOUT_MS) {
+      onMarketClose(msUntilClose - MAX_TIMEOUT_MS, callback)
+    } else {
+      callback()
+    }
+  }, delay)
+  closeTimer.unref?.()
+}
+
+export function clearCalendarTimers() {
+  if (openTimer) {
+    clearTimeout(openTimer)
+    openTimer = null
+  }
+  if (closeTimer) {
+    clearTimeout(closeTimer)
+    closeTimer = null
+  }
 }
 
 export function getMarketHours() {

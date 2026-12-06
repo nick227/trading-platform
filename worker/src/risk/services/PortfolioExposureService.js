@@ -2,7 +2,7 @@
 // Measures how structurally risky the portfolio is
 
 import { portfolioRiskSnapshot } from '../accountSnapshot.js'
-import { scoreSingleTickerConcentration, scoreSectorConcentration, scoreLeverage, scoreCorrelation } from '../riskCore.js'
+import { portfolioExposure, scoreSingleTickerConcentration, scoreSectorConcentration, scoreLeverage, scoreCorrelation } from '../riskCore.js'
 
 export class PortfolioExposureService {
   /**
@@ -23,25 +23,40 @@ export class PortfolioExposureService {
     }
   }
 
-  // Calculate portfolio exposure score (0-100)
+  // Calculate portfolio exposure score (0-100) using a single snapshot fetch
   async calculatePortfolioExposure(portfolioId) {
     try {
-      const scores = {
-        singleTicker: await this.scoreSingleTickerConcentration(portfolioId),
-        sector: await this.scoreSectorConcentration(portfolioId),
-        leverage: await this.scoreLeverage(portfolioId),
-        correlation: await this.scoreCorrelation(portfolioId)
-      }
+      const snap = await portfolioRiskSnapshot(portfolioId)
+      const holdings = snap.positions.map((p) => ({
+        ticker: p.ticker,
+        quantity: p.quantity,
+        avgPrice: p.avgPrice,
+        value: p.value
+      }))
+      const evaluated = portfolioExposure({
+        holdings,
+        marketValue: snap.marketValue,
+        equity: snap.equity
+      })
 
-      // Average of all scores (simple V1)
-      const avgScore = (scores.singleTicker + scores.sector + scores.leverage + scores.correlation) / 4
+      const totalValue = holdings.reduce((sum, h) => sum + Math.abs(h.value), 0)
+      const positions = holdings.map(h => ({
+        ticker: h.ticker,
+        value: Math.abs(h.value),
+        pct: totalValue > 0 ? Math.abs(h.value) / totalValue : 0
+      })).sort((a, b) => b.pct - a.pct)
 
       return {
-        score: Math.round(avgScore),
-        label: this.getLabel(avgScore),
-        breakdown: scores,
-        recommendation: this.getRecommendation(avgScore),
-        details: await this.getExposureDetails(portfolioId)
+        score: evaluated.score,
+        label: this.getLabel(evaluated.score),
+        breakdown: evaluated.breakdown,
+        recommendation: this.getRecommendation(evaluated.score),
+        details: {
+          totalValue,
+          positions,
+          largestPosition: positions[0] || null,
+          positionCount: holdings.length
+        }
       }
 
     } catch (error) {

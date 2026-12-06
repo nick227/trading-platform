@@ -1,4 +1,5 @@
 import prisma from '../loaders/prisma.js'
+import { BoundedCache } from '../utils/boundedCache.js'
 
 const ENGINE_URL = process.env.ENGINE_URL ?? 'http://localhost:8090'
 const INTERNAL_READ_KEY = process.env.INTERNAL_READ_KEY
@@ -44,14 +45,14 @@ function symbolCandidates(symbol) {
 // Shared rankings cache to prevent duplicate upstream calls
 // Strategy: Always fetch limit=50 from upstream (cost is same as limit=5)
 // Cache the full result and slice for smaller requests
-const rankingsCache = new Map()
+const rankingsCache = new BoundedCache({ maxSize: 100, defaultTtlMs: 300_000 })
 const RANKINGS_CACHE_TTL_MS = 30_000
 const RANKINGS_STALE_TTL_MS = 60_000 // Allow stale data for 60s while revalidating
 const RANKINGS_EMERGENCY_STALE_MS = 300_000 // 5 min emergency fallback
 const RANKINGS_CACHE_FETCH_LIMIT = 50
 
 // Ticker → ranked predictionId index for bot research decisions (whole target universe).
-const researchIndexCache = new Map()
+const researchIndexCache = new BoundedCache({ maxSize: 1000, defaultTtlMs: Number(process.env.RESEARCH_INDEX_TTL_MS ?? 30_000) })
 const RESEARCH_INDEX_TTL_MS = Number(process.env.RESEARCH_INDEX_TTL_MS ?? 30_000)
 
 // Separate cache for movers with different TTL
@@ -76,7 +77,7 @@ const inFlightRankings = new Map()
 
 // Cache metrics tracking
 const cacheMetrics = {
-  rankings: { hit: 0, stale: 0, miss: 0, dedupe: 0, error: 0 },
+  rankings: { hit: 0, stale: 0, emergency: 0, miss: 0, dedupe: 0, error: 0 },
   movers: { hit: 0, stale: 0, miss: 0, error: 0 },
   quotes: { hit: 0, stale: 0, miss: 0, error: 0 }
 }
@@ -360,7 +361,7 @@ export const engineClient = {
       if (session) params.set('session', session)
       const data = await engineFetch('/api/research/latest?' + params.toString())
       entry = { data, fetchedAt: now, expiresAt: now + RESEARCH_INDEX_TTL_MS }
-      researchIndexCache.set(key, entry)
+      researchIndexCache.set(key, entry, RESEARCH_INDEX_TTL_MS)
     }
     const data = entry.data ?? {}
     if (!data.found || typeof data.predictionId !== 'string') return includeUnavailable

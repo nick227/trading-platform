@@ -10,19 +10,36 @@ export class BotDegradationDetector {
     this.degradationCache = new Map()
     this.cacheTtl = 10 * 60 * 1000 // 10 minutes cache
     this.monitoringInterval = 5 * 60 * 1000 // Check every 5 minutes
+    this._monitorTimer = null
+    this._checking = false
   }
 
   // Start continuous monitoring for all bots
   async startMonitoring() {
+    if (this._monitorTimer) return
     console.log('Starting bot degradation monitoring...')
-    
+
     // Run initial check
     await this.checkAllBots()
-    
-    // Set up interval monitoring
-    setInterval(async () => {
-      await this.checkAllBots()
+
+    // Set up interval monitoring without blocking process shutdown or overlapping runs
+    this._monitorTimer = setInterval(async () => {
+      if (this._checking) return
+      this._checking = true
+      try {
+        await this.checkAllBots()
+      } finally {
+        this._checking = false
+      }
     }, this.monitoringInterval)
+    this._monitorTimer.unref?.()
+  }
+
+  stopMonitoring() {
+    if (this._monitorTimer) {
+      clearInterval(this._monitorTimer)
+      this._monitorTimer = null
+    }
   }
 
   // Check all bots for degradation

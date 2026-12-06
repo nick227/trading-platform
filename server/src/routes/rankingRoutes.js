@@ -2,33 +2,22 @@ import { engineClient } from '../clients/engine.js'
 import { rankingEnrichmentService } from '../services/rankingEnrichmentService.js'
 import { route } from './helpers/routeWrapper.js'
 import { clampInt, clampNumber } from './helpers/validation.js'
+import { BoundedCache } from '../utils/boundedCache.js'
 
 const RANKING_CACHE_TTL_MS = 30_000
-const rankingCache = new Map()
+const rankingCache = new BoundedCache({ maxSize: 50, defaultTtlMs: RANKING_CACHE_TTL_MS })
 
 function getCacheKey(endpoint, params) {
   return `${endpoint}:${JSON.stringify(params)}`
 }
 
 function getCachedRanking(key) {
-  const entry = rankingCache.get(key)
-  if (!entry) return null
-  if (entry.expiresAt <= Date.now()) {
-    rankingCache.delete(key)
-    return null
-  }
-  return entry.data
+  const hit = rankingCache.get(key)
+  return hit === undefined ? null : hit
 }
 
 function setCachedRanking(key, data) {
-  rankingCache.set(key, {
-    data,
-    expiresAt: Date.now() + RANKING_CACHE_TTL_MS
-  })
-  if (rankingCache.size > 50) {
-    const keys = Array.from(rankingCache.keys())
-    keys.slice(0, 10).forEach(k => rankingCache.delete(k))
-  }
+  rankingCache.set(key, data, RANKING_CACHE_TTL_MS)
 }
 
 export default async function rankingRoutes(fastify, opts) {

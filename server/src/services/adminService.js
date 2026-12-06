@@ -27,36 +27,144 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
   const now = new Date()
   const activeWorkerThreshold = new Date(Date.now() - 2 * 60 * 1000) // Heartbeat within 2 minutes
 
-  // Execute independent metric queries in parallel
+  const canGroupBy =
+    typeof prismaClient.user?.groupBy === 'function' &&
+    typeof prismaClient.execution?.groupBy === 'function'
+
+  // Execute independent metric queries in parallel (aggregated in SQL when supported)
   const [
-    users,
+    userBreakdown,
     subscriptions,
-    bots,
-    executions,
+    botStats,
+    executionBreakdown,
     workers,
     emergencyStop,
     pipeline
   ] = await Promise.all([
     // User metrics
-    prismaClient.user.findMany({
-      select: { id: true, role: true, createdAt: true }
-    }).catch(() => []),
+    (async () => {
+      if (canGroupBy) {
+        const groups = await prismaClient.user.groupBy({
+          by: ['role'],
+          _count: { _all: true }
+        })
+        const byRole = { admin: 0, operator: 0, user: 0 }
+        let total = 0
+        for (const g of groups) {
+          const r = g.role || 'user'
+          const count = g._count?._all ?? 0
+          byRole[r] = (byRole[r] || 0) + count
+          total += count
+        }
+        return { total, byRole }
+      }
+      const users = await prismaClient.user.findMany({ select: { role: true } })
+      const byRole = { admin: 0, operator: 0, user: 0 }
+      for (const u of users) {
+        const r = u.role || 'user'
+        byRole[r] = (byRole[r] || 0) + 1
+      }
+      return { total: users.length, byRole }
+    })().catch(() => ({ total: 0, byRole: { admin: 0, operator: 0, user: 0 } })),
 
     // Active subscriptions
     prismaClient.subscription.count({
       where: { status: 'ACTIVE' }
     }).catch(() => 0),
 
-    // Bot fleet metrics
-    prismaClient.bot.findMany({
-      where: { deletedAt: null },
-      select: { id: true, enabled: true, botType: true, templateId: true }
-    }).catch(() => []),
+    // Bot fleet metrics via SQL groupBy (with findMany fallback for in-memory test doubles)
+    (async () => {
+      if (typeof prismaClient.bot?.groupBy === 'function') {
+        const groups = await prismaClient.bot.groupBy({
+          by: ['enabled', 'botType', 'templateId'],
+          where: { deletedAt: null },
+          _count: { _all: true }
+        })
+        let total = 0
+        let enabled = 0
+        let paused = 0
+        let ai = 0
+        for (const g of groups) {
+          const count = g._count?._all ?? 0
+          total += count
+          if (g.enabled) enabled += count
+          else paused += count
+          if (g.botType?.includes('ai') || g.templateId?.startsWith('tmpl_ai_')) ai += count
+        }
+        return { total, enabled, paused, ai, rule: Math.max(0, total - ai) }
+      }
+      const bots = await prismaClient.bot.findMany({
+        where: { deletedAt: null },
+        select: { enabled: true, botType: true, templateId: true }
+      })
+      let enabled = 0
+      let paused = 0
+      let ai = 0
+      for (const b of bots) {
+        if (b.enabled) enabled++
+        else paused++
+        if (b.botType?.includes('ai') || b.templateId?.startsWith('tmpl_ai_')) ai++
+      }
+      return { total: bots.length, enabled, paused, ai, rule: Math.max(0, bots.length - ai) }
+    })().catch(() => ({ total: 0, enabled: 0, paused: 0, ai: 0, rule: 0 })),
 
-    // Execution queue counts
-    prismaClient.execution.findMany({
-      select: { id: true, status: true, side: true, notional: true, quantity: true, price: true, createdAt: true }
-    }).catch(() => []),
+    // Execution queue counts & filled notional via SQL groupBy
+    (async () => {
+      const breakdown = {
+        total: 0,
+        queued: 0,
+        pending_fill: 0,
+        filled: 0,
+        cancelled: 0,
+        rejected: 0,
+        failed: 0,
+        filledNotional: 0
+      }
+      if (canGroupBy) {
+        const [groups, nullNotionalFilled] = await Promise.all([
+          prismaClient.execution.groupBy({
+            by: ['status'],
+            _count: { _all: true },
+            _sum: { notional: true }
+          }),
+          prismaClient.execution.findMany({
+            where: { status: 'filled', notional: null },
+            select: { quantity: true, price: true },
+            take: 5000
+          })
+        ])
+        for (const g of groups) {
+          const count = g._count?._all ?? 0
+          breakdown.total += count
+          if (g.status && breakdown[g.status] !== undefined) {
+            breakdown[g.status] = count
+          }
+          if (g.status === 'filled') {
+            breakdown.filledNotional += Number(g._sum?.notional ?? 0)
+          }
+        }
+        for (const e of nullNotionalFilled) {
+          breakdown.filledNotional += Number(e.quantity || 0) * Number(e.price || 0)
+        }
+        return breakdown
+      }
+      const executions = await prismaClient.execution.findMany({
+        select: { status: true, notional: true, quantity: true, price: true }
+      })
+      breakdown.total = executions.length
+      for (const e of executions) {
+        const s = e.status || 'unknown'
+        if (breakdown[s] !== undefined) breakdown[s]++
+        if (s === 'filled') {
+          breakdown.filledNotional += e.notional != null
+            ? Number(e.notional)
+            : (Number(e.quantity || 0) * Number(e.price || 0))
+        }
+      }
+      return breakdown
+    })().catch(() => ({
+      total: 0, queued: 0, pending_fill: 0, filled: 0, cancelled: 0, rejected: 0, failed: 0, filledNotional: 0
+    })),
 
     // Worker status heartbeats
     prismaClient.workerStatus.findMany({
@@ -74,47 +182,11 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
     }))
   ])
 
-  // Process user breakdown
-  const byRole = { admin: 0, operator: 0, user: 0 }
-  for (const u of users) {
-    const r = u.role || 'user'
-    byRole[r] = (byRole[r] || 0) + 1
-  }
-
-  // Process bot fleet breakdown
-  let enabledBots = 0
-  let pausedBots = 0
-  let aiBots = 0
-  let ruleBots = 0
-  for (const b of bots) {
-    if (b.enabled) enabledBots++
-    else pausedBots++
-
-    if (b.botType?.includes('ai') || b.templateId?.startsWith('tmpl_ai_')) aiBots++
-    else ruleBots++
-  }
-
-  // Process execution breakdown
-  const executionBreakdown = {
-    total: executions.length,
-    queued: 0,
-    pending_fill: 0,
-    filled: 0,
-    cancelled: 0,
-    rejected: 0,
-    failed: 0,
-    filledNotional: 0
-  }
-  for (const e of executions) {
-    const s = e.status || 'unknown'
-    if (executionBreakdown[s] !== undefined) {
-      executionBreakdown[s]++
-    }
-    if (s === 'filled') {
-      const notional = e.notional != null ? Number(e.notional) : (Number(e.quantity || 0) * Number(e.price || 0))
-      executionBreakdown.filledNotional += notional
-    }
-  }
+  const byRole = userBreakdown.byRole
+  const enabledBots = botStats.enabled
+  const pausedBots = botStats.paused
+  const aiBots = botStats.ai
+  const ruleBots = botStats.rule
 
   // Process worker heartbeats
   const activeWorkers = workers.filter(w => new Date(w.lastSeen) >= activeWorkerThreshold)
@@ -126,12 +198,12 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
   return {
     timestamp: now.toISOString(),
     users: {
-      total: users.length,
+      total: userBreakdown.total,
       activeSubscriptions: subscriptions,
       byRole
     },
     bots: {
-      total: bots.length,
+      total: botStats.total,
       enabled: enabledBots,
       paused: pausedBots,
       ai: aiBots,
@@ -1249,13 +1321,18 @@ export async function listAdminAiSymbolDecisions({
     prismaClient
   })
 
+  const cycleIds = cyclesRes.cycles.map((c) => c.id)
+  const rawEvents = cycleIds.length > 0
+    ? await prismaClient.botEvent.findMany({
+        where: { id: { in: cycleIds } },
+        select: { id: true, metadata: true }
+      })
+    : []
+  const metadataById = new Map(rawEvents.map((e) => [e.id, e.metadata]))
+
   const allSymbolDecisions = []
   for (const c of cyclesRes.cycles) {
-    const raw = await prismaClient.botEvent.findUnique({
-      where: { id: c.id },
-      select: { metadata: true }
-    })
-    const evals = raw?.metadata?.symbolEvaluations || []
+    const evals = metadataById.get(c.id)?.symbolEvaluations || []
     for (const ev of evals) {
       if (symbol && ev.symbol?.toUpperCase() !== symbol.toUpperCase()) continue
       if (action && ev.action?.toUpperCase() !== action.toUpperCase()) continue
@@ -1401,12 +1478,11 @@ export async function getResearchPublicationDiagnostics({
     // optional
   }
 
-  // Check universe research signals
-  const symbols = []
+  // Check universe research signals concurrently
   let latestPubId = null
   let latestPubInfo = null
 
-  for (const sym of universe) {
+  const symbols = await Promise.all(universe.map(async (sym) => {
     try {
       const found = await engine.locateResearchPrediction(sym, 'default', { mode: 'live' })
       if (found) {
@@ -1420,7 +1496,7 @@ export async function getResearchPublicationDiagnostics({
           ev = trace?.evidence?.snapshot ?? trace?.evidence ?? null
         } catch { /* optional */ }
         const q = found.quality ?? {}
-        symbols.push({
+        return {
           symbol: sym,
           status: 'signal',
           direction: ev?.direction ?? 'BUY',
@@ -1430,29 +1506,28 @@ export async function getResearchPublicationDiagnostics({
           edgeOverBaseline: q.edgeOverBaseline ?? false,
           genuineOutOfSample: q.genuineOutOfSample ?? false,
           qualityVerdict: found.researchQuality?.verdict ?? 'unverified'
-        })
-      } else {
-        symbols.push({
-          symbol: sym,
-          status: 'no_signal',
-          direction: null,
-          score: null,
-          predictionId: null,
-          eligibleForTrading: false,
-          edgeOverBaseline: false,
-          genuineOutOfSample: false,
-          qualityVerdict: 'no_signal'
-        })
+        }
+      }
+      return {
+        symbol: sym,
+        status: 'no_signal',
+        direction: null,
+        score: null,
+        predictionId: null,
+        eligibleForTrading: false,
+        edgeOverBaseline: false,
+        genuineOutOfSample: false,
+        qualityVerdict: 'no_signal'
       }
     } catch (err) {
-      symbols.push({
+      return {
         symbol: sym,
         status: 'error',
         error: err.message,
         eligibleForTrading: false
-      })
+      }
     }
-  }
+  }))
 
   let publicationRecord = null
   if (latestPubId && typeof engine.getResearchPublication === 'function') {

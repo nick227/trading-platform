@@ -76,16 +76,33 @@ class RedisRiskCache {
     }
   }
 
+  async scanKeys(pattern) {
+    if (typeof this.redis.scan !== 'function') {
+      return this.redis.keys(pattern)
+    }
+    const keys = []
+    let cursor = '0'
+    do {
+      const [nextCursor, batch] = await this.redis.scan(cursor, 'MATCH', pattern, 'COUNT', 200)
+      cursor = String(nextCursor)
+      if (Array.isArray(batch) && batch.length > 0) {
+        keys.push(...batch)
+      }
+    } while (cursor !== '0')
+    return keys
+  }
+
   // Clear all risk state cache
   async clear() {
     try {
       const pattern = this.keyPrefix + '*'
-      const keys = await this.redis.keys(pattern)
-      
-      if (keys.length > 0) {
-        await this.redis.del(...keys)
+      const keys = await this.scanKeys(pattern)
+
+      for (let i = 0; i < keys.length; i += 500) {
+        const chunk = keys.slice(i, i + 500)
+        if (chunk.length > 0) await this.redis.del(...chunk)
       }
-      
+
       return true
     } catch (error) {
       console.error('Failed to clear Redis cache:', error)
@@ -115,7 +132,7 @@ class RedisRiskCache {
   async getStats() {
     try {
       const pattern = this.keyPrefix + '*'
-      const keys = await this.redis.keys(pattern)
+      const keys = await this.scanKeys(pattern)
       
       const stats = {
         totalKeys: keys.length,

@@ -1,21 +1,27 @@
-// Fastify response caching (in-memory, TTL-based)
+// Fastify response caching (in-memory, bounded LRU + TTL)
 import { createHash } from 'crypto'
+import { BoundedCache } from '../utils/boundedCache.js'
 
 class MemoryCache {
   constructor(maxSize = 1000, defaultTTL = 300000) {
-    this.cache = new Map()
+    this.store = new BoundedCache({ maxSize, defaultTtlMs: defaultTTL })
     this.maxSize = maxSize
     this.defaultTTL = defaultTTL
-    this.hitCount = 0
-    this.missCount = 0
+  }
+
+  get cache() {
+    return this.store.map
+  }
+
+  get hitCount() {
+    return this.store.hits
+  }
+
+  get missCount() {
+    return this.store.misses
   }
 
   set(key, value, ttl = this.defaultTTL) {
-    if (this.cache.size >= this.maxSize) {
-      const firstKey = this.cache.keys().next().value
-      this.cache.delete(firstKey)
-    }
-
     const size =
       typeof value?.payload === 'string'
         ? Buffer.byteLength(value.payload, 'utf8')
@@ -23,48 +29,36 @@ class MemoryCache {
           ? value.payload.length
           : 0
 
-    this.cache.set(key, {
-      value,
-      expires: Date.now() + ttl,
-      size
-    })
+    this.store.set(key, { ...value, __cachedSize: size }, ttl)
   }
 
   get(key) {
-    const item = this.cache.get(key)
-    if (!item) {
-      this.missCount++
-      return null
-    }
-
-    if (Date.now() > item.expires) {
-      this.cache.delete(key)
-      this.missCount++
-      return null
-    }
-
-    this.hitCount++
-    return item.value
+    const entry = this.store.get(key)
+    return entry === undefined ? null : entry
   }
 
   delete(key) {
-    return this.cache.delete(key)
+    return this.store.delete(key)
   }
 
   clear() {
-    this.cache.clear()
-    this.hitCount = 0
-    this.missCount = 0
+    this.store.clear()
   }
 
   getStats() {
-    const total = this.hitCount + this.missCount
+    const base = this.store.getStats()
+    let memoryUsage = 0
+    for (const item of this.store.values()) {
+      memoryUsage += item.value?.__cachedSize ?? 0
+    }
     return {
-      size: this.cache.size,
-      hitCount: this.hitCount,
-      missCount: this.missCount,
-      hitRate: total > 0 ? ((this.hitCount / total) * 100).toFixed(2) + '%' : '0%',
-      memoryUsage: Array.from(this.cache.values()).reduce((sum, item) => sum + item.size, 0)
+      size: base.size,
+      maxSize: base.maxSize,
+      hitCount: base.hits,
+      missCount: base.misses,
+      evictions: base.evictions,
+      hitRate: `${base.hitRate.toFixed(2)}%`,
+      memoryUsage
     }
   }
 }
@@ -82,6 +76,19 @@ const caches = Object.fromEntries(
   Object.entries(cacheConfig).map(([type, cfg]) => [type, new MemoryCache(cfg.maxSize, cfg.ttl)])
 )
 
+const PRIVATE_CACHE_TYPES = new Set(['portfolio', 'performance', 'executions', 'user-data'])
+
+const hasAuthCredentials = (request) => {
+  if (request.user) return true
+  if (request.headers?.authorization) return true
+  if (request.cookies?.access_token || request.cookies?.pr_token) return true
+  const cookieHeader = request.headers?.cookie
+  if (typeof cookieHeader === 'string' && /(?:^|;\s*)(?:access_token|pr_token)=/.test(cookieHeader)) {
+    return true
+  }
+  return false
+}
+
 const generateCacheKey = (request) => {
   const keyData = {
     method: request.method,
@@ -94,10 +101,6 @@ const generateCacheKey = (request) => {
 const getCacheType = (url) => {
   if (url.includes('/market-data') || url.includes('/tickers')) return 'market-data'
   if (url.includes('/catalog') || url.includes('/templates')) return 'bot-catalog'
-  if (url.includes('/portfolio')) return 'portfolio'
-  if (url.includes('/performance')) return 'performance'
-  if (url.includes('/executions')) return 'executions'
-  if (url.includes('/user') || url.includes('/profile')) return 'user-data'
   return null
 }
 
@@ -110,6 +113,14 @@ export const createCacheMiddleware = (cacheType) => {
 
   return async (request, reply) => {
     if (request.method !== 'GET') return
+
+    if (PRIVATE_CACHE_TYPES.has(cacheType) || hasAuthCredentials(request)) {
+      if (!reply.getHeader('cache-control')) {
+        reply.header('Cache-Control', 'private, no-store')
+      }
+      reply.header('Vary', 'Authorization, Cookie')
+      return
+    }
 
     const cacheControl = request.headers['cache-control']
     if (typeof cacheControl === 'string' && cacheControl.includes('no-cache')) return
@@ -137,6 +148,13 @@ export const createCacheMiddleware = (cacheType) => {
 }
 
 export const autoCache = async (request, reply) => {
+  if (hasAuthCredentials(request)) {
+    if (!reply.getHeader('cache-control')) {
+      reply.header('Cache-Control', 'private, no-store')
+    }
+    reply.header('Vary', 'Authorization, Cookie')
+    return
+  }
   const cacheType = getCacheType(request.url)
   if (!cacheType) return
   return createCacheMiddleware(cacheType)(request, reply)
@@ -145,13 +163,22 @@ export const autoCache = async (request, reply) => {
 const shouldCacheReply = (reply) => {
   if (reply.statusCode !== 200) return false
   const responseCacheControl = reply.getHeader('cache-control')
-  if (typeof responseCacheControl === 'string' && responseCacheControl.includes('no-store')) return false
+  if (
+    typeof responseCacheControl === 'string' &&
+    (responseCacheControl.includes('no-store') || responseCacheControl.includes('private'))
+  ) {
+    return false
+  }
   return true
 }
 
-const cacheOnSend = async (request, reply, payload) => {
+export const cacheOnSend = async (request, reply, payload) => {
   const cacheInfo = request.__cache
   if (!cacheInfo) return payload
+
+  if (PRIVATE_CACHE_TYPES.has(cacheInfo.cacheType) || hasAuthCredentials(request)) {
+    return payload
+  }
 
   const cache = caches[cacheInfo.cacheType]
   if (!cache || !shouldCacheReply(reply)) return payload

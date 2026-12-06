@@ -71,31 +71,86 @@ async function calculatePerformanceStats(userId) {
     }
   }
 
+  const canAggregate =
+    typeof prisma.execution?.aggregate === 'function' &&
+    typeof prisma.execution?.groupBy === 'function'
+
+  if (canAggregate) {
+    const [agg, winningTrades, topTickers, holdExecutions] = await Promise.all([
+      prisma.execution.aggregate({
+        where: { userId },
+        _count: { _all: true },
+        _sum: { pnl: true }
+      }),
+      prisma.execution.count({
+        where: { userId, pnl: { gt: 0 } }
+      }),
+      prisma.execution.groupBy({
+        by: ['ticker'],
+        where: { userId },
+        _count: { ticker: true },
+        orderBy: { _count: { ticker: 'desc' } },
+        take: 1
+      }),
+      prisma.execution.findMany({
+        where: { userId, filledAt: { not: null }, submittedAt: { not: null } },
+        select: { filledAt: true, submittedAt: true }
+      })
+    ])
+
+    const totalTrades = agg._count?._all ?? 0
+    const totalPnL = Number(agg._sum?.pnl ?? 0)
+    const mostTradedAsset = topTickers[0]?.ticker ?? '—'
+    let holdMinutesSum = 0
+    for (const e of holdExecutions) {
+      holdMinutesSum += (e.filledAt - e.submittedAt) / 60000
+    }
+    const avgHoldTime = holdExecutions.length > 0 ? holdMinutesSum / holdExecutions.length : 0
+
+    return {
+      total_trades:       totalTrades,
+      win_rate:           totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0,
+      total_pnl:          totalPnL,
+      most_traded_asset:  mostTradedAsset,
+      avg_hold_time:      Math.round(avgHoldTime * 10) / 10,
+      winning_trades:     winningTrades,
+      losing_trades:      totalTrades - winningTrades
+    }
+  }
+
   const executions = await prisma.execution.findMany({
     where:   { userId },
-    orderBy: { createdAt: 'desc' }
+    orderBy: { createdAt: 'desc' },
+    select:  { pnl: true, ticker: true, filledAt: true, submittedAt: true }
   })
 
-  const totalTrades   = executions.length
-  const pnls          = executions.map(e => Number(e.pnl ?? 0))
-  const winningTrades = pnls.filter(p => p > 0).length
-  const totalPnL      = pnls.reduce((s, p) => s + p, 0)
-
-  // Most traded asset
+  const totalTrades = executions.length
+  let winningTrades = 0
+  let totalPnL = 0
   const tickerCounts = {}
-  for (const e of executions) {
-    tickerCounts[e.ticker] = (tickerCounts[e.ticker] ?? 0) + 1
-  }
-  const entries = Object.entries(tickerCounts)
-  const mostTradedAsset = entries.length > 0
-    ? entries.reduce((a, b) => (a[1] >= b[1] ? a : b))[0]
-    : '—'
+  let holdMinutesSum = 0
+  let holdCount = 0
 
-  // Average hold time in minutes (submission → fill), filled trades only
-  const filled = executions.filter(e => e.filledAt && e.submittedAt)
-  const avgHoldTime = filled.length > 0
-    ? filled.reduce((sum, e) => sum + (e.filledAt - e.submittedAt) / 60000, 0) / filled.length
-    : 0
+  for (const e of executions) {
+    const pnl = Number(e.pnl ?? 0)
+    totalPnL += pnl
+    if (pnl > 0) winningTrades++
+    tickerCounts[e.ticker] = (tickerCounts[e.ticker] ?? 0) + 1
+    if (e.filledAt && e.submittedAt) {
+      holdMinutesSum += (e.filledAt - e.submittedAt) / 60000
+      holdCount++
+    }
+  }
+
+  let mostTradedAsset = '—'
+  let topCount = 0
+  for (const [ticker, count] of Object.entries(tickerCounts)) {
+    if (count > topCount) {
+      topCount = count
+      mostTradedAsset = ticker
+    }
+  }
+  const avgHoldTime = holdCount > 0 ? holdMinutesSum / holdCount : 0
 
   return {
     total_trades:       totalTrades,

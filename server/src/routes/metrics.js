@@ -63,20 +63,42 @@ export default async function metricsRoutes(app, opts) {
   app.get('/portfolio/summary', { preHandler: [authenticate] }, async (request, reply) => {
     try {
       const userId = request.user.id
-      console.log('[metrics] Portfolio summary requested for userId:', userId)
 
-      // Get user's TradeMetricFacts for portfolio KPIs (canonical source)
-      const tradeFacts = await prisma.tradeMetricFact.findMany({
-        where: {
-          userId,
-          eventType: 'fill'
-        },
-        orderBy: { date: 'desc' }
-      })
-      
-      console.log('[metrics] Found TradeMetricFacts:', tradeFacts.length)
+      let totalTrades = 0
+      let totalPnl = 0
+      let winningTrades = 0
+      let totalAllocated = 0
 
-      if (tradeFacts.length === 0) {
+      if (typeof prisma.tradeMetricFact?.aggregate === 'function') {
+        const [agg, wins] = await Promise.all([
+          prisma.tradeMetricFact.aggregate({
+            where: { userId, eventType: 'fill' },
+            _count: { _all: true },
+            _sum: { pnl: true, allocatedCapital: true }
+          }),
+          prisma.tradeMetricFact.count({
+            where: { userId, eventType: 'fill', pnl: { gt: 0 } }
+          })
+        ])
+        totalTrades = agg._count?._all ?? 0
+        totalPnl = Number(agg._sum?.pnl ?? 0)
+        totalAllocated = Number(agg._sum?.allocatedCapital ?? 0)
+        winningTrades = wins
+      } else {
+        const tradeFacts = await prisma.tradeMetricFact.findMany({
+          where: { userId, eventType: 'fill' },
+          select: { pnl: true, allocatedCapital: true }
+        })
+        totalTrades = tradeFacts.length
+        for (const f of tradeFacts) {
+          const pnl = Number(f.pnl || 0)
+          totalPnl += pnl
+          totalAllocated += Number(f.allocatedCapital || 0)
+          if (pnl > 0) winningTrades++
+        }
+      }
+
+      if (totalTrades === 0) {
         return reply.send({
           portfolioReturn: 0,
           totalPnl: 0,
@@ -89,21 +111,8 @@ export default async function metricsRoutes(app, opts) {
         })
       }
 
-      // Calculate basic portfolio metrics from TradeMetricFacts
-      const totalTrades = tradeFacts.length
-      const totalPnl = tradeFacts.reduce((sum, f) => sum + Number(f.pnl || 0), 0)
-      const winningTrades = tradeFacts.filter(f => Number(f.pnl || 0) > 0).length
-      const winRate = totalTrades > 0 ? (winningTrades / totalTrades) * 100 : 0
-
-      console.log('[metrics] Calculated portfolio metrics:', {
-        totalTrades,
-        totalPnl,
-        winningTrades,
-        winRate
-      })
-
-      // Simple return calculation (starting vs ending value)
-      const portfolioReturn = calculateSimpleReturn(tradeFacts)
+      const winRate = (winningTrades / totalTrades) * 100
+      const portfolioReturn = totalAllocated > 0 ? (totalPnl / totalAllocated) * 100 : 0
 
       // Get active bots count
       const activeBots = await prisma.bot.count({
@@ -139,8 +148,12 @@ export default async function metricsRoutes(app, opts) {
       const userId = request.user.id
       const { period = '30d' } = request.query
 
-      // Calculate period dates
-      const days = parseInt(period.replace('d', ''))
+      // Validate and bound period (e.g. "7d", "30d", "90d", "365d")
+      const match = typeof period === 'string' ? /^(\d{1,3})d$/i.exec(period.trim()) : null
+      if (!match) {
+        return reply.code(400).send({ error: 'Invalid period parameter; expected <days>d (1d-365d)' })
+      }
+      const days = Math.min(365, Math.max(1, Number.parseInt(match[1], 10)))
       const endDate = new Date()
       const startDate = new Date(endDate.getTime() - days * 24 * 60 * 60 * 1000)
 

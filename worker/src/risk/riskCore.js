@@ -240,8 +240,11 @@ export function scoreLeverage(marketValue, equity) {
 
 export function scoreCorrelation(holdings) {
   if (holdings.length < 2) return 100
-  const tickers = holdings.map((h) => h.ticker)
-  const n = CORRELATED_PAIRS.filter(([a, b]) => tickers.includes(a) && tickers.includes(b)).length
+  const tickers = new Set(holdings.map((h) => h.ticker))
+  let n = 0
+  for (const [a, b] of CORRELATED_PAIRS) {
+    if (tickers.has(a) && tickers.has(b)) n++
+  }
   if (n === 0) return 100
   if (n === 1) return 80
   if (n === 2) return 60
