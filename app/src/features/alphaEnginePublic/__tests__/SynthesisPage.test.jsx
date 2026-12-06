@@ -12,6 +12,7 @@ const getMock = vi.fn(async (path) => {
       governance: { holdout_used: false },
       synthesis: {
         synthesis_id: 'syn_volatility_and_range_calibration',
+        slug: 'how-accurately-can-price-ranges-be-estimated',
         title: 'How Accurately Can Daily and Weekly Price Ranges Be Estimated?',
         dek: 'Volatility-scaled bands bracket 80% of outcomes reliably across daily and weekly windows.',
         topic: 'Uncertainty & Volatility',
@@ -54,3 +55,4 @@ describe('SynthesisPage', () => {
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })
+
