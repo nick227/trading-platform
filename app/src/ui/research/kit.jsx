@@ -1,4 +1,5 @@
 import { Link } from 'react-router-dom'
+import { AnalystPortrait, hasPortrait } from './portraits'
 import { sessionDate } from '../format'
 
 /**
@@ -9,7 +10,7 @@ import { sessionDate } from '../format'
 export const publicationPath = item => `/research/${encodeURIComponent(item.id)}${item.slug ? `/${item.slug}` : ''}`
 export const profilePath = handle => `/u/${encodeURIComponent(handle)}`
 
-export const PORTRAITS = new Set(['evelyn', 'julian', 'marcus', 'maya'])
+export { hasPortrait } from './portraits'
 
 /** A personality's monogram in its own hue. */
 export function AnalystMark({ handle, name, size = 'md' }) {
@@ -17,19 +18,11 @@ export function AnalystMark({ handle, name, size = 'md' }) {
   return <span className={`rk-mark${size === 'md' ? '' : ` rk-mark--${size}`}`} data-analyst={handle} aria-hidden="true">{letter}</span>
 }
 
-/** Personality portrait photo when available, otherwise its colored monogram mark. */
+/** The analyst's drawn portrait; any other profile gets its colored monogram mark. */
 export function AnalystAvatar({ handle, name, size = 'md' }) {
-  if (PORTRAITS.has(handle)) {
+  if (hasPortrait(handle)) {
     const dim = size === 'lg' ? 56 : size === 'sm' ? 20 : 32
-    return (
-      <img
-        className={`rk-portrait${size === 'md' ? '' : ` rk-portrait--${size}`}`}
-        src={`/images/personalities/${handle}.jpg`}
-        alt=""
-        width={dim}
-        height={dim}
-      />
-    )
+    return <AnalystPortrait handle={handle} size={dim} className={`rk-portrait${size === 'md' ? '' : ` rk-portrait--${size}`}`} />
   }
   return <AnalystMark handle={handle} name={name} size={size} />
 }

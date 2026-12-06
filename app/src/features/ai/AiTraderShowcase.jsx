@@ -79,7 +79,6 @@ export function AiAnalystRoster({ selectedHandle, onSelect, perspectives = [], p
 
       <ul className="rk-ai__roster" aria-label="Select an AI analyst">
         {AI_ANALYSTS.map((analyst) => {
-          const live = perspByHandle[analyst.handle]
           const isSelected = analyst.handle === selected.handle
           return (
             <li key={analyst.handle}>
@@ -99,7 +98,6 @@ export function AiAnalystRoster({ selectedHandle, onSelect, perspectives = [], p
                   </span>
                 </span>
                 <p className="rk-ai__desc">{analyst.description}</p>
-                {live?.stance ? <p className="rk-ai__stance">{live.stance}</p> : null}
               </button>
             </li>
           )

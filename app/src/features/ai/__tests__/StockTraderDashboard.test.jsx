@@ -1,7 +1,7 @@
 import { describe, expect, it, vi, beforeEach } from 'vitest'
 import { fireEvent, render, screen } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import StockTraderDashboard from '../StockTraderDashboard'
+import StockTraderDashboard, { AnalystsPaperTradingPage } from '../StockTraderDashboard'
 import { get } from '../../../api/client'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
@@ -28,7 +28,8 @@ const PULSE = {
   wrong: [],
 }
 
-const renderPage = () => render(<MemoryRouter><StockTraderDashboard /></MemoryRouter>)
+const renderAnalysts = () => render(<MemoryRouter><StockTraderDashboard /></MemoryRouter>)
+const renderPage = () => render(<MemoryRouter><AnalystsPaperTradingPage /></MemoryRouter>)
 
 describe('AI Trader public showcase', () => {
   it('presents all eight analysts and live research without planned concept cards', async () => {
@@ -36,7 +37,7 @@ describe('AI Trader public showcase', () => {
       if (path === '/public/profiles/research-pulse') return PULSE
       return { status: 'not_initialized', simulated: true }
     })
-    renderPage()
+    renderAnalysts()
 
     expect(screen.getByRole('heading', { name: 'Analysts' })).toBeInTheDocument()
     for (const h of ['victor', 'evelyn', 'eleanor', 'maya', 'adrian', 'claire', 'julian', 'marcus']) {
@@ -44,7 +45,9 @@ describe('AI Trader public showcase', () => {
     }
     expect(screen.queryByText(/Catalyst Research Trader|Defensive AI Trader|Planned concept/i)).toBeNull()
 
-    expect(await screen.findByText('Yield curve remains inverted across short bills.')).toBeInTheDocument()
+    // Cards carry identity and method; the selected analyst's outlook shows once, in the focus panel.
+    expect(await screen.findByText(/Current outlook: Yield curve remains inverted across short bills\./)).toBeInTheDocument()
+    expect(screen.getByTestId('ai-analyst-select-victor')).not.toHaveTextContent('Yield curve')
     // Live investigations and debates belong to Home and Research, not to the Analysts page.
     expect(screen.queryByText('Do sector-pooled residuals narrow weekly ranges?')).toBeNull()
     expect(screen.queryByText('Post-filing return direction has not held out of sample.')).toBeNull()
@@ -52,8 +55,10 @@ describe('AI Trader public showcase', () => {
 
     fireEvent.click(screen.getByTestId('ai-analyst-select-maya'))
     expect(screen.getByTestId('ai-analyst-focus')).toHaveTextContent('Cloud capex filings show sustained demand.')
-    expect(screen.getByTestId('flagship-uninitialized')).toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith('/public/ai-stock-trader')
+    // The flagship bot's dashboard is its own page; Analysts links to it in one line.
+    expect(screen.queryByTestId('flagship-ai-dashboard')).toBeNull()
+    expect(screen.getByRole('link', { name: 'See its record →' })).toHaveAttribute('href', '/analysts/paper-trading')
+    expect(get).not.toHaveBeenCalledWith('/public/ai-stock-trader')
     expect(get).toHaveBeenCalledWith('/public/profiles/research-pulse')
     expect(get).not.toHaveBeenCalledWith('/ai/personal-trader')
   })
