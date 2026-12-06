@@ -41,7 +41,7 @@ function niceTicks(lo, hi, count = 4) {
   return out
 }
 
-function Figure({ title, caption, label, children, table, className = '' }) {
+function Figure({ title, caption, label, children, table, source = null, className = '' }) {
   return (
     <figure className={`rk-chart ${className}`}>
       <figcaption className="rk-chart__head">
@@ -49,6 +49,7 @@ function Figure({ title, caption, label, children, table, className = '' }) {
         {caption ? <span className="rk-chart__caption">{caption}</span> : null}
       </figcaption>
       <div role="img" aria-label={label}>{children}</div>
+      {source ? <p className="rk-chart__source">Source: {source}</p> : null}
       {table ? (
         <details className="rk-chart__table">
           <summary>Show the numbers</summary>
@@ -160,6 +161,7 @@ export function PriceSince({ data, range = null, authorName = 'The analyst' }) {
         : since.sessions === 0 ? `Published at the latest close, ${money(since.close)}; the three months before it`
           : `${pct(since.change)} over ${since.sessions} ${since.sessions === 1 ? 'session' : 'sessions'} since publication on ${sessionDate(since.session)}`}
       label={label}
+      source="Alpha Engine daily closes"
       table={closesTable(closes)}>
       <PriceLine closes={closes} marker={{ index: pub, label: 'Published' }}
         band={cited ? { ...cited, start: pub, sessions: bandSessions, label: 'Cited 80% range' } : null} />
@@ -177,7 +179,8 @@ export function StockPrice({ symbol, closes = [], range = null, title, caption =
   const label = `${symbol} daily closes from ${sessionDate(closes[0].session, { year: true })} to ${sessionDate(last.session, { year: true })}, last ${money(last.close)}.` +
     (range ? ` Alpha Engine's calibrated one-month 80% range is ${money(range.lower80)} to ${money(range.upper80)}.` : '')
   return (
-    <Figure className="rk-chart--price" title={title ?? `${symbol} price`} caption={caption} label={label} table={closesTable(closes)}>
+    <Figure className="rk-chart--price" title={title ?? `${symbol} price`} caption={caption} label={label} table={closesTable(closes)}
+      source={range ? 'Alpha Engine daily closes and calibrated range' : 'Alpha Engine daily closes'}>
       {controls}
       <PriceLine closes={closes} band={range ? { ...range, start: closes.length - 1, sessions: 21, label: null } : null} />
     </Figure>
@@ -206,6 +209,7 @@ function FundamentalsChart({ chart }) {
   return (
     <Figure
       title={`${chart.symbol} operating margin`}
+      source="SEC 10-Q and 10-K filings, via Alpha Engine"
       caption={`${q.length} quarters from SEC filings${me && peers.length > 1 ? `, then against ${peers.length - 1} ${chart.sector ?? 'sector'} peers` : ''}`}
       label={`${chart.symbol} operating margin by quarter: ${q.map(x => `${monthYear(x.period)} ${pctPlain(x.operatingMargin)}`).join(', ')}.` +
         (me ? ` Sector median ${chart.sectorMedian?.operatingMargin != null ? pctPlain(chart.sectorMedian.operatingMargin) : 'n/a'}.` : '')}
@@ -273,6 +277,7 @@ function AnalogsChart({ chart }) {
   const horizon = HORIZON[chart.horizon] ?? `${chart.horizon} sessions`
   return (
     <Figure
+      source="Alpha Engine historical study, as cited"
       title={`What followed similar past states: ${chart.mode === 'macro' ? 'the market' : chart.symbol}`}
       caption={`${horizon.toLowerCase()} return after each of the ${pts.length} closest historical matches`}
       label={`${pts.length} historical analogs for ${chart.symbol}. Median return afterwards ${pct(d.median)}, positive ${Math.round((d.pctPositive ?? 0) * 100)}% of the time` +
@@ -324,6 +329,7 @@ function HorizonsChart({ chart }) {
   const H = rows.length * 30 + 26
   return (
     <Figure
+      source="Alpha Engine historical study, as cited"
       title={`${chart.symbol} returns by holding period`}
       caption="Median, middle half and 80% of historical outcomes"
       label={rows.map(r => `${r.label}: median ${pct(r.median)}, 80% between ${pct(r.p10)} and ${pct(r.p90)}`).join('; ')}
@@ -357,6 +363,7 @@ function RegimesChart({ chart }) {
   const x = linear(lo, hi, LBL, w - 56)
   return (
     <Figure
+      source="Alpha Engine historical study, as cited"
       title={`${chart.asset} ${(HORIZON[chart.horizon] ?? `${chart.horizon}-session`).toLowerCase()} returns by macro regime`}
       caption="Median and 80% of outcomes in each regime"
       label={tables.map(t => `${t.name}: ${t.rows.map(r => `${r.label} median ${pct(r.median)}`).join(', ')}`).join('. ')}
@@ -381,7 +388,7 @@ const CONTRA_STATUS = Object.freeze({ regime_explained: 'Explained by conditions
 function ContradictionChart({ chart }) {
   if (!chart.sideA?.claim || !chart.sideB?.claim) return null
   return (
-    <Figure title={`Where the evidence disagrees: ${chart.title}`} caption={CONTRA_STATUS[chart.status] ?? null}
+    <Figure source="Alpha Engine evidence record, as cited" title={`Where the evidence disagrees: ${chart.title}`} caption={CONTRA_STATUS[chart.status] ?? null}
       label={`One result: ${chart.sideA.claim} The other: ${chart.sideB.claim}${chart.condition ? ` What may explain it: ${chart.condition}` : ''}`}>
       <div className="rk-contra">
         {[['One result', chart.sideA], ['The other', chart.sideB]].map(([label, side]) => (
