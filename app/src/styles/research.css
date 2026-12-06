@@ -146,7 +146,14 @@ h2.rk-label, h3.rk-label, h4.rk-label { font: 500 var(--tl-fs-read)/1.3 var(--rk
 .rk-thread__turn p { margin: 4px 0 0; font: 400 var(--tl-fs-ui)/1.55 var(--rk-ui); color: var(--rk-ink-2); }
 
 /* ---------- Article layout ---------- */
-.rk-article { display: grid; grid-template-columns: minmax(0, 1fr) 280px; gap: 64px; align-items: start; }
+/* A publication is one reading column (Medium): nothing beside the article competes with it. */
+.rk-article { max-width: 760px; }
+.rk-article__end { display: grid; gap: 28px; margin-top: 64px; padding-top: 28px; border-top: 1px solid var(--rk-rule); }
+.rk-article__author { display: flex; gap: 16px; align-items: flex-start; }
+.rk-article__author p { margin: 0 0 4px; }
+.rk-article__method { font: 400 var(--tl-fs-ui)/1.5 var(--rk-ui); color: var(--rk-ink-2); }
+.rk-article__share { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 20px; }
+.rk-article__share .rk-meta { margin: 0; }
 .rk-article__head { margin-bottom: 32px; }
 .rk-article__head .rk-display-l { margin-bottom: 20px; max-width: 22ch; }
 .rk-article__claim { margin: 0 0 28px; padding-bottom: 28px; border-bottom: 1px solid var(--rk-rule); }
@@ -171,8 +178,6 @@ h2.rk-label, h3.rk-label, h4.rk-label { font: 500 var(--tl-fs-read)/1.3 var(--rk
 .rk-empty { font: 400 var(--tl-fs-ui)/1.5 var(--rk-ui); color: var(--rk-muted); padding: 24px 0; }
 
 @media (max-width: 900px) {
-  .rk-article { grid-template-columns: minmax(0, 1fr); gap: 40px; }
-  .rk-aside { position: static; }
 }
 @media (prefers-reduced-motion: reduce) {
   .rk-teaser__title { transition: none; }
