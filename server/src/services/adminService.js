@@ -72,20 +72,40 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
       where: { status: 'ACTIVE' }
     }).catch(() => 0),
 
-    // Bot fleet metrics via SQL counts
+    // Bot fleet metrics via SQL groupBy (with findMany fallback for in-memory test doubles)
     (async () => {
-      const [total, enabled, paused, ai] = await Promise.all([
-        prismaClient.bot.count({ where: { deletedAt: null } }),
-        prismaClient.bot.count({ where: { deletedAt: null, enabled: true } }),
-        prismaClient.bot.count({ where: { deletedAt: null, enabled: false } }),
-        prismaClient.bot.count({
-          where: {
-            deletedAt: null,
-            OR: [{ botType: { contains: 'ai' } }, { templateId: { startsWith: 'tmpl_ai_' } }]
-          }
+      if (typeof prismaClient.bot?.groupBy === 'function') {
+        const groups = await prismaClient.bot.groupBy({
+          by: ['enabled', 'botType', 'templateId'],
+          where: { deletedAt: null },
+          _count: { _all: true }
         })
-      ])
-      return { total, enabled, paused, ai, rule: Math.max(0, total - ai) }
+        let total = 0
+        let enabled = 0
+        let paused = 0
+        let ai = 0
+        for (const g of groups) {
+          const count = g._count?._all ?? 0
+          total += count
+          if (g.enabled) enabled += count
+          else paused += count
+          if (g.botType?.includes('ai') || g.templateId?.startsWith('tmpl_ai_')) ai += count
+        }
+        return { total, enabled, paused, ai, rule: Math.max(0, total - ai) }
+      }
+      const bots = await prismaClient.bot.findMany({
+        where: { deletedAt: null },
+        select: { enabled: true, botType: true, templateId: true }
+      })
+      let enabled = 0
+      let paused = 0
+      let ai = 0
+      for (const b of bots) {
+        if (b.enabled) enabled++
+        else paused++
+        if (b.botType?.includes('ai') || b.templateId?.startsWith('tmpl_ai_')) ai++
+      }
+      return { total: bots.length, enabled, paused, ai, rule: Math.max(0, bots.length - ai) }
     })().catch(() => ({ total: 0, enabled: 0, paused: 0, ai: 0, rule: 0 })),
 
     // Execution queue counts & filled notional via SQL groupBy
@@ -178,12 +198,12 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
   return {
     timestamp: now.toISOString(),
     users: {
-      total: users.length,
+      total: userBreakdown.total,
       activeSubscriptions: subscriptions,
       byRole
     },
     bots: {
-      total: bots.length,
+      total: botStats.total,
       enabled: enabledBots,
       paused: pausedBots,
       ai: aiBots,
