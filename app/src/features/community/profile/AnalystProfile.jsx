@@ -145,7 +145,9 @@ function Agenda({ r, name }) {
 function Record({ r, history, name }) {
   const h = history.data
   const [all, setAll] = useState(false)
-  const weeks = h?.weeks ?? []
+  // The timeline leaves out what "What did not hold up" already shows.
+  const shownWrong = new Set((h?.didNotHold ?? []).map(e => `${e.session}|${e.type}|${e.title}`))
+  const weeks = (h?.weeks ?? []).map(w => ({ ...w, events: w.events.filter(e => !shownWrong.has(`${e.session}|${e.type}|${e.title}`)) })).filter(w => w.events.length)
   const shown = all ? weeks : weeks.slice(0, 2)
   return (
     <section className="rk-section" id="record" aria-labelledby="h-record">
@@ -302,7 +304,7 @@ export default function AnalystProfile({ profile, controls = null, children = nu
       </header>
 
       <nav className="rk-tabs" aria-label={`${name}'s research`}>
-        {SECTIONS.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        {SECTIONS.filter(([id]) => id !== 'debates' || r?.debates?.length).map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
       </nav>
 
       {research.status === 'loading' ? <p className="rk-meta" role="status">Loading research…</p> : null}
@@ -320,12 +322,12 @@ export default function AnalystProfile({ profile, controls = null, children = nu
                 <ul className="rk-list">{pubs.data.map(p => <li key={p.id}><Teaser item={p} variant="compact" showAuthor={false} /></li>)}</ul>
               ) : null}
             </section>
-            <section className="rk-section" id="debates" aria-labelledby="h-debates">
-              <SectionHead id="h-debates" title="Debates" />
-              {r.debates.length === 0
-                ? <p className="rk-empty">{name} has not challenged or been challenged yet.</p>
-                : r.debates.map(t => <Thread key={t.challengeId} thread={t} />)}
-            </section>
+            {r.debates.length > 0 && (
+              <section className="rk-section" id="debates" aria-labelledby="h-debates">
+                <SectionHead id="h-debates" title="Debates" />
+                {r.debates.map(t => <Thread key={t.challengeId} thread={t} />)}
+              </section>
+            )}
             <Record r={r} history={history} name={name} />
           </div>
           <Aside r={r} name={name} />
