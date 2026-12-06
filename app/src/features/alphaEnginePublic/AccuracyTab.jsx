@@ -208,7 +208,7 @@ export default function AccuracyTab() {
                   <p className="aep-ed-row__title">{cleanScientificCopy(item.scoring)}</p>
                   <p className="aep-ed-row__body">Baseline: {cleanScientificCopy(item.baseline)}</p>
                 </div>
-                <span className="aep-ed-status"><code>{item.metric}</code></span>
+                <span className="aep-ed-status">{humanizeRecordId(item.metric)}</span>
               </li>
             ))}
           </ul>

@@ -175,7 +175,7 @@ export default function EvaluationTab() {
                   Baseline: {cleanScientificCopy(item.baseline)} · Void guard: {cleanScientificCopy(item.void_rule)}
                 </p>
               </div>
-              <span className="aep-ed-status"><code>{item.metric}</code></span>
+              <span className="aep-ed-status">{humanizeRecordId(item.metric)}</span>
             </li>
           ))}
         </ul>

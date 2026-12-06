@@ -41,7 +41,7 @@ describe('AccuracyTab', () => {
     )
     expect(await screen.findByText('How often are the ranges right?')).toBeInTheDocument()
     expect(screen.getByText('1 year 80% calibration')).toBeInTheDocument()
-    expect(screen.getByText('macro_indicator_within_range')).toBeInTheDocument()
+    expect(screen.getByText('macro indicator within range')).toBeInTheDocument()
     expect(screen.getByText('Beat baseline')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
