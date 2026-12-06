@@ -65,6 +65,8 @@ function trendText(r) {
   return r.regime ? String(r.regime).replace(/_/g, ' ') : null
 }
 
+const WATCHED_CATEGORIES = new Set(['evaluation', 'skip', 'risk', 'signal', 'order', 'fill'])
+
 function WhatItSees({ bot, timeline }) {
   const symbols = bot.tickers.slice(0, MAX_WATCHED)
   const [regimes, setRegimes] = useState({})
@@ -74,8 +76,16 @@ function WhatItSees({ bot, timeline }) {
       .then((pairs) => live && setRegimes(Object.fromEntries(pairs)))
     return () => { live = false }
   }, [bot.id, symbols.join(',')]) // eslint-disable-line react-hooks/exhaustive-deps
+  const latestBySymbol = useMemo(() => {
+    const map = new Map()
+    for (const item of timeline) {
+      if (item.symbol && !map.has(item.symbol) && WATCHED_CATEGORIES.has(item.category)) {
+        map.set(item.symbol, item)
+      }
+    }
+    return map
+  }, [timeline])
   if (symbols.length === 0) return null
-  const latestFor = (s) => timeline.find((i) => i.symbol === s && ['evaluation', 'skip', 'risk', 'signal', 'order', 'fill'].includes(i.category))
   const research = isResearchBot(bot.config)
   return (
     <section className="tl-section" aria-labelledby="seeing-title">
@@ -88,7 +98,7 @@ function WhatItSees({ bot, timeline }) {
         <tbody>
           {symbols.map((s) => {
             const r = regimes[s]
-            const last = latestFor(s)
+            const last = latestBySymbol.get(s)
             return (
               <tr key={s}>
                 <td className="tl-sym">{s}</td>
@@ -110,6 +120,10 @@ function WhatItSees({ bot, timeline }) {
 
 function WhyItActed({ activity, status, onRetry }) {
   const { timeline, eventsAvailable, executionsAvailable } = activity
+  const feedItems = useMemo(
+    () => timeline.map((i) => ({ ...i, researchBot: activity.researchBot })),
+    [timeline, activity.researchBot]
+  )
   return (
     <section className="tl-section" aria-labelledby="activity-title">
       <div className="tl-section-head">
@@ -129,7 +143,7 @@ function WhyItActed({ activity, status, onRetry }) {
               No activity yet. {status === 'paused' ? 'Resume the bot to start it.' : status === 'stopped' ? '' : 'Its checks, decisions and trades appear here as it runs.'}
             </p>
           ) : (
-            <ActivityFeed items={timeline.map((i) => ({ ...i, researchBot: activity.researchBot }))} limit={15} routine="summary" showBot={false} details={false} testId="timeline" />
+            <ActivityFeed items={feedItems} limit={15} routine="summary" showBot={false} details={false} testId="timeline" />
           )}
         </>
       )}

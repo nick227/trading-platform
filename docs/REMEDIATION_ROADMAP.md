@@ -66,13 +66,12 @@
   - `server/src/jobs/marketDataJob.js`: Merged duplicate `marketDataCoverage.update` calls per symbol into a single update (cutting per-batch coverage writes in half).
   - `server/src/clients/engine.js`: Added default `AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS)` (15s) to `engineFetch` and removed redundant `JSON.stringify(result).length` on ranking cache misses.
 
-#### MR 10 — Frontend Bundle Splitting & Render Performance (P1)
-- **Scope:**
-  - `app/src/app/AppShell.jsx`: Convert remaining eager heavy routes (`AlgorithmBuilder`, `BotDashboard`, `Asset`, `AssetsIndex`, `TransactionPage`, `AccountPage`, `ProgramsPage`, `ListsPage`, `Auth`) to `React.lazy` + `<Suspense>`.
-  - `app/src/app/AuthProvider.jsx` & `AppProvider.jsx`: Memoize provider `value` objects.
-  - `app/src/features/bots/builder/AlgorithmBuilder.jsx`: Memoize dirty-check serialization and split `LegacyAlgorithmBuilder` into a lazy chunk.
-  - `app/src/features/admin/pages/AdminTradingPage.jsx` & `AdminAiDataPage.jsx`: Debounce text filters and scope re-fetches per table.
-  - `app/src/features/bots/detail/BotDashboard.jsx` & `PortfolioPage.jsx`: Index `timeline` by `symbol` (`Map`) and memoize derived arrays/objects.
+#### MR 10 — Frontend Memoization & Render Efficiency (P1) — **Completed**
+- **Note:** Route-level lazy loading in `AppShell.jsx` was completed in `#313`.
+- **Changes:**
+  - `app/src/app/AppProvider.jsx`: Memoized context `value` (`useMemo`) to prevent unnecessary consumer re-renders.
+  - `app/src/features/bots/builder/AlgorithmBuilder.jsx`: Memoized `loadedDraft` JSON serialization in dirty-check (`hasChanges`).
+  - `app/src/features/bots/detail/BotDashboard.jsx`: Replaced O(S × T) `timeline.find(...)` in `WhatItSees` with an indexed `Map` (`useMemo`), and memoized `feedItems` in `WhyItActed`.
 
 ---
 

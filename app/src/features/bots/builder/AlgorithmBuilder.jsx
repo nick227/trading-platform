@@ -191,6 +191,11 @@ function LegacyAlgorithmBuilder() {
   }, [draft, wizardData?.buyingPower, tradableSymbols])
 
   const hasErrors = Object.keys(errors).length > 0
+  const loadedDraftJson = useMemo(() => (isEdit && loadedDraft ? JSON.stringify(loadedDraft) : ''), [isEdit, loadedDraft])
+  const hasChanges = useMemo(
+    () => Boolean(isEdit && draft && JSON.stringify(draft) !== loadedDraftJson),
+    [isEdit, draft, loadedDraftJson]
+  )
 
   if (loading) {
     return (
@@ -245,7 +250,6 @@ function LegacyAlgorithmBuilder() {
   const exitSummaryText = exitSummaries.length > 0 ? ` · Exit & Protect: ${exitSummaries.join(', ')}` : ''
 
   const tradeMetaText = `${draft.direction === 'sell' ? 'Sell shares held' : draft.direction === 'buy' ? 'Buy' : 'Follow research'}${draft.maxPerOrder ? ` · up to ${money(Number(draft.maxPerOrder))} per order` : ' · set an order limit'}${exitSummaryText}`
-  const hasChanges = isEdit && JSON.stringify(draft) !== JSON.stringify(loadedDraft)
 
   const oneSymbol = parseSymbols(draft.symbolsText).length <= 1
   const capitalLabel = capitalFieldLabel(draft.templateId, {
