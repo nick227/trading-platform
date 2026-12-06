@@ -770,6 +770,7 @@ body {
 .tl-feed-icon--sell { background: var(--tl-neg-soft); color: var(--tl-neg); }
 .tl-feed-icon--order, .tl-feed-icon--signal { background: var(--tl-accent-soft); color: var(--tl-accent-ink); }
 .tl-feed-icon--risk, .tl-feed-icon--error { background: var(--tl-warn-soft); color: var(--tl-warn); }
+.tl-feed-item > div { flex: 1; min-width: 0; }
 .tl-feed-title { font-size: 14.5px; font-weight: 560; }
 .tl-feed-title .tl-feed-bot { font-weight: 450; color: var(--tl-muted); }
 .tl-feed-text { margin: 2px 0 0; font-size: 13.5px; color: var(--tl-ink-2); }

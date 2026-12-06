@@ -103,9 +103,11 @@ describe('Portfolio is the paper account', () => {
     expect(screen.getByText('Not broadcasting')).toBeInTheDocument()
     expect(screen.getByText('Broadcasting paused on this profile.')).toBeInTheDocument()
     expect(screen.getByText('Waiting for activity')).toBeInTheDocument()
-    expect(screen.getByText(/Last check \(2026-12-02\): Reviewed 10 symbols; no qualifying entry\./)).toBeInTheDocument()
-    expect(screen.getByText(/Julian checked \(2026-12-02\): Reviewed 10 symbols; no qualifying entry\./)).toBeInTheDocument()
-    expect(screen.getByText(/Maya: broadcasting paused — Sync inactive/)).toBeInTheDocument()
+    expect(screen.getByText('Dec 2: Reviewed 10 symbols; no qualifying entry.')).toBeInTheDocument()
+    expect(screen.getByText(/Julian, Dec 2: Reviewed 10 symbols; no qualifying entry\./)).toBeInTheDocument()
+    expect(screen.getByText(/Maya stopped broadcasting; your sync is paused/)).toBeInTheDocument()
+    // Each synced profile is one row with its own Unsync button.
+    expect(screen.getAllByRole('button', { name: 'Unsync' })).toHaveLength(2)
   })
 })
 

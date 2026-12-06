@@ -41,3 +41,17 @@
   .tl-portfolio-equity { font-size: clamp(36px,10vw,48px); }
   .tl-portfolio-summary { padding-bottom: 28px; }
 }
+
+/* Synced profiles: name and status, the latest check, Unsync, in one row (stacks on a phone). */
+.tl-synced { list-style: none; margin: 0; padding: 0; }
+.tl-synced li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 4px 16px; align-items: center; padding: 14px 0; border-bottom: 1px solid var(--tl-line); }
+.tl-synced__who { display: flex; flex-wrap: wrap; align-items: baseline; gap: 4px 12px; }
+.tl-synced__who a { font-weight: 600; }
+.tl-synced li .tl-meta { grid-column: 1; margin: 0; }
+.tl-synced li .tl-btn { grid-column: 2; grid-row: 1 / span 2; min-height: 40px; }
+/* Transactions on a phone: date, action, shares and price; the value is shares × price. */
+@media (max-width: 640px) {
+  .tl-portfolio-page #transactions th:nth-child(5), .tl-portfolio-page #transactions td:nth-child(5) { display: none; }
+  .tl-portfolio-page #transactions .tl-portfolio-table { min-width: 0; }
+  .tl-portfolio-page #transactions th button, .tl-portfolio-page #transactions td { padding-left: 10px; padding-right: 10px; }
+}
