@@ -1,30 +1,40 @@
-# /alpha-engine content standard
+# /alpha-engine editorial & design standard
 
-Every tab uses the same layout and the same sentence shapes. Check new copy against this list.
+Every public surface under `/alpha-engine` (plus `/` Homepage and `/ai-stock-trader` Alpha Engine callouts) follows the **Boldly Simple, Mobile-First** editorial system defined in `styles/research.css` and `alphaEnginePublic.css` (`--rk-*` typography, palette, and hairline dividers).
 
-## Layout (every tab, in this order)
+## 1. Visual & Structural Principles
 
-1. **Question** (`TabIntro question`): why the tab exists, as a plain question of 7 words or fewer, ending in "?".
-2. **Answer** (`TabIntro value` + `answer`): a number first, then one sentence of 14 words or fewer.
-3. **Sections** (2 to 4): a title of 2 or 3 words in sentence case, then a note of one sentence of 14 words or fewer
-   saying what the section shows.
-4. **Technical details** (`Details`): collapsed, always last. Method names, IDs, statistics and raw engine fields
-   go here and nowhere else.
+- **Mobile-first, single-subject focus:** Lead each view or tab with one clear question or headline conclusion and one primary visualization or table — never dense boxed card walls, gradients, or decorative blobs/illustrations.
+- **5-tab primary navigation (`AlphaEngineLayout.jsx`):** `Research`, `Library`, `Companies`, `Markets` (`Horizons` + `Macro` + `Analogs`), and `Accuracy`. Deep views (`Syntheses`, `Stock Dossiers`, `Record Detail`, `Pipeline`, `Graph`) are linked naturally from content rather than expanding the top navigation.
+- **Plain conclusions first, technical IDs collapsed:** Every finding, synthesis, and dossier opens with plain English and concrete numbers (with units). Raw IDs, test statistics (`p_holm`, Newey-West lags, `n_independent`), method names, and holdout boundaries live inside collapsed `<details>` blocks (`Details` in `parts.jsx`).
+- **Editorial hairlines & responsive charts:** All `SciCharts.jsx` and `TrackRecordCharts.jsx` SVGs measure container width cleanly via `useWidth()` and provide an accessible `<details>` data-table fallback (`320px`–`1440px`, zero horizontal overflow).
 
-## Words
+## 2. Shared Vocabulary & Copy Hygiene (`data.js`)
 
-| Say | Not |
+Use exported helpers from `data.js` rather than ad-hoc strings:
+
+- **Canonical status labels (`STATUS_LABELS` / `statusLabel`):**
+  - `supported`, `pass` -> `Supported`
+  - `unsupported`, `not_supported`, `closed`, `failed`, `cancelled` -> `Did not hold`
+  - `inconclusive`, `experimental`, `open`, `mixed`, `tentative`, `insufficient_sample`, `regime_explained`, `sample_limited`, `unresolved` -> `Inconclusive`
+  - `contradiction` -> `Disagreement`
+  - `synthesis`, `published` -> `Synthesis`
+  - `calibration`, `measured` -> `Measured`
+  - `queued`, `running` -> `In progress`
+- **Plain horizons (`formatHorizonPlain`):** `1 day`, `1 week`, `1 month`, `3 months`, `6 months`, `1 year`.
+- **Banned jargon / judgement words (`cleanScientificCopy` & automated test guards):**
+
+| Use in public prose | Avoid outside `<details>` |
 |---|---|
-| trading day, Dec 1 | session, market_session, 2026-12-01 (outside Technical details) |
-| weekly range | 80% range, quantile band (explain once: "the price ends the week inside it 8 weeks in 10") |
-| unseen data | holdout, out-of-sample |
-| being tested | shadow, experimental |
-| out of date | stale |
-| done, partly done, failed, not run | succeeded, partial, HEALTHY, completed |
-| last report | status file |
-| right N% of the time | hit rate |
-| no edge | not supported, no_proven_edge |
+| `trading day`, `Dec 1` | `session`, `market_session`, raw ISO dates |
+| `weekly range` ("the price ends the week inside it 8 weeks in 10") | `80% range`, `quantile band` |
+| `unseen data` | `holdout`, `out-of-sample` |
+| `being tested` | `shadow`, `experimental` |
+| `out of date` | `stale` |
+| `done`, `partly done`, `failed`, `not run` | `succeeded`, `partial`, `HEALTHY` |
+| `right N% of the time` | `hit rate` |
+| `Did not hold` (`no edge`) | `not_supported`, `no_proven_edge` |
+| `quiet`, `higher`, `high-volatility` | `calm`, `elevated`, `stressed`, `strong`, `weak` |
 
-- Labels: 4 words or fewer. Numbers carry units ("390 MB", "1,112 ranges").
-- No judgement words (calm, quiet, strong, weak). Show the number instead.
-- No abbreviations outside Technical details (IC, CI, p, VIX is fine as a proper name).
+- Keep headings crisp (2–5 words), sentences complete and sparing, and numbers paired with units (`120 companies`, `80%`, `252 days`).
+- Legacy compatibility tabs (`EvidenceTab.jsx`, `PotionsTab.jsx`) preserve their `TabIntro` + `Section` + `Details` structure from `parts.jsx` while inheriting the shared `STATUS_LABELS` and copy standards above.
