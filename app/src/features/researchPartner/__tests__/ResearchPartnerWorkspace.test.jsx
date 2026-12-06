@@ -29,7 +29,8 @@ describe('RP-05 research partner workspace', () => {
   it('provides a research-only create flow without simulated performance claims', async () => {
     render(<ResearchPartnerWorkspace />)
     await waitFor(() => expect(api.listResearchPartners).toHaveBeenCalled())
-    expect(screen.getByRole('heading', { name: 'Research Partners' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Research Partner' })).toBeTruthy()
+    expect(screen.getByText('Personality and sources (optional)')).toBeTruthy()
     expect(screen.getByRole('heading', { name: 'Create a research partner' })).toBeTruthy()
     expect(screen.getByLabelText('What should it investigate?')).toBeTruthy()
     expect(screen.getByText(/Private to you\. Research only\. No trade orders or brokerage connection\./)).toBeTruthy()
@@ -61,5 +62,20 @@ describe('RP-05 research partner workspace', () => {
     expect(await screen.findByRole('heading', { name: 'Which suppliers grew?' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Bea' }))
     expect(await screen.findByText('Study ships')).toBeTruthy()
+  })
+
+  it('states that AI research is paused before any setup, and hides AI-only options', async () => {
+    api.getConfigurationSchema.mockResolvedValueOnce({ aiAvailable: false, presets: {} })
+    render(<ResearchPartnerWorkspace />)
+    expect(await screen.findByTestId('rp-availability')).toHaveTextContent('AI research is paused.')
+    expect(screen.getByRole('heading', { name: 'Create a research partner' })).toBeTruthy()
+    expect(screen.queryByText(/Use AI to read my request/)).toBeNull()
+  })
+
+  it('says nothing about availability when AI research is on', async () => {
+    api.getConfigurationSchema.mockResolvedValueOnce({ aiAvailable: true, presets: {} })
+    render(<ResearchPartnerWorkspace />)
+    await waitFor(() => expect(api.getConfigurationSchema).toHaveBeenCalled())
+    expect(screen.queryByTestId('rp-availability')).toBeNull()
   })
 })

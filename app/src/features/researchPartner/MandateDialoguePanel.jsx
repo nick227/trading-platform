@@ -4,7 +4,7 @@ import { approveResearchDialogue, continueResearchDialogue, startResearchDialogu
 const errorText = e => e?.serverMessage || e?.message || 'Unable to update mandate'
 
 /** A persistent draft dialog; approval is the only operation that changes the mandate. */
-export default function MandateDialoguePanel({ partner, onApproved, initialMessage = '' }) {
+export default function MandateDialoguePanel({ partner, onApproved, initialMessage = '', aiAvailable = true }) {
   const [draft, setDraft] = useState(null)
   const [message, setMessage] = useState(initialMessage)
   const [useAI, setUseAI] = useState(false)
@@ -59,10 +59,10 @@ export default function MandateDialoguePanel({ partner, onApproved, initialMessa
       <textarea id="rp-dialogue-input" value={message} maxLength={700} required rows={3}
         onChange={e => setMessage(e.target.value)}
         placeholder="Focus on energy infrastructure with stable cash flow..." />
-      <label className="rp-ai-optin">
+      {aiAvailable && <label className="rp-ai-optin">
         <input type="checkbox" checked={useAI} onChange={e => setUseAI(e.target.checked)} />
-        Use AI to interpret my instructions (only when AI research is turned on)
-      </label>
+        Use AI to interpret my instructions
+      </label>}
       <button className="tl-btn tl-btn--secondary" disabled={busy || (draft?.transcript?.length ?? 0) >= 10} type="submit">
         {draft ? 'Add to research direction' : 'Start research conversation'}
       </button>

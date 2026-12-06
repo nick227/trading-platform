@@ -113,10 +113,19 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
   </article>
 }
 
-const VIEWS = Object.freeze([
-  ['research', 'Desk'], ['investigations', 'Investigations'], ['record', 'Research record'], ['theses', 'Hypotheses'],
-  ['strategies', 'Paper strategies'], ['monitoring', 'Monitoring'], ['activity', 'Activity'], ['settings', 'Settings']
+// The question desk comes first; deeper tools and settings are secondary.
+const VIEWS = Object.freeze([['research', 'Desk'], ['investigations', 'Investigations'], ['strategies', 'Paper strategies']])
+const MORE_VIEWS = Object.freeze([
+  ['theses', 'Hypotheses'], ['record', 'Research record'], ['monitoring', 'Monitoring'], ['activity', 'Activity'], ['settings', 'Settings']
 ])
+
+/** Stated before anyone invests time: whether reports can run today. */
+function Availability({ schema }) {
+  if (!schema || schema.aiAvailable !== false) return null
+  return <p className="rk-ws__availability" role="note" data-testid="rp-availability">
+    <strong>AI research is paused.</strong> You can set up a partner and save questions now; reports run once AI research is turned on.
+  </p>
+}
 
 function InvestigationList({ sessions, onOpen, limit = null, selectedId = null }) {
   const list = limit ? sessions.slice(0, limit) : sessions
@@ -353,11 +362,15 @@ export default function ResearchPartnerWorkspace() {
     })
   }
   const status = AGENT_STATES[researchAgentStatus({ partner, selected, busy, error })] ?? AGENT_STATES.unavailable
+  const aiAvailable = schema?.aiAvailable !== false
+  const viewButton = ([id, label]) => <button key={id} type="button" aria-current={focus === id ? 'page' : undefined} onClick={() => setFocus(id)}>
+    {label}{id === 'investigations' && sessions.length ? <span className="rk-num">{sessions.length}</span> : null}
+  </button>
   return <main className="rk-page rk-ws" data-testid="research-partner-workspace">
     <div className="rk-ws__frame">
       <aside className="rk-ws__rail" aria-label="Research workspace">
         <p className="rk-kicker">Private workspace</p>
-        <h1 className="rk-display-s">Research Partners</h1>
+        <h1 className="rk-display-s">Research Partner</h1>
         {!!partners.length && <ul className="rk-ws__roster" aria-label="Your research partners">
           {partners.map(agent => <li key={agent.id}><button type="button" disabled={busy}
             aria-current={agent.id === partner?.id && !creating ? 'true' : undefined} onClick={() => onSelect(agent.id)}>
@@ -365,14 +378,15 @@ export default function ResearchPartnerWorkspace() {
         </ul>}
         {!!partners.length && <button className="rk-btn rk-ws__new" type="button" disabled={busy} onClick={() => setCreating(true)}>New partner</button>}
         {partner && !creating && <nav className="rk-ws__views" aria-label={`${partner.name} workspace`}>
-          {VIEWS.map(([id, label]) => <button key={id} type="button" aria-current={focus === id ? 'page' : undefined} onClick={() => setFocus(id)}>
-            {label}{id === 'investigations' && sessions.length ? <span className="rk-num">{sessions.length}</span> : null}
-          </button>)}
+          {VIEWS.map(viewButton)}
+          <p className="rk-kicker rk-ws__more">More</p>
+          {MORE_VIEWS.map(viewButton)}
         </nav>}
         <p className="rk-meta rk-ws__safety">Private to you. Research only. No trade orders or brokerage connection. AI runs start only when you ask and use your research budget.</p>
       </aside>
 
       <div className="rk-ws__main">
+        <Availability schema={schema} />
         {error && <div role="alert" className="tl-notice tl-notice--error">{error}</div>}
         {notice && <p role="status" className="rk-ws__notice">{notice}</p>}
 
@@ -386,7 +400,10 @@ export default function ResearchPartnerWorkspace() {
             <label htmlFor="rp-objective">What should it investigate?</label>
             <textarea id="rp-objective" value={objective} onChange={e => setObjective(e.target.value)}
               rows={4} maxLength={2000} required placeholder="Investigate businesses building data center infrastructure..." />
-            <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+            <details className="rk-ws__optional">
+              <summary>Personality and sources (optional)</summary>
+              <AgentConfigurationFields schema={schema} value={draft} onChange={setDraft} disabled={busy} />
+            </details>
             <div className="rk-ws__actions">
               <button className="rk-btn rk-btn--primary" type="submit" disabled={busy}>Create research partner</button>
               {partner && <button className="rk-btn" type="button" disabled={busy} onClick={() => setCreating(false)}>Cancel</button>}
@@ -419,11 +436,11 @@ export default function ResearchPartnerWorkspace() {
                     rows={3} maxLength={interpretWithAI ? 2000 : 6000} required
                     placeholder="Ask a question, request a follow-up, or change your research direction…" />
                   <div className="rk-ws__actions">
-                    <label className="rp-ai-optin">
+                    {aiAvailable && <label className="rp-ai-optin">
                       <input type="checkbox" checked={interpretWithAI} disabled={busy}
                         onChange={e => { setInterpretWithAI(e.target.checked); setProposedIntent(null) }} />
                       Use AI to read my request (uses your research budget)
-                    </label>
+                    </label>}
                     <button className="rk-btn rk-btn--primary" type="submit" disabled={busy}>
                       {interpretWithAI ? 'Interpret request' : 'Continue'}
                     </button>
@@ -493,7 +510,7 @@ export default function ResearchPartnerWorkspace() {
             <section className="rk-section" aria-labelledby="rp-direction">
               <SectionHead id="rp-direction" title="Research direction" />
               <p className="rk-meta">Research goals are hypotheses, not verified claims. Changes need your approval. Now on version {partner.currentMandateVersion}{partner.configuration ? `; settings version ${partner.configuration.version}` : ''}.</p>
-              <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
+              <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed} aiAvailable={aiAvailable}
                 onApproved={async () => {
                   setPartner(await getResearchPartner(partner.id))
                   setDirectionSeed('')

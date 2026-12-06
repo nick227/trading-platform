@@ -54,7 +54,10 @@ export default async function researchPartnerRoutes(app) {
     try { return { data: await repo.list(owned(request)) } }
     catch (e) { return handle(reply, e) }
   })
-  app.get('/configuration-schema', async () => ({ data: publicConfigurationSchema() }))
+  // aiAvailable tells the workspace, before any setup, whether reports can run now.
+  app.get('/configuration-schema', async () => ({
+    data: { ...publicConfigurationSchema(), aiAvailable: process.env.ENABLE_RESEARCH_PARTNER_AI_CALLS === 'true' }
+  }))
   app.get('/:id', async (request, reply) => {
     try { return { data: await repo.get(owned(request), request.params.id) } }
     catch (e) { return handle(reply, e) }
