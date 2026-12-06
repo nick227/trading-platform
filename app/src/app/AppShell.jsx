@@ -2,17 +2,8 @@ import { lazy, Suspense, useEffect } from 'react'
 import { Navigate, Outlet, Route, Routes, useLocation, useParams } from 'react-router-dom'
 import Nav from '../components/Nav'
 import Welcome from '../features/home/Welcome'
-import AlgorithmBuilder from '../features/bots/builder/AlgorithmBuilder'
-import Asset from '../features/Asset'
-import AssetsIndex from '../features/AssetsIndex'
-import TransactionPage from '../features/trade/TransactionPage'
 import LegacyStocksRedirect from './LegacyStocksRedirect'
 import LegacyBotsRedirect from './LegacyBotsRedirect'
-import BotDashboard from '../features/bots/detail/BotDashboard'
-import AccountPage from '../features/account/AccountPage'
-import ProgramsPage from '../features/account/ProgramsPage'
-import ListsPage from '../features/account/ListsPage'
-import Auth from '../features/Auth'
 import PageSkeleton from '../components/PageSkeleton'
 import AdminRoute from '../features/admin/AdminRoute'
 import { DEFAULT_DESTINATION, authPath, locationPath, safeDestination } from './authDestination'
@@ -21,6 +12,16 @@ import { KeepQueryRedirect, LegacyProfileBotRedirect } from './LegacyRedirects'
 import pageTitleService from '../services/pageTitleService'
 import { canonicalHandle, LEGACY_PROFILE_HANDLES, profilePath } from '../features/community/paths'
 
+// Every page but Home loads on first visit (the navigation preloads its destinations; see routePreload.js).
+const AlgorithmBuilder = lazy(() => import('../features/bots/builder/AlgorithmBuilder'))
+const Asset = lazy(() => import('../features/Asset'))
+const AssetsIndex = lazy(() => import('../features/AssetsIndex'))
+const TransactionPage = lazy(() => import('../features/trade/TransactionPage'))
+const BotDashboard = lazy(() => import('../features/bots/detail/BotDashboard'))
+const AccountPage = lazy(() => import('../features/account/AccountPage'))
+const ProgramsPage = lazy(() => import('../features/account/ProgramsPage'))
+const ListsPage = lazy(() => import('../features/account/ListsPage'))
+const Auth = lazy(() => import('../features/Auth'))
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
 const AnalystsPaperTradingPage = lazy(() => import('../features/ai/StockTraderDashboard').then(m => ({ default: m.AnalystsPaperTradingPage })))
@@ -172,7 +173,10 @@ function AppLayout() {
   return (
     <div className="frame">
       <Nav />
-      <Outlet />
+      {/* The default boundary for lazy pages; nested routes may set their own. */}
+      <Suspense fallback={<PageSkeleton />}>
+        <Outlet />
+      </Suspense>
     </div>
   )
 }
