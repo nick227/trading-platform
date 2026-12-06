@@ -33,6 +33,11 @@ export function createQuoteSync({ db = prisma, cache = priceCache } = {}) {
             data: row,
           })
         })
+        if (persisted.has(ticker)) persisted.delete(ticker)
+        else if (persisted.size >= 1000) {
+          const oldest = persisted.keys().next().value
+          if (oldest !== undefined) persisted.delete(oldest)
+        }
         persisted.set(ticker, version)
         health.lastSuccessfulWriteAt = new Date().toISOString()
         health.lastError = null

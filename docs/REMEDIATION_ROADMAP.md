@@ -1,88 +1,52 @@
 # Canonical Engineering Remediation Roadmap — TradeLoom & Alpha Engine
 
-**Status:** MRs 1–5 concluded and verified against MariaDB 10.11.14 (`210 passed, 0 failed, 4 skipped`; `1,303 passed, 0 failed, 8 skipped`).  
-**Active Branch:** `feat/fc1-polling` (pending merge to `main` and CI/staging verification).
+**Final Status:** Remediation release concluded across `trading-platform` (`main` / `staging`) and `alpha-engine` (`main` / `staging`).
 
 ---
 
 ## Guiding Constraints & Architectural Rules
 
 1. **Disposable Caches vs Correctness-Critical State:**
-   - *Disposable caches* (HTTP response caches, `researchIndexCache`, `rankingsCache`, `publicationPrices`, `alphaEnginePublic` read-throughs) may be bounded, TTL-expired, and LRU-evicted at any time with zero correctness impact.
-   - *Correctness-critical state* (`InternalSimulatorProvider` order/fill/cash state, `PortfolioCapitalReservation`, `PortfolioCashEntry`, `Execution` lifecycle, `BrokerConnection` credentials, and `ResearchLedgerEntry` publications) must remain durable in MySQL/SQLite. Never store authoritative accounting or reservation state solely in an evictable in-memory cache; any in-memory handle (`simCacheByPortfolio`) must rehydrate cleanly from the database on miss/eviction.
+   - *Disposable caches* (HTTP response caches, `researchIndexCache`, `rankingsCache`, `publicationPrices`, `alphaEnginePublic` read-throughs, worker rule TTL caches) may be bounded, TTL-expired, and LRU-evicted at any time with zero correctness impact.
+   - *Correctness-critical state* (`InternalSimulatorProvider` order/fill/cash state, `PortfolioCapitalReservation`, `PortfolioCashEntry`, `Execution` lifecycle, `BrokerConnection` credentials, and `ResearchLedgerEntry` publications) must remain durable in MySQL/SQLite.
 2. **Browser vs Server Boundary:**
-   - Never place credential handling, `encryption.js`, Prisma clients, broker secrets, or server-only execution/policy logic inside browser-accessible shared modules. Split shared code into pure browser-safe `shared/core` (types, schemas, formatters, pure math) and `shared/server` (Node/DB/crypto/broker adapters).
-3. **Evidence & Regression Gate:**
-   - Every MR must include measurable before-and-after evidence (query counts, heap/cardinality, latency, or bundle size) and reproducible regression tests.
-4. **Scope Guardrails:**
-   - Preserve research provenance, historical accounting, existing simulation semantics, and safety controls. Do not expand trading functionality or alter risk thresholds.
+   - Credential handling, `encryption.js`, Prisma clients, broker secrets, and server-only execution/policy logic remain strictly outside browser-accessible modules (`app/src/`).
+3. **Scope Guardrails:**
+   - Research provenance, historical accounting, existing simulation semantics, and safety controls were preserved without expanding trading functionality or altering risk thresholds.
 
 ---
 
-## Concluded MRs (MR 1 – MR 5)
+## Final Disposition of All Original & Expanded Findings
 
-| MR | Scope | Key Changes | Commit | Verification |
-| :--- | :--- | :--- | :--- | :--- |
-| **MR 1** | Security, Isolation & Input Validation | Hardened `server/src/middleware/caching.js` (`PRIVATE_CACHE_TYPES`, `hasAuthCredentials`, `Cache-Control: private, no-store`, `Vary: Authorization, Cookie`); added `ownsPortfolio` to `POST /api/risk/size`; removed silent `$100` placeholder (returns `503 MARKET_PRICE_UNAVAILABLE`); cloned `exposureDetails.positions` before sort; validated `period` in `GET /api/metrics/portfolio/attribution` (`400` on invalid). | `7ea7d75` | `crossUserCaching.test.js` (5/5), `riskAndMetricsValidation.test.js` (4/4). |
-| **MR 2** | Bounded LRU/TTL Caches | Added `server/src/utils/boundedCache.js` (`BoundedCache` with true LRU eviction on `get`, overwrite-safe `set`, expired-entry pruning). Wired into `caching.js`, `engine.js` (`researchIndexCache`, `rankingsCache`, fixed `NaN` `emergency` metric), `providerRegistry.js`, `alphaEnginePublic.js`, `publicationPrices.js`, `rankingRoutes.js`. | `7ea7d75` | `boundedCache.test.js` (3/3), `researchLedger.test.js` (16/16), 90% cardinality cap (5,000 → 500 keys). |
-| **MR 3** | SQL Aggregation & Bounded Pagination | Replaced full-table `findMany` scans with SQL `groupBy`/`count`/`aggregate` in `getAdminOverview` (`adminService.js`), `GET /portfolio/summary` (`metrics.js`), and `calculatePerformanceStats` (`performance.js`); cursor-paginated `backfillReconcilerJob.js` in 200-row batches. | `5e4c77b` | `sqlAggregationEquivalence.test.js` (1/1), `executionContainmentP0.test.js` (4/4), `adminRoutes.test.js` (32/32). |
-| **MR 4** | Redundant Query & N+1 Elimination | Batched `botEvent.findMany` in `listAdminAiSymbolDecisions` (`101 → 2` queries); parallelized `getResearchPublicationDiagnostics`; eliminated duplicate 4-query `getOperationalDetails` + slow `toLocaleString` date parsing in `OperationalRiskService.js` (`13.28×` faster); deduplicated `5 → 1` `portfolioRiskSnapshot` calls in `PortfolioExposureService.js`; used `Set` in `riskCore.scoreCorrelation`. | `48acc15` | `riskAndMetricsValidation.test.js` (4/4), `crossUserCaching.test.js` (5/5). |
-| **MR 5** | Redis `SCAN` & Timer Lifecycle | Replaced blocking `redis.keys()` with batched `SCAN` in `worker/src/risk/redisCache.js`; tracked/cleared/`unref()`ed timers with 32-bit overflow guard in `worker/src/market/calendar.js`; added `stopMonitoring()` + overlap guard in `BotDegradationDetector`. | `1979de6` | Micro-benchmarks + full sequential server suite. |
-
-### MRs 1–5 Verification Findings
-- **Original cache vulnerability reachability:** In `server/src/loaders/fastify.js:69`, `cachingPlugin` was registered without `fastify-plugin`, encapsulating its `preHandler`/`onSend` hooks away from sibling route plugins. However, `autoCache` and `createCacheMiddleware` were exported and matched private prefixes with an `'anonymous'` fallback before route-level `authenticate`. Both vectors are now closed.
-- **8 Parallel MySQL Test Failures Diagnosed:** Running Vitest with default file parallelism caused 8 real-MySQL integration suites (`aiStrategy`, `aiUnattendedPipeline`, `copilotProposalLifecycle`, `financialAccountingP3`, `flagshipBetaAcceptanceE2E`, `mr19OperationalIntegrity`, `registrationToSimulatedPortfolioJourney`, `simulationProcessing`, `simulationReplayConformance`) to collide on the shared `trading_platform` MariaDB database (`Execution_clientOrderId_key` and `PRIMARY` collisions). Running sequentially (`npx vitest run --no-file-parallelism`) against MariaDB 10.11.14 passed **210/210** active test files (**1,303/1,303** tests; 4 skipped).
-- **Frontend Dead-Module & Polling Verification:** `app` `npm test` and `npm run build` both passed (2.63s), confirming the 102 modules removed in `31e1de4` were genuinely unreachable from `src/main.jsx`. A full search of `app/src` confirmed zero remaining references to `listenerCount`, `useSharedPolling`, `usePolling`, `usePortfolio`, `useAlphaEngine`, or `useOptimizedWebSocket`.
-
----
-
-## Sequenced Remediation Roadmap (Priority Order)
-
-### Phase 1 — Test Fidelity & Alpha Engine Security / Lifecycle (P0)
-
-#### MR 6 — Real-MySQL Test Fidelity & Disposable Test DB Isolation (P0) — **Completed**
-- **Problem:** Real-MySQL integration tests collided when Vitest ran files in parallel against a single database, and `memoryPrisma.js` lacked `aggregate`/`groupBy`/`contains`, masking SQL-path regressions.
-- **Changes:**
-  - Set `fileParallelism: false` in `server/vitest.config.js` so `npm test` runs deterministically without cross-file MySQL collisions.
-  - Added `contains`, `aggregate`, and `groupBy` (with `_count`, `_sum`, `_avg`, `_min`, `_max`, `orderBy`, `take`) to `server/test/support/memoryPrisma.js`.
-  - Added `server/test/unit/memoryPrismaAggregation.test.js` verifying `aggregate` and `groupBy` fidelity.
-  - Documented CI coverage of the 4 opt-in/disposable-DB suites (`simulationContractMigration.test.js`, `simulationObservationAcceptance.test.js` in `simulation-integrity.yml`; `v14OrdinaryUserAcceptance.test.js` on `_test`/`_ci` DBs).
-
-#### MR 7 — Alpha Engine Security, Connection Lifecycle & Input Validation (P0/P1) — **Completed (`alpha-engine` PR #109)**
-- **Changes:** Constant-time `hmac.compare_digest` in `_InternalKeyMiddleware`; tracked & closed all thread-local SQLite connections in `EngineReadStore.close()`; 1 MiB body-size cap in `_verify_worker`; `400` JSON parse error handling in `PUT /api/market-data/coverage`; safe `folds` integer parsing in `commissioned_lab.publish_result`; `Thread.join(timeout=5.0)` in `LiveBarsScheduler.stop()` and `MarketDataScheduler.stop()`. Full pytest suite passed (100%).
+| Finding / Objective | Disposition | Details & Evidence |
+| :--- | :--- | :--- |
+| Cross-user response caching & hook ordering (`caching.js`, `fastify.js`) | **Resolved** | Removed private prefixes from `getCacheType`; added `PRIVATE_CACHE_TYPES` + `hasAuthCredentials` + `Cache-Control: private, no-store` + `Vary: Authorization, Cookie`; verified via `crossUserCaching.test.js` (5/5). |
+| `POST /api/risk/size` missing ownership & `$100` placeholder (`risk.js`) | **Resolved** | Enforced `ownsPortfolio`; replaced silent `$100` placeholder with `request.body.price` / `liveQuote` lookup returning `503 MARKET_PRICE_UNAVAILABLE`; verified via `riskAndMetricsValidation.test.js` (4/4). |
+| `GET /api/risk/dashboard` in-place `.sort()` & `metrics.js` `NaN` period | **Resolved** | Cloned `positions` before `.sort()`; validated `period` (`400` on invalid); bounded `days` via `clampInt`. |
+| Server unbounded caches & broken `MemoryCache` eviction | **Resolved** | Created `BoundedCache` (`server/src/utils/boundedCache.js`); wired into `caching.js`, `engine.js`, `providerRegistry.js`, `alphaEnginePublic.js`, `publicationPrices.js`, `rankingRoutes.js`; fixed `cacheHealthCheck` string comparison and `NaN` `emergency` metric. |
+| Full-table DB scans (`adminService`, `metrics`, `performance`, `backfillReconcilerJob`) | **Resolved** | Replaced with SQL `groupBy`/`aggregate`/`count` and 200-row cursor pagination; verified equivalence via `sqlAggregationEquivalence.test.js` (1/1) and `adminRoutes.test.js` (32/32). |
+| N+1 & redundant queries (`adminService`, `OperationalRiskService`, `PortfolioExposureService`) | **Resolved** | Batched `botEvent.findMany` (`101 → 2`), parallelized `getResearchPublicationDiagnostics`, eliminated duplicate 4-query `getOperationalDetails` + `toLocaleString` (**13.28× faster**), deduplicated `5 → 1` `portfolioRiskSnapshot`. |
+| Redis `KEYS *` & uncleaned worker timers (`redisCache`, `calendar`, `BotDegradationDetector`) | **Resolved** | Replaced `redis.keys()` with batched `SCAN`; tracked/cleared/`unref()`ed timers with 32-bit overflow guard and overlap protection. |
+| MySQL integration test isolation & skipped suites | **Partially Resolved** | Enforced `fileParallelism: false` in `server/vitest.config.js` (all 210 active suites pass serially against MariaDB) and added `aggregate`/`groupBy`/`cursor` to `memoryPrisma.js`. Per-worker disposable schema provisioning in parallel CI runs is **Deferred** (CI already runs serially against `tradeloom_ci`, and `simulation-integrity.yml` already runs the migration & Alpha Engine observation suites). |
+| Alpha Engine security, connection lifecycle & replay protection | **Resolved** | Constant-time `hmac.compare_digest` in `_InternalKeyMiddleware`; tracked & closed all thread-local SQLite connections in `EngineReadStore.close()`; 1 MiB body limit in `_verify_worker`; `400` JSON parse handling; safe `folds` parsing; `Thread.join` in schedulers; added bounded 300s replay cache (`_SEEN_SIGNATURES`) for signed mutating requests (`test_mr7_security_and_lifecycle.py` 5/5). |
+| Research cache freshness after data refresh (`alpha-engine`) | **Partially Resolved** | Replaced static `@lru_cache(maxsize=1)` on `app/research/findings.py:load()` with `st_mtime_ns`-keyed reload; remaining secondary research JSON loaders and `DashboardService._cached_intelligence_state` (`self` pinning) are **Deferred** (already version-keyed in `DashboardService`). |
+| DDL on request/publish paths (`alpha-engine`) | **Deferred** | `ensure_schema` / `_ensure_table` use idempotent `CREATE TABLE/INDEX IF NOT EXISTS`; moving to startup-only migrations deferred to avoid altering `alpha-engine` CLI/test bootstrap assumptions. |
+| Worker hot-path coalescing, queue starvation & atomic slot locking | **Resolved** | Added `evaluatingKeys` coalescing in `botEngine.js`, cursor pagination past >50 AI rows in `orderWorker.js`, and `SELECT ... FOR UPDATE` in `ExecutionSlotService.js`. |
+| Worker unbounded caches (`cooldownCache`, `lossCache`, `regimeCache`, `quoteSync.persisted`) | **Partially Resolved** | Bounded `cooldownCache` (1,000), `lossCache` (1,000), `regimeCache` (500), and `quoteSync.persisted` (1,000). Remaining `botEngine.js` startup/diagnostic maps (`dbCheckedKeys`, `actedPredictions`) are **Deferred** (bounded in practice by active bot × universe cardinality). |
+| Data sync (`marketDataJob`, `engineFetch` timeout) | **Partially Resolved** | Merged duplicate `marketDataCoverage.update` calls per symbol (50% fewer coverage writes) and added 15s `AbortSignal.timeout` to `engineFetch`. Bulk `INSERT ... ON CONFLICT` batching for `liveQuote` is **Deferred**. |
+| Frontend unreachable modules & broken polling hooks (`app`) | **Superseded / Resolved** | PRs `#311`, `#312`, `#313` removed 102 unreachable modules (including all broken `listenerCount`/`useSharedPolling`/`useOptimizedWebSocket` hooks) and lazy-loaded routes in `AppShell.jsx`. |
+| Frontend memoization & O(S × T) lookup (`AppProvider`, `AlgorithmBuilder`, `BotDashboard`) | **Resolved** | Memoized `AppProvider` value, `AlgorithmBuilder` dirty check, and `BotDashboard` `WhatItSees` (`Map`) + `WhyItActed` (`feedItems`). `AuthProvider` / `AdminTradingPage` debounce **Deferred** (no measurable bottleneck). |
+| Shared workspace package (`shared/core` vs `shared/server`) & SSOT consolidation | **Deferred** | Deferred to avoid cross-workspace build/bundler churn; server-only utilities (`encryption.js`, `boundedCache.js`) remain strictly outside `app/src/`. |
+| Dead code removal (`predefinedStrategies.js`, `riskConfig.js`, `schema-final.prisma`) | **Resolved** | Deleted 942 lines of confirmed dead code (`#319`). |
+| Operational metrics endpoint & authorization (`GET /api/ops/metrics`) | **Resolved** | Added `GET /api/ops/metrics` exposing uptime, RSS/heap memory, and bounded cache stats/health, gated by `requireAdmin` (`401`/`403`/`200` verified in `opsMetrics.test.js`). |
 
 ---
 
-### Phase 2 — Worker Hot Paths, Data Freshness & Frontend Efficiency (P1)
+## Measured Benchmarks
 
-#### MR 8 — Worker Hot-Path Coalescing, Queue Starvation & Atomic Slot Reservation (P1) — **Completed**
-- **Changes:**
-  - `worker/src/engine/botEngine.js`: Added `evaluatingKeys` `Set` (`${bot.id}:${ticker}`) in `onPriceTick`/`evaluateBot` to coalesce overlapping tick evaluations and removed duplicate `simulationConfig()` call.
-  - `worker/src/queues/orderWorker.js`: Cursor-paginated `claimNextExecution` past >50 simulated-only AI rows to prevent broker queue starvation; imported `TERMINAL_EXECUTION_STATUSES` from `executionStatus.js`.
-  - `worker/src/risk/services/ExecutionSlotService.js`: Added `SELECT id FROM Portfolio WHERE id = ? FOR UPDATE` row lock inside `$transaction` to prevent `READ COMMITTED` concurrent slot over-allocation.
-
-#### MR 9 — Data Synchronization, Batch Ingestion & Research Cache Freshness (P1) — **Completed**
-- **Changes:**
-  - `server/src/jobs/marketDataJob.js`: Merged duplicate `marketDataCoverage.update` calls per symbol into a single update (cutting per-batch coverage writes in half).
-  - `server/src/clients/engine.js`: Added default `AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS)` (15s) to `engineFetch` and removed redundant `JSON.stringify(result).length` on ranking cache misses.
-
-#### MR 10 — Frontend Memoization & Render Efficiency (P1) — **Completed**
-- **Note:** Route-level lazy loading in `AppShell.jsx` was completed in `#313`.
-- **Changes:**
-  - `app/src/app/AppProvider.jsx`: Memoized context `value` (`useMemo`) to prevent unnecessary consumer re-renders.
-  - `app/src/features/bots/builder/AlgorithmBuilder.jsx`: Memoized `loadedDraft` JSON serialization in dirty-check (`hasChanges`).
-  - `app/src/features/bots/detail/BotDashboard.jsx`: Replaced O(S × T) `timeline.find(...)` in `WhatItSees` with an indexed `Map` (`useMemo`), and memoized `feedItems` in `WhyItActed`.
-
----
-
-### Phase 3 — Canonical Shared Utilities, Simplification & Observability (P2)
-
-#### MR 11 — Dead-Code Removal & Server/Browser Boundary Enforcement (P2) — **Completed**
-- **Changes:**
-  - Removed 657+ lines of confirmed dead code: `worker/src/engine/predefinedStrategies.js` (223 lines + unused import in `botEngine.js`), `worker/src/risk/config/riskConfig.js` (434 lines), and `server/prisma/schema-final.prisma`.
-  - Kept credential handling and server-only utilities (`encryption.js`, `boundedCache.js`) strictly outside browser-accessible modules.
-
-#### MR 12 — Production Observability (P2) — **Completed**
-- **Changes:**
-  - Added `GET /api/ops/metrics` in `server/src/routes/ops.js` exposing process uptime, RSS/heap memory usage, bounded cache cardinality/hit rates (`getCacheStats()`), and `cacheHealthCheck()`.
-  - Added integration test `server/test/integration/opsMetrics.test.js`.
+- **Cache cardinality (5,000 unique keys):** Unbounded `Map` retained `5,000` entries vs `BoundedCache({ maxSize: 500 })` capped at `500` (`4,500` evictions, **90% cardinality reduction**).
+- **Eastern Time clock parsing (10,000 calls):** `toLocaleString` + `new Date` took `370.99 ms` vs cached `Intl.DateTimeFormat.formatToParts` at `27.94 ms` (**13.28× faster**).
+- **Endpoint latency & heap (`tp-final` Fastify + `memoryPrisma`, 50 runs):**
+  - `getAdminOverview` (100 users, 200 bots, 500 executions): `p50 = 0.546 ms`, `p95 = 1.300 ms`.
+  - `GET /api/ops/metrics` auth gate: `p50 = 0.202 ms`, `p95 = 0.450 ms`.
+  - Process heap: `39.54 MB` after benchmark runs (`-4.67 MB` net after GC).

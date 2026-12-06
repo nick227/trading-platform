@@ -35,6 +35,11 @@ export async function evaluateDailyLoss(config, portfolioId) {
     })
     const realizedToday = realizedPnlSince(fills, startOfDay)
     loss = Math.abs(Math.min(0, realizedToday))
+    if (lossCache.has(portfolioId)) lossCache.delete(portfolioId)
+    else if (lossCache.size >= 1000) {
+      const oldest = lossCache.keys().next().value
+      if (oldest !== undefined) lossCache.delete(oldest)
+    }
     lossCache.set(portfolioId, { loss, fetchedAt: now, dayStart: dayKey })
   }
 
