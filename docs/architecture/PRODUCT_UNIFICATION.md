@@ -168,5 +168,5 @@ Plan: subtraction and emphasis (VH1–VH9). Each MR captures before-and-after sc
 | MR | PR | Scope |
 |---|---|---|
 | VH1 | #301 | Type scale (35 ad-hoc sizes → 8 tokens; 8–12 sizes per page → 3–8), headings never smaller than their text, 68ch measure, `plainText()` for AI prose, radius 7/10px, no resting shadows, stock price as the dominant figure, `visual-density` contract |
-| VH2 | — | Publication as one reading column (Medium): sidebar removed, author card, correction record, Share and disclaimer move to an end footer; conclusion first, correction directly after it (retraction still leads); related research at item size so it never outranks the article |
+| VH2 | #302 | Publication as one reading column (Medium): sidebar removed, author card, correction record, Share and disclaimer move to an end footer; conclusion first, correction directly after it (retraction still leads); related research at item size so it never outranks the article |
 | VH3 | — | Home (FT): one concise product statement with a single sign-up action above the lead story; the lead story is the dominant subject and its conclusion is never cut; analysts as an identity strip (method, standing posture) instead of eight clamped paragraphs; section intros removed; one Alpha Engine item treatment; closing sign-up band removed. Desktop 3136→2567px, phone 5164→4150px |
