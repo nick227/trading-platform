@@ -87,7 +87,7 @@ export default function PublicationPage() {
   return (
     <main className="rk-page" data-testid="publication-page">
       <Link className="rk-back" to="/research">← Research</Link>
-      <div className="rk-article">
+      <div className="rk-article rk-article--single">
         <article>
           <header className="rk-article__head">
             <p className="rk-kicker">
