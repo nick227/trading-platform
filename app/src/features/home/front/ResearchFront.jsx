@@ -1,10 +1,11 @@
-import { useEffect, useState } from 'react'
+import { memo, useEffect, useMemo } from 'react'
 import { Link } from 'react-router-dom'
 import { useAuth } from '../../../app/AuthProvider'
-import { get } from '../../../api/client'
 import { cleanScientificCopy, loadAccuracy, loadOverview } from '../../alphaEnginePublic/data'
 import pageTitleService from '../../../services/pageTitleService'
 import { sessionDate } from '../../../ui/format'
+import { useResearchPulse } from '../../../ui/research/useResearchPulse'
+import { useResource } from '../../../data/useResource'
 import { AnalystAvatar, AnalystMark, Byline, RangeBand, SectionHead, Teaser, Thread, profilePath } from '../../../ui/research/kit'
 
 /**
@@ -13,6 +14,8 @@ import { AnalystAvatar, AnalystMark, Byline, RangeBand, SectionHead, Teaser, Thr
  */
 const WRONG = Object.freeze({ correction: 'Corrected', invalidated: 'Thesis invalidated', missed: 'Expectation missed', refuted: 'Hypothesis refuted', rejected_idea: 'Lab idea not supported' })
 const CONCLUSION = Object.freeze({ answered: 'Answered', refuted: 'Hypothesis refuted', inconclusive: 'Still open', contradicted: 'Evidence conflicts' })
+
+const NONE = Object.freeze([])
 
 const sentence = v => {
   const t = String(v ?? '').trim().replace(/\.$/, '')
@@ -30,7 +33,7 @@ function weeklyCoverage(accuracy) {
   return typeof row?.coverage80 === 'number' ? row.coverage80 : null
 }
 
-function WeekAhead({ events, checks }) {
+const WeekAhead = memo(function WeekAhead({ events, checks }) {
   return (
     <aside className="rk-front__week" aria-labelledby="front-week">
       <h2 id="front-week" className="rk-label">Upcoming research</h2>
@@ -59,9 +62,9 @@ function WeekAhead({ events, checks }) {
       <Link className="rk-link" to="/research/calendar">All upcoming research</Link>
     </aside>
   )
-}
+})
 
-function Perspectives({ items }) {
+const Perspectives = memo(function Perspectives({ items }) {
   return (
     <section className="rk-section" aria-labelledby="front-perspectives">
       <SectionHead id="front-perspectives" title="The analysts" action={<Link to="/analysts">How the analysts work</Link>} />
@@ -82,28 +85,25 @@ function Perspectives({ items }) {
       </ul>
     </section>
   )
-}
+})
 
 export default function ResearchFront() {
   const { user } = useAuth()
-  const [pulse, setPulse] = useState(null)
-  const [failed, setFailed] = useState(false)
-  const [coverage, setCoverage] = useState(null)
-  const [engine, setEngine] = useState(null)
+  // Each source renders its own sections as it lands; memoized sections skip the others' updates.
+  const pulseRes = useResearchPulse()
+  const accuracyRes = useResource('alpha-engine/accuracy', () => loadAccuracy())
+  const overviewRes = useResource('alpha-engine/overview', () => loadOverview())
+  const pulse = pulseRes.data === undefined ? null : (pulseRes.data ?? {})
+  const failed = Boolean(pulseRes.error) && pulse === null
+  const coverage = useMemo(() => (accuracyRes.data ? weeklyCoverage(accuracyRes.data) : null), [accuracyRes.data])
+  const engine = overviewRes.data ?? null
 
   useEffect(() => {
     pageTitleService.setTitle('AI-powered stock market research')
     const meta = document.querySelector('meta[name="description"]') ?? Object.assign(document.head.appendChild(document.createElement('meta')), { name: 'description' })
     const previous = meta.getAttribute('content')
     meta.setAttribute('content', 'Eight AI analysts research the stock market in public on TradeLoom. Alpha Engine grades their calls and every correction stays on the record. Paper money only.')
-    let live = true
-    Promise.resolve().then(() => get('/public/profiles/research-pulse'))
-      .then(d => { if (live) setPulse(d ?? {}) })
-      .catch(() => { if (live) setFailed(true) })
-    Promise.resolve().then(() => loadAccuracy()).then(a => { if (live) setCoverage(weeklyCoverage(a)) }).catch(() => {})
-    Promise.resolve().then(() => loadOverview()).then(o => { if (live && o) setEngine(o) }).catch(() => {})
     return () => {
-      live = false
       if (previous === null) meta.removeAttribute('content')
       else meta.setAttribute('content', previous)
     }
@@ -155,7 +155,7 @@ export default function ResearchFront() {
               )}
               {publications.length > 0 ? <Link className="rk-link rk-front__all" to="/research">All publications →</Link> : null}
             </div>
-            <WeekAhead events={p.upcoming ?? []} checks={p.checks ?? []} />
+            <WeekAhead events={p.upcoming ?? NONE} checks={p.checks ?? NONE} />
           </div>
 
           {(p.perspectives ?? []).length > 0 && <Perspectives items={p.perspectives} />}

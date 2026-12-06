@@ -1,3 +1,4 @@
+import { memo } from 'react'
 import { Link } from 'react-router-dom'
 import { AnalystPortrait, hasPortrait } from './portraits'
 import { sessionDate } from '../format'
@@ -13,22 +14,22 @@ export const profilePath = handle => `/u/${encodeURIComponent(handle)}`
 export { hasPortrait } from './portraits'
 
 /** A personality's monogram in its own hue. */
-export function AnalystMark({ handle, name, size = 'md' }) {
+export const AnalystMark = memo(function AnalystMark({ handle, name, size = 'md' }) {
   const cls = `rk-mark${size === 'md' ? '' : ` rk-mark--${size}`}`
   // An analyst's mark is their portrait, at every size; other profiles keep a monogram.
   if (hasPortrait(handle)) return <AnalystPortrait handle={handle} size={28} className={`${cls} rk-mark--portrait`} />
   const letter = String(name || handle || '?').trim().charAt(0).toUpperCase()
   return <span className={`rk-mark${size === 'md' ? '' : ` rk-mark--${size}`}`} data-analyst={handle} aria-hidden="true">{letter}</span>
-}
+})
 
 /** The analyst's drawn portrait; any other profile gets its colored monogram mark. */
-export function AnalystAvatar({ handle, name, size = 'md' }) {
+export const AnalystAvatar = memo(function AnalystAvatar({ handle, name, size = 'md' }) {
   if (hasPortrait(handle)) {
     const dim = size === 'lg' ? 56 : size === 'sm' ? 20 : 32
     return <AnalystPortrait handle={handle} size={dim} className={`rk-portrait${size === 'md' ? '' : ` rk-portrait--${size}`}`} />
   }
   return <AnalystMark handle={handle} name={name} size={size} />
-}
+})
 
 export function Byline({ author, session = null, children = null, link = true, size = 'md' }) {
   if (!author) return null
@@ -54,7 +55,7 @@ export function SectionHead({ title, action = null, id = null }) {
 }
 
 /** A publication teaser. `lead` for the front page's main story, `compact` for lists. */
-export function Teaser({ item, variant = 'standard', showAuthor = true }) {
+export const Teaser = memo(function Teaser({ item, variant = 'standard', showAuthor = true }) {
   const titleClass = variant === 'lead' ? 'rk-display-l' : variant === 'compact' ? 'rk-display-s' : 'rk-display-m'
   return (
     <Link to={publicationPath(item)} className={`rk-teaser rk-teaser--${variant}`}>
@@ -68,7 +69,7 @@ export function Teaser({ item, variant = 'standard', showAuthor = true }) {
       {showAuthor && item.author ? <Byline author={item.author} session={item.session} link={false} size="sm" /> : null}
     </Link>
   )
-}
+})
 
 /** Corrections, newest last: what was wrong, the corrected text, who corrected it and when. */
 export function CorrectionNote({ corrections, showCorrectedText = true }) {

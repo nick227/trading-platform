@@ -8,6 +8,7 @@ import { money, signedMoney, ratioPct, sessionDate, shares, dateTime, tone } fro
 import { evidenceLines } from '../../ui/evidenceText'
 import { buildFlagshipNarrativeSummary } from '../../ui/narrativeSummaries'
 import { SectionHead } from '../../ui/research/kit'
+import { useResearchPulse } from '../../ui/research/useResearchPulse'
 import { AiAnalystRoster } from './AiTraderShowcase'
 import PersonalAiTraderCard from './PersonalAiTraderCard'
 import TraderCandidateEvidence from './TraderCandidateEvidence'
@@ -272,18 +273,9 @@ export default function StockTraderDashboard() {
   const { user, sessionLoading } = useAuth() || {}
   const here = locationPath(useLocation())
   const [selectedHandle, setSelectedHandle] = useState('victor')
-  const [pulse, setPulse] = useState(null)
+  const pulse = useResearchPulse().data ?? null
   useEffect(() => {
     pageTitleService.setTitle('Analysts — Eight independent AI analysts')
-  }, [])
-
-  useEffect(() => {
-    let live = true
-    Promise.resolve()
-      .then(() => get('/public/profiles/research-pulse'))
-      .then((d) => { if (live && d) setPulse(d) })
-      .catch(() => {})
-    return () => { live = false }
   }, [])
 
   // On a phone the focus panel sits below all eight cards: bring the selection into view.

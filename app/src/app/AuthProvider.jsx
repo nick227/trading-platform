@@ -1,6 +1,6 @@
 import { setWatchlistAccount } from '../utils/watchlist'
 import { setResourceAccount } from '../data/resource'
-import { createContext, useContext, useState, useEffect } from 'react'
+import { createContext, useCallback, useContext, useEffect, useMemo, useState } from 'react'
 import {
   getSessionUser,
   loginWithCredentials,
@@ -29,7 +29,7 @@ export function AuthProvider({ children }) {
     setResourceAccount(user?.id)
   }, [user?.id, sessionLoading])
 
-  const loadBrokerStatus = async () => {
+  const loadBrokerStatus = useCallback(async () => {
     setBrokerStatusLoading(true)
     setBrokerStatusError(false)
     try {
@@ -42,7 +42,7 @@ export function AuthProvider({ children }) {
     } finally {
       setBrokerStatusLoading(false)
     }
-  }
+  }, [])
 
   // Restore session from httpOnly cookie on mount
   useEffect(() => {
@@ -57,16 +57,17 @@ export function AuthProvider({ children }) {
       })
       .catch(() => setBrokerStatusLoading(false))
       .finally(() => setSessionLoading(false))
-  }, [])
+  }, [loadBrokerStatus])
 
-  const login = async (email, password) => {
+  // Stable actions: consumers can list them as effect dependencies without re-running.
+  const login = useCallback(async (email, password) => {
     const u = await loginWithCredentials(email, password)
     setUser(u)
     loadBrokerStatus()
     return u
-  }
+  }, [loadBrokerStatus])
 
-  const register = async (email, password, fullName) => {
+  const register = useCallback(async (email, password, fullName) => {
     await registerWithCredentials(email, password, fullName)
     // Registration creates the account but no session; sign in so the session cookie exists
     // before any authenticated request (otherwise every call after sign-up returns 401).
@@ -74,65 +75,45 @@ export function AuthProvider({ children }) {
     setUser(u)
     loadBrokerStatus()
     return u
-  }
+  }, [loadBrokerStatus])
 
-  const logout = async () => {
+  const logout = useCallback(async () => {
     await logoutFromServer().catch(() => {})
     setUser(null)
     setBrokerStatus(null)
     setBrokerStatusError(false)
     setBrokerStatusLoading(false)
-  }
+  }, [])
 
-  const saveAlpacaKeys = async (apiKey, apiSecret, paper = true) => {
+  const saveAlpacaKeys = useCallback(async (apiKey, apiSecret, paper = true) => {
     const result = await saveBrokerCredentials(apiKey, apiSecret, paper)
     await loadBrokerStatus()
     return result
-  }
+  }, [loadBrokerStatus])
 
-  const disconnectBroker = async () => {
+  const disconnectBroker = useCallback(async () => {
     const result = await disconnectBrokerAPI()
     await loadBrokerStatus()
     return result
-  }
+  }, [loadBrokerStatus])
 
-  const refreshBrokerStatus = () => loadBrokerStatus()
+  // The value changes only when session or broker state does, so consumers re-render only then.
+  const value = useMemo(() => ({
+    user,
+    brokerStatus,
+    brokerStatusLoading,
+    brokerStatusError,
+    sessionLoading,
+    login,
+    register,
+    logout,
+    saveAlpacaKeys,
+    disconnectBroker,
+    refreshBrokerStatus: loadBrokerStatus,
+    resetPassword: resetPasswordAPI,
+  }), [user, brokerStatus, brokerStatusLoading, brokerStatusError, sessionLoading, login, register, logout, saveAlpacaKeys, disconnectBroker, loadBrokerStatus])
 
-  const resetPassword = async (currentPassword, nextPassword) => {
-    return resetPasswordAPI(currentPassword, nextPassword)
-  }
-
-  // Legacy shim — some pages call login(name) with a single string argument.
-  // Those will receive a clear error rather than a silent no-op.
-  const loginLegacy = async (nameOrEmail) => {
-    if (!nameOrEmail.includes('@')) {
-      throw new Error('Please use your email address to log in.')
-    }
-    return login(nameOrEmail, '')
-  }
-
-  return (
-    <AuthCtx.Provider
-      value={{
-        user,
-        brokerStatus,
-        brokerStatusLoading,
-        brokerStatusError,
-        sessionLoading,
-        login,
-        register,
-        logout,
-        saveAlpacaKeys,
-        disconnectBroker,
-        refreshBrokerStatus,
-        resetPassword,
-        // kept for any components that still use the old shape
-        alpacaApiKey: brokerStatus?.connected ? '••••••••' : '',
-      }}
-    >
-      {children}
-    </AuthCtx.Provider>
-  )
+  return <AuthCtx.Provider value={value}>{children}</AuthCtx.Provider>
 }
 
 export const useAuth = () => useContext(AuthCtx)

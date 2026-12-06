@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { get } from '../../api/client'
 import { sessionDate } from '../../ui/format'
 import { AnalystMark, SectionHead, Thread, profilePath } from '../../ui/research/kit'
+import { useResearchPulse } from '../../ui/research/useResearchPulse'
 import { getNetwork } from '../research/researchApi'
 
 /**
@@ -131,14 +131,14 @@ function Focus({ node, interactions, shared, nodes }) {
 
 export default function CommunityNetwork() {
   const [net, setNet] = useState(null)
-  const [pulse, setPulse] = useState(null)
+  const { data: pulseData, error: pulseError } = useResearchPulse()
+  const pulse = pulseData ?? (pulseError ? {} : null)
   const [failed, setFailed] = useState(false)
   const [selected, setSelected] = useState(null)
 
   useEffect(() => {
     let live = true
     Promise.resolve().then(() => getNetwork()).then(d => { if (live) setNet(d) }).catch(() => { if (live) setFailed(true) })
-    Promise.resolve().then(() => get('/public/profiles/research-pulse')).then(d => { if (live) setPulse(d ?? {}) }).catch(() => { if (live) setPulse({}) })
     return () => { live = false }
   }, [])
 
