@@ -147,14 +147,9 @@ export default function ProfilesDirectoryPage() {
   }, [listFilter, state.buyLists])
 
   const searchLabel = SEARCH_COPY[tab] || 'Search Community'
-  const followingDisabled = !user || (tab !== 'analysts' && tab !== 'members')
-  const followingTitle = !user
-    ? 'Sign in to filter by who you follow'
-    : followingDisabled
-      ? 'Available on Analysts and Members'
-      : undefined
-  const listsDisabled = tab !== 'lists'
-  const listsTitle = listsDisabled ? 'Available on Lists' : undefined
+  // Only filters that apply here are shown; none are left on screen disabled.
+  const showFollowing = Boolean(user) && (tab === 'analysts' || tab === 'members')
+  const showListTypes = tab === 'lists'
 
   return (
     <main className="tl-page rk-community" data-testid="profiles-directory-page">
@@ -183,24 +178,20 @@ export default function ProfilesDirectoryPage() {
             />
           </label>
         </div>
-        <div className="tl-directory-filters">
-          <Segment
+        {showFollowing || showListTypes ? <div className="tl-directory-filters">
+          {showFollowing ? <Segment
             label="Following filter"
             value={followingOnly ? 'following' : 'all'}
             onChange={next => setFollowingOnly(next === 'following')}
             items={FOLLOWING_FILTERS}
-            disabled={followingDisabled}
-            title={followingTitle}
-          />
-          <Segment
+          /> : null}
+          {showListTypes ? <Segment
             label="List types"
             value={listFilter}
             onChange={setListFilter}
             items={LIST_FILTERS}
-            disabled={listsDisabled}
-            title={listsTitle}
-          />
-        </div>
+          /> : null}
+        </div> : null}
       </div>}
 
       {tab !== 'network' && state.status === 'loading' && <p role="status">Loading Community…</p>}

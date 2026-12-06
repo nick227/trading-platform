@@ -381,33 +381,31 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByRole('button', { name: /follow|sync|view/i })).not.toBeInTheDocument()
     expect(screen.getByPlaceholderText('Search members, handles, or symbols')).toBeInTheDocument()
 
-    // Both secondary filter bars stay mounted consistently on every tab
-    const followingBar = screen.getByRole('tablist', { name: 'Following filter' })
-    const listTypesBar = screen.getByRole('tablist', { name: 'List types' })
-    expect(within(followingBar).getByRole('tab', { name: 'All' })).toBeEnabled()
-    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
-    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
+    // Only filters that apply to the tab are shown
+    const followingBar = () => screen.getByRole('tablist', { name: 'Following filter' })
+    expect(within(followingBar()).getByRole('tab', { name: 'Following' })).toBeEnabled()
+    expect(screen.queryByRole('tablist', { name: 'List types' })).not.toBeInTheDocument()
 
     // Contextual Following filter on Members
-    fireEvent.click(within(followingBar).getByRole('tab', { name: 'Following' }))
+    fireEvent.click(within(followingBar()).getByRole('tab', { name: 'Following' }))
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
     expect(screen.queryByText('Freight Margin Scout')).not.toBeInTheDocument()
-    fireEvent.click(within(followingBar).getByRole('tab', { name: 'All' }))
+    fireEvent.click(within(followingBar()).getByRole('tab', { name: 'All' }))
 
     // Analysts: the AI personalities, with the AI mark; Following stays available
     fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
     expect(screen.getByPlaceholderText('Search analysts or symbols')).toBeInTheDocument()
-    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
+    expect(within(followingBar()).getByRole('tab', { name: 'Following' })).toBeEnabled()
     expect(screen.getByText('Evelyn')).toBeInTheDocument()
     expect(screen.getByTestId('community-ai-mark')).toHaveTextContent('AI')
     expect(screen.getByText('Simulated capital')).toBeInTheDocument()
     expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
 
-    // Strategies: AI and rule strategies together; Following and List types disabled but mounted
+    // Strategies: AI and rule strategies together; no filters apply
     fireEvent.click(screen.getByRole('tab', { name: 'Strategies' }))
     expect(screen.getByPlaceholderText('Search strategies or symbols')).toBeInTheDocument()
-    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeDisabled()
-    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
+    expect(screen.queryByRole('tablist', { name: 'Following filter' })).not.toBeInTheDocument()
+    expect(screen.queryByRole('tablist', { name: 'List types' })).not.toBeInTheDocument()
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
     expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
     expect(screen.getByText('Personal AI bot')).toBeInTheDocument()
@@ -415,11 +413,11 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Every 30 days')).toBeInTheDocument()
     expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
 
-    // Lists tab enables List types and disables Following filter
+    // Lists tab shows List types only
     fireEvent.click(screen.getByRole('tab', { name: 'Lists' }))
     expect(screen.getByPlaceholderText('Search lists, symbols, or authors')).toBeInTheDocument()
-    expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeDisabled()
-    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeEnabled()
+    expect(screen.queryByRole('tablist', { name: 'Following filter' })).not.toBeInTheDocument()
+    expect(within(screen.getByRole('tablist', { name: 'List types' })).getByRole('tab', { name: 'All lists' })).toBeEnabled()
     expect(screen.getByText('Broad Market')).toBeInTheDocument()
     expect(screen.getByText('Proposed total')).toBeInTheDocument()
     expect(screen.getByText('One-time')).toBeInTheDocument()

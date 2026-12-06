@@ -2,6 +2,9 @@
 
 .rk-ai-page .rk-front__masthead {
   margin-bottom: 36px;
+  /* The roster's section rule follows directly; one rule, not two. */
+  border-bottom: 0;
+  padding-bottom: 0;
 }
 
 .rk-ai__roster {

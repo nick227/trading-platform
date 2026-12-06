@@ -15,7 +15,9 @@
 
 .tl-stocks .tl-segment {
   display: inline-flex;
-  flex-wrap: wrap;
+  flex-wrap: nowrap;
+  max-width: 100%;
+  overflow-x: auto;
   gap: 2px;
   margin-bottom: 16px;
   padding: 3px;
@@ -25,7 +27,8 @@
 
 .tl-stocks .tl-segment button {
   height: 32px;
-  padding: 0 13px;
+  flex: 0 0 auto;
+  padding: 0 12px;
   border: 0;
   border-radius: var(--tl-radius-pill);
   background: transparent;
@@ -100,6 +103,7 @@
 }
 
 .tl-stocks-table th button {
+  padding: 0;
   display: inline-flex;
   align-items: center;
   gap: 6px;
@@ -122,6 +126,15 @@
 .tl-stocks-table tbody tr:hover td { background: var(--tl-surface-2); }
 .tl-stocks-table a { color: var(--tl-ink); font-weight: 640; letter-spacing: 0.01em; text-decoration: none; }
 .tl-stocks-table a:hover { color: var(--tl-accent-ink); }
+
+@media (max-width: 640px) {
+  .tl-stocks-table { table-layout: auto; }
+  .tl-stocks-table col { width: auto; }
+  .tl-stocks-table .is-wide { display: none; }
+  .tl-stocks-table th, .tl-stocks-table td { padding: 12px 8px; }
+  .tl-stocks-table th:first-child, .tl-stocks-table td:first-child { padding-left: 0; }
+  .tl-stocks-table th:last-child, .tl-stocks-table td:last-child { padding-right: 0; text-align: right; }
+}
 
 .tl-stocks-watch {
   border: 0;
@@ -278,4 +291,3 @@
 .tl-stock-file__figures dd { margin: 0; }
 .tl-stock-file__figures dd.tl-num { font-size: 26px; font-weight: 600; letter-spacing: -0.02em; color: var(--tl-ink); }
 .tl-stock-file__chart { margin-top: 8px; }
-.tl-stock-actions .tl-btn { min-height: 44px; }
