@@ -446,7 +446,6 @@
 }
 
 /* ---------- Stock page: analyst perspectives ---------- */
-.rk-persps .rk-section-head h2 { font-size: 22px; }
 .rk-persps__backdrop { display: grid; grid-template-columns: 150px minmax(0, 1fr); column-gap: 20px; row-gap: 4px; margin: 0 0 24px; padding: 14px 0; border-bottom: 1px solid var(--rk-rule); font: 400 16px/1.5 var(--rk-serif); color: var(--rk-ink); }
 .rk-persps__backdrop .rk-label { grid-row: span 2; margin: 3px 0 0; }
 .rk-persps__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(320px, 1fr)); gap: 28px 40px; }
