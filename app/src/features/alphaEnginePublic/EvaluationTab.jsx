@@ -1,22 +1,21 @@
 import { useState } from 'react'
 import { Link } from 'react-router-dom'
+import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadAccuracy, loadEvaluation } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadAccuracy, loadEvaluation } from './data'
 import { BandChart } from './TrackRecordCharts'
 import { MetricComparisonChart, MultiSeriesLineChart } from './SciCharts'
 import { pct } from './rules'
-import { Chip, Details, Section, Stats, TabIntro } from './parts'
 import staticData from '../alphaEngine/consoleStatic.json'
 
 const fmtNum = (x, d = 4) => (typeof x === 'number' && Number.isFinite(x) ? x.toFixed(d) : '—')
 
 /**
- * Independent Evaluation Dashboard (Req #9):
- * Multi-horizon interval calibration, benchmark model comparisons, historical base rates (404 cells),
- * and the 6 deterministic check-grading rubrics.
+ * Independent Model Evaluation & Benchmark Details (/alpha-engine/evaluation) — Boldly Simple, Mobile First.
  */
 export default function EvaluationTab() {
   const [selectedVerH, setSelectedVerH] = useState('5 sessions')
+  const [chartView, setChartView] = useState('horizons')
   const res = useSection(
     () => Promise.all([loadEvaluation(), loadAccuracy().catch(() => null)]),
     [],
@@ -28,9 +27,10 @@ export default function EvaluationTab() {
   if (res.status === 'loading') return <div className="aep-skeleton" aria-hidden="true" />
   if (res.status !== 'ready' || !ev) {
     return (
-      <Section id="eval-offline" title="Evaluation dashboard unavailable" lede="Benchmark calibration metrics are temporarily unreachable.">
-        {() => <p className="tl-muted">No placeholder scores are displayed when the evaluation service is offline.</p>}
-      </Section>
+      <section className="aep-ed-empty" id="eval-offline">
+        <h2 className="rk-display-m">Evaluation benchmarks unavailable</h2>
+        <p className="rk-prose">No figures are shown when the research server cannot be reached.</p>
+      </section>
     )
   }
 
@@ -47,186 +47,176 @@ export default function EvaluationTab() {
   const sim5 = (ev.calibrated_ranges?.out_of_universe_simulation ?? {})['5 sessions'] ?? acc?.backtest?.find((x) => x.horizonSessions === 5)
 
   return (
-    <div data-testid="alpha-engine-evaluation">
-      <TabIntro
-        question="How reliable are Alpha Engine forecasts against baselines?"
-        value={sim5?.coverage80 != null ? pct(sim5.coverage80, 1) : '79.1%'}
-        answer={`5-day 80% range coverage vs ${s.directional_hypotheses_supported ?? 0}/${s.directional_hypotheses_tested ?? 16} supported directional hypotheses.`}
-      >
-        <span>Base-rate dispersion: <strong className="tl-num">{s.base_rate_std_dispersion_differences ?? 41}</strong> / {s.base_rate_cells ?? 404} cells</span>
-        <span>Closed paths recorded: <strong className="tl-num">{s.closed_paths_count ?? 2}</strong></span>
-      </TabIntro>
+    <div className="aep-ed" data-testid="alpha-engine-evaluation">
+      <nav className="aep-ed-crumb" aria-label="Evaluation breadcrumb">
+        <Link to="/alpha-engine/accuracy">← Accuracy summary</Link>
+      </nav>
 
-      <Stats
-        cols={4}
-        items={[
-          ['Directional tests', `${s.directional_hypotheses_supported ?? 0} / ${s.directional_hypotheses_tested ?? 16}`, 'Holm-corrected stock panel'],
-          ['Base-rate mean diffs', String(s.base_rate_mean_differences ?? 0), `out of ${s.base_rate_cells ?? 404} state cells`],
-          ['Vol dispersion diffs', String(s.base_rate_std_dispersion_differences ?? 41), 'survived vol normalization'],
-          ['Forward strategies', `${s.forward_strategies_validated ?? 0} / ${s.forward_strategies_evaluated ?? 0}`, 'validated vs baseline'],
-        ]}
-      />
+      <header className="aep-ed-lead">
+        <p className="rk-kicker">Independent Evaluation</p>
+        <h2 className="rk-display-l">
+          {sim5?.coverage80 != null ? `${pct(sim5.coverage80, 1)} weekly range accuracy` : 'Interval calibration'} vs{' '}
+          {s.directional_hypotheses_supported ?? 0}/{s.directional_hypotheses_tested ?? 16} supported directional checks.
+        </h2>
+        <p className="rk-dek">
+          Alpha Engine tracks range calibration and dispersion base rates alongside every rejected or closed experiment.
+        </p>
+      </header>
 
-      <Section
-        id="eval-calibration"
-        title="Interval Calibration & Daily Move-Size Reliability"
-        lede="80% range accuracy evaluated across horizons and stratified by the prior trading day's move size."
-      >
-        {() => (
-          <div className="aep-dossier-grid">
-            {mh.length ? (
-              <div className="aep-ov-panel">
-                <h3 className="aep-h4">Walk-Forward 80% Coverage by Horizon</h3>
-                <MultiSeriesLineChart
-                  xLabels={mh.map((h) => `${h.horizon_sessions}s`)}
-                  series={[{ name: 'WF 80% coverage', values: mh.map((h) => (typeof h.mean_wf_coverage80 === 'number' ? h.mean_wf_coverage80 * 100 : null)) }]}
-                  referenceY={80}
-                  referenceLabel="Target 80%"
-                  formatY={(v) => `${v.toFixed(1)}%`}
-                  ariaLabel="Walk-forward 80% range calibration across horizons"
-                />
-              </div>
-            ) : null}
-            {moveBand?.rows?.length ? (
-              <div className="aep-ov-panel">
-                <h3 className="aep-h4">Coverage by Prior Move Size ({moveBand.headline?.current ?? 'current'})</h3>
-                <BandChart
-                  byBand={moveBand.rows.map((r) => ({ band: r.band, coverage: r.adjusted, n: r.n }))}
-                  promised={0.8}
-                />
-              </div>
-            ) : null}
+      <section className="aep-ed-section" id="eval-calibration" aria-labelledby="eval-cal-head">
+        <SectionHead id="eval-cal-head" title="Interval Calibration & Daily Move-Size Reliability" />
+        <div className="aep-ed-switch" role="tablist" aria-label="Calibration chart view">
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chartView === 'horizons'}
+            className={`aep-ed-switch__btn${chartView === 'horizons' ? ' is-active' : ''}`}
+            onClick={() => setChartView('horizons')}
+          >
+            Across horizons
+          </button>
+          <button
+            type="button"
+            role="tab"
+            aria-selected={chartView === 'moves'}
+            className={`aep-ed-switch__btn${chartView === 'moves' ? ' is-active' : ''}`}
+            onClick={() => setChartView('moves')}
+          >
+            By prior move size
+          </button>
+        </div>
+
+        {chartView === 'horizons' && mh.length ? (
+          <MultiSeriesLineChart
+            xLabels={mh.map((h) => formatHorizonPlain(h.horizon_sessions))}
+            series={[{ name: '80% range hit rate', values: mh.map((h) => (typeof h.mean_wf_coverage80 === 'number' ? h.mean_wf_coverage80 * 100 : null)) }]}
+            referenceY={80}
+            referenceLabel="Target 80%"
+            formatY={(v) => `${v.toFixed(1)}%`}
+            ariaLabel="Walk-forward 80% range calibration across horizons"
+          />
+        ) : moveBand?.rows?.length ? (
+          <BandChart
+            byBand={moveBand.rows.map((r) => ({ band: r.band, coverage: r.adjusted, n: r.n }))}
+            promised={0.8}
+          />
+        ) : null}
+      </section>
+
+      <section className="aep-ed-section" id="eval-benchmarks" aria-labelledby="eval-bench-head">
+        <SectionHead id="eval-bench-head" title="Model Benchmarks & Version Progression" />
+        {topLab ? (
+          <div className="aep-ed-group">
+            <h3 className="rk-display-s">Latest Benchmarked Lab Run: {cleanScientificCopy(topLab.scenario_id)}</h3>
+            <MetricComparisonChart
+              pairs={[
+                { label: 'Interval score (lower better)', candidate: topLab.candidate_interval_score, baseline: topLab.baseline_interval_score, format: (v) => v.toFixed(4) },
+                ...(typeof topLab.candidate_coverage80 === 'number' && typeof topLab.baseline_coverage80 === 'number'
+                  ? [{ label: '80% coverage', candidate: topLab.candidate_coverage80, baseline: topLab.baseline_coverage80, format: (v) => pct(v, 1) }]
+                  : []),
+              ]}
+              candidateLabel={topLab.scenario_id}
+              baselineLabel={topLab.baseline_name || 'price_range_v2'}
+            />
           </div>
-        )}
-      </Section>
+        ) : null}
 
-      <Section
-        id="eval-benchmarks"
-        title="Model Benchmarks & Version Progression"
-        lede="Candidate interval models evaluated strictly off holdout against v1 and price_range_v2 baselines."
-        aside={
-          verKeys.length ? (
-            <div className="aep-filter-row" role="group" aria-label="Select benchmark horizon">
+        {verKeys.length ? (
+          <div className="aep-ed-group">
+            <div className="aep-ed-switch" role="group" aria-label="Select benchmark horizon">
               {verKeys.map((k) => (
-                <button key={k} type="button" className={`aep-filter-pill${activeKey === k ? ' is-active' : ''}`} onClick={() => setSelectedVerH(k)}>
+                <button
+                  key={k}
+                  type="button"
+                  className={`aep-ed-switch__btn${activeKey === k ? ' is-active' : ''}`}
+                  onClick={() => setSelectedVerH(k)}
+                >
                   {k}
                 </button>
               ))}
             </div>
-          ) : null
-        }
-      >
-        {() => (
-          <>
-            {topLab ? (
-              <div className="aep-ov-panel">
-                <h3 className="aep-h4">Latest Benchmarked Lab Run: {cleanScientificCopy(topLab.scenario_id)}</h3>
-                <MetricComparisonChart
-                  pairs={[
-                    { label: 'Interval Score (lower better)', candidate: topLab.candidate_interval_score, baseline: topLab.baseline_interval_score, format: (v) => v.toFixed(4) },
-                    ...(typeof topLab.candidate_coverage80 === 'number' && typeof topLab.baseline_coverage80 === 'number'
-                      ? [{ label: '80% Coverage', candidate: topLab.candidate_coverage80, baseline: topLab.baseline_coverage80, format: (v) => pct(v, 1) }]
-                      : []),
-                  ]}
-                  candidateLabel={topLab.scenario_id}
-                  baselineLabel={topLab.baseline_name || 'price_range_v2'}
-                />
-              </div>
-            ) : null}
-
-            {verRows.length ? (
-              <div className="aep-scroll">
-                <table className="tl-table">
-                  <thead>
-                    <tr>
-                      <th>Model Version ({activeKey})</th>
-                      <th className="r">Forecasts</th>
-                      <th className="r">80% Coverage</th>
-                      <th className="r">Quintile Spread</th>
-                      <th className="r">Median Width</th>
-                      <th className="r">Interval Score</th>
+            <div className="aep-scroll">
+              <table className="tl-table">
+                <thead>
+                  <tr>
+                    <th>Version ({activeKey})</th>
+                    <th className="r">Forecasts</th>
+                    <th className="r">80% coverage</th>
+                    <th className="r">Median width</th>
+                    <th className="r">Interval score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {verRows.map((v) => (
+                    <tr key={v.version}>
+                      <td><strong>{v.version}</strong></td>
+                      <td className="r rk-num">{v.forecasts?.toLocaleString('en-US') ?? '—'}</td>
+                      <td className="r rk-num">{v.coverage80 != null ? pct(v.coverage80, 1) : '—'}</td>
+                      <td className="r rk-num">{v.median_width != null ? pct(v.median_width, 2) : '—'}</td>
+                      <td className="r rk-num">{fmtNum(v.interval_score, 4)}</td>
                     </tr>
-                  </thead>
-                  <tbody>
-                    {verRows.map((v) => (
-                      <tr key={v.version}>
-                        <td><strong>{v.version}</strong></td>
-                        <td className="r tl-num">{v.forecasts?.toLocaleString('en-US') ?? '—'}</td>
-                        <td className="r tl-num">{v.coverage80 != null ? pct(v.coverage80, 1) : '—'}</td>
-                        <td className="r tl-num">{fmtNum(v.quintile_spread, 4)}</td>
-                        <td className="r tl-num">{v.median_width != null ? pct(v.median_width, 2) : '—'}</td>
-                        <td className="r tl-num">{fmtNum(v.interval_score, 4)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : null}
-
-            {portfolioVers.length ? (
-              <div className="aep-pipe-block">
-                <h3 className="aep-h4">Portfolio Risk Model Versions (pit_v4)</h3>
-                <div className="aep-scroll">
-                  <table className="tl-table">
-                    <thead>
-                      <tr>
-                        <th>Version</th>
-                        <th className="r">Overall 80% Cov</th>
-                        <th className="r">Baseline Days</th>
-                        <th className="r">Big-Move Days</th>
-                        <th className="r">Median Width</th>
-                        <th className="r">Interval Score</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {portfolioVers.map((pv) => (
-                        <tr key={pv.version}>
-                          <td><strong>{pv.version}</strong></td>
-                          <td className="r tl-num">{pv.coverage80 != null ? pct(pv.coverage80, 1) : '—'}</td>
-                          <td className="r tl-num">{pv.baseline_sessions != null ? pct(pv.baseline_sessions, 1) : '—'}</td>
-                          <td className="r tl-num">{pv.big_move != null ? pct(pv.big_move, 1) : '—'}</td>
-                          <td className="r tl-num">{pv.median_width != null ? pct(pv.median_width, 2) : '—'}</td>
-                          <td className="r tl-num">{fmtNum(pv.interval_score, 4)}</td>
-                        </tr>
-                      ))}
-                    </tbody>
-                  </table>
-                </div>
-              </div>
-            ) : null}
-          </>
-        )}
-      </Section>
-
-      <Section
-        id="eval-grading-rubric"
-        title="Deterministic Expectation Grading Framework"
-        lede="All 6 statistical check types graded statelessly against canonical bars, Brier baselines, and SEC filing dates."
-      >
-        {() => (
-          <div className="aep-ov-grid">
-            {rubric.map((item) => (
-              <article key={item.metric} className="aep-ov-card">
-                <header className="aep-ov-card__head">
-                  <Chip tone="accent">{item.category}</Chip>
-                  <code>{item.metric}</code>
-                </header>
-                <p className="tl-small"><strong>Baseline:</strong> {cleanScientificCopy(item.baseline)}</p>
-                <p className="tl-small"><strong>Scoring:</strong> {cleanScientificCopy(item.scoring)}</p>
-                <p className="tl-small tl-muted"><strong>Void guard:</strong> {cleanScientificCopy(item.void_rule)}</p>
-              </article>
-            ))}
+                  ))}
+                </tbody>
+              </table>
+            </div>
           </div>
-        )}
-      </Section>
+        ) : null}
+      </section>
 
-      <Details>
-        <p className="tl-small tl-muted">
-          Contract: <code>{ev.contract}</code> · Grading contract: <code>{ev.grading_contract?.contract ?? 'alpha-engine-check-grades/v1'}</code> ·
-          Calendar: <code>{ev.grading_contract?.calendar_version ?? 'xnys_2020_2028_v1'}</code> ·{' '}
-          <Link to="/alpha-engine/experiments">Inspect all lab runs →</Link>
-        </p>
-      </Details>
+      <section className="aep-ed-section" id="eval-grading-rubric" aria-labelledby="eval-rubric-head">
+        <SectionHead id="eval-rubric-head" title="Deterministic Expectation Grading Framework" />
+        <ul className="aep-ed-list">
+          {rubric.map((item) => (
+            <li key={item.metric} className="aep-ed-row">
+              <div className="aep-ed-row__main">
+                <p className="aep-ed-row__meta">{item.category}</p>
+                <h3 className="aep-ed-row__title">{tidyNumbers(cleanScientificCopy(item.scoring))}</h3>
+                <p className="aep-ed-row__body">
+                  Baseline: {cleanScientificCopy(item.baseline)} · Void guard: {cleanScientificCopy(item.void_rule)}
+                </p>
+              </div>
+              <span className="aep-ed-status"><code>{item.metric}</code></span>
+            </li>
+          ))}
+        </ul>
+      </section>
+
+      <footer className="aep-ed-foot">
+        <details className="aep-ed-details">
+          <summary>Portfolio benchmarks &amp; grading contract details</summary>
+          {portfolioVers.length ? (
+            <div className="aep-scroll aep-ed-details__block">
+              <table className="tl-table">
+                <thead>
+                  <tr>
+                    <th>Portfolio version</th>
+                    <th className="r">80% cov</th>
+                    <th className="r">Big-move cov</th>
+                    <th className="r">Median width</th>
+                    <th className="r">Interval score</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {portfolioVers.map((pv) => (
+                    <tr key={pv.version}>
+                      <td><strong>{pv.version}</strong></td>
+                      <td className="r rk-num">{pv.coverage80 != null ? pct(pv.coverage80, 1) : '—'}</td>
+                      <td className="r rk-num">{pv.big_move != null ? pct(pv.big_move, 1) : '—'}</td>
+                      <td className="r rk-num">{pv.median_width != null ? pct(pv.median_width, 2) : '—'}</td>
+                      <td className="r rk-num">{fmtNum(pv.interval_score, 4)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          ) : null}
+          <p className="rk-meta">
+            Contract: <code>{ev.contract}</code> · Grading contract: <code>{ev.grading_contract?.contract ?? 'alpha-engine-check-grades/v1'}</code> ·{' '}
+            Calendar: <code>{ev.grading_contract?.calendar_version ?? 'xnys_2020_2028_v1'}</code> ·{' '}
+            <Link to="/alpha-engine/experiments">Pipeline →</Link>
+          </p>
+        </details>
+      </footer>
     </div>
   )
 }
