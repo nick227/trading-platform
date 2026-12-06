@@ -3,6 +3,7 @@ import { BoundedCache } from '../utils/boundedCache.js'
 
 const ENGINE_URL = process.env.ENGINE_URL ?? 'http://localhost:8090'
 const INTERNAL_READ_KEY = process.env.INTERNAL_READ_KEY
+const ENGINE_FETCH_TIMEOUT_MS = Number(process.env.ENGINE_FETCH_TIMEOUT_MS ?? 15_000)
 const MIN_PRICE_CAP_RECOMMENDATIONS = 10
 
 const ENGINE_SYMBOL_ALIASES = {
@@ -142,6 +143,9 @@ async function engineFetch(endpoint, options = {}) {
   try {
     response = await fetch(url, {
       ...options,
+      signal: options.signal ?? (Number.isFinite(ENGINE_FETCH_TIMEOUT_MS) && ENGINE_FETCH_TIMEOUT_MS > 0
+        ? AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS)
+        : undefined),
       headers
     })
   } catch (error) {
@@ -719,7 +723,7 @@ export const engineClient = {
         // Always fetch base rankings without fragility filter
         const result = await engineFetch(`/ranking/top?limit=${RANKINGS_CACHE_FETCH_LIMIT}`)
         const t1 = Date.now()
-        console.log(`[getTopRankings] CACHE MISS total=${t1 - t0}ms responseSize=${JSON.stringify(result).length}bytes`)
+        console.log(`[getTopRankings] CACHE MISS total=${t1 - t0}ms`)
         cacheMetrics.rankings.miss++
 
         // Cache the base result

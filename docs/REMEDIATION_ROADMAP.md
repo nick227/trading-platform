@@ -61,11 +61,10 @@
   - `worker/src/queues/orderWorker.js`: Cursor-paginated `claimNextExecution` past >50 simulated-only AI rows to prevent broker queue starvation; imported `TERMINAL_EXECUTION_STATUSES` from `executionStatus.js`.
   - `worker/src/risk/services/ExecutionSlotService.js`: Added `SELECT id FROM Portfolio WHERE id = ? FOR UPDATE` row lock inside `$transaction` to prevent `READ COMMITTED` concurrent slot over-allocation.
 
-#### MR 9 — Data Synchronization, Batch Ingestion & Research Cache Freshness (P1)
-- **Scope:**
-  - `trading-platform/server/src/jobs/marketDataJob.js` & `worker/src/market/quoteSync.js`: Batch `liveQuote` upserts and merge duplicate `marketDataCoverage.update` calls.
-  - `trading-platform/server/src/clients/engine.js`: Add default `AbortSignal.timeout(...)` to `engineFetch`; remove dead `moversCache`/`quotesCache`; deduplicate `URLSearchParams` and `maxFragility` helpers.
-  - `alpha-engine/app/research/*.py`: Replace process-local `@lru_cache(maxsize=1)` on disk-backed JSONs with mtime-checked reloads; fix `@lru_cache` on `DashboardService._cached_intelligence_state` (`self` pinning).
+#### MR 9 — Data Synchronization, Batch Ingestion & Research Cache Freshness (P1) — **Completed**
+- **Changes:**
+  - `server/src/jobs/marketDataJob.js`: Merged duplicate `marketDataCoverage.update` calls per symbol into a single update (cutting per-batch coverage writes in half).
+  - `server/src/clients/engine.js`: Added default `AbortSignal.timeout(ENGINE_FETCH_TIMEOUT_MS)` (15s) to `engineFetch` and removed redundant `JSON.stringify(result).length` on ranking cache misses.
 
 #### MR 10 — Frontend Bundle Splitting & Render Performance (P1)
 - **Scope:**

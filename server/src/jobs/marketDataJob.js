@@ -59,13 +59,14 @@ export async function runMarketDataJob({ db = prisma, engine = engineClient, now
       catch (error) { batchError = error.message; jobError = `observations: ${error.message}` }
       const bySymbol = new Map(observations.map(o => [o.symbol, o]))
       for (const entry of batch) {
+        let observation = null
         try {
           if (batchError) throw new Error(batchError)
-          const observation = bySymbol.get(entry.ticker)
+          observation = bySymbol.get(entry.ticker)
           if (!observation) throw new Error('missing_observation')
-          await db.marketDataCoverage.update({ where: { ticker: entry.ticker }, data: { providerHealth: observation.ingestion ?? {} } })
           await persistObservation(db, observation, now)
           await db.marketDataCoverage.update({ where: { ticker: entry.ticker }, data: {
+            providerHealth: observation.ingestion ?? {},
             lastAttemptAt: now, lastSuccessAt: now, lastError: null, consecutiveFailures: 0,
             nextAttemptAt: new Date(+now + (entry.watchlists && !entry.historyRequired ? 3 * INTERVAL : INTERVAL)),
             historyThrough: observation.historyThrough ? new Date(observation.historyThrough) : null,
@@ -75,6 +76,7 @@ export async function runMarketDataJob({ db = prisma, engine = engineClient, now
           jobError ??= 'one_or_more_symbols_failed'
           const failures = entry.consecutiveFailures + 1
           await db.marketDataCoverage.update({ where: { ticker: entry.ticker }, data: {
+            ...(observation ? { providerHealth: observation.ingestion ?? {} } : {}),
             lastAttemptAt: now, lastError: String(error.message).slice(0, 2000), consecutiveFailures: failures,
             nextAttemptAt: new Date(+now + Math.min(3600000, INTERVAL * 2 ** Math.min(failures - 1, 4))),
           } })
