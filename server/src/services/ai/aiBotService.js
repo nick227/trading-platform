@@ -1274,10 +1274,8 @@ export async function computeAiBotForwardEquity(botId, {
     const latest = curve[curve.length - 1]
     await prismaClient.portfolio.update({
       where: { id: bot.portfolioId },
-      data: {
-        cashBalance: latest.cash,
-        totalValue: latest.equity
-      }
+      // cashBalance is the opening cash; valuation subtracts fills from it (internalPortfolioCash.js).
+      data: { totalValue: latest.equity }
     }).catch(() => {})
   }
 
