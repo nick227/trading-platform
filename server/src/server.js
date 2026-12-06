@@ -13,6 +13,12 @@ async function start() {
   await registerRoutes(app)
   await startSchedulers()
 
+  // One-time, append-only correction of AI books whose opening cash absorbed their fills.
+  import('./services/ai/openingCashRepair.js')
+    .then(({ repairDoubleCountedOpeningCash }) => repairDoubleCountedOpeningCash())
+    .then((r) => { if (r.length) console.log('[opening_cash_repair]', JSON.stringify(r)) })
+    .catch((err) => console.error('[opening_cash_repair] failed:', err?.message ?? err))
+
   // TradeLoom's own paper bots (one per rule-based strategy). Opt-in per environment.
   if (process.env.ENABLE_PLATFORM_FLEET === 'true') {
     ensurePlatformFleet()
