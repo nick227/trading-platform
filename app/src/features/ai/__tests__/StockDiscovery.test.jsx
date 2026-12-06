@@ -46,7 +46,7 @@ describe('Stocks directory', () => {
 
     expect(await screen.findByTestId('stock-row-SPY')).toBeInTheDocument()
     expect(screen.queryByPlaceholderText('Search company or symbol')).not.toBeInTheDocument()
-    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'etf' }))
+    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'etf' }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(get.mock.calls.some(call => String(call[0]).includes('discovery'))).toBe(false)
 
     expect(screen.getByRole('button', { name: 'Last' })).toBeInTheDocument()
@@ -55,7 +55,7 @@ describe('Stocks directory', () => {
     expect(screen.queryByRole('button', { name: 'Volume' })).not.toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Change' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Last' }))
-    await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ sort: 'price', dir: 'desc' })))
+    await waitFor(() => expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ sort: 'price', dir: 'desc' }), expect.objectContaining({ signal: expect.any(AbortSignal) })))
 
     fireEvent.click(screen.getByRole('tab', { name: 'Stocks' }))
     expect(await screen.findByTestId('stock-row-AAPL')).toBeInTheDocument()
@@ -68,7 +68,7 @@ describe('Stocks directory', () => {
     render(<MemoryRouter><AssetsIndex /></MemoryRouter>)
     fireEvent.click(screen.getByRole('tab', { name: 'Watchlist' }))
     expect(await screen.findByTestId('stock-row-AAPL')).toHaveTextContent('Apple Inc.')
-    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'watchlist', symbols: 'AAPL' }))
+    expect(get).toHaveBeenCalledWith('/stocks', expect.objectContaining({ group: 'watchlist', symbols: 'AAPL' }), expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(screen.getByTestId('stock-row-AAPL')).toHaveTextContent('—')
   })
 })

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import {
   fetchAdminUserDrilldown,
@@ -6,6 +6,9 @@ import {
   updateAdminUserRole,
   updateAdminUserStatus,
 } from '../../../api/adminClient'
+import { useResource } from '../../../data/useResource'
+import { useTimeout } from '../../../hooks/useTimeout'
+import { useLastDefined } from '../../../hooks/useLastDefined'
 import { Button, Input, Select, Sheet } from '../../../components/ui'
 import { useAdminShell } from '../AdminLayout'
 import {
@@ -27,38 +30,43 @@ export default function AdminUsersPage() {
   const { userId: routeUserId } = useParams()
   const navigate = useNavigate()
 
-  const [users, setUsers] = useState([])
-  const [usersTotal, setUsersTotal] = useState(0)
+  // The list reads the store under its applied query: typing applies once it pauses, a superseded
+  // request is cancelled, and the table keeps its rows while the next page loads.
   const [search, setSearch] = useState('')
-  const [page, setPage] = useState(0)
-  const [loading, setLoading] = useState(true)
+  const [query, setQuery] = useState({ search: '', page: 0 })
+  const typing = useTimeout()
+  const typeSearch = value => {
+    setSearch(value)
+    typing(() => setQuery(q => (q.search === value.trim() ? q : { search: value.trim(), page: 0 })), 300)
+  }
+  const usersRes = useResource(
+    `admin/users?${new URLSearchParams(query)}`,
+    ({ signal }) => fetchAdminUsers({ limit: 20, offset: query.page * 20, search: query.search, signal }),
+    { scope: 'account' }
+  )
+  const listed = useLastDefined(usersRes.data)
+  const users = listed?.users || []
+  const usersTotal = listed?.total || 0
+  const page = query.page
+  const loading = usersRes.loading || usersRes.refreshing
+  const loadError = usersRes.error
+  useEffect(() => {
+    if (loadError) showFeedback('error', `Failed to load users: ${loadError.serverMessage || loadError.message}`)
+  }, [loadError, showFeedback])
+  const { refresh: refreshUsers } = usersRes
 
   const [selectedUser, setSelectedUser] = useState(null)
   const [drilldownLoading, setDrilldownLoading] = useState(false)
-
-  const loadUsers = useCallback(
-    async (query = '', targetPage = 0) => {
-      setLoading(true)
-      try {
-        const data = await fetchAdminUsers({ limit: 20, offset: targetPage * 20, search: query })
-        setUsers(data?.users || [])
-        setUsersTotal(data?.total || 0)
-        setPage(targetPage)
-      } catch (err) {
-        showFeedback('error', `Failed to load users: ${err.serverMessage || err.message}`)
-      } finally {
-        setLoading(false)
-      }
-    },
-    [showFeedback]
-  )
+  // Opening another account while one loads: only the latest answer opens.
+  const drilldownSeq = useRef(0)
 
   const inspectUser = useCallback(
     async (targetId) => {
       setDrilldownLoading(true)
       try {
+        const seq = ++drilldownSeq.current
         const res = await fetchAdminUserDrilldown(targetId)
-        setSelectedUser(res?.data || res)
+        if (seq === drilldownSeq.current) setSelectedUser(res?.data || res)
       } catch (err) {
         showFeedback('error', `Failed to load account details: ${err.serverMessage || err.message}`)
       } finally {
@@ -67,10 +75,6 @@ export default function AdminUsersPage() {
     },
     [showFeedback]
   )
-
-  useEffect(() => {
-    loadUsers('', 0)
-  }, [loadUsers])
 
   useEffect(() => {
     if (routeUserId) {
@@ -105,7 +109,7 @@ export default function AdminUsersPage() {
         try {
           await updateAdminUserRole(targetUser.id, newRole)
           showFeedback('success', `${targetUser.email} is now ${roleLabel(newRole)}.`)
-          await Promise.all([loadUsers(search, page), refreshShell()])
+          await Promise.all([refreshUsers(), refreshShell()])
           closeConfirmDialog()
         } catch (err) {
           showFeedback('error', `Failed to update role: ${err.serverMessage || err.message}`)
@@ -143,7 +147,7 @@ export default function AdminUsersPage() {
               ? `${targetUser.email} is suspended.`
               : `${targetUser.email} can sign in again.`
           )
-          await Promise.all([loadUsers(search, page), refreshShell()])
+          await Promise.all([refreshUsers(), refreshShell()])
           if (selectedUser?.user?.id === targetUser.id) {
             await inspectUser(targetUser.id)
           }
@@ -165,7 +169,7 @@ export default function AdminUsersPage() {
           <p className="tl-admin-page-sub">Find a person, then open their account.</p>
         </div>
         <div className="tl-admin-head-actions">
-          <Button variant="secondary" onClick={() => loadUsers(search, page)} disabled={loading}>
+          <Button variant="secondary" onClick={() => refreshUsers()} disabled={loading}>
             {loading ? 'Refreshing…' : 'Refresh'}
           </Button>
         </div>
@@ -179,10 +183,9 @@ export default function AdminUsersPage() {
                 placeholder="Search by email or name…"
                 aria-label="Search users by email or name"
                 value={search}
-                onChange={(e) => {
-                  const next = e.target.value
-                  setSearch(next)
-                  loadUsers(next, 0)
+                onChange={(e) => typeSearch(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === 'Enter') setQuery({ search: search.trim(), page: 0 })
                 }}
               />
             </div>
@@ -295,7 +298,7 @@ export default function AdminUsersPage() {
             pageSize={20}
             total={usersTotal}
             itemLabel="accounts"
-            onPageChange={(nextPage) => loadUsers(search, nextPage)}
+            onPageChange={(nextPage) => setQuery(q => ({ ...q, page: nextPage }))}
           />
         </div>
       </section>
