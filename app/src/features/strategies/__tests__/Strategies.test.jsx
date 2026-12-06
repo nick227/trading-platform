@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter, Route, Routes } from 'react-router-dom'
 import { get } from '../../../api/client'
-import StrategyDetail from '../StrategyDetail'
+import StrategyDetail, { bottomLine } from '../StrategyDetail'
 import {
   catalogOverview,
   catalogPeriod,
@@ -15,7 +15,6 @@ import {
   strategyCategoryMeta,
 } from '../strategyCatalogCopy'
 import { mainEvidenceWindow } from '../StrategyCard'
-import { bottomLine } from '../StrategyDetail'
 import { evidenceState } from '../../../ui/contentPresentation'
 import StrategiesIndex from '../StrategiesIndex'
 import TemplateBaseline, { behaviourKey } from '../../bots/builder/TemplateBaseline'

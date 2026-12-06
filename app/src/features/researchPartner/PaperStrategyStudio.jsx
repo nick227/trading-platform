@@ -60,7 +60,7 @@ export default function PaperStrategyStudio({ partnerId, session }) {
     ...prev,[group]:prev[group].length===(group==='entryRules'?1:0)
       ?prev[group]:prev[group].filter((_,i)=>i!==index)
   }))
-  const useSpec=spec=>{
+  const applySpec=spec=>{
     setForm(spec)
     setTickerText(spec.universe.symbols.join(', '))
     setProposal(null)
@@ -136,7 +136,7 @@ export default function PaperStrategyStudio({ partnerId, session }) {
         <p>{proposal.name} · {proposal.universe.symbols.join(', ')}</p>
         <ul>{summarizeStrategy(proposal).entries.map((rule,i)=><li key={i}>{rule}</li>)}</ul>
         <p className="tl-section-note">The proposal must be reviewed and edited before it can be saved.</p>
-        <button className="tl-btn tl-btn--primary" type="button" onClick={()=>useSpec(proposal)}>Review these rules</button>
+        <button className="tl-btn tl-btn--primary" type="button" onClick={()=>applySpec(proposal)}>Review these rules</button>
       </div>}
       <button className="tl-btn tl-btn--secondary" type="button"
         disabled={busy} onClick={()=>setStep('rules')}>Define rules without AI</button>

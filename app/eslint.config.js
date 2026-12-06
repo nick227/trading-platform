@@ -51,6 +51,8 @@ export default [
         history: 'readonly',
         // Network/async
         AbortController: 'readonly',
+        Blob: 'readonly',
+        PerformanceObserver: 'readonly',
         AbortSignal: 'readonly',
         WebSocket: 'readonly',
         Request: 'readonly',
