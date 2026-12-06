@@ -970,7 +970,8 @@ div[style*='grid'] > .tl-field, .tl-grid > .tl-field { margin-top: 0; }
 .tl-menu-item.is-active { background: var(--tl-surface-3); color: var(--tl-ink); font-weight: 580; }
 .tl-menu-signout { margin-top: 4px; border-top: 1px solid var(--tl-line); border-radius: 0 0 var(--tl-radius-sm) var(--tl-radius-sm); color: var(--tl-muted); }
 
-@media (max-width: 720px) {
+/* Six destinations plus the account controls need ~900px; below that the menu carries them. */
+@media (max-width: 900px) {
   .tl-nav-links { display: none; }
   .tl-account-menu--guest { display: flex; }
   .tl-menu-section--destinations { display: block; padding-bottom: 6px; }

@@ -541,7 +541,8 @@ export default function CommunityCatalog({
       items = [
         ...published.filter(s => strategyCategoryMeta(s).isAiOrResearch)
           .map(s => mapPlatformAgentRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery)),
-        personalAgentRow(),
+        // The Personal AI bot sits with the published catalog, not in place of it.
+        ...(published.length ? [personalAgentRow()] : []),
         ...published.filter(s => !strategyCategoryMeta(s).isAiOrResearch)
           .map(s => mapRuleRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery))
       ]
