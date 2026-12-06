@@ -1,8 +1,7 @@
-import { useEffect, useState } from 'react'
 import { get } from '../../api/client'
-import { alphaFetch } from '../../api/services/alphaEngineService.js'
+import { useResource } from '../../data/useResource'
 import { normalizeValuation } from '../home/homeApi'
-import { loadOnce, settle } from '../assets/loadOnce'
+import { loadStockDashboard, stockDashboardKey } from '../assets/stockData'
 
 function readPrice(quote, stats) {
   const price = Number(quote?.price ?? quote?.last ?? stats?.price)
@@ -14,57 +13,27 @@ function readPrice(quote, stats) {
 }
 
 export function useTransaction(symbol) {
-  const [shown, setShown] = useState(symbol)
-  const [quote, setQuote] = useState(null)
-  const [stats, setStats] = useState(null)
-  const [company, setCompany] = useState(null)
-  const [cash, setCash] = useState(null)
-  const [portfolioId, setPortfolioId] = useState(null)
-  const [pricePending, setPricePending] = useState(Boolean(symbol))
-  const [cashPending, setCashPending] = useState(Boolean(symbol))
-  const [error, setError] = useState(null)
+  const dashboard = useResource(symbol ? stockDashboardKey(symbol) : null, ({ signal }) => loadStockDashboard(symbol, { signal }))
+  const valuationRes = useResource(symbol ? 'account/valuation' : null, ({ signal }) => get('/account/valuation', {}, { signal }), { scope: 'account' })
 
-  if (shown !== symbol) {
-    setShown(symbol)
-    setQuote(null)
-    setStats(null)
-    setCompany(null)
-    setCash(null)
-    setPortfolioId(null)
-    setError(null)
-    setPricePending(Boolean(symbol))
-    setCashPending(Boolean(symbol))
-  }
+  const data = dashboard.data
+  const quote = data?.quote ?? null
+  const stats = data?.stats ?? null
+  const company = data?.company ?? null
+  const error = dashboard.error
+    ? (dashboard.error.message || 'Stock data is unavailable.')
+    : data && !quote && !company ? 'Stock data is unavailable.' : null
 
-  useEffect(() => {
-    if (!symbol) return undefined
-    let live = true
-    const encoded = encodeURIComponent(symbol)
-    loadOnce(`profile:${symbol}`, () => settle(alphaFetch(`/ticker/${encoded}/dashboard?interval=1D`)))
-      .then(result => {
-        if (!live) return
-        if (!result.ok) {
-          setError(result.error?.message || 'Stock data is unavailable.')
-          return
-        }
-        const data = result.value
-        setQuote(data?.quote ?? null)
-        setStats(data?.stats ?? null)
-        setCompany(data?.company ?? null)
-        if (!data?.quote && !data?.company) setError('Stock data is unavailable.')
-      })
-      .finally(() => { if (live) setPricePending(false) })
-    loadOnce('bankroll', () => settle(get('/account/valuation')))
-      .then(result => {
-        if (!live) return
-        const valuation = result.ok ? normalizeValuation(result.value) : null
-        setCash(valuation?.availableCash ?? valuation?.cash ?? null)
-        setPortfolioId(result.ok ? (result.value?.defaultPaperPortfolioId ?? result.value?.data?.defaultPaperPortfolioId ?? null) : null)
-      })
-      .finally(() => { if (live) setCashPending(false) })
-    return () => { live = false }
-  }, [symbol])
-
+  const raw = valuationRes.data
+  const valuation = raw ? normalizeValuation(raw) : null
   const name = company?.name || company?.companyName || company?.shortName || symbol
-  return { ...readPrice(quote, stats), name, cash, portfolioId, pricePending, cashPending, error }
+  return {
+    ...readPrice(quote, stats),
+    name,
+    cash: valuation?.availableCash ?? valuation?.cash ?? null,
+    portfolioId: raw?.defaultPaperPortfolioId ?? raw?.data?.defaultPaperPortfolioId ?? null,
+    pricePending: Boolean(symbol) && dashboard.loading,
+    cashPending: Boolean(symbol) && valuationRes.loading,
+    error
+  }
 }

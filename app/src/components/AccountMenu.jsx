@@ -2,6 +2,7 @@ import { useEffect, useId, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { loadCommunityWorkspace } from '../features/community/communityApi'
+import { useResource } from '../data/useResource'
 
 // Personal places, in one menu. Research Partner lives here while its AI is turned off.
 const ACCOUNT_LINKS = Object.freeze([
@@ -21,20 +22,11 @@ function initials(user) {
 }
 
 /** The member's public profile, once known; Profile Studio until then. */
+// The signed-in member's own profile; account-scoped, so a switch never shows the previous account's link.
 function useProfileHref(user) {
-  const [href, setHref] = useState('/profile/public')
-  useEffect(() => {
-    if (!user) return undefined
-    let live = true
-    Promise.resolve(loadCommunityWorkspace())
-      .then(data => {
-        const member = (data?.profiles ?? []).find(profile => profile.profileKind === 'member' && profile.handle)
-        if (live && member) setHref(`/u/${member.handle}`)
-      })
-      .catch(() => {})
-    return () => { live = false }
-  }, [user])
-  return href
+  const { data } = useResource(user ? 'community/workspace' : null, ({ signal }) => loadCommunityWorkspace({ signal }), { scope: 'account' })
+  const member = (data?.profiles ?? []).find(profile => profile.profileKind === 'member' && profile.handle)
+  return member ? `/u/${member.handle}` : '/profile/public'
 }
 
 /**

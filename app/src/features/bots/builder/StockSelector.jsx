@@ -22,9 +22,11 @@ export default function StockSelector({
     const q = query.trim()
     if (q.length < 2) { setMatches([]); setStatus('idle'); return }
     let active = true
+    // Typing cancels the previous search, waiting or in flight.
+    const controller = new AbortController()
     const timer = setTimeout(() => {
       setStatus('loading')
-      alphaFetch('/api/tickers?q=' + encodeURIComponent(q)).then(data => {
+      alphaFetch('/api/tickers?q=' + encodeURIComponent(q), { signal: controller.signal }).then(data => {
         if (!active) return
         setMatches(list(data).slice(0, 8))
         setStatus('ready')
@@ -34,7 +36,7 @@ export default function StockSelector({
         setMatches([])
       })
     }, 180)
-    return () => { active = false; clearTimeout(timer) }
+    return () => { active = false; clearTimeout(timer); controller.abort() }
   }, [query])
   const supportedSet = Array.isArray(supported) ? new Set(supported.map(normalize)) : null
   return <div className="tl-stock-selector">

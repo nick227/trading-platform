@@ -7,6 +7,7 @@ import {
   fetchAdminOverview,
 } from '../../api/adminClient'
 import { useResource } from '../../data/useResource'
+import { useTimeout } from '../../hooks/useTimeout'
 import { Button, Notice } from '../../components/ui'
 import { AdminConfirmDialog, formatDateTime } from './adminShared'
 
@@ -52,14 +53,15 @@ export default function AdminLayout() {
   const [actionDialog, setActionDialog] = useState(null)
   const [actionDialogInput, setActionDialogInput] = useState('')
 
+  const later = useTimeout()
   const showFeedback = useCallback((type, message) => {
     setFeedback({ type, message })
     if (type !== 'error') {
-      setTimeout(() => {
+      later(() => {
         setFeedback((curr) => (curr?.message === message ? null : curr))
       }, 6000)
     }
-  }, [])
+  }, [later])
 
   const overviewError = overviewRes.error
   useEffect(() => {

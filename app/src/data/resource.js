@@ -68,8 +68,13 @@ function run(e) {
   e.controller = controller
   e.attemptAt = now()
   publish(e, { fetching: true })
-  const promise = Promise.resolve()
-    .then(() => fetcher({ signal: controller.signal }))
+  let started
+  try {
+    started = Promise.resolve(fetcher({ signal: controller.signal }))
+  } catch (error) {
+    started = Promise.reject(error)
+  }
+  const promise = started
     .then(
       data => {
         if (!current()) return

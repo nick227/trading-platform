@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { authPath, locationPath } from '../../app/authDestination'
 import { ContentState } from '../../components/content/ContentBlocks'
@@ -18,6 +18,7 @@ import ProfileSchedule from './profile/ProfileSchedule'
 import ProfilePrograms from './profile/ProfilePrograms'
 import AnalystProfile from './profile/AnalystProfile'
 import { canonicalHandle, profilePath } from './paths'
+import { useResource } from '../../data/useResource'
 import './community.css'
 
 function avatarMonogram(displayName, handle) {
@@ -47,31 +48,34 @@ function syncExplainerText({ capabilities, viewerRelationship, syncDisabled }) {
   return 'One-click Sync mirrors this profile’s broadcasts into your paper portfolio. Pause anytime.'
 }
 
+// Sync changes the viewer's relationship and the profile's synced count together.
+const withSync = (data, synced) => ({
+  ...data,
+  viewerRelationship: { ...data.viewerRelationship, synced },
+  profile: { ...data.profile, syncedCount: Math.max(0, (Number(data.profile.syncedCount) || 0) + (synced ? 1 : -1)) }
+})
+
 export default function PublicProfilePage() {
   const { handle, botSlug: programSlug } = useParams()
   const navigate = useNavigate()
   const location = useLocation()
-  const [state, setState] = useState({ status: 'loading', data: null, error: null })
   const [followBusy, setFollowBusy] = useState(false)
   const [followError, setFollowError] = useState(null)
 
-  const load = useCallback(async () => {
-    setState(curr => ({ ...curr, status: 'loading', error: null }))
-    try {
-      const data = await loadPublicProfile(handle)
-      setState({ status: 'ready', data, error: null })
-    } catch (err) {
-      setState({
-        status: 'error',
-        data: null,
-        error: err.status === 404
-          ? 'This profile does not exist or is private.'
-          : (err.serverMessage || err.message || 'Profile unavailable.')
-      })
-    }
-  }, [handle])
+  // Keyed by handle and by the signed-in viewer (the answer includes their follow and sync state).
+  // A late answer for a previous handle never lands here, so it cannot redirect back to it.
+  const profileRes = useResource(`profiles/${handle}`, ({ signal }) => loadPublicProfile(handle, { signal }), { scope: 'account' })
+  const loadError = profileRes.error
+  const state = {
+    status: profileRes.loading ? 'loading' : loadError && !profileRes.data ? 'error' : 'ready',
+    data: profileRes.data ?? null,
+    error: loadError
+      ? (loadError.status === 404 ? 'This profile does not exist or is private.' : (loadError.serverMessage || loadError.message || 'Profile unavailable.'))
+      : null
+  }
+  const { mutate } = profileRes
+  const updateData = update => mutate(current => (current ? update(current) : current))
 
-  useEffect(() => { load() }, [load])
   useEffect(() => {
     const current = state.data?.profile?.handle
     if (current && canonicalHandle(handle) !== current) navigate(profilePath(current), { replace: true })
@@ -90,14 +94,11 @@ export default function PublicProfilePage() {
       const res = data.viewerRelationship.isFollowing
         ? await unfollowPublicProfile(data.profile.handle)
         : await followPublicProfile(data.profile.handle)
-      setState(curr => curr.data ? ({
-        ...curr,
-        data: {
-          ...curr.data,
-          profile: { ...curr.data.profile, followerCount: res.followerCount },
-          viewerRelationship: { ...curr.data.viewerRelationship, isFollowing: res.following }
-        }
-      }) : curr)
+      updateData(current => ({
+        ...current,
+        profile: { ...current.profile, followerCount: res.followerCount },
+        viewerRelationship: { ...current.viewerRelationship, isFollowing: res.following }
+      }))
     } catch (err) {
       setFollowError(err.serverMessage || err.message || 'Could not update follow status.')
     } finally {
@@ -151,14 +152,7 @@ export default function PublicProfilePage() {
         syncDisabled={syncDisabled}
         signedIn={Boolean(viewerRelationship?.authenticated)}
         onNeedAuth={() => navigate(authPath(locationPath(location)))}
-        onSynced={next => setState(curr => curr.data ? ({
-          ...curr,
-          data: {
-            ...curr.data,
-            viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
-            profile: { ...curr.data.profile, syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1)) }
-          }
-        }) : curr)}
+        onSynced={next => updateData(current => withSync(current, next))}
       />
       {syncNote && <p className="rk-meta rk-analyst__sync" data-testid="sync-explainer">{syncNote}</p>}
     </div>
@@ -178,20 +172,10 @@ export default function PublicProfilePage() {
           followBusy={followBusy}
           onFollow={toggleFollow}
           onNeedAuth={() => navigate(authPath(locationPath(location)))}
-          onSynced={next => setState(curr => curr.data ? ({
-            ...curr,
-            data: {
-              ...curr.data,
-              viewerRelationship: { ...curr.data.viewerRelationship, synced: next },
-              profile: {
-                ...curr.data.profile,
-                syncedCount: Math.max(0, (Number(curr.data.profile.syncedCount) || 0) + (next ? 1 : -1))
-              }
-            }
-          }) : curr)}
+          onSynced={next => updateData(current => withSync(current, next))}
         />
         {ownerMember && <Link to="/profile/public" className="tl-btn tl-btn--secondary">Edit profile</Link>}
-        {owner && <BroadcastControl profile={profile} onSaved={load} variant="inline" />}
+        {owner && <BroadcastControl profile={profile} onSaved={profileRes.refresh} variant="inline" />}
       </div>
       {followError && <p role="alert" className="tl-neg">{followError}</p>}
     </>

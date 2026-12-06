@@ -196,6 +196,33 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByTestId('profile-follower-count')).toHaveTextContent('13 followers')
   })
 
+  it('a late answer for the previous profile neither shows nor redirects back to it', async () => {
+    const answers = {}
+    vi.spyOn(communityApi, 'loadPublicProfile').mockImplementation(handle => new Promise(resolve => { answers[handle] = resolve }))
+    const profileFor = handle => ({
+      profile: { id: `prof_${handle}`, handle, displayName: `Member ${handle}`, profileKind: 'member', visibility: 'public', methodologyTags: [], showcasedAgents: [], followerCount: 0 },
+      viewerRelationship: { authenticated: true, isOwner: false, isFollowing: false },
+      capabilities: { follow: { available: true } },
+      publishedResearch: [], schedules: [], simulation: null, bots: [], activity: []
+    })
+    const { Link } = await vi.importActual('react-router-dom')
+    render(
+      <MemoryRouter initialEntries={['/u/ana']}>
+        <Link to="/u/ben">to ben</Link>
+        <Routes><Route path="/u/:handle" element={<PublicProfilePage />} /></Routes>
+      </MemoryRouter>
+    )
+    await waitFor(() => expect(answers.ana).toBeDefined())
+    fireEvent.click(screen.getByText('to ben'))
+    await waitFor(() => expect(answers.ben).toBeDefined())
+    answers.ben(profileFor('ben'))
+    expect(await screen.findByRole('heading', { name: /Member ben/ })).toBeInTheDocument()
+    answers.ana(profileFor('ana'))
+    await new Promise(r => setTimeout(r, 20))
+    expect(screen.getByRole('heading', { name: /Member ben/ })).toBeInTheDocument()
+    expect(screen.queryByText(/Member ana/)).not.toBeInTheDocument()
+  })
+
   it('renders showcased AI agent operator provenance and truthful empty states when no performance or research exists', async () => {
     vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
       profile: {

@@ -34,9 +34,9 @@ export function loadFollowedProfiles() {
   return get('/community/following')
 }
 
-export function loadPublicProfile(handle) {
+export function loadPublicProfile(handle, { signal } = {}) {
   const clean = String(handle ?? '').trim().replace(/^@/, '')
-  return get(`/public/profiles/${encodeURIComponent(clean)}`)
+  return get(`/public/profiles/${encodeURIComponent(clean)}`, {}, { signal })
 }
 
 /** Methodology and persistent research state for a platform personality. */
@@ -92,8 +92,8 @@ export function unfollowPublicProfile(handle) {
   return del(`/community/profiles/${encodeURIComponent(clean)}/follow`)
 }
 
-export function loadCommunityWorkspace() {
-  return get('/community/workspace')
+export function loadCommunityWorkspace({ signal } = {}) {
+  return get('/community/workspace', {}, { signal })
 }
 
 export function loadCommunityCalendar(month = null) {

@@ -8,6 +8,7 @@ import {
   publishCommunityResearch,
   updateCommunityProfile
 } from './communityApi'
+import { resourceKey, setResourceData } from '../../data/resource'
 import BroadcastControl from './relationship/BroadcastControl'
 import StatusMark, { broadcastStatus } from './relationship/StatusMark'
 import './community.css'
@@ -48,6 +49,8 @@ export default function ProfileStudioPage() {
     try {
       const data = await loadCommunityWorkspace()
       setState({ status: 'ready', data, error: null })
+      // The account menu reads the same workspace; a saved handle shows there at once.
+      setResourceData(resourceKey('community/workspace', 'account'), data)
       const member = (data?.profiles ?? []).find(p => p.profileKind === 'member')
       if (member) {
         setDisplayName(member.displayName)
