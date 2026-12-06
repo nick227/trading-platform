@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react'
+import { useDebouncedValue } from '../hooks/useDebouncedValue'
 import { get } from '../api/client'
 import { PageIdentity } from '../components/content/ContentBlocks'
 import { loadWatchlist, toggleWatchlist, saveWatchlist } from '../utils/watchlist'
@@ -35,6 +36,9 @@ export default function AssetsIndex() {
 
   const watchKey = group === 'watchlist' ? watched.join(',') : ''
 
+  // Typing searches once it pauses; a newer search or filter cancels the request in flight.
+  const needle = useDebouncedValue(query.trim())
+
   useEffect(() => {
     let live = true
     if (group === 'watchlist' && watchKey.length === 0) {
@@ -44,14 +48,14 @@ export default function AssetsIndex() {
     }
     setStatus('loading')
     const params = { group, page, sort: sort.key, dir: sort.dir }
-    const needle = query.trim()
     if (needle) params.q = needle
     if (group === 'watchlist') params.symbols = watchKey
-    get('/stocks', params)
+    const controller = new AbortController()
+    get('/stocks', params, { signal: controller.signal })
       .then(data => { if (live) { setDirectory(data); setStatus('ready') } })
       .catch(() => { if (live) setStatus('error') })
-    return () => { live = false }
-  }, [group, page, sort, watchKey, query])
+    return () => { live = false; controller.abort() }
+  }, [group, page, sort, watchKey, needle])
 
   const chooseGroup = next => {
     setGroup(next)

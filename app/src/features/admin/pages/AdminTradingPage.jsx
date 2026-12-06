@@ -8,6 +8,9 @@ import {
   toggleAdminBot,
   triggerAdminBrokerReconcileAll,
 } from '../../../api/adminClient'
+import { useResource } from '../../../data/useResource'
+import { useTimeout } from '../../../hooks/useTimeout'
+import { useLastDefined } from '../../../hooks/useLastDefined'
 import { Button, Disclosure, Input, Notice, Select, Sheet } from '../../../components/ui'
 import { useAdminShell } from '../AdminLayout'
 import {
@@ -32,6 +35,10 @@ function orderStatusLabel(status) {
   return labels[status] || status || '—'
 }
 
+const PAGE_SIZE = 20
+const TYPING_MS = 300
+const unwrap = res => res?.data ?? res
+
 export default function AdminTradingPage() {
   const {
     isAdmin,
@@ -41,108 +48,76 @@ export default function AdminTradingPage() {
     openConfirmDialog,
     closeConfirmDialog,
     refreshShell,
-    setBrokerSummary,
   } = useAdminShell()
 
   // Broker Sync state
-  const [brokerFleet, setBrokerFleet] = useState(null)
   const [reconciling, setReconciling] = useState(false)
 
-  // Orders & Fills state
-  const [executions, setExecutions] = useState([])
-  const [executionsTotal, setExecutionsTotal] = useState(0)
-  const [executionStatus, setExecutionStatus] = useState('')
+  // Each table reads the store under its applied query: changing one filter or page reloads only
+  // that table, and a superseded request is cancelled. Typed text applies once typing pauses;
+  // Enter or the button applies it at once.
   const [executionTicker, setExecutionTicker] = useState('')
-  const [ordersPage, setOrdersPage] = useState(0)
-
-  // Bots state
-  const [bots, setBots] = useState([])
-  const [botsTotal, setBotsTotal] = useState(0)
+  const [ordersQuery, setOrdersQuery] = useState({ status: '', ticker: '', page: 0 })
   const [botSearch, setBotSearch] = useState('')
-  const [botStatus, setBotStatus] = useState('')
-  const [botType, setBotType] = useState('')
-  const [botsPage, setBotsPage] = useState(0)
+  const [botsQuery, setBotsQuery] = useState({ search: '', status: '', type: '', page: 0 })
   const [selectedBot, setSelectedBot] = useState(null)
   const [botDetailLoading, setBotDetailLoading] = useState(false)
 
-  const [loading, setLoading] = useState(true)
+  const ordersTyping = useTimeout()
+  const botsTyping = useTimeout()
+  const applyOrders = (change = {}) => setOrdersQuery(q => ({ ...q, ticker: executionTicker.trim(), page: 0, ...change }))
+  const applyBots = (change = {}) => setBotsQuery(q => ({ ...q, search: botSearch.trim(), page: 0, ...change }))
+  const typeTicker = value => {
+    setExecutionTicker(value)
+    ordersTyping(() => setOrdersQuery(q => (q.ticker === value.trim() ? q : { ...q, ticker: value.trim(), page: 0 })), TYPING_MS)
+  }
+  const typeBotSearch = value => {
+    setBotSearch(value)
+    botsTyping(() => setBotsQuery(q => (q.search === value.trim() ? q : { ...q, search: value.trim(), page: 0 })), TYPING_MS)
+  }
 
-  const loadBroker = useCallback(async () => {
-    try {
-      const res = await fetchAdminBrokerFleetStatus()
-      const data = res?.data ?? res
-      if (data) {
-        setBrokerFleet(data)
-        setBrokerSummary(data)
-      }
-    } catch {
-      // optional
-    }
-  }, [setBrokerSummary])
-
-  const loadExecutions = useCallback(
-    async (status = '', ticker = '', page = 0) => {
-      try {
-        const data = await fetchAdminExecutions({
-          limit: 20,
-          offset: page * 20,
-          status: status || null,
-          ticker: ticker || null,
-        })
-        setExecutions(data?.executions || [])
-        setExecutionsTotal(data?.total || 0)
-        setOrdersPage(page)
-      } catch (err) {
-        showFeedback('error', `Failed to load orders: ${err.serverMessage || err.message}`)
-      }
-    },
-    [showFeedback]
+  const brokerRes = useResource('admin/broker/fleet-status', ({ signal }) => fetchAdminBrokerFleetStatus({ signal }).then(unwrap), { scope: 'account' })
+  const ordersRes = useResource(
+    `admin/executions?${new URLSearchParams(ordersQuery)}`,
+    ({ signal }) => fetchAdminExecutions({ limit: PAGE_SIZE, offset: ordersQuery.page * PAGE_SIZE, status: ordersQuery.status || null, ticker: ordersQuery.ticker || null, signal }),
+    { scope: 'account' }
   )
-
-  const loadBots = useCallback(
-    async (search = '', status = '', type = '', page = 0) => {
-      try {
-        const data = await fetchAdminBots({
-          limit: 20,
-          offset: page * 20,
-          search,
-          status: status || null,
-          botType: type || null,
-        })
-        setBots(data?.bots || [])
-        setBotsTotal(data?.total || 0)
-        setBotsPage(page)
-      } catch (err) {
-        showFeedback('error', `Failed to load trading bots: ${err.serverMessage || err.message}`)
-      }
-    },
-    [showFeedback]
+  const botsRes = useResource(
+    `admin/bots?${new URLSearchParams(botsQuery)}`,
+    ({ signal }) => fetchAdminBots({ limit: PAGE_SIZE, offset: botsQuery.page * PAGE_SIZE, search: botsQuery.search, status: botsQuery.status || null, botType: botsQuery.type || null, signal }),
+    { scope: 'account' }
   )
+  const brokerFleet = brokerRes.data ?? null
+  // While the next page or filter loads, the table keeps the rows it shows.
+  const ordersData = useLastDefined(ordersRes.data)
+  const botsData = useLastDefined(botsRes.data)
+  const executions = ordersData?.executions || []
+  const executionsTotal = ordersData?.total || 0
+  const bots = botsData?.bots || []
+  const botsTotal = botsData?.total || 0
+  const ordersPage = ordersQuery.page
+  const botsPage = botsQuery.page
+  const executionStatus = ordersQuery.status
+  const botStatus = botsQuery.status
+  const botType = botsQuery.type
+  const loading = ordersRes.loading || botsRes.loading || ordersRes.refreshing || botsRes.refreshing || brokerRes.refreshing
 
-  const refreshTrading = useCallback(async () => {
-    setLoading(true)
-    await Promise.all([
-      loadBroker(),
-      loadExecutions(executionStatus, executionTicker, ordersPage),
-      loadBots(botSearch, botStatus, botType, botsPage),
-    ])
-    setLoading(false)
-  }, [
-    loadBroker,
-    loadExecutions,
-    loadBots,
-    executionStatus,
-    executionTicker,
-    ordersPage,
-    botSearch,
-    botStatus,
-    botType,
-    botsPage,
-  ])
-
+  const ordersError = ordersRes.error
+  const botsError = botsRes.error
   useEffect(() => {
-    refreshTrading()
-  }, [refreshTrading])
+    if (ordersError) showFeedback('error', `Failed to load orders: ${ordersError.serverMessage || ordersError.message}`)
+  }, [ordersError, showFeedback])
+  useEffect(() => {
+    if (botsError) showFeedback('error', `Failed to load trading bots: ${botsError.serverMessage || botsError.message}`)
+  }, [botsError, showFeedback])
+
+  const { refresh: refreshOrders } = ordersRes
+  const { refresh: refreshBots } = botsRes
+  const { refresh: refreshBroker } = brokerRes
+  const refreshTrading = useCallback(
+    () => Promise.all([refreshBroker(), refreshOrders(), refreshBots()]),
+    [refreshBroker, refreshOrders, refreshBots]
+  )
 
   const handleReconcileFleet = () => {
     openConfirmDialog({
@@ -165,7 +140,7 @@ export default function AdminTradingPage() {
             'success',
             `Compared ${data?.succeeded ?? 0} accounts. ${data?.failed ?? 0} could not be compared.`
           )
-          await Promise.all([loadBroker(), refreshShell()])
+          await Promise.all([refreshBroker(), refreshShell()])
           closeConfirmDialog()
         } catch (err) {
           showFeedback('error', `Could not compare shares: ${err.serverMessage || err.message}`)
@@ -198,7 +173,7 @@ export default function AdminTradingPage() {
             await cancelAdminExecution(ex.id, reason || 'Admin cancelled order')
             showFeedback('success', `${ex.ticker} order cancelled.`)
             await Promise.all([
-              loadExecutions(executionStatus, executionTicker, ordersPage),
+              refreshOrders(),
               refreshShell(),
             ])
             closeConfirmDialog()
@@ -233,7 +208,7 @@ export default function AdminTradingPage() {
           await toggleAdminBot(bot.id)
           showFeedback('success', `Bot '${bot.name}' ${bot.enabled ? 'paused' : 'resumed'}.`)
           await Promise.all([
-            loadBots(botSearch, botStatus, botType, botsPage),
+            refreshBots(),
             refreshShell(),
           ])
           if (selectedBot?.bot?.id === bot.id) {
@@ -290,17 +265,16 @@ export default function AdminTradingPage() {
                 placeholder="Filter by symbol (e.g. AAPL)…"
                 aria-label="Filter orders by symbol"
                 value={executionTicker}
-                onChange={(e) => setExecutionTicker(e.target.value)}
+                onChange={(e) => typeTicker(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') loadExecutions(executionStatus, executionTicker, 0)
+                  if (e.key === 'Enter') applyOrders()
                 }}
               />
               <Select
                 aria-label="Filter orders by status"
                 value={executionStatus}
                 onChange={(e) => {
-                  setExecutionStatus(e.target.value)
-                  loadExecutions(e.target.value, executionTicker, 0)
+                  applyOrders({ status: e.target.value })
                 }}
               >
                 <option value="">All statuses</option>
@@ -314,7 +288,7 @@ export default function AdminTradingPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => loadExecutions(executionStatus, executionTicker, 0)}
+                onClick={() => applyOrders()}
               >
                 Apply Filter
               </Button>
@@ -407,7 +381,7 @@ export default function AdminTradingPage() {
             pageSize={20}
             total={executionsTotal}
             itemLabel="orders"
-            onPageChange={(nextPage) => loadExecutions(executionStatus, executionTicker, nextPage)}
+            onPageChange={(nextPage) => setOrdersQuery(q => ({ ...q, page: nextPage }))}
           />
         </div>
       </section>
@@ -490,17 +464,16 @@ export default function AdminTradingPage() {
                 placeholder="Search by bot name or ID…"
                 aria-label="Search bots"
                 value={botSearch}
-                onChange={(e) => setBotSearch(e.target.value)}
+                onChange={(e) => typeBotSearch(e.target.value)}
                 onKeyDown={(e) => {
-                  if (e.key === 'Enter') loadBots(botSearch, botStatus, botType, 0)
+                  if (e.key === 'Enter') applyBots()
                 }}
               />
               <Select
                 aria-label="Filter bots by status"
                 value={botStatus}
                 onChange={(e) => {
-                  setBotStatus(e.target.value)
-                  loadBots(botSearch, e.target.value, botType, 0)
+                  applyBots({ status: e.target.value })
                 }}
               >
                 <option value="">All statuses</option>
@@ -511,8 +484,7 @@ export default function AdminTradingPage() {
                 aria-label="Filter bots by type"
                 value={botType}
                 onChange={(e) => {
-                  setBotType(e.target.value)
-                  loadBots(botSearch, botStatus, e.target.value, 0)
+                  applyBots({ type: e.target.value })
                 }}
               >
                 <option value="">All types</option>
@@ -522,7 +494,7 @@ export default function AdminTradingPage() {
               <Button
                 variant="secondary"
                 size="sm"
-                onClick={() => loadBots(botSearch, botStatus, botType, 0)}
+                onClick={() => applyBots()}
               >
                 Search
               </Button>
@@ -641,7 +613,7 @@ export default function AdminTradingPage() {
             pageSize={20}
             total={botsTotal}
             itemLabel="bots"
-            onPageChange={(nextPage) => loadBots(botSearch, botStatus, botType, nextPage)}
+            onPageChange={(nextPage) => setBotsQuery(q => ({ ...q, page: nextPage }))}
           />
         </div>
         </Disclosure>
