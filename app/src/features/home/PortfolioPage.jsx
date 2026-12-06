@@ -65,7 +65,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: row.createdAt || row.scheduledFor,
         kind: 'decision',
         category: 'order',
-        title: `Queued ${side.toUpperCase()} ${shares(row.quantity)} for next eligible open`,
+        title: `${sell ? 'Sell' : 'Buy'} ${shares(row.quantity)} queued for the next open`,
         symbol: row.symbol,
         simulated
       }]
@@ -76,7 +76,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: row.createdAt,
         kind: 'risk',
         category: 'risk',
-        title: `Declined ${side.toUpperCase()} ${shares(row.quantity)} — ${row.refusalReason || 'policy_refused'}`,
+        title: `Declined: ${sell ? 'sell' : 'buy'} ${shares(row.quantity)} (${String(row.refusalReason || 'held by a safety limit').replaceAll('_', ' ')})`,
         symbol: row.symbol,
         simulated
       }]
@@ -91,7 +91,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: sync.broadcastingSince || sync.syncedSince,
         kind: 'decision',
         category: 'signal',
-        title: `${label}: broadcasting paused — Sync inactive`,
+        title: `${label} stopped broadcasting; your sync is paused`,
         simulated: true
       }]
     }
@@ -101,7 +101,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: sync.latestEvaluation?.evaluatedAt || sync.syncedSince,
         kind: 'decision',
         category: 'signal',
-        title: `${label}: source program is paused`,
+        title: `${label}’s program is paused`,
         simulated: true
       }]
     }
@@ -111,7 +111,7 @@ function syncAndOrderActivity(transactions, simulated, syncs) {
         at: sync.latestEvaluation.evaluatedAt || sync.syncedSince,
         kind: 'decision',
         category: 'signal',
-        title: `${label} checked (${sync.latestEvaluation.session}): ${sync.latestEvaluation.humanSummary}`,
+        title: `${label}, ${sessionDate(sync.latestEvaluation.session)}: ${sync.latestEvaluation.humanSummary}`,
         simulated: true
       }]
     }
@@ -149,12 +149,12 @@ function PendingOrders({ rows }) {
   if (!pending.length) return null
   return (
     <section className="tl-section" id="pending" aria-labelledby="portfolio-pending-title">
-      <h2 className="tl-section-title" id="portfolio-pending-title">Pending activity</h2>
-      <p className="tl-muted">Waiting orders use the latest completed session close. The paper simulation evaluates them after that close, with the browser closed.</p>
+      <h2 className="tl-section-title" id="portfolio-pending-title">Waiting orders</h2>
+      <p className="tl-meta">Checked after each market close, even with this page closed.</p>
       <ul className="tl-list">
         {pending.map(row => (
           <li key={row.id}>
-            {orderKind(row.sourceId)} · {String(row.side || '').toUpperCase()} {shares(row.quantity)} {row.symbol} at {money(row.intentPrice ?? row.price)}
+            {String(row.side || '').toLowerCase() === 'sell' ? 'Sell' : 'Buy'} {shares(row.quantity)} {row.symbol} at {money(row.intentPrice ?? row.price)} <span className="tl-meta">· {orderKind(row.sourceId)}</span>
           </li>
         ))}
       </ul>
@@ -176,7 +176,6 @@ export default function PortfolioPage() {
   const [sort, setSort] = useState({ column: 'marketValue', direction: 'desc' })
   const [open, setOpen] = useState(null)
   const [showAllHoldings, setShowAllHoldings] = useState(false)
-  const [showAllActivity, setShowAllActivity] = useState(false)
 
   const selectedId = params.get('portfolio')
   const load = useCallback(async () => {
@@ -238,7 +237,6 @@ export default function PortfolioPage() {
           ))}
         </div>}
         <p className="tl-portfolio-overline" id="portfolio-balance-title">{accountLabel}</p>
-        <p className="tl-portfolio-valued-at">Account value</p>
         <div className="tl-portfolio-equity tl-num" data-testid="balance-equity">{v?.source !== 'none' && v?.equity != null ? money(v.equity) : '—'}</div>
         {hasReturns && <p className={`tl-portfolio-return ${tone(v.totalPnl)}`} data-testid="portfolio-total-pnl">
           {signedMoney(v.totalPnl)} ({signedPct(v.totalPnlPct)}) <span>total return</span>
@@ -257,7 +255,7 @@ export default function PortfolioPage() {
         </p>}
         {v && v.source !== 'none' && <dl className="tl-portfolio-metrics">
           <Metric title="Available cash" value={money(v.availableCash ?? v.cash)} />
-          <Metric title="Total return" value={hasReturns ? signedPct(v.totalPnlPct) : '0.00%'} />
+          {v.marketValue != null && <Metric title="Invested" value={money(v.marketValue)} />}
         </dl>}
       </section>
 
@@ -296,6 +294,13 @@ export default function PortfolioPage() {
         </SortableTable>
       </TableSection>}
 
+      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
+        <div className="tl-section-head">
+          <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
+        </div>
+        <ActivityFeed items={activity} limit={5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
+      </section>
+
       <TableSection id="transactions" titleId="portfolio-transactions-title" title="Transactions">
         <TransactionsTable
           transactions={(data?.transactions ?? []).filter(row => row.status === 'filled').map(row => ({
@@ -308,20 +313,13 @@ export default function PortfolioPage() {
             value: Number(row.filledQuantity ?? row.quantity) * Number(row.filledPrice),
             realizedPnl: null
           }))}
+          showRealized={false}
           emptyTitle="No transactions yet"
           emptyDescription="Buys and sells on this paper account are listed here."
         />
       </TableSection>
 
       <SavedListsSection lists={data.savedLists ?? []} />
-
-      <section className="tl-section" id="activity" aria-labelledby="portfolio-activity-title">
-        <div className="tl-section-head">
-          <h2 className="tl-section-title" id="portfolio-activity-title">Recent activity</h2>
-          {activity.length > 5 && <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={() => setShowAllActivity(value => !value)}>{showAllActivity ? 'Show less' : 'View all'}</button>}
-        </div>
-        <ActivityFeed items={activity} limit={showAllActivity ? activity.length : 5} showLensControl={false} routine="summary" details={false} testId="activity-list" empty="Nothing has happened yet." />
-      </section>
 
       <SyncedSection
         syncs={data.syncs ?? []}

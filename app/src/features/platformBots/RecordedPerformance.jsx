@@ -99,20 +99,21 @@ const TRANSACTION_COLUMNS = [
   { id: 'realizedPnl', label: 'Realized', numeric: true },
 ]
 
-export function TransactionsTable({ transactions = [], emptyTitle = 'No transactions yet', emptyDescription = 'Every simulated buy and sell this bot records will be listed here.', compactEmpty = false }) {
+export function TransactionsTable({ transactions = [], emptyTitle = 'No transactions yet', emptyDescription = 'Every simulated buy and sell this bot records will be listed here.', compactEmpty = false, showRealized = true }) {
   const [sort, setSort] = useState({ column: 'session', direction: 'desc' })
+  const columns = showRealized ? TRANSACTION_COLUMNS : TRANSACTION_COLUMNS.filter(c => c.id !== 'realizedPnl')
   if (!transactions.length && compactEmpty) {
     return <p className="tl-compact-empty" data-testid="transactions-empty">No simulated transactions recorded yet.</p>
   }
-  const rows = sortTableRows(transactions, TRANSACTION_COLUMNS, sort)
-  return <SortableTable columns={TRANSACTION_COLUMNS} sort={sort} onSort={column => toggleTableSort(setSort, column)} testId="transactions-table">
-    {rows.length === 0 ? <tr><td colSpan={TRANSACTION_COLUMNS.length} className="tl-portfolio-empty" data-testid="transactions-empty"><strong>{emptyTitle}</strong><p>{emptyDescription}</p></td></tr> : rows.map(t => <tr key={t.id}>
+  const rows = sortTableRows(transactions, columns, sort)
+  return <SortableTable columns={columns} sort={sort} onSort={column => toggleTableSort(setSort, column)} testId="transactions-table">
+    {rows.length === 0 ? <tr><td colSpan={columns.length} className="tl-portfolio-empty" data-testid="transactions-empty"><strong>{emptyTitle}</strong><p>{emptyDescription}</p></td></tr> : rows.map(t => <tr key={t.id}>
       <td>{sessionDate(t.session, { year: true })}</td>
       <td><span className={t.side === 'buy' ? 'tl-pos' : 'tl-neg'}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span> {t.symbol}</td>
       <td className="is-numeric tl-num">{shares(t.quantity)}</td>
       <td className="is-numeric tl-num">{money(t.price)}</td>
       <td className="is-numeric tl-num">{money(t.value)}</td>
-      <td className={`is-numeric tl-num ${tone(t.realizedPnl)}`}>{t.realizedPnl == null ? '—' : signedMoney(t.realizedPnl)}</td>
+      {showRealized && <td className={`is-numeric tl-num ${tone(t.realizedPnl)}`}>{t.realizedPnl == null ? '—' : signedMoney(t.realizedPnl)}</td>}
     </tr>)}
   </SortableTable>
 }
