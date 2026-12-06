@@ -59,7 +59,7 @@ describe('AI Trader public showcase', () => {
     expect(screen.queryByTestId('flagship-ai-dashboard')).toBeNull()
     expect(screen.getByRole('link', { name: 'See its record →' })).toHaveAttribute('href', '/analysts/paper-trading')
     expect(get).not.toHaveBeenCalledWith('/public/ai-stock-trader')
-    expect(get).toHaveBeenCalledWith('/public/profiles/research-pulse')
+    expect(get).toHaveBeenCalledWith('/public/profiles/research-pulse', {}, expect.objectContaining({ signal: expect.any(AbortSignal) }))
     expect(get).not.toHaveBeenCalledWith('/ai/personal-trader')
   })
 

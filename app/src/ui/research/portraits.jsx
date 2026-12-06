@@ -1,3 +1,4 @@
+import { memo } from 'react'
 /**
  * One portrait system for the eight AI analysts: the same cream instrument on a dark ground,
  * lit in the analyst's own hue, with a silhouette that says how each one works. Drawn, not
@@ -106,7 +107,8 @@ const FIGURES = Object.freeze({
 
 export const hasPortrait = handle => Object.hasOwn(FIGURES, handle)
 
-export function AnalystPortrait({ handle, size = 32, radius, className = 'rk-portrait' }) {
+// Pure drawing from primitive props: memoized, so a parent's data or session update skips it.
+export const AnalystPortrait = memo(function AnalystPortrait({ handle, size = 32, radius, className = 'rk-portrait' }) {
   const figure = FIGURES[handle]
   if (!figure) return null
   return (
@@ -124,4 +126,4 @@ export function AnalystPortrait({ handle, size = 32, radius, className = 'rk-por
       {figure(LIGHT[handle])}
     </svg>
   )
-}
+})
