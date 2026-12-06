@@ -1,0 +1,66 @@
+# Frontend correctness and efficiency
+
+Status: release in progress (December 2026). This document holds the rules the release
+establishes, how they are measured, and the log of its pull requests.
+
+## Reading API data: one store
+
+`app/src/data/resource.js` is the one store for API data a screen reads and may keep fresh, and
+`useResource` (`app/src/data/useResource.js`) is the way components read it:
+
+```js
+const { data, error, loading, refreshing, refresh, mutate } = useResource(
+  `bots/${botId}/activity`,
+  ({ signal }) => loadBotActivity(botId, { signal }),
+  { scope: 'account', refreshMs: running ? 30_000 : 0 }
+)
+```
+
+| Rule | How the store keeps it |
+|---|---|
+| Multiple consumers | One entry per key; every component reading the key shares it. |
+| Deduplication | At most one request in flight per key. `refresh()` during a request starts one follow-up when it settles, shared by concurrent callers, so data asked for after a change is fetched after it. |
+| Stale data | A reader that mounts refetches data older than `staleMs` (15 s by default). A failed refresh keeps the last good data and reports `error` beside it. |
+| Polling | One timer per key at the shortest `refreshMs` any current reader asked for, timed from the last attempt (a failing endpoint is not retried in a tight loop). Paused while the tab is hidden; due refreshes run when it is visible again. |
+| Cancellation | Fetchers receive an `AbortSignal`; `get`/`getPage` (`api/client.js`), `alphaFetch` and the admin client read functions accept it. A request is aborted when its last reader leaves; a late answer is never applied. |
+| Account isolation | `scope: 'account'` keys include the signed-in account. `AuthProvider` calls `setResourceAccount` when the session is known and whenever it changes; the old account's requests are aborted and its data dropped. Account data is not read before the session is known. |
+| Cleanup | A key with no readers stops its timer at once and drops its data after five minutes. |
+
+Use `scope: 'account'` for anything private to the signed-in account. `mutate` writes data a
+mutation's response confirmed; `invalidateResources(prefix)` marks keys stale and refetches the
+ones being read; `prefetchResource` loads a key before it is read.
+
+## Measuring
+
+Both scripts live in `app/scripts/perf/` and are run before and after each pull request.
+
+- `node scripts/perf/bundle.mjs` (after `npm run build`): the JavaScript every first visit downloads
+  (entry plus the modulepreloads in `dist/index.html`), all JavaScript, and the largest chunks.
+- `BASE=http://localhost:4191 node scripts/perf/runtime.mjs` against a Vite dev server: API requests
+  and React render work for public pages (from the API the server proxies to), and for signed-in and
+  admin pages from mocks (no real account is touched); polling over ten simulated minutes visible and
+  ten hidden (Playwright's clock); the admin search typing a five-letter query and paging once.
+  Renders count function and class components whose render ran, read from the DevTools hook React
+  already calls.
+
+### Baseline (main at 20f9883, 2026-12-06)
+
+| Measure | Baseline |
+|---|---|
+| Initial JavaScript (every first visit) | 2 files, 491.6 KB (150.0 KB gzip) |
+| All JavaScript | 56 files, 1074.6 KB (330.4 KB gzip) |
+| Running bot dashboard, 10 min visible / 10 min hidden | 60 / 60 requests |
+| Admin shell, 10 min visible / 10 min hidden | 20 / 20 requests |
+| Hovering the primary navigation | 1 request (to a malformed URL) |
+| Admin bot search, typing "alpha" | 15 requests |
+| Admin order symbol filter, typing "NVDA" | 12 requests |
+| Admin orders, one page forward | 4 requests across three tables |
+| Admin customer search, typing "alice" | 5 requests, 1,060 component renders |
+| Signed-in portfolio, first load | 12 requests, 60 component renders |
+| Public pages, first load (requests / renders) | Home 4 / 123 · Analysts 2 / 124 · Evelyn 5 / 95 · NVDA 5 / 122 · Community 5 / 60 · Research 2 / 113 |
+
+## Release log
+
+| PR | # | What changed | Measured |
+|---|---|---|---|
+| FC1 | — | One store for polled and shared reads (above). Removed 102 modules unreachable from the app entry, among them seven polling or caching implementations (`useSharedPolling`, `usePolling`, `usePortfolio`, `useExecutions`, `usePendingOrders`, `useAlphaEngine`, `useDashboardBootstrap`), the unused WebSocket hook, and the `sharedCache` layer whose only caller was a hover prefetch of a malformed URL. Bot dashboard, admin shell and market-data health now read through the store. Sign-in and a failed sign-out no longer keep the previous account's cached user or broker status. | Hidden polling: bot dashboard 60 → 0, admin 20 → 0 requests per 10 min. Nav hover 1 → 0. |

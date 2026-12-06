@@ -47,7 +47,17 @@ export async function getSessionUser() {
 
 // ── Auth ─────────────────────────────────────────────────────────────────────
 
+// A new session never inherits the previous account's cached user or broker status
+// (a session can end without a sign-out, e.g. when it expires).
+function forgetSession() {
+  cachedUser = null
+  cachedUserExpiry = 0
+  cachedBrokerStatus = null
+  cachedBrokerStatusExpiry = 0
+}
+
 export async function loginWithCredentials(email, password) {
+  forgetSession()
   return apiFetch('/auth/login', {
     method: 'POST',
     body: JSON.stringify({ email, password })
@@ -62,13 +72,12 @@ export async function registerWithCredentials(email, password, fullName) {
 }
 
 export async function logoutFromServer() {
-  const result = await apiFetch('/auth/logout', { method: 'POST' })
-  // Invalidate caches on logout
-  cachedUser = null
-  cachedUserExpiry = 0
-  cachedBrokerStatus = null
-  cachedBrokerStatusExpiry = 0
-  return result
+  // Forget the account even when the request fails: the caller signs out locally regardless.
+  try {
+    return await apiFetch('/auth/logout', { method: 'POST' })
+  } finally {
+    forgetSession()
+  }
 }
 
 // ── Broker credentials ───────────────────────────────────────────────────────

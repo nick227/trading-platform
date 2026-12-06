@@ -1,4 +1,5 @@
 import { setWatchlistAccount } from '../utils/watchlist'
+import { setResourceAccount } from '../data/resource'
 import { createContext, useContext, useState, useEffect } from 'react'
 import {
   getSessionUser,
@@ -21,7 +22,12 @@ export function AuthProvider({ children }) {
   const [brokerStatusLoading, setBrokerStatusLoading] = useState(true)
   const [brokerStatusError, setBrokerStatusError] = useState(false)
 
-  useEffect(() => { if (!sessionLoading) setWatchlistAccount(user?.id) }, [user?.id, sessionLoading])
+  // Account-scoped data (watchlist, shared resources) follows the session: a switch drops the old account's.
+  useEffect(() => {
+    if (sessionLoading) return
+    setWatchlistAccount(user?.id)
+    setResourceAccount(user?.id)
+  }, [user?.id, sessionLoading])
 
   const loadBrokerStatus = async () => {
     setBrokerStatusLoading(true)

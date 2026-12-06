@@ -502,13 +502,13 @@ export function summarizeFills(executions) {
 
 // ── Loaders ─────────────────────────────────────────────────────────────────
 
-export async function loadBotActivity(botId, { limit = ACTIVITY_LIMIT } = {}) {
+export async function loadBotActivity(botId, { limit = ACTIVITY_LIMIT, signal } = {}) {
   // Routine skips are fetched separately so a busy bot's checks never push its
   // decisions, orders and fills out of the window.
   const [events, routine, executions] = await Promise.all([
-    settle(get(`/bots/${botId}/events`, { limit, exclude: 'execution_skipped' })),
-    settle(get(`/bots/${botId}/events`, { limit, type: 'execution_skipped' })),
-    settle(get('/executions', { botId, limit })),
+    settle(get(`/bots/${botId}/events`, { limit, exclude: 'execution_skipped' }, { signal })),
+    settle(get(`/bots/${botId}/events`, { limit, type: 'execution_skipped' }, { signal })),
+    settle(get('/executions', { botId, limit }, { signal })),
   ])
   const eventRows = events.ok ? [...asArray(events.value), ...(routine.ok ? asArray(routine.value) ?? [] : [])] : null
   const execRows = executions.ok ? asArray(executions.value) : null
@@ -521,22 +521,15 @@ export async function loadBotActivity(botId, { limit = ACTIVITY_LIMIT } = {}) {
   }
 }
 
-export async function loadBotDashboard(botId) {
-  const [bot, activity] = await Promise.all([
-    settle(get(`/bots/${botId}`)),
-    loadBotActivity(botId),
-  ])
+/** The bot alone: { bot } or { bot: null, notFound, error }. Never throws for a missing bot. */
+export async function loadBot(botId, { signal } = {}) {
+  const bot = await settle(get(`/bots/${botId}`, {}, { signal }))
   if (!bot.ok) {
+    if (bot.error?.name === 'AbortError') throw bot.error
     const notFound = bot.error?.status === 404
     return { bot: null, notFound, error: notFound ? null : 'We couldn’t load this bot.' }
   }
-  const normalized = normalizeBot(bot.value)
-  return {
-    bot: normalized,
-    status: deriveStatus(normalized, activity.timeline),
-    activity,
-    fills: summarizeFills(activity.executions),
-  }
+  return { bot: normalizeBot(bot.value) }
 }
 
 export async function loadBotRules(botId) {

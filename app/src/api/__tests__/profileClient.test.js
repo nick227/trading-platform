@@ -1,5 +1,5 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
-import { logoutFromServer, disconnectBroker, loginWithCredentials } from '../profileClient'
+import { describe, it, expect, vi, afterEach, beforeEach } from 'vitest'
+import { logoutFromServer, disconnectBroker, loginWithCredentials, getBrokerStatus } from '../profileClient'
 
 afterEach(() => vi.unstubAllGlobals())
 
@@ -21,5 +21,30 @@ describe('profileClient requests', () => {
     vi.stubGlobal('fetch', fetch)
     await loginWithCredentials('a@example.test', 'pw')
     expect(fetch.mock.calls[0][1].headers['Content-Type']).toBe('application/json')
+  })
+})
+
+describe('profileClient session caches', () => {
+  beforeEach(async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    await logoutFromServer()
+  })
+  const brokerFetch = (status) => vi.fn(async (url) => ({ ok: true, json: async () => (url.includes('broker') ? status : {}) }))
+
+  it('a new sign-in never reuses the previous account’s broker status', async () => {
+    vi.stubGlobal('fetch', brokerFetch({ connected: true, owner: 'A' }))
+    expect(await getBrokerStatus()).toMatchObject({ owner: 'A' })
+    vi.stubGlobal('fetch', brokerFetch({ connected: false, owner: 'B' }))
+    await loginWithCredentials('b@example.test', 'pw')
+    expect(await getBrokerStatus()).toMatchObject({ owner: 'B' })
+  })
+
+  it('a failed sign-out still forgets the account', async () => {
+    vi.stubGlobal('fetch', brokerFetch({ connected: true, owner: 'A' }))
+    expect(await getBrokerStatus()).toMatchObject({ owner: 'A' })
+    vi.stubGlobal('fetch', vi.fn(async () => { throw new Error('offline') }))
+    await expect(logoutFromServer()).rejects.toThrow('offline')
+    vi.stubGlobal('fetch', brokerFetch({ connected: false, owner: 'nobody' }))
+    expect(await getBrokerStatus()).toMatchObject({ owner: 'nobody' })
   })
 })
