@@ -72,7 +72,7 @@ test('the front page aligns with the navigation container', async ({ page }) => 
   expect(b.right).toBeLessThanOrEqual(b.navRight + 1)
 })
 
-test('a signed-in visitor reaches the front page from the masthead and opens the portfolio from it', async ({ page }) => {
+test('a signed-in visitor reaches the front page from the masthead and returns to the portfolio from the nav', async ({ page }) => {
   await page.setViewportSize({ width: 1440, height: 900 })
   await mockPublicData(page)
   await page.route('**/api/auth/me', (route) =>
@@ -97,7 +97,9 @@ test('a signed-in visitor reaches the front page from the masthead and opens the
   await expect(front.getByRole('link', { name: /COST 8-K filing/ })).toBeVisible()
   await expect(front.getByRole('link', { name: 'Create free account' })).toHaveCount(0)
 
-  await front.getByRole('link', { name: 'Open your portfolio' }).click()
+  // Portfolio lives in the nav; the front page does not repeat it.
+  await expect(front.getByRole('link', { name: 'Open your portfolio' })).toHaveCount(0)
+  await page.getByRole('navigation').getByRole('link', { name: 'Portfolio', exact: true }).click()
   await expect(page).toHaveURL(/\/portfolio$/)
   await page.goto('/login')
   await expect(page).toHaveURL(/\/portfolio$/)
