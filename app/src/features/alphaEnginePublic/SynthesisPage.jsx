@@ -30,7 +30,12 @@ export default function SynthesisPage() {
   const s = res.data.synthesis
   const supportIds = s.supporting_record_ids ?? []
   const negIds = s.negative_result_ids ?? []
-  const contraIds = s.contradicting_record_ids ?? []
+  const contraIds = [
+    ...new Set([
+      ...(s.contradicting_record_ids ?? []),
+      ...(s.contradiction_ids ?? []).map((cid) => (String(cid).startsWith('contradiction:') ? cid : `contradiction:${cid}`)),
+    ]),
+  ]
 
   return (
     <article className="rk-page--narrow aep-ed" data-testid="alpha-engine-synthesis-page">
@@ -50,7 +55,7 @@ export default function SynthesisPage() {
 
       {(s.key_takeaways ?? []).length ? (
         <section className="aep-ed-section" aria-labelledby="syn-takeaways-head">
-          <SectionHead id="syn-takeaways-head" title="Key takeaways" />
+          <SectionHead id="syn-takeaways-head" title="What this research shows" />
           <div className="rk-prose">
             <ul>
               {s.key_takeaways.map((t, idx) => (
@@ -74,35 +79,54 @@ export default function SynthesisPage() {
         <section className="aep-ed-section" aria-labelledby="syn-evidence-head">
           <SectionHead
             id="syn-evidence-head"
-            title="Studies cited in this synthesis"
+            title="Studies behind this conclusion"
             action={<Link to="/alpha-engine/graph">Explore in Knowledge Graph →</Link>}
           />
-          <ul className="aep-ed-list">
-            {supportIds.map((rid) => (
-              <li key={rid} className="aep-ed-row">
-                <div className="aep-ed-row__main">
-                  <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
-                </div>
-                <span className="aep-ed-status aep-ed-status--pos">Supported</span>
-              </li>
-            ))}
-            {negIds.map((rid) => (
-              <li key={rid} className="aep-ed-row">
-                <div className="aep-ed-row__main">
-                  <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
-                </div>
-                <span className="aep-ed-status">Did not hold</span>
-              </li>
-            ))}
-            {contraIds.map((rid) => (
-              <li key={rid} className="aep-ed-row">
-                <div className="aep-ed-row__main">
-                  <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
-                </div>
-                <span className="aep-ed-status aep-ed-status--neg">Disagreement</span>
-              </li>
-            ))}
-          </ul>
+          {supportIds.length ? (
+            <div className="aep-ed-group">
+              <p className="rk-label">Supporting evidence</p>
+              <ul className="aep-ed-list">
+                {supportIds.map((rid) => (
+                  <li key={rid} className="aep-ed-row">
+                    <div className="aep-ed-row__main">
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                    </div>
+                    <span className="aep-ed-status aep-ed-status--pos">Supported</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {negIds.length ? (
+            <div className="aep-ed-group">
+              <p className="rk-label">Ruled out or did not hold up</p>
+              <ul className="aep-ed-list">
+                {negIds.map((rid) => (
+                  <li key={rid} className="aep-ed-row">
+                    <div className="aep-ed-row__main">
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                    </div>
+                    <span className="aep-ed-status">Did not hold</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
+          {contraIds.length ? (
+            <div className="aep-ed-group">
+              <p className="rk-label">Where evidence disagrees</p>
+              <ul className="aep-ed-list">
+                {contraIds.map((rid) => (
+                  <li key={rid} className="aep-ed-row">
+                    <div className="aep-ed-row__main">
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                    </div>
+                    <span className="aep-ed-status aep-ed-status--neg">Disagreement</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ) : null}
         </section>
       ) : null}
 
