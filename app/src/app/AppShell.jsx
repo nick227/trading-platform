@@ -36,6 +36,7 @@ const AlphaEngineLibrary = lazy(() => import('../features/alphaEnginePublic/Libr
 const AlphaEngineExperiments = lazy(() => import('../features/alphaEnginePublic/ExperimentsPipelineTab'))
 const AlphaEngineRecordDetail = lazy(() => import('../features/alphaEnginePublic/ExperimentDetailPage'))
 const AlphaEngineSynthesis = lazy(() => import('../features/alphaEnginePublic/SynthesisPage'))
+const AlphaEngineStockDossier = lazy(() => import('../features/alphaEnginePublic/StockDossierPage'))
 const AlphaEngineGraph = lazy(() => import('../features/alphaEnginePublic/KnowledgeGraphTab'))
 const AlphaEngineAnalogs = lazy(() => import('../features/alphaEnginePublic/AnalogsTab'))
 const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/HorizonsTab'))
@@ -186,6 +187,7 @@ export function AppShell() {
           <Route path="experiments/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
           <Route path="records/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
           <Route path="syntheses/:id" element={<Suspense fallback={null}><AlphaEngineSynthesis /></Suspense>} />
+          <Route path="stocks/:ticker" element={<Suspense fallback={null}><AlphaEngineStockDossier /></Suspense>} />
           <Route path="graph" element={<Suspense fallback={null}><AlphaEngineGraph /></Suspense>} />
           <Route path="analogs" element={<Suspense fallback={null}><AlphaEngineAnalogs /></Suspense>} />
           <Route path="horizons" element={<Suspense fallback={null}><AlphaEngineHorizons /></Suspense>} />
