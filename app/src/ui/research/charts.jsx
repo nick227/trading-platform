@@ -68,16 +68,15 @@ function Table({ head, rows }) {
   )
 }
 
-/** Daily closes around a publication, with the publication date marked and any cited range drawn ahead of it. */
-export function PriceSince({ data, range = null, authorName = 'The analyst' }) {
+/**
+ * A daily-close line with an optional marker (e.g. the publication date) and an optional range band
+ * drawn ahead of a session (an 80% range, with its 50% core when known). Hover reads the close.
+ */
+function PriceLine({ closes, marker = null, band = null }) {
   const [ref, w] = useWidth()
   const [hover, setHover] = useState(null)
-  const closes = data?.closes ?? []
-  if (closes.length < 5) return null
-  const pub = Math.max(0, closes.findIndex(c => c.session >= data.published))
-  const band = range?.horizons?.['21'] ?? range?.horizons?.['5'] ?? null
-  const bandSessions = range?.horizons?.['21'] ? 21 : 5
-  const n = Math.max(closes.length - 1, band ? pub + bandSessions : 0)
+  const start = band ? band.start : 0
+  const n = Math.max(closes.length - 1, band ? start + band.sessions : 0)
   const values = [...closes.map(c => c.close), ...(band ? [band.lower80, band.upper80].filter(Number.isFinite) : [])]
   const lo = Math.min(...values)
   const hi = Math.max(...values)
@@ -89,16 +88,70 @@ export function PriceSince({ data, range = null, authorName = 'The analyst' }) {
   const ticks = niceTicks(lo - pad, hi + pad, 4)
   const path = closes.map((c, i) => `${i ? 'L' : 'M'}${x(i).toFixed(1)},${y(c.close).toFixed(1)}`).join('')
   const last = closes.at(-1)
-  const since = data.since
-  const at = hover ?? null
+  const long = (new Date(last.session) - new Date(closes[0].session)) / 864e5 > 300
+  const edge = d => sessionDate(d, long ? { year: true } : undefined)
   const onMove = e => {
     const r = e.currentTarget.getBoundingClientRect()
     const i = Math.round(((e.clientX - r.left - M.left) / (w - M.left - M.right)) * n)
     setHover(i >= 0 && i < closes.length ? i : null)
   }
+  return (
+    <div ref={ref}>
+      <svg width={w} height={H} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
+        {ticks.map(t => (
+          <g key={t}>
+            <line className="rk-chart__grid" x1={M.left} x2={w - M.right} y1={y(t)} y2={y(t)} />
+            <text className="rk-chart__tick" x={M.left} y={y(t) - 4}>{money(t)}</text>
+          </g>
+        ))}
+        {band ? (
+          <g>
+            <rect className="rk-chart__band" x={x(start)} width={x(start + band.sessions) - x(start)} y={y(band.upper80)} height={Math.max(1, y(band.lower80) - y(band.upper80))} />
+            {Number.isFinite(band.lower50) && Number.isFinite(band.upper50)
+              ? <rect className="rk-chart__band rk-chart__band--inner" x={x(start)} width={x(start + band.sessions) - x(start)} y={y(band.upper50)} height={Math.max(1, y(band.lower50) - y(band.upper50))} />
+              : null}
+            {band.label ? <text className="rk-chart__note" x={x(start + band.sessions) - 4} y={y(band.upper80) - 6} textAnchor="end">{band.label}</text> : null}
+          </g>
+        ) : null}
+        {marker ? (
+          <g>
+            <line className="rk-chart__marker" x1={x(marker.index)} x2={x(marker.index)} y1={M.top - 6} y2={H - M.bottom} />
+            <text className="rk-chart__note" x={x(marker.index) + 4} y={M.top - 8}>{marker.label}</text>
+          </g>
+        ) : null}
+        <path className="rk-chart__line" d={path} />
+        <circle className="rk-chart__dot" cx={x(closes.length - 1)} cy={y(last.close)} r={4} />
+        <text className="rk-chart__end" x={x(closes.length - 1) + 8} y={y(last.close) - 8}>{money(last.close)}</text>
+        {hover != null ? (
+          <g pointerEvents="none">
+            <line className="rk-chart__cross" x1={x(hover)} x2={x(hover)} y1={M.top} y2={H - M.bottom} />
+            <circle className="rk-chart__dot" cx={x(hover)} cy={y(closes[hover].close)} r={4} />
+          </g>
+        ) : null}
+        <text className="rk-chart__tick" x={M.left} y={H - 6}>{edge(closes[0].session)}</text>
+        <text className="rk-chart__tick" x={w - M.right} y={H - 6} textAnchor="end">{edge(last.session)}</text>
+      </svg>
+      <p className="rk-chart__readout" aria-live="polite">
+        {hover != null ? <><span className="rk-num">{money(closes[hover].close)}</span> on {sessionDate(closes[hover].session, { year: true })}</> : '\u00a0'}
+      </p>
+    </div>
+  )
+}
+
+const closesTable = closes => <Table head={['Date', 'Close']} rows={[...closes].reverse().slice(0, 30).map(c => [sessionDate(c.session, { year: true }), money(c.close)])} />
+
+/** Daily closes around a publication, with the publication date marked and any cited range drawn ahead of it. */
+export function PriceSince({ data, range = null, authorName = 'The analyst' }) {
+  const closes = data?.closes ?? []
+  if (closes.length < 5) return null
+  const pub = Math.max(0, closes.findIndex(c => c.session >= data.published))
+  const cited = range?.horizons?.['21'] ?? range?.horizons?.['5'] ?? null
+  const bandSessions = range?.horizons?.['21'] ? 21 : 5
+  const last = closes.at(-1)
+  const since = data.since
   const label = `${data.symbol} daily closes from ${sessionDate(closes[0].session, { year: true })} to ${sessionDate(last.session, { year: true })}. ` +
     (since ? `Published at ${money(since.close)} on ${sessionDate(since.session, { year: true })}; ${money(last.close)} now, ${pct(since.change)} since.` : '') +
-    (band ? ` ${authorName} cited an 80% range of ${money(band.lower80)} to ${money(band.upper80)} for the next ${bandSessions} sessions.` : '')
+    (cited ? ` ${authorName} cited an 80% range of ${money(cited.lower80)} to ${money(cited.upper80)} for the next ${bandSessions} sessions.` : '')
   return (
     <Figure
       className="rk-chart--price"
@@ -107,42 +160,26 @@ export function PriceSince({ data, range = null, authorName = 'The analyst' }) {
         : since.sessions === 0 ? `Published at the latest close, ${money(since.close)}; the three months before it`
           : `${pct(since.change)} over ${since.sessions} ${since.sessions === 1 ? 'session' : 'sessions'} since publication on ${sessionDate(since.session)}`}
       label={label}
-      table={<Table head={['Date', 'Close']} rows={[...closes].reverse().slice(0, 30).map(c => [sessionDate(c.session, { year: true }), money(c.close)])} />}>
-      <div ref={ref}>
-        <svg width={w} height={H} onPointerMove={onMove} onPointerLeave={() => setHover(null)}>
-          {ticks.map(t => (
-            <g key={t}>
-              <line className="rk-chart__grid" x1={M.left} x2={w - M.right} y1={y(t)} y2={y(t)} />
-              <text className="rk-chart__tick" x={M.left} y={y(t) - 4}>{money(t)}</text>
-            </g>
-          ))}
-          {band ? (
-            <g>
-              <rect className="rk-chart__band" x={x(pub)} width={x(pub + bandSessions) - x(pub)} y={y(band.upper80)} height={Math.max(1, y(band.lower80) - y(band.upper80))} />
-              {Number.isFinite(band.lower50) && Number.isFinite(band.upper50)
-                ? <rect className="rk-chart__band rk-chart__band--inner" x={x(pub)} width={x(pub + bandSessions) - x(pub)} y={y(band.upper50)} height={Math.max(1, y(band.lower50) - y(band.upper50))} />
-                : null}
-              <text className="rk-chart__note" x={x(pub + bandSessions) - 4} y={y(band.upper80) - 6} textAnchor="end">Cited 80% range</text>
-            </g>
-          ) : null}
-          <line className="rk-chart__marker" x1={x(pub)} x2={x(pub)} y1={M.top - 6} y2={H - M.bottom} />
-          <text className="rk-chart__note" x={x(pub) + 4} y={M.top - 8}>Published</text>
-          <path className="rk-chart__line" d={path} />
-          <circle className="rk-chart__dot" cx={x(closes.length - 1)} cy={y(last.close)} r={4} />
-          <text className="rk-chart__end" x={x(closes.length - 1) + 8} y={y(last.close) - 8}>{money(last.close)}</text>
-          {at != null ? (
-            <g pointerEvents="none">
-              <line className="rk-chart__cross" x1={x(at)} x2={x(at)} y1={M.top} y2={H - M.bottom} />
-              <circle className="rk-chart__dot" cx={x(at)} cy={y(closes[at].close)} r={4} />
-            </g>
-          ) : null}
-          <text className="rk-chart__tick" x={M.left} y={H - 6}>{sessionDate(closes[0].session)}</text>
-          <text className="rk-chart__tick" x={w - M.right} y={H - 6} textAnchor="end">{sessionDate(last.session)}</text>
-        </svg>
-        <p className="rk-chart__readout" aria-live="polite">
-          {at != null ? <><span className="rk-num">{money(closes[at].close)}</span> on {sessionDate(closes[at].session, { year: true })}</> : ' '}
-        </p>
-      </div>
+      table={closesTable(closes)}>
+      <PriceLine closes={closes} marker={{ index: pub, label: 'Published' }}
+        band={cited ? { ...cited, start: pub, sessions: bandSessions, label: 'Cited 80% range' } : null} />
+    </Figure>
+  )
+}
+
+/**
+ * A stock's daily closes with Alpha Engine's calibrated one-month range drawn ahead of the latest
+ * close. `controls` (e.g. a period switch) sit under the title.
+ */
+export function StockPrice({ symbol, closes = [], range = null, title, caption = null, controls = null }) {
+  if (closes.length < 5) return null
+  const last = closes.at(-1)
+  const label = `${symbol} daily closes from ${sessionDate(closes[0].session, { year: true })} to ${sessionDate(last.session, { year: true })}, last ${money(last.close)}.` +
+    (range ? ` Alpha Engine's calibrated one-month 80% range is ${money(range.lower80)} to ${money(range.upper80)}.` : '')
+  return (
+    <Figure className="rk-chart--price" title={title ?? `${symbol} price`} caption={caption} label={label} table={closesTable(closes)}>
+      {controls}
+      <PriceLine closes={closes} band={range ? { ...range, start: closes.length - 1, sessions: 21, label: null } : null} />
     </Figure>
   )
 }

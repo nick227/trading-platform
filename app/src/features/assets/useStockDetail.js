@@ -1,5 +1,6 @@
 import { useEffect, useState } from 'react'
 import { alphaFetch } from '../../api/services/alphaEngineService.js'
+import { loadStockDossier } from '../alphaEnginePublic/data'
 import { computeRange, transformHistory } from './stockDetailModel'
 import { loadOnce, settle } from './loadOnce'
 
@@ -24,15 +25,12 @@ export function useStockDetail(symbol) {
   const [shown, setShown] = useState(symbol)
   const [range, setRange] = useState('1Y')
   const [profileLoading, setProfileLoading] = useState(Boolean(symbol))
-  const [accuracyLoading, setAccuracyLoading] = useState(Boolean(symbol))
   const [chartLoading, setChartLoading] = useState(Boolean(symbol))
   const [error, setError] = useState(null)
   const [quote, setQuote] = useState(null)
   const [stats, setStats] = useState(null)
   const [company, setCompany] = useState(null)
-  const [regime, setRegime] = useState(null)
-  const [recommendation, setRecommendation] = useState(null)
-  const [accuracy, setAccuracy] = useState(null)
+  const [dossier, setDossier] = useState(null)
   const [history, setHistory] = useState([])
   const [priceRange, setPriceRange] = useState(emptyRange)
 
@@ -43,13 +41,10 @@ export function useStockDetail(symbol) {
     setQuote(null)
     setStats(null)
     setCompany(null)
-    setRegime(null)
-    setRecommendation(null)
-    setAccuracy(null)
+    setDossier(null)
     setHistory([])
     setPriceRange(emptyRange)
     setProfileLoading(Boolean(symbol))
-    setAccuracyLoading(Boolean(symbol))
     setChartLoading(Boolean(symbol))
   }
 
@@ -65,17 +60,15 @@ export function useStockDetail(symbol) {
           setQuote(data?.quote ?? null)
           setStats(data?.stats ?? null)
           setCompany(data?.company ?? null)
-          setRegime(data?.regime ?? null)
-          setRecommendation(data?.recommendation ?? null)
           if (!data?.quote && !data?.stats && !data?.company) setError('Stock data is unavailable.')
         } else {
           setError(result.error?.message || 'Stock data is unavailable.')
         }
       })
       .finally(() => { if (live) setProfileLoading(false) })
-    loadOnce(`accuracy:${symbol}`, () => settle(alphaFetch(`/api/ticker/${encoded}/accuracy`)))
-      .then(result => { if (live) setAccuracy(result.ok ? result.value : null) })
-      .finally(() => { if (live) setAccuracyLoading(false) })
+    // Alpha Engine's company file (SEC figures, sector rank, calibrated range); absent for uncovered names.
+    loadOnce(`dossier:${symbol}`, () => settle(loadStockDossier(symbol)))
+      .then(result => { if (live) setDossier(result.ok ? result.value ?? null : null) })
     return () => { live = false }
   }, [symbol])
 
@@ -98,15 +91,12 @@ export function useStockDetail(symbol) {
     quote,
     stats,
     company,
-    regime,
-    recommendation,
-    accuracy,
+    dossier,
     history,
     priceRange,
     range,
     setRange,
     profileLoading,
-    accuracyLoading,
     chartLoading,
     error
   }
