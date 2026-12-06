@@ -146,9 +146,14 @@ function model(store, name) {
     async findFirst({ where, orderBy, include } = {}) {
       return withInclude(sortRows(rows().filter((r) => matches(r, where)), orderBy)[0] ?? null, include)
     },
-    async findMany({ where, orderBy, take, skip, include } = {}) {
+    async findMany({ where, orderBy, take, skip, cursor, include } = {}) {
       const out = sortRows(rows().filter((r) => matches(r, where)), orderBy)
-      const start = skip || 0
+      let start = 0
+      if (cursor) {
+        const idx = out.findIndex((r) => matches(r, cursor))
+        start = idx === -1 ? out.length : idx
+      }
+      start += skip || 0
       const sliced = take !== undefined ? out.slice(start, start + take) : out.slice(start)
       return include ? sliced.map((r) => withInclude(r, include)) : clone(sliced)
     },

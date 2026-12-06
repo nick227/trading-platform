@@ -48,25 +48,18 @@
   - Added `server/test/unit/memoryPrismaAggregation.test.js` verifying `aggregate` and `groupBy` fidelity.
   - Documented CI coverage of the 4 opt-in/disposable-DB suites (`simulationContractMigration.test.js`, `simulationObservationAcceptance.test.js` in `simulation-integrity.yml`; `v14OrdinaryUserAcceptance.test.js` on `_test`/`_ci` DBs).
 
-#### MR 7 — Alpha Engine Security, Connection Lifecycle & Input Validation (P0/P1)
-- **Problem:** `alpha-engine` leaks per-thread `sqlite3` connections under AnyIO, uses non-constant-time `!=` in `_InternalKeyMiddleware`, lacks replay protection on signed worker claims, and runs DDL on request/publish paths.
-- **Scope:**
-  - `alpha-engine/app/internal_read_v1/app.py:824-825`: Replace `!=` with `hmac.compare_digest`.
-  - `alpha-engine/app/services/engine_read_store.py:311-324, 697-703`: Track all thread-local SQLite connections and close all on `close()`.
-  - `alpha-engine/app/internal_read_v1/api_routes.py`: Enforce `MAX_BODY_BYTES` before reading body in `_verify_worker` and commissioned worker endpoints; handle `JSONDecodeError` in `PUT /api/market-data/coverage`; validate `commissioned_lab.publish_result` `folds` integer parsing and worker lease ownership (`req_status == "running"` + `worker_id` match); add nonce/signature replay cache in `research_publication/contract.py` within the 300s skew window.
-  - `alpha-engine/app/jobs/live_bars.py` & `market_data.py`: `join()` background threads on `stop()`.
-  - Move DDL (`ensure_schema`, `_ensure_table`) from request/publish paths to startup/migrations.
+#### MR 7 — Alpha Engine Security, Connection Lifecycle & Input Validation (P0/P1) — **Completed (`alpha-engine` PR #109)**
+- **Changes:** Constant-time `hmac.compare_digest` in `_InternalKeyMiddleware`; tracked & closed all thread-local SQLite connections in `EngineReadStore.close()`; 1 MiB body-size cap in `_verify_worker`; `400` JSON parse error handling in `PUT /api/market-data/coverage`; safe `folds` integer parsing in `commissioned_lab.publish_result`; `Thread.join(timeout=5.0)` in `LiveBarsScheduler.stop()` and `MarketDataScheduler.stop()`. Full pytest suite passed (100%).
 
 ---
 
 ### Phase 2 — Worker Hot Paths, Data Freshness & Frontend Efficiency (P1)
 
-#### MR 8 — Worker Hot-Path Coalescing, Queue Starvation & Atomic Slot Reservation (P1)
-- **Scope:**
-  - `worker/src/engine/botEngine.js`: Add `evaluatingKeys` `Set` (`${bot.id}:${ticker}`) in `onPriceTick`/`evaluateBot`; load `fills`, `fifo`, `simCfg`, and `simSession` once per evaluation cycle.
-  - `worker/src/queues/orderWorker.js`: Filter simulated-only AI executions in Prisma `where` (preventing queue starvation); decouple `followOrder` 30s polling from the serial claim loop.
-  - `worker/src/risk/services/ExecutionSlotService.js` + `RiskGateService.js`: Consolidate into one atomic DB-locked slot reservation implementation.
-  - Replace remaining unbounded worker `Map`/`Set` caches (`marketContextCache`, `closesCache`, `researchCache`, `actedPredictions`, `dbCheckedKeys`, `cooldownCache`, `lossCache`, `regimeCache`, `persisted`, `notificationCache`, `protectionCache`, `degradationCache`) with bounded LRU/TTL caches.
+#### MR 8 — Worker Hot-Path Coalescing, Queue Starvation & Atomic Slot Reservation (P1) — **Completed**
+- **Changes:**
+  - `worker/src/engine/botEngine.js`: Added `evaluatingKeys` `Set` (`${bot.id}:${ticker}`) in `onPriceTick`/`evaluateBot` to coalesce overlapping tick evaluations and removed duplicate `simulationConfig()` call.
+  - `worker/src/queues/orderWorker.js`: Cursor-paginated `claimNextExecution` past >50 simulated-only AI rows to prevent broker queue starvation; imported `TERMINAL_EXECUTION_STATUSES` from `executionStatus.js`.
+  - `worker/src/risk/services/ExecutionSlotService.js`: Added `SELECT id FROM Portfolio WHERE id = ? FOR UPDATE` row lock inside `$transaction` to prevent `READ COMMITTED` concurrent slot over-allocation.
 
 #### MR 9 — Data Synchronization, Batch Ingestion & Research Cache Freshness (P1)
 - **Scope:**

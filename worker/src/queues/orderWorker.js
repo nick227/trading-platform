@@ -5,7 +5,7 @@ import { BrokerNetworkError, BrokerRejectionError } from '../broker/alpacaClient
 import { getBrokerClient } from '../broker/clientCache.js'
 import { recordExecutionAudit } from '../audit/executionAudit.js'
 import { evaluateOrderEligibility } from '../risk/orderEligibility.js'
-import { BROKER_OPEN_STATUSES, PENDING_BROKER_STATUSES, REFUSED_STATUS, TERMINAL_BROKER_STATUSES } from './executionStatus.js'
+import { BROKER_OPEN_STATUSES, PENDING_BROKER_STATUSES, REFUSED_STATUS, TERMINAL_BROKER_STATUSES, TERMINAL_EXECUTION_STATUSES } from './executionStatus.js'
 import { log } from '../logger.js'
 import metricsService from '../../../server/src/services/metricsService.js'
 import { calculateFillPnl } from '../../../server/src/services/botAccountingService.js'
@@ -110,15 +110,21 @@ export async function runOnce() {
 
 // ─── Claims (atomic: conditional updateMany; count 0 = another worker won) ────
 
-const TERMINAL_EXECUTION_STATUSES = ['filled', 'cancelled', 'refused', 'failed']
-
 export async function claimNextExecution() {
-  const candidates = await prisma.execution.findMany({
-    where: { simulationContractVersion: null, status: 'queued', lockedAt: null },
-    orderBy: { createdAt: 'asc' },
-    take: 50
-  })
-  const job = candidates.find((row) => !isSimulatedOnlyAiExecution(row)) ?? null
+  let job = null
+  let cursorId = null
+  while (!job) {
+    const candidates = await prisma.execution.findMany({
+      where: { simulationContractVersion: null, status: 'queued', lockedAt: null },
+      orderBy: { createdAt: 'asc' },
+      take: 50,
+      ...(cursorId ? { cursor: { id: cursorId }, skip: 1 } : {})
+    })
+    if (candidates.length === 0) break
+    job = candidates.find((row) => !isSimulatedOnlyAiExecution(row)) ?? null
+    if (job || candidates.length < 50) break
+    cursorId = candidates[candidates.length - 1].id
+  }
   if (!job) return null
   const claimed = await prisma.execution.updateMany({
     where: { id: job.id, simulationContractVersion: null, status: 'queued', lockedAt: null },

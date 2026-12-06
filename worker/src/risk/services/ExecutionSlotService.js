@@ -33,8 +33,11 @@ export class ExecutionSlotService {
         }
       }
 
-      // Create reservation in transaction
+      // Create reservation in transaction with portfolio row lock to prevent READ COMMITTED races
       const reservation = await prisma.$transaction(async (tx) => {
+        if (typeof tx.$executeRaw === 'function') {
+          await tx.$executeRaw`SELECT id FROM Portfolio WHERE id = ${portfolioId} FOR UPDATE`
+        }
         // Double-check slot availability within transaction
         const currentCount = await tx.executionReservation.count({
           where: {

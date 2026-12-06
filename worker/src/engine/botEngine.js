@@ -263,6 +263,8 @@ export async function reloadBots() {
   }
 }
 
+const evaluatingKeys = new Set()
+
 // ─── Tick handler (called by dataStream onQuote) ──────────────────────────────
 
 export async function onPriceTick(ticker) {
@@ -272,6 +274,8 @@ export async function onPriceTick(ticker) {
   for (const botId of botIds) {
     const bot = botRegistry.get(botId)
     if (bot) {
+      const key = `${bot.id}:${ticker}`
+      if (evaluatingKeys.has(key)) continue
       evaluateBot(bot, ticker).catch(err =>
         log.error({ err: err.message, botId, ticker }, 'evaluate_bot_error')
       )
@@ -282,11 +286,21 @@ export async function onPriceTick(ticker) {
 // ─── Bot evaluation ───────────────────────────────────────────────────────────
 
 export async function evaluateBot(bot, ticker) {
-  const executionMode = simulationConfig()
-  if (executionMode.enabled && executionMode.mode === 'historical_replay') {
+  const simNow = simulationConfig()
+  if (simNow.enabled && simNow.mode === 'historical_replay') {
     throw Object.assign(new Error('Historical replay requires an isolated research runner'), { code: 'RESEARCH_ISOLATION_REQUIRED' })
   }
   const inflightKey = `${bot.id}:${ticker}`
+  if (evaluatingKeys.has(inflightKey)) return
+  evaluatingKeys.add(inflightKey)
+  try {
+    return await _evaluateBotInner(bot, ticker, inflightKey, simNow)
+  } finally {
+    evaluatingKeys.delete(inflightKey)
+  }
+}
+
+async function _evaluateBotInner(bot, ticker, inflightKey, simNow) {
 
   // Primary guard: in-memory (no DB hit on every tick). A key can go stale (e.g. a very
   // fast fill finalized before the guard was re-set), so confirm it against the DB at most
@@ -323,7 +337,6 @@ export async function evaluateBot(bot, ticker) {
   // paper_daily: once the bot has acted on this symbol at the current session's close, it is
   // done until the next close. Say so before the rules run, so the reason shown is accurate
   // (not "cooldown", which would suggest another trade within the hour).
-  const simNow = simulationConfig()
   const simSession = simNow.enabled ? await simSessionOrNull(simNow) : null
   if (simNow.enabled && simNow.mode === 'paper_daily') {
     if (simSession && (await prisma.execution.findFirst({ where: { botId: bot.id, ticker, simSession }, select: { id: true } }))) {
