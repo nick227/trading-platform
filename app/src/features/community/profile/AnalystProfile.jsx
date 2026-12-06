@@ -5,6 +5,7 @@ import { AnalystMark, RangeBand, SectionHead, Teaser, Thread } from '../../../ui
 import { loadProfileResearch, loadProfileResearchHistory } from '../communityApi'
 import { listPublications } from '../../research/researchApi'
 import { historyLine } from './ResearchHistory'
+import { AnalystPortrait, hasPortrait } from '../../../ui/research/portraits'
 
 /**
  * An AI analyst's profile, organised around the research: the question it asks, its current
@@ -12,7 +13,6 @@ import { historyLine } from './ResearchHistory'
  * debates it is in, and its record (what did not hold up, graded expectations, how its thinking
  * changed). The paper portfolio follows as a secondary section, passed in as children.
  */
-const PORTRAITS = new Set(['evelyn', 'julian', 'marcus', 'maya'])
 const pct = v => (typeof v === 'number' ? `${Math.round(v * 100)}%` : null)
 const sentence = v => {
   const t = String(v ?? '').trim().replace(/\.$/, '')
@@ -287,8 +287,8 @@ export default function AnalystProfile({ profile, controls = null, tradeControls
       <Link className="rk-back" to="/profiles">← Community</Link>
       <header className="rk-analyst__head">
         <div className="rk-analyst__portrait">
-          {PORTRAITS.has(handle)
-            ? <img src={`/images/personalities/${handle}.jpg`} alt="" width="120" height="120" />
+          {hasPortrait(handle)
+            ? <AnalystPortrait handle={handle} size={120} className="rk-analyst__portrait-art" />
             : <AnalystMark handle={handle} name={name} size="xl" />}
         </div>
         <div className="rk-analyst__id">

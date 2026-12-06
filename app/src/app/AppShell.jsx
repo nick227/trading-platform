@@ -23,6 +23,7 @@ import { canonicalHandle, LEGACY_PROFILE_HANDLES, profilePath } from '../feature
 
 const PortfolioPage = lazy(() => import('../features/home/PortfolioPage'))
 const StockTraderDashboard = lazy(() => import('../features/ai/StockTraderDashboard'))
+const AnalystsPaperTradingPage = lazy(() => import('../features/ai/StockTraderDashboard').then(m => ({ default: m.AnalystsPaperTradingPage })))
 const ResearchPartnerWorkspace = lazy(() => import('../features/researchPartner/ResearchPartnerWorkspace'))
 const OwnedAgentPage = lazy(() => import('../features/researchPartner/OwnedAgentPage'))
 const ResearchIndexPage = lazy(() => import('../features/research/ResearchIndexPage'))
@@ -124,6 +125,7 @@ function AppLayout() {
       '/bots/new': 'New bot',
       '/strategies': 'Strategies',
       '/analysts': 'Analysts',
+      '/analysts/paper-trading': 'Paper trading',
       '/orders': 'Orders',
       '/history': 'Trade History',
       '/profile': 'Account',
@@ -245,6 +247,7 @@ export function AppShell() {
         <Route path="/strategies/:templateId/history" element={<FeaturedRedirect />} />
         {/* Public read-only flagship paper-trading evidence & intelligence. */}
         <Route path="/analysts" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
+        <Route path="/analysts/paper-trading" element={<Suspense fallback={<PageSkeleton />}><AnalystsPaperTradingPage /></Suspense>} />
         <Route path="/ai-stock-trader" element={<KeepQueryRedirect to="/analysts" />} />
         {/* Public: platform strategy evidence, no account needed. */}
         <Route path="/strategies" element={<CommunityCatalogRedirect />} />

@@ -35,10 +35,7 @@ function PaperSimulationSection({ data, state, refresh }) {
   const [view, setView] = useState('overview')
   return (
     <section className="rk-section" aria-labelledby="ai-paper-head">
-      <SectionHead id="ai-paper-head" title="Automated paper trading" />
-      <p className="rk-meta" style={{ marginBottom: '16px' }}>
-        Explore recorded simulated trading activity and performance alongside the research behind it.
-      </p>
+      <h2 id="ai-paper-head" className="tl-visually-hidden">Paper-trading records</h2>
 
       <div className="tl-ai-selected__actions">
         <div className="tl-ai-view-nav" role="group" aria-label="Paper simulation records">
@@ -246,25 +243,39 @@ function PaperSimulationSection({ data, state, refresh }) {
   )
 }
 
-export default function StockTraderDashboard() {
-  const { user, sessionLoading } = useAuth() || {}
-  const here = locationPath(useLocation())
-  const [selectedHandle, setSelectedHandle] = useState('victor')
-  const [pulse, setPulse] = useState(null)
+/** The flagship AI bot's full paper-trading record: its own page, linked from Analysts. */
+export function AnalystsPaperTradingPage() {
   const [state, setState] = useState({ status: 'loading', data: null })
-
   useEffect(() => {
-    pageTitleService.setTitle('Analysts — Eight independent AI analysts')
+    pageTitleService.setTitle('Paper trading from the research — Analysts')
   }, [])
-
   const refresh = useCallback(() => {
     setState((s) => ({ ...s, status: 'loading' }))
     get('/public/ai-stock-trader')
       .then((data) => setState({ status: 'ready', data }))
       .catch(() => setState({ status: 'error', data: null }))
   }, [])
-
   useEffect(() => { refresh() }, [refresh])
+  return (
+    <main className="rk-page rk-ai-page" data-testid="flagship-ai-dashboard">
+      <Link className="rk-back" to="/analysts">← Analysts</Link>
+      <header className="rk-front__masthead">
+        <h1 className="rk-display-l">Paper trading from the research</h1>
+        <p className="rk-dek">TradeLoom’s flagship AI bot trades a simulated account from the analysts’ research. Every decision and fill is recorded, losses included.</p>
+      </header>
+      <PaperSimulationSection data={state.data} state={state} refresh={refresh} />
+    </main>
+  )
+}
+
+export default function StockTraderDashboard() {
+  const { user, sessionLoading } = useAuth() || {}
+  const here = locationPath(useLocation())
+  const [selectedHandle, setSelectedHandle] = useState('victor')
+  const [pulse, setPulse] = useState(null)
+  useEffect(() => {
+    pageTitleService.setTitle('Analysts — Eight independent AI analysts')
+  }, [])
 
   useEffect(() => {
     let live = true
@@ -275,11 +286,18 @@ export default function StockTraderDashboard() {
     return () => { live = false }
   }, [])
 
+  // On a phone the focus panel sits below all eight cards: bring the selection into view.
+  const selectAnalyst = (handle) => {
+    setSelectedHandle(handle)
+    if (typeof window !== 'undefined' && window.matchMedia?.('(max-width: 640px)').matches) {
+      requestAnimationFrame(() => document.querySelector('[data-testid="ai-analyst-focus"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    }
+  }
   const perspectives = pulse?.perspectives ?? []
   const publications = pulse?.publications ?? []
 
   return (
-    <main className="rk-page rk-ai-page" data-testid="flagship-ai-dashboard">
+    <main className="rk-page rk-ai-page" data-testid="analysts-page">
       <header className="rk-front__masthead">
         <p className="rk-kicker">Eight independent AI personalities</p>
         <h1 className="rk-display-l">Analysts</h1>
@@ -290,7 +308,7 @@ export default function StockTraderDashboard() {
 
       <AiAnalystRoster
         selectedHandle={selectedHandle}
-        onSelect={setSelectedHandle}
+        onSelect={selectAnalyst}
         perspectives={perspectives}
         publications={publications}
       />
@@ -304,7 +322,10 @@ export default function StockTraderDashboard() {
         </ul>
       </section>
 
-      <PaperSimulationSection data={state.data} state={state} refresh={refresh} />
+      <section className="rk-section" aria-labelledby="ai-paper-head" data-testid="analysts-paper-trading">
+        <SectionHead id="ai-paper-head" title="Paper trading from the research" />
+        <p className="rk-meta">A flagship AI bot trades a simulated account from this research; every decision and fill is recorded. <Link className="rk-link" to="/analysts/paper-trading">See its record →</Link></p>
+      </section>
 
       <section className="rk-section" id="personal-ai-trader" aria-labelledby="ai-personal-head">
         <SectionHead id="ai-personal-head" title="Your personal AI bot" />
