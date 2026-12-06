@@ -10,6 +10,7 @@ import { createAiUsageGovernor } from '../services/ai/aiUsageGovernor.js'
 import { PERSONALITY_METHODOLOGIES } from '../services/researchLedger/methodologies.js'
 import { researchBudgets } from '../services/researchWorkflows/budgets.js'
 import { runResearchSession, researchModel } from '../services/researchWorkflows/runner.js'
+import { syncExpectationGrades } from '../services/researchWorkflows/gradeSync.js'
 
 export const RESEARCH_WORKFLOW_CRON = '30 19 * * 1-5' // 7:30 PM ET, after Alpha Engine's nightly publish
 
@@ -25,6 +26,11 @@ export async function runResearchWorkflows({
     log.warn('[research_workflows] Alpha Engine session unavailable; skipping tonight')
     return { status: 'engine_unavailable', runs: [] }
   }
+  // Alpha Engine grades the expectations that came due before anyone writes, so each analyst
+  // reads tonight's grades as evidence. Grading needs no model call and no budget.
+  const grading = await syncExpectationGrades({ engine, session: at, prismaClient, log })
+    .catch(error => ({ status: 'error', reason: error.message, graded: [] }))
+  log.log(`[research_workflows] grades ${at}: ${grading.status}, ${grading.graded.length} recorded${grading.reason ? ` (${grading.reason})` : ''}`)
   const llm = provider ?? getProvider('openai')
   const runs = []
   // The skeptic runs last, so its challenges can target every thesis written this session.
@@ -36,5 +42,5 @@ export async function runResearchWorkflows({
     runs.push({ handle, status: run.status, reason: run.reason })
     log.log(`[research_workflows] ${handle} ${at}: ${run.status}${run.reason ? ` (${run.reason})` : ''}`)
   }
-  return { status: 'ran', session: at, runs }
+  return { status: 'ran', session: at, grading, runs }
 }

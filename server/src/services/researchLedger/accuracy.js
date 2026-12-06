@@ -48,5 +48,5 @@ export async function researchAccuracy({ prismaClient = prisma } = {}) {
   }
   expectations.sort((x, y) => String(y.closes ?? '').localeCompare(String(x.closes ?? '')))
   const total = [...analysts.values()].reduce((t, a) => ({ checked: t.checked + a.checked, passed: t.passed + a.passed, missed: t.missed + a.missed, awaiting: t.awaiting + a.awaiting }), { checked: 0, passed: 0, missed: 0, awaiting: 0 })
-  return { gradingAvailable: false, totals: total, analysts: [...analysts.values()], expectations: expectations.slice(0, 40) }
+  return { totals: total, analysts: [...analysts.values()], expectations: expectations.slice(0, 40) }
 }

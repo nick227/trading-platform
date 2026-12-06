@@ -1,8 +1,24 @@
 # Independent grading of agent expectations (proposal for Antigravity)
 
-Status: **TradeLoom side implemented** (this PR). **Alpha Engine side proposed**: needs
-Antigravity's agreement before either side builds further. No second gateway; the AE call goes
-through `alphaEngineEvidenceGateway.js` like the existing readers.
+Status: **live on both sides.** Alpha Engine shipped `POST /api/research/grade-checks`
+(alpha-engine-check-grades/v1) in AE #79 and extended it to more metrics in AE #91. TradeLoom
+calls it through `gradeExpectationChecks` in `alphaEngineEvidenceGateway.js`, and the nightly
+research job records grades (`services/researchWorkflows/gradeSync.js`) before any analyst runs.
+
+Wiring as built:
+
+- Ungraded checks whose anchor date has arrived are sent, oldest first, at most 100 per night.
+  Checks with a horizon over 63 sessions are held back (AE rejects them) until AE grades longer
+  horizons.
+- `graded` and `void` results are written by the `system` actor with AE's interval evaluation and
+  its comparison against AE's own range (`grade.evaluation`, `grade.baseline`); the watch item
+  becomes `reviewed` with a one-sentence outcome, and the grade is cited as `measured` engine
+  evidence on the item and its parent. `pending` checks are asked again the next night.
+- Metrics accepted on a check: `close_within_range`, `relative_return_within_range`,
+  `vix_within_range`, `vix_term_structure_state` (expectedState, predictedProbability),
+  `realized_vol_within_range`, `fundamental_metric_within_range` (fundamentalMetric).
+
+The sections below are the original proposal, kept for the reasoning.
 
 ## Why
 

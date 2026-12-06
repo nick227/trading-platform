@@ -294,22 +294,56 @@ export function assertTransition(kind, from, to) {
 }
 
 /**
- * A machine-checkable form of a watch item's expectation, gradeable from closes alone by Alpha
- * Engine: does the symbol's close `horizonSessions` after `anchorSession` land inside [lower, upper]?
+ * A machine-checkable form of a watch item's expectation, graded independently by Alpha Engine
+ * (alpha-engine-check-grades/v1). Ranged metrics: where the value lands `horizonSessions` after
+ * `anchorSession` (close, return relative to a benchmark, VIX level, realized volatility, or a
+ * reported fundamental). The term-structure metric states the VIX curve shape instead of a range.
  */
-export const CHECK_METRICS = Object.freeze(['close_within_range'])
+export const CHECK_METRICS = Object.freeze([
+  'close_within_range', 'relative_return_within_range', 'vix_within_range', 'vix_term_structure_state',
+  'realized_vol_within_range', 'fundamental_metric_within_range'
+])
+export const FUNDAMENTAL_CHECK_METRICS = Object.freeze(['revenue', 'operating_margin', 'net_margin', 'eps_diluted', 'revenue_yoy_pct'])
+const POSITIVE_RANGE = new Set(['close_within_range', 'vix_within_range', 'realized_vol_within_range'])
+const CHECK_SYMBOL = /^\^?[A-Z][A-Z0-9.-]{0,9}$/
 function expectationCheck(c) {
   if (c == null) return null
   if (typeof c !== 'object' || Array.isArray(c)) fail('check must be an object', 'check')
   const symbol = typeof c.symbol === 'string' ? c.symbol.trim().toUpperCase() : ''
-  if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(symbol)) fail('check.symbol is required', 'check.symbol')
+  if (!CHECK_SYMBOL.test(symbol)) fail('check.symbol is required', 'check.symbol')
   const metric = oneOf(c.metric, CHECK_METRICS, 'check.metric', { required: true })
   if (!/^\d{4}-\d{2}-\d{2}$/.test(c.anchorSession ?? '')) fail('check.anchorSession must be YYYY-MM-DD', 'check.anchorSession')
   if (!Number.isInteger(c.horizonSessions) || c.horizonSessions < 1 || c.horizonSessions > 252) fail('check.horizonSessions must be 1..252', 'check.horizonSessions')
+  // Key order is part of the frozen check, so the fields always come out in this order.
+  const out = { symbol, metric, anchorSession: c.anchorSession, horizonSessions: c.horizonSessions }
+  if (metric === 'vix_term_structure_state') {
+    out.expectedState = oneOf(c.expectedState, ['contango', 'flat', 'inverted'], 'check.expectedState', { required: true })
+    if (c.predictedProbability != null) {
+      const p = Number(c.predictedProbability)
+      if (!(p > 0 && p < 1)) fail('check.predictedProbability must be between 0 and 1', 'check.predictedProbability')
+      out.predictedProbability = p
+    }
+    return out
+  }
   const lower = Number(c.lower)
   const upper = Number(c.upper)
-  if (!Number.isFinite(lower) || !Number.isFinite(upper) || lower <= 0 || upper <= lower) fail('check needs 0 < lower < upper', 'check.lower')
-  return { symbol, metric, anchorSession: c.anchorSession, horizonSessions: c.horizonSessions, lower, upper }
+  if (!Number.isFinite(lower) || !Number.isFinite(upper) || upper <= lower) fail('check needs lower < upper', 'check.lower')
+  if (POSITIVE_RANGE.has(metric) && lower <= 0) fail('check needs 0 < lower < upper', 'check.lower')
+  out.lower = lower
+  out.upper = upper
+  if (metric === 'relative_return_within_range' && c.benchmarkSymbol != null) {
+    const bm = String(c.benchmarkSymbol).trim().toUpperCase()
+    if (!CHECK_SYMBOL.test(bm)) fail('check.benchmarkSymbol is invalid', 'check.benchmarkSymbol')
+    out.benchmarkSymbol = bm
+  }
+  if (metric === 'fundamental_metric_within_range') {
+    out.fundamentalMetric = oneOf(c.fundamentalMetric, FUNDAMENTAL_CHECK_METRICS, 'check.fundamentalMetric', { required: true })
+    if (c.deadlineSession != null) {
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(c.deadlineSession)) fail('check.deadlineSession must be YYYY-MM-DD', 'check.deadlineSession')
+      out.deadlineSession = c.deadlineSession
+    }
+  }
+  return out
 }
 /**
  * Corrections to a published finding. The original claim and basis never change; a correction
@@ -331,18 +365,48 @@ function corrections(value) {
   })
 }
 
-/** An independent grade of a check, written by the grading source (Alpha Engine), never by the agent. */
+const finite = v => (v == null || v === '' || !Number.isFinite(Number(v)) ? null : Number(v))
+/**
+ * An independent grade of a check, written by the grading source (Alpha Engine), never by the
+ * agent. `evaluation` is AE's interval scoring; `baseline` compares the analyst's range with AE's
+ * own range for the same period. Optional parts are omitted, not nulled, so a grade reads the same
+ * on every later revision.
+ */
 function expectationGrade(g) {
   if (g == null) return null
   if (typeof g !== 'object' || Array.isArray(g)) fail('grade must be an object', 'grade')
-  return {
+  const out = {
     result: oneOf(g.result, ['pass', 'fail', 'void'], 'grade.result', { required: true }),
-    observedClose: g.observedClose == null ? null : Number(g.observedClose),
+    observedClose: finite(g.observedClose),
     observedSession: typeof g.observedSession === 'string' ? g.observedSession.slice(0, 10) : null,
     source: oneOf(g.source, ['alpha-engine'], 'grade.source', { required: true }),
     sourceRef: text(g.sourceRef, 300, 'grade.sourceRef', { required: true }),
     reason: text(g.reason, 300, 'grade.reason')
   }
+  if (finite(g.anchorClose) != null) out.anchorClose = finite(g.anchorClose)
+  if (typeof g.observedState === 'string') out.observedState = g.observedState.slice(0, 20)
+  if (g.evaluation && typeof g.evaluation === 'object') {
+    const e = g.evaluation
+    out.evaluation = {
+      covered: e.covered === true,
+      missDirection: ['none', 'below', 'above'].includes(e.missDirection) ? e.missDirection : null,
+      missDistancePct: finite(e.missDistancePct),
+      positionInRange: finite(e.positionInRange),
+      intervalScore: finite(e.intervalScore)
+    }
+  }
+  if (g.baseline && typeof g.baseline === 'object' && g.baseline.available === true) {
+    const b = g.baseline
+    out.baseline = {
+      available: true,
+      method: text(b.method, 80, 'grade.baseline.method'),
+      lower: finite(b.lower),
+      upper: finite(b.upper),
+      covered: typeof b.covered === 'boolean' ? b.covered : null,
+      intervalScoreDiff: finite(b.intervalScoreDiff)
+    }
+  }
+  return out
 }
 
 export function normalizeBody(kind, body, status) {
