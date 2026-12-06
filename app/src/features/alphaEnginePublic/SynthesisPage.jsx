@@ -1,7 +1,7 @@
 import { Link, useParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadSynthesis } from './data'
+import { cleanScientificCopy, humanizeRecordId, loadSynthesis } from './data'
 import { Details } from './parts'
 
 const CONFIDENCE_LABEL = {
@@ -28,14 +28,23 @@ export default function SynthesisPage() {
   }
 
   const s = res.data.synthesis
-  const supportIds = s.supporting_record_ids ?? []
-  const negIds = s.negative_result_ids ?? []
-  const contraIds = [
-    ...new Set([
-      ...(s.contradicting_record_ids ?? []),
-      ...(s.contradiction_ids ?? []).map((cid) => (String(cid).startsWith('contradiction:') ? cid : `contradiction:${cid}`)),
-    ]),
-  ]
+  const citedById = Object.fromEntries((s.cited_studies ?? []).map((c) => [c.id, c]))
+  const studyTitle = (rid) => cleanScientificCopy(citedById[rid]?.title || humanizeRecordId(rid))
+
+  const supportIds = (s.cited_studies ?? []).filter((c) => c.role === 'supporting').map((c) => c.id)
+  const negIds = (s.cited_studies ?? []).filter((c) => c.role === 'negative').map((c) => c.id)
+  const contraFromCited = (s.cited_studies ?? []).filter((c) => c.role === 'contradiction').map((c) => c.id)
+
+  const supList = supportIds.length ? supportIds : (s.supporting_record_ids ?? [])
+  const negList = negIds.length ? negIds : (s.negative_result_ids ?? [])
+  const contraList = contraFromCited.length
+    ? contraFromCited
+    : [
+        ...new Set([
+          ...(s.contradicting_record_ids ?? []),
+          ...(s.contradiction_ids ?? []).map((cid) => (String(cid).startsWith('contradiction:') ? cid : `contradiction:${cid}`)),
+        ]),
+      ]
 
   return (
     <article className="rk-page--narrow aep-ed" data-testid="alpha-engine-synthesis-page">
@@ -75,21 +84,21 @@ export default function SynthesisPage() {
         </section>
       ))}
 
-      {(supportIds.length || negIds.length || contraIds.length) ? (
+      {(supList.length || negList.length || contraList.length) ? (
         <section className="aep-ed-section" aria-labelledby="syn-evidence-head">
           <SectionHead
             id="syn-evidence-head"
             title="Studies behind this conclusion"
             action={<Link to="/alpha-engine/graph">Explore in Knowledge Graph →</Link>}
           />
-          {supportIds.length ? (
+          {supList.length ? (
             <div className="aep-ed-group">
               <p className="rk-label">Supporting evidence</p>
               <ul className="aep-ed-list">
-                {supportIds.map((rid) => (
+                {supList.map((rid) => (
                   <li key={rid} className="aep-ed-row">
                     <div className="aep-ed-row__main">
-                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{studyTitle(rid)}</Link>
                     </div>
                     <span className="aep-ed-status aep-ed-status--pos">Supported</span>
                   </li>
@@ -97,14 +106,14 @@ export default function SynthesisPage() {
               </ul>
             </div>
           ) : null}
-          {negIds.length ? (
+          {negList.length ? (
             <div className="aep-ed-group">
               <p className="rk-label">Ruled out or did not hold up</p>
               <ul className="aep-ed-list">
-                {negIds.map((rid) => (
+                {negList.map((rid) => (
                   <li key={rid} className="aep-ed-row">
                     <div className="aep-ed-row__main">
-                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{studyTitle(rid)}</Link>
                     </div>
                     <span className="aep-ed-status">Did not hold</span>
                   </li>
@@ -112,14 +121,14 @@ export default function SynthesisPage() {
               </ul>
             </div>
           ) : null}
-          {contraIds.length ? (
+          {contraList.length ? (
             <div className="aep-ed-group">
               <p className="rk-label">Where evidence disagrees</p>
               <ul className="aep-ed-list">
-                {contraIds.map((rid) => (
+                {contraList.map((rid) => (
                   <li key={rid} className="aep-ed-row">
                     <div className="aep-ed-row__main">
-                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{rid}</Link>
+                      <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(rid)}`}>{studyTitle(rid)}</Link>
                     </div>
                     <span className="aep-ed-status aep-ed-status--neg">Disagreement</span>
                   </li>

@@ -2,21 +2,8 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadPipeline } from './data'
+import { cleanScientificCopy, loadPipeline, statusLabel } from './data'
 import { Details } from './parts'
-
-const STATUS_LABEL = {
-  supported: 'Supported',
-  published: 'Published',
-  queued: 'Queued',
-  running: 'Running',
-  experimental: 'Open',
-  open: 'Open',
-  unsupported: 'Did not hold',
-  not_supported: 'Did not hold',
-  failed: 'Failed',
-  cancelled: 'Cancelled',
-}
 
 export default function ExperimentsPipelineTab() {
   const res = useSection(loadPipeline, [])
@@ -102,7 +89,7 @@ export default function ExperimentsPipelineTab() {
                       </Link>
                     </h3>
                   </div>
-                  <span className="aep-ed-status">{STATUS_LABEL[r.status] ?? r.status}</span>
+                  <span className="aep-ed-status">{statusLabel(r.status)}</span>
                 </li>
               ))}
             </ul>
@@ -125,7 +112,7 @@ export default function ExperimentsPipelineTab() {
                     </Link>
                   </p>
                 </div>
-                <span className="aep-ed-status">Open</span>
+                <span className="aep-ed-status">Inconclusive</span>
               </li>
             ))}
           </ul>
@@ -146,7 +133,7 @@ export default function ExperimentsPipelineTab() {
                   </h3>
                 </div>
                 <span className={`aep-ed-status${item.status === 'supported' || item.status === 'published' ? ' aep-ed-status--pos' : ''}`}>
-                  {STATUS_LABEL[item.status] ?? item.status}
+                  {statusLabel(item.status)}
                 </span>
               </li>
             ))}

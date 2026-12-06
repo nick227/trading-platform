@@ -55,7 +55,7 @@ describe('EvaluationTab', () => {
     )
     expect(await screen.findByText('Interval Calibration & Daily Move-Size Reliability')).toBeInTheDocument()
     expect(screen.getByText('Latest Benchmarked Lab Run: knn_macro_v1')).toBeInTheDocument()
-    expect(screen.getByText('Deterministic Expectation Grading Framework')).toBeInTheDocument()
+    expect(screen.getByText('How expectations are graded')).toBeInTheDocument()
     expect(screen.getByText('vix_term_structure_state')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '21 sessions' }))
     expect(screen.getByText('v3')).toBeInTheDocument()

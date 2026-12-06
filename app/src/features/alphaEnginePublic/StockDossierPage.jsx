@@ -2,7 +2,7 @@ import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadStockDossier } from './data'
+import { cleanScientificCopy, loadStockDossier, statusLabel } from './data'
 import { MultiSeriesLineChart } from './SciCharts'
 import { pct } from './rules'
 
@@ -103,8 +103,10 @@ export default function StockDossierPage() {
 
   const analogs = d.historical_analogs ?? null
   const dist = analogs?.outcome_distribution ?? null
-  const records = d.scientific_evidence?.records ?? []
-  const syntheses = d.scientific_evidence?.syntheses ?? []
+  const evidence = d.scientific_evidence ?? {}
+  const records = evidence.records ?? []
+  const syntheses = evidence.syntheses ?? []
+  const contradictions = evidence.contradictions ?? []
   const gov = d.governance ?? {}
 
   return (
@@ -265,7 +267,7 @@ export default function StockDossierPage() {
         </section>
       ) : null}
 
-      {(syntheses.length || records.length) ? (
+      {(syntheses.length || records.length || contradictions.length) ? (
         <section className="aep-ed-section" aria-labelledby="dossier-research-head">
           <SectionHead id="dossier-research-head" title="Relevant Alpha Engine research" />
           <ul className="aep-ed-list">
@@ -283,6 +285,21 @@ export default function StockDossierPage() {
                 <span className="aep-ed-status">Synthesis</span>
               </li>
             ))}
+            {contradictions.slice(0, 2).map((c) => (
+              <li key={c.contradiction_id} className="aep-ed-row">
+                <div className="aep-ed-row__main">
+                  <h3 className="aep-ed-row__title">
+                    <Link to={`/alpha-engine/records/${encodeURIComponent(`contradiction:${c.contradiction_id}`)}`}>
+                      {tidyNumbers(cleanScientificCopy(c.title))}
+                    </Link>
+                  </h3>
+                  {c.plain_explanation ? (
+                    <p className="aep-ed-row__body">{tidyNumbers(cleanScientificCopy(c.plain_explanation))}</p>
+                  ) : null}
+                </div>
+                <span className="aep-ed-status aep-ed-status--neg">Disagreement</span>
+              </li>
+            ))}
             {records.slice(0, 6).map((r) => (
               <li key={r.record_id} className="aep-ed-row">
                 <div className="aep-ed-row__main">
@@ -292,7 +309,7 @@ export default function StockDossierPage() {
                     </Link>
                   </p>
                 </div>
-                <span className="aep-ed-status">{String(r.status || '').replace(/_/g, ' ')}</span>
+                <span className="aep-ed-status">{statusLabel(r.status)}</span>
               </li>
             ))}
           </ul>

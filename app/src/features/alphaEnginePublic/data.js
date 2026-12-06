@@ -100,6 +100,48 @@ export const loadGraph = (params = {}) => {
   return get(`/alpha-engine/public/graph${s ? `?${s}` : ''}`)
 }
 
+/** Canonical public status vocabulary used consistently across Alpha Engine tabs & dossiers. */
+export const STATUS_LABELS = {
+  supported: 'Supported',
+  pass: 'Supported',
+  unsupported: 'Did not hold',
+  not_supported: 'Did not hold',
+  closed: 'Did not hold',
+  failed: 'Did not hold',
+  cancelled: 'Did not hold',
+  inconclusive: 'Inconclusive',
+  experimental: 'Inconclusive',
+  open: 'Inconclusive',
+  mixed: 'Inconclusive',
+  tentative: 'Inconclusive',
+  insufficient_sample: 'Inconclusive',
+  regime_explained: 'Inconclusive',
+  sample_limited: 'Inconclusive',
+  unresolved: 'Inconclusive',
+  contradiction: 'Disagreement',
+  synthesis: 'Synthesis',
+  published: 'Synthesis',
+  calibration: 'Measured',
+  measured: 'Measured',
+  queued: 'In progress',
+  running: 'In progress',
+}
+
+export function statusLabel(raw, fallback = 'Inconclusive') {
+  const key = String(raw ?? '').trim().toLowerCase()
+  return STATUS_LABELS[key] ?? (raw ? String(raw).replace(/_/g, ' ') : fallback)
+}
+
+export function humanizeRecordId(id) {
+  const raw = String(id ?? '')
+  const body = raw.includes(':') ? raw.split(':').slice(1).join(' ') : raw
+  return body
+    .replace(/[:_]+/g, ' ')
+    .replace(/\bgt(\d+)\b/gi, '>$1')
+    .replace(/\blt(\d+)\b/gi, '<$1')
+    .trim()
+}
+
 /** Sanitize engine labels/descriptions against judgement-adjective words prohibited in public copy. */
 export function cleanScientificCopy(text) {
   return String(text ?? '')

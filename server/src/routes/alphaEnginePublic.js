@@ -444,7 +444,7 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
       if (!engine.getResearchIndustries) return unavailable(reply)
       const sector = request.query?.sector ? String(request.query.sector).trim().slice(0, 64) : undefined
       const tickers = request.query?.tickers ? String(request.query.tickers).trim().slice(0, 200) : undefined
-      const limit = Math.min(200, Math.max(1, Number(request.query?.limit || 80) || 80))
+      const limit = Math.min(200, Math.max(1, Number(request.query?.limit || 200) || 200))
       const params = { sector, tickers, limit }
       const data = await remember(`industries:${JSON.stringify(params)}`, () => engine.getResearchIndustries(params))
       return { data }

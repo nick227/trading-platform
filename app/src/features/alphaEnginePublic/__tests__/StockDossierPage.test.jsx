@@ -46,6 +46,7 @@ const getMock = vi.fn(async (path) => {
       },
       scientific_evidence: {
         syntheses: [{ synthesis_id: 'syn_corporate_fundamentals_and_drift', title: 'What Corporate Financial Statements Actually Tell Us', dek: 'High revenue growth alone did not predict post-filing drift.', topic: 'Corporate Fundamentals' }],
+        contradictions: [{ contradiction_id: 'contra_company_quality_vs_short_drift', title: 'Sectors differ in operating margins yet filings rarely predict 21-day drift', status: 'regime_explained', plain_explanation: 'Financial statements explain business durability rather than short-term drift.' }],
         records: [{ record_id: 'fundamental_study:fund_high_vs_low_rev_yoy_post_21s_ret', title: 'Post-filing 21s returns do not separate high vs low growth', status: 'unsupported' }],
       },
       limitations: ['SEC filings are indexed strictly by public SEC filed dates.'],
@@ -79,6 +80,8 @@ describe('StockDossierPage', () => {
     expect(screen.getByText('Profit margins')).toHaveAttribute('aria-selected', 'true')
     expect(screen.getByText('Comparable historical periods')).toBeInTheDocument()
     expect(screen.getByText('What Corporate Financial Statements Actually Tell Us')).toBeInTheDocument()
+    expect(screen.getByText('Sectors differ in operating margins yet filings rarely predict 21-day drift')).toBeInTheDocument()
+    expect(screen.getByText('Disagreement')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })

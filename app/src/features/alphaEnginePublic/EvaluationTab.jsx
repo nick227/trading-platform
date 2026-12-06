@@ -48,8 +48,8 @@ export default function EvaluationTab() {
 
   return (
     <div className="aep-ed" data-testid="alpha-engine-evaluation">
-      <nav className="aep-ed-crumb" aria-label="Evaluation breadcrumb">
-        <Link to="/alpha-engine/accuracy">← Accuracy summary</Link>
+      <nav className="aep-breadcrumb" aria-label="Evaluation breadcrumb">
+        <Link to="/alpha-engine/accuracy">← Consolidated Accuracy view</Link>
       </nav>
 
       <header className="aep-ed-lead">
@@ -164,7 +164,7 @@ export default function EvaluationTab() {
       </section>
 
       <section className="aep-ed-section" id="eval-grading-rubric" aria-labelledby="eval-rubric-head">
-        <SectionHead id="eval-rubric-head" title="Deterministic Expectation Grading Framework" />
+        <SectionHead id="eval-rubric-head" title="How expectations are graded" />
         <ul className="aep-ed-list">
           {rubric.map((item) => (
             <li key={item.metric} className="aep-ed-row">
