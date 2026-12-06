@@ -11,13 +11,23 @@ const VIEWS = [
   { key: 'analogs', label: 'Historical Analogs' },
 ]
 
+/**
+ * Unified Markets Research Surface (/alpha-engine/markets).
+ * Lets readers switch cleanly between time horizons, economic cycles, and historical analogs.
+ */
 export default function MarketsTab({ initialView = 'horizons' }) {
   const [searchParams, setSearchParams] = useSearchParams()
   const raw = searchParams.get('view') || initialView
   const view = VIEWS.some((v) => v.key === raw) ? raw : 'horizons'
 
+  const selectView = (nextView) => {
+    const p = new URLSearchParams(searchParams)
+    p.set('view', nextView)
+    setSearchParams(p, { replace: true })
+  }
+
   return (
-    <div data-testid="alpha-engine-markets">
+    <div className="aep-ed" data-testid="alpha-engine-markets">
       <div className="aep-ed-switch" role="tablist" aria-label="Market research view">
         {VIEWS.map((v) => (
           <button
@@ -26,7 +36,7 @@ export default function MarketsTab({ initialView = 'horizons' }) {
             role="tab"
             aria-selected={view === v.key}
             className={`aep-ed-switch__btn${view === v.key ? ' is-active' : ''}`}
-            onClick={() => setSearchParams({ view: v.key })}
+            onClick={() => selectView(v.key)}
           >
             {v.label}
           </button>

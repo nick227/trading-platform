@@ -6,12 +6,7 @@ vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 
 const GRAPH = {
   contract: 'alpha-engine-scientific-knowledge-graph/v1',
-  graph_sha256: 'abc123',
-  summary: {
-    total_nodes: 4,
-    total_edges: 2,
-    by_node_type: { dataset: 1, hypothesis: 1, experiment: 0, finding: 1, discovery: 0, open_question: 1 },
-  },
+  summary: { total_nodes: 4, total_edges: 2 },
   nodes: [
     { id: 'dataset:pit_v4', node_type: 'dataset', label: 'pit_v4 stock panel', family: 'stock', status: 'active' },
     { id: 'hypothesis:H01', node_type: 'hypothesis', label: 'Short-term 5d reversal', family: 'reversal', status: 'not_supported' },
@@ -36,7 +31,7 @@ const { default: KnowledgeGraphTab } = await import('../KnowledgeGraphTab')
 describe('KnowledgeGraphTab', () => {
   beforeEach(() => getMock.mockClear())
 
-  it('renders interactive knowledge graph, neighbor traversal, and dossier link without banned words', async () => {
+  it('focuses selected study, traverses connected neighbors, and links to dossier without banned words', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/alpha-engine/graph']}>
         <Routes>
@@ -44,9 +39,9 @@ describe('KnowledgeGraphTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Interactive Scientific Knowledge Graph')).toBeInTheDocument()
-    expect(screen.getByText('Open full dossier →')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: /motivates.*Multi-horizon 63s scaling/i }))
+    expect(await screen.findByText('Explore connections')).toBeInTheDocument()
+    expect(screen.getByText('Open full study →')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: /Motivates.*Multi-horizon 63s scaling/i }))
     expect(screen.getByRole('heading', { name: 'Multi-horizon 63s scaling' })).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })

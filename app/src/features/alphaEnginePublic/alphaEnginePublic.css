@@ -509,3 +509,8 @@
   .aep-peer-row { grid-template-columns: 1fr auto; gap: 4px 10px; }
   .aep-peer-row__track { grid-column: 1 / -1; order: 3; }
 }
+
+/* ── Markets & Knowledge Graph Explorer (MR F4) ───────────────────────── */
+.aep-graph-focus { padding: 4px 0 18px; }
+.aep-graph-desktop { display: none; margin-top: 16px; }
+@media (min-width: 760px) { .aep-graph-desktop { display: block; } }
