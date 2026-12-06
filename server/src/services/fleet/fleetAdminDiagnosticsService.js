@@ -130,19 +130,7 @@ export async function updatePlatformBotConfig(botId, patch = {}, { prismaClient 
     maxOrderNotional: Number(nextConfig.execution?.maxOrderNotional ?? nextConfig.maxOrderNotional ?? 0) || null,
   }
 
-  if (typeof prismaClient.botEvent?.create === 'function') {
-    await prismaClient.botEvent.create({
-      data: {
-        id: `evt_fleet_cfg_${randomUUID()}`,
-        botId: bot.id,
-        portfolioId: bot.portfolioId,
-        type: 'config_updated',
-        detail: `Updated platform fleet configuration (${after.symbols.length} symbols, $${after.maxOrderNotional ?? '—'} cap)`,
-        metadata: { platformFleet: true, actorUserId, before, after },
-      },
-    })
-  }
-
+  // The admin route records this change, with before/after, in the immutable admin audit log.
   return { botId: updated.id, config: updated.config, before, after }
 }
 
@@ -180,26 +168,7 @@ export async function setPlatformProfileBroadcasting(
     },
   })
 
-  if (typeof prismaClient.botEvent?.create === 'function') {
-    await prismaClient.botEvent.create({
-      data: {
-        id: `evt_fleet_bcast_${randomUUID()}`,
-        botId: bot.id,
-        portfolioId: bot.portfolioId,
-        type: broadcasting ? 'broadcasting_enabled' : 'broadcasting_paused',
-        detail: broadcasting
-          ? `Enabled broadcasting on @${profile.handle}`
-          : `Paused broadcasting on @${profile.handle}`,
-        metadata: {
-          platformFleet: true,
-          actorUserId,
-          profileId: profile.id,
-          handle: profile.handle,
-          revision: nextRevision,
-        },
-      },
-    })
-  }
+  // The admin route records this change in the immutable admin audit log.
 
   return {
     botId: bot.id,

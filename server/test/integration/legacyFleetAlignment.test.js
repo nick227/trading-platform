@@ -37,14 +37,17 @@ describe('legacy fleet members are aligned with platform provisioning', () => {
 
     const bot = await db.bot.findUnique({ where: { id: ids.botId } })
     expect(bot.config).toMatchObject({ allocatedAmount: PLATFORM_OPENING_CAPITAL, maxOrderNotional: 2000, tickers: ['SPY', 'QQQ', 'MSFT', 'JPM'] })
-    const [ev] = await db.botEvent.findMany({ where: { botId: ids.botId, type: 'config_updated' } })
-    expect(ev.metadata.before).toEqual({ tickers: ['SPY'], allocatedAmount: 10000, maxOrderNotional: 2000 })
+    const [audit] = await db.adminAuditLog.findMany({ where: { targetId: ids.botId } })
+    expect(audit).toMatchObject({ adminId: 'system', action: 'platform_fleet_opening_capital_aligned', targetType: 'bot' })
+    expect(audit.payload.before).toEqual({ tickers: ['SPY'], allocatedAmount: 10000, maxOrderNotional: 2000 })
+    // Bot event types are a closed database enum; the alignment adds none.
+    expect((await db.botEvent.findMany({ where: { botId: ids.botId } })).map((e) => e.type)).toEqual(['bot_resumed'])
 
     // Idempotent: a second start deposits nothing more and logs nothing more.
     const again = await ensurePlatformFleet({ prismaClient: db, includeAiPersonalities: false })
     expect(again.find((r) => r.templateId === 'tmpl_spy_trend_filter').aligned).toBeUndefined()
     expect(await db.portfolioCashEntry.findMany({ where: { portfolioId: ids.portfolioId } })).toHaveLength(1)
-    expect(await db.botEvent.findMany({ where: { botId: ids.botId, type: 'config_updated' } })).toHaveLength(1)
+    expect(await db.adminAuditLog.findMany({ where: { targetId: ids.botId } })).toHaveLength(1)
   })
 
   it('keeps the funding and settings of a member that has any order on record', async () => {
