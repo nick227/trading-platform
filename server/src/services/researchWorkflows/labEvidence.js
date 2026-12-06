@@ -7,7 +7,8 @@
  * Everything here is descriptive history, never a forecast; the summaries say so.
  */
 import {
-  fetchFundamentalIntelligence, fetchHistoricalAnalogs, fetchHorizonStatistics, fetchIndustryResearch, fetchMacroIntelligence
+  fetchContradictions, fetchFundamentalIntelligence, fetchHistoricalAnalogs, fetchHorizonStatistics, fetchIndustryResearch,
+  fetchMacroIntelligence, fetchStockDossier, fetchSyntheses
 } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 
 const pct = (x, d = 1) => (typeof x === 'number' && Number.isFinite(x) ? `${(x * 100).toFixed(d)}%` : 'n/a')
@@ -28,6 +29,29 @@ export function industryCache(engine) {
   return () => (pending ??= fetchIndustryResearch(engine).then(r => (r.status === 'available' ? r.data : null)).catch(() => null))
 }
 
+function quarterlyHistory(c) {
+  return [...(c?.history ?? [])].filter(h => h.period_type === 'quarterly' || h.form === '10-Q')
+    .sort((a, b) => String(a.period_end).localeCompare(String(b.period_end))).slice(-12)
+}
+
+async function sectorContext(industries, symbol, fallbackSector) {
+  const ind = await industries?.()
+  const peer = (ind?.companies ?? []).find(x => x.ticker === symbol)
+  const sector = (ind?.sectors ?? []).find(x => x.sector === (peer?.sector ?? fallbackSector))
+  const peers = sector ? (ind.companies ?? []).filter(x => x.sector === sector.sector) : []
+  return { peer, sector, peers, medianOf: key => sector?.benchmarks?.[key]?.median }
+}
+
+function fundamentalsChart(symbol, history, ctx, fallbackSector) {
+  return {
+    type: 'fundamentals', symbol, sector: ctx.sector?.sector ?? fallbackSector ?? null,
+    quarters: history.map(h => ({ period: h.period_end, filed: h.filed, revenue: r6(h.metrics?.revenue),
+      operatingMargin: r6(h.derived?.operating_margin), netMargin: r6(h.derived?.net_margin), revenueYoy: r6(h.derived?.revenue_yoy_pct) })),
+    peers: ctx.peers.slice(0, 16).map(x => ({ symbol: x.ticker, operatingMargin: r6(x.metrics?.operating_margin), revenueYoy: r6(x.metrics?.revenue_yoy_pct) })),
+    sectorMedian: ctx.sector ? { operatingMargin: r6(ctx.medianOf('operating_margin')), revenueYoy: r6(ctx.medianOf('revenue_yoy_pct')) } : null
+  }
+}
+
 export async function fundamentalsItem(engine, symbol, session, industries) {
   const r = await fetchFundamentalIntelligence(engine, { symbol, asOfSession: session })
   if (r.status !== 'available') return null
@@ -36,14 +60,11 @@ export async function fundamentalsItem(engine, symbol, session, industries) {
   if (!q) return null
   const m = q.metrics ?? {}
   const d = q.derived ?? {}
-  const history = [...(c.history ?? [])].filter(h => h.period_type === 'quarterly' || h.form === '10-Q')
-    .sort((a, b) => String(a.period_end).localeCompare(String(b.period_end))).slice(-12)
+  const history = quarterlyHistory(c)
   const margins = history.map(h => h.derived?.operating_margin).filter(v => typeof v === 'number')
 
-  const ind = await industries?.()
-  const peer = (ind?.companies ?? []).find(x => x.ticker === symbol)
-  const sector = (ind?.sectors ?? []).find(x => x.sector === (peer?.sector ?? c.sector))
-  const peers = sector ? (ind.companies ?? []).filter(x => x.sector === sector.sector) : []
+  const ctx = await sectorContext(industries, symbol, c.sector)
+  const { peer, sector, peers } = ctx
   const rank = key => {
     const vals = peers.map(x => x.metrics?.[key]).filter(v => typeof v === 'number').sort((a, b) => b - a)
     const v = peer?.metrics?.[key]
@@ -73,15 +94,119 @@ export async function fundamentalsItem(engine, symbol, session, industries) {
     title: `${symbol} reported fundamentals, ${q.form} filed ${q.filed}`,
     summary: text, asOfSession: session, symbol, evidence_kind: 'reported_filings',
     limitations: limits(r.data?.limitations),
-    chart: {
-      type: 'fundamentals', symbol, sector: sector?.sector ?? c.sector ?? null,
-      quarters: history.map(h => ({ period: h.period_end, filed: h.filed, revenue: r6(h.metrics?.revenue),
-        operatingMargin: r6(h.derived?.operating_margin), netMargin: r6(h.derived?.net_margin), revenueYoy: r6(h.derived?.revenue_yoy_pct) })),
-      peers: peers.slice(0, 16).map(x => ({ symbol: x.ticker, operatingMargin: r6(x.metrics?.operating_margin), revenueYoy: r6(x.metrics?.revenue_yoy_pct) })),
-      sectorMedian: sector ? { operatingMargin: r6(medianOf('operating_margin')), revenueYoy: r6(medianOf('revenue_yoy_pct')) } : null
-    }
+    chart: fundamentalsChart(symbol, history, ctx, c.sector)
   }
   return { kind: 'fundamentals', title: record.title, text, cite: { type: 'engine', record } }
+}
+
+const STUDY_WORD = Object.freeze({ supported: 'supported', not_supported: 'not supported', insufficient_sample: 'too few cases to tell', unsupported: 'not supported', closed: 'closed' })
+
+/**
+ * A company dossier: Alpha Engine's single file on one stock (SEC fundamentals, its place among
+ * sector peers, recent price behaviour and calibrated ranges, and the studies that apply to it).
+ * Cited as one item with the fundamentals chart; analysts may write fundamental checks from it.
+ */
+export async function dossierItem(engine, symbol, session, industries) {
+  const r = await fetchStockDossier(engine, symbol, { asOfSession: session })
+  if (r.status !== 'available' || !r.data?.fundamentals?.latest_quarterly) return null
+  const d = r.data
+  const f = d.fundamentals
+  const q = f.latest_quarterly
+  const m = q.metrics ?? {}
+  const dv = q.derived ?? {}
+  const t = d.uncertainty_and_behavior?.trailing ?? {}
+  const pr = d.uncertainty_and_behavior?.price_range?.horizons?.['21']
+  const pctile = d.industry_comparison?.company?.sector_percentiles ?? {}
+  const history = quarterlyHistory(f)
+  const ctx = await sectorContext(industries, symbol, f.sector)
+  const studies = (d.scientific_evidence?.records ?? []).slice(0, 3)
+    .map(x => `"${String(x.title).replace(/\?$/, '')}?": ${STUDY_WORD[x.status] ?? String(x.status).replace(/_/g, ' ')}`)
+  const text = [
+    `${d.identity?.name ?? symbol} (${symbol}, ${f.industry ?? f.sector}). ${q.form} for the quarter ended ${q.period_end}, filed ${q.filed}:`,
+    `revenue ${money(m.revenue)} (${signed(dv.revenue_yoy_pct)} y/y), operating margin ${pct(dv.operating_margin)}` +
+      `${typeof dv.operating_margin_yoy_bps === 'number' ? ` (${dv.operating_margin_yoy_bps >= 0 ? '+' : ''}${Math.round(dv.operating_margin_yoy_bps)} bps y/y)` : ''}, net margin ${pct(dv.net_margin)}` +
+      `${typeof m.eps_diluted === 'number' ? `, diluted EPS $${m.eps_diluted.toFixed(2)} (${signed(dv.eps_yoy_pct)} y/y)` : ''}.`,
+    Object.keys(pctile).length ? `Among ${f.sector} peers it ranks above ${Math.round(pctile.operating_margin ?? 0)}% on operating margin and ${Math.round(pctile.revenue_yoy_pct ?? 0)}% on revenue growth.` : null,
+    t.last_close != null ? `Price ${money(t.last_close)} on ${t.as_of_session}: ${signed(t.return_21s)} over a month, ${signed(t.return_63s)} over a quarter, annualized volatility ${pct(t.realized_vol_21s_ann)}.` : null,
+    pr ? `Calibrated one-month 80% range ${money(pr.lower80)} to ${money(pr.upper80)}.` : null,
+    studies.length ? `Alpha Engine studies that apply: ${studies.join('; ')}.` : null,
+    'Reported figures from SEC filings by filing date, and price ranges that describe uncertainty; none of it is a forecast.'
+  ].filter(Boolean).join(' ')
+  const record = {
+    recordType: 'company_dossier',
+    source_ref: `alpha-engine:dossier:${symbol}:${q.filed}:${String(d.dossier_sha256 ?? '').slice(0, 12) || session}`,
+    sourceContract: r.sourceContract, gatewayContract: r.gatewayContract, contentHash: r.contentHash,
+    title: `${symbol} company file: ${q.form} filed ${q.filed}`,
+    summary: text, asOfSession: session, symbol, evidence_kind: 'reported_filings',
+    limitations: limits(d.limitations),
+    chart: fundamentalsChart(symbol, history, ctx, f.sector)
+  }
+  return { kind: 'company_dossier', title: record.title, text, cite: { type: 'engine', record } }
+}
+
+/** Syntheses are one payload; fetch once per pack. */
+export function synthesisCache(engine) {
+  let pending = null
+  return () => (pending ??= fetchSyntheses(engine).then(r => (r.status === 'available' ? r : null)).catch(() => null))
+}
+const CONFIDENCE_WORD = Object.freeze({ high_evidence: 'strong evidence', moderate_evidence: 'moderate evidence', mixed_evidence: 'mixed evidence', low_evidence: 'limited evidence' })
+
+/** One of Alpha Engine's research syntheses (its plain-language summary of a whole topic), by topic. */
+export async function synthesisItem(syntheses, topic, session) {
+  const r = await syntheses?.()
+  const x = (r?.data?.syntheses ?? []).find(s => s.topic === topic || s.slug === topic || s.synthesis_id === topic)
+  if (!x) return null
+  const e = x.evidence_summary ?? {}
+  const text = [
+    `Alpha Engine synthesis "${x.title}" (${CONFIDENCE_WORD[x.confidence_label] ?? String(x.confidence_label ?? '').replace(/_/g, ' ')}; ${e.supporting_count ?? 0} supporting records, ${e.negative_count ?? 0} negative results, ${e.contradiction_count ?? 0} contradictions): ${x.dek}`,
+    ...(x.key_takeaways ?? []).slice(0, 3),
+    x.open_questions?.length ? `Still open: ${x.open_questions[0]}` : null,
+    x.limitations?.length ? `Limits: ${x.limitations[0]}` : null
+  ].filter(Boolean).join(' ')
+  const record = {
+    recordType: 'research_synthesis',
+    source_ref: `alpha-engine:synthesis:${x.synthesis_id}:${String(x.published_at ?? session).slice(0, 10)}`,
+    sourceContract: r.sourceContract, gatewayContract: r.gatewayContract, contentHash: r.contentHash,
+    title: `Alpha Engine synthesis: ${x.title}`,
+    summary: text, asOfSession: session, symbol: null, evidence_kind: 'research_synthesis',
+    limitations: limits(x.limitations),
+    link: `/alpha-engine/syntheses/${encodeURIComponent(x.slug ?? x.synthesis_id)}`
+  }
+  return { kind: 'research_synthesis', title: record.title, text, cite: { type: 'engine', record } }
+}
+
+const CONTRA_STATUS = Object.freeze({ regime_explained: 'explained by conditions', sample_limited: 'limited by sample size', unresolved: 'unresolved' })
+
+/**
+ * Alpha Engine's documented contradictions: two of its own results that disagree, and the condition
+ * that may explain why. Picks those touching the given tickers or sectors (or of the given kinds).
+ */
+export async function contradictionItems(engine, { tickers = [], sectors = [], kinds = [], limit = 2 }, session) {
+  const r = await fetchContradictions(engine, {})
+  if (r.status !== 'available') return []
+  const all = r.data?.contradictions ?? []
+  const score = c => (c.related_tickers ?? []).filter(t => tickers.includes(t)).length * 2 + (c.related_sectors ?? []).filter(x => sectors.includes(x)).length + (kinds.includes(c.kind) ? 1 : 0) + (c.status === 'unresolved' ? 0.5 : 0)
+  return all.map(c => [c, score(c)]).filter(([, n]) => n > 0).sort((a, b) => b[1] - a[1]).slice(0, limit).map(([c]) => {
+    const text = [
+      `Alpha Engine contradiction (${String(c.kind).replace(/_/g, ' ')}, ${CONTRA_STATUS[c.status] ?? c.status}): ${c.title}.`,
+      c.plain_explanation,
+      `One result: ${c.side_a?.claim} (${c.side_a?.metric_summary}). The other: ${c.side_b?.claim} (${c.side_b?.metric_summary}).`,
+      c.condition_explaining_difference ? `What may explain it: ${c.condition_explaining_difference}` : null
+    ].filter(Boolean).join(' ')
+    const record = {
+      recordType: 'research_contradiction',
+      source_ref: `alpha-engine:contradiction:${c.contradiction_id}:${String(r.data?.artifact_sha256 ?? session).slice(0, 12)}`,
+      sourceContract: r.sourceContract, gatewayContract: r.gatewayContract, contentHash: r.contentHash,
+      title: `Where Alpha Engine's evidence disagrees: ${c.title}`,
+      summary: text, asOfSession: session, symbol: null, evidence_kind: 'research_contradiction',
+      limitations: [],
+      chart: { type: 'contradiction', status: c.status, kind: c.kind, title: c.title,
+        sideA: { claim: c.side_a?.claim ?? null, metric: c.side_a?.metric_summary ?? null },
+        sideB: { claim: c.side_b?.claim ?? null, metric: c.side_b?.metric_summary ?? null },
+        condition: c.condition_explaining_difference ?? null }
+    }
+    return { kind: 'research_contradiction', title: record.title, text, cite: { type: 'engine', record } }
+  })
 }
 
 export async function analogsItem(engine, { mode = 'macro', symbol = 'SPY', horizon = 21 }, session) {
@@ -129,6 +254,8 @@ export async function horizonsItem(engine, symbol, session) {
     `${symbol} returns by holding period in Alpha Engine's pre-holdout history (${ds}):`,
     rows.map(x => `${HORIZON_WORD[x.horizon_sessions] ?? `${x.horizon_sessions} sessions`}: median ${signed(x.median_return, 2)}, 80% between ${signed(x.p10)} and ${signed(x.p90)}, up ${pct(x.pct_positive, 0)} of ${Number(x.independent_episodes).toLocaleString('en-US')} periods`).join('; ') + '.',
     rows[0].annualized_vol != null ? `Annualized volatility ${pct(rows[0].annualized_vol)}.` : null,
+    rows.some(x => x.sample_sufficiency && x.sample_sufficiency !== 'sufficient')
+      ? `Too few independent periods to rely on for: ${rows.filter(x => x.sample_sufficiency && x.sample_sufficiency !== 'sufficient').map(x => HORIZON_WORD[x.horizon_sessions] ?? `${x.horizon_sessions} sessions`).join(', ')}.` : null,
     'Longer horizons widen the range more slowly than they raise the median; this is history, not a forecast.'
   ].filter(Boolean).join(' ')
   const record = {

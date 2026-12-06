@@ -521,3 +521,11 @@
 .rk-cal__item--brief > .rk-cal__who { grid-column: 3 !important; grid-row: 1; margin: 0; align-self: center; }
 .rk-cal__when { font: 500 13px/1.3 var(--rk-ui); color: var(--rk-muted); }
 .rk-visually-hidden { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+/* Contradiction figure: two results side by side. */
+.rk-contra { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 1px; background: var(--rk-rule); border: 1px solid var(--rk-rule); }
+.rk-contra__side { background: var(--rk-paper, #fff); padding: 14px 16px; display: grid; gap: 6px; align-content: start; }
+.rk-contra__side .rk-label { margin: 0; }
+.rk-contra__metric { margin: 0; font: 600 18px/1.2 var(--rk-display); color: var(--rk-ink); }
+.rk-contra__why { margin: 12px 0 0; font: 400 14px/1.5 var(--rk-ui); color: var(--rk-ink-2); }
+@media (max-width: 520px) { .rk-contra { grid-template-columns: minmax(0, 1fr); } }

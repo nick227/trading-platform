@@ -79,7 +79,10 @@ export function Citations({ items }) {
       {items.map((c, i) => (
         <li key={i}>
           <div>
-            <p className="rk-cite__title">{c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a> : c.title}</p>
+            <p className="rk-cite__title">
+              {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
+                : c.link?.startsWith('/alpha-engine/') ? <Link to={c.link}>{c.title}</Link> : c.title}
+            </p>
             {c.summary ? <p className="rk-cite__summary">{tidyNumbers(c.summary)}</p> : null}
             <p className="rk-meta">
               <span className={`rk-rel rk-rel--${c.relation}`}>{REL[c.relation] ?? c.relation}</span>

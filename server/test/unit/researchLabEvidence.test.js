@@ -92,3 +92,59 @@ describe('Alpha Engine research in the analysts\' evidence', () => {
     expect(req('marcus').macro).toHaveLength(1)
   })
 })
+
+describe('company files, syntheses and contradictions', () => {
+  const full = {
+    ...engine,
+    getResearchStockDossier: async t => (t === 'ORCL' ? fixture('dossier-orcl') : Promise.reject(Object.assign(new Error('nf'), { statusCode: 404 }))),
+    getResearchSyntheses: async () => fixture('syntheses'),
+    getResearchContradictions: async () => fixture('contradictions')
+  }
+  const fullPack = request => buildEvidencePack({ handle: 'marcus', request, session: '2026-12-04', engine: full, prismaClient: null })
+
+  it('reads fundamentals as the company file where Alpha Engine has one, and plain filings otherwise', async () => {
+    const p = await fullPack({ fundamentals: ['ORCL'] })
+    expect(p.items.map(i => i.kind)).toEqual(['company_dossier'])
+    const noFile = await buildEvidencePack({ handle: 'eleanor', request: { fundamentals: ['ORCL'] }, session: '2026-12-04', prismaClient: null,
+      engine: { ...full, getResearchStockDossier: async () => { throw Object.assign(new Error('nf'), { statusCode: 404 }) } } })
+    expect(noFile.items.map(i => i.kind)).toEqual(['fundamentals'])
+    const [orcl] = p.items
+    expect(orcl.text).toMatch(/^Oracle Corp\. \(ORCL, Enterprise Software & Databases\)\. 10-Q for the quarter ended 2026-08-31, filed 2026-09-11: revenue \$\d+\.\dB \(\+29\.6% y\/y\), operating margin 34\.8%/)
+    expect(orcl.text).toMatch(/Among Technology peers it ranks above 56% on operating margin and 67% on revenue growth\./)
+    expect(orcl.text).toMatch(/Alpha Engine studies that apply: "Do sector-relative revenue leaders outperform slow peers after SEC filings\?": not supported/)
+    expect(orcl.cite.record).toMatchObject({ recordType: 'company_dossier', symbol: 'ORCL', chart: { type: 'fundamentals', symbol: 'ORCL' } })
+    expect(orcl.cite.record.chart.quarters.length).toBeGreaterThanOrEqual(4)
+    // A fundamental check may rest on a cited company file.
+    expect(fundamentalCheck({ symbol: 'ORCL', fundamentalMetric: 'operating_margin', lower: 30, upper: 38 }, 'ORCL', '2026-12-09', '2026-12-04', p))
+      .toMatchObject({ metric: 'fundamental_metric_within_range', lower: 0.3, upper: 0.38 })
+  })
+
+  it('cites a synthesis by topic with a link to its Alpha Engine page, and contradictions that touch the analyst\'s names', async () => {
+    const p = await fullPack({ syntheses: ['Open Questions & Conflicts'], contradictions: { tickers: ['NVDA'], kinds: ['regime_divergence'], limit: 2 } })
+    const [syn, ...contra] = p.items
+    expect(syn).toMatchObject({ kind: 'research_synthesis', title: 'Alpha Engine synthesis: Where Our Evidence Disagrees — Open Scientific Questions' })
+    expect(syn.text).toMatch(/^Alpha Engine synthesis "Where Our Evidence Disagrees[^"]*" \(mixed evidence; \d+ supporting records/)
+    expect(syn.cite.record.link).toBe('/alpha-engine/syntheses/where-our-evidence-disagrees')
+    expect(contra).toHaveLength(2)
+    expect(contra[0].text).toMatch(/^Alpha Engine contradiction \(methodological disagreement, explained by conditions\): Nearest-neighbor conformal ranges/)
+    expect(contra[0].text).toMatch(/One result: .+ The other: .+ What may explain it: /)
+    expect(contra[0].cite.record.chart).toMatchObject({ type: 'contradiction', sideA: { metric: 'Macro score change -3.2%' }, sideB: { metric: 'Stock score change +2.2%' } })
+    expect(contra[1].cite.record.chart.kind).toBe('regime_divergence')
+
+    const db = createMemoryPrisma()
+    const { evidence } = await citeEngineEvidence({ ownerKind: 'platform_agent', ownerId: 'marcus', record: syn.cite.record, session: '2026-12-04' }, { prismaClient: db })
+    expect(evidence).toMatchObject({ evidenceClass: 'measured', provenance: expect.objectContaining({ link: '/alpha-engine/syntheses/where-our-evidence-disagrees' }) })
+  })
+
+  it('gives every analyst the new research that fits their method', () => {
+    const req = h => WORKFLOWS[h].evidence(['NVDA', 'ORCL', 'AAPL', 'MSFT'], '2026-12-04')
+    expect(req('marcus')).toMatchObject({ syntheses: ['Open Questions & Conflicts'], contradictions: { limit: 3 } })
+    expect(req('victor').syntheses).toEqual(['Macroeconomic Regimes'])
+    expect(req('evelyn').syntheses).toEqual(['Time Horizons'])
+    expect(req('julian').syntheses).toEqual(['Directional Signals'])
+    expect(req('claire').syntheses).toEqual(['Corporate Fundamentals'])
+    expect(req('adrian').fundamentals).toHaveLength(1)
+    expect(req('eleanor').contradictions.kinds).toEqual(['subgroup_divergence'])
+    expect(req('maya').contradictions.tickers).toEqual(['NVDA', 'ORCL', 'AAPL', 'MSFT'])
+  })
+})

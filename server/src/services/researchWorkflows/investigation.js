@@ -63,7 +63,12 @@ export function allowedSymbols({ persona, state }) {
   return [...new Set([...(persona.symbols ?? []), ...state.theses, ...state.questions, ...state.watch].map(x => typeof x === 'string' ? x : x.symbol).filter(s => s && SYMBOL.test(s)))].slice(0, 24)
 }
 
-export function buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog = null, voice = null }) {
+/** Earlier investigations, one line each: what was asked and how it ended. */
+export function investigationHistoryLines(history = []) {
+  return history.map(h => `${h.session} ${h.question} -> ${h.conclusion}${h.summary ? `: ${String(h.summary).slice(0, 240)}` : ''}`)
+}
+
+export function buildPlanPrompt({ persona, methodology, session, leads, symbols, labCatalog = null, voice = null, history = [] }) {
   const system = [
     `You are ${persona.name}, a TradeLoom research agent. ${methodology.approach}`,
     ...(voice ? [`Your expertise: ${voice.expertise.join('; ')}. The question you always ask: ${voice.perspective}`] : []),
@@ -74,11 +79,12 @@ export function buildPlanPrompt({ persona, methodology, session, leads, symbols,
   ].join('\n')
   const user = [
     `Session ${session}.`, '', 'LEADS', ...(leads.length ? leads.map(l => `${l.ref} [${l.kind}] ${l.text}`) : ['(none: propose a new question from your methodology)']),
+    ...(history.length ? ['', 'YOUR EARLIER INVESTIGATIONS (do not repeat a refuted or settled line unless new evidence could change it)', ...investigationHistoryLines(history)] : []),
     '', 'EVIDENCE YOU CAN REQUEST',
     `- context (price ranges and base rates) for: ${symbols.join(', ')}`,
     `- regime (trend and market state) for: ${symbols.join(', ')}`,
     `- filings (SEC metadata and next-report estimate) for: ${symbols.join(', ')}`,
-    `- fundamentals (reported quarterly figures and sector rank) for: ${symbols.join(', ')}`,
+    `- fundamentals (the company file: reported figures, sector rank, recent behaviour, studies that apply) for: ${symbols.join(', ')}`,
     `- analogs (what followed the most similar past states over the next month) for: ${symbols.join(', ')}`,
     `- knowledge (Alpha Engine registry) categories: ${KNOWLEDGE_CATEGORIES.join(', ')}`,
     '', 'Return JSON: {"lead": "L1 or null", "question": "<the question you will investigate>", "hypothesis": "<what you expect to find>", "wouldSettle": "<the result that would answer it either way>",',

@@ -1,7 +1,11 @@
-import { describe, it, expect } from 'vitest'
+import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent } from '@testing-library/react'
+import { MemoryRouter } from 'react-router-dom'
+import { Citations } from '../kit'
 import { EvidenceChart, PriceSince, hasEvidenceChart } from '../charts'
 import series from './chartSeries.fixture.json'
+
+vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 
 // Chart series built by the server's evidence builders from real Alpha Engine responses (2026-12-04).
 const chart = type => series.find(s => s.chart.type === type).chart
@@ -42,5 +46,21 @@ describe('research charts', () => {
     render(<><EvidenceChart chart={chart('regimes')} /><EvidenceChart chart={chart('fundamentals')} /></>)
     expect(screen.getAllByText('Pause or neutral').length).toBeGreaterThan(0)
     expect(screen.getByText('ORCL operating margin')).toBeTruthy()
+  })
+
+  it('sets two disagreeing Alpha Engine results side by side, with what may explain them', () => {
+    const chart = { type: 'contradiction', status: 'regime_explained', kind: 'methodological_disagreement', title: 'Nearest-neighbor ranges help indexes but not stocks',
+      sideA: { claim: 'kNN calibration improves index ranges.', metric: 'Macro score change -3.2%' }, sideB: { claim: 'It degrades single-stock ranges.', metric: 'Stock score change +2.2%' },
+      condition: 'Single stocks jump on company news.' }
+    render(<EvidenceChart chart={chart} />)
+    expect(screen.getByText('Where the evidence disagrees: Nearest-neighbor ranges help indexes but not stocks')).toBeTruthy()
+    expect(screen.getByText('Explained by conditions')).toBeTruthy()
+    expect(screen.getByText('Macro score change -3.2%')).toBeTruthy()
+    expect(screen.getByText('Stock score change +2.2%')).toBeTruthy()
+  })
+
+  it('links a cited Alpha Engine synthesis to its page', () => {
+    render(<MemoryRouter><Citations items={[{ relation: 'informs', title: 'Alpha Engine synthesis: Where Our Evidence Disagrees', sourceKind: 'engine', link: '/alpha-engine/syntheses/where-our-evidence-disagrees' }]} /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Alpha Engine synthesis: Where Our Evidence Disagrees' }).getAttribute('href')).toBe('/alpha-engine/syntheses/where-our-evidence-disagrees')
   })
 })
