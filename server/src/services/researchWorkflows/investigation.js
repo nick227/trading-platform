@@ -71,9 +71,11 @@ export function buildPlanPrompt({ persona, methodology, session, leads, symbols,
     `- context (price ranges and base rates) for: ${symbols.join(', ')}`,
     `- regime (trend and market state) for: ${symbols.join(', ')}`,
     `- filings (SEC metadata and next-report estimate) for: ${symbols.join(', ')}`,
+    `- fundamentals (reported quarterly figures and sector rank) for: ${symbols.join(', ')}`,
+    `- analogs (what followed the most similar past states over the next month) for: ${symbols.join(', ')}`,
     `- knowledge (Alpha Engine registry) categories: ${KNOWLEDGE_CATEGORIES.join(', ')}`,
     '', 'Return JSON: {"lead": "L1 or null", "question": "<the question you will investigate>", "hypothesis": "<what you expect to find>", "wouldSettle": "<the result that would answer it either way>",',
-    ` "retrieve": {"context": ["<ticker>"], "regime": ["<ticker>"], "filings": ["<ticker>"], "knowledge": ["<category>"]}${labCatalog ? ', "experiment": {"hypothesis": "<testable claim that can fail>", "target": "<lab target>", "method": "ridge", "inputs": ["<expression>"], "family": "<short_slug>"} (omit unless needed)' : ''}} (at most ${PER_TYPE} per list)`
+    ` "retrieve": {"context": ["<ticker>"], "regime": ["<ticker>"], "filings": ["<ticker>"], "fundamentals": ["<ticker>"], "analogs": ["<ticker>"], "knowledge": ["<category>"]}${labCatalog ? ', "experiment": {"hypothesis": "<testable claim that can fail>", "target": "<lab target>", "method": "ridge", "inputs": ["<expression>"], "family": "<short_slug>"} (omit unless needed)' : ''}} (at most ${PER_TYPE} per list)`
   ].join('\n')
   return { system, user }
 }
@@ -96,6 +98,8 @@ export function normalizePlan(raw, { leads, symbols }) {
       context: pick(r.context, sym).map(s => s.toUpperCase()),
       regime: pick(r.regime, sym).map(s => s.toUpperCase()),
       filings: pick(r.filings, sym).map(s => s.toUpperCase()),
+      fundamentals: pick(r.fundamentals, sym).map(s => s.toUpperCase()),
+      analogs: pick(r.analogs, sym).map(s => ({ mode: 'ticker', symbol: s.toUpperCase(), horizon: 21 })),
       knowledge: pick(r.knowledge, c => KNOWLEDGE_CATEGORIES.includes(c)).map(category => ({ category }))
     }
   }
@@ -110,6 +114,8 @@ export function mergeRequest(baseline, plan) {
     knowledge: uniq(plan.retrieve.knowledge, baseline.knowledge, k => JSON.stringify(k)),
     context: uniq(plan.retrieve.context, baseline.context),
     regime: uniq(plan.retrieve.regime, baseline.regime),
-    filings: uniq(plan.retrieve.filings, baseline.filings)
+    filings: uniq(plan.retrieve.filings, baseline.filings),
+    fundamentals: uniq(plan.retrieve.fundamentals, baseline.fundamentals),
+    analogs: uniq(plan.retrieve.analogs, baseline.analogs, a => `${a.mode}:${a.symbol}:${a.horizon}`)
   }
 }

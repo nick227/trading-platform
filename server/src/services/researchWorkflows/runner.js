@@ -194,6 +194,26 @@ function engineRangeBounds(pack, symbol, sessions) {
 }
 const numeric = v => Number.isFinite(Number(v)) && Number(v) > 0
 
+const FUNDAMENTAL_METRICS = new Set(['revenue_yoy_pct', 'operating_margin', 'net_margin', 'eps_diluted'])
+/**
+ * An expectation about the next reported number, graded by Alpha Engine from the first SEC filing
+ * after today (deadline: 45 days after the event). Only for a company whose fundamentals were cited
+ * this session. Ratios are decimals; a bound written as a percentage (31 for 31%) is converted.
+ */
+export function fundamentalCheck(raw, symbol, eventDate, session, pack) {
+  const sym = String(raw.symbol ?? symbol ?? '').toUpperCase()
+  if (!pack.items.some(i => i.kind === 'fundamentals' && i.cite?.record?.symbol === sym)) return null
+  const metric = raw.fundamentalMetric
+  if (!FUNDAMENTAL_METRICS.has(metric)) return null
+  let lower = Number(raw.lower)
+  let upper = Number(raw.upper)
+  if (!Number.isFinite(lower) || !Number.isFinite(upper)) return null
+  if (metric !== 'eps_diluted' && (Math.abs(lower) > 1.5 || Math.abs(upper) > 1.5)) { lower /= 100; upper /= 100 }
+  if (!(upper > lower)) return null
+  return { symbol: sym, metric: 'fundamental_metric_within_range', anchorSession: session, horizonSessions: 63, lower, upper,
+    fundamentalMetric: metric, deadlineSession: addDays(eventDate, 45) }
+}
+
 const CONCLUSIONS = Object.freeze(['answered', 'refuted', 'inconclusive', 'contradicted'])
 
 /** The investigated question lives in the ledger: an existing open question moves to investigating, a new one is opened. */
@@ -314,6 +334,7 @@ function buildPrompt({ handle, profile = agentProfile(handle), methodology, work
     ' "questions": [{"op": "open", "objective": "O1", "thesis": "T1", "title": "<short title>", "question": "<the question>", "whyItMatters": "<why>", "method": "<what evidence would answer it>", "dueBy": "YYYY-MM-DD"},',
     '               {"op": "answer", "question": "Q1", "answer": "<the answer>", "evidence": [...]}],',
     ' "watchItems": [{"op": "open", "thesis": "T1", "title": "<e.g. NVDA Q3 earnings, or November CPI release>", "symbol": "<ticker; required for earnings>", "eventType": "earnings|macro|filing|price_condition|regime|scheduled_review|other", "eventDate": "YYYY-MM-DD", "expectation": "<concrete, checkable expectation written now>", "plannedResponse": "<what you will do with the result>", "check": {"symbol": "<ticker>", "metric": "close_within_range", "horizonSessions": 5, "lower": "<bound from cited evidence>", "upper": "<bound from cited evidence>"}},',
+    '                {"op": "open", ...same fields..., "check": {"symbol": "<ticker whose fundamentals are cited>", "metric": "fundamental_metric_within_range", "fundamentalMetric": "revenue_yoy_pct|operating_margin|net_margin|eps_diluted", "lower": "<decimal, e.g. 0.30 for 30%>", "upper": "<decimal>"}} (an expectation about the next reported number, graded from the next SEC filing),',
     '                {"op": "review", "watch": "W1", "outcome": "<what happened, from the evidence>", "expectationMet": "yes|partly|no|unclear"}],',
     ...(view.peers.length ? [' "challenges": [{"target": "P1", "title": "<short title>", "argument": "<what is unsupported>", "withdrawIf": "<what would withdraw the challenge>", "evidence": [...]}],'] : []),
     ...(view.incoming.length ? [' "responses": [{"challenge": "C1", "stance": "accept|partially_accept|rebut", "response": "<your reply, with reasons>", "thesisAction": "revised|kept|closed", "evidence": [...]}],'] : []),
@@ -491,7 +512,10 @@ export async function applyProposal({ handle, profile = agentProfile(handle), se
       if (grounded && Math.abs(new Date(w.eventDate) - new Date(grounded)) > 21 * 86400000) w.eventDate = grounded
       // The check anchors on the (possibly snapped) event date. A malformed check is dropped, never guessed.
       let check = null
-      if (w.check && typeof w.check === 'object') {
+      if (w.check && typeof w.check === 'object' && w.check.metric === 'fundamental_metric_within_range') {
+        check = fundamentalCheck(w.check, sym, w.eventDate, session, pack)
+        if (!check) fail('watch_check', 'fundamental check dropped: needs cited fundamentals for the symbol, a metric (revenue_yoy_pct, operating_margin, net_margin, eps_diluted) and lower < upper', title)
+      } else if (w.check && typeof w.check === 'object') {
         const c = { symbol: String(w.check.symbol ?? sym ?? '').toUpperCase(), metric: 'close_within_range', anchorSession: w.eventDate,
           horizonSessions: Number(w.check.horizonSessions), lower: Number(w.check.lower), upper: Number(w.check.upper) }
         if (!(numeric(c.lower) && numeric(c.upper))) Object.assign(c, engineRangeBounds(pack, c.symbol, c.horizonSessions) ?? {})

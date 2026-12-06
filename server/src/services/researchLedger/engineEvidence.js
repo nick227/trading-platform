@@ -18,7 +18,10 @@ import { recordEvidence } from './ledger.js'
 const STATUS_CLASS = {
   supported: 'supported', unsupported: 'rejected', closed: 'rejected', experimental: 'experimental', calibration: 'measured'
 }
-const RECORD_CLASS = { base_rates: 'measured', portfolio_risk: 'measured', market_regime: 'descriptive', research_knowledge: 'measured' }
+const RECORD_CLASS = {
+  base_rates: 'measured', portfolio_risk: 'measured', market_regime: 'descriptive', research_knowledge: 'measured',
+  fundamentals: 'measured', horizon_statistics: 'measured', macro_regimes: 'measured', historical_analogs: 'descriptive'
+}
 
 export function evidenceClassOf(recordOrFinding) {
   if (recordOrFinding?.category) return STATUS_CLASS[recordOrFinding.status] ?? 'experimental'
@@ -59,7 +62,10 @@ export async function citeEngineEvidence({ ownerKind, ownerId, record, session }
       contract: p.provenanceContract, sourceContract: record.sourceContract ?? record.contract ?? null,
       gatewayContract: record.gatewayContract ?? null, evidenceKind: p.evidenceKind, contentHash: p.contentHash,
       asOfSession: record.asOfSession ?? null, symbol: record.symbol ?? null,
-      category: record.category ?? null, status: record.status ?? null, limitations: p.limitations
+      category: record.category ?? null, status: record.status ?? null, limitations: p.limitations,
+      // The numbers a publication may chart: exactly what was cited, nothing fetched later.
+      // Provenance is capped at 8 KB, so an oversized series is dropped rather than failing the citation.
+      ...(record.chart && JSON.stringify(record.chart).length <= 5000 ? { chart: record.chart } : {})
     }
   }, opts)
 }

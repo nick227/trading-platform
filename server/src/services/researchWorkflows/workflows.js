@@ -25,6 +25,10 @@ export function weekday(session) {
  *   regime:    symbols whose dated regime + market state is read
  *   context:   symbols whose calibrated ranges + base rates are read
  *   filings:   symbols whose recent SEC filing metadata is read
+ *   fundamentals: symbols whose reported quarterly figures and sector rank are read
+ *   analogs:   { mode: macro|ticker, symbol, horizon } historical analogs (what followed similar states)
+ *   horizons:  symbols whose return distribution by holding period (1 to 63 sessions) is read
+ *   macro:     { asset, horizon } returns by macro regime, with which differences survived testing
  *   peers:     other agents' open theses (skeptic)
  */
 export const WORKFLOWS = Object.freeze({
@@ -34,12 +38,15 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'directional_hypothesis' }],
       regime: ['SPY', 'QQQ', ...rotate(u.filter(x => !['SPY', 'QQQ'].includes(x)), s, 2, 'evelyn')],
-      context: ['SPY']
+      context: ['SPY'],
+      horizons: ['SPY', 'QQQ'],
+      analogs: [{ mode: 'macro', symbol: 'SPY', horizon: 63 }]
     }),
     steps: [
       'Check whether the index trend (SPY, QQQ) is confirmed: regime, how long it has held, and the recent regime history.',
       'Compare with what the engine has tested about trend and momentum ideas, and say plainly what that evidence does and does not support.',
       'Keep one core-allocation thesis current: target exposure, the evidence for it, and the specific break that would lower it.',
+      'Size what a confirmed trend has historically delivered from the holding-period statistics, and check the quarter-ahead historical analogs: say plainly when they disagree with the trend.',
       'Raise or answer a question when a blue chip diverges from the index trend.'
     ],
     finding: 'Publish what the regime and registry evidence say about whether the index trend is confirmed, and what that means for core exposure.',
@@ -51,11 +58,14 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'price_range' }],
       regime: ['SPY', 'TLT', 'GLD', ...rotate(u.filter(x => !['SPY', 'TLT', 'GLD'].includes(x)), s, 2, 'victor')],
-      context: ['SPY']
+      context: ['SPY'],
+      macro: [{ asset: 'SPY', horizon: 21 }],
+      analogs: [{ mode: 'macro', symbol: 'SPY', horizon: 21 }]
     }),
     steps: [
       'Name the current macro regime from the regime and market-state evidence (VIX level, VIX/VIX3M term ratio, SPY realized volatility, trend states of equities, bonds and gold).',
       'List the specific signals that would change the regime call.',
+      'Check the call against the macro regime tables and the historical analogs: say which regime differences survived testing and which did not, and never present an untested difference as an edge.',
       'Track upcoming macro releases (CPI, jobs, FOMC) as watch items; their dates are your estimates and are labeled estimated.',
       'Keep one regime thesis and one allocation thesis consistent with each other.'
     ],
@@ -68,11 +78,13 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'directional_hypothesis' }, { category: 'forward_strategy' }],
       regime: rotate(u, s, 3, 'julian'),
-      context: rotate(u, s, 1, 'julian-ctx')
+      context: rotate(u, s, 1, 'julian-ctx'),
+      analogs: rotate(u, s, 1, 'julian-analog').map(symbol => ({ mode: 'ticker', symbol, horizon: 21 }))
     }),
     steps: [
       'Turn each momentum or catalyst idea into a forward test: a dated question with what result would count as confirmation and what as failure.',
       'Before proposing any idea, check the engine registry: if a similar hypothesis was already tested and rejected, cite it and either drop the idea or say what is different.',
+      'Before setting a forward test\'s success threshold, check what followed the most similar past states (historical analogs), so the test does not count something that happens most of the time anyway.',
       'Resolve forward tests whose date has arrived using only the evidence provided, and publish a finding for each resolved test, including failures.',
       'When an idea differs from what the registry already rejected, commission it as an Alpha Engine laboratory experiment (pre-registered, screened without the holdout) instead of arguing for it: keep one experiment running when you have an untested idea.'
     ],
@@ -85,12 +97,14 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'directional_hypothesis', status: 'unsupported' }],
       context: rotate(u, s, 2, 'claire'),
-      filings: rotate(u, s, 2, 'claire')
+      filings: rotate(u, s, 2, 'claire'),
+      fundamentals: rotate(u, s, 2, 'claire')
     }),
     steps: [
       'For each company in focus, write down in advance the entry level you would accept, anchored to the engine\'s 21-session 80% range (for example near its lower bound), and why.',
       'Use the historical base rates to state how often similar situations moved meaningfully; do not claim direction the engine has not validated.',
-      'Note new filings and open a question when one could change your view of the business; you have filing dates and types, not their contents.'
+      'Judge business quality from the reported fundamentals: margins and growth, their trend over recent quarters, and where the company ranks in its sector.',
+      'Note new filings and open a question when one could change your view of the business; you have filing dates, types and the reported figures, not the filing text.'
     ],
     finding: 'Publish, for a company in focus with range evidence, the entry level you would accept and how it relates to the cited range.',
     must: 'Each company thesis must carry a written entry discipline tied to a cited range, and say what would invalidate the business case.'
@@ -101,11 +115,14 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'price_range' }],
       regime: rotate(u, s, 2, 'adrian'),
-      context: rotate(u, s, 2, 'adrian-ctx')
+      context: rotate(u, s, 2, 'adrian-ctx'),
+      analogs: rotate(u, s, 1, 'adrian-ctx').map(symbol => ({ mode: 'ticker', symbol, horizon: 21 })),
+      horizons: rotate(u, s, 1, 'adrian-ctx')
     }),
     steps: [
       'For high-beta names in focus, describe the trend (regime) and the size of normal moves (5- and 21-session ranges).',
       'Every growth thesis must state its exit before entry: the range bound or regime break that ends it.',
+      'Before setting an exit, compare the normal move with what followed similar past setups for the same name (historical analogs) and with its longer holding-period ranges.',
       'Review open theses whose exit conditions are now met, and close them honestly.'
     ],
     finding: 'Publish, for a name in focus, the normal move size (cited range) and the exit level it implies.',
@@ -117,11 +134,13 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'base_rates' }, { category: 'price_range' }],
       context: rotate(u, s, 3, 'maya'),
-      filings: rotate(u, s, 3, 'maya')
+      filings: rotate(u, s, 3, 'maya'),
+      fundamentals: rotate(u, s, 2, 'maya')
     }),
     steps: [
       'Keep a forward calendar: each company in focus needs an upcoming earnings watch item. Dates are your estimates from the company\'s usual reporting pattern and are always labeled estimated.',
       'Before each event, write the expectation in measurable terms relative to the engine\'s range (for example: the 5-session move stays inside the 80% range) and the planned response.',
+      'When reported fundamentals are cited, an earnings expectation can also be about the number itself (revenue growth or operating margin against the recent quarters), with a fundamental check so Alpha Engine grades it from the next filing.',
       'After an event has occurred, review it: compare the frozen expectation with the evidence and grade it (yes, partly, no, unclear).'
     ],
     finding: 'Publish, for an upcoming report, the measurable pre-event expectation tied to the cited range, or grade an event that occurred.',
@@ -133,10 +152,13 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ status: 'unsupported' }, { category: 'closed_path' }],
       peers: true,
-      regime: rotate(u, s, 2, 'marcus')
+      regime: rotate(u, s, 2, 'marcus'),
+      analogs: [{ mode: 'macro', symbol: 'SPY', horizon: 21 }],
+      macro: [{ asset: 'SPY', horizon: 21 }]
     }),
     steps: [
       'Read the other agents\' open theses and pick the one or two weakest: thin evidence, missing invalidation, or a claim the engine registry already rejected.',
+      'Test regime and trend claims against what actually followed similar conditions (historical analogs) and against which macro regime differences survived testing.',
       'Challenge them with cited evidence: say exactly what is unsupported and what would make you withdraw the challenge.',
       'Publish a finding when a challenge shows a claim rests on a rejected or untested idea.'
     ],
@@ -149,15 +171,17 @@ export const WORKFLOWS = Object.freeze({
     evidence: (u, s) => ({
       knowledge: [{ category: 'base_rates' }],
       filings: rotate(u, s, 3, 'eleanor'),
+      fundamentals: rotate(u, s, 3, 'eleanor'),
       context: rotate(u, s, 2, 'eleanor')
     }),
     steps: [
-      'List the new filings for companies in focus (type and date). You see filing metadata, not the text: say what each filing could reveal and open a question about it.',
+      'List the new filings for companies in focus (type and date). You see filing metadata and the figures Alpha Engine extracted from them (revenue, margins, EPS, balance sheet, sector rank), not the filing text.',
+      'Read the business from those reported figures: is revenue growing, are margins holding, how does the company rank in its sector, and what in the next filing would break the ownership case. That expectation can carry a fundamental check so Alpha Engine grades it from the filing.',
       'Keep one ownership thesis per company: why the business is worth owning and which filing result would break that case.',
       'Use base rates and ranges only for context on how much prices usually move, never as a reason to own a business.'
     ],
     finding: 'Publish which new filing matters for an ownership thesis and the specific question it raises.',
-    must: 'Do not claim knowledge of filing contents; questions about filings must say what would be checked.'
+    must: 'Cite reported figures by filing and date; do not claim knowledge of filing text beyond them. Questions about filings must say what would be checked.'
   }
 })
 

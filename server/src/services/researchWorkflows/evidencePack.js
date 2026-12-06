@@ -9,8 +9,11 @@ import {
 } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { fetchSecFilingsEvidence } from '../ai/evidence/secFilingsEvidenceFetcher.js'
 import { findingRecord } from '../researchLedger/engineEvidence.js'
+import { analogsItem, fundamentalsItem, horizonsItem, industryCache, macroItem } from './labEvidence.js'
 
 const MAX_ITEMS = 24
+// Alpha Engine's longer research summaries carry more numbers; they get more room.
+const LONG_KINDS = new Set(['fundamentals', 'historical_analogs', 'horizon_statistics', 'macro_regimes'])
 const pct = x => (typeof x === 'number' ? `${(x * 100).toFixed(1)}%` : 'n/a')
 const usd = x => (typeof x === 'number' ? `$${x.toFixed(2)}` : 'n/a')
 
@@ -43,7 +46,7 @@ export async function buildEvidencePack({ handle, request, session, engine, pris
   const estimates = {}
   const add = (kind, title, text, cite) => {
     if (items.length >= MAX_ITEMS) return
-    items.push({ ref: `E${items.length + 1}`, kind, title: String(title).slice(0, 200), text: String(text).slice(0, 700), cite })
+    items.push({ ref: `E${items.length + 1}`, kind, title: String(title).slice(0, 200), text: String(text).slice(0, LONG_KINDS.has(kind) ? 1100 : 700), cite })
   }
 
   for (const filter of request.knowledge ?? []) {
@@ -110,6 +113,22 @@ export async function buildEvidencePack({ handle, request, session, engine, pris
             title: f.title, observedAt: f.publishedAt ?? null })
       }
     } catch (e) { errors.push(`filings: ${e.message}`) }
+  }
+
+  // Longer-form Alpha Engine research: reported fundamentals with sector context, historical
+  // analogs, return statistics by holding period, and macro regime tables.
+  const industries = industryCache(engine)
+  const lab = [
+    ...(request.fundamentals ?? []).map(symbol => ['fundamentals', symbol, () => fundamentalsItem(engine, symbol, session, industries)]),
+    ...(request.analogs ?? []).map(q => ['analogs', `${q.mode ?? 'macro'} ${q.symbol ?? 'SPY'}`, () => analogsItem(engine, q, session)]),
+    ...(request.horizons ?? []).map(symbol => ['horizons', symbol, () => horizonsItem(engine, symbol, session)]),
+    ...(request.macro ?? []).map(q => ['macro', q.asset ?? 'SPY', () => macroItem(engine, q, session)])
+  ]
+  for (const [label, subject, build] of lab) {
+    try {
+      const item = await build()
+      if (item && !items.some(i => i.cite?.record?.source_ref === item.cite.record.source_ref)) add(item.kind, item.title, item.text, item.cite)
+    } catch (e) { errors.push(`${label} ${subject}: ${e.message}`) }
   }
 
   const peers = []
