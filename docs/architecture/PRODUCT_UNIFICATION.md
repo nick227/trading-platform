@@ -76,13 +76,43 @@ API paths (`/public/ai-stock-trader`, `programs`, `agents`) are internal contrac
 
 ## Visual system
 
+**Direction (approved 2026-12-06):** a premium scientific financial publication built with the precision of Linear. The goal is exceptional information digestibility: one dominant subject per view, strong hierarchy, generous whitespace, open layouts with subtle dividers instead of repeated cards, and secondary detail behind progressive disclosure. Never shrink content to fit more on screen; remove competing information instead.
+
+| Area | Reference |
+|---|---|
+| Whole application | Linear: interface precision |
+| Home | Financial Times: editorial hierarchy |
+| Analysts | Substack: personality recognition |
+| Publications | Medium readability; Our World in Data evidence presentation |
+| Stocks | Apple Stocks: mobile information hierarchy |
+| Portfolio | Stripe: numerical presentation |
+| Community | A layout suited to each content type |
+
+Keep the violet accent for actions; use semantic colour (gain, loss, correction) only where it carries meaning. Antigravity owns presentation inside `alphaEnginePublic/*`. This document governs the shared design system and the rest of the application.
+
+**Type scale** (`--tl-fs-*` in product.css). These are the only font sizes; the `visual-density` e2e contract fails on anything else.
+
+| Token | Size | Use |
+|---|---|---|
+| `title` | 30→44px | L1: page title or lead story (one per view) |
+| `lead` | 24→28px | Lead teaser headline, display-m |
+| `section` | 22px | L2: section headings, decks |
+| `read` | 18px | L3: item headings; reading body (serif) |
+| `ui` | 15px | Interface text, tables, buttons |
+| `input` | 16px | Form fields (keeps phones from zooming) |
+| `meta` | 13px | Labels, captions, metadata. Never a heading. |
+| `figure` | 40→64px | The view's one dominant number (price, account value, headline metric) |
+
+A heading is never smaller than the text it introduces. Paragraphs keep a 68ch reading measure (about 75 characters). AI-written prose passes through `plainText()` (`app/src/ui/plainText.js`, applied in `api/client.js` to research and profile endpoints): `risk_off` becomes "risk-off" and long decimals are rounded. Single-token codes are never changed.
+
 Shared by product (`tl-*`) and research (`rk-*`) pages. Change the token, never one page.
 
 | Element | Rule | Where |
 |---|---|---|
 | Page edge | Max width 1180px; gutter `clamp(20px, 4vw, 40px)`, 20px on phones. Every page starts content on the same left edge. | `--tl-width`, `--tl-gutter` (product.css) = `--rk-page`, `--rk-gutter` (research.css) |
-| Page title | Space Grotesk 500, 30→44px | `.tl-title`, classless page `h1`, `.rk-display-l` |
-| Section title | Space Grotesk 500, 20px | `.tl-section-title`, `.rk-section-head h2` |
+| Page title | Space Grotesk 500, `--tl-fs-title` | `.tl-title`, classless page `h1`, `.rk-display-l`, `.rk-display-xl` |
+| Section title | Space Grotesk 500, `--tl-fs-section` | `.tl-section-title`, `.rk-section-head h2`, `.rk-article__block > h2` |
+| Radius | Controls 7px, cards 10px, small 6px; no shadows on resting content | `--tl-control-radius`, `--tl-card-radius`, `--tl-radius-*` |
 | Body / reading | Inter for UI; Source Serif for reading text (decks, publications) | |
 | Buttons | Primary 42px / 14px; small 34px / 13px. One primary action per view. | `--tl-control-height(-sm)`, `.tl-btn`, `.rk-btn--primary` |
 | Navigation | Destinations collapse into one menu below 900px | `Nav.jsx`, `AccountMenu.jsx` |
@@ -91,7 +121,7 @@ Content rules:
 - **Render only what has content.** Sections, table columns and filters with nothing to show are omitted, not shown empty or disabled.
 - **Empty states say what belongs there and the next step**, in one sentence (e.g. Community Members: "Publish yours").
 - **Phones get the essential columns.** Wide tables hide secondary columns (`.is-wide`) instead of scrolling or squeezing.
-- **No horizontal overflow** at 320–1440px. The `visual-contracts` CI e2e set (including `public-home.spec.js`) enforces geometry.
+- **No horizontal overflow** at 320–1440px. The `visual-contracts` CI e2e set (including `public-home.spec.js`) enforces geometry, and `visual-density.spec.js` enforces the type scale, heading order, reading measure and plain language.
 
 ## Key journeys
 
@@ -130,3 +160,11 @@ These are subjects to evaluate in use, not development assignments. Record concl
 | Research Partner | Whether the paused AI makes the experience frustrating despite the availability notice |
 | Research discovery | Whether publications and their supporting evidence are easy to navigate |
 | Visual quality | Whether the standardized geometry reads as an attractive, cohesive application |
+
+## Visual hierarchy release log
+
+Plan: subtraction and emphasis (VH1–VH9). Each MR captures before-and-after screenshots at 375 and 1280 px and is judged by eye as well as by the contracts.
+
+| MR | PR | Scope |
+|---|---|---|
+| VH1 | — | Type scale (35 ad-hoc sizes → 8 tokens; 8–12 sizes per page → 3–8), headings never smaller than their text, 68ch measure, `plainText()` for AI prose, radius 7/10px, no resting shadows, stock price as the dominant figure, `visual-density` contract |

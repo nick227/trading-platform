@@ -29,7 +29,7 @@
   align-items: center;
   gap: 8px;
   margin-top: 8px;
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
   color: var(--tl-muted);
 }
 
@@ -37,7 +37,7 @@
   margin-top: 10px;
   max-width: 60ch;
   color: var(--tl-ink-2);
-  font-size: 16px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.5;
 }
 
@@ -51,7 +51,7 @@
 }
 
 .tl-program-cta-note {
-  font-size: 12.5px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.4;
   color: var(--tl-muted);
   text-align: right;
@@ -84,14 +84,14 @@
 }
 
 .tl-setup-bar__item dt {
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   color: var(--tl-muted);
   margin-bottom: 4px;
 }
 
 .tl-setup-bar__item dd {
   margin: 0;
-  font-size: 15px;
+  font-size: var(--tl-fs-ui);
   font-weight: 600;
   color: var(--tl-ink);
   font-variant-numeric: tabular-nums;
@@ -101,7 +101,7 @@
 .tl-setup-bar__item dd small {
   display: block;
   margin-top: 2px;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   font-weight: 420;
   color: var(--tl-muted);
 }
@@ -128,7 +128,7 @@
 }
 
 .tl-perf-hero__value {
-  font-size: 36px;
+  font-size: var(--tl-fs-title);
   line-height: 1.05;
   font-weight: 650;
   letter-spacing: -0.03em;
@@ -146,7 +146,7 @@
 
 .tl-strategy-detail__verdict {
   margin: 0 0 4px;
-  font-size: 15px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.45;
   font-weight: 520;
   color: var(--tl-ink);
@@ -160,7 +160,7 @@
 
 .tl-strategy-detail__chart-label {
   margin: 0 0 10px;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   color: var(--tl-muted);
 }
 
@@ -189,7 +189,7 @@
   border-radius: 999px;
   padding: 5px 12px;
   font: inherit;
-  font-size: 12.5px;
+  font-size: var(--tl-fs-meta);
   font-weight: 560;
   cursor: pointer;
 }
@@ -231,7 +231,7 @@
   border: 1px solid var(--tl-line);
   border-radius: var(--tl-card-radius);
   background: var(--tl-surface-2);
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.45;
   color: var(--tl-ink-2);
 }
@@ -286,7 +286,7 @@
 }
 
 .tl-strategy-method__block .tl-backtest-notes {
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.5;
   gap: 6px;
 }
@@ -336,7 +336,7 @@
   }
 
   .tl-perf-hero__value {
-    font-size: 30px;
+    font-size: var(--tl-fs-lead);
   }
 
   .tl-strategy-detail .tl-section-head {

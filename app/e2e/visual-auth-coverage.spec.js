@@ -34,7 +34,7 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     expect(Math.abs(geometry.email.right - geometry.password.right)).toBeLessThanOrEqual(1)
     expect(geometry.email.height).toBe(42)
     expect(geometry.action.height).toBe(42)
-    expect(geometry.radius).toBe('12px')
+    expect(geometry.radius).toBe('10px') // --tl-card-radius (VH1: Linear-precise geometry)
 
     // Exercise a real form mode change; no account is created.
     await page.getByRole('tab', { name: 'Register' }).click()

@@ -90,8 +90,8 @@ test.describe('visual geometry contract', () => {
       expect(Math.abs(geometry.firstAction.width - geometry.secondAction.width)).toBeLessThanOrEqual(1)
       expect(Math.max(...geometry.botActionWidths) - Math.min(...geometry.botActionWidths)).toBeLessThanOrEqual(1)
       expect(Math.max(...geometry.equalRowWidths) - Math.min(...geometry.equalRowWidths)).toBeLessThanOrEqual(1)
-      expect(geometry.controlRadius).toBe('9px')
-      expect(geometry.cardRadius).toBe('12px')
+      expect(geometry.controlRadius).toBe('7px') // VH1: controls never above 8px
+      expect(geometry.cardRadius).toBe('10px')
       expect(new Set([geometry.positive, geometry.warning, geometry.destructive]).size).toBe(3)
       await page.screenshot({ path: testInfo.outputPath(`geometry-${width}.png`), fullPage: true })
     })
