@@ -10,16 +10,16 @@ const getMock = vi.fn(async (path) => {
       contract: 'alpha-engine-multi-horizon-science/v1',
       governance: { holdout_lock_from: '2023-12-01' },
       horizon_summary: [
-        { horizon_sessions: 1, horizon_label: 'daily', entities_evaluated: 18, median_variance_ratio: 1.0, mean_wf_coverage80: 0.8106, mean_wf_interval_score: 0.042 },
-        { horizon_sessions: 63, horizon_label: 'quarterly', entities_evaluated: 18, median_variance_ratio: 0.6519, mean_wf_coverage80: 0.765, mean_wf_interval_score: 0.119 },
+        { horizon_sessions: 1, horizon_label: 'daily', entities_evaluated: 18, median_variance_ratio: 1.0, mean_wf_coverage80: 0.8106 },
+        { horizon_sessions: 252, horizon_label: 'annual', entities_evaluated: 15, median_variance_ratio: 0.9424, mean_wf_coverage80: 0.70 },
       ],
       pit_stock_panel_summary: [
-        { horizon_sessions: 5, horizon_label: 'weekly', independent_episodes: 62, sample_sufficiency: 'sufficient', median_return: 0.0028, p90_p10_spread: 0.1317 },
-        { horizon_sessions: 63, horizon_label: 'quarterly', independent_episodes: 4, sample_sufficiency: 'insufficient_independent_episodes', note: 'Only 4 non-overlapping windows.' },
+        { horizon_sessions: 5, horizon_label: 'weekly', independent_episodes: 62, sample_sufficiency: 'sufficient', median_return: 0.0028 },
+        { horizon_sessions: 252, horizon_label: 'annual', independent_episodes: 1, sample_sufficiency: 'insufficient_independent_episodes', note: 'Only 1 non-overlapping year before holdout.' },
       ],
       entity_horizon_records: [
         { entity: 'SPY', asset_class: 'equity_index', horizon_sessions: 1, annualized_vol: 0.18, variance_ratio: 1.0, p10: -0.01, p90: 0.01, walkforward_range80: { coverage80: 0.81 } },
-        { entity: 'XLE', asset_class: 'sector_etf', horizon_sessions: 63, annualized_vol: 0.25, variance_ratio: 0.72, p10: -0.1, p90: 0.12, walkforward_range80: { coverage80: 0.78 } },
+        { entity: 'XLE', asset_class: 'sector_etf', horizon_sessions: 252, annualized_vol: 0.25, variance_ratio: 0.91, p10: -0.15, p90: 0.28, walkforward_range80: { coverage80: 0.78 } },
       ],
     }
   }
@@ -33,7 +33,7 @@ const { default: HorizonsTab } = await import('../HorizonsTab')
 describe('HorizonsTab', () => {
   beforeEach(() => getMock.mockClear())
 
-  it('renders variance ratio & coverage charts and flags insufficient pit_v4 63s episodes', async () => {
+  it('renders 1 day to 1 year horizons, switches metric cleanly, and discloses single-stock limits', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/alpha-engine/horizons']}>
         <Routes>
@@ -41,10 +41,12 @@ describe('HorizonsTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Variance-Ratio Scaling & 80% Range Calibration')).toBeInTheDocument()
-    expect(screen.getByText('Insufficient episodes')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Sector ETFs' }))
+    expect(await screen.findByText('Scaling & range accuracy across horizons')).toBeInTheDocument()
+    expect(screen.getByText('Too short')).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Select asset group'), { target: { value: 'sector_etf' } })
     expect(screen.getByText('XLE')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: '80% range hit rate' }))
+    expect(screen.getByRole('tab', { name: '80% range hit rate' })).toHaveAttribute('aria-selected', 'true')
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })
