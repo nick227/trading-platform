@@ -87,4 +87,5 @@ API paths (`/public/ai-stock-trader`, `programs`, `agents`) are internal contrac
 | 1 | #288 | Auth destination preserved through sign-in, registration, protected routes |
 | 2 | #289 | Vocabulary copy pass + vocabulary guard test |
 | 3 | #290 | Stable nav, account menu, `/analysts`, Community tabs (Research network · Analysts · Members · Strategies · Lists) |
-| 4 | — | Route renames (`/profile/bots`, `/u/:h/bots/:slug`, `/research-partners/new`); this document |
+| 4 | #291 | Route renames (`/profile/bots`, `/u/:h/bots/:slug`, `/research-partners/new`); this document |
+| 5 | — | Portfolio: sections render only with content; Holdings · Waiting orders · Activity (declined orders, sync events) · Transactions (fills) — each record listed once |
