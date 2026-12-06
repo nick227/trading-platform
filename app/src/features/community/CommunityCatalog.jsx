@@ -503,8 +503,22 @@ function CommunityRow({ item }) {
   )
 }
 
+/** Each tab says what belongs there and, for members, how to add to it. */
+function EmptyCatalog({ tab, filtered, signedIn }) {
+  if (filtered) return <p className="tl-muted">Nothing matches this filter.</p>
+  if (tab === 'members') {
+    return <p className="tl-muted">No member profiles are public yet.{signedIn ? <> <Link to="/profile/public">Publish yours</Link>.</> : null}</p>
+  }
+  if (tab === 'lists') {
+    return <p className="tl-muted">No lists have been published yet.{signedIn ? <> <Link to="/buy-lists/new">Publish one</Link>.</> : null}</p>
+  }
+  if (tab === 'strategies') return <p className="tl-muted">Strategies are unavailable right now.</p>
+  return <p className="tl-muted">Analyst profiles are unavailable right now.</p>
+}
+
 export default function CommunityCatalog({
   tab = 'analysts',
+  signedIn = false,
   query = '',
   symbol = null,
   followingOnly = false,
@@ -555,7 +569,7 @@ export default function CommunityCatalog({
   }, [botsByTemplate, followed, followingOnly, lists, needle, profiles, sort, strategies, symbolQuery, tab])
 
   if (!rows.length) {
-    return <p className="tl-muted">Nothing in this filter.</p>
+    return <EmptyCatalog tab={tab} filtered={Boolean(needle || followingOnly)} signedIn={signedIn} />
   }
 
   return (
