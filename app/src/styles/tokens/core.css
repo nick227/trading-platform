@@ -60,7 +60,7 @@
   --ease-slow: var(--tl-ease);
   --dur-fast: var(--tl-dur-fast);
   --dur-med: var(--tl-dur-med);
-  --dur-slow: 320ms;
+  --dur-slow: 150ms;
 
   /* Border radius */
   --radius-sm: var(--tl-radius-sm);
