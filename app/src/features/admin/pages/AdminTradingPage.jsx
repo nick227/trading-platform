@@ -20,20 +20,8 @@ import {
   formatMoney,
   isPlatformAccount,
 } from '../adminShared'
+import { ORDER_STATUS_LABEL, orderStatusLabel, orderStatusTone } from '../../../ui/status'
 
-function orderStatusLabel(status) {
-  const labels = {
-    queued: 'Queued',
-    pending_fill: 'Waiting to fill',
-    processing: 'Working',
-    filled: 'Filled',
-    cancelled: 'Cancelled',
-    failed: 'Failed',
-    refused: 'Refused',
-    partially_filled: 'Partly filled',
-  }
-  return labels[status] || status || '—'
-}
 
 const PAGE_SIZE = 20
 const TYPING_MS = 300
@@ -278,12 +266,9 @@ export default function AdminTradingPage() {
                 }}
               >
                 <option value="">All statuses</option>
-                <option value="queued">Queued</option>
-                <option value="pending_fill">Pending fill</option>
-                <option value="filled">Filled</option>
-                <option value="cancelled">Cancelled</option>
-                <option value="failed">Failed</option>
-                <option value="refused">Refused</option>
+                {Object.entries(ORDER_STATUS_LABEL).map(([value, label]) => (
+                  <option key={value} value={value}>{label}</option>
+                ))}
               </Select>
               <Button
                 variant="secondary"
@@ -313,12 +298,7 @@ export default function AdminTradingPage() {
                   executions.map((ex) => {
                     const cancellable = ['queued', 'pending_fill', 'processing'].includes(ex.status)
                     const internal = isPlatformAccount(ex.userId, ex.user?.email)
-                    const statusTone =
-                      ex.status === 'filled'
-                        ? 'pos'
-                        : ['cancelled', 'failed', 'refused'].includes(ex.status)
-                        ? 'neg'
-                        : 'warn'
+                    const statusTone = orderStatusTone(ex.status)
 
                     return (
                       <tr key={ex.id}>

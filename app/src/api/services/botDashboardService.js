@@ -14,6 +14,8 @@
  *   DELETE /api/bots/:id                 → 204 (soft delete = Stopped)
  */
 import { get, put, del } from '../client'
+import { money } from '../../ui/format'
+import { BOT_STATUS_LABEL } from '../../ui/status'
 
 export const ACTIVITY_LIMIT = 50
 
@@ -109,13 +111,7 @@ export function deriveStatus(bot, timeline = []) {
   return 'running'
 }
 
-export const STATUS_LABELS = {
-  running: 'Running',
-  paused: 'Paused',
-  stopped: 'Stopped',
-  error: 'Error',
-  unknown: 'Unknown',
-}
+export const STATUS_LABELS = BOT_STATUS_LABEL
 
 // ── Activity timeline ───────────────────────────────────────────────────────
 
@@ -171,8 +167,7 @@ function sideWord(side, past = false) {
   return past ? 'Traded' : 'order'
 }
 
-const money = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
-const fmt = (n) => (n === null || n === undefined ? null : money.format(n))
+const fmt = (n) => (n === null || n === undefined ? null : money(n))
 
 function recordedAiDecisions(meta) {
   const stored = meta.researchBundle?.decision

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { sessionDate } from '../../../ui/format'
+import { sessionDate, ratioPct } from '../../../ui/format'
 import { AnalystMark, RangeBand, SectionHead, Teaser, Thread } from '../../../ui/research/kit'
 import { loadProfileResearch, loadProfileResearchHistory } from '../communityApi'
 import { listPublications } from '../../research/researchApi'
@@ -13,7 +13,8 @@ import { AnalystPortrait, hasPortrait } from '../../../ui/research/portraits'
  * debates it is in, and its record (what did not hold up, graded expectations, how its thinking
  * changed). The paper portfolio follows as a secondary section, passed in as children.
  */
-const pct = v => (typeof v === 'number' ? `${Math.round(v * 100)}%` : null)
+// null hides the conviction note when there is none.
+const pct = v => (typeof v === 'number' ? ratioPct(v, 0) : null)
 const sentence = v => {
   const t = String(v ?? '').trim().replace(/\.$/, '')
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : null

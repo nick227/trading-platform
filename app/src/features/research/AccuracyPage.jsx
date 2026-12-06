@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
-import { sessionDate } from '../../ui/format'
+import { sessionDate, ratioPct } from '../../ui/format'
 import { AnalystMark, RangeBand, SectionHead, profilePath } from '../../ui/research/kit'
 import { loadAccuracy } from '../alphaEnginePublic/data'
 import { getAccuracy } from './researchApi'
@@ -12,7 +12,7 @@ import { getAccuracy } from './researchApi'
  * has been corrected. Grades come only from Alpha Engine; analysts never grade themselves.
  */
 const HORIZON = Object.freeze({ 5: 'Week ahead', 21: 'Month ahead', 63: 'Quarter ahead' })
-const pct = (v, d = 1) => `${(v * 100).toFixed(d)}%`
+const pct = ratioPct
 const num = v => Number(v).toLocaleString('en-US')
 const LO = 0.6
 const HI = 1

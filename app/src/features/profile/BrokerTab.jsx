@@ -1,12 +1,10 @@
 import { useState, useEffect, useCallback } from 'react'
 import { useAuth } from '../../app/AuthProvider.jsx'
 import { fetchReconcileStatus, triggerReconcile } from '../../api/profileClient.js'
+import { money } from '../../ui/format'
 
-const currency = new Intl.NumberFormat('en-US', { style: 'currency', currency: 'USD' })
 
-function fmtMoney(n) {
-  return n === null || n === undefined ? '—' : currency.format(n)
-}
+const fmtMoney = money
 
 function fmtTime(iso) {
   if (!iso) return '—'

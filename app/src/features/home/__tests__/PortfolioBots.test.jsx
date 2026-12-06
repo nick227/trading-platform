@@ -59,6 +59,17 @@ describe('Portfolio is the paper account', () => {
     expect(screen.queryByRole('button', { name: 'Decisions' })).not.toBeInTheDocument()
   })
 
+  it('lists an order being checked with the waiting orders instead of dropping it', async () => {
+    mockApi()
+    getPage.mockResolvedValue({ data: [{
+      id: 'exe_qqq', ticker: 'QQQ', direction: 'buy', status: 'needs_reconciliation',
+      quantity: 2, price: 500, createdAt: '2026-11-25T21:30:00.000Z'
+    }] })
+    render(<MemoryRouter><PortfolioPage /></MemoryRouter>)
+    expect(await screen.findByRole('heading', { name: 'Waiting orders' })).toBeInTheDocument()
+    expect(document.getElementById('pending')).toHaveTextContent('QQQ')
+  })
+
   it('shows no empty sections when nothing has been recorded', async () => {
     mockApi()
     render(<MemoryRouter><PortfolioPage /></MemoryRouter>)

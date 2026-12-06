@@ -39,7 +39,7 @@ describe('research charts', () => {
     expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^15 historical analogs for NVDA\. Median return afterwards \+13\.7%, positive 67% of the time, against \+3\.0% across all periods\.$/)
     unmount()
     render(<EvidenceChart chart={chart('horizons')} />)
-    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Next session: median \+0\.1%.*Next quarter: median \+4\.5%, 80% between -8\.0% and \+13\.5%$/)
+    expect(screen.getByRole('img').getAttribute('aria-label')).toMatch(/^Next session: median \+0\.1%.*Next quarter: median \+4\.5%, 80% between −8\.0% and \+13\.5%$/)
   })
 
   it('reads regime and fundamentals labels in sentence case', () => {

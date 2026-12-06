@@ -1,11 +1,12 @@
 import { get } from '../../api/client'
 import { sessionDate, plural } from '../../ui/format'
+import { BOT_STATUS_LABEL } from '../../ui/status'
 
 /** Recorded paper trading of TradeLoom's own bots (public; no login). Not backtests. */
 export const loadPlatformBots = () => get('/public/platform-bots')
 export const loadPlatformBot = (templateId) => get(`/public/platform-bots/${encodeURIComponent(templateId)}`)
 
-export const STATUS_LABEL = { running: 'Running', paused: 'Paused', stopped: 'Stopped' }
+export const STATUS_LABEL = BOT_STATUS_LABEL
 
 export const RECORDED_LABEL = 'Recorded paper trading'
 export const RECORDED_DISCLOSURE = 'Simulated paper trades recorded by TradeLoom’s own bots, including losses. Not investor accounts; past results don’t predict future results.'
