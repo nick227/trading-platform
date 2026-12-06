@@ -33,7 +33,7 @@ export default function ResearchActivityTimeline({ partnerId, onOpenSession, onO
   return <section className="tl-section rp-activity" aria-label="Research and paper activity">
     <div className="tl-section-head">
       <div>
-        <h2 className="tl-section-title">Agent activity</h2>
+        <h2 className="tl-section-title">Research activity</h2>
         <p className="tl-section-note">Recorded research and manual paper simulation events. A proposal is not a decision, and a simulated fill is not a brokerage trade.</p>
       </div>
       <button type="button" className="tl-btn tl-btn--secondary" disabled={busy} onClick={refresh}>Refresh activity</button>

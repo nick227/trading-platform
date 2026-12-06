@@ -7,8 +7,8 @@ export const AGENT_STATES = Object.freeze({
   working: ['Processing request','An action is in progress.','progress'],
   findings_available: ['Findings available','Review the latest completed investigation.','success'],
   needs_attention: ['Needs attention','An action failed or requires review.','warning'],
-  loading: ['Loading status','Checking recorded agent activity.','neutral'],
-  unavailable: ['Status unavailable','Agent activity could not be loaded.','warning'],
+  loading: ['Loading status','Checking recorded activity.','neutral'],
+  unavailable: ['Status unavailable','Activity could not be loaded.','warning'],
   not_initialized: ['Awaiting initialization','No verified paper-trading activity is available.','neutral'],
   enabled: ['Paper mode enabled','Paper operations are permitted; this does not mean a job is running.','success'],
   paused: ['Paused','Paper trading is not currently enabled.','neutral']

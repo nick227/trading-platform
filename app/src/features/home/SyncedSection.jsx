@@ -24,7 +24,7 @@ function syncDetail(sync) {
     return 'Broadcasting paused on this profile.'
   }
   if (sync.sourceBotEnabled === false || sync.simulationStatus === 'source_paused') {
-    return 'Source program is paused.'
+    return 'Source bot is paused.'
   }
   if ((sync.pendingOrders ?? 0) > 0) {
     return `${sync.pendingOrders} synced ${sync.pendingOrders === 1 ? 'order' : 'orders'} queued for the next open.`

@@ -27,7 +27,7 @@ describe('profile programs', () => {
     expect(row).toHaveTextContent('Buys SPY on a fixed schedule')
     expect(within(row).getByRole('button', { name: 'Pause SPY Accumulator' })).toBeInTheDocument()
     expect(within(page).getByRole('link', { name: 'Ada' })).toHaveAttribute('href', '/research-partners/agent-1')
-    expect(within(page).getByRole('link', { name: 'Add program' })).toHaveAttribute('href', '/bots/new')
+    expect(within(page).getByRole('link', { name: 'Add bot' })).toHaveAttribute('href', '/bots/new')
   })
 })
 

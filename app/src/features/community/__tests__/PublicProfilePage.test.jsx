@@ -407,7 +407,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
     expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
     expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
-    expect(screen.getByText('Personal AI Stock Trader')).toBeInTheDocument()
+    expect(screen.getByText('Personal AI bot')).toBeInTheDocument()
 
     // Rules tab disables both Following filter and List types while keeping them mounted
     fireEvent.click(screen.getByRole('tab', { name: 'Rules' }))

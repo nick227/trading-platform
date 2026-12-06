@@ -291,7 +291,7 @@ function personalAgentRow() {
     kind: 'platform_agent',
     isAi: true,
     avatarText: 'PA',
-    name: 'Personal AI Stock Trader',
+    name: 'Personal AI bot',
     aiLabel: null,
     subline: 'TradeLoom · Configurable',
     detailHref: '/ai-stock-trader#personal-ai-trader',

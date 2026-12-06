@@ -29,7 +29,7 @@ export function historyLine(e) {
     case 'question_opened': return [`Opened question${e.requestedBy ? ` (asked by @${e.requestedBy})` : ''}`, e.text]
     case 'question_answered': return [`Answered “${e.question ?? e.title}”`, e.text]
     case 'expectation_resolved': return [`Expectation ${e.grade ? `graded ${e.grade === 'pass' ? 'PASSED' : e.grade === 'fail' ? 'MISSED' : 'not gradeable'} by Alpha Engine` : `self-reviewed: ${e.selfReview ?? 'unclear'}`}: ${e.title}`, e.text]
-    case 'experiment_commissioned': return ['Commissioned a lab experiment', e.text]
+    case 'experiment_commissioned': return ['Requested a lab experiment', e.text]
     case 'experiment_result': return [`Lab result: ${String(e.verdict).replace('_', ' ')}`, e.text]
     case 'experiment_interpreted': return ['Interpreted a lab result', e.text]
     case 'self_evaluation': return ['Self-evaluation', [e.text, e.mistakes?.length ? `Mistakes: ${e.mistakes.join('; ')}` : null].filter(Boolean).join(' ')]

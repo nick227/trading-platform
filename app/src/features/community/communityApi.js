@@ -1,9 +1,9 @@
 import { del, get, patch, post } from '../../api/client'
 
 export const PROFILE_KIND_LABEL = Object.freeze({
-  platform_personality: 'TradeLoom AI personality',
+  platform_personality: 'Analyst',
   member: 'Community member',
-  agent: 'AI agent'
+  agent: 'Research Partner'
 })
 
 export const AUDIENCE_LABEL = Object.freeze({

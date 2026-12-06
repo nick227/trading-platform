@@ -29,8 +29,8 @@ function StrategyItem({ id, testId, title, description, isAi, typeLabel, detailH
       <div className="tl-strategy-card__actions">
         <Link to={detailHref} className="tl-strategy-card__more" aria-describedby={titleId}>View details <span aria-hidden="true">→</span></Link>
         {addHref
-          ? <Link to={addHref} className="tl-btn tl-btn--primary" aria-describedby={titleId}>{isAi ? 'Add bot' : 'Add rule'}</Link>
-          : <button type="button" className="tl-btn tl-btn--primary" disabled aria-describedby={titleId}>{isAi ? 'Add bot' : 'Add rule'}</button>}
+          ? <Link to={addHref} className="tl-btn tl-btn--primary" aria-describedby={titleId}>Add bot</Link>
+          : <button type="button" className="tl-btn tl-btn--primary" disabled aria-describedby={titleId}>Add bot</button>}
       </div>
     </li>
   )
@@ -56,8 +56,8 @@ export default function StrategyWorkshop() {
   return (
     <main className="tl-page tl-bots-page" aria-busy={state.loading} data-testid="strategy-workshop">
       <div className="tl-bots-page__header">
-        <h1>Rules and bots</h1>
-        <Link to={createBotHref} className="tl-btn tl-btn--primary">Add program</Link>
+        <h1>Strategies</h1>
+        <Link to={createBotHref} className="tl-btn tl-btn--primary">New bot</Link>
       </div>
       {state.loading ? (
         <div aria-hidden="true" data-testid="bots-loading">
@@ -81,7 +81,7 @@ export default function StrategyWorkshop() {
                   title={strategyDisplayName({ templateId: f.id, name: f.name })}
                   description={p.description}
                   isAi={p.isAi}
-                  typeLabel={p.isAi ? 'Bot' : 'Rule'}
+                  typeLabel={p.isAi ? 'AI strategy' : 'Rule strategy'}
                   detailHref={`/strategies/${encodeURIComponent(f.id)}${symbolQuery ? `?${symbolQuery}` : ''}`}
                   addHref={f.available ? `/bots/new?template=${encodeURIComponent(f.id)}${symbolContext ? `&ticker=${encodeURIComponent(symbolContext)}` : ''}` : null}
                   unavailable={f.available ? null : 'Not available to configure'}
@@ -91,10 +91,10 @@ export default function StrategyWorkshop() {
             <StrategyItem
               id="personal-ai"
               testId="personal-ai-strategy"
-              title="Personal AI Stock Trader"
+              title="Personal AI bot"
               description="Researches stocks based on your preferred sectors, risk settings, and trade approval preferences."
               isAi
-              typeLabel="Bot"
+              typeLabel="AI strategy"
               detailHref={PERSONAL_AI_HREF}
               addHref={PERSONAL_AI_HREF}
             />

@@ -151,7 +151,7 @@ function Record({ r, history, name }) {
   const shown = all ? weeks : weeks.slice(0, 2)
   return (
     <section className="rk-section" id="record" aria-labelledby="h-record">
-      <SectionHead id="h-record" title="The record" action={<Link to="/research/accuracy">How accuracy is measured</Link>} />
+      <SectionHead id="h-record" title="The record" action={<Link to="/research/accuracy">How the track record is graded</Link>} />
       {h ? (
         <p className="rk-analyst__tally" data-testid="analyst-tally">
           <span><strong className="rk-num">{h.counts.events}</strong> recorded changes</span>

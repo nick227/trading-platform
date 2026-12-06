@@ -51,7 +51,7 @@ function NumberSetting({ label, value, error, onChange, onBlur, help, placeholde
 export default function SimpleCreateBot() {
   const navigate = useNavigate()
   const location = useLocation()
-  const back = backTarget(location, { href: '/profile/programs', label: 'Programs' })
+  const back = backTarget(location, { href: '/profile/programs', label: 'Bots' })
   const [params, setParams] = useSearchParams()
   const { brokerStatus, brokerStatusLoading, brokerStatusError } = useAuth()
   const mode = getTradingMode(brokerStatus, { loading: brokerStatusLoading, error: brokerStatusError })
@@ -281,7 +281,7 @@ export default function SimpleCreateBot() {
   })
 
   const entity = template.botType === 'rule_based' ? 'rule' : 'bot'
-  const entityTitle = entity === 'rule' ? 'Add rule' : 'Add bot'
+  const entityTitle = 'Add bot'
 
   return <main className="tl-page tl-simple-builder" data-testid="algorithm-builder">
     <SmartBack href={back.href} label={back.label} />
@@ -299,8 +299,8 @@ export default function SimpleCreateBot() {
     {data.portfolioError && <div className="tl-notice tl-notice--warn" role="alert">{data.portfolioError}</div>}
     <form ref={formRef} noValidate onSubmit={handleSubmit}>
       <section className="tl-simple-builder__section" aria-labelledby="strategy-heading">
-        <h2 id="strategy-heading">{entity === 'rule' ? 'Rule' : 'Bot'}</h2>
-        <Field label={entity === 'rule' ? 'Choose a rule' : 'Choose a bot'}>{({ id }) =>
+        <h2 id="strategy-heading">{entity === 'rule' ? 'Strategy' : 'Bot'}</h2>
+        <Field label={entity === 'rule' ? 'Choose a strategy' : 'Choose a bot'}>{({ id }) =>
           <Select id={id} data-testid="template-select" value={template.id} onChange={e => switchTemplate(e.target.value)}>
             {data.templates.map(item => <option key={item.id} value={item.id} disabled={!item.available}>
               {strategyDisplayName({ templateId: item.id, name: item.name })}{!item.available ? ' (not available yet)' : ''}

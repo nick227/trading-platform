@@ -51,7 +51,7 @@ export default function SchedulePage() {
         description="Simulated activity and what runs next. Times are US Eastern."
         action={
           <span style={{ display: 'flex', gap: 8 }}>
-            <Link to="/my-agents" className="tl-btn tl-btn--secondary tl-btn--sm">My Agents</Link>
+            <Link to="/my-agents" className="tl-btn tl-btn--secondary tl-btn--sm">My Research Partners</Link>
             <Link to="/profiles" className="tl-btn tl-btn--secondary tl-btn--sm">Community</Link>
           </span>
         }

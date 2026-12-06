@@ -62,7 +62,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
 
   const handleSave = async (nextEnabledOverride = null) => {
     if (sectors.length === 0) {
-      setSaveError('Choose at least one sector so your Personal AI Trader knows where to look.')
+      setSaveError('Choose at least one sector so your Personal AI bot knows where to look.')
       return
     }
     setSaving(true)
@@ -81,7 +81,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
       setEditing(false)
       onUpdated?.(payload)
     } catch (err) {
-      setSaveError(err?.message || 'Could not save Personal AI Trader settings.')
+      setSaveError(err?.message || 'Could not save Personal AI bot settings.')
     } finally {
       setSaving(false)
     }
@@ -97,7 +97,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
       <div className="tl-section-head">
         <div>
           <h2 id="personal-ai-trader-heading" className="tl-section-title" style={{ margin: 0 }}>
-            Personal AI Trader
+            Personal AI bot
           </h2>
           <p className="tl-small tl-muted" style={{ margin: '0.2rem 0 0' }}>
             Dedicated simulated paper portfolio ({moneyWhole(d.portfolio?.startingCash ?? 10000)} starting cash) · Zero brokerage keys required
@@ -213,7 +213,7 @@ export default function PersonalAiTraderCard({ compact = false, onUpdated = null
               onClick={() => handleSave(true)}
               data-testid="personal-trader-save-btn"
             >
-              {saving ? 'Saving…' : d.configured ? 'Save preferences' : 'Activate Personal AI Trader'}
+              {saving ? 'Saving…' : d.configured ? 'Save preferences' : 'Activate Personal AI bot'}
             </button>
             {editing && (
               <button type="button" className="tl-btn" onClick={() => setEditing(false)}>

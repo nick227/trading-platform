@@ -75,7 +75,7 @@ export default function AnalystPerspectives({ symbol }) {
   const d = state.data
   return (
     <section className="rk-section rk-persps" aria-labelledby="persp-head" data-testid="analyst-perspectives">
-      <SectionHead id="persp-head" title={`What the analysts think about ${symbol}`} action={<Link to="/research/calendar">Research calendar</Link>} />
+      <SectionHead id="persp-head" title={`What the analysts think about ${symbol}`} action={<Link to="/research/calendar">Upcoming research</Link>} />
       {state.status === 'loading' ? <p className="rk-meta" role="status">Loading research…</p> : null}
       {d?.backdrop ? (
         <p className="rk-persps__backdrop">

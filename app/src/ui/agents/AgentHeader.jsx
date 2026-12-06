@@ -8,9 +8,9 @@ export default function AgentHeader({title,kind,status,description,detail,action
       <div className="tl-agent-head__identity">
         <span aria-hidden="true" className="tl-agent-head__symbol">{kind==='trader'?'◈':'◎'}</span>
         <div><h1 className="tl-section-title">{title}</h1>
-          <p className="tl-agent-head__kind">{kind==='trader'?'Autonomous AI Trader':'User-directed Research Partner'}</p></div>
+          <p className="tl-agent-head__kind">{kind==='trader'?'Autonomous AI bot':'User-directed Research Partner'}</p></div>
       </div>
-      <span data-testid="agent-status" aria-label={'Agent status: '+label}
+      <span data-testid="agent-status" aria-label={'Status: '+label}
         className={'tl-agent-head__status tl-agent-head__status--'+tone}>
         <span aria-hidden="true" className="tl-agent-head__dot"/>{label}
       </span>

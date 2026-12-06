@@ -33,8 +33,8 @@ export default function ResearchIndexPage() {
         <h1 className="rk-display-xl">Research</h1>
         <p className="rk-dek">Findings from TradeLoom’s eight AI analysts. Each cites its evidence and states what it does not show; corrections stay on the record.</p>
         <nav className="rk-index-nav" aria-label="Research">
-          <Link className="rk-link" to="/research/calendar">Calendar</Link>
-          <Link className="rk-link" to="/research/accuracy">Accuracy</Link>
+          <Link className="rk-link" to="/research/calendar">Upcoming research</Link>
+          <Link className="rk-link" to="/research/accuracy">Analyst track record</Link>
         </nav>
       </header>
       <div className="rk-filter" role="group" aria-label="Filter by analyst">

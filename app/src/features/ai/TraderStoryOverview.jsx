@@ -14,7 +14,7 @@ export default function TraderStoryOverview({ data }) {
     <div className="tl-section-head">
       <div>
         <p className="tl-small tl-muted">Public demonstration · simulated money</p>
-        <h2 id="trader-story-title" className="tl-section-title">The AI Trader's track record</h2>
+        <h2 id="trader-story-title" className="tl-section-title">The flagship AI bot’s track record</h2>
         <p className="tl-lead-sentence">Follow the research, decisions and paper orders behind this automated trading system.</p>
       </div>
     </div>

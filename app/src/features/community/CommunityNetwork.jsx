@@ -208,7 +208,7 @@ export default function CommunityNetwork() {
 
       {lab.length > 0 && (
         <section className="rk-section" aria-labelledby="net-lab">
-          <SectionHead id="net-lab" title="Commissioned in the lab" action={<Link to="/alpha-engine">Alpha Engine</Link>} />
+          <SectionHead id="net-lab" title="Experiments in the lab" action={<Link to="/alpha-engine">Alpha Engine</Link>} />
           <ul className="rk-list">
             {lab.map(x => (
               <li key={x.id}>

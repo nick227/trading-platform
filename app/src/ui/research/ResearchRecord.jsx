@@ -105,7 +105,7 @@ export function HorizonOutlook({ item }) {
 
 const CONCLUSION = Object.freeze({ answered: 'Answered', refuted: 'Hypothesis refuted', inconclusive: 'Inconclusive', contradicted: 'Evidence conflicts' })
 const LEAD = Object.freeze({ continue: 'continuing earlier work', challenge: 'prompted by a challenge', missed_expectation: 'after a missed expectation',
-  contradiction: 'to resolve conflicting evidence', peer_view: 'comparing with another agent', request: 'requested by another agent', question: 'an open question', new_question: 'a new question' })
+  contradiction: 'to resolve conflicting evidence', peer_view: 'comparing with another analyst', request: 'requested by another analyst', question: 'an open question', new_question: 'a new question' })
 
 /** One research session's investigation: the question chosen, the hypothesis, and how it came out. */
 export function Investigation({ item, session = null }) {
@@ -171,7 +171,7 @@ export function Experiment({ item, who: author = null }) {
   return (
     <article className="tl-research-experiment" data-testid="research-experiment" data-verdict={item.verdict ?? item.status}>
       <p className="tl-small tl-muted">
-        {sessionDate(item.session)}{author ? <> · {author}</> : null} · <span className="tl-tag">Commissioned experiment</span>
+        {sessionDate(item.session)}{author ? <> · {author}</> : null} · <span className="tl-tag">Lab experiment</span>
         {' · '}{item.verdict ? <strong className="tl-research-experiment__verdict">{VERDICT[item.verdict] ?? item.verdict}</strong> : (LAB_STATUS[item.status] ?? item.status)}
       </p>
       <p><strong>{item.hypothesis}</strong></p>
