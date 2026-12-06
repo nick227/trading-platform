@@ -14,7 +14,7 @@ const AE = {
 }
 const blank = { checked: 0, awaiting: 0, passed: 0, missed: 0, ungradeable: 0, unchecked: 0, corrections: 0, retractions: 0, invalidated: 0, findings: 0 }
 const OURS = {
-  gradingAvailable: false, totals: { checked: 2, passed: 1, missed: 0, awaiting: 1 },
+  totals: { checked: 2, passed: 1, missed: 0, awaiting: 1 },
   analysts: [{ handle: 'victor', name: 'Victor', ...blank, checked: 2, passed: 1, awaiting: 1, unchecked: 2, corrections: 1, findings: 1 }, { handle: 'maya', name: 'Maya', ...blank }],
   expectations: [{ id: 'x1', author: { handle: 'victor', name: 'Victor' }, symbol: 'QQQ', closes: '2026-12-11', expectation: 'QQQ closes inside 500–540.', check: { symbol: 'QQQ', lower: 500, upper: 540 }, grade: { result: 'pass', observedClose: 520 } }]
 }

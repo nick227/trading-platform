@@ -404,6 +404,11 @@ export const engineClient = {
     })
   },
 
+  /** Independent, stateless grading of expectation checks (alpha-engine-check-grades/v1). Read-only on AE's side. */
+  async gradeResearchChecks(checks) {
+    return engineFetch('/api/research/grade-checks', { method: 'POST', body: JSON.stringify({ checks }) })
+  },
+
   /** Canonical Research Knowledge Registry (alpha-engine-research-knowledge/v1). Read-only. */
   async getResearchKnowledge(params = {}) {
     const search = new URLSearchParams()

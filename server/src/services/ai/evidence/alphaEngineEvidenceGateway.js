@@ -574,3 +574,54 @@ export async function fetchScientificGraph(engine, { nodeType = null, focusNode 
 export async function fetchResearchRecord(engine, recordId) {
   return boundedLabCall(engine?.getResearchRecord, recordId, 'getResearchRecord')
 }
+
+// ── Independent grading of expectation checks ───────────────────────────────────────────────────
+
+export const CHECK_GRADES_CONTRACT = 'alpha-engine-check-grades/v1'
+/** Alpha Engine grades horizons up to this many sessions and rejects a batch containing a longer one. */
+export const MAX_GRADED_HORIZON = 63
+export const MAX_GRADE_BATCH = 100
+const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
+
+/**
+ * Send structured checks to Alpha Engine's stateless grader. Returns { status: available, grades }
+ * with each grade reduced to what the ledger stores, or { status: unavailable | rejected, reason }.
+ * Checks AE cannot grade (horizon over 63 sessions) are never sent.
+ */
+export async function gradeExpectationChecks(engine, checks) {
+  if (typeof engine?.gradeResearchChecks !== 'function') return { status: 'unavailable', reason: 'engine client cannot grade checks' }
+  const batch = (checks ?? []).filter(c => Number.isInteger(c?.horizonSessions) && c.horizonSessions <= MAX_GRADED_HORIZON).slice(0, MAX_GRADE_BATCH)
+  if (!batch.length) return { status: 'available', grades: [] }
+  let raw
+  try {
+    raw = await engine.gradeResearchChecks(batch)
+  } catch (error) {
+    const reason = String(error?.message ?? error).replace(/^Alpha Engine \d+: /, '').slice(0, 300)
+    return { status: error?.statusCode === 422 ? 'rejected' : 'unavailable', reason }
+  }
+  if (raw?.contract !== CHECK_GRADES_CONTRACT || !Array.isArray(raw.grades)) {
+    return { status: 'unavailable', reason: `unexpected grading contract ${raw?.contract ?? 'none'}` }
+  }
+  if (raw.governance?.holdoutUsed === true) return { status: 'rejected', reason: 'grading used holdout data' }
+  const sent = new Set(batch.map(c => c.id))
+  const grades = raw.grades.filter(g => sent.has(g?.id) && ['graded', 'pending', 'void'].includes(g.status)).map(g => {
+    const ev = g.intervalEvaluation
+    const bl = g.baselineComparison
+    return {
+      id: g.id,
+      status: g.status,
+      result: g.status === 'void' ? 'void' : (g.result === 'pass' || g.result === 'fail' ? g.result : null),
+      observedClose: num(g.observedValue) ?? num(g.observedClose),
+      observedSession: typeof g.observedSession === 'string' ? g.observedSession.slice(0, 10) : null,
+      anchorClose: num(g.anchorClose),
+      observedState: typeof g.observedState === 'string' ? g.observedState : null,
+      sourceRef: typeof g.source_ref === 'string' ? g.source_ref.slice(0, 300) : null,
+      reason: g.reason == null ? null : String(g.reason).slice(0, 300),
+      evaluation: ev ? { covered: ev.covered === true, missDirection: ev.missDirection ?? null, missDistancePct: num(ev.missDistancePct),
+        positionInRange: num(ev.relativePositionInRange), intervalScore: num(ev.intervalScore) } : null,
+      baseline: bl?.baselineAvailable ? { available: true, method: bl.baselineMethod ?? null, lower: num(bl.lower80), upper: num(bl.upper80),
+        covered: typeof bl.covered === 'boolean' ? bl.covered : null, intervalScoreDiff: num(bl.intervalScoreDiff) ?? num(bl.brierScoreDiff) } : null
+    }
+  })
+  return { status: 'available', latestMarketSession: raw.latestMarketSession ?? null, grades }
+}

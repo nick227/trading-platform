@@ -95,7 +95,6 @@ describe('research publications', () => {
     await correctFinding({ entryId: f.id, note: 'Contango.', correctedText: 'Mild contango.', by: 'tradeloom', session: '2026-12-05' }, o())
 
     const r = await researchAccuracy(o())
-    expect(r.gradingAvailable).toBe(false)
     expect(r.totals).toEqual({ checked: 2, passed: 1, missed: 0, awaiting: 1 })
     expect(r.analysts.find(a => a.handle === 'victor')).toMatchObject({ checked: 2, passed: 1, awaiting: 1, unchecked: 1, corrections: 1, findings: 1 })
     expect(r.analysts.map(a => a.handle)).not.toContain('maya')
