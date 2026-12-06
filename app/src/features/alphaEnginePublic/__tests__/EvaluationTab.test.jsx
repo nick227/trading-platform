@@ -13,20 +13,17 @@ const getMock = vi.fn(async (path) => {
         directional_hypotheses_tested: 16,
         directional_hypotheses_supported: 0,
         base_rate_cells: 404,
-        base_rate_mean_differences: 0,
-        base_rate_std_dispersion_differences: 41,
-        closed_paths_count: 2,
       },
       calibrated_ranges: { out_of_universe_simulation: { '5 sessions': { coverage80: 0.791, n: 73914 } } },
       multi_horizon_calibration: [
         { horizon_sessions: 1, mean_wf_coverage80: 0.8106 },
-        { horizon_sessions: 5, mean_wf_coverage80: 0.7959 },
+        { horizon_sessions: 252, mean_wf_coverage80: 0.70 },
       ],
       version_benchmarks: {
-        '5 sessions': [{ version: 'v1', forecasts: 15942, coverage80: 0.7946, quintile_spread: 0.0984, median_width: 0.2589, interval_score: 0.443 }],
-        '21 sessions': [{ version: 'v3', forecasts: 15942, coverage80: 0.7951, quintile_spread: 0.0718, median_width: 0.2552, interval_score: 0.4385 }],
+        '5 sessions': [{ version: 'v1', forecasts: 15942, coverage80: 0.7946, median_width: 0.2589, interval_score: 0.443 }],
+        '21 sessions': [{ version: 'v3', forecasts: 15942, coverage80: 0.7951, median_width: 0.2552, interval_score: 0.4385 }],
       },
-      portfolio_range_benchmarks: [{ version: 'C_sym', coverage80: 0.779, baseline_sessions: 0.863, big_move: 0.694, median_width: 0.0714, interval_score: 0.118 }],
+      portfolio_range_benchmarks: [{ version: 'C_sym', coverage80: 0.779, big_move: 0.694, median_width: 0.0714, interval_score: 0.118 }],
       lab_benchmark_comparisons: [
         { run_id: 'run_1', scenario_id: 'knn_macro_v1', baseline_name: 'price_range_v2', candidate_interval_score: 0.1036, baseline_interval_score: 0.1072, candidate_coverage80: 0.802, baseline_coverage80: 0.791 },
       ],
@@ -48,7 +45,7 @@ const { default: EvaluationTab } = await import('../EvaluationTab')
 describe('EvaluationTab', () => {
   beforeEach(() => getMock.mockClear())
 
-  it('renders calibration, benchmarks, move-size coverage, and grading rubric without banned words', async () => {
+  it('renders calibration switcher, benchmarks, and grading rubric cleanly without banned words', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/alpha-engine/evaluation']}>
         <Routes>
@@ -62,6 +59,8 @@ describe('EvaluationTab', () => {
     expect(screen.getByText('vix_term_structure_state')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: '21 sessions' }))
     expect(screen.getByText('v3')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'By prior move size' }))
+    expect(screen.getByRole('tab', { name: 'By prior move size' })).toHaveAttribute('aria-selected', 'true')
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })
