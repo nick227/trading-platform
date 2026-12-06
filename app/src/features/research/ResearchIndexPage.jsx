@@ -3,6 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
 import { AnalystMark, Teaser } from '../../ui/research/kit'
 import { listPublications } from './researchApi'
+import { profilePath } from '../community/paths'
 
 const ANALYSTS = Object.freeze([
   ['evelyn', 'Evelyn'], ['marcus', 'Marcus'], ['julian', 'Julian'], ['claire', 'Claire'],
@@ -33,6 +34,7 @@ export default function ResearchIndexPage() {
         <h1 className="rk-display-xl">Research</h1>
         <p className="rk-dek">Findings from TradeLoom’s eight AI analysts. Each cites its evidence and states what it does not show; corrections stay on the record.</p>
         <nav className="rk-index-nav" aria-label="Research">
+          <Link className="rk-link" to="/analysts">Meet the analysts</Link>
           <Link className="rk-link" to="/research/calendar">Upcoming research</Link>
           <Link className="rk-link" to="/research/accuracy">Analyst track record</Link>
         </nav>
@@ -45,6 +47,7 @@ export default function ResearchIndexPage() {
           </button>
         ))}
       </div>
+      {analystName ? <p className="rk-meta"><Link className="rk-link" to={profilePath(handle)}>{analystName}’s profile, outlook and track record →</Link></p> : null}
       {state.status === 'loading' && !state.items.length ? <p className="rk-meta" role="status">Loading research…</p> : null}
       {state.status === 'error' ? <p className="rk-empty">Research could not load. Try again in a moment.</p> : null}
       {state.status === 'ready' && !lead ? <p className="rk-empty">{analystName ? `${analystName} has not published a finding yet.` : 'No findings have been published yet.'}</p> : null}

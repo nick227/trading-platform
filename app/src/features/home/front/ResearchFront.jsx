@@ -64,7 +64,7 @@ function WeekAhead({ events, checks }) {
 function Perspectives({ items }) {
   return (
     <section className="rk-section" aria-labelledby="front-perspectives">
-      <SectionHead id="front-perspectives" title="Meet our AI analysts" action={<Link to="/ai-stock-trader">Explore AI Trader</Link>} />
+      <SectionHead id="front-perspectives" title="Meet our AI analysts" action={<Link to="/analysts">How the analysts work</Link>} />
       <ul className="rk-perspectives">
         {items.map(p => (
           <li key={p.handle}>
@@ -258,7 +258,7 @@ export default function ResearchFront() {
           </section>
 
           <section className="rk-section" aria-labelledby="front-auto">
-            <SectionHead id="front-auto" title="Explore automated trading" action={<Link to="/ai-stock-trader">Open AI Trader</Link>} />
+            <SectionHead id="front-auto" title="Explore automated trading" action={<Link to="/profiles?group=strategies">Browse strategies</Link>} />
             <p className="rk-meta">
               Explore automated strategies and their recorded results in a paper trading environment.
             </p>

@@ -26,7 +26,7 @@ export const PORTABLE_AGENT_SNAPSHOT_SCHEMA_VERSION = '1.0.0'
 export const PUBLIC_RESEARCH_SOURCE_KINDS = Object.freeze(['research_session', 'bot_research_bundle', 'research_ledger_finding'])
 
 export const RESERVED_PROFILE_HANDLES = Object.freeze(new Set([
-  'admin', 'api', 'app', 'assets', 'auth', 'alpha-engine', 'ai-stock-trader', 'bots',
+  'admin', 'api', 'app', 'assets', 'auth', 'alpha-engine', 'ai-stock-trader', 'analysts', 'bots',
   'calendar', 'community', 'converse', 'discover', 'docs', 'featured', 'fleet',
   'following', 'help', 'history', 'home', 'login', 'logout', 'me', 'new', 'ops',
   'opportunities', 'orders', 'personalities', 'platform', 'portfolio', 'pricing',

@@ -399,7 +399,7 @@
   .rk-cal__item { grid-template-columns: 1fr; }
   .rk-cal__who { grid-column: 1 !important; grid-row: auto; margin-top: 8px; }
 }
-.rk-index-nav { display: flex; gap: 20px; margin-top: 14px; }
+.rk-index-nav { display: flex; flex-wrap: wrap; gap: 8px 20px; margin-top: 14px; }
 
 /* ---------- Research accuracy ---------- */
 .rk-calib__lede { max-width: 40em; margin: 0 0 28px; }

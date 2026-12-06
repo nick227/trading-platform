@@ -53,7 +53,7 @@ describe('public strategy evidence', () => {
     const ai = screen.getByTestId('strategy-card-ai-trader')
     expect(ai).toHaveTextContent('Personal AI bot')
     expect(within(ai).getByTestId('strategy-family-tag')).toHaveTextContent('Autonomous AI')
-    expect(within(ai).getByRole('link', { name: /View strategy/ })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
+    expect(within(ai).getByRole('link', { name: /View strategy/ })).toHaveAttribute('href', '/analysts#personal-ai-trader')
 
     const [a, r] = cards
     expect(within(a).getByTestId('strategy-family-tag')).toHaveTextContent('Rule-based')

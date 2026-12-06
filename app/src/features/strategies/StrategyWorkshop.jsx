@@ -6,7 +6,7 @@ import { strategyPresentation } from '../bots/strategyPresentation'
 import { strategyDisplayName } from '../../ui/strategyPresentation'
 import './strategy-workshop.css'
 
-const PERSONAL_AI_HREF = '/ai-stock-trader#personal-ai-trader'
+const PERSONAL_AI_HREF = '/analysts#personal-ai-trader'
 
 /** One strategy: a title and View details lead to its page; Add this bot starts a bot from it. */
 function StrategyItem({ id, testId, title, description, isAi, typeLabel, detailHref, addHref, unavailable = null }) {

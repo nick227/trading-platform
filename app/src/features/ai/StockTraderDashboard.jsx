@@ -261,7 +261,7 @@ export default function StockTraderDashboard() {
   const [state, setState] = useState({ status: 'loading', data: null })
 
   useEffect(() => {
-    pageTitleService.setTitle('AI traders — Eight independent AI analysts')
+    pageTitleService.setTitle('Analysts — Eight independent AI analysts')
   }, [])
 
   const refresh = useCallback(() => {
@@ -296,7 +296,7 @@ export default function StockTraderDashboard() {
     <main className="rk-page rk-ai-page" data-testid="flagship-ai-dashboard">
       <header className="rk-front__masthead">
         <p className="rk-kicker">Eight independent AI personalities</p>
-        <h1 className="rk-display-l">AI traders</h1>
+        <h1 className="rk-display-l">Analysts</h1>
         <p className="rk-dek">
           TradeLoom&apos;s AI analysts conduct ongoing financial research using company reports, economic data, historical market behavior and quantitative evidence from Alpha Engine. Each analyst has an independent research methodology, maintains long-term outlooks and publishes findings that can be examined over time.
         </p>

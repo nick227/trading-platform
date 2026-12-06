@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, cleanup } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import Nav from '../Nav'
 import { getTradingMode } from '../ModeBadge'
@@ -7,7 +7,7 @@ import { getTradingMode } from '../ModeBadge'
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 vi.mock('../../app/pagePrefetch', () => ({ prefetchByPath: vi.fn() }))
 
-const authState = { user: null, sessionLoading: false, brokerStatus: null }
+const authState = { user: null, sessionLoading: false, brokerStatus: null, logout: vi.fn() }
 vi.mock('../../app/AuthProvider', () => ({ useAuth: () => authState }))
 
 const renderNav = (path = '/') =>
@@ -19,69 +19,53 @@ beforeEach(() => {
   authState.brokerStatus = { connected: true, paper: true }
 })
 
+const navLinks = () => screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link') && a.textContent !== 'Sign in').map((a) => a.textContent)
+const PUBLIC = ['Research', 'Stocks', 'Analysts', 'Community', 'Alpha Engine']
+
 describe('Nav', () => {
-  it('keeps authenticated navigation focused on workspaces while discovery remains public', () => {
+  it('shows the same public destinations before and after sign-in; sign-in adds Portfolio first', () => {
+    authState.user = null
     renderNav()
-    const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Research', 'Stocks', 'Community', 'Alpha Engine'])
-    expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('href', '/assets')
-    expect(screen.getByRole('link', { name: 'Your profile' })).toHaveAttribute('href', '/profile/public')
-    for (const removed of ['Home', 'Orders', 'Opportunities', 'Templates', 'Profile', 'Research Partner']) {
+    expect(navLinks()).toEqual(PUBLIC)
+    cleanup()
+    authState.user = { fullName: 'Ada' }
+    renderNav()
+    expect(navLinks()).toEqual(['Portfolio', ...PUBLIC])
+    expect(screen.getByRole('link', { name: 'Analysts' })).toHaveAttribute('href', '/analysts')
+    expect(screen.getByRole('link', { name: 'Alpha Engine' })).toHaveAttribute('href', '/alpha-engine')
+    for (const removed of ['AI Trader', 'Admin', 'Research Partner', 'Sign in']) {
       expect(screen.queryByRole('link', { name: removed })).not.toBeInTheDocument()
     }
   })
 
-  it('renders Admin destination link when user has admin or operator role', () => {
-    authState.user = { fullName: 'Admin User', role: 'admin' }
-    renderNav()
-    const links = screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link'))
-    expect(links.map((a) => a.textContent)).toEqual(['Portfolio', 'Research', 'Stocks', 'Community', 'Alpha Engine', 'Admin'])
-    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
-
-    cleanup()
-    authState.user = { fullName: 'Op User', role: 'operator' }
-    renderNav()
-    expect(screen.getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
-  })
-
-  it('marks canonical automation and portfolio destinations', () => {
-    // Programs sit with the account; Portfolio is the paper account.
-    renderNav('/bots/bot_1')
-    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
-    expect(screen.getByRole('link', { name: 'Your profile' })).toHaveClass('is-active')
-    cleanup()
+  it('marks the current destination', () => {
     renderNav('/portfolio')
     expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/ai-stock-trader')
-    expect(screen.queryByRole('link', { name: 'AI Trader' })).not.toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Analysts' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/strategies/tmpl_spy_trend_filter')
-    expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/profiles')
     expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('aria-current', 'page')
     cleanup()
     renderNav('/assets/AAPL')
     expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('aria-current', 'page')
+    cleanup()
+    renderNav('/bots/bot_1')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
+    expect(screen.getByRole('button', { name: 'Account menu' })).toHaveClass('is-active')
   })
 
-  it('does not flash guest discovery links while the session is loading', () => {
+  it('does not flash links while the session is loading', () => {
     authState.user = null
     authState.sessionLoading = true
     renderNav('/strategies')
     expect(screen.getByRole('link', { name: 'TradeLoom home' })).toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Community' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'AI Trader' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: 'Sign in' })).not.toBeInTheDocument()
   })
 
-  it('keeps public discovery links accessible on their own pages after sign-out', () => {
-    authState.user = null
-    renderNav('/ai-stock-trader')
-    expect(screen.getByRole('link', { name: 'AI Trader' })).toHaveAttribute('href', '/ai-stock-trader')
-    expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/profiles')
-  })
-
-  it('always shows paper/live status', () => {
+  it('always shows paper/live status when signed in', () => {
     renderNav()
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Paper trading')
   })
@@ -92,49 +76,61 @@ describe('Nav', () => {
     expect(screen.getByTestId('mode-badge')).toHaveTextContent('Live account — trading disabled')
   })
 
-  it('shows Community, AI Trader, Sign in and no mode badge when signed out', () => {
+  it('signed out: Sign in returns to the current page, no mode badge', () => {
     authState.user = null
-    renderNav()
-    expect(screen.getByRole('link', { name: 'Stocks' })).toHaveAttribute('href', '/assets')
-    expect(screen.getByRole('link', { name: 'Community' })).toHaveAttribute('href', '/profiles')
-    expect(screen.getByRole('link', { name: 'AI Trader' })).toHaveAttribute('href', '/ai-stock-trader')
-    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth')
-    expect(screen.queryByRole('link', { name: 'Alpha Engine' })).not.toBeInTheDocument()
-    expect(screen.queryByRole('link', { name: 'Tasks' })).not.toBeInTheDocument()
+    renderNav('/research')
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth?next=%2Fresearch')
     expect(screen.queryByTestId('mode-badge')).not.toBeInTheDocument()
+    cleanup()
+    renderNav('/')
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/auth')
   })
 
-  it('shows Admin link when user possesses admin role', () => {
-    authState.user = { fullName: 'Ada Admin', role: 'admin' }
+  it('opens an account menu with Research Partner, Bots, Lists, settings and sign out', () => {
     renderNav()
-    const adminLink = screen.getByRole('link', { name: 'Admin' })
-    expect(adminLink).toBeInTheDocument()
-    expect(adminLink).toHaveAttribute('href', '/admin')
+    const button = screen.getByRole('button', { name: 'Account menu' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
+    fireEvent.click(button)
+    expect(button).toHaveAttribute('aria-expanded', 'true')
+    const account = screen.getByRole('list', { name: 'Your account' })
+    expect(within(account).getAllByRole('link').map((a) => a.textContent)).toEqual(['Your profile', 'Research Partner', 'Bots', 'Lists', 'Account settings'])
+    expect(within(account).getByRole('link', { name: 'Research Partner' })).toHaveAttribute('href', '/research-partners')
+    expect(within(account).getByRole('link', { name: 'Bots' })).toHaveAttribute('href', '/profile/programs')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+    fireEvent.keyDown(document, { key: 'Escape' })
+    expect(button).toHaveAttribute('aria-expanded', 'false')
   })
 
-  it('shows Admin link when user possesses operator role', () => {
-    authState.user = { fullName: 'Sam Operator', role: 'operator' }
-    renderNav()
-    const adminLink = screen.getByRole('link', { name: 'Admin' })
-    expect(adminLink).toBeInTheDocument()
-    expect(adminLink).toHaveAttribute('href', '/admin')
+  it('signs out from the menu', async () => {
+    renderNav('/portfolio')
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Sign out' }))
+    await waitFor(() => expect(authState.logout).toHaveBeenCalled())
   })
 
-  it('always points the TradeLoom masthead to / and does not mark Portfolio active at /', () => {
+  it('lists the destinations inside the menu for small screens', () => {
     authState.user = null
-    renderNav('/')
-    expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
-    cleanup()
+    renderNav()
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    const main = screen.getByRole('list', { name: 'Main destinations' })
+    expect(within(main).getAllByRole('link').map((a) => a.textContent)).toEqual(PUBLIC)
+    expect(screen.queryByRole('list', { name: 'Your account' })).not.toBeInTheDocument()
+  })
 
-    authState.user = { fullName: 'Ada Lovelace' }
-    renderNav('/')
-    expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
-    cleanup()
+  it.each(['admin', 'operator'])('puts Admin in the account menu for %s', (role) => {
+    authState.user = { fullName: 'Staff', role }
+    renderNav()
+    expect(screen.queryByRole('link', { name: 'Admin' })).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
+    expect(within(screen.getByRole('list', { name: 'Your account' })).getByRole('link', { name: 'Admin' })).toHaveAttribute('href', '/admin')
+  })
 
+  it('keeps the home page one click away when signed in', () => {
     renderNav('/portfolio')
     expect(screen.getByRole('link', { name: 'TradeLoom home' })).toHaveAttribute('href', '/')
-    expect(screen.getByRole('link', { name: 'Portfolio' })).toHaveAttribute('aria-current', 'page')
+    cleanup()
+    renderNav('/')
+    expect(screen.getByRole('link', { name: 'Portfolio' })).not.toHaveAttribute('aria-current')
   })
 })
 
