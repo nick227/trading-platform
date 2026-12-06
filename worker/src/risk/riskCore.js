@@ -345,6 +345,42 @@ export function drawdownStress({ peakEquity, equity, todaysPnls, recentPnls, wee
   return { score: Math.round(avg), avg, breakdown }
 }
 
+// ── Order size within the account's own limits ──────────────────────────────
+
+/**
+ * The largest order notional the account's limits allow: the position cap
+ * (equity × maxPositionSize) and the per-trade risk cap (equity × maxRiskPerTrade ÷ stop; without
+ * a stop the whole order is at risk). legacyRiskChecks applies the same two limits at the gate, so
+ * an order sized within this never fails them. Sizing to it only ever makes orders smaller.
+ */
+export function orderNotionalLimit({ equity, settings = DEFAULT_RISK_SETTINGS, stopLossPct = 1 }) {
+  const e = Number(equity)
+  const stop = Number.isFinite(stopLossPct) && stopLossPct > 0 && stopLossPct <= 1 ? stopLossPct : 1
+  if (!(e > 0)) return { notional: 0, position: 0, risk: 0, stop, equity: e || 0 }
+  const position = e * Number(settings.maxPositionSize)
+  const risk = (e * Number(settings.maxRiskPerTrade)) / stop
+  return { notional: Math.min(position, risk), position, risk, stop, equity: e }
+}
+
+/** Whole shares at `price` within `limit` (orderNotionalLimit), re-checked with the gate's own arithmetic. */
+export function sharesWithinLimit(limit, price, settings = DEFAULT_RISK_SETTINGS) {
+  const p = Number(price)
+  if (!(p > 0) || !(limit?.notional > 0)) return 0
+  let shares = Math.floor(limit.notional / p)
+  const fits = (n) => n * p <= limit.equity * settings.maxPositionSize && (n * p * limit.stop) / limit.equity <= settings.maxRiskPerTrade
+  while (shares > 0 && !fits(shares)) shares--
+  return shares
+}
+
+/**
+ * Which risk inputs could not be computed. A score service that fails returns score 0 with an
+ * `error`; the decision then fails closed (no order), but the cause is operational, not a risk
+ * decision, and is recorded as such.
+ */
+export function unavailableRiskInputs(results) {
+  return Object.entries(results ?? {}).filter(([, r]) => r && r.error).map(([name, r]) => ({ input: name, error: String(r.error).slice(0, 200) }))
+}
+
 // ── Legacy gate checks ───────────────────────────────────────────────────────
 
 /** portfolioState: { cashBalance, totalValue, totalExposure, dailyLoss, drawdown } */

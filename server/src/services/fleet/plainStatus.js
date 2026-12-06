@@ -29,13 +29,21 @@ const BY_REASON = [
   [['acted_this_session', 'prediction_already_acted'], () => 'Already traded today.'],
   [['cooldown', 'refused_recently', 'inflight'], () => 'Waiting before trading again.'],
   [['research_claim_exists'], () => 'Research was already running; it will check again next session.'],
+  [['risk_inputs_unavailable', 'risk_evaluation_failed'], () => 'Its safety check could not run, so it did not trade; it checks again next session.'],
   [['cycle_error', 'research_failed', 'collection_failed'], () => 'The check did not finish; it runs again next session.']
 ]
 
-/** Sizing failures say which limit held the order, in words. */
+/** Risk-related inactivity says which limit held the order, in words. */
 function riskSentence(text, reason = null) {
   const t = String(text ?? '')
-  if (reason === 'execution_moderate' || /liquid|volume/i.test(String(reason ?? ''))) return 'Held: trading volume was too low.'
+  const r = String(reason ?? '')
+  if (r === 'below_one_share_within_limits') {
+    const sym = t.match(/One share of ([A-Z.]{1,6})/)?.[1]
+    return `Held: one share${sym ? ` of ${sym}` : ''} costs more than its limits allow.`
+  }
+  if (r === 'execution_moderate' || r === 'execution_weak' || /liquid|volume/i.test(r)) return 'Held: trading volume was too low.'
+  if (r.startsWith('stress_')) return 'Held while it recovers from recent losses.'
+  if (r.startsWith('exposure_')) return 'Held: its holdings are already concentrated.'
   const cap = t.match(/exceeds (\d+(?:\.\d+)?)% cap/)
   if (cap) return `Held: the order was larger than its ${Number(cap[1])}% position limit.`
   const risk = t.match(/exceeds (\d+(?:\.\d+)?)% limit/)

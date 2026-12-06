@@ -6,6 +6,7 @@
  * from its simulated portfolio as of each session. Both call these functions, so rules,
  * direction, sizing and sell attribution behave identically in either.
  */
+import { sharesWithinLimit } from '../risk/riskCore.js'
 import { evaluatePositionLimit } from './rules/positionLimit.js'
 import { priceThresholdDecision } from './rules/priceThreshold.js'
 import { marketHoursDecision } from './rules/marketHours.js'
@@ -23,7 +24,18 @@ export function deriveDirection(bot) {
 }
 
 /** Shares a buy may take at `price` under the bot's capital settings. */
-export function computeBuyQuantity({ bot, price: rawPrice }) {
+/**
+ * Whole shares to buy. `limit` (riskCore.orderNotionalLimit for this account, with `settings`)
+ * keeps the order within the account's own position and per-trade risk limits; without it the
+ * bot's allocation and order cap alone decide, as before. The limit only ever lowers the size.
+ */
+export function computeBuyQuantity({ bot, price: rawPrice, limit = null, settings = undefined }) {
+  const shares = configuredBuyQuantity({ bot, price: rawPrice })
+  if (!limit || shares <= 0) return shares
+  return Math.min(shares, sharesWithinLimit(limit, Number(rawPrice), settings))
+}
+
+function configuredBuyQuantity({ bot, price: rawPrice }) {
   const price = Number(rawPrice ?? 0)
   if (!Number.isFinite(price) || price <= 0) return 0
 

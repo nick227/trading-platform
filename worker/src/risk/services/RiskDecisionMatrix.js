@@ -5,7 +5,7 @@ import { executionConfidenceService } from './ExecutionConfidenceService.js'
 import { portfolioExposureService } from './PortfolioExposureService.js'
 import { drawdownStressService } from './DrawdownStressService.js'
 import { operationalRiskService } from './OperationalRiskService.js'
-import { RISK_THRESHOLDS, applyDecisionMatrix } from '../riskCore.js'
+import { RISK_THRESHOLDS, applyDecisionMatrix, unavailableRiskInputs } from '../riskCore.js'
 
 export class RiskDecisionMatrix {
   constructor() {
@@ -37,6 +37,7 @@ export class RiskDecisionMatrix {
         decision: decision.action,
         reason: decision.reason,
         positionMultiplier: decision.positionMultiplier || 1.0,
+        inputsUnavailable: unavailableRiskInputs({ operational, exposure, stress, execution }),
         scores: {
           operational: {
             score: operational.score,
@@ -79,6 +80,7 @@ export class RiskDecisionMatrix {
         decision: 'reject',
         reason: 'error_calculating_scores',
         error: error.message,
+        inputsUnavailable: [{ input: 'scores', error: String(error.message).slice(0, 200) }],
         scores: { operational: 0, exposure: 0, stress: 0, execution: 0 }
       }
     }

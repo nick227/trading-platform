@@ -17,8 +17,8 @@ import { AdminPill, formatDateTime, formatMoney, ScopeBadge } from '../adminShar
 /** Operational state → label + tone. Order matches the server's severity order. */
 export const FLEET_STATES = {
   stopped: { label: 'Stopped', tone: 'neg' },
-  failed: { label: 'Failed', tone: 'neg' },
-  blocked: { label: 'Blocked by risk', tone: 'warn' },
+  failed: { label: 'Check failed', tone: 'neg' },
+  blocked: { label: 'Held by risk limits', tone: 'warn' },
   paused: { label: 'Paused', tone: 'neutral' },
   waiting: { label: 'Waiting', tone: 'neutral' },
   active: { label: 'Active', tone: 'pos' },

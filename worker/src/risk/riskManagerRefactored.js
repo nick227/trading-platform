@@ -2,7 +2,6 @@
 // Coordinates between specialized risk services
 
 import { riskGateService } from './services/RiskGateService.js'
-import { positionSizingService } from './services/PositionSizingService.js'
 import { drawdownProtectionService } from './services/DrawdownProtectionService.js'
 import { portfolioRiskService } from './services/PortfolioRiskService.js'
 import { riskNotificationService } from './services/RiskNotificationService.js'
@@ -17,7 +16,6 @@ export class RiskManagerRefactored {
   constructor() {
     this.services = {
       gate: riskGateService,
-      sizing: positionSizingService,
       drawdown: drawdownProtectionService,
       portfolio: portfolioRiskService,
       notifications: riskNotificationService
@@ -29,10 +27,6 @@ export class RiskManagerRefactored {
     return await this.services.gate.evaluateExecutionRisk(executionRequest)
   }
 
-  // Dynamic position sizing (delegates to PositionSizingService)
-  async getApprovedSize(signal, regime, portfolioId, maxQuantity) {
-    return await this.services.sizing.getApprovedSize(signal, regime, portfolioId, maxQuantity)
-  }
 
   // Portfolio state management (delegates to PortfolioRiskService)
   async getPortfolioState(portfolioId) {
@@ -88,14 +82,6 @@ export class RiskManagerRefactored {
     return await this.services.portfolio.getPortfolioRiskSummary(portfolioId)
   }
 
-  // Sizing recommendations (delegates to PositionSizingService)
-  async getSizingRecommendations(portfolioId) {
-    return await this.services.sizing.getSizingRecommendations(portfolioId)
-  }
-
-  async getSizingStatistics(portfolioId, days) {
-    return await this.services.sizing.getSizingStatistics(portfolioId, days)
-  }
 
   // Risk report (combines multiple services)
   async getRiskReport(portfolioId) {
@@ -185,7 +171,6 @@ export class RiskManagerRefactored {
     try {
       // Test each service
       health.services.gate = await this.testService('gate', this.services.gate)
-      health.services.sizing = await this.testService('sizing', this.services.sizing)
       health.services.drawdown = await this.testService('drawdown', this.services.drawdown)
       health.services.portfolio = await this.testService('portfolio', this.services.portfolio)
       health.services.notifications = await this.testService('notifications', this.services.notifications)
@@ -215,9 +200,6 @@ export class RiskManagerRefactored {
         case 'gate':
           await service.getDefaultRiskSettings()
           return 'healthy'
-        case 'sizing':
-          service.clearCache()
-          return 'healthy'
         case 'drawdown':
           service.clearCache()
           return 'healthy'
@@ -239,7 +221,6 @@ export class RiskManagerRefactored {
   // Cache management across all services
   clearAllCaches(portfolioId = null) {
     this.services.gate.clearCache?.(portfolioId)
-    this.services.sizing.clearCache?.(portfolioId)
     this.services.drawdown.clearCache?.(portfolioId)
     this.services.portfolio.clearCache?.(portfolioId)
     this.services.notifications.clearCache?.(portfolioId)
@@ -294,10 +275,6 @@ export class RiskManagerRefactored {
       services: {
         gate: {
           cacheSize: 0, // Would need to expose from service
-          lastActivity: new Date()
-        },
-        sizing: {
-          cacheSize: 0,
           lastActivity: new Date()
         },
         drawdown: {
@@ -361,7 +338,6 @@ export default riskManagerRefactored
 // Also export individual services for direct access if needed
 export {
   riskGateService,
-  positionSizingService,
   drawdownProtectionService,
   portfolioRiskService,
   riskNotificationService

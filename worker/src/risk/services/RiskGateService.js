@@ -59,6 +59,7 @@ export class RiskGateService {
         positionMultiplier: decision.positionMultiplier,
         adjustedQuantity,
         scores: decision.scores,
+        inputsUnavailable: decision.inputsUnavailable ?? [],
         checks: riskChecks,
         failedChecks,
         riskScore: this.calculateRiskScore(riskChecks),
@@ -78,6 +79,7 @@ export class RiskGateService {
         decision: 'reject',
         reason: 'evaluation_error',
         error: error.message,
+        inputsUnavailable: [{ input: 'portfolio', error: String(error.message).slice(0, 200) }],
         timestamp: new Date()
       }
     }

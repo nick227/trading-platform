@@ -144,7 +144,7 @@ function activityOf(e) {
   const reason = e.metadata?.reason ?? e.metadata?.riskDecision?.reason ?? null
   switch (e.type) {
     case 'execution_created': return { kind: 'order', summary: e.detail }
-    case 'execution_blocked_by_risk': return { kind: 'held_by_risk', summary: 'Risk check held the trade', reason }
+    case 'execution_blocked_by_risk': return { kind: 'held_by_risk', summary: e.metadata?.summary ?? 'Risk check held the trade', reason }
     case 'execution_skipped': return { kind: 'waiting', summary: e.detail, reason }
     case 'decision_made': return { kind: 'decision', summary: e.detail }
     case 'signal_hold': return { kind: 'decision', summary: e.detail }
@@ -152,7 +152,8 @@ function activityOf(e) {
     case 'bot_paused': return { kind: 'paused', summary: e.detail }
     case 'bot_resumed': return { kind: 'started', summary: e.detail }
     case 'error_occurred':
-    case 'strategy_error': return { kind: 'error', summary: 'The bot could not complete a check', reason: null }
+    case 'strategy_error':
+    case 'risk_evaluation_failed': return { kind: 'error', summary: 'The bot could not complete a check', reason: null }
     default: return null
   }
 }

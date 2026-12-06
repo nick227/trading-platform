@@ -226,7 +226,10 @@ describe('MR1 simulation correctness & evaluation deduplication', () => {
     const evals = await h.db.botEvaluation.findMany({ where: { botId: 'bot_mb' } })
     expect(evals).toHaveLength(1)
     expect(evals[0].outcome).toBe('blocked_by_risk')
-    expect(evals[0].humanSummary).toContain('Position size $732.92 exceeds 10% cap ($500.00)')
+    // Sized within the account's limits first: one share is already over them, so nothing oversized
+    // reaches the gate, and the record says which limit holds it (2% per trade without a stop = $100).
+    expect(evals[0].reasonCode).toBe('below_one_share_within_limits')
+    expect(evals[0].humanSummary).toBe('One share of SPY ($732.92) is more than its limits allow: 2% risk per trade without a stop allows $100.00 on $5000.00 equity')
     expect(evals[0].humanSummary).not.toContain('100000%')
 
     const blockedEvents = await h.db.botEvent.findMany({ where: { botId: 'bot_mb', type: 'execution_blocked_by_risk' } })

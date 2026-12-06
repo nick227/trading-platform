@@ -51,7 +51,7 @@ describe('Admin Fleet page', () => {
     const rows = screen.getAllByTestId(/^fleet-row-/).map((r) => r.getAttribute('data-testid'))
     expect(rows).toEqual(['fleet-row-bot_platform_momentum_buy', 'fleet-row-bot_platform_loss_guard', 'fleet-row-bot_platform_spy_trend_filter'])
     const blocked = screen.getByTestId('fleet-row-bot_platform_momentum_buy')
-    expect(within(blocked).getByText('Blocked by risk')).toBeInTheDocument()
+    expect(within(blocked).getByText('Held by risk limits')).toBeInTheDocument()
     expect(within(blocked).getByText('execution_moderate')).toBeInTheDocument()
     expect(within(screen.getByTestId('admin-fleet-ai-spend')).getByText(/AI Momentum ≈ \$0\.0005/)).toBeInTheDocument()
     expect(within(screen.getByRole('navigation', { name: 'Admin workspaces' })).getByRole('link', { name: /Fleet/ })).toBeInTheDocument()
