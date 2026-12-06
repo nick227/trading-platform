@@ -47,7 +47,7 @@ export default function OverviewTab() {
           <h2 className="rk-display-l">{cleanScientificCopy(leadSyn.title)}</h2>
           <p className="rk-dek">{tidyNumbers(cleanScientificCopy(leadSyn.dek))}</p>
           <p className="aep-ed-actions">
-            <Link className="rk-link" to={`/alpha-engine/records/${encodeURIComponent(`synthesis:${leadSyn.synthesis_id}`)}`}>
+            <Link className="rk-link" to={`/alpha-engine/syntheses/${encodeURIComponent(leadSyn.synthesis_id)}`}>
               Read synthesis &amp; cited evidence →
             </Link>
           </p>
@@ -77,7 +77,7 @@ export default function OverviewTab() {
                 <div className="aep-ed-row__main">
                   <p className="aep-ed-row__meta">{s.topic}</p>
                   <h3 className="rk-display-s">
-                    <Link to={`/alpha-engine/records/${encodeURIComponent(`synthesis:${s.synthesis_id}`)}`}>
+                    <Link to={`/alpha-engine/syntheses/${encodeURIComponent(s.synthesis_id)}`}>
                       {cleanScientificCopy(s.title)}
                     </Link>
                   </h3>

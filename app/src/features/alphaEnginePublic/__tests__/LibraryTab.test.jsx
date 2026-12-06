@@ -35,7 +35,7 @@ const { default: LibraryTab } = await import('../LibraryTab')
 describe('LibraryTab', () => {
   beforeEach(() => getMock.mockClear())
 
-  it('searches records, supports negative/inconclusive filter, and expands methodology drawer', async () => {
+  it('searches records, filters by outcome without stat clutter, and discloses method details', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/alpha-engine/library']}>
         <Routes>
@@ -43,19 +43,15 @@ describe('LibraryTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Unified Research Library')).toBeInTheDocument()
+    expect(await screen.findByText('All research records')).toBeInTheDocument()
     expect(screen.getByText('H01: short-term reversal (5d)')).toBeInTheDocument()
     expect(screen.getByText('High VIX sessions precede wider 5-session moves.')).toBeInTheDocument()
 
-    // Click Negative & Inconclusive pill
-    fireEvent.click(screen.getByRole('button', { name: /Negative & Inconclusive/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Did not hold up' }))
     expect(await screen.findByText('H01: short-term reversal (5d)')).toBeInTheDocument()
     expect(screen.queryByText('High VIX sessions precede wider 5-session moves.')).toBeNull()
 
-    // Expand methodology drawer
-    fireEvent.click(screen.getByRole('button', { name: 'Method & limits' }))
     expect(screen.getByText('Walk-forward rank IC.')).toBeInTheDocument()
-
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })

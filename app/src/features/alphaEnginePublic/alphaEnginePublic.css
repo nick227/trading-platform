@@ -460,4 +460,36 @@
 .aep-ed-switch__btn:hover { color: var(--tl-ink); }
 .aep-ed-switch__btn.is-active { color: var(--tl-ink); border-bottom-color: var(--tl-accent); }
 .aep-ed-empty { padding: 24px 0; }
+.aep-ed-crumb { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; font-size: 13px; color: var(--tl-muted); }
+.aep-ed-crumb a { color: var(--tl-ink); text-decoration: none; }
+.aep-ed-crumb a:hover { color: var(--tl-accent-ink); text-decoration: underline; }
+.aep-ed-links-inline { font-size: 13px; white-space: nowrap; }
+.aep-ed-links-inline a { color: var(--tl-ink); text-decoration: none; }
+.aep-ed-links-inline a:hover { color: var(--tl-accent-ink); text-decoration: underline; }
+.aep-ed-controls { display: flex; flex-direction: column; gap: 10px; margin-bottom: 12px; }
+@media (min-width: 640px) { .aep-ed-controls { flex-direction: row; align-items: center; } }
+.aep-ed-search {
+  flex: 1 1 240px; min-width: 0; padding: 9px 12px; font-size: 14px;
+  border: 1px solid var(--tl-line-strong); border-radius: 8px;
+  background: var(--tl-surface); color: var(--tl-ink);
+}
+.aep-ed-select {
+  padding: 9px 12px; font-size: 14px; max-width: 100%;
+  border: 1px solid var(--tl-line-strong); border-radius: 8px;
+  background: var(--tl-surface); color: var(--tl-ink);
+}
+.aep-ed-reset {
+  appearance: none; background: transparent; border: none; padding: 0;
+  color: var(--tl-accent-ink); font-weight: 600; cursor: pointer; text-decoration: underline;
+}
+.aep-ed-bullets { margin: 8px 0 0; padding-left: 18px; display: flex; flex-direction: column; gap: 8px; }
+.aep-ed-group { margin-top: 20px; }
+.aep-ed-details { font-size: 13.5px; color: var(--tl-muted); }
+.aep-ed-details summary { cursor: pointer; font-weight: 600; color: var(--tl-ink); padding: 4px 0; }
+.aep-ed-details[open] summary { margin-bottom: 10px; }
+.aep-ed-details__block { margin-top: 12px; }
+.aep-ed-details-inline { margin-top: 6px; font-size: 13px; color: var(--tl-muted); }
+.aep-ed-details-inline summary { cursor: pointer; color: var(--tl-muted); }
+.aep-ed-details-inline[open] summary { color: var(--tl-ink); margin-bottom: 6px; }
+
 

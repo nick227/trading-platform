@@ -1,107 +1,106 @@
 import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadLibrary } from './data'
-import { Chip, Details, Section, Stats, TabIntro } from './parts'
+import { cleanScientificCopy, formatHorizonPlain, loadLibrary } from './data'
 
-const STATUS_FILTERS = [
-  ['all', 'All statuses'],
-  ['negative_or_inconclusive', 'Negative & Inconclusive'],
+const VIEW_FILTERS = [
+  ['all', 'All studies'],
+  ['syntheses', 'Syntheses'],
   ['supported', 'Supported'],
-  ['calibration', 'Calibration'],
-  ['experimental', 'Experimental / Open'],
-  ['closed', 'Closed paths'],
+  ['negative_or_inconclusive', 'Did not hold up'],
+  ['disagreements', 'Disagreements'],
+  ['experimental', 'In progress'],
 ]
 
-const CATEGORY_FILTERS = [
-  ['all', 'All categories'],
-  ['empirical_discovery', 'Discoveries'],
+const CATEGORY_OPTIONS = [
+  ['all', 'All topics'],
+  ['research_synthesis', 'Research syntheses'],
+  ['empirical_discovery', 'Market discoveries'],
+  ['connected_investigation', 'Follow-up investigations'],
+  ['contradiction', 'Disagreements'],
   ['directional_hypothesis', 'Directional tests'],
   ['price_range', 'Price ranges'],
   ['base_rates', 'Base rates'],
-  ['lab_experiment', 'Lab runs'],
-  ['commissioned_experiment', 'Commissioned'],
-  ['multi_horizon_study', 'Multi-horizon'],
-  ['fundamental_study', 'Fundamentals'],
-  ['macro_study', 'Macro regimes'],
+  ['multi_horizon_study', 'Time horizons'],
+  ['fundamental_study', 'Company filings'],
+  ['macro_study', 'Economic regimes'],
+  ['commissioned_experiment', 'Commissioned lab'],
+  ['lab_experiment', 'Lab experiments'],
   ['closed_path', 'Closed paths'],
   ['unresolved_question', 'Open questions'],
 ]
 
-const DATASET_FILTERS = [
-  ['all', 'All datasets'],
-  ['pit_v4', 'pit_v4 (stocks)'],
-  ['sandbox_v1', 'sandbox_v1 (macro)'],
-  ['sec_edgar_xbrl', 'SEC EDGAR XBRL'],
-  ['alfred_macro_vintages', 'ALFRED vintages'],
-  ['live_session_bars', 'Live session bars'],
-]
-
-const STATUS_TONE = {
-  supported: 'pos',
-  calibration: 'accent',
-  experimental: 'warn',
-  queued: 'accent',
-  running: 'accent',
-  unsupported: 'muted',
-  not_supported: 'muted',
-  closed: 'muted',
-}
-
-const STATUS_TEXT = {
+const STATUS_PLAIN = {
   supported: 'Supported',
+  pass: 'Supported',
   calibration: 'Calibration',
-  experimental: 'Being tested',
+  experimental: 'In progress',
+  open: 'Open question',
   queued: 'Queued',
   running: 'Running',
-  unsupported: 'No edge',
-  not_supported: 'No edge',
+  unsupported: 'Did not hold up',
+  not_supported: 'Did not hold up',
   closed: 'Closed',
+  failed: 'Did not hold up',
 }
 
-function formatStatBadges(metrics = {}) {
-  const badges = []
-  if (typeof metrics.t_nw === 'number') badges.push(`NW t ${metrics.t_nw.toFixed(2)}`)
-  if (typeof metrics.ic_t_nw === 'number') badges.push(`NW t ${metrics.ic_t_nw.toFixed(2)}`)
-  if (typeof metrics.t_stat === 'number') badges.push(`t ${metrics.t_stat.toFixed(2)}`)
-  if (typeof metrics.p_holm === 'number') badges.push(`Holm p ${metrics.p_holm.toFixed(4)}`)
-  if (typeof metrics.rank_ic === 'number') badges.push(`Rank IC ${metrics.rank_ic.toFixed(4)}`)
-  if (typeof metrics.coverage80 === 'number') badges.push(`80% cov ${(metrics.coverage80 * 100).toFixed(1)}%`)
-  if (typeof metrics.interval_score === 'number') badges.push(`IS ${metrics.interval_score.toFixed(4)}`)
-  if (typeof metrics.effect === 'number') badges.push(`Effect ${metrics.effect.toFixed(4)}`)
-  return badges.slice(0, 4)
+function statusClass(status, category) {
+  if (category === 'contradiction') return 'aep-ed-status aep-ed-status--neg'
+  if (status === 'supported' || status === 'pass') return 'aep-ed-status aep-ed-status--pos'
+  return 'aep-ed-status'
+}
+
+function destinationFor(item) {
+  const id = String(item.id || '')
+  if (item.category === 'research_synthesis' || id.startsWith('synthesis:')) {
+    const sid = id.startsWith('synthesis:') ? id.slice('synthesis:'.length) : id
+    return `/alpha-engine/syntheses/${encodeURIComponent(sid)}`
+  }
+  return `/alpha-engine/records/${encodeURIComponent(id)}`
 }
 
 /**
- * Unified Searchable Research Library (Req #2):
- * Spans every published finding, empirical discovery, commissioned run, lab test,
- * closed path, and unresolved question — giving first-class visibility to negative results.
+ * Unified Searchable Research Library — Boldly Simple, Mobile First.
+ * Presents syntheses, supported findings, ruled-out ideas, and disagreements in one plain list.
  */
 export default function LibraryTab() {
   const [searchParams, setSearchParams] = useSearchParams()
   const [q, setQ] = useState(() => searchParams.get('q') || '')
   const [status, setStatus] = useState(() => searchParams.get('status') || 'all')
   const [category, setCategory] = useState(() => searchParams.get('category') || 'all')
-  const [dataset, setDataset] = useState(() => searchParams.get('dataset') || 'all')
-  const [expandedId, setExpandedId] = useState(null)
+
+  const activePill = useMemo(() => {
+    if (category === 'research_synthesis') return 'syntheses'
+    if (category === 'contradiction') return 'disagreements'
+    if (status === 'supported') return 'supported'
+    if (status === 'negative_or_inconclusive') return 'negative_or_inconclusive'
+    if (status === 'experimental') return 'experimental'
+    return 'all'
+  }, [status, category])
 
   const res = useSection(
-    () => loadLibrary({ q, status, category, dataset, limit: 150 }),
-    [q, status, category, dataset],
+    () => loadLibrary({ q, status, category, limit: 150 }),
+    [q, status, category],
   )
 
-  const updateFilter = (next) => {
-    const merged = { q, status, category, dataset, ...next }
+  const syncParams = (next) => {
+    const merged = { q, status, category, ...next }
     if (next.q !== undefined) setQ(next.q)
     if (next.status !== undefined) setStatus(next.status)
     if (next.category !== undefined) setCategory(next.category)
-    if (next.dataset !== undefined) setDataset(next.dataset)
     const p = new URLSearchParams()
     if (merged.q?.trim()) p.set('q', merged.q.trim())
     if (merged.status && merged.status !== 'all') p.set('status', merged.status)
     if (merged.category && merged.category !== 'all') p.set('category', merged.category)
-    if (merged.dataset && merged.dataset !== 'all') p.set('dataset', merged.dataset)
     setSearchParams(p, { replace: true })
+  }
+
+  const pickPill = (pill) => {
+    if (pill === 'all') return syncParams({ status: 'all', category: 'all' })
+    if (pill === 'syntheses') return syncParams({ status: 'all', category: 'research_synthesis' })
+    if (pill === 'disagreements') return syncParams({ status: 'all', category: 'contradiction' })
+    return syncParams({ status: pill, category: 'all' })
   }
 
   const data = res.data
@@ -109,170 +108,129 @@ export default function LibraryTab() {
   const items = useMemo(() => data?.items ?? [], [data])
 
   return (
-    <div data-testid="alpha-engine-library">
-      <TabIntro
-        question="What has Alpha Engine tested and published?"
-        value={String(data?.universe_total ?? items.length)}
-        answer="scientific records indexed across discoveries, directional checks, calibrations, negative outcomes, and open questions."
-      >
-        <span>Negative findings indexed: <strong className="tl-num">{facets.negative_or_inconclusive ?? 0}</strong></span>
-        <span>Zero holdout access enforced</span>
-      </TabIntro>
+    <div className="aep-ed" data-testid="alpha-engine-library">
+      <header className="aep-ed-lead">
+        <p className="rk-kicker">Research Library</p>
+        <h2 className="rk-display-l">
+          {data?.universe_total ? `${data.universe_total} published studies, including what failed.` : 'Every study and outcome.'}
+        </h2>
+        <p className="rk-dek">
+          Search across discoveries, syntheses, disagreements, and ruled-out tests.
+        </p>
+      </header>
 
-      {data ? (
-        <Stats
-          cols={4}
-          items={[
-            ['Matching records', String(data.total ?? items.length), `of ${data.universe_total ?? items.length} published`],
-            ['Negative / Inconclusive', String(facets.negative_or_inconclusive ?? 0), 'transparently published failures & closed paths'],
-            ['Supported', String(facets.by_status?.supported ?? 0), 'passed Holm multiple-testing gates'],
-            ['Experimental / Open', String(facets.by_status?.experimental ?? 0), 'tentative patterns & open questions'],
-          ]}
+      <section className="aep-ed-section" aria-labelledby="lib-catalog-head">
+        <SectionHead
+          id="lib-catalog-head"
+          title="All research records"
+          action={
+            <span className="aep-ed-links-inline">
+              <Link to="/alpha-engine/graph">Knowledge graph</Link>
+              <span aria-hidden="true"> · </span>
+              <Link to="/alpha-engine/experiments">Pipeline</Link>
+            </span>
+          }
         />
-      ) : null}
 
-      <Section
-        id="research-library-catalog"
-        title="Unified Research Library"
-        lede="Search every empirical test across stocks, macro vintages, SEC filings, and commissioned investigations."
-      >
-        {() => (
-          <>
-            <div className="aep-lib-toolbar">
-              <label className="aep-lib-search">
-                <span className="tl-small tl-muted">Search hypothesis, ticker, ID, or family</span>
-                <input
-                  type="search"
-                  aria-label="Search research library"
-                  className="aep-lib-input"
-                  value={q}
-                  onChange={(e) => updateFilter({ q: e.target.value })}
-                  placeholder="e.g. momentum, VIX, AAPL, H01, knn_conformal..."
-                />
-              </label>
-              <label className="aep-lib-select-wrap">
-                <span className="tl-small tl-muted">Dataset</span>
-                <select
-                  aria-label="Filter by dataset"
-                  className="aep-lib-select"
-                  value={dataset}
-                  onChange={(e) => updateFilter({ dataset: e.target.value })}
-                >
-                  {DATASET_FILTERS.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
-                </select>
-              </label>
-              {(q || status !== 'all' || category !== 'all' || dataset !== 'all') ? (
-                <button
-                  type="button"
-                  className="aep-filter-pill"
-                  onClick={() => updateFilter({ q: '', status: 'all', category: 'all', dataset: 'all' })}
-                >
-                  Reset filters
-                </button>
-              ) : null}
-            </div>
+        <div className="aep-ed-controls">
+          <input
+            type="search"
+            aria-label="Search research library"
+            className="aep-ed-search"
+            value={q}
+            onChange={(e) => syncParams({ q: e.target.value })}
+            placeholder="Search topic, company, or test (e.g. momentum, VIX, AAPL)..."
+          />
+          <select
+            aria-label="Filter by topic"
+            className="aep-ed-select"
+            value={category}
+            onChange={(e) => syncParams({ category: e.target.value })}
+          >
+            {CATEGORY_OPTIONS.map(([val, lbl]) => (
+              <option key={val} value={val}>{lbl}</option>
+            ))}
+          </select>
+        </div>
 
-            <div className="aep-filters" role="group" aria-label="Filter research records">
-              <div className="aep-filter-row">
-                {STATUS_FILTERS.map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className={`aep-filter-pill${status === val ? ' is-active' : ''}`}
-                    onClick={() => updateFilter({ status: val })}
-                  >
-                    {lbl}
-                    {val === 'negative_or_inconclusive' && facets.negative_or_inconclusive != null
-                      ? ` (${facets.negative_or_inconclusive})`
-                      : ''}
-                  </button>
-                ))}
-              </div>
-              <div className="aep-filter-row">
-                {CATEGORY_FILTERS.map(([val, lbl]) => (
-                  <button
-                    key={val}
-                    type="button"
-                    className={`aep-filter-pill${category === val ? ' is-active' : ''}`}
-                    onClick={() => updateFilter({ category: val })}
-                  >
-                    {lbl}
-                    {val !== 'all' && facets.by_category?.[val] != null ? ` (${facets.by_category[val]})` : ''}
-                  </button>
-                ))}
-              </div>
-            </div>
+        <div className="aep-ed-switch" role="group" aria-label="Filter study outcomes">
+          {VIEW_FILTERS.map(([val, lbl]) => (
+            <button
+              key={val}
+              type="button"
+              className={`aep-ed-switch__btn${activePill === val ? ' is-active' : ''}`}
+              aria-pressed={activePill === val}
+              onClick={() => pickPill(val)}
+            >
+              {lbl}
+            </button>
+          ))}
+        </div>
 
-            {res.status === 'loading' ? <div className="aep-skeleton" aria-hidden="true" /> : null}
-            {res.status === 'error' ? <p className="tl-muted">Research library service is temporarily unavailable.</p> : null}
-
-            {res.status === 'ready' && !items.length ? (
-              <p className="tl-muted">No published research records match your current search or filter criteria.</p>
+        {res.status === 'loading' ? <div className="aep-skeleton" aria-hidden="true" /> : null}
+        {res.status === 'error' ? <p className="rk-prose">Research library is temporarily unreachable.</p> : null}
+        {res.status === 'ready' && !items.length ? (
+          <p className="rk-prose">
+            No matching studies found.{' '}
+            {(q || status !== 'all' || category !== 'all') ? (
+              <button type="button" className="aep-ed-reset" onClick={() => syncParams({ q: '', status: 'all', category: 'all' })}>
+                Show all studies
+              </button>
             ) : null}
+          </p>
+        ) : null}
 
-            {items.length ? (
-              <div className="aep-lib-list">
-                {items.map((item) => {
-                  const isOpen = expandedId === item.id
-                  const badges = formatStatBadges(item.metrics)
-                  const st = String(item.status || 'experimental').toLowerCase()
-                  return (
-                    <article key={item.id} className={`aep-lib-item aep-lib-item--${st}`}>
-                      <div className="aep-lib-item__head">
-                        <div className="aep-lib-item__chips">
-                          <Chip tone={STATUS_TONE[st] || 'muted'}>{STATUS_TEXT[st] || item.status}</Chip>
-                          <span className="aep-meta-tag">{String(item.category || '').replace(/_/g, ' ')}</span>
-                          {item.dataset ? <code className="aep-meta-code">{item.dataset}</code> : null}
-                          {item.horizon_sessions ? <span className="aep-meta-tag">{item.horizon_sessions} trading days</span> : null}
-                        </div>
-                        <div className="aep-lib-item__actions">
-                          <Link className="aep-compact-list__action" to={`/alpha-engine/records/${encodeURIComponent(item.id)}`}>Open dossier →</Link>
-                          <button
-                            type="button"
-                            className="aep-lib-expand"
-                            onClick={() => setExpandedId(isOpen ? null : item.id)}
-                            aria-expanded={isOpen}
-                          >
-                            {isOpen ? 'Hide details' : 'Method & limits'}
-                          </button>
-                        </div>
-                      </div>
-
-                      <h3 className="aep-lib-item__title">{cleanScientificCopy(item.title)}</h3>
-                      {item.hypothesis && item.hypothesis !== item.title ? (
-                        <p className="aep-lib-item__hyp">{cleanScientificCopy(item.hypothesis)}</p>
+        {items.length ? (
+          <ul className="aep-ed-list">
+            {items.map((item) => {
+              const st = String(item.status || 'experimental').toLowerCase()
+              const sub = item.hypothesis && item.hypothesis !== item.title ? item.hypothesis : item.methodology
+              return (
+                <li key={item.id} className="aep-ed-row">
+                  <div className="aep-ed-row__main">
+                    <p className="aep-ed-row__meta">
+                      {String(item.category || '').replace(/_/g, ' ')}
+                      {item.horizon_sessions ? ` · ${formatHorizonPlain(item.horizon_sessions)}` : ''}
+                    </p>
+                    <h3 className="aep-ed-row__title">
+                      <Link to={destinationFor(item)}>{tidyNumbers(cleanScientificCopy(item.title))}</Link>
+                    </h3>
+                    {sub ? <p className="aep-ed-row__body">{tidyNumbers(cleanScientificCopy(sub))}</p> : null}
+                    <details className="aep-ed-details-inline">
+                      <summary>Method &amp; limits</summary>
+                      {item.methodology ? <p className="rk-meta">{cleanScientificCopy(item.methodology)}</p> : null}
+                      {Array.isArray(item.limitations) && item.limitations.length ? (
+                        <ul className="aep-ed-bullets">
+                          {item.limitations.map((lim, i) => <li key={i} className="rk-meta">{cleanScientificCopy(lim)}</li>)}
+                        </ul>
                       ) : null}
-
-                      {badges.length ? (
-                        <div className="aep-lib-badges">
-                          {badges.map((b) => <span key={b} className="aep-stat-badge tl-num">{b}</span>)}
-                        </div>
-                      ) : null}
-
-                      {isOpen ? (
-                        <div className="aep-lib-drawer">
-                          <p className="tl-small"><strong>Record ID:</strong> <code>{item.id}</code> · <strong>Source:</strong> <code>{item.source_ref ?? '—'}</code></p>
-                          {item.methodology ? <p className="tl-small"><strong>Methodology:</strong> {cleanScientificCopy(item.methodology)}</p> : null}
-                          {Array.isArray(item.limitations) && item.limitations.length ? (
-                            <ul className="aep-lib-limits">
-                              {item.limitations.map((lim, i) => <li key={i} className="tl-small tl-muted">{cleanScientificCopy(lim)}</li>)}
-                            </ul>
-                          ) : null}
-                        </div>
-                      ) : null}
-                    </article>
-                  )
-                })}
-              </div>
-            ) : null}
-          </>
-        )}
-      </Section>
+                      <p className="rk-meta">
+                        Record <code>{item.id}</code>
+                        {item.dataset ? <> · Dataset <code>{item.dataset}</code></> : null}
+                      </p>
+                    </details>
+                  </div>
+                  <span className={statusClass(st, item.category)}>
+                    {item.category === 'contradiction' ? 'Disagreement' : (STATUS_PLAIN[st] ?? item.status)}
+                  </span>
+                </li>
+              )
+            })}
+          </ul>
+        ) : null}
+      </section>
 
       {data ? (
-        <Details>
-          <p className="tl-small tl-muted">Contract: <code>{data.contract}</code> · Holdout used: <code>{String(data.governance?.holdout_used ?? false)}</code></p>
-        </Details>
+        <footer className="aep-ed-foot">
+          <details className="aep-ed-details">
+            <summary>Library summary &amp; holdout governance</summary>
+            <p className="rk-meta">
+              Showing {items.length} of {data.total ?? items.length} matching records
+              {facets.negative_or_inconclusive != null ? ` · ${facets.negative_or_inconclusive} did not hold up or remain inconclusive` : ''}
+              {' · '}Holdout used: <code>{String(data.governance?.holdout_used ?? false)}</code>
+            </p>
+          </details>
+        </footer>
       ) : null}
     </div>
   )

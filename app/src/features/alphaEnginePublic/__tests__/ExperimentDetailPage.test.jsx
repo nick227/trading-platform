@@ -47,7 +47,7 @@ const { default: ExperimentDetailPage } = await import('../ExperimentDetailPage'
 describe('ExperimentDetailPage', () => {
   beforeEach(() => getMock.mockClear())
 
-  it('renders full dossier with benchmark comparison chart, limitations, and graph links', async () => {
+  it('renders plain conclusion first, benchmark comparison chart, connected studies, and collapsed details', async () => {
     const { container } = render(
       <MemoryRouter initialEntries={['/alpha-engine/experiments/lab%3Arun_001']}>
         <Routes>
@@ -56,9 +56,9 @@ describe('ExperimentDetailPage', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('knn_conformal_v1 (range_5s, full)')).toBeInTheDocument()
-    expect(screen.getByText('Statistical Outcomes & Benchmark Comparison')).toBeInTheDocument()
-    expect(screen.getAllByText('Interval Score').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('Knowledge Graph Lineage')).toBeInTheDocument()
+    expect(screen.getByText('Result vs baseline')).toBeInTheDocument()
+    expect(screen.getAllByText('Interval error score').length).toBeGreaterThanOrEqual(2)
+    expect(screen.getByText('Connected studies')).toBeInTheDocument()
     expect(screen.getByText('kNN stock hypothesis')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
