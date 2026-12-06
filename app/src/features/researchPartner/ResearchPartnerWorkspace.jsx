@@ -34,11 +34,11 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
     <p className="rk-kicker">Investigation · {STATUS[session.status] ?? session.status}</p>
     <h2 className="rk-display-m">{session.question}</h2>
     {!report && <p className="rk-meta">{session.status === 'queued'
-      ? 'Research question saved. Model execution is optional and requires operator enablement.'
+      ? 'Saved, not yet run. A run uses your research budget, and AI research may be switched off for now.'
       : session.status === 'failed' ? 'Research could not be completed. The question remains in history.'
       : 'No research report available yet.'}</p>}
     {!report && session.status === 'queued' && <button className="rk-btn rk-btn--primary" type="button"
-      disabled={busy} onClick={onRun}>Run research (uses configured AI budget)</button>}
+      disabled={busy} onClick={onRun}>Run research</button>}
     {report && <>
       <p className="rk-dek">{report.summary}</p>
       {report.findings?.length > 0 && <ol className="rk-ws__findings">
@@ -75,8 +75,8 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
       </section>}
 
       {report.findings?.length > 0 && <section className="rk-article__block rp-research-to-strategy">
-        <h3>Develop a paper strategy from this research</h3>
-        <p className="rk-meta">Create measurable rules based on these findings. Research claims remain unverified until independently supported; no trades are placed.</p>
+        <h3>Test it as a paper strategy</h3>
+        <p className="rk-meta">Turn these findings into rules you can test on paper. No trades are placed.</p>
         <button type="button" className="rk-btn" disabled={busy} onClick={onCreateStrategy}>Review paper strategy ideas</button>
       </section>}
       <section className="rk-article__block rk-ws__respond">
@@ -103,10 +103,10 @@ function Report({ session, onFeedback, onFollowUp, onRun, onCreateStrategy, busy
           event.preventDefault()
           if (await onFollowUp(followUp)) setFollowUp('')
         }}>
-          <label htmlFor="rp-follow-up-question">Investigate a follow-up question</label>
+          <label htmlFor="rp-follow-up-question">Ask a follow-up</label>
           <textarea id="rp-follow-up-question" required maxLength={6000} rows={2}
             value={followUp} onChange={e => setFollowUp(e.target.value)}/>
-          <button className="rk-btn" disabled={busy} type="submit">Save follow-up investigation</button>
+          <button className="rk-btn" disabled={busy} type="submit">Save follow-up</button>
         </form>
       </section>
     </>}
@@ -266,8 +266,8 @@ export default function ResearchPartnerWorkspace() {
       setSessions(old => [created, ...old])
       setSelected(created)
       setNotice(followUpEligible
-        ? 'Follow-up saved and linked to the previous investigation. Run it when ready.'
-        : 'Question saved. Run research explicitly when you are ready.')
+        ? 'Follow-up saved and linked to the earlier investigation. Run it when you’re ready.'
+        : 'Question saved. Run it when you’re ready.')
       return true
     })
     return result === true
@@ -398,7 +398,6 @@ export default function ResearchPartnerWorkspace() {
           <header className="rk-ws__head">
             <p className="rk-kicker">{partner.name} · <span className={`rk-ws__status rk-ws__status--${status[2]}`}>{status[0]}</span></p>
             <p className="rk-ws__mandate">{partner.mandate?.content?.objective}</p>
-            <p className="rk-meta">Mandate v{partner.currentMandateVersion}{partner.configuration ? ` · configuration v${partner.configuration.version}` : ''}</p>
           </header>
 
           {focus === 'research' && <div className="rk-ws__desk">
@@ -423,7 +422,7 @@ export default function ResearchPartnerWorkspace() {
                     <label className="rp-ai-optin">
                       <input type="checkbox" checked={interpretWithAI} disabled={busy}
                         onChange={e => { setInterpretWithAI(e.target.checked); setProposedIntent(null) }} />
-                      Use AI to interpret my request (uses configured research AI budget)
+                      Use AI to read my request (uses your research budget)
                     </label>
                     <button className="rk-btn rk-btn--primary" type="submit" disabled={busy}>
                       {interpretWithAI ? 'Interpret request' : 'Continue'}
@@ -459,14 +458,14 @@ export default function ResearchPartnerWorkspace() {
               {selected
                 ? <Report key={selected.id} session={selected} onFeedback={onFeedback}
                   onFollowUp={onFollowUp} onRun={onRun} onCreateStrategy={() => setFocus('strategies')} busy={busy}/>
-                : <p className="rk-empty rk-ws__idle">Ask a question, or open an investigation to read its findings.</p>}
+                : null}
             </div>
             <aside className="rk-ws__side">
               <SectionHead title="Recent investigations" action={sessions.length > 5 ? <button type="button" className="rk-link" onClick={() => setFocus('investigations')}>All {sessions.length}</button> : null} />
               <InvestigationList sessions={sessions} onOpen={onSelectSession} limit={5} selectedId={selected?.id} />
               <SectionHead title="Paper strategies" action={<button type="button" className="rk-link" onClick={() => setFocus('strategies')}>Open</button>} />
               {!strategies.length ? <p className="rk-meta">No paper strategies yet.</p> : <ul className="rk-ws__list rk-ws__list--plain">
-                {strategies.map(st => <li key={st.id}><span className="rk-ws__q">{st.name}</span><span className="rk-meta">{st.status} · paper</span></li>)}
+                {strategies.map(st => <li key={st.id}><span className="rk-ws__q">{st.name}</span><span className="rk-meta">{st.status === 'draft' ? 'Draft' : st.status === 'approved' ? 'Approved' : st.status}</span></li>)}
               </ul>}
             </aside>
           </div>}
@@ -493,7 +492,7 @@ export default function ResearchPartnerWorkspace() {
           {focus === 'settings' && <section aria-label="Settings" className="rk-ws__settings">
             <section className="rk-section" aria-labelledby="rp-direction">
               <SectionHead id="rp-direction" title="Research direction" />
-              <p className="rk-meta">Research goals are hypotheses, not verified claims. Changes require approval.</p>
+              <p className="rk-meta">Research goals are hypotheses, not verified claims. Changes need your approval. Now on version {partner.currentMandateVersion}{partner.configuration ? `; settings version ${partner.configuration.version}` : ''}.</p>
               <MandateDialoguePanel key={directionSeed || partner.id} partner={partner} initialMessage={directionSeed}
                 onApproved={async () => {
                   setPartner(await getResearchPartner(partner.id))
