@@ -32,7 +32,7 @@ describe('AccuracyPage', () => {
     expect(await screen.findByLabelText('1 passed, 0 missed, 1 awaiting a grade')).toBeTruthy()
     const maya = screen.getByRole('row', { name: /Maya/ })
     expect(within(maya).getByText('None yet')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /Victor's expectation for QQQ: 80% range 500 to 540, closed at 520 \(inside\)/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /Victor's expectation for QQQ: 80% range 500.0 to 540.0, closed at 520.0 \(inside\)/ })).toBeTruthy()
   })
 
   it('says so when Alpha Engine is unavailable', async () => {

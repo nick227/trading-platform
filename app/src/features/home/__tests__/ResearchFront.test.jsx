@@ -34,7 +34,7 @@ describe('ResearchFront', () => {
     expect(lead.getAttribute('href')).toBe('/research/f1/cost')
     expect(screen.getByText(/session of Friday, December 4/)).toBeTruthy()
     expect(screen.getByText('ORCL Q2 earnings report')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123 to 156, awaiting the close/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123.0 to 156.4, awaiting the close/ })).toBeTruthy()
     expect(screen.getByText('The regime is risk_off.')).toBeTruthy()
     expect(screen.getByText('Defensive · Month ahead · Dec 4')).toBeTruthy()
     expect(screen.getByText('No validated signal.')).toBeTruthy()

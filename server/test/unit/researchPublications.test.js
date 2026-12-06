@@ -1,6 +1,6 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import { createMemoryPrisma } from '../support/memoryPrisma.js'
-import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork, researchCalendar, researchAccuracy } from '../../src/services/researchLedger/index.js'
+import { ensureStandingObjectives, createEntry, recordEvidence, linkEntries, correctFinding, getPublication, listPublications, publicationSlug, researchNetwork, researchCalendar, researchAccuracy, symbolResearch } from '../../src/services/researchLedger/index.js'
 
 let db
 const o = () => ({ prismaClient: db })
@@ -100,5 +100,24 @@ describe('research publications', () => {
     expect(r.analysts.find(a => a.handle === 'victor')).toMatchObject({ checked: 2, passed: 1, awaiting: 1, unchecked: 1, corrections: 1, findings: 1 })
     expect(r.analysts.map(a => a.handle)).not.toContain('maya')
     expect(r.expectations.map(x => x.symbol).sort()).toEqual(['QQQ', 'SPY'])
+  })
+
+  it('gathers each public analyst’s perspective on one symbol, with the macro backdrop', async () => {
+    await createEntry({ ownerKind: 'platform_agent', ownerId: 'evelyn', kind: 'thesis', status: 'investigating', session: '2026-12-04', title: 'SPY trend broken', symbol: 'SPY',
+      dueSession: '2027-03-04', body: { statement: 'SPY is below its averages.', conviction: 0.7, convictionBasis: 'uncalibrated', invalidationConditions: ['SPY reclaims its 200-day average'] } }, o())
+    await createEntry({ ownerKind: 'platform_agent', ownerId: 'evelyn', kind: 'watch_item', status: 'scheduled', session: '2026-12-04', title: 'SPY week', symbol: 'SPY',
+      eventDate: '2026-12-11', eventDateBasis: 'confirmed', body: { eventType: 'scheduled_review', expectation: 'Inside 600–640.', check: { symbol: 'SPY', metric: 'close_within_range', anchorSession: '2026-12-04', horizonSessions: 5, lower: 600, upper: 640 } } }, o())
+    await finding('victor', 'Risk-off regime')
+    await createEntry({ ownerKind: 'platform_agent', ownerId: 'victor', kind: 'outlook', status: 'published', session: '2026-12-04', title: 'Outlook', body: { stance: 'Risk-off.', posture: 'Defensive' } }, o())
+    await finding('maya', 'Private SPY view')
+
+    const r = await symbolResearch('spy', o())
+    expect(r.symbol).toBe('SPY')
+    expect(r.perspectives.map(p => p.author.handle)).toEqual(['evelyn', 'victor'])
+    expect(r.perspectives[0]).toMatchObject({ thesis: { title: 'SPY trend broken', conviction: 0.7, reviewBy: '2027-03-04', wrongIf: ['SPY reclaims its 200-day average'] }, publications: 0 })
+    expect(r.perspectives[0].events[0]).toMatchObject({ title: 'SPY week', check: { lower: 600, upper: 640 } })
+    expect(r.perspectives[1]).toMatchObject({ thesis: null, publications: 1, publication: { title: 'Risk-off regime' } })
+    expect(r.backdrop).toMatchObject({ author: { handle: 'victor' }, stance: 'Risk-off.' })
+    expect(await symbolResearch('not a symbol', o())).toBeNull()
   })
 })

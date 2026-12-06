@@ -5,6 +5,7 @@ import PriceChart from './orders/components/PriceChart.jsx'
 import StockIdentity from './assets/StockIdentity'
 import StockStats from './assets/StockStats'
 import StockAnalysis from './assets/StockAnalysis'
+import AnalystPerspectives from './assets/AnalystPerspectives'
 import { useStockDetail } from './assets/useStockDetail'
 import './assets/stocks.css'
 
@@ -54,6 +55,7 @@ export default function Asset() {
         pending={detail.profileLoading}
         accuracyPending={detail.accuracyLoading}
       />
+      <AnalystPerspectives symbol={symbol} />
     </main>
   )
 }
