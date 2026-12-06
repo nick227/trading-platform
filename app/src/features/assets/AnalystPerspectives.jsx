@@ -53,7 +53,7 @@ function Perspective({ p, symbol }) {
       {p.publication ? (
         <div className="rk-persp__pub">
           <Teaser item={p.publication} variant="compact" showAuthor={false} />
-          {p.publications > 1 ? <Link className="rk-link" to={`/research?analyst=${encodeURIComponent(p.author.handle)}`}>{p.publications - 1} more from {p.author.name}</Link> : null}
+          {p.publications > 1 ? <Link className="rk-link" to={`/research?analyst=${encodeURIComponent(p.author.handle)}&symbol=${encodeURIComponent(symbol)}`}>{p.publications - 1} more from {p.author.name}</Link> : null}
         </div>
       ) : null}
     </article>
@@ -75,7 +75,7 @@ export default function AnalystPerspectives({ symbol }) {
   const d = state.data
   return (
     <section className="rk-section rk-persps" aria-labelledby="persp-head" data-testid="analyst-perspectives">
-      <SectionHead id="persp-head" title={`What the analysts think about ${symbol}`} action={<Link to="/research/calendar">Upcoming research</Link>} />
+      <SectionHead id="persp-head" title={`What the analysts think about ${symbol}`} action={<Link to={`/research?symbol=${encodeURIComponent(symbol)}`}>All publications about {symbol}</Link>} />
       {state.status === 'loading' ? <p className="rk-meta" role="status">Loading research…</p> : null}
       {d?.backdrop ? (
         <p className="rk-persps__backdrop">

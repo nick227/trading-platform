@@ -14,14 +14,24 @@ function marginChart(symbol, f, benchmarks) {
     sectorMedian: benchmarks?.operating_margin?.median != null ? { operatingMargin: benchmarks.operating_margin.median } : null }
 }
 
+const evidenceHref = symbol => `/alpha-engine/stocks/${encodeURIComponent(symbol)}`
+
 /**
- * Alpha Engine's company file, in brief: what the latest SEC filing shows, where the company stands
- * among its sector peers, and its margins over recent quarters. The full file lives on Alpha Engine.
+ * The company overview on the stock page: what the latest SEC filing shows, where the company stands
+ * among its sector peers, and its margins over recent quarters. Alpha Engine holds the deeper
+ * evidence (the full research file), linked here rather than repeated.
  */
 export default function StockCompanyFile({ symbol, dossier }) {
   const f = dossier?.fundamentals
   const q = f?.latest_quarterly
-  if (!q) return null
+  if (!dossier) return null
+  const head = (
+    <div className="tl-stock-file__head">
+      <h2 id="stock-file-title" className="tl-section-title">Company overview</h2>
+      <Link className="tl-link" to={evidenceHref(symbol)}>Full research file →</Link>
+    </div>
+  )
+  if (!q) return <section className="tl-stock-file" aria-labelledby="stock-file-title">{head}<p className="tl-meta">No recent filing figures yet.</p></section>
   const d = q.derived ?? {}
   // The sector comparison is the one sentence the figures below don't already say.
   const lede = (dossier.plain_summary ?? []).find(s => /sector/i.test(s) && !/uncertainty/i.test(s)) ?? null
@@ -32,17 +42,14 @@ export default function StockCompanyFile({ symbol, dossier }) {
   ].filter(([, v]) => v)
   return (
     <section className="tl-stock-file" aria-labelledby="stock-file-title">
-      <div className="tl-stock-file__head">
-        <h2 id="stock-file-title" className="tl-section-title">The company file</h2>
-        <Link className="tl-link" to={`/alpha-engine/stocks/${encodeURIComponent(symbol)}`}>Full file on Alpha Engine</Link>
-      </div>
+      {head}
       {lede ? <p className="tl-stock-file__lede">{lede}</p> : null}
       {figures.length ? (
         <dl className="tl-stock-file__figures">
           {figures.map(([label, value]) => <div key={label}><dt>{label}</dt><dd className="tl-num">{value}</dd></div>)}
         </dl>
       ) : null}
-      <p className="tl-meta">From the {q.form} for the quarter ended {q.period_end}, filed {q.filed}. Reported figures, not a forecast.</p>
+      <p className="tl-meta">From the {q.form} for the quarter ended {q.period_end}, filed {q.filed}. Reported figures, not a forecast. Alpha Engine’s full research file holds the sources, peer comparison and statistical evidence.</p>
       <div className="tl-stock-file__chart"><EvidenceChart chart={marginChart(symbol, f, dossier.industry_comparison?.sector_benchmark?.benchmarks)} /></div>
     </section>
   )
