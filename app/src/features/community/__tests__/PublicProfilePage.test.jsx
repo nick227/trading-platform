@@ -364,27 +364,22 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
     expect(dirSpy).toHaveBeenCalledTimes(1)
 
-    // Primary tabs: Research network (the default), People, Agents, Rules, Lists — no All or Following primary tabs
+    // Primary tabs: Research network (the default), Analysts, Members, Strategies, Lists — no All or Following primary tabs.
+    // ?group=people is an old link and opens Members.
     const primaryTabs = screen.getByRole('tablist', { name: 'Community' })
-    expect(within(primaryTabs).queryByRole('tab', { name: 'All' })).not.toBeInTheDocument()
-    expect(within(primaryTabs).queryByRole('tab', { name: 'Following' })).not.toBeInTheDocument()
-    expect(within(primaryTabs).getByRole('tab', { name: 'People' })).toHaveAttribute('aria-selected', 'true')
-    expect(within(primaryTabs).getByRole('tab', { name: 'Agents' })).toBeInTheDocument()
-    expect(within(primaryTabs).getByRole('tab', { name: 'Rules' })).toBeInTheDocument()
-    expect(within(primaryTabs).getByRole('tab', { name: 'Lists' })).toBeInTheDocument()
+    expect(within(primaryTabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Research network', 'Analysts', 'Members', 'Strategies', 'Lists'])
+    expect(within(primaryTabs).getByRole('tab', { name: 'Members' })).toHaveAttribute('aria-selected', 'true')
 
     // Exact 6 headers, no Type or Action header
     const headers = screen.getAllByRole('columnheader').map(h => h.textContent.replace(/[↑↓↕]/g, '').trim())
     expect(headers).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades', 'Last activity'])
 
-    // People tab includes human + AI personality (with AI mark) and excludes user agent & returns
-    expect(screen.getByText('Evelyn')).toBeInTheDocument()
-    expect(screen.getByTestId('community-ai-mark')).toHaveTextContent('AI')
+    // Members: people and their published Research Partners; analysts have their own tab
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
-    expect(screen.getByText('Simulated capital')).toBeInTheDocument()
-    expect(screen.queryByText('Freight Margin Scout')).not.toBeInTheDocument()
+    expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
+    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /follow|sync|view/i })).not.toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Search people, handles, or symbols')).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Search members, handles, or symbols')).toBeInTheDocument()
 
     // Both secondary filter bars stay mounted consistently on every tab
     const followingBar = screen.getByRole('tablist', { name: 'Following filter' })
@@ -393,27 +388,29 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
     expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
 
-    // Contextual Following filter on People
+    // Contextual Following filter on Members
     fireEvent.click(within(followingBar).getByRole('tab', { name: 'Following' }))
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
-    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
+    expect(screen.queryByText('Freight Margin Scout')).not.toBeInTheDocument()
     fireEvent.click(within(followingBar).getByRole('tab', { name: 'All' }))
 
-    // Agents tab includes user agent + platform AI agents, excludes Evelyn personality
-    fireEvent.click(screen.getByRole('tab', { name: 'Agents' }))
-    expect(screen.getByPlaceholderText('Search agents or symbols')).toBeInTheDocument()
+    // Analysts: the AI personalities, with the AI mark; Following stays available
+    fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
+    expect(screen.getByPlaceholderText('Search analysts or symbols')).toBeInTheDocument()
     expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeEnabled()
-    expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
-    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
-    expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
-    expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
-    expect(screen.getByText('Personal AI bot')).toBeInTheDocument()
+    expect(screen.getByText('Evelyn')).toBeInTheDocument()
+    expect(screen.getByTestId('community-ai-mark')).toHaveTextContent('AI')
+    expect(screen.getByText('Simulated capital')).toBeInTheDocument()
+    expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
 
-    // Rules tab disables both Following filter and List types while keeping them mounted
-    fireEvent.click(screen.getByRole('tab', { name: 'Rules' }))
-    expect(screen.getByPlaceholderText('Search rules or symbols')).toBeInTheDocument()
+    // Strategies: AI and rule strategies together; Following and List types disabled but mounted
+    fireEvent.click(screen.getByRole('tab', { name: 'Strategies' }))
+    expect(screen.getByPlaceholderText('Search strategies or symbols')).toBeInTheDocument()
     expect(within(followingBar).getByRole('tab', { name: 'Following' })).toBeDisabled()
     expect(within(listTypesBar).getByRole('tab', { name: 'All lists' })).toBeDisabled()
+    expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
+    expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
+    expect(screen.getByText('Personal AI bot')).toBeInTheDocument()
     expect(screen.getByText('Buy with a stop')).toBeInTheDocument()
     expect(screen.getByText('Every 30 days')).toBeInTheDocument()
     expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
@@ -427,8 +424,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Proposed total')).toBeInTheDocument()
     expect(screen.getByText('One-time')).toBeInTheDocument()
 
-    // Back to People and click a row to navigate to profile detail
-    fireEvent.click(screen.getByRole('tab', { name: 'People' }))
+    // Back to Analysts and click a row to navigate to profile detail
+    fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
     fireEvent.click(screen.getByText('Evelyn').closest('tr'))
     expect(screen.getByText('Profile Detail')).toBeInTheDocument()
   })
@@ -447,7 +444,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
           lastTransactionAt: '2026-11-20T15:00:00Z'
         },
         {
-          id: 'p_2', handle: 'bravo', displayName: 'Bravo', profileKind: 'platform_personality',
+          id: 'p_2', handle: 'bravo', displayName: 'Bravo', profileKind: 'member',
           hasRecordedSimulation: true, simulatedCapital: 25000, symbols: ['QQQ'], openPositions: 1,
           transactionCount: 14, evaluationCadence: { label: 'Market hours', detail: 'Evaluated intraday' },
           lastTransactionAt: '2026-11-28T15:00:00Z'
@@ -602,7 +599,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
 
     render(
-      <MemoryRouter initialEntries={['/profiles?group=people']}>
+      <MemoryRouter initialEntries={['/profiles?group=analysts']}>
         <ProfilesDirectoryPage />
       </MemoryRouter>
     )

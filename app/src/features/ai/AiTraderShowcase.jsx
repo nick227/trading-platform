@@ -74,7 +74,7 @@ export function AiAnalystRoster({ selectedHandle, onSelect, perspectives = [], p
       <SectionHead
         id="ai-analysts-title"
         title="Meet the analysts"
-        action={<Link to="/profiles">All research profiles →</Link>}
+        action={<Link to="/profiles?group=analysts">Analysts in Community →</Link>}
       />
 
       <ul className="rk-ai__roster" aria-label="Select an AI analyst">

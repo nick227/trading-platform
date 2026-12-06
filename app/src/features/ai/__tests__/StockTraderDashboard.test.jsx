@@ -38,7 +38,7 @@ describe('AI Trader public showcase', () => {
     })
     renderPage()
 
-    expect(screen.getByRole('heading', { name: 'AI traders' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Analysts' })).toBeInTheDocument()
     for (const h of ['victor', 'evelyn', 'eleanor', 'maya', 'adrian', 'claire', 'julian', 'marcus']) {
       expect(screen.getByTestId(`ai-analyst-select-${h}`)).toBeInTheDocument()
     }

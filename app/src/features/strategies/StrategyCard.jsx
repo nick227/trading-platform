@@ -105,7 +105,7 @@ export function AiTraderCatalogCard() {
           <p className="tl-small tl-muted m0">No standardized test is published, because each trader follows its owner’s own settings.</p>
         </section>
         <footer className="tl-strategy-catalog-card__footer">
-          <Link className="tl-strategy-catalog-card__action" to="/ai-stock-trader#personal-ai-trader">
+          <Link className="tl-strategy-catalog-card__action" to="/analysts#personal-ai-trader">
             View strategy <span aria-hidden="true">→</span>
           </Link>
         </footer>

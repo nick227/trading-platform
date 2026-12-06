@@ -294,7 +294,7 @@ function personalAgentRow() {
     name: 'Personal AI bot',
     aiLabel: null,
     subline: 'TradeLoom · Configurable',
-    detailHref: '/ai-stock-trader#personal-ai-trader',
+    detailHref: '/analysts#personal-ai-trader',
     securitiesPrimary: listJoin(PERSONAL_AGENT_SYMBOLS, 3),
     securitiesSecondary: `${PERSONAL_AGENT_SYMBOLS.length} default symbols`,
     securitiesSort: PERSONAL_AGENT_SYMBOLS.join(', '),
@@ -504,7 +504,7 @@ function CommunityRow({ item }) {
 }
 
 export default function CommunityCatalog({
-  tab = 'people',
+  tab = 'analysts',
   query = '',
   symbol = null,
   followingOnly = false,
@@ -526,29 +526,25 @@ export default function CommunityCatalog({
 
   const rows = useMemo(() => {
     let items = []
-    if (tab === 'people') {
+    const isFollowed = p => !followingOnly || followed.has(p.id)
+    if (tab === 'analysts') {
       items = (profiles ?? [])
-        .filter(p => p.profileKind === 'member' || p.profileKind === 'platform_personality')
-        .filter(p => !followingOnly || followed.has(p.id))
+        .filter(p => p.profileKind === 'platform_personality' && isFollowed(p))
         .map(p => mapProfileRow(p, false))
-    } else if (tab === 'agents') {
-      const userAgents = (profiles ?? [])
-        .filter(p => p.profileKind === 'agent')
-        .filter(p => !followingOnly || followed.has(p.id))
-        .map(p => mapProfileRow(p, true))
-      const platformAgents = followingOnly
-        ? []
-        : [
-            ...(strategies ?? [])
-              .filter(s => s?.templateId && s.templateId !== 'tmpl_ai_stock_trader' && strategyCategoryMeta(s).isAiOrResearch)
-              .map(s => mapPlatformAgentRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery)),
-            personalAgentRow()
-          ]
-      items = [...userAgents, ...platformAgents]
-    } else if (tab === 'rules') {
-      items = (strategies ?? [])
-        .filter(s => s?.templateId && s.templateId !== 'tmpl_ai_stock_trader' && !strategyCategoryMeta(s).isAiOrResearch)
-        .map(s => mapRuleRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery))
+    } else if (tab === 'members') {
+      // People, and the Research Partners they chose to publish.
+      items = (profiles ?? [])
+        .filter(p => (p.profileKind === 'member' || p.profileKind === 'agent') && isFollowed(p))
+        .map(p => mapProfileRow(p, p.profileKind === 'agent'))
+    } else if (tab === 'strategies') {
+      const published = (strategies ?? []).filter(s => s?.templateId && s.templateId !== 'tmpl_ai_stock_trader')
+      items = [
+        ...published.filter(s => strategyCategoryMeta(s).isAiOrResearch)
+          .map(s => mapPlatformAgentRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery)),
+        personalAgentRow(),
+        ...published.filter(s => !strategyCategoryMeta(s).isAiOrResearch)
+          .map(s => mapRuleRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery))
+      ]
     } else if (tab === 'lists') {
       items = (lists ?? []).map(mapListRow)
     }

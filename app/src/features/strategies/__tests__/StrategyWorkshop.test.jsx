@@ -93,9 +93,9 @@ describe('Strategies for a signed-in person', () => {
     renderPage()
     const personal = await screen.findByTestId('personal-ai-strategy')
     expect(personal).toHaveTextContent('Personal AI bot')
-    expect(within(personal).getByRole('link', { name: 'Personal AI bot' })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
-    expect(within(personal).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
-    expect(within(personal).getByRole('link', { name: 'Add bot' })).toHaveAttribute('href', '/ai-stock-trader#personal-ai-trader')
+    expect(within(personal).getByRole('link', { name: 'Personal AI bot' })).toHaveAttribute('href', '/analysts#personal-ai-trader')
+    expect(within(personal).getByRole('link', { name: /View details/ })).toHaveAttribute('href', '/analysts#personal-ai-trader')
+    expect(within(personal).getByRole('link', { name: 'Add bot' })).toHaveAttribute('href', '/analysts#personal-ai-trader')
   })
 
   it('has one blank Add bot action and leaves bots and activity to Portfolio', async () => {

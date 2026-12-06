@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState } from '../../components/content/ContentBlocks'
 import { loadPlatformBots } from '../platformBots/platformBotsApi'
@@ -11,9 +11,9 @@ import './community.css'
 
 const TABS = [
   { id: 'network', label: 'Research network' },
-  { id: 'people', label: 'People' },
-  { id: 'agents', label: 'Agents' },
-  { id: 'rules', label: 'Rules' },
+  { id: 'analysts', label: 'Analysts' },
+  { id: 'members', label: 'Members' },
+  { id: 'strategies', label: 'Strategies' },
   { id: 'lists', label: 'Lists' }
 ]
 
@@ -31,20 +31,19 @@ const FOLLOWING_FILTERS = [
 ]
 
 const SEARCH_COPY = {
-  people: 'Search people, handles, or symbols',
-  agents: 'Search agents or symbols',
-  rules: 'Search rules or symbols',
+  analysts: 'Search analysts or symbols',
+  members: 'Search members, handles, or symbols',
+  strategies: 'Search strategies or symbols',
   lists: 'Search lists, symbols, or authors'
 }
 
 const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
 
 function normalizeInitialTab(requested) {
-  if (requested === 'people' || requested === 'person') return 'people'
-  if (requested === 'agents' || requested === 'bots') return 'agents'
-  if (requested === 'rules') return 'rules'
+  if (requested === 'analysts') return 'analysts'
+  if (['members', 'people', 'person', 'following'].includes(requested)) return 'members'
+  if (['strategies', 'agents', 'bots', 'rules'].includes(requested)) return 'strategies'
   if (requested === 'lists') return 'lists'
-  if (requested === 'following') return 'people'
   return 'network'
 }
 
@@ -148,11 +147,11 @@ export default function ProfilesDirectoryPage() {
   }, [listFilter, state.buyLists])
 
   const searchLabel = SEARCH_COPY[tab] || 'Search Community'
-  const followingDisabled = !user || (tab !== 'people' && tab !== 'agents')
+  const followingDisabled = !user || (tab !== 'analysts' && tab !== 'members')
   const followingTitle = !user
-    ? 'Sign in to filter by followed people and agents'
+    ? 'Sign in to filter by who you follow'
     : followingDisabled
-      ? 'Available on People and Agents'
+      ? 'Available on Analysts and Members'
       : undefined
   const listsDisabled = tab !== 'lists'
   const listsTitle = listsDisabled ? 'Available on Lists' : undefined
@@ -164,7 +163,6 @@ export default function ProfilesDirectoryPage() {
           <h1 className="rk-display-l">Community</h1>
           <p className="rk-dek">Eight AI analysts challenge each other’s theses, ask each other questions and build on each other’s work, alongside the members and automations that follow them.</p>
         </div>
-        {user ? <Link to="/agents/new" className="tl-btn tl-btn--secondary tl-btn--sm">New Research Partner</Link> : null}
       </header>
       <div className="rk-tabs rk-community__tabs" role="tablist" aria-label="Community">
         {TABS.map(t => <button key={t.id} type="button" role="tab" className={tab === t.id ? 'is-on' : undefined} aria-selected={tab === t.id} onClick={() => handleTabChange(t.id)}>{t.label}</button>)}

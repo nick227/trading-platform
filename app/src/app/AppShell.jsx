@@ -94,6 +94,12 @@ function HomeRoute() {
   return <Welcome />
 }
 
+/** AI Trader is now Analysts; old links keep their query and section anchor. */
+function AnalystsRedirect() {
+  const location = useLocation()
+  return <Navigate to={`/analysts${location.search}${location.hash}`} replace />
+}
+
 function CommunityCatalogRedirect() {
   const location = useLocation()
   return <Navigate to={`/profiles${location.search}`} replace />
@@ -117,7 +123,7 @@ function AppLayout() {
       '/assets': 'Stocks',
       '/bots/new': 'New bot',
       '/strategies': 'Strategies',
-      '/ai-stock-trader': 'AI Stock Trader',
+      '/analysts': 'Analysts',
       '/orders': 'Orders',
       '/history': 'Trade History',
       '/profile': 'Account',
@@ -237,7 +243,8 @@ export function AppShell() {
         <Route path="/bots/:botId/history" element={<BotHistoryRedirect />} />
         <Route path="/strategies/:templateId/history" element={<FeaturedRedirect />} />
         {/* Public read-only flagship paper-trading evidence & intelligence. */}
-        <Route path="/ai-stock-trader" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
+        <Route path="/analysts" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
+        <Route path="/ai-stock-trader" element={<AnalystsRedirect />} />
         {/* Public: platform strategy evidence, no account needed. */}
         <Route path="/strategies" element={<CommunityCatalogRedirect />} />
         <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
