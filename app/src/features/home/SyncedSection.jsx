@@ -44,10 +44,11 @@ function syncDetail(sync) {
 /** Paper-account participation in profiles that broadcast: one row each, which fits a phone. */
 export default function SyncedSection({ syncs, onUnsync }) {
   const rows = [...syncs].sort((a, b) => String(a.displayName || a.handle).localeCompare(String(b.displayName || b.handle)))
+  if (!rows.length) return null
   return (
     <section className="tl-section" id="synced" aria-labelledby="portfolio-synced-title">
       <h2 className="tl-section-title" id="portfolio-synced-title">Synced</h2>
-      {rows.length === 0 ? <p className="tl-meta">No synced profiles.</p> : (
+      {(
         <ul className="tl-synced" data-testid="synced-list">
           {rows.map(sync => {
             const status = syncStatus(sync)
