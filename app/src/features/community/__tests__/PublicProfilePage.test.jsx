@@ -643,3 +643,23 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByTestId('profile-activity-heartbeat')).not.toBeInTheDocument()
   })
 })
+
+describe('Community invites participation', () => {
+  afterEach(() => { vi.restoreAllMocks(); cleanup() })
+
+  it('lets members publish a list and says what each empty tab is for', async () => {
+    vi.spyOn(communityApi, 'loadPublicProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(communityApi, 'loadPublishedBuyLists').mockResolvedValue({ buyLists: [] })
+    vi.spyOn(communityApi, 'loadFollowedProfiles').mockResolvedValue({ profiles: [] })
+    vi.spyOn(strategiesApi, 'loadPublicStrategies').mockResolvedValue([])
+    vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
+    render(<MemoryRouter initialEntries={['/profiles?group=members']}><ProfilesDirectoryPage /></MemoryRouter>)
+    expect(screen.getByRole('link', { name: 'Publish a list' })).toHaveAttribute('href', '/buy-lists/new')
+    expect(await screen.findByText(/No member profiles are public yet\./)).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Publish yours' })).toHaveAttribute('href', '/profile/public')
+    fireEvent.click(screen.getByRole('tab', { name: 'Lists' }))
+    expect(screen.getByRole('link', { name: 'Publish one' })).toHaveAttribute('href', '/buy-lists/new')
+    fireEvent.change(screen.getByPlaceholderText('Search lists, symbols, or authors'), { target: { value: 'zzz' } })
+    expect(screen.getByText('Nothing matches this filter.')).toBeInTheDocument()
+  })
+})

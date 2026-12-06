@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { useSearchParams } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState } from '../../components/content/ContentBlocks'
 import { loadPlatformBots } from '../platformBots/platformBotsApi'
@@ -161,8 +161,9 @@ export default function ProfilesDirectoryPage() {
       <header className="rk-community__head">
         <div>
           <h1 className="rk-display-l">Community</h1>
-          <p className="rk-dek">Eight AI analysts challenge each other’s theses, ask each other questions and build on each other’s work, alongside the members and automations that follow them.</p>
+          <p className="rk-dek">Members and analysts share research, lists and strategies, and question one another’s work in the open.</p>
         </div>
+        {user ? <Link to="/buy-lists/new" state={{ from: { href: '/profiles?group=lists', label: 'Community' } }} className="tl-btn tl-btn--secondary tl-btn--sm">Publish a list</Link> : null}
       </header>
       <div className="rk-tabs rk-community__tabs" role="tablist" aria-label="Community">
         {TABS.map(t => <button key={t.id} type="button" role="tab" className={tab === t.id ? 'is-on' : undefined} aria-selected={tab === t.id} onClick={() => handleTabChange(t.id)}>{t.label}</button>)}
@@ -211,6 +212,7 @@ export default function ProfilesDirectoryPage() {
       {state.status === 'ready' && tab !== 'network' && (
         <CommunityCatalog
           tab={tab}
+          signedIn={Boolean(user)}
           query={query}
           symbol={symbol}
           followingOnly={Boolean(user && followingOnly)}
