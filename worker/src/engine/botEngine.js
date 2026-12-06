@@ -628,11 +628,20 @@ async function createExecution(bot, ticker, evaluationResult, tick, context, rec
   const inflightKey = `${bot.id}:${ticker}`
   const activeIntentKey = buildActiveIntentKey(bot.id, ticker, direction)
 
+  // Buys are sized within the account's own limits (the same ones the gate checks), so a bot
+  // configured for a larger account places a smaller order instead of one the gate must refuse.
+  // When the limits cannot be read, sizing is unchanged and the gate decides (fail closed).
+  const limit = direction === 'buy' && typeof riskManager.orderNotionalLimit === 'function'
+    ? await riskManager.orderNotionalLimit(bot.portfolioId, activeStopLossPct(bot)).catch(() => null)
+    : null
+  const configured = direction === 'buy' ? computeBuyQuantity({ bot, quote: tick }) : null
   let quantity = direction === 'buy'
-    ? computeBuyQuantity({ bot, quote: tick })
+    ? computeBuyQuantity({ bot, quote: tick, limit })
     : evaluationResult.exit ? exitQuantity({ bot, price: tick?.last ?? tick?.ask, held: currentQty }) : currentQty
 
-  if (!Number.isFinite(quantity) || quantity <= 0) {
+  const belowOneShare = direction === 'buy' && Boolean(limit) && configured > 0 && quantity <= 0
+
+  if (!belowOneShare && (!Number.isFinite(quantity) || quantity <= 0)) {
     await logBotEvent(bot, 'execution_skipped', `Computed quantity is not tradable for ${ticker}`, ticker, {
       reason: 'invalid_quantity',
       quantity,
@@ -680,6 +689,28 @@ async function createExecution(bot, ticker, evaluationResult, tick, context, rec
     return
   }
 
+  if (belowOneShare) {
+    // Risk-related inactivity, not a failure: one share costs more than the limits allow.
+    const price = Number(tick?.last ?? tick?.ask)
+    const pct = (x) => `${Math.round(Number(x) * 1000) / 10}%`
+    const usd = (x) => `$${Number(x).toFixed(2)}`
+    const why = limit.risk < limit.position
+      ? `${pct(limit.settings?.maxRiskPerTrade)} risk per trade ${limit.stop < 1 ? `with a ${pct(limit.stop)} stop` : 'without a stop'} allows ${usd(limit.risk)}`
+      : `${pct(limit.settings?.maxPositionSize)} position cap allows ${usd(limit.position)}`
+    const summary = `One share of ${ticker} (${usd(price)}) is more than its limits allow: ${why} on ${usd(limit.equity)} equity`
+    await logBotEvent(bot, 'execution_blocked_by_risk', `Order size for ${ticker} is below one share within its limits`, ticker, {
+      reason: 'below_one_share_within_limits', summary, signal, confidence,
+      limit: { notional: limit.notional, position: limit.position, risk: limit.risk, stop: limit.stop, equity: limit.equity }
+    })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.BLOCKED_BY_RISK,
+      reasonCode: 'below_one_share_within_limits',
+      humanSummary: summary,
+      details: { price, configuredQuantity: configured, limit: { notional: limit.notional, position: limit.position, risk: limit.risk, stop: limit.stop, equity: limit.equity } }
+    })
+    return
+  }
+
   // Evaluate risk before creating execution, with the real signal and real available
   // market data (nothing fabricated: unknown inputs stay unknown).
   const executionRequest = {
@@ -708,6 +739,19 @@ async function createExecution(bot, ticker, evaluationResult, tick, context, rec
       reasonCode: 'risk_evaluation_failed',
       humanSummary: `Risk evaluation failed for ${ticker}: ${error.message}`,
       details: { error: error.message }
+    })
+    return
+  }
+
+  if (riskEvaluation?.inputsUnavailable?.length) {
+    const missing = riskEvaluation.inputsUnavailable
+    const summary = `Risk check could not run for ${ticker}: ${missing.map((m) => `${m.input} unavailable (${m.error})`).join('; ')}`
+    await logBotEvent(bot, 'risk_evaluation_failed', summary, ticker, { reason: 'risk_inputs_unavailable', inputsUnavailable: missing, signal, confidence })
+    await recordEval({
+      outcome: EVALUATION_OUTCOMES.ERROR,
+      reasonCode: 'risk_inputs_unavailable',
+      humanSummary: summary,
+      details: { inputsUnavailable: missing, decision: riskEvaluation.decision ?? null, reason: riskEvaluation.reason ?? null }
     })
     return
   }
@@ -1229,8 +1273,8 @@ function getPositionQty(positions, ticker) {
   return 0
 }
 
-function computeBuyQuantity({ bot, quote }) {
-  return coreBuyQuantity({ bot, price: quote?.last ?? quote?.ask ?? 0 })
+function computeBuyQuantity({ bot, quote, limit = null }) {
+  return coreBuyQuantity({ bot, price: quote?.last ?? quote?.ask ?? 0, limit, settings: limit?.settings })
 }
 
 async function logBotEvent(bot, type, detail, ticker, metadata = {}) {

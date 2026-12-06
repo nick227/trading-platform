@@ -3,7 +3,7 @@
 
 import { riskManagerRefactored } from './riskManagerRefactored.js'
 import { drawdownProtectionService } from './services/DrawdownProtectionService.js'
-import { positionSizingService } from './services/PositionSizingService.js'
+import { orderNotionalLimit } from './riskCore.js'
 import { portfolioRiskService } from './services/PortfolioRiskService.js'
 import { riskGateService } from './services/RiskGateService.js'
 import { riskNotificationService } from './services/RiskNotificationService.js'
@@ -32,9 +32,13 @@ export class RiskManager {
     return await this.refactored.getPortfolioState(portfolioId)
   }
 
-  // Dynamic position sizing (delegates to PositionSizingService)
-  async getApprovedSize(signal, regime, portfolioId, maxQuantity) {
-    return await this.refactored.getApprovedSize(signal, regime, portfolioId, maxQuantity)
+  /**
+   * The largest buy this portfolio's own limits allow (riskCore.orderNotionalLimit), from the same
+   * valuation and settings the gate uses. Orders are sized within it before the gate checks them.
+   */
+  async orderNotionalLimit(portfolioId, stopLossPct = 1) {
+    const [state, settings] = await Promise.all([riskGateService.getPortfolioState(portfolioId), riskGateService.getRiskSettings(portfolioId)])
+    return { ...orderNotionalLimit({ equity: state.totalValue, settings, stopLossPct }), settings }
   }
 
   // Drawdown protection (delegates to DrawdownProtectionService)

@@ -23,6 +23,7 @@ import { AI_PERSONALITY_ROSTER } from './community/personalityRoster.js'
 import { ensureStandingObjectives } from './researchLedger/outlook.js'
 import { formatRiskFailureSummary } from './fleet/botEvaluationService.js'
 import { ACTIVE_EXECUTION_STATUSES } from '../../../worker/src/queues/executionStatus.js'
+import { DEFAULT_RISK_SETTINGS, orderNotionalLimit } from '../../../worker/src/risk/riskCore.js'
 
 let cachedDescribeRuntimeSchedule = null
 async function describeScheduleFor(bot) {
@@ -62,12 +63,12 @@ export const RULE_UNIVERSE_DEFAULTS = Object.freeze({
  * an enabled stop_loss exit rule are capped at 2% of starting capital ($2,000 on $100k).
  */
 export function safeFleetMaxOrderNotional(template, startingCash = DEFAULT_STARTING_CASH) {
-  const positionCap = startingCash * 0.10
   const stopRule = Array.isArray(template?.config?.exit?.rules)
     ? template.config.exit.rules.find((r) => r && r.enabled !== false && r.type === 'stop_loss' && Number(r.config?.pct) > 0)
     : null
   const stopPct = stopRule ? Math.min(1, Number(stopRule.config.pct) / 100) : 1
-  const riskPerTradeCap = Math.min(positionCap, Math.floor((startingCash * 0.02) / stopPct))
+  // The same rule order sizing uses at run time (riskCore.orderNotionalLimit).
+  const riskPerTradeCap = Math.floor(orderNotionalLimit({ equity: startingCash, settings: DEFAULT_RISK_SETTINGS, stopLossPct: stopPct }).notional)
   const rawMaxNotional = Number(template?.config?.maxOrderNotional)
   return Number.isFinite(rawMaxNotional) && rawMaxNotional > 0
     ? Math.min(rawMaxNotional, riskPerTradeCap)
@@ -462,7 +463,8 @@ export async function ensurePlatformFleet({ prismaClient = prisma, log = console
   return results
 }
 
-const ERROR_EVENT_TYPES = ['error_occurred', 'strategy_error']
+// A risk check that could not run is an operational failure, not a risk decision.
+const ERROR_EVENT_TYPES = ['error_occurred', 'strategy_error', 'risk_evaluation_failed']
 
 /**
  * Operational health of every platform paper bot: whether it is enabled, evaluating, filling,

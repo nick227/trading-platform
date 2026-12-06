@@ -10,7 +10,7 @@ import {
 } from '../platformFleetService.js'
 import { formatRiskCheckDetail, formatRiskFailureSummary } from './botEvaluationService.js'
 import { runFleetHistoricalValidation } from '../../testing/fleetBenchmarkRunner.js'
-import { DEFAULT_RISK_SETTINGS, legacyRiskChecks } from '../../../../worker/src/risk/riskCore.js'
+import { DEFAULT_RISK_SETTINGS, legacyRiskChecks, orderNotionalLimit } from '../../../../worker/src/risk/riskCore.js'
 
 const TICKER_PATTERN = /^[A-Z][A-Z0-9.-]{0,9}$/
 const VALID_CADENCES = new Set(['daily', 'weekly'])
@@ -278,8 +278,13 @@ export async function runPlatformBotDiagnosticDryRun(
     blockReasons.push('Alpha Pipeline live ingestion disabled (ALPHA_PIPELINE_ENABLED != true)')
   }
 
+  // Orders are sized within the account's own limits (riskCore.orderNotionalLimit), as the engine does.
+  const limit = orderNotionalLimit({ equity: Math.max(totalValue, 1), settings: DEFAULT_RISK_SETTINGS, stopLossPct: stopLossFraction(bot) })
+  const perOrderNotional = Math.floor(Math.min(effectiveMaxOrderNotional, limit.notional) * 100) / 100
+  const bindingLimit = perOrderNotional >= effectiveMaxOrderNotional ? 'order_cap'
+    : limit.risk < limit.position ? 'risk_per_trade' : 'position_size'
   const refPrice = 120
-  const qty = Math.max(1, Math.floor(effectiveMaxOrderNotional / refPrice))
+  const qty = Math.floor(perOrderNotional / refPrice)
   const positionValue = qty * refPrice
   const checks = legacyRiskChecks({
     positionValue,
@@ -307,7 +312,10 @@ export async function runPlatformBotDiagnosticDryRun(
 
   const summary = blockReasons.length > 0
     ? (failedChecks.length > 0 ? formatRiskFailureSummary({ failedChecks }, DEFAULT_RISK_SETTINGS) : blockReasons[0])
-    : `Ready across ${symbols.length} symbols ($${effectiveMaxOrderNotional.toFixed(0)} max notional/order)`
+    : `Ready across ${symbols.length} symbols (up to $${perOrderNotional.toFixed(0)} per order` +
+      (bindingLimit === 'order_cap' ? ')' : `, set by its ${bindingLimit === 'risk_per_trade'
+        ? `${DEFAULT_RISK_SETTINGS.maxRiskPerTrade * 100}% risk per trade${limit.stop < 1 ? '' : ' without a stop'}`
+        : `${DEFAULT_RISK_SETTINGS.maxPositionSize * 100}% position cap`}; configured $${effectiveMaxOrderNotional.toFixed(0)})`)
 
   return {
     dryRun: true,
@@ -319,6 +327,8 @@ export async function runPlatformBotDiagnosticDryRun(
     readiness,
     symbols,
     effectiveMaxOrderNotional,
+    perOrderNotional,
+    bindingLimit,
     broadcasting: Boolean(profile?.broadcasting),
     dependencies,
     riskChecks: checks.map((c) => ({
