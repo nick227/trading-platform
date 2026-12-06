@@ -82,6 +82,19 @@ const caches = Object.fromEntries(
   Object.entries(cacheConfig).map(([type, cfg]) => [type, new MemoryCache(cfg.maxSize, cfg.ttl)])
 )
 
+const PRIVATE_CACHE_TYPES = new Set(['portfolio', 'performance', 'executions', 'user-data'])
+
+const hasAuthCredentials = (request) => {
+  if (request.user) return true
+  if (request.headers?.authorization) return true
+  if (request.cookies?.access_token || request.cookies?.pr_token) return true
+  const cookieHeader = request.headers?.cookie
+  if (typeof cookieHeader === 'string' && /(?:^|;\s*)(?:access_token|pr_token)=/.test(cookieHeader)) {
+    return true
+  }
+  return false
+}
+
 const generateCacheKey = (request) => {
   const keyData = {
     method: request.method,
@@ -94,10 +107,6 @@ const generateCacheKey = (request) => {
 const getCacheType = (url) => {
   if (url.includes('/market-data') || url.includes('/tickers')) return 'market-data'
   if (url.includes('/catalog') || url.includes('/templates')) return 'bot-catalog'
-  if (url.includes('/portfolio')) return 'portfolio'
-  if (url.includes('/performance')) return 'performance'
-  if (url.includes('/executions')) return 'executions'
-  if (url.includes('/user') || url.includes('/profile')) return 'user-data'
   return null
 }
 
@@ -110,6 +119,15 @@ export const createCacheMiddleware = (cacheType) => {
 
   return async (request, reply) => {
     if (request.method !== 'GET') return
+
+    // Never allow private/user-scoped or authenticated requests to read/write shared caches.
+    if (PRIVATE_CACHE_TYPES.has(cacheType) || hasAuthCredentials(request)) {
+      if (!reply.getHeader('cache-control')) {
+        reply.header('Cache-Control', 'private, no-store')
+      }
+      reply.header('Vary', 'Authorization, Cookie')
+      return
+    }
 
     const cacheControl = request.headers['cache-control']
     if (typeof cacheControl === 'string' && cacheControl.includes('no-cache')) return
@@ -137,6 +155,13 @@ export const createCacheMiddleware = (cacheType) => {
 }
 
 export const autoCache = async (request, reply) => {
+  if (hasAuthCredentials(request)) {
+    if (!reply.getHeader('cache-control')) {
+      reply.header('Cache-Control', 'private, no-store')
+    }
+    reply.header('Vary', 'Authorization, Cookie')
+    return
+  }
   const cacheType = getCacheType(request.url)
   if (!cacheType) return
   return createCacheMiddleware(cacheType)(request, reply)
@@ -145,13 +170,22 @@ export const autoCache = async (request, reply) => {
 const shouldCacheReply = (reply) => {
   if (reply.statusCode !== 200) return false
   const responseCacheControl = reply.getHeader('cache-control')
-  if (typeof responseCacheControl === 'string' && responseCacheControl.includes('no-store')) return false
+  if (
+    typeof responseCacheControl === 'string' &&
+    (responseCacheControl.includes('no-store') || responseCacheControl.includes('private'))
+  ) {
+    return false
+  }
   return true
 }
 
-const cacheOnSend = async (request, reply, payload) => {
+export const cacheOnSend = async (request, reply, payload) => {
   const cacheInfo = request.__cache
   if (!cacheInfo) return payload
+
+  if (PRIVATE_CACHE_TYPES.has(cacheInfo.cacheType) || hasAuthCredentials(request)) {
+    return payload
+  }
 
   const cache = caches[cacheInfo.cacheType]
   if (!cache || !shouldCacheReply(reply)) return payload
@@ -222,8 +256,8 @@ export const cacheHealthCheck = () => {
     const stats = cache.getStats()
     health.caches[type] = stats
 
-    // Note: hitRate is a formatted string ("12.34%"), keep the original behavior.
-    if (stats.hitRate < '50%') health.issues.push(`Low hit rate for ${type}: ${stats.hitRate}`)
+    const hitRatePct = Number.parseFloat(stats.hitRate)
+    if (Number.isFinite(hitRatePct) && hitRatePct < 50) health.issues.push(`Low hit rate for ${type}: ${stats.hitRate}`)
     if (stats.memoryUsage > 50 * 1024 * 1024) {
       health.issues.push(`High memory usage for ${type}: ${Math.round(stats.memoryUsage / 1024 / 1024)}MB`)
     }
@@ -240,12 +274,23 @@ export const rateLimitCacheWarmup = (key, limit = 1, windowMs = 60000) => {
   const now = Date.now()
   const windowStart = now - windowMs
 
-  if (!rateLimitMap.has(key)) rateLimitMap.set(key, [])
+  // Prune stale entries when map grows to avoid unbounded memory retention
+  if (rateLimitMap.size > 1000) {
+    for (const [k, times] of rateLimitMap.entries()) {
+      const active = times.filter((time) => time > windowStart)
+      if (active.length === 0) rateLimitMap.delete(k)
+      else rateLimitMap.set(k, active)
+    }
+  }
 
-  const requests = rateLimitMap.get(key)
+  const requests = rateLimitMap.get(key) ?? []
   const validRequests = requests.filter((time) => time > windowStart)
 
-  if (validRequests.length >= limit) return false
+  if (validRequests.length >= limit) {
+    if (validRequests.length === 0) rateLimitMap.delete(key)
+    else rateLimitMap.set(key, validRequests)
+    return false
+  }
 
   validRequests.push(now)
   rateLimitMap.set(key, validRequests)

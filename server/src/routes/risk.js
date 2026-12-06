@@ -9,6 +9,7 @@ import { riskDecisionMatrix } from '../../../worker/src/risk/services/RiskDecisi
 import { botControlService } from '../../../worker/src/risk/services/BotControlService.js'
 import prisma from '../loaders/prisma.js'
 import { authenticate } from '../middleware/authenticate.js'
+import { clampInt } from './helpers/validation.js'
 import { activateEmergencyStop, clearEmergencyStop, getEmergencyStop } from '../services/emergencyStopService.js'
 
 /** Portfolio-scoped risk mutations only act on the caller's own portfolio. */
@@ -63,16 +64,43 @@ export default async function riskRoutes(app) {
               botId: { type: 'string' }
             }
           },
+          price: { type: 'number', exclusiveMinimum: 0 },
           maxQuantity: { type: 'number' }
         }
       }
     }
   }, async (request, reply) => {
     try {
-      const { portfolioId, ticker, signal, maxQuantity = 100 } = request.body
+      const { portfolioId, ticker, signal, price: requestedPrice, maxQuantity = 100 } = request.body
+      if (!(await ownsPortfolio(request, reply, portfolioId))) return
 
-      // Get current market data (simplified - in production would fetch real data)
-      const marketData = { ticker, price: 100 } // Placeholder
+      let resolvedPrice =
+        typeof requestedPrice === 'number' && Number.isFinite(requestedPrice) && requestedPrice > 0
+          ? requestedPrice
+          : null
+
+      if (resolvedPrice == null) {
+        const latestQuote = await prisma.liveQuote.findFirst({
+          where: { ticker: String(ticker).toUpperCase() },
+          orderBy: { observedAt: 'desc' },
+          select: { price: true }
+        })
+        const quotePrice = Number(latestQuote?.price)
+        if (Number.isFinite(quotePrice) && quotePrice > 0) {
+          resolvedPrice = quotePrice
+        }
+      }
+
+      if (resolvedPrice == null) {
+        return reply.code(503).send({
+          error: {
+            code: 'MARKET_PRICE_UNAVAILABLE',
+            message: 'Live market price unavailable for position sizing'
+          }
+        })
+      }
+
+      const marketData = { ticker: String(ticker).toUpperCase(), price: resolvedPrice }
 
       // Calculate execution confidence
       const confidenceResult = await executionConfidenceService.calculateExecutionConfidence(
@@ -133,16 +161,16 @@ export default async function riskRoutes(app) {
       // Calculate overall score
       const overallScore = Math.round((operational.score + exposure.score + stress.score) / 3)
 
-      // Get exposure details
+      // Get exposure details (clone before sorting to avoid mutating service state)
       const exposureDetails = exposure.details
-      const topConcentrationRisks = exposureDetails?.positions
-        ?.sort((a, b) => b.pct - a.pct)
-        ?.slice(0, 3)
-        ?.map(p => ({
+      const topConcentrationRisks = [...(exposureDetails?.positions ?? [])]
+        .sort((a, b) => b.pct - a.pct)
+        .slice(0, 3)
+        .map(p => ({
           ticker: p.ticker,
           concentration: `${(p.pct * 100).toFixed(1)}%`,
           value: p.value
-        })) || []
+        }))
 
       // Determine trading mode
       const tradingMode = riskDecisionMatrix.getTradingMode(
@@ -220,8 +248,9 @@ export default async function riskRoutes(app) {
     }
   }, async (request, reply) => {
     try {
-      const { portfolioId, days = 7 } = request.query
+      const { portfolioId, days: rawDays = 7 } = request.query
       if (!(await ownsPortfolio(request, reply, portfolioId))) return
+      const days = clampInt(rawDays, 1, 365, 7)
       const startDate = new Date(Date.now() - days * 24 * 60 * 60 * 1000)
 
       // Query risk-related events from botEvent table
