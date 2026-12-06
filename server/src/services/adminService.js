@@ -27,36 +27,124 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
   const now = new Date()
   const activeWorkerThreshold = new Date(Date.now() - 2 * 60 * 1000) // Heartbeat within 2 minutes
 
-  // Execute independent metric queries in parallel
+  const canGroupBy =
+    typeof prismaClient.user?.groupBy === 'function' &&
+    typeof prismaClient.execution?.groupBy === 'function'
+
+  // Execute independent metric queries in parallel (aggregated in SQL when supported)
   const [
-    users,
+    userBreakdown,
     subscriptions,
-    bots,
-    executions,
+    botStats,
+    executionBreakdown,
     workers,
     emergencyStop,
     pipeline
   ] = await Promise.all([
     // User metrics
-    prismaClient.user.findMany({
-      select: { id: true, role: true, createdAt: true }
-    }).catch(() => []),
+    (async () => {
+      if (canGroupBy) {
+        const groups = await prismaClient.user.groupBy({
+          by: ['role'],
+          _count: { _all: true }
+        })
+        const byRole = { admin: 0, operator: 0, user: 0 }
+        let total = 0
+        for (const g of groups) {
+          const r = g.role || 'user'
+          const count = g._count?._all ?? 0
+          byRole[r] = (byRole[r] || 0) + count
+          total += count
+        }
+        return { total, byRole }
+      }
+      const users = await prismaClient.user.findMany({ select: { role: true } })
+      const byRole = { admin: 0, operator: 0, user: 0 }
+      for (const u of users) {
+        const r = u.role || 'user'
+        byRole[r] = (byRole[r] || 0) + 1
+      }
+      return { total: users.length, byRole }
+    })().catch(() => ({ total: 0, byRole: { admin: 0, operator: 0, user: 0 } })),
 
     // Active subscriptions
     prismaClient.subscription.count({
       where: { status: 'ACTIVE' }
     }).catch(() => 0),
 
-    // Bot fleet metrics
-    prismaClient.bot.findMany({
-      where: { deletedAt: null },
-      select: { id: true, enabled: true, botType: true, templateId: true }
-    }).catch(() => []),
+    // Bot fleet metrics via SQL counts
+    (async () => {
+      const [total, enabled, paused, ai] = await Promise.all([
+        prismaClient.bot.count({ where: { deletedAt: null } }),
+        prismaClient.bot.count({ where: { deletedAt: null, enabled: true } }),
+        prismaClient.bot.count({ where: { deletedAt: null, enabled: false } }),
+        prismaClient.bot.count({
+          where: {
+            deletedAt: null,
+            OR: [{ botType: { contains: 'ai' } }, { templateId: { startsWith: 'tmpl_ai_' } }]
+          }
+        })
+      ])
+      return { total, enabled, paused, ai, rule: Math.max(0, total - ai) }
+    })().catch(() => ({ total: 0, enabled: 0, paused: 0, ai: 0, rule: 0 })),
 
-    // Execution queue counts
-    prismaClient.execution.findMany({
-      select: { id: true, status: true, side: true, notional: true, quantity: true, price: true, createdAt: true }
-    }).catch(() => []),
+    // Execution queue counts & filled notional via SQL groupBy
+    (async () => {
+      const breakdown = {
+        total: 0,
+        queued: 0,
+        pending_fill: 0,
+        filled: 0,
+        cancelled: 0,
+        rejected: 0,
+        failed: 0,
+        filledNotional: 0
+      }
+      if (canGroupBy) {
+        const [groups, nullNotionalFilled] = await Promise.all([
+          prismaClient.execution.groupBy({
+            by: ['status'],
+            _count: { _all: true },
+            _sum: { notional: true }
+          }),
+          prismaClient.execution.findMany({
+            where: { status: 'filled', notional: null },
+            select: { quantity: true, price: true },
+            take: 5000
+          })
+        ])
+        for (const g of groups) {
+          const count = g._count?._all ?? 0
+          breakdown.total += count
+          if (g.status && breakdown[g.status] !== undefined) {
+            breakdown[g.status] = count
+          }
+          if (g.status === 'filled') {
+            breakdown.filledNotional += Number(g._sum?.notional ?? 0)
+          }
+        }
+        for (const e of nullNotionalFilled) {
+          breakdown.filledNotional += Number(e.quantity || 0) * Number(e.price || 0)
+        }
+        return breakdown
+      }
+      const executions = await prismaClient.execution.findMany({
+        select: { status: true, notional: true, quantity: true, price: true }
+      })
+      breakdown.total = executions.length
+      for (const e of executions) {
+        const s = e.status || 'unknown'
+        if (breakdown[s] !== undefined) breakdown[s]++
+        if (s === 'filled') {
+          breakdown.filledNotional += e.notional != null
+            ? Number(e.notional)
+            : (Number(e.quantity || 0) * Number(e.price || 0))
+        }
+      }
+      return breakdown
+    })().catch(() => ({
+      total: 0, queued: 0, pending_fill: 0, filled: 0, cancelled: 0, rejected: 0, failed: 0, filledNotional: 0
+    })),
 
     // Worker status heartbeats
     prismaClient.workerStatus.findMany({
@@ -74,47 +162,11 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
     }))
   ])
 
-  // Process user breakdown
-  const byRole = { admin: 0, operator: 0, user: 0 }
-  for (const u of users) {
-    const r = u.role || 'user'
-    byRole[r] = (byRole[r] || 0) + 1
-  }
-
-  // Process bot fleet breakdown
-  let enabledBots = 0
-  let pausedBots = 0
-  let aiBots = 0
-  let ruleBots = 0
-  for (const b of bots) {
-    if (b.enabled) enabledBots++
-    else pausedBots++
-
-    if (b.botType?.includes('ai') || b.templateId?.startsWith('tmpl_ai_')) aiBots++
-    else ruleBots++
-  }
-
-  // Process execution breakdown
-  const executionBreakdown = {
-    total: executions.length,
-    queued: 0,
-    pending_fill: 0,
-    filled: 0,
-    cancelled: 0,
-    rejected: 0,
-    failed: 0,
-    filledNotional: 0
-  }
-  for (const e of executions) {
-    const s = e.status || 'unknown'
-    if (executionBreakdown[s] !== undefined) {
-      executionBreakdown[s]++
-    }
-    if (s === 'filled') {
-      const notional = e.notional != null ? Number(e.notional) : (Number(e.quantity || 0) * Number(e.price || 0))
-      executionBreakdown.filledNotional += notional
-    }
-  }
+  const byRole = userBreakdown.byRole
+  const enabledBots = botStats.enabled
+  const pausedBots = botStats.paused
+  const aiBots = botStats.ai
+  const ruleBots = botStats.rule
 
   // Process worker heartbeats
   const activeWorkers = workers.filter(w => new Date(w.lastSeen) >= activeWorkerThreshold)
