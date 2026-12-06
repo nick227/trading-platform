@@ -31,7 +31,7 @@ describe('CalendarPage', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Show 1 earlier item' }))
     expect(screen.getByText('Passed Alpha Engine’s grading')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /closed at 140 \(inside\)/ })).toBeTruthy()
+    expect(screen.getByRole('img', { name: /closed at 140.0 \(inside\)/ })).toBeTruthy()
 
     fireEvent.click(within(screen.getByRole('group', { name: 'What' })).getByRole('button', { name: /Economic releases/ }))
     expect(screen.queryByText('ORCL Q2 earnings report')).toBeNull()

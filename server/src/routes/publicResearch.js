@@ -2,6 +2,7 @@ import { getPublication, listPublications } from '../services/researchLedger/pub
 import { researchNetwork } from '../services/researchLedger/network.js'
 import { researchCalendar } from '../services/researchLedger/calendar.js'
 import { researchAccuracy } from '../services/researchLedger/accuracy.js'
+import { symbolResearch } from '../services/researchLedger/symbolResearch.js'
 
 /** Public research: the AI personalities' publications. Read-only; no private ledgers. */
 export default async function publicResearchRoutes(app) {
@@ -36,6 +37,13 @@ export default async function publicResearchRoutes(app) {
   app.get('/accuracy', async (_request, reply) => {
     const data = await researchAccuracy()
     reply.header('Cache-Control', 'public, max-age=300')
+    return { data }
+  })
+
+  app.get('/symbols/:symbol', async (request, reply) => {
+    const data = await symbolResearch(request.params.symbol)
+    if (!data) return reply.code(400).send({ error: { code: 'INVALID_SYMBOL', message: 'Use a ticker symbol such as AAPL.' } })
+    reply.header('Cache-Control', 'public, max-age=120')
     return { data }
   })
 }

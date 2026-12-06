@@ -97,7 +97,6 @@ export function Citations({ items }) {
 /** Source summaries can carry raw floats ("21.670000076293945"): show them at reading precision. */
 export const tidyNumbers = text => String(text ?? '').replace(/\d+\.\d{4,}/g, m => Number(m).toFixed(Math.abs(Number(m)) >= 100 ? 1 : 2))
 
-const fmt = v => (Math.abs(v) >= 100 ? v.toFixed(0) : v.toFixed(2))
 
 /**
  * The range band: an 80% range drawn on a price scale, with the price when the expectation was
@@ -109,6 +108,9 @@ export function RangeBand({ lower, upper, anchor = null, observed = null, result
   const hi = Number(upper)
   if (!(lo > 0 && hi > lo)) return null
   const points = [lo, hi, Number(anchor), Number(observed)].filter(v => Number.isFinite(v) && v > 0)
+  // One precision for the whole band, from its largest value.
+  const top = Math.max(...points)
+  const fmt = v => v.toFixed(top < 100 ? 2 : top < 1000 ? 1 : 0)
   const span = Math.max(...points) - Math.min(...points)
   const pad = span * 0.18 || hi * 0.02
   const min = Math.min(...points) - pad

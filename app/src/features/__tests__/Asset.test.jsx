@@ -55,7 +55,7 @@ describe('stock detail', () => {
     expect(calls('/dashboard')).toHaveLength(1)
     expect(calls('/accuracy')).toHaveLength(1)
     expect(calls('/history/')).toHaveLength(1)
-    expect(get).not.toHaveBeenCalled()
+    expect(get.mock.calls.map(c => c[0]).filter(u => !u.startsWith('/public/research/symbols/'))).toEqual([])
 
     await act(async () => {
       pending.dashboard.resolve({
@@ -85,12 +85,12 @@ describe('stock detail', () => {
     expect(screen.queryByRole('link', { name: /Strategies/ })).not.toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Automate/ })).not.toBeInTheDocument()
     expect(calls('/dashboard')).toHaveLength(1)
-    expect(get).not.toHaveBeenCalled()
+    expect(get.mock.calls.map(c => c[0]).filter(u => !u.startsWith('/public/research/symbols/'))).toEqual([])
 
     fireEvent.change(screen.getByRole('combobox', { name: 'Chart range' }), { target: { value: '1M' } })
     await waitFor(() => expect(calls('range=1M')).toHaveLength(1))
     expect(calls('/dashboard')).toHaveLength(1)
     expect(calls('/accuracy')).toHaveLength(1)
-    expect(get).not.toHaveBeenCalled()
+    expect(get.mock.calls.map(c => c[0]).filter(u => !u.startsWith('/public/research/symbols/'))).toEqual([])
   })
 })
