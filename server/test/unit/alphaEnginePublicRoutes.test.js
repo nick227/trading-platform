@@ -126,6 +126,7 @@ describe('/api/alpha-engine/public', () => {
     engine.getResearchRefreshStatus = vi.fn(async () => ({ contract: 'alpha-engine-refresh-status/v1', status: 'available' }))
 
     expect((await app.inject({ url: '/industries?sector=Technology' })).json().data.contract).toBe('alpha-engine-industry-research/v1')
+    expect(engine.getResearchIndustries).toHaveBeenCalledWith({ sector: 'Technology', tickers: undefined, limit: 200 })
     expect((await app.inject({ url: '/contradictions' })).json().data.contradictions[0].contradiction_id).toBe('c1')
     expect((await app.inject({ url: '/syntheses' })).json().data.syntheses[0].synthesis_id).toBe('s1')
     expect((await app.inject({ url: '/syntheses/s1' })).json().data.synthesis.synthesis_id).toBe('s1')

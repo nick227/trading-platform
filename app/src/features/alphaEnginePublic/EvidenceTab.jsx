@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { useSection } from './useSection'
 import { loadEvidence } from './data'
 import { pct } from './rules'
@@ -117,7 +118,10 @@ export default function EvidenceTab() {
   ]
 
   return (
-    <>
+    <div className="aep-ed">
+      <nav className="aep-breadcrumb" aria-label="Evidence breadcrumb">
+        <Link to="/alpha-engine/library">Browse in consolidated Library →</Link>
+      </nav>
       <TabIntro
         question="What does Alpha Engine's quantitative evidence actually establish?"
         value={`${directionalSupported} / ${directionalTested}`}
@@ -330,6 +334,6 @@ export default function EvidenceTab() {
           <p key={line} className="tl-section-note">{line}</p>
         ))}
       </Details>
-    </>
+    </div>
   )
 }

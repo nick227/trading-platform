@@ -1,22 +1,9 @@
 import { Link, useParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadRecord } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadRecord, statusLabel } from './data'
 import { MetricComparisonChart } from './SciCharts'
 import { Details } from './parts'
-
-const STATUS_LABEL = {
-  supported: 'Supported',
-  pass: 'Passed',
-  calibration: 'Calibration',
-  queued: 'Queued',
-  running: 'Running',
-  experimental: 'Open / Tentative',
-  open: 'Open',
-  unsupported: 'Did not hold',
-  not_supported: 'Did not hold',
-  closed: 'Closed',
-}
 
 function comparisonPairs(metrics = {}, baseline = {}) {
   const keys = [
@@ -84,7 +71,7 @@ export default function ExperimentDetailPage() {
 
       <header className="aep-ed-lead">
         <p className="rk-kicker">
-          {STATUS_LABEL[st] ?? r.status} · {String(r.category || r.record_kind || '').replace(/_/g, ' ')}
+          {statusLabel(st)} · {String(r.category || r.record_kind || '').replace(/_/g, ' ')}
           {r.horizon_sessions ? ` · ${formatHorizonPlain(r.horizon_sessions)}` : ''}
         </p>
         <h2 className="rk-display-l">{tidyNumbers(cleanScientificCopy(r.title))}</h2>
@@ -100,8 +87,8 @@ export default function ExperimentDetailPage() {
             baselineLabel={r.baseline?.name || r.baseline_name || 'Baseline'}
           />
           {r.vs_baseline && Object.keys(r.vs_baseline).length ? (
-            <p className="rk-meta" style={{ marginTop: '8px' }}>
-              Result vs baseline: diff {r.vs_baseline.diff ?? '—'} · t {r.vs_baseline.t ?? '—'} · {r.vs_baseline.better ? 'improved over baseline' : 'did not improve over baseline'}
+            <p className="rk-prose" style={{ marginTop: '8px' }}>
+              {r.vs_baseline.better ? 'This test improved on the baseline.' : 'This test did not improve on the baseline.'}
             </p>
           ) : null}
         </section>
@@ -167,6 +154,11 @@ export default function ExperimentDetailPage() {
               </tbody>
             </table>
           </div>
+        ) : null}
+        {r.vs_baseline && Object.keys(r.vs_baseline).length ? (
+          <p className="rk-meta">
+            Comparison vs baseline: diff {r.vs_baseline.diff ?? '—'} · t {r.vs_baseline.t ?? '—'}
+          </p>
         ) : null}
         <p className="rk-meta">Record ID: <code>{r.id}</code> · Source: <code>{r.source_ref ?? '—'}</code></p>
       </Details>

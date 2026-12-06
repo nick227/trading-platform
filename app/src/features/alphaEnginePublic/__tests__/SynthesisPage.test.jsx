@@ -23,6 +23,29 @@ const getMock = vi.fn(async (path) => {
         supporting_record_ids: ['discovery:vol_spy_vix_gt25_vs_lt15_abs_y5'],
         negative_result_ids: ['closed:fm_zero_shot:closed'],
         contradiction_ids: ['contra_knn_conformal_macro_vs_stock'],
+        cited_studies: [
+          {
+            id: 'discovery:vol_spy_vix_gt25_vs_lt15_abs_y5',
+            title: 'High VIX sessions precede wider 5-session moves on SPY',
+            role: 'supporting',
+            status: 'supported',
+            category: 'empirical_discovery',
+          },
+          {
+            id: 'closed:fm_zero_shot:closed',
+            title: 'Zero-shot foundation forecasting closed on stock ranges',
+            role: 'negative',
+            status: 'closed',
+            category: 'closed_path',
+          },
+          {
+            id: 'contradiction:contra_knn_conformal_macro_vs_stock',
+            title: 'Nearest-neighbor conformal ranges help macro indexes but underperform on stocks',
+            role: 'contradiction',
+            status: 'regime_explained',
+            category: 'contradiction',
+          },
+        ],
         limitations: ['News shocks still cause occasional range breaks.'],
         open_questions: ['Whether sector residuals sharpen weekly tails.'],
       },
@@ -52,6 +75,8 @@ describe('SynthesisPage', () => {
     expect(screen.getByText('Supporting evidence')).toBeInTheDocument()
     expect(screen.getByText('Ruled out or did not hold up')).toBeInTheDocument()
     expect(screen.getByText('Where evidence disagrees')).toBeInTheDocument()
+    expect(screen.getByText('High VIX sessions precede wider 5-session moves on SPY')).toBeInTheDocument()
+    expect(screen.queryByText('discovery:vol_spy_vix_gt25_vs_lt15_abs_y5')).toBeNull()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })

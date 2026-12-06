@@ -2,14 +2,14 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadLibrary } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadLibrary, statusLabel } from './data'
 
 const STATUS_FILTERS = [
   ['all', 'All'],
   ['negative_or_inconclusive', 'Negative & Inconclusive'],
   ['supported', 'Supported'],
-  ['experimental', 'Open / Tentative'],
-  ['calibration', 'Calibration'],
+  ['experimental', 'Inconclusive'],
+  ['calibration', 'Measured'],
 ]
 
 const CATEGORY_FILTERS = [
@@ -26,17 +26,6 @@ const CATEGORY_FILTERS = [
   ['closed_path', 'Closed paths'],
   ['unresolved_question', 'Open questions'],
 ]
-
-const STATUS_TEXT = {
-  supported: 'Supported',
-  calibration: 'Calibration',
-  experimental: 'Open / Tentative',
-  queued: 'Queued',
-  running: 'Running',
-  unsupported: 'Did not hold',
-  not_supported: 'Did not hold',
-  closed: 'Closed',
-}
 
 function recordHref(item) {
   if (item.category === 'research_synthesis' && String(item.id).startsWith('synthesis:')) {
@@ -163,7 +152,7 @@ export default function LibraryTab() {
                     </div>
                     <div className="aep-lib-item__actions">
                       <span className={`aep-ed-status${statusTone ? ` aep-ed-status--${statusTone}` : ''}`}>
-                        {STATUS_TEXT[st] || item.status}
+                        {statusLabel(st)}
                       </span>
                       <button
                         type="button"

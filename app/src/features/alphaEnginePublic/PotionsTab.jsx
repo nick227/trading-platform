@@ -1,3 +1,4 @@
+import { Link } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { isEngineAdmin } from './AlphaEngineLayout'
 import { useSection } from './useSection'
@@ -47,7 +48,10 @@ export default function PotionsTab() {
   const d = shelf.data
   const on = (k) => d.potions.filter((p) => SHELF_OF[p.status] === k)
   return (
-    <>
+    <div className="aep-ed">
+      <nav className="aep-breadcrumb" aria-label="Methods breadcrumb">
+        <Link to="/alpha-engine">See current research overview →</Link>
+      </nav>
       <TabIntro question="Which recipes does the engine use?" value={`${on('live').length} in use`}
                 answer={`${on('ready').length} ready, ${on('testing').length} being tested, ${on('failed').length} rejected.`}>
         <span>A potion mixes a few inputs into one result, like a price range.</span>
@@ -73,6 +77,6 @@ export default function PotionsTab() {
           </table>
         </div>
       </Details>
-    </>
+    </div>
   )
 }

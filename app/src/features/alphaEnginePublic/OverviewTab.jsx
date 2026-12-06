@@ -1,7 +1,7 @@
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadOverview } from './data'
+import { cleanScientificCopy, loadOverview, statusLabel } from './data'
 import { pct } from './rules'
 import { Details, shortDate } from './parts'
 
@@ -110,7 +110,7 @@ export default function OverviewTab() {
                   </h3>
                   <p className="aep-ed-row__body">{tidyNumbers(cleanScientificCopy(c.plain_explanation))}</p>
                 </div>
-                <span className="aep-ed-status">{String(c.status || '').replace(/_/g, ' ')}</span>
+                <span className="aep-ed-status">{statusLabel(c.status)}</span>
               </li>
             ))}
           </ul>
@@ -160,7 +160,7 @@ export default function OverviewTab() {
                     </Link>
                   </p>
                 </div>
-                <span className="aep-ed-status">Open</span>
+                <span className="aep-ed-status">Inconclusive</span>
               </li>
             ))}
           </ul>

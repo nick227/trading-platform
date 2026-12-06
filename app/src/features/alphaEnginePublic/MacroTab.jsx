@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadMacro } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadMacro, statusLabel } from './data'
 import { get } from '../../api/client'
 import { CorrelationHeatmap, DivergingBarChart } from './SciCharts'
 import { pct } from './rules'
@@ -129,7 +129,7 @@ export default function MacroTab() {
                 </h3>
               </div>
               <span className={c.verdict === 'supported' ? 'aep-ed-status aep-ed-status--pos' : 'aep-ed-status'}>
-                {c.verdict === 'supported' ? 'Supported' : c.verdict === 'tentative' ? 'In progress' : 'Did not hold up'}
+                {c.verdict === 'supported' ? statusLabel('supported') : c.verdict === 'tentative' ? statusLabel('queued') : statusLabel('not_supported')}
               </span>
             </li>
           ))}
