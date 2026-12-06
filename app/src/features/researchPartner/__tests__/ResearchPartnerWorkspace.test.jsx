@@ -16,7 +16,8 @@ vi.mock('../researchPartnerApi', () => ({
   proposeMandate: vi.fn(),
   approveMandate: vi.fn(),
   createResearchSession: vi.fn(),
-  runResearchSession: vi.fn()
+  runResearchSession: vi.fn(),
+  getResearchSession: vi.fn(async (_p, id) => ({ id, question: 'Which suppliers grew?', status: 'completed', report: { summary: 'Demand evidence is incomplete.', findings: [] } }))
 }))
 describe('RP-05 research partner workspace', () => {
   beforeEach(() => {
@@ -28,13 +29,13 @@ describe('RP-05 research partner workspace', () => {
   it('provides a research-only create flow without simulated performance claims', async () => {
     render(<ResearchPartnerWorkspace />)
     await waitFor(() => expect(api.listResearchPartners).toHaveBeenCalled())
-    expect(screen.getByRole('heading', { name: 'My Agents' })).toBeTruthy()
-    expect(screen.getByRole('heading', { name: 'Create an agent' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Research Partners' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Create a research partner' })).toBeTruthy()
     expect(screen.getByLabelText('What should it investigate?')).toBeTruthy()
-    expect(screen.getByText('Research only. No trade orders or brokerage connection.')).toBeTruthy()
+    expect(screen.getByText(/Private to you\. Research only\. No trade orders or brokerage connection\./)).toBeTruthy()
   })
 
-  it('shows each agent conversation before its configuration', async () => {
+  it('opens each partner on its desk, with settings kept behind their own view', async () => {
     api.listResearchPartners.mockResolvedValue([{ id: 'a', name: 'Ada' }, { id: 'b', name: 'Bea' }])
     api.getResearchPartner.mockImplementation(async id => ({
       id, name: id === 'a' ? 'Ada' : 'Bea', currentMandateVersion: 1,
@@ -51,8 +52,13 @@ describe('RP-05 research partner workspace', () => {
     expect(screen.getByText('Study grids')).toBeTruthy()
     expect(screen.getByText('Demand evidence is incomplete.')).toBeTruthy()
     expect(screen.getByText('Grid paper book')).toBeTruthy()
-    const setup = screen.getByText('Personality and research').closest('details')
-    expect(setup.open).toBe(false)
+    expect(screen.queryByText('Personality and research')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: 'Settings' }))
+    expect(screen.getByRole('heading', { name: 'Personality and research' })).toBeTruthy()
+    expect(screen.getByRole('heading', { name: 'Research direction' })).toBeTruthy()
+    fireEvent.click(screen.getByRole('button', { name: /^Investigations/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Which suppliers grew\?/ }))
+    expect(await screen.findByRole('heading', { name: 'Which suppliers grew?' })).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Bea' }))
     expect(await screen.findByText('Study ships')).toBeTruthy()
   })
