@@ -181,7 +181,7 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
           return null
         }
       }
-      const [s, knowledge, discoveries, graph, fundamentals, macro, evaluation, commissioned, macroAnalogs] = await Promise.all([
+      const [s, knowledge, discoveries, graph, fundamentals, macro, evaluation, commissioned, macroAnalogs, syntheses, contradictions, refreshStatus] = await Promise.all([
         safe('summary', () => summary()),
         safe('knowledge', () => engine.getResearchKnowledge ? remember('knowledge', () => engine.getResearchKnowledge()) : null),
         safe('discoveries', () => engine.getResearchDiscoveries ? remember('discoveries:all', () => engine.getResearchDiscoveries({ limit: 100 })) : null),
@@ -191,8 +191,11 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
         safe('evaluation', () => engine.getResearchEvaluation ? remember('evaluation', () => engine.getResearchEvaluation()) : null),
         safe('commissioned', () => engine.getResearchExperiments ? remember('commissioned:all', () => engine.getResearchExperiments({ limit: 30 })) : null),
         safe('macroAnalogs', () => engine.getResearchAnalogs ? remember('analogs:macro:21', () => engine.getResearchAnalogs({ mode: 'macro', horizon: 21, top_k: 12 })) : null),
+        safe('syntheses', () => engine.getResearchSyntheses ? remember('syntheses:all', () => engine.getResearchSyntheses()) : null),
+        safe('contradictions', () => engine.getResearchContradictions ? remember('contradictions:all', () => engine.getResearchContradictions()) : null),
+        safe('refreshStatus', () => engine.getResearchRefreshStatus ? remember('refresh-status', () => engine.getResearchRefreshStatus()) : null),
       ])
-      if (partialFailures.length >= 8) return unavailable(reply)
+      if (partialFailures.length >= 11) return unavailable(reply)
       const latestSession = s?.lifecycle?.market_session ?? knowledge?.as_of_session ?? macroAnalogs?.as_of_session ?? null
       const openQuestions = (graph?.nodes ?? []).filter((n) => n.node_type === 'open_question').slice(0, 8)
       const featuredDiscoveries = (discoveries?.discoveries ?? [])
@@ -206,6 +209,9 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
           partialFailures,
           discoveriesSummary: discoveries?.summary ?? null,
           featuredDiscoveries,
+          syntheses: (syntheses?.syntheses ?? []).slice(0, 8),
+          contradictions: (contradictions?.contradictions ?? []).slice(0, 8),
+          refreshStatus: refreshStatus ?? knowledge?.metadata?.refresh_status ?? null,
           knowledgeSummary: knowledge?.summary ?? null,
           graphSummary: graph?.summary ?? null,
           openQuestions,
@@ -427,6 +433,92 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     try {
       if (!engine.getResearchEvaluation) return unavailable(reply)
       const data = await remember('evaluation', () => engine.getResearchEvaluation())
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/industries', async (request, reply) => {
+    try {
+      if (!engine.getResearchIndustries) return unavailable(reply)
+      const sector = request.query?.sector ? String(request.query.sector).trim().slice(0, 64) : undefined
+      const tickers = request.query?.tickers ? String(request.query.tickers).trim().slice(0, 200) : undefined
+      const limit = Math.min(200, Math.max(1, Number(request.query?.limit || 80) || 80))
+      const params = { sector, tickers, limit }
+      const data = await remember(`industries:${JSON.stringify(params)}`, () => engine.getResearchIndustries(params))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'invalid_industries_query', detail: err.message })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/contradictions', async (request, reply) => {
+    try {
+      if (!engine.getResearchContradictions) return unavailable(reply)
+      const kind = request.query?.kind ? String(request.query.kind).trim().slice(0, 64) : undefined
+      const status = request.query?.status ? String(request.query.status).trim().slice(0, 64) : undefined
+      const q = request.query?.q ? String(request.query.q).trim().slice(0, 120) : undefined
+      const params = { kind, status, q }
+      const data = await remember(`contradictions:${JSON.stringify(params)}`, () => engine.getResearchContradictions(params))
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/syntheses', async (_request, reply) => {
+    try {
+      if (!engine.getResearchSyntheses) return unavailable(reply)
+      const data = await remember('syntheses:all', () => engine.getResearchSyntheses())
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/syntheses/:id', async (request, reply) => {
+    const id = String(request.params?.id ?? '').trim()
+    if (!id || id.length > 120) return reply.code(400).send({ error: 'invalid_synthesis_id' })
+    try {
+      if (!engine.getResearchSynthesis) return unavailable(reply)
+      const data = await remember(`synthesis:${id}`, () => engine.getResearchSynthesis(id))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'synthesis_not_found', id })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/stocks', async (_request, reply) => {
+    try {
+      if (!engine.getResearchStocks) return unavailable(reply)
+      const data = await remember('stocks:directory', () => engine.getResearchStocks())
+      return { data }
+    } catch {
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/stocks/:ticker/dossier', async (request, reply) => {
+    const ticker = String(request.params?.ticker ?? '').trim().toUpperCase()
+    if (!TICKER.test(ticker)) return reply.code(400).send({ error: 'invalid_ticker' })
+    try {
+      if (!engine.getResearchStockDossier) return unavailable(reply)
+      const asOf = request.query?.as_of ? String(request.query.as_of).trim().slice(0, 10) : undefined
+      const data = await remember(`dossier:${ticker}:${asOf ?? 'latest'}`, () => engine.getResearchStockDossier(ticker, asOf ? { as_of: asOf } : {}))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'dossier_not_found', ticker })
+      return unavailable(reply)
+    }
+  })
+
+  app.get('/refresh-status', async (_request, reply) => {
+    try {
+      if (!engine.getResearchRefreshStatus) return unavailable(reply)
+      const data = await remember('refresh-status', () => engine.getResearchRefreshStatus())
       return { data }
     } catch {
       return unavailable(reply)

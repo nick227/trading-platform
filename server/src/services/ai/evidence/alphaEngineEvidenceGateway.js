@@ -583,18 +583,47 @@ export async function fetchResearchRecord(engine, recordId) {
   return boundedLabCall(engine?.getResearchRecord, recordId, 'getResearchRecord')
 }
 
+export async function fetchContradictions(engine, { kind = null, status = null, q = null } = {}) {
+  return boundedLabCall(engine?.getResearchContradictions, { kind, status, q }, 'getResearchContradictions')
+}
+
+export async function fetchSyntheses(engine) {
+  return boundedLabCall(engine?.getResearchSyntheses, undefined, 'getResearchSyntheses')
+}
+
+export async function fetchSynthesis(engine, synthesisId) {
+  return boundedLabCall(engine?.getResearchSynthesis, synthesisId, 'getResearchSynthesis')
+}
+
+export async function fetchStockDirectory(engine) {
+  return boundedLabCall(engine?.getResearchStocks, undefined, 'getResearchStocks')
+}
+
+export async function fetchStockDossier(engine, symbol, { asOfSession = null } = {}) {
+  if (asOfSession && !validSession(asOfSession)) throw new Error(`Invalid asOfSession "${asOfSession}"`)
+  return boundedLabCall(
+    (args) => engine?.getResearchStockDossier?.(args.symbol, args.params),
+    { symbol: String(symbol || 'SPY').toUpperCase(), params: asOfSession ? { as_of: asOfSession } : {} },
+    'getResearchStockDossier'
+  )
+}
+
+export async function fetchRefreshStatus(engine) {
+  return boundedLabCall(engine?.getResearchRefreshStatus, undefined, 'getResearchRefreshStatus')
+}
+
 // ── Independent grading of expectation checks ───────────────────────────────────────────────────
 
 export const CHECK_GRADES_CONTRACT = 'alpha-engine-check-grades/v1'
 /** Alpha Engine grades horizons up to this many sessions and rejects a batch containing a longer one. */
-export const MAX_GRADED_HORIZON = 63
+export const MAX_GRADED_HORIZON = 252
 export const MAX_GRADE_BATCH = 100
 const num = v => (typeof v === 'number' && Number.isFinite(v) ? v : null)
 
 /**
  * Send structured checks to Alpha Engine's stateless grader. Returns { status: available, grades }
  * with each grade reduced to what the ledger stores, or { status: unavailable | rejected, reason }.
- * Checks AE cannot grade (horizon over 63 sessions) are never sent.
+ * Checks AE cannot grade (horizon over 252 sessions) are never sent.
  */
 export async function gradeExpectationChecks(engine, checks) {
   if (typeof engine?.gradeResearchChecks !== 'function') return { status: 'unavailable', reason: 'engine client cannot grade checks' }

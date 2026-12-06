@@ -3,6 +3,10 @@ import {
   ALPHA_EVIDENCE_GATEWAY_CONTRACT,
   ENGINE_LEDGER_PROVENANCE_CONTRACT,
   formatEngineEvidenceForLedger,
+  MAX_GRADED_HORIZON,
+  fetchContradictions,
+  fetchSyntheses,
+  fetchStockDossier,
   readHistoricalBaseRates,
   readMarketRegime,
   readPortfolioRisk,
@@ -172,5 +176,21 @@ describe('alphaEngineEvidenceGateway', () => {
     const pr = await session.execute('get_portfolio_risk', {})
     expect(pr.positionsSummary[0].ticker).toBe('AAPL')
     expect(session.getTrace()).toHaveLength(4)
+  })
+
+  it('supports extended 252s grading horizon and bounded contradiction, synthesis, and dossier reads', async () => {
+    expect(MAX_GRADED_HORIZON).toBe(252)
+    const engine = {
+      getResearchContradictions: vi.fn(async () => ({ contract: 'alpha-engine-contradictions/v1', contradictions: [] })),
+      getResearchSyntheses: vi.fn(async () => ({ contract: 'alpha-engine-research-syntheses/v1', syntheses: [] })),
+      getResearchStockDossier: vi.fn(async (sym) => ({ contract: 'alpha-engine-stock-dossier/v1', identity: { ticker: sym } })),
+    }
+    const c = await fetchContradictions(engine, { kind: 'regime_divergence' })
+    expect(c.status).toBe('available')
+    const s = await fetchSyntheses(engine)
+    expect(s.status).toBe('available')
+    const d = await fetchStockDossier(engine, 'nvda')
+    expect(d.data.identity.ticker).toBe('NVDA')
+    expect(engine.getResearchStockDossier).toHaveBeenCalledWith('NVDA', {})
   })
 })
