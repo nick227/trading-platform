@@ -1,20 +1,27 @@
-.tl-portfolio-table-wrap { overflow-x: auto; width: 100%; border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); }
+/* Numbers in ruled rows (Stripe): no box, a quiet header, tabular figures, one hairline per row. */
+.tl-portfolio-table-wrap { overflow-x: auto; width: 100%; }
 .tl-portfolio-table { width: 100%; border-collapse: collapse; font-size: var(--tl-fs-ui); min-width: 560px; }
-.tl-portfolio-table th { background: var(--tl-surface-2); border-bottom: 1px solid var(--tl-line); text-align: left; font-weight: 590; white-space: nowrap; }
+.tl-portfolio-table th { background: transparent; border-bottom: 1px solid var(--tl-line); text-align: left; font-weight: 500; white-space: nowrap; }
 .tl-portfolio-table th.is-numeric, .tl-portfolio-table td.is-numeric { text-align: right; }
-.tl-portfolio-table th button { border: 0; background: transparent; color: var(--tl-ink-2); font-weight: 600; padding: 16px 18px; width: 100%; cursor: pointer; display: inline-flex; gap: 9px; align-items: center; justify-content: flex-start; white-space: nowrap; }
-.tl-portfolio-table th.is-numeric button { justify-content: flex-end; }
-.tl-portfolio-table th button:hover { color: var(--tl-accent-ink); background: var(--tl-surface-3); }
-.tl-portfolio-sort-mark { color: var(--tl-faint); font-size: var(--tl-fs-ui); }
-.tl-portfolio-table td { border-bottom: 1px solid var(--tl-line); padding: 18px; vertical-align: middle; }
-.tl-portfolio-table tbody tr:last-child > td { border-bottom: 0; }
+.tl-portfolio-table th button { border: 0; background: transparent; color: var(--tl-muted); font-weight: 500; font-size: var(--tl-fs-meta); padding: 10px 12px; width: 100%; cursor: pointer; display: inline-flex; gap: 6px; align-items: center; justify-content: flex-start; white-space: nowrap; }
+.tl-portfolio-table th.is-numeric button { justify-content: flex-start; flex-direction: row-reverse; } /* label meets the figures' edge; the glyph sits inside */
+.tl-portfolio-table th button:hover { color: var(--tl-ink); }
+/* The sort glyph appears on the sorted column, and on hover elsewhere. */
+.tl-portfolio-sort-mark { color: var(--tl-faint); font-size: var(--tl-fs-meta); min-width: 1ch; }
+.tl-portfolio-table th[aria-sort='none'] .tl-portfolio-sort-mark { visibility: hidden; }
+.tl-portfolio-table th[aria-sort='none'] button:hover .tl-portfolio-sort-mark,
+.tl-portfolio-table th[aria-sort='none'] button:focus-visible .tl-portfolio-sort-mark { visibility: visible; }
+.tl-portfolio-table td { border-bottom: 1px solid var(--tl-line); padding: 12px; vertical-align: middle; font-variant-numeric: tabular-nums; }
+.tl-portfolio-table th:first-child button, .tl-portfolio-table th:first-child .tl-table-heading, .tl-portfolio-table td:first-child { padding-left: 0; }
+.tl-portfolio-table th:last-child button, .tl-portfolio-table th:last-child .tl-table-heading, .tl-portfolio-table td:last-child { padding-right: 0; }
+.tl-portfolio-table td.tl-portfolio-holding-detail { padding: 0; }
 .tl-portfolio-table tbody tr.is-expanded { background: var(--tl-surface-2); }
 .tl-portfolio-table .tl-portfolio-holding-detail { background: var(--tl-surface-2); padding: 0; }
 
-.tl-table-heading { display: block; padding: 16px 18px; }
+.tl-table-heading { display: block; padding: 10px 12px; color: var(--tl-muted); font-size: var(--tl-fs-meta); }
 .tl-portfolio-table th button:focus-visible { outline: 2px solid var(--tl-accent-ink); outline-offset: -2px; }
 @media (max-width: 640px) {
-  .tl-portfolio-table th button, .tl-portfolio-table td, .tl-table-heading { padding-left: 12px; padding-right: 12px; }
+  .tl-portfolio-table th button, .tl-portfolio-table td, .tl-table-heading { padding-left: 8px; padding-right: 8px; }
 }
 
 .tl-section.tl-table-section { margin-top: 40px; min-width: 0; }
@@ -22,7 +29,7 @@
 .tl-table-section > .tl-section-head > .tl-section-title { margin: 0; line-height: 1.3; }
 .tl-table-section > .tl-portfolio-table-wrap { margin: 0; box-sizing: border-box; }
 .tl-portfolio-table th { padding: 0; }
-.tl-portfolio-table th button, .tl-portfolio-table .tl-table-heading { font: inherit; line-height: 20px; min-height: 52px; box-sizing: border-box; }
+.tl-portfolio-table th button, .tl-portfolio-table .tl-table-heading { font-family: inherit; line-height: 20px; min-height: 40px; box-sizing: border-box; }
 @media (max-width: 640px) {
   .tl-section.tl-table-section { margin-top: 32px; }
 }

@@ -14,8 +14,9 @@
 .tl-portfolio-metric { min-width: 0; }
 .tl-portfolio-metric dt { color: var(--tl-muted); font-size: var(--tl-fs-meta); line-height: 1.5; margin-bottom: 5px; }
 .tl-portfolio-metric dd { margin: 0; font-size: var(--tl-fs-section); font-weight: 650; letter-spacing: -.025em; overflow-wrap: anywhere; }
-.tl-portfolio-symbol { padding: 0; color: var(--tl-accent-ink); font-size: var(--tl-fs-ui); border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 10px; }
-.tl-portfolio-symbol span { color: var(--tl-muted); }
+.tl-portfolio-symbol { padding: 0; color: var(--tl-ink); font-size: var(--tl-fs-ui); border: 0; background: transparent; cursor: pointer; display: flex; align-items: center; gap: 10px; }
+.tl-portfolio-symbol span { color: var(--tl-faint); font-size: var(--tl-fs-meta); }
+.tl-portfolio-symbol:hover strong { color: var(--tl-accent-ink); }
 .tl-portfolio-return-pct { display: block; color: var(--tl-muted); font-size: var(--tl-fs-meta); margin-top: 3px; }
 .tl-portfolio-empty { text-align: center; padding: 54px 20px !important; }
 .tl-portfolio-empty strong { font-size: var(--tl-fs-ui); }
@@ -33,7 +34,6 @@
   /* Holdings: keep the value and gain on screen; shares and price live in the row detail. */
   #holdings .tl-portfolio-table { min-width: 0; }
   .tl-portfolio-table .is-detail { display: none; }
-  .tl-portfolio-table th button, .tl-portfolio-table td { padding-left: 12px; padding-right: 12px; }
   .tl-portfolio-page { padding-top: 24px; }
   .tl-portfolio-header { margin-bottom: 28px; }
   .tl-portfolio-header h1 { font-size: var(--tl-fs-lead); }
@@ -52,5 +52,7 @@
 @media (max-width: 640px) {
   .tl-portfolio-page #transactions th:nth-child(5), .tl-portfolio-page #transactions td:nth-child(5) { display: none; }
   .tl-portfolio-page #transactions .tl-portfolio-table { min-width: 0; }
-  .tl-portfolio-page #transactions th button, .tl-portfolio-page #transactions td { padding-left: 10px; padding-right: 10px; }
+  .tl-portfolio-page #transactions td { white-space: nowrap; }
+  .tl-portfolio-page .tl-date-long { display: none; }
+  .tl-portfolio-page .tl-date-short { display: inline !important; }
 }

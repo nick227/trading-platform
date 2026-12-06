@@ -108,7 +108,7 @@ export function TransactionsTable({ transactions = [], emptyTitle = 'No transact
   const rows = sortTableRows(transactions, columns, sort)
   return <SortableTable columns={columns} sort={sort} onSort={column => toggleTableSort(setSort, column)} testId="transactions-table">
     {rows.length === 0 ? <tr><td colSpan={columns.length} className="tl-portfolio-empty" data-testid="transactions-empty"><strong>{emptyTitle}</strong><p>{emptyDescription}</p></td></tr> : rows.map(t => <tr key={t.id}>
-      <td>{sessionDate(t.session, { year: true })}</td>
+      <td><span className="tl-date-long">{sessionDate(t.session, { year: true })}</span><span className="tl-date-short" hidden>{sessionDate(t.session)}</span></td>
       <td><span className={t.side === 'buy' ? 'tl-pos' : 'tl-neg'}>{t.side === 'buy' ? 'Buy' : 'Sell'}</span> {t.symbol}</td>
       <td className="is-numeric tl-num">{shares(t.quantity)}</td>
       <td className="is-numeric tl-num">{money(t.price)}</td>
