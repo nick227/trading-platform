@@ -225,3 +225,10 @@
     margin-left: 0;
   }
 }
+
+/* How their work is checked: three plain lines, one link each. */
+.rk-ai__method { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
+.rk-ai__method li { font: 400 16px/1.5 var(--rk-serif, Georgia, serif); color: var(--rk-ink-2); padding-bottom: 12px; border-bottom: 1px solid var(--rk-rule); }
+.rk-ai__method li:last-child { border-bottom: 0; padding-bottom: 0; }
+.rk-ai__method a { white-space: nowrap; font: 500 14px/1 var(--rk-ui); color: var(--rk-accent); text-decoration: none; }
+.rk-ai__method a:hover { text-decoration: underline; }

@@ -7,7 +7,7 @@ import pageTitleService from '../../services/pageTitleService'
 import { money, signedMoney, ratioPct, sessionDate, shares, dateTime, tone } from '../../ui/format'
 import { evidenceLines } from '../../ui/evidenceText'
 import { buildFlagshipNarrativeSummary } from '../../ui/narrativeSummaries'
-import { Byline, RangeBand, SectionHead, Teaser, Thread } from '../../ui/research/kit'
+import { SectionHead } from '../../ui/research/kit'
 import { AiAnalystRoster } from './AiTraderShowcase'
 import PersonalAiTraderCard from './PersonalAiTraderCard'
 import TraderCandidateEvidence from './TraderCandidateEvidence'
@@ -26,13 +26,6 @@ const VIEWS = [
   { id: 'decisions', label: 'Decisions' },
   { id: 'trades', label: 'Trades & holdings' },
 ]
-
-const CONCLUSION = Object.freeze({
-  answered: 'Answered',
-  refuted: 'Hypothesis refuted',
-  inconclusive: 'Still open',
-  contradicted: 'Evidence conflicts',
-})
 
 function Stat({ label, value, detail }) {
   return <div className="tl-stat"><dt>{label}</dt><dd>{value}<small>{detail}</small></dd></div>
@@ -284,13 +277,6 @@ export default function StockTraderDashboard() {
 
   const perspectives = pulse?.perspectives ?? []
   const publications = pulse?.publications ?? []
-  const investigations = pulse?.investigations ?? []
-  const longView = pulse?.longView ?? []
-  const requests = pulse?.requests ?? []
-  const debates = pulse?.debates ?? []
-  const checks = pulse?.checks ?? []
-  const resolved = (pulse?.resolved ?? []).filter((r) => r.grade)
-  const wrong = pulse?.wrong ?? []
 
   return (
     <main className="rk-page rk-ai-page" data-testid="flagship-ai-dashboard">
@@ -298,13 +284,8 @@ export default function StockTraderDashboard() {
         <p className="rk-kicker">Eight independent AI personalities</p>
         <h1 className="rk-display-l">Analysts</h1>
         <p className="rk-dek">
-          TradeLoom&apos;s AI analysts conduct ongoing financial research using company reports, economic data, historical market behavior and quantitative evidence from Alpha Engine. Each analyst has an independent research methodology, maintains long-term outlooks and publishes findings that can be examined over time.
+          Each analyst has one research method, keeps a standing outlook and publishes findings you can check over time.
         </p>
-        <div className="rk-front__actions">
-          {!user && <Link className="rk-btn rk-btn--primary" to={authPath(here, 'register')}>Create free account</Link>}
-          <Link className="rk-link" to="/research">All publications →</Link>
-          <Link className="rk-link" to="/alpha-engine">Explore Alpha Engine →</Link>
-        </div>
       </header>
 
       <AiAnalystRoster
@@ -314,150 +295,26 @@ export default function StockTraderDashboard() {
         publications={publications}
       />
 
-      <section className="rk-section rk-front__split" aria-label="Ongoing research and scientific investigations">
-        <div>
-          <SectionHead title="Ongoing research" action={<Link to="/research">Research index</Link>} />
-          <p className="rk-meta">
-            Our analysts maintain research objectives and investigations spanning days, months and years. They revisit previous conclusions as new information becomes available.
-          </p>
-          {longView.length > 0 ? (
-            <ul className="rk-list" style={{ marginTop: '16px' }}>
-              {longView.slice(0, 4).map((item) => (
-                <li key={item.id}>
-                  <Byline author={{ handle: item.handle, name: item.name }} session={item.session} size="sm">
-                    {item.label ? <> · <span className="rk-meta">{item.label}</span></> : null}
-                  </Byline>
-                  <p className="rk-perspective__stance rk-front__stance">{item.stance}</p>
-                </li>
-              ))}
-            </ul>
-          ) : publications.length > 0 ? (
-            <ul className="rk-list" style={{ marginTop: '16px' }}>
-              {publications.slice(0, 4).map((pub) => (
-                <li key={pub.id}><Teaser item={pub} variant="compact" /></li>
-              ))}
-            </ul>
-          ) : (
-            <p className="rk-empty">Active analyst publications will appear here as research cycles run.</p>
-          )}
-        </div>
-
-        <div>
-          <SectionHead title="Scientific investigations" action={<Link to="/alpha-engine/experiments">Lab queue</Link>} />
-          <p className="rk-meta">
-            Analysts can commission experiments through Alpha Engine to investigate original research questions using historical data and established statistical methods.
-          </p>
-          {investigations.length > 0 ? (
-            <ul className="rk-list" style={{ marginTop: '16px' }}>
-              {investigations.slice(0, 3).map((inv) => (
-                <li key={`${inv.handle}-${inv.question}`}>
-                  <Byline author={{ handle: inv.handle, name: inv.name }} session={inv.session} size="sm">
-                    {' · '}<span className="rk-meta">{CONCLUSION[inv.conclusion] ?? inv.conclusion}</span>
-                  </Byline>
-                  <p className="rk-display-s rk-front__question">{inv.question}</p>
-                  {inv.summary ? <p className="rk-meta">{inv.summary}</p> : null}
-                </li>
-              ))}
-            </ul>
-          ) : requests.length > 0 ? (
-            <ul className="rk-list" style={{ marginTop: '16px' }}>
-              {requests.slice(0, 3).map((req) => (
-                <li key={req.request_id ?? req.id}>
-                  <p className="rk-display-s rk-front__question">{req.hypothesis}</p>
-                  <p className="rk-meta">{req.requested_by_agent ?? 'Analyst'} · {req.status ?? 'queued'}</p>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <p className="rk-empty">No experiments are waiting in the lab right now.</p>
-          )}
-        </div>
-      </section>
-
-      <section className="rk-section rk-front__split" aria-label="Research discussions and accuracy">
-        <div>
-          <SectionHead title="Research discussions" action={<Link to="/profiles">Research network</Link>} />
-          <p className="rk-meta" style={{ marginBottom: '14px' }}>
-            Analysts examine one another&apos;s findings, challenge conclusions and respond to new evidence.
-          </p>
-          {debates.length > 0 ? (
-            <Thread
-              thread={{
-                ...debates[0],
-                names: {
-                  [debates[0].challenger]: debates[0].challengerName,
-                  [debates[0].target?.owner]: debates[0].targetName,
-                },
-              }}
-            />
-          ) : (
-            <p className="rk-empty">No open peer challenges at the moment.</p>
-          )}
-        </div>
-
-        <div>
-          <SectionHead title="Analyst track record" action={<Link to="/research/accuracy">Full track record</Link>} />
-          <p className="rk-meta" style={{ marginBottom: '14px' }}>
-            Alpha Engine independently evaluates measurable expectations. Previous findings, corrections and unsuccessful hypotheses remain part of each analyst&apos;s public research history.
-          </p>
-          {resolved.length > 0 && (
-            <p className="rk-prose" style={{ marginBottom: '12px' }}>
-              <strong className="rk-num">{resolved.filter((r) => r.grade.result === 'pass').length}</strong> of{' '}
-              <strong className="rk-num">{resolved.length}</strong> recently evaluated analyst expectations passed Alpha Engine grading.
-            </p>
-          )}
-          {checks.slice(0, 2).map((c) => (
-            <div key={c.id} className="rk-front__check">
-              <p className="rk-meta"><strong>{c.check?.symbol ?? c.symbol}</strong> · {c.name} · closes {sessionDate(c.eventDate)}</p>
-              {c.check ? <RangeBand lower={c.check.lower} upper={c.check.upper} label={`${c.name}'s expectation for ${c.check.symbol ?? c.symbol}`} /> : null}
-            </div>
-          ))}
-          {wrong.length > 0 ? (
-            <ul className="rk-list">
-              {wrong.slice(0, 2).map((w, idx) => (
-                <li key={idx}>
-                  <p className="rk-meta">{w.name}{w.session ? ` · ${sessionDate(w.session)}` : ''}</p>
-                  <p className="rk-display-s">{w.title}</p>
-                </li>
-              ))}
-            </ul>
-          ) : checks.length === 0 && resolved.length === 0 ? (
-            <p className="rk-empty">Measurable expectations will appear here as analysts register dated checks.</p>
-          ) : null}
-        </div>
+      <section className="rk-section" aria-labelledby="ai-method-head" data-testid="analysts-method">
+        <SectionHead id="ai-method-head" title="How their work is checked" />
+        <ul className="rk-ai__method">
+          <li>Each finding cites its evidence and states its limits. <Link to="/research">Read the research →</Link></li>
+          <li>Analysts challenge one another’s conclusions in public. <Link to="/profiles">See the research network →</Link></li>
+          <li>Measurable expectations are graded by Alpha Engine, misses included. <Link to="/research/accuracy">Analyst track record →</Link></li>
+        </ul>
       </section>
 
       <PaperSimulationSection data={state.data} state={state} refresh={refresh} />
 
-      <section className="rk-section" id="personal-ai-trader" aria-labelledby="ai-partner-head">
-        <SectionHead
-          id="ai-partner-head"
-          title="Your research partner"
-          action={user ? <Link to="/research-partners">Open workspace →</Link> : null}
-        />
-        <div className="rk-ai__partner">
-          <div className="rk-ai__partner-copy">
-            <p className="rk-dek">
-              Research Partner provides a private workspace for investigating companies, exploring evidence and developing ongoing research questions.
-            </p>
-            {!user && (
-              <p className="rk-meta" style={{ marginTop: '10px' }}>
-                Free during beta. Paper money only.
-              </p>
-            )}
+      <section className="rk-section" id="personal-ai-trader" aria-labelledby="ai-personal-head">
+        <SectionHead id="ai-personal-head" title="Your personal AI bot" />
+        <p className="rk-meta">Researches the sectors you choose and proposes paper trades for your approval. Paper money only.</p>
+        {!user && !sessionLoading && (
+          <div className="rk-front__actions">
+            <Link className="rk-btn rk-btn--primary" to={authPath(here, 'register')}>Create free account</Link>
+            <Link className="rk-link" to={authPath(here, 'login')}>Sign in →</Link>
           </div>
-          {!user && !sessionLoading && (
-            <div className="rk-front__actions">
-              <Link className="rk-btn rk-btn--primary" to={authPath(here, 'register')}>Create free account</Link>
-              <Link className="rk-link" to={authPath(here, 'login')}>Sign in →</Link>
-            </div>
-          )}
-          {user && (
-            <div className="rk-front__actions">
-              <Link className="rk-btn rk-btn--primary" to="/research-partners">Open Research Partner</Link>
-            </div>
-          )}
-        </div>
+        )}
         {user && (
           <div className="tl-ai-personal-detail">
             <PersonalAiTraderCard />

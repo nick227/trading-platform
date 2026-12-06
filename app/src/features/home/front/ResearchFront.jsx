@@ -128,7 +128,6 @@ export default function ResearchFront() {
       <header className="rk-front__masthead">
         <div className="rk-front__mast-top">
           <p className="rk-meta">{p.lastResearchSession ? <>Research desk · session of {longDate(p.lastResearchSession)}</> : 'Research desk'}</p>
-          {user ? <Link className="rk-link" to="/portfolio">Open your portfolio</Link> : null}
         </div>
         <h1 className="rk-display-l">AI-powered stock market research</h1>
         <p className="rk-dek">

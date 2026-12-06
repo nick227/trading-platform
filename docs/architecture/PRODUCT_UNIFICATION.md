@@ -89,4 +89,5 @@ API paths (`/public/ai-stock-trader`, `programs`, `agents`) are internal contrac
 | 3 | #290 | Stable nav, account menu, `/analysts`, Community tabs (Research network · Analysts · Members · Strategies · Lists) |
 | 4 | #291 | Route renames (`/profile/bots`, `/u/:h/bots/:slug`, `/research-partners/new`); this document |
 | 5 | #293 | Portfolio: sections render only with content; Holdings · Waiting orders · Activity (declined orders, sync events) · Transactions (fills) — each record listed once |
-| 6 | — | Research Partner: availability stated first (`aiAvailable` on configuration-schema), question desk first, personality/sources folded, views split into primary + More, AI-only options hidden while AI is off |
+| 6 | #294 | Research Partner: availability stated first (`aiAvailable` on configuration-schema), question desk first, personality/sources folded, views split into primary + More, AI-only options hidden while AI is off |
+| 7 | #295 | Analysts = roster (method, outlook, latest work, profile) + "How their work is checked" + flagship AI bot record + personal AI bot; live investigations/debates/track record stay on Home and Research |

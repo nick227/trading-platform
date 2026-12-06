@@ -18,20 +18,20 @@ beforeEach(() => {
 })
 
 describe('authenticated AI Trader experience', () => {
-  it('lets guests preview Research Partner CTA without requesting private account data', async () => {
+  it('lets guests see the personal AI bot without requesting private account data', async () => {
     render(<MemoryRouter><StockTraderDashboard /></MemoryRouter>)
     expect(await screen.findByTestId('flagship-uninitialized')).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Your research partner' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Your personal AI bot' })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: /Sign in/ })).toHaveAttribute('href', '/auth?mode=login')
     expect(screen.queryByTestId('personal-config')).not.toBeInTheDocument()
     expect(get).not.toHaveBeenCalledWith('/ai/personal-trader')
   })
 
-  it('shows Research Partner workspace access and personal controls for signed-in users', async () => {
+  it('shows personal AI bot controls for signed-in users; Research Partner stays in the account menu', async () => {
     authState.user = { id: 'u' }
     render(<MemoryRouter><StockTraderDashboard /></MemoryRouter>)
     expect(await screen.findByTestId('personal-config')).toBeInTheDocument()
-    expect(screen.getByRole('link', { name: 'Open Research Partner' })).toHaveAttribute('href', '/research-partners')
+    expect(screen.queryByRole('link', { name: 'Open Research Partner' })).not.toBeInTheDocument()
     expect(screen.queryByRole('link', { name: /Sign in/ })).not.toBeInTheDocument()
   })
 })
