@@ -66,7 +66,7 @@ function WeekAhead({ events, checks }) {
 function Perspectives({ items }) {
   return (
     <section className="rk-section" aria-labelledby="front-perspectives">
-      <SectionHead id="front-perspectives" title="Eight perspectives" action={<Link to="/profiles">Meet the analysts</Link>} />
+      <SectionHead id="front-perspectives" title="Where each analyst stands" action={<Link to="/profiles">All analysts</Link>} />
       <ul className="rk-perspectives">
         {items.map(p => (
           <li key={p.handle}>
@@ -115,7 +115,9 @@ export default function ResearchFront() {
   const [lead, ...more] = publications
   const investigations = p.investigations ?? []
   const debate = (p.debates ?? [])[0] ?? null
-  const wrong = p.wrong ?? []
+  // The record lists what went wrong; a correction already in the lead stories is not repeated.
+  const shown = new Set(publications.slice(0, 5).map(x => x.title))
+  const wrong = (p.wrong ?? []).filter(w => !shown.has(w.title))
   const graded = (p.resolved ?? []).filter(r => r.grade)
   const longView = p.longView ?? []
 
@@ -141,9 +143,10 @@ export default function ResearchFront() {
               {lead ? <Teaser item={lead} variant="lead" /> : <p className="rk-empty">No research has been published yet.</p>}
               {more.length > 0 && (
                 <ul className="rk-front__also">
-                  {more.slice(0, 2).map(item => <li key={item.id}><Teaser item={item} variant="compact" /></li>)}
+                  {more.slice(0, 4).map(item => <li key={item.id}><Teaser item={item} variant="compact" /></li>)}
                 </ul>
               )}
+              {publications.length > 0 ? <Link className="rk-link" to="/research">All publications</Link> : null}
             </div>
             <WeekAhead events={p.upcoming ?? []} checks={p.checks ?? []} />
           </div>
@@ -187,12 +190,13 @@ export default function ResearchFront() {
             </section>
           )}
 
-          <section className="rk-section rk-front__split" aria-label="On the record">
+          <section className={`rk-section ${wrong.length || !(p.wrong ?? []).length ? 'rk-front__split' : 'rk-front__solo'}`} aria-label="On the record">
+            {wrong.length === 0 && (p.wrong ?? []).length ? <SectionHead title="On the record" action={<Link to="/research/accuracy">Research accuracy</Link>} /> : (
             <div>
               <SectionHead title="On the record" action={<Link to="/research/accuracy">Research accuracy</Link>} />
               {wrong.length === 0 ? <p className="rk-empty">No corrections or missed calls yet.</p> : (
                 <ul className="rk-list">
-                  {wrong.slice(0, 4).map((w, i) => (
+                  {wrong.slice(0, 3).map((w, i) => (
                     <li key={i}>
                       <p className="rk-meta"><span className="rk-amended">{WRONG[w.kind] ?? w.kind}</span> · {w.name}{w.session ? ` · ${sessionDate(w.session)}` : ''}</p>
                       <p className="rk-display-s">{w.title}</p>
@@ -202,6 +206,7 @@ export default function ResearchFront() {
                 </ul>
               )}
             </div>
+            )}
             <div className="rk-front__figure">
               <p className="rk-label">Alpha Engine’s weekly 80% ranges</p>
               <p className="rk-figure rk-num">{coverage == null ? '—' : `${(coverage * 100).toFixed(1)}%`}</p>
@@ -215,12 +220,6 @@ export default function ResearchFront() {
             </div>
           </section>
 
-          {more.length > 2 && (
-            <section className="rk-section" aria-label="More research">
-              <SectionHead title="More research" action={<Link to="/research">All publications</Link>} />
-              <div className="rk-grid">{more.slice(2).map(item => <Teaser key={item.id} item={item} />)}</div>
-            </section>
-          )}
         </>
       )}
 

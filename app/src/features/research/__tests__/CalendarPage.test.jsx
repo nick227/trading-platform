@@ -38,7 +38,7 @@ describe('CalendarPage', () => {
     expect(screen.getByText('December CPI release')).toBeTruthy()
 
     fireEvent.click(within(screen.getByRole('group', { name: 'What' })).getByRole('button', { name: /Everything/ }))
-    fireEvent.click(within(screen.getByRole('group', { name: 'Analyst' })).getByRole('button', { name: /Maya/ }))
+    fireEvent.change(screen.getByRole('combobox', { name: 'Analyst' }), { target: { value: 'maya' } })
     expect(screen.getByText('ORCL Q2 earnings report')).toBeTruthy()
     expect(screen.queryByText('December CPI release')).toBeNull()
   })

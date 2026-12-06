@@ -53,8 +53,17 @@ function Strip({ weeks, byWeek, today, onPick }) {
   )
 }
 
-function Item({ item }) {
+function Item({ item, brief = false }) {
   const graded = item.grade?.result
+  if (brief) {
+    return (
+      <li className="rk-cal__item rk-cal__item--brief" data-type={item.type}>
+        <span className="rk-cal__when rk-num">{fmt(item.date, { month: 'short', day: 'numeric' })}</span>
+        <span className="rk-cal__title">{item.symbol ? <span className="rk-cal__symbol">{item.symbol}</span> : null} <Link to={anchorFor(item)}>{item.title}</Link></span>
+        <Link className="rk-cal__who" to={profilePath(item.author.handle)} aria-label={item.author.name}><AnalystMark handle={item.author.handle} name={item.author.name} size="sm" /></Link>
+      </li>
+    )
+  }
   return (
     <li className="rk-cal__item" data-type={item.type}>
       <p className="rk-cal__type">{SINGULAR[item.type] ?? item.type}{item.dateBasis === 'estimated' ? <span className="rk-meta"> · date estimated</span> : null}</p>
@@ -106,10 +115,13 @@ export default function CalendarPage() {
   const set = (k, v) => { const p = new URLSearchParams(params); if (v) p.set(k, v); else p.delete(k); setParams(p, { replace: true }) }
   const earlier = items.filter(i => i.date < today)
   const ahead = items.filter(i => i.date >= today)
-  const groups = [...new Set(ahead.map(i => monday(i.date)))]
+  // Six weeks ahead are laid out by day; anything further out is a short list, so the near term leads.
+  const horizon = iso(new Date(toDate(monday(today)).getTime() + 42 * DAY))
+  const later = ahead.filter(i => i.date >= horizon)
+  const groups = [...new Set(ahead.filter(i => i.date < horizon).map(i => monday(i.date)))]
   const pick = w => {
     if (w < monday(today)) setShowEarlier(true)
-    requestAnimationFrame(() => document.getElementById(`week-${w}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
+    requestAnimationFrame(() => (document.getElementById(`week-${w}`) ?? (w >= horizon ? document.getElementById('cal-later') : null))?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
   }
 
   const days = list => [...new Set(list.map(i => i.date))].map(day => ({ day, list: list.filter(i => i.date === day) }))
@@ -147,13 +159,13 @@ export default function CalendarPage() {
                 <button key={k} type="button" aria-pressed={type === k} onClick={() => set('type', type === k ? null : k)}>{label} <span className="rk-num">{counts[k]}</span></button>
               ))}
             </div>
-            <div className="rk-filter rk-cal__people" role="group" aria-label="Analyst">
-              {analysts.map(a => (
-                <button key={a.handle} type="button" aria-pressed={analyst === a.handle} onClick={() => set('analyst', analyst === a.handle ? null : a.handle)} title={a.name}>
-                  <AnalystMark handle={a.handle} name={a.name} size="sm" /><span>{a.name}</span>
-                </button>
-              ))}
-            </div>
+            <label className="rk-cal__analyst">
+              <span className="rk-visually-hidden">Analyst</span>
+              <select value={analyst ?? ''} onChange={e => set('analyst', e.target.value || null)}>
+                <option value="">All analysts</option>
+                {analysts.map(a => <option key={a.handle} value={a.handle}>{a.name}</option>)}
+              </select>
+            </label>
           </div>
 
           {items.length === 0 ? <p className="rk-empty">Nothing on the calendar{type ? ` for ${LABEL[type].toLowerCase()}` : ''}{analyst ? ' for this analyst' : ''}.</p> : null}
@@ -163,7 +175,13 @@ export default function CalendarPage() {
               ? [...new Set(earlier.map(i => monday(i.date)))].map(w => <Week key={w} w={w} list={earlier.filter(i => monday(i.date) === w)} />)
               : <button type="button" className="rk-btn rk-cal__earlier" onClick={() => setShowEarlier(true)}>Show {earlier.length} earlier {earlier.length === 1 ? 'item' : 'items'}</button>
           )}
-          {groups.map(w => <Week key={w} w={w} list={ahead.filter(i => monday(i.date) === w)} />)}
+          {groups.map(w => <Week key={w} w={w} list={ahead.filter(i => i.date < horizon && monday(i.date) === w)} />)}
+          {later.length > 0 && (
+            <section className="rk-cal__week" id="cal-later" aria-labelledby="wh-later">
+              <h2 id="wh-later" className="rk-cal__weekhead">Later</h2>
+              <ul className="rk-cal__items rk-cal__later">{later.map(i => <Item key={i.id} item={i} brief />)}</ul>
+            </section>
+          )}
         </>
       )}
     </main>

@@ -20,7 +20,8 @@ const PULSE = {
   perspectives: [{ handle: 'victor', name: 'Victor', methodology: 'Macro regime rotation', stance: 'The regime is risk_off.', posture: 'defensive.', horizon: 'Month ahead', session: '2026-12-04' }],
   investigations: [], longView: [],
   debates: [{ challengeId: 'c1', challenger: 'marcus', challengerName: 'Marcus', session: '2026-12-04', status: 'open', argument: 'No validated signal.', target: { owner: 'evelyn', title: 'Core exposure minimized' }, targetName: 'Evelyn', replies: [] }],
-  wrong: [{ kind: 'correction', handle: 'victor', name: 'Victor', session: '2026-12-05', title: 'Risk-off regime', detail: '0.96 is contango.' }],
+  wrong: [{ kind: 'correction', handle: 'victor', name: 'Victor', session: '2026-12-05', title: 'Risk-off regime', detail: '0.96 is contango.' },
+    { kind: 'missed', handle: 'maya', name: 'Maya', session: '2026-12-03', title: 'ORCL stays in range', detail: 'ORCL closed above the range.' }],
   resolved: []
 }
 
@@ -38,7 +39,9 @@ describe('ResearchFront', () => {
     expect(screen.getByText('The regime is risk_off.')).toBeTruthy()
     expect(screen.getByText('Defensive · Month ahead · Dec 4')).toBeTruthy()
     expect(screen.getByText('No validated signal.')).toBeTruthy()
-    expect(screen.getByText('0.96 is contango.')).toBeTruthy()
+    // A correction already among the lead stories is not repeated on the record.
+    expect(screen.queryByText('0.96 is contango.')).toBeNull()
+    expect(screen.getByText('ORCL closed above the range.')).toBeTruthy()
     expect(await screen.findByText('80.2%')).toBeTruthy()
     expect(screen.getAllByRole('link', { name: 'Create free account' })).toHaveLength(2)
     expect(screen.queryByText('Under investigation')).toBeNull()
