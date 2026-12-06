@@ -32,8 +32,19 @@ export function windowMsFromConfig(config) {
  * Records a just-created execution so the cached cooldown can't let further orders
  * through before the cache would otherwise refresh. Only ever makes the rule stricter.
  */
+const COOLDOWN_CACHE_MAX = 1000
+
+function setBoundedCooldown(key, value) {
+  if (cooldownCache.has(key)) cooldownCache.delete(key)
+  else if (cooldownCache.size >= COOLDOWN_CACHE_MAX) {
+    const oldest = cooldownCache.keys().next().value
+    if (oldest !== undefined) cooldownCache.delete(oldest)
+  }
+  cooldownCache.set(key, value)
+}
+
 export function noteCooldownExecution(botId, ticker, at = Date.now()) {
-  cooldownCache.set(`${botId}:${ticker}`, { lastAt: at, fetchedAt: at })
+  setBoundedCooldown(`${botId}:${ticker}`, { lastAt: at, fetchedAt: at })
 }
 
 // config supports: { windowMs } | { cooldownHours } | { minutes }
@@ -76,7 +87,7 @@ export async function evaluateCooldown(config, botId, ticker, { fresh = false, p
       select: { createdAt: true, status: true }
     })
     lastAt = recent ? recent.createdAt.getTime() : 0
-    cooldownCache.set(cacheKey, { lastAt, fetchedAt: now })
+    setBoundedCooldown(cacheKey, { lastAt, fetchedAt: now })
   }
 
   return cooldownDecision(windowMs, lastAt, now)

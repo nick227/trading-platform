@@ -1,5 +1,6 @@
 import opsService from '../services/opsService.js'
 import { cacheHealthCheck, getCacheStats } from '../middleware/caching.js'
+import { requireAdmin } from '../middleware/requireAdmin.js'
 
 export default async function opsRoutes(app) {
   app.get('/overview', async (request, reply) => {
@@ -12,7 +13,7 @@ export default async function opsRoutes(app) {
     return reply.send({ data })
   })
 
-  app.get('/metrics', async (_request, reply) => {
+  app.get('/metrics', { preHandler: [requireAdmin] }, async (_request, reply) => {
     const mem = process.memoryUsage()
     return reply.send({
       data: {

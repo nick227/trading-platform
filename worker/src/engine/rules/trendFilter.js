@@ -33,6 +33,11 @@ export async function evaluateTrendFilter(config) {
       orderBy: { asOf: 'desc' },
       select: { asOf: true, regime: true, createdAt: true, inputsJson: true }
     })
+    if (regimeCache.has(symbol)) regimeCache.delete(symbol)
+    else if (regimeCache.size >= 500) {
+      const oldest = regimeCache.keys().next().value
+      if (oldest !== undefined) regimeCache.delete(oldest)
+    }
     regimeCache.set(symbol, { data: latest, fetchedAt: now })
   }
 
