@@ -32,13 +32,19 @@ describe('independent grading', () => {
   it('records Alpha Engine grades as the system, cites them, and closes the expectation', async () => {
     const due = await watch()
     const later = await watch({ title: 'ORCL later', eventDate: '2026-12-20', check: { ...CHECK, anchorSession: '2026-12-20' } })
-    const long = await watch({ title: 'ORCL quarter', check: { ...CHECK, horizonSessions: 126 } })
+    const long = await watch({ title: 'ORCL half-year', check: { ...CHECK, horizonSessions: 126 } })
     const engine = { gradeResearchChecks: vi.fn(async checks => ({ contract: 'alpha-engine-check-grades/v1', governance: { holdoutUsed: false }, grades: checks.map(c => aeGrade(c.id)) })) }
 
     const out = await syncExpectationGrades({ engine, session: '2026-12-17', prismaClient: db })
     const sent = engine.gradeResearchChecks.mock.calls[0][0]
-    expect(sent).toEqual([{ ...CHECK, id: due.id, anchorBasis: 'estimated' }]) // not due yet, and >63 sessions, are never sent
-    expect(out.graded).toEqual([{ entryId: due.id, owner: 'maya', title: 'ORCL Q2 earnings', result: 'fail' }])
+    expect(sent).toEqual([
+      { ...CHECK, id: due.id, anchorBasis: 'estimated' },
+      { ...CHECK, horizonSessions: 126, id: long.id, anchorBasis: 'estimated' },
+    ])
+    expect(out.graded).toEqual([
+      { entryId: due.id, owner: 'maya', title: 'ORCL Q2 earnings', result: 'fail' },
+      { entryId: long.id, owner: 'maya', title: 'ORCL half-year', result: 'fail' },
+    ])
 
     const e = await db.researchLedgerEntry.findUnique({ where: { id: due.id } })
     expect(e.status).toBe('reviewed')
@@ -48,8 +54,9 @@ describe('independent grading', () => {
       evaluation: { covered: false, missDirection: 'above' }, baseline: { available: true, lower: 90, upper: 106, intervalScoreDiff: -0.02 } })
     expect(rev.body.outcome).toBe('ORCL closed at $112.50 on 2026-12-16, above the expected $87.03–$109.22. Missed, graded by Alpha Engine.')
     const ev = await db.researchLedgerEvidence.findMany({ where: { ownerId: 'maya', evidenceClass: 'measured' } })
-    expect(ev).toHaveLength(1)
-    for (const x of [later, long]) expect((await db.researchLedgerEntry.findUnique({ where: { id: x.id } })).status).toBe('scheduled')
+    expect(ev).toHaveLength(2)
+    expect((await db.researchLedgerEntry.findUnique({ where: { id: later.id } })).status).toBe('scheduled')
+    expect((await db.researchLedgerEntry.findUnique({ where: { id: long.id } })).status).toBe('reviewed')
 
     // Graded checks are never re-sent, and an agent can never write a grade.
     await syncExpectationGrades({ engine, session: '2026-12-18', prismaClient: db })

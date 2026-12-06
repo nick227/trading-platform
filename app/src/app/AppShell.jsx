@@ -38,6 +38,7 @@ const AlphaEngineRecordDetail = lazy(() => import('../features/alphaEnginePublic
 const AlphaEngineGraph = lazy(() => import('../features/alphaEnginePublic/KnowledgeGraphTab'))
 const AlphaEngineAnalogs = lazy(() => import('../features/alphaEnginePublic/AnalogsTab'))
 const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/HorizonsTab'))
+const AlphaEngineMarkets = lazy(() => import('../features/alphaEnginePublic/MarketsTab'))
 const AlphaEngineFundamentals = lazy(() => import('../features/alphaEnginePublic/FundamentalsTab'))
 const AlphaEngineMacro = lazy(() => import('../features/alphaEnginePublic/MacroTab'))
 const AlphaEngineEvaluation = lazy(() => import('../features/alphaEnginePublic/EvaluationTab'))
@@ -186,6 +187,7 @@ export function AppShell() {
           <Route path="graph" element={<Suspense fallback={null}><AlphaEngineGraph /></Suspense>} />
           <Route path="analogs" element={<Suspense fallback={null}><AlphaEngineAnalogs /></Suspense>} />
           <Route path="horizons" element={<Suspense fallback={null}><AlphaEngineHorizons /></Suspense>} />
+          <Route path="markets" element={<Suspense fallback={null}><AlphaEngineMarkets /></Suspense>} />
           <Route path="fundamentals" element={<Suspense fallback={null}><AlphaEngineFundamentals /></Suspense>} />
           <Route path="macro" element={<Suspense fallback={null}><AlphaEngineMacro /></Suspense>} />
           <Route path="evaluation" element={<Suspense fallback={null}><AlphaEngineEvaluation /></Suspense>} />

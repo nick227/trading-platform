@@ -519,6 +519,46 @@ export const engineClient = {
     return engineFetch('/api/research/evaluation')
   },
 
+  /** Empirical contradictions & regime divergences (alpha-engine-contradictions/v1). Read-only. */
+  async getResearchContradictions(params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/contradictions${query ? `?${query}` : ''}`)
+  },
+
+  /** Plain-language Research Synthesis Publications (alpha-engine-research-syntheses/v1). Read-only. */
+  async getResearchSyntheses() {
+    return engineFetch('/api/research/syntheses')
+  },
+
+  /** Single Research Synthesis Publication by ID or slug. Read-only. */
+  async getResearchSynthesis(synthesisId) {
+    return engineFetch(`/api/research/syntheses/${encodeURIComponent(String(synthesisId))}`)
+  },
+
+  /** Searchable directory of covered equities (alpha-engine-stock-directory/v1). Read-only. */
+  async getResearchStocks() {
+    return engineFetch('/api/research/stocks')
+  },
+
+  /** Comprehensive single-stock evidence dossier (alpha-engine-stock-dossier/v1). Read-only. */
+  async getResearchStockDossier(ticker, params = {}) {
+    const search = new URLSearchParams()
+    for (const [key, value] of Object.entries(params)) {
+      if (value !== undefined && value !== null && value !== '') search.set(key, String(value))
+    }
+    const query = search.toString()
+    return engineFetch(`/api/research/stocks/${encodeURIComponent(String(ticker).toUpperCase())}/dossier${query ? `?${query}` : ''}`)
+  },
+
+  /** Incremental research refresh status & watermarks (alpha-engine-refresh-status/v1). Read-only. */
+  async getResearchRefreshStatus() {
+    return engineFetch('/api/research/refresh-status')
+  },
+
   /** Commissioned laboratory (alpha-engine-experiment-request/v1): pre-register and enqueue. */
   async submitExperimentRequest(payload) {
     return engineFetch('/api/research/experiments/requests', { method: 'POST', body: JSON.stringify(payload) })
