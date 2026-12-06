@@ -1,7 +1,6 @@
 import { Link, NavLink, useLocation } from 'react-router-dom'
 import { useAuth } from '../app/AuthProvider'
 import { authPath, locationPath } from '../app/authDestination'
-import { prefetchByPath } from '../app/pagePrefetch'
 import ModeBadge from './ModeBadge'
 import AccountMenu from './AccountMenu'
 
@@ -55,7 +54,6 @@ export default function Nav() {
                     to={route.path}
                     className={`tl-nav-link${active ? ' is-active' : ''}`}
                     aria-current={active ? 'page' : undefined}
-                    onMouseEnter={() => prefetchByPath(route.path)}
                   >
                     {route.label}
                   </Link>

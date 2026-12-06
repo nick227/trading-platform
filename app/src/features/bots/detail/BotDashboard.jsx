@@ -1,13 +1,13 @@
 import { PageIdentity } from '../../../components/content/ContentBlocks'
-import { useCallback, useEffect, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { Link, useLocation, useNavigate, useParams } from 'react-router-dom'
 import { get, post } from '../../../api/client'
 import Sheet from '../../../components/Sheet'
 import {
   controlErrorMessage,
   deriveStatus,
+  loadBot,
   loadBotActivity,
-  loadBotDashboard,
   loadBotPerformanceHistory,
   pauseBot,
   resumeBot,
@@ -23,6 +23,7 @@ import { EmergencyBanner, useEmergencyStop } from '../../../ui/Safety'
 import { describeAction, describeGuards, isResearchBot } from '../../../ui/describeBot'
 import { strategyDisplayName } from '../../../ui/strategyPresentation'
 import { ago, dateTime, money, plural, sessionDate, shares, signedMoney, tone } from '../../../ui/format'
+import { useResource } from '../../../data/useResource'
 
 export const REFRESH_MS = 30_000
 export const fmtMoney = money
@@ -405,10 +406,11 @@ function StopSheet({ bot, onClose, onStopped }) {
 
 // ── Page ────────────────────────────────────────────────────────────────────
 
+const ACTIVITY_UNAVAILABLE = Object.freeze({ timeline: [], eventsAvailable: false, executionsAvailable: false, executions: null })
+
 export default function BotDashboard() {
   const { botId } = useParams()
   const location = useLocation()
-  const [state, setState] = useState({ loading: true })
   const [busy, setBusy] = useState(false)
   const [controlError, setControlError] = useState(null)
   const [sheet, setSheet] = useState(null) // 'stop' | null
@@ -420,47 +422,41 @@ export default function BotDashboard() {
     if (location.state?.created) window.history.replaceState({ ...window.history.state, usr: { ...location.state, created: false } }, '')
   }, []) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const load = useCallback(async () => {
-    const result = await loadBotDashboard(botId)
-    setState({ loading: false, ...result })
-  }, [botId])
+  // The bot is read once; its activity is polled while it runs. Both are shared, account-scoped
+  // reads, so a late answer for another bot (or another account) never lands on this page.
+  const botRes = useResource(`bots/${botId}`, ({ signal }) => loadBot(botId, { signal }), { scope: 'account' })
+  const bot = botRes.data?.bot ?? null
+  const running = Boolean(bot && !bot.stopped && bot.enabled)
+  const activityRes = useResource(`bots/${botId}/activity`, ({ signal }) => loadBotActivity(botId, { signal }), {
+    scope: 'account',
+    enabled: Boolean(bot),
+    refreshMs: running ? REFRESH_MS : 0,
+  })
+  // loadBotActivity reports missing parts itself; a thrown error still leaves a readable page.
+  const activity = activityRes.data ?? (activityRes.error ? ACTIVITY_UNAVAILABLE : undefined)
+  const { refresh: refreshBot, mutate: mutateBot } = botRes
+  const { refresh: refreshActivity } = activityRes
+  const reload = useCallback(() => Promise.all([refreshBot(), refreshActivity()]), [refreshBot, refreshActivity])
+  const loading = botRes.loading || (!bot && botRes.refreshing) || Boolean(bot && activity === undefined)
 
   useEffect(() => {
-    setState({ loading: true })
-    load()
-  }, [load])
-
-  useEffect(() => {
-    if (!state.loading && location.state?.focus === 'behavior') document.getElementById('behavior')?.scrollIntoView?.({ block: 'start' })
-  }, [state.loading]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (!loading && location.state?.focus === 'behavior') document.getElementById('behavior')?.scrollIntoView?.({ block: 'start' })
+  }, [loading]) // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (location.state?.updated) {
       setNotice('Changes saved. They apply from the bot’s next check.')
-      load()
+      reload()
     }
   }, [location.state?.updated]) // eslint-disable-line react-hooks/exhaustive-deps
 
-  const refreshActivity = useCallback(async () => {
-    const activity = await loadBotActivity(botId)
-    setState((s) => (s.bot ? { ...s, activity, status: deriveStatus(s.bot, activity.timeline), fills: summarizeFills(activity.executions) } : s))
-  }, [botId])
+  const status = useMemo(() => (bot && activity ? deriveStatus(bot, activity.timeline) : null), [bot, activity])
+  const fills = useMemo(() => (activity ? summarizeFills(activity.executions) : null), [activity])
 
-  const running = state.bot && !state.bot.stopped && state.bot.enabled
-  useEffect(() => {
-    if (!running) return undefined
-    const t = setInterval(refreshActivity, REFRESH_MS)
-    return () => clearInterval(t)
-  }, [running, refreshActivity])
-
-  const patchBot = (patch) =>
-    setState((s) => {
-      const bot = { ...s.bot, ...patch }
-      return { ...s, bot, status: deriveStatus(bot, s.activity.timeline) }
-    })
+  const patchBot = (patch) => mutateBot((current) => (current?.bot ? { ...current, bot: { ...current.bot, ...patch } } : current))
 
   const toggle = async () => {
-    const action = state.bot.enabled ? 'pause' : 'resume'
+    const action = bot.enabled ? 'pause' : 'resume'
     setBusy(true)
     setControlError(null)
     setNotice(null)
@@ -475,7 +471,7 @@ export default function BotDashboard() {
     }
   }
 
-  if (state.loading) {
+  if (loading) {
     return (
       <main className="tl-page" aria-busy="true">
         <div data-testid="bot-loading" aria-hidden="true">
@@ -490,21 +486,20 @@ export default function BotDashboard() {
 
   const back = { to: '/profile/bots', label: 'Bots' }
 
-  if (!state.bot) {
+  if (!bot) {
     return (
       <main className="tl-page">
         <Link to={back.to} className="tl-back">← {back.label}</Link>
-        <h1 className="tl-title">{state.notFound ? 'Bot not found' : 'Bot unavailable'}</h1>
-        <p className="tl-lede">{state.notFound ? 'This bot doesn’t exist or isn’t yours.' : state.error}</p>
+        <h1 className="tl-title">{botRes.data?.notFound ? 'Bot not found' : 'Bot unavailable'}</h1>
+        <p className="tl-lede">{botRes.data?.notFound ? 'This bot doesn’t exist or isn’t yours.' : (botRes.data?.error ?? 'We couldn’t load this bot.')}</p>
         <div className="tl-detail-actions">
-          {!state.notFound && <button type="button" className="tl-btn tl-btn--primary" onClick={() => { setState({ loading: true }); load() }}>Retry</button>}
+          {!botRes.data?.notFound && <button type="button" className="tl-btn tl-btn--primary" onClick={reload}>Retry</button>}
           <Link to="/profile/bots" className="tl-btn">Go to Bots</Link>
         </div>
       </main>
     )
   }
 
-  const { bot, status, activity, fills } = state
   const name = strategyDisplayName({ templateId: bot.templateId, name: bot.name })
   const latestError = status === 'error' ? activity.timeline[0] : null
   const research = isResearchBot(bot.config)

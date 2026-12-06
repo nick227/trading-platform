@@ -5,7 +5,6 @@ import Nav from '../Nav'
 import { getTradingMode } from '../ModeBadge'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
-vi.mock('../../app/pagePrefetch', () => ({ prefetchByPath: vi.fn() }))
 
 const authState = { user: null, sessionLoading: false, brokerStatus: null, logout: vi.fn() }
 vi.mock('../../app/AuthProvider', () => ({ useAuth: () => authState }))

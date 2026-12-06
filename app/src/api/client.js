@@ -34,31 +34,37 @@ async function handleResponse(response) {
   return json.data ?? json
 }
 
+// An aborted request is the caller's decision, not a failure worth a console warning.
+const aborted = error => error?.name === 'AbortError'
+
 // GET — unwraps { data } envelope, discards pagination.
-export async function get(path, params = {}) {
+// options.signal (an AbortSignal) cancels the request.
+export async function get(path, params = {}, { signal } = {}) {
   try {
     const response = await fetch(buildUrl(path, params), {
-      credentials: 'include'
+      credentials: 'include',
+      signal
     })
     const data = await handleResponse(response)
     return PROSE_PATHS.test(path) ? plainProse(data) : data
   } catch (error) {
-    console.warn(`API GET failed: ${path}`, error)
+    if (!aborted(error)) console.warn(`API GET failed: ${path}`, error)
     throw error
   }
 }
 
 // GET — returns full response including { data, pagination }.
 // Use when you need to paginate or inspect the pagination wrapper.
-export async function getPage(path, params = {}) {
+export async function getPage(path, params = {}, { signal } = {}) {
   try {
     const response = await fetch(buildUrl(path, params), {
-      credentials: 'include'
+      credentials: 'include',
+      signal
     })
     if (!response.ok) throw new Error(`HTTP ${response.status}: ${response.statusText}`)
     return response.json()
   } catch (error) {
-    console.warn(`API getPage failed: ${path}`, error)
+    if (!aborted(error)) console.warn(`API getPage failed: ${path}`, error)
     throw error
   }
 }

@@ -1,22 +1,14 @@
-import { useEffect, useState } from 'react'
 import { fetchAdminMarketDataHealth } from '../../../api/adminClient'
+import { useResource } from '../../../data/useResource'
 import { formatDateTime } from '../adminShared'
 
 export default function MarketDataHealthPanel() {
-  const [health, setHealth] = useState(null)
-  const [error, setError] = useState(null)
-  useEffect(() => {
-    let active = true
-    const load = async () => {
-      try {
-        const result = await fetchAdminMarketDataHealth()
-        if (active) { setHealth(result?.data ?? result); setError(null) }
-      } catch (err) { if (active) setError(err.message) }
-    }
-    load()
-    const timer = setInterval(load, 60000)
-    return () => { active = false; clearInterval(timer) }
-  }, [])
+  const res = useResource('admin/market-data/health', ({ signal }) => fetchAdminMarketDataHealth({ signal }).then((r) => r?.data ?? r), {
+    scope: 'account',
+    refreshMs: 60_000
+  })
+  const health = res.data ?? null
+  const error = res.error?.message ?? null
   return <section className="tl-admin-card" aria-label="Shared market data health">
     <h2>Shared market data</h2>
     {error && <p role="alert">Health unavailable: {error}</p>}

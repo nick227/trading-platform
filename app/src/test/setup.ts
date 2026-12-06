@@ -1,5 +1,12 @@
 import '@testing-library/jest-dom'
-import { vi } from 'vitest'
+import { beforeEach, vi } from 'vitest'
+import { resetResourcesForTest, setResourceAccount } from '../data/resource'
+
+// The shared resource store is module state: every test starts empty, signed in as one test account.
+beforeEach(() => {
+  resetResourcesForTest()
+  setResourceAccount('test-account')
+})
 
 // Mock API client
 vi.mock('../api/client', () => ({

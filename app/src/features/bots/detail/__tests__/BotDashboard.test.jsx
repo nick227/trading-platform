@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter, Routes, Route } from 'react-router-dom'
 import { get, post, put, del } from '../../../../api/client'
-import BotDashboard from '../BotDashboard'
+import BotDashboard, { REFRESH_MS } from '../BotDashboard'
 import {
   buildTimeline,
   deriveStatus,
@@ -456,5 +456,43 @@ describe('Adapter', () => {
     expect(normalizePerformance({})).toBeNull()
     expect(normalizePerformance(null)).toBeNull()
     expect(normalizePerformance({ realizedPnl: 0 })).toMatchObject({ realized: 0, total: null })
+  })
+})
+
+describe('Keeping activity fresh', () => {
+  const activityCalls = () => get.mock.calls.filter(([path]) => path === '/executions').length
+
+  it('polls a running bot’s activity, and stops when it is paused', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockApi()
+      put.mockResolvedValue({})
+      post.mockResolvedValue({})
+      renderPage()
+      await screen.findByTestId('bot-status')
+      expect(activityCalls()).toBe(1)
+      await vi.advanceTimersByTimeAsync(REFRESH_MS)
+      await waitFor(() => expect(activityCalls()).toBe(2))
+
+      fireEvent.click(button('Pause'))
+      await screen.findByText(/Paused\. The bot won’t place new orders/)
+      await vi.advanceTimersByTimeAsync(REFRESH_MS * 4)
+      expect(activityCalls()).toBe(2)
+    } finally {
+      vi.useRealTimers()
+    }
+  })
+
+  it('never polls a stopped bot', async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true })
+    try {
+      mockApi({ bot: { ...baseBot, enabled: false, deletedAt: '2026-11-19T00:00:00Z' } })
+      renderPage()
+      await screen.findByTestId('bot-status')
+      await vi.advanceTimersByTimeAsync(REFRESH_MS * 4)
+      expect(activityCalls()).toBe(1)
+    } finally {
+      vi.useRealTimers()
+    }
   })
 })

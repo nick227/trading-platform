@@ -1,7 +1,8 @@
 import { get, post, put } from './client'
 
-export async function fetchAdminOverview() {
-  return get('/admin/overview')
+// Read functions accept { signal } (an AbortSignal) so a superseded request can be cancelled.
+export async function fetchAdminOverview({ signal } = {}) {
+  return get('/admin/overview', {}, { signal })
 }
 
 export async function fetchAdminActivity({ limit = 50, offset = 0, category = null } = {}) {
@@ -10,10 +11,10 @@ export async function fetchAdminActivity({ limit = 50, offset = 0, category = nu
   return get('/admin/activity', params)
 }
 
-export async function fetchAdminUsers({ limit = 20, offset = 0, search = '' } = {}) {
+export async function fetchAdminUsers({ limit = 20, offset = 0, search = '', signal } = {}) {
   const params = { limit, offset }
   if (search) params.search = search
-  return get('/admin/users', params)
+  return get('/admin/users', params, { signal })
 }
 
 export async function fetchAdminAuditLogs({ limit = 50, offset = 0, action = null, targetType = null, adminId = null } = {}) {
@@ -24,12 +25,12 @@ export async function fetchAdminAuditLogs({ limit = 50, offset = 0, action = nul
   return get('/admin/audit-log', params)
 }
 
-export async function fetchAdminBots({ limit = 20, offset = 0, search = '', status = null, botType = null } = {}) {
+export async function fetchAdminBots({ limit = 20, offset = 0, search = '', status = null, botType = null, signal } = {}) {
   const params = { limit, offset }
   if (search) params.search = search
   if (status) params.status = status
   if (botType) params.botType = botType
-  return get('/admin/bots', params)
+  return get('/admin/bots', params, { signal })
 }
 
 export async function fetchAdminBotDetail(botId) {
@@ -40,12 +41,12 @@ export async function toggleAdminBot(botId) {
   return post(`/admin/bots/${encodeURIComponent(botId)}/toggle`)
 }
 
-export async function fetchAdminExecutions({ limit = 50, offset = 0, status = null, ticker = null, botId = null } = {}) {
+export async function fetchAdminExecutions({ limit = 50, offset = 0, status = null, ticker = null, botId = null, signal } = {}) {
   const params = { limit, offset }
   if (status) params.status = status
   if (ticker) params.ticker = ticker
   if (botId) params.botId = botId
-  return get('/admin/executions', params)
+  return get('/admin/executions', params, { signal })
 }
 
 export async function cancelAdminExecution(executionId, reason) {
@@ -103,10 +104,10 @@ export async function fetchAdminAiDecisions({ symbol = null, action = null, sess
   return get('/admin/ai/decisions', params)
 }
 
-export async function fetchAdminMarketDataDiagnostics({ session = null } = {}) {
+export async function fetchAdminMarketDataDiagnostics({ session = null, signal } = {}) {
   const params = {}
   if (session) params.session = session
-  return get('/admin/market-data/diagnostics', params)
+  return get('/admin/market-data/diagnostics', params, { signal })
 }
 
 export async function revalidateAdminMarketFeed({ session = null } = {}) {
@@ -125,8 +126,8 @@ export async function compactAdminEvidence() {
   return post('/admin/controls/compact-evidence')
 }
 
-export async function fetchAdminBrokerFleetStatus() {
-  return get('/admin/broker/fleet-status')
+export async function fetchAdminBrokerFleetStatus({ signal } = {}) {
+  return get('/admin/broker/fleet-status', {}, { signal })
 }
 
 export async function triggerAdminBrokerReconcileAll() {
@@ -161,6 +162,6 @@ export async function compareAdminFleetExperiments(options = {}) {
   return post('/admin/platform-fleet/experiments/compare', options)
 }
 
-export async function fetchAdminMarketDataHealth() {
-  return get('/admin/market-data/health')
+export async function fetchAdminMarketDataHealth({ signal } = {}) {
+  return get('/admin/market-data/health', {}, { signal })
 }

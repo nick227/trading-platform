@@ -6,10 +6,12 @@ import {
   fetchAdminMarketDataDiagnostics,
   fetchAdminOverview,
 } from '../../api/adminClient'
+import { useResource } from '../../data/useResource'
 import { Button, Notice } from '../../components/ui'
 import { AdminConfirmDialog, formatDateTime } from './adminShared'
 
 const AdminShellContext = createContext(null)
+const unwrap = (res) => res?.data ?? res
 
 export function useAdminShell() {
   const ctx = useContext(AdminShellContext)
@@ -34,10 +36,17 @@ export default function AdminLayout() {
   const isAdmin = user?.role === 'admin'
   const isOperator = user?.role === 'operator'
 
-  const [overview, setOverview] = useState(null)
-  const [brokerSummary, setBrokerSummary] = useState(null)
-  const [feedSummary, setFeedSummary] = useState(null)
-  const [shellLoading, setShellLoading] = useState(true)
+  // Shared, account-scoped reads: pages that load the same summaries share these entries.
+  const overviewRes = useResource('admin/overview', ({ signal }) => fetchAdminOverview({ signal }), { scope: 'account', refreshMs: 30_000 })
+  const brokerRes = useResource('admin/broker/fleet-status', ({ signal }) => fetchAdminBrokerFleetStatus({ signal }).then(unwrap), { scope: 'account' })
+  const feedRes = useResource('admin/market-data/diagnostics', ({ signal }) => fetchAdminMarketDataDiagnostics({ signal }).then(unwrap), { scope: 'account' })
+  const overview = overviewRes.data ?? null
+  const brokerSummary = brokerRes.data ?? null
+  const feedSummary = feedRes.data ?? null
+  const shellLoading = overviewRes.loading
+  const setBrokerSummary = brokerRes.mutate
+  const setFeedSummary = feedRes.mutate
+
   const [actionLoading, setActionLoading] = useState(false)
   const [feedback, setFeedback] = useState(null)
   const [actionDialog, setActionDialog] = useState(null)
@@ -52,32 +61,20 @@ export default function AdminLayout() {
     }
   }, [])
 
-  const refreshShell = useCallback(async ({ includeHealthChecks = false } = {}) => {
-    try {
-      const overviewRes = await fetchAdminOverview()
-      setOverview(overviewRes)
-      if (includeHealthChecks) {
-        const [brokerRes, feedRes] = await Promise.all([
-          fetchAdminBrokerFleetStatus?.().catch(() => null),
-          fetchAdminMarketDataDiagnostics?.().catch(() => null),
-        ])
-        if (brokerRes) setBrokerSummary(brokerRes?.data ?? brokerRes)
-        if (feedRes) setFeedSummary(feedRes?.data ?? feedRes)
-      }
-    } catch (err) {
-      showFeedback('error', `Unable to load platform overview: ${err.serverMessage || err.message}`)
-    } finally {
-      setShellLoading(false)
-    }
-  }, [showFeedback])
-
+  const overviewError = overviewRes.error
   useEffect(() => {
-    refreshShell({ includeHealthChecks: true })
-    const timer = setInterval(() => {
-      refreshShell({ includeHealthChecks: false })
-    }, 30000)
-    return () => clearInterval(timer)
-  }, [refreshShell])
+    if (overviewError) showFeedback('error', `Unable to load platform overview: ${overviewError.serverMessage || overviewError.message}`)
+  }, [overviewError, showFeedback])
+
+  const { refresh: refreshOverview } = overviewRes
+  const { refresh: refreshBroker } = brokerRes
+  const { refresh: refreshFeed } = feedRes
+  const refreshShell = useCallback(
+    async ({ includeHealthChecks = false } = {}) => {
+      await Promise.all([refreshOverview(), ...(includeHealthChecks ? [refreshBroker(), refreshFeed()] : [])])
+    },
+    [refreshOverview, refreshBroker, refreshFeed]
+  )
 
   const openConfirmDialog = useCallback((config, defaultInput = '') => {
     setActionDialogInput(defaultInput)
@@ -133,7 +130,9 @@ export default function AdminLayout() {
       isOperator,
       overview,
       brokerSummary,
+      setBrokerSummary,
       feedSummary,
+      setFeedSummary,
       shellLoading,
       refreshShell,
       actionLoading,
