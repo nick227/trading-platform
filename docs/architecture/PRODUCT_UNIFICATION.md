@@ -2,7 +2,7 @@
 
 The source of truth for information architecture, vocabulary, routes, cross-feature journeys and the shared visual system. Read it before adding a page, a navigation entry, user-facing terminology or a new layout primitive. Update it in the same MR when a decision changes.
 
-**Status:** the unification release (MRs 1–10, #288–#298) concluded on 2026-12-06. Everything below describes the experience as implemented and deployed.
+**Status:** the unification release (MRs 1–10, #288–#298) and the visual hierarchy release (VH1–VH9, #301–#310) concluded on 2026-12-06. Everything below describes the experience as implemented and deployed.
 
 ## Principles
 
@@ -176,5 +176,5 @@ Plan: subtraction and emphasis (VH1–VH9). Each MR captures before-and-after sc
 | VH6b | #307 | Stocks on a phone (Apple Stocks): identity stacks — symbol line, name, price, then one full-width Trade (the kicker no longer wraps beside the button); the price chart stands unboxed; volume reads 296.1M, not 296,129,930. Analyst marks are their portraits at every size (bylines, agendas, perspectives), so one face per analyst across the product |
 | VH7 | #308 | Community layouts by content type: Analysts is a roster (portrait, method, open research, latest evaluation — no capital or fill columns); Lists read as a list (name, author, symbols, proposed total); Strategies stay a comparison table without the activity column; Members keep the full comparison table. Tables lose the box and header fill (as VH6); on a phone the roster stacks the time under the identity |
 | VH8 | #309 | Chart standard (OWID/FRED): every research chart names its source under the plot (Alpha Engine daily closes / calibrated range, SEC filings via Alpha Engine, Alpha Engine studies as cited); axis, end and note labels carry a paper halo so the series never strikes through them. The existing standard is kept: one series in the analyst’s hue, neutral context, plain caption, accessible summary, numbers on request |
-| VH9 | — | Linear precision: motion capped at 150 ms (duration tokens 200/320→150 ms; chevrons, sheets, network fades), a global reduced-motion rule; border audit — the analyst’s trading disclosure is ruled rather than boxed, bot links styled instead of raw browser blue; existing focus-visible treatments kept |
-| AE | — | Recommendations for the Alpha Engine maintainer recorded in `docs/architecture/ALPHA_ENGINE_PRESENTATION_NOTES.md` (one conclusion in the lede, prose dates and money, neutral percentile bars, "SEC filings", disclosures, type tokens, chart source line); no Alpha Engine code changed |
+| VH9 | #310 | Linear precision: motion capped at 150 ms (duration tokens 200/320→150 ms; chevrons, sheets, network fades), a global reduced-motion rule; border audit — the analyst’s trading disclosure is ruled rather than boxed, bot links styled instead of raw browser blue; existing focus-visible treatments kept |
+| AE | #310 | Recommendations for the Alpha Engine maintainer recorded in `docs/architecture/ALPHA_ENGINE_PRESENTATION_NOTES.md` (one conclusion in the lede, prose dates and money, neutral percentile bars, "SEC filings", disclosures, type tokens, chart source line); no Alpha Engine code changed |
