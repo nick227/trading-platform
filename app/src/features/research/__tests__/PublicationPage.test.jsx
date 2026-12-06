@@ -33,6 +33,19 @@ describe('research publications', () => {
     expect(screen.getByRole('link', { name: /NVDA move size/ }).getAttribute('href')).toBe('/research/f2/nvda')
   })
 
+  it('shows the investigation a finding continues, and the price since publication', async () => {
+    const closes = Array.from({ length: 12 }, (_, i) => ({ session: `2026-11-${String(i + 20).padStart(2, '0')}`, close: 100 + i }))
+    vi.spyOn(api, 'getPublication').mockResolvedValue({ ...PUB, corrections: [], symbol: 'SPY',
+      context: { id: 'q2', kind: 'question', title: 'Do credit spreads confirm risk-off?', text: 'Do credit spreads confirm risk-off?', invalidation: [],
+        followsUp: { title: 'Is TLT confirming risk-off?', status: 'investigating', session: '2026-12-01', answer: null, findings: [PUB.related.latest[0]] } } })
+    const prices = vi.spyOn(api, 'getPublicationPrices').mockResolvedValue({ symbol: 'SPY', published: '2026-11-25', closes, since: { session: '2026-11-25', close: 105, last: closes.at(-1), change: 111 / 105 - 1, sessions: 6 } })
+    at('/research/f1')
+    expect(await screen.findByText('This continues an investigation Victor began on Dec 1: Is TLT confirming risk-off?')).toBeTruthy()
+    expect(screen.getAllByRole('link', { name: /NVDA move size/ })[0].getAttribute('href')).toBe('/research/f2/nvda')
+    expect(await screen.findByText('SPY since publication')).toBeTruthy()
+    expect(prices).toHaveBeenCalledWith('f1')
+  })
+
   it('explains a missing publication', async () => {
     vi.spyOn(api, 'getPublication').mockRejectedValue(Object.assign(new Error('nf'), { status: 404 }))
     at('/research/nope')

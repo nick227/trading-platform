@@ -143,6 +143,12 @@ export default function PublicationPage() {
                 {p.context.answer ? <p>Answer recorded: {p.context.answer}</p> : null}
                 {p.context.invalidation?.length ? <p className="rk-meta">Would be proven wrong by: {p.context.invalidation.join('; ')}</p> : null}
               </div>
+              {p.context.followsUp ? (
+                <div className="rk-followup">
+                  <p className="rk-meta">This continues an investigation {p.author.name} began on {sessionDate(p.context.followsUp.session)}: {p.context.followsUp.title}{p.context.followsUp.answer ? ` ${p.context.followsUp.answer}` : ''}</p>
+                  {p.context.followsUp.findings.length ? <ul className="rk-list">{p.context.followsUp.findings.map(c => <li key={c.id}><Teaser item={c} variant="compact" /></li>)}</ul> : null}
+                </div>
+              ) : null}
             </section>
           ) : null}
 

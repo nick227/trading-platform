@@ -58,6 +58,22 @@ export async function listPublications({ handle = null, symbol = null, limit = 2
   return Promise.all(rows.map(r => card(prismaClient, r)))
 }
 
+/**
+ * The earlier investigation a question continues (a same-owner "refines" link written when an
+ * analyst picks up where the last session left off): its question, where it stood, and what it found.
+ */
+async function followsUp(prismaClient, question) {
+  const link = (await prismaClient.researchLedgerLink.findMany({ where: { fromEntryId: question.id, relation: 'refines' } })).find(l => l.toEntryId)
+  const earlier = link ? await prismaClient.researchLedgerEntry.findFirst({ where: { id: link.toEntryId, kind: 'question', ownerId: question.ownerId } }) : null
+  if (!earlier) return null
+  const answering = await prismaClient.researchLedgerLink.findMany({ where: { toEntryId: earlier.id, relation: 'answers' } })
+  const found = await prismaClient.researchLedgerEntry.findMany({ where: { kind: 'finding', status: { in: LISTED }, ownerKind: AGENT,
+    OR: [{ parentId: earlier.id }, { id: { in: answering.map(l => l.fromEntryId) } }] } })
+  const b = await bodyOf(prismaClient, earlier)
+  return { title: earlier.title, status: earlier.status, session: earlier.openedSession, answer: b.answer ?? null,
+    findings: await Promise.all(found.sort((x, y) => String(y.openedSession).localeCompare(String(x.openedSession))).slice(0, 2).map(e => card(prismaClient, e))) }
+}
+
 /** One publication with its evidence, context, corrections, revision trail and related research. */
 export async function getPublication(id, { prismaClient = prisma } = {}) {
   const entry = await prismaClient.researchLedgerEntry.findFirst({ where: { id: String(id ?? ''), ownerKind: AGENT, kind: 'finding', status: { in: LISTED } } })
@@ -81,7 +97,8 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
   const context = parent ? {
     id: parent.id, kind: parent.kind, status: parent.status, title: parent.title,
     text: parentBody.question ?? parentBody.statement ?? null, answer: parentBody.answer ?? null,
-    invalidation: parentBody.invalidationConditions ?? []
+    invalidation: parentBody.invalidationConditions ?? [],
+    followsUp: parent.kind === 'question' ? await followsUp(prismaClient, parent) : null
   } : null
 
   // Research it builds on, and research that builds on it.

@@ -329,6 +329,16 @@ describe('continuity and debate', () => {
       provider: provider({ responses: [{ challenge: 'C1', stance: 'rebut', response: 'The forward test is still running; H04 tested a different lookback.', thesisAction: 'revised' }] }) })
     expect(out.applied.find(a => a.type === 'challenge_answered')).toMatchObject({ stance: 'rebut', thesisAction: 'kept' })
     expect(out.rejected.some(r => r.type === 'response_action')).toBe(true)
+    expect(out.rejected.some(r => /left without a reply/.test(r.reason))).toBe(false)
+  })
+
+  it('puts a challenge owed a reply first, and records it when the session leaves it unanswered', async () => {
+    await challengedThesis()
+    let plan
+    const out = await runResearchSession({ handle: 'julian', session: '2026-12-07', engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => { if (/Plan this session/.test(systemPrompt)) plan = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    expect(plan).toMatch(/L1 \[challenge\] Owed a reply: @marcus challenges your thesis "NVDA momentum continues"/)
+    expect(out.rejected).toContainEqual(expect.objectContaining({ type: 'response', reason: 'challenge left without a reply; carried to the next session' }))
   })
 
   it('preserves a corrected finding and shows the correction to the agent next session', async () => {
@@ -416,9 +426,25 @@ describe('autonomous investigation', () => {
 
     // Next session the unfinished investigation is the first lead.
     let nextPlan
-    await runResearchSession({ handle: 'victor', session: '2026-12-07', engine, governor: fakeGovernor(), prismaClient: db, force: true,
-      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => { if (/Plan this session/.test(systemPrompt)) nextPlan = userPrompt; return { model: 'mock', usage: {}, structured: {} } } }) })
+    const next = await runResearchSession({ handle: 'victor', session: '2026-12-07', engine, governor: fakeGovernor(), prismaClient: db, force: true,
+      provider: new MockLLMProvider({ handler: async ({ systemPrompt, userPrompt }) => {
+        if (!/Plan this session/.test(systemPrompt)) {
+          const ref = userPrompt.match(/Question \((Q\d+)\): Do credit spreads/)[1]
+          return { model: 'mock', usage: {}, structured: { findings: [{ title: 'Credit spreads do not confirm risk-off', claim: 'Credit spreads are not widening, so the bond market does not confirm risk-off.',
+            basis: 'The regime evidence shows SPY below trend while credit conditions are unchanged.', answers: ref, limitations: ['One session of evidence.'], evidence: [{ ref: 'E1', relation: 'supports' }] }] } }
+        }
+        nextPlan = userPrompt
+        return { model: 'mock', usage: {}, structured: { lead: 'L1', question: 'Do credit spreads confirm the risk-off regime?', hypothesis: 'Spreads are widening', wouldSettle: 'Spreads widening alongside SPY risk-off', retrieve: { regime: ['SPY'] } } }
+      } }) })
     expect(nextPlan).toMatch(/L1 \[continue\] Continue last investigation \("Does the bond trend confirm the risk-off regime\?"\): Check credit spreads/)
+    // The follow-up question records the investigation it continues, and its publication says so.
+    expect(next.applied[0]).toMatchObject({ type: 'investigation', lead: 'continue', followsQuestionId: q.id })
+    const followUp = await db.researchLedgerEntry.findUnique({ where: { id: next.applied[0].questionId } })
+    expect((await db.researchLedgerLink.findMany({ where: { fromEntryId: followUp.id, relation: 'refines' } }))[0]).toMatchObject({ toEntryId: q.id })
+    const published = next.applied.find(a => a.type === 'finding_published')
+    expect(published).toBeTruthy()
+    const { getPublication } = await import('../../src/services/researchLedger/index.js')
+    expect((await getPublication(published.entryId, { prismaClient: db })).context.followsUp).toMatchObject({ title: 'Is TLT confirming risk-off?', session: '2026-12-01', findings: [] })
   })
 })
 
