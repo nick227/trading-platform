@@ -34,6 +34,16 @@ describe('public paper history', () => {
     expect(screen.getByTestId('instructions-empty')).toHaveTextContent('No pending or unfilled instructions.')
   })
 
+  it('shows an untraded analyst portfolio as one card, without empty tables', () => {
+    render(<ProfilePerformance compact simulation={{
+      historyState: 'no_trades', startingCapital: 5000, equity: 5000, transactionCount: 0, positions: [], curve: [],
+      transactions: [], instructions: []
+    }} />)
+    expect(screen.getByRole('heading', { name: 'Paper portfolio' })).toBeInTheDocument()
+    expect(screen.queryByTestId('transactions-empty')).not.toBeInTheDocument()
+    expect(screen.queryByTestId('instructions-empty')).not.toBeInTheDocument()
+  })
+
   it('renders fills, instructions, and no_qualified_signal evaluation consistently on published programs', () => {
     render(<RecordedPerformance bot={{
       templateId: 'tmpl_alpha_research', botId: 'bot_platform_alpha_research', name: 'Alpha Research', status: 'running',

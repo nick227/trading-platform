@@ -173,7 +173,7 @@ export default function PublicProfilePage() {
   if (profile.profileKind === 'platform_personality') {
     return (
       <AnalystProfile profile={profile} controls={<>{controls}{syncNote && <p className="rk-meta rk-analyst__sync" data-testid="sync-explainer">{syncNote}</p>}</>}>
-        <ProfilePerformance simulation={simulation} />
+        <ProfilePerformance simulation={simulation} compact />
         <ProfileActivity
           activity={activity?.length ? activity : simulation?.activity}
           research={[]}

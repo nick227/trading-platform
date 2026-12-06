@@ -4,8 +4,11 @@ import { ContentState } from '../../../components/content/ContentBlocks'
 import { money, signedMoney, tone } from '../../../ui/format'
 import { pctText } from '../../strategies/strategiesApi'
 
-/** Recorded paper performance and holdings, in separate cards. Missing history stays missing. */
-export default function ProfilePerformance({ simulation }) {
+/**
+ * Recorded paper performance and holdings, in separate cards. Missing history stays missing.
+ * compact (analyst profiles): an untraded portfolio is one card, without empty tables.
+ */
+export default function ProfilePerformance({ simulation, compact = false }) {
   if (!simulation) return <ContentState title="No simulated record" testId="performance-empty" />
   const traded = simulation.historyState !== 'no_trades'
   const benchmark = simulation.benchmark?.symbol || 'SPY'
@@ -19,14 +22,18 @@ export default function ProfilePerformance({ simulation }) {
           <p className="tl-meta">{historyNote(simulation)} · 0 open positions</p>
           <p className="tl-meta">{simulation.disclosure}</p>
         </section>
-        <section className="tl-card-shell" aria-label="Transaction history">
-          <h2 className="tl-section-title">Transaction history</h2>
-          <TransactionsTable transactions={simulation.transactions} />
-        </section>
-        <section className="tl-card-shell" aria-label="Paper instructions">
-          <h2 className="tl-section-title">Paper instructions</h2>
-          <InstructionsTable instructions={simulation.instructions} />
-        </section>
+        {compact && !simulation.transactions?.length ? null : (
+          <section className="tl-card-shell" aria-label="Transaction history">
+            <h2 className="tl-section-title">Transaction history</h2>
+            <TransactionsTable transactions={simulation.transactions} />
+          </section>
+        )}
+        {compact && !simulation.instructions?.length ? null : (
+          <section className="tl-card-shell" aria-label="Paper instructions">
+            <h2 className="tl-section-title">Paper instructions</h2>
+            <InstructionsTable instructions={simulation.instructions} />
+          </section>
+        )}
       </>
     )
   }
