@@ -11,7 +11,7 @@
   min-width: 960px;
   border-collapse: collapse;
   table-layout: fixed;
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
 }
 
 .tl-community-col--name { width: 27%; }
@@ -48,7 +48,7 @@
   background: transparent;
   color: var(--tl-ink-2);
   font: inherit;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   line-height: 20px;
   letter-spacing: 0.01em;
@@ -72,7 +72,7 @@
 
 .tl-community-sort-mark {
   color: var(--tl-faint);
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
 }
 
 .tl-community-table tbody td {
@@ -111,7 +111,7 @@
   display: inline-flex;
   align-items: center;
   justify-content: center;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   letter-spacing: -0.02em;
   background: var(--tl-surface-2);
@@ -143,7 +143,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tl-ink) !important;
-  font-size: 14.5px;
+  font-size: var(--tl-fs-ui);
   font-weight: 600;
   line-height: 1.35;
   text-decoration: none;
@@ -158,7 +158,7 @@
 
 .tl-community-ai-mark {
   flex-shrink: 0;
-  font-size: 11px;
+  font-size: var(--tl-fs-meta);
   font-weight: 640;
   letter-spacing: 0.04em;
   color: var(--tl-accent-ink);
@@ -171,7 +171,7 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   color: var(--tl-ink);
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
   font-weight: 560;
   line-height: 1.35;
 }
@@ -183,7 +183,7 @@
   white-space: nowrap;
   margin-top: 3px;
   color: var(--tl-muted);
-  font-size: 12.5px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.35;
 }
 
@@ -220,7 +220,7 @@
   align-items: center;
   justify-content: center;
   font-weight: 560;
-  font-size: 22px;
+  font-size: var(--tl-fs-section);
   letter-spacing: -0.03em;
   color: var(--tl-ink);
   flex-shrink: 0;
@@ -228,7 +228,7 @@
 
 .tl-profile-meta {
   color: var(--tl-muted);
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
   display: flex;
   flex-wrap: wrap;
   gap: 8px;
@@ -238,7 +238,7 @@
 
 .tl-profile-headline {
   margin: 6px 0 0;
-  font-size: 16px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.5;
   color: var(--tl-ink);
   max-width: 68ch;
@@ -254,13 +254,13 @@
 
 .tl-profile-gate-notes {
   margin: 4px 0 0;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   color: var(--tl-muted);
   line-height: 1.45;
 }
 
 .tl-profile-philosophy {
-  font-size: 15px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.65;
   color: var(--tl-ink);
   max-width: 72ch;
@@ -295,7 +295,7 @@
 
 .tl-profile-card__title {
   margin: 0;
-  font-size: 16px;
+  font-size: var(--tl-fs-ui);
   font-weight: 640;
 }
 
@@ -323,13 +323,13 @@
   flex-wrap: wrap;
   padding: 10px 0;
   border-bottom: 1px solid var(--tl-line, rgba(128, 128, 128, 0.12));
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
 }
 
 .tl-schedule-slot__cadence {
   color: var(--tl-muted);
   font-variant-numeric: tabular-nums;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
 }
 
 .tl-filter-tabs {
@@ -353,7 +353,7 @@
 }
 
 .tl-studio-field label {
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   color: var(--tl-ink);
 }
@@ -427,7 +427,7 @@
   background: var(--tl-surface-2);
   color: var(--tl-ink);
   font: inherit;
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
 }
 
 .tl-directory-search input::placeholder { color: var(--tl-faint); }
@@ -460,7 +460,7 @@
   background: transparent;
   color: var(--tl-ink-2);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   font-weight: 520;
   cursor: pointer;
 }
@@ -527,7 +527,7 @@
 
 .tl-profile-card__headline {
   margin: 0;
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.5;
 }
 
@@ -580,20 +580,20 @@
 
 .tl-research-label {
   margin: 12px 0 6px;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   font-weight: 620;
   color: var(--tl-muted);
 }
 
 .tl-private-note {
   margin: 0;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   color: var(--tl-muted);
 }
 
 .tl-profile-purpose {
   margin: 8px 0 0;
-  font-size: 14.5px;
+  font-size: var(--tl-fs-ui);
   line-height: 1.55;
   color: var(--tl-ink-2);
   max-width: 64ch;
@@ -601,7 +601,7 @@
 
 .tl-sync-explainer {
   margin: 10px 0 0;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.45;
   color: var(--tl-muted);
   max-width: 62ch;
@@ -609,12 +609,12 @@
 
 .tl-program-card__meta {
   margin: 4px 0 0;
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
 }
 
 .tl-program-card__link {
   margin: 8px 0 0;
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
   font-weight: 560;
 }
 
@@ -624,7 +624,7 @@
   border-radius: var(--tl-radius);
   background: var(--tl-surface-2);
   color: var(--tl-muted);
-  font-size: 13.5px;
+  font-size: var(--tl-fs-meta);
 }
 
 /* Research outlook: where a personality is going, not only what it did. */

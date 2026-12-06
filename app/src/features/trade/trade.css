@@ -11,11 +11,11 @@
   align-items: baseline;
   gap: 10px;
   margin: 8px 0 0;
-  font-size: 32px;
+  font-size: var(--tl-fs-lead);
   font-weight: 700;
   letter-spacing: -0.03em;
 }
-.tl-tx-price span:last-child { font-size: 16px; font-weight: 640; }
+.tl-tx-price span:last-child { font-size: var(--tl-fs-ui); font-weight: 640; }
 
 .tl-tx-ledger {
   display: grid;
@@ -27,8 +27,8 @@
 }
 .tl-tx-ledger > div { display: grid; gap: 4px; padding: 16px 18px; }
 .tl-tx-ledger > div + div { border-left: 1px solid var(--tl-line); }
-.tl-tx-ledger span { color: var(--tl-muted); font-size: 13px; font-weight: 580; }
-.tl-tx-ledger strong { font-size: 22px; letter-spacing: -0.03em; }
+.tl-tx-ledger span { color: var(--tl-muted); font-size: var(--tl-fs-meta); font-weight: 580; }
+.tl-tx-ledger strong { font-size: var(--tl-fs-section); letter-spacing: -0.03em; }
 
 .tl-tx-ticket {
   display: grid;
@@ -48,10 +48,10 @@
   padding-top: 4px;
   border-top: 1px solid var(--tl-line);
 }
-.tl-tx-spend span { color: var(--tl-muted); font-size: 14px; font-weight: 580; }
-.tl-tx-spend strong { font-size: 36px; letter-spacing: -0.04em; }
+.tl-tx-spend span { color: var(--tl-muted); font-size: var(--tl-fs-ui); font-weight: 580; }
+.tl-tx-spend strong { font-size: var(--tl-fs-title); letter-spacing: -0.04em; }
 .tl-tx-when { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
-.tl-tx-caption { margin: 0; color: var(--tl-muted); font-size: 13px; }
+.tl-tx-caption { margin: 0; color: var(--tl-muted); font-size: var(--tl-fs-meta); }
 .tl-tx-review { width: 100%; }
 .tl-tx-review:disabled { opacity: 0.45; cursor: default; }
 
@@ -75,10 +75,10 @@
 }
 .tl-side button[aria-pressed='true'].is-buy { background: var(--tl-pos); border-color: var(--tl-pos); color: #fff; }
 .tl-side button[aria-pressed='true'].is-sell { background: var(--tl-neg); border-color: var(--tl-neg); color: #fff; }
-.tl-trade-field { display: grid; gap: 6px; font-size: 13px; font-weight: 580; color: var(--tl-ink-2); }
+.tl-trade-field { display: grid; gap: 6px; font-size: var(--tl-fs-meta); font-weight: 580; color: var(--tl-ink-2); }
 
 @media (max-width: 520px) {
   .tl-tx-ledger { grid-template-columns: 1fr; }
   .tl-tx-ledger > div + div { border-left: 0; border-top: 1px solid var(--tl-line); }
-  .tl-tx-spend strong { font-size: 28px; }
+  .tl-tx-spend strong { font-size: var(--tl-fs-lead); }
 }

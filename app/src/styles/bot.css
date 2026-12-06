@@ -247,7 +247,7 @@ a.btn {
     padding: 0 var(--space-3);
   }
 
-  .nav-inner .logo-text { font-size: 22px; }
+  .nav-inner .logo-text { font-size: var(--tl-fs-section); }
   .nav-inner .logo-mark { width: 30px; height: 30px; }
 
   .mode-badge-full { display: none; }

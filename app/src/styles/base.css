@@ -39,7 +39,7 @@ p, h1, h2, h3 {
 }
 
 h2 {
-  font-size: 28px;
+  font-size: var(--tl-fs-lead);
   letter-spacing: -0.03em;
 }
 

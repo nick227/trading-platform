@@ -49,7 +49,7 @@
 }
 
 .logo-text {
-  font-size: 30px;
+  font-size: var(--tl-fs-lead);
   font-weight: 700;
   letter-spacing: -0.02em;
   color: var(--color-text);
@@ -100,7 +100,7 @@
 
 .nav-link {
   padding: 10px 18px;
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
   font-weight: 600;
   color: color-mix(in srgb, var(--color-text), white 25%);
   text-decoration: none;
@@ -149,7 +149,7 @@
   .nav-link {
     width: 100%;
     padding: 12px 14px;
-    font-size: 15px;
+    font-size: var(--tl-fs-ui);
     border-radius: 8px;
   }
 }
@@ -204,7 +204,7 @@
 }
 
 .calendar-title {
-  font-size: 1.25rem;
+  font-size: var(--tl-fs-section);
   font-weight: 700;
   margin: 0;
   color: #111;
@@ -219,7 +219,7 @@
 
 .calendar-weekday {
   text-align: center;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   color: #7a7a7a;
   padding: 8px 0;
@@ -272,14 +272,14 @@
   justify-content: center;
   border-radius: 4px;
   padding: 4px;
-  font-size: 10px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   text-align: center;
   line-height: 1.2;
 }
 
 .calendar-day-number {
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
   font-weight: 600;
   margin-bottom: 2px;
 }
@@ -302,7 +302,7 @@
 }
 
 .calendar-more-indicator {
-  font-size: 8px;
+  font-size: var(--tl-fs-meta);
   background: #7a7a7a;
   color: white;
   border-radius: 4px;
@@ -323,7 +323,7 @@
 }
 
 .calendar-day-label {
-  font-size: 9px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
   padding: 2px 4px;
   border-radius: 3px;
@@ -338,7 +338,7 @@
 }
 
 .calendar-details-title {
-  font-size: 1rem;
+  font-size: var(--tl-fs-ui);
   font-weight: 600;
   margin: 0 0 1rem 0;
   color: #111;
@@ -368,18 +368,18 @@
   color: white;
   padding: 2px 6px;
   border-radius: 4px;
-  font-size: 10px;
+  font-size: var(--tl-fs-meta);
   font-weight: 600;
 }
 
 .calendar-detail-symbol {
   font-weight: 600;
-  font-size: 14px;
+  font-size: var(--tl-fs-ui);
 }
 
 .calendar-detail-confidence {
   margin-left: auto;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   color: #7a7a7a;
 }
 
@@ -387,7 +387,7 @@
   display: grid;
   grid-template-columns: repeat(auto-fit, minmax(100px, 1fr));
   gap: 0.25rem;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
 }
 
 .calendar-no-predictions {
@@ -405,7 +405,7 @@
 .top-ranked-names-pulse .trnp-state {
   margin-top: 14px;
   color: rgba(255,255,255,0.72);
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
 }
 
 .top-ranked-names-pulse .trnp-tableWrap {
@@ -429,7 +429,7 @@
   z-index: 1;
   text-align: left;
   padding: 12px 14px;
-  font-size: 11px;
+  font-size: var(--tl-fs-meta);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -450,7 +450,7 @@
 
 .top-ranked-names-pulse .trnp-td {
   padding: 14px;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   color: rgba(255,255,255,0.9);
   border-bottom: 1px solid rgba(255,255,255,0.08);
   vertical-align: top;
@@ -516,7 +516,7 @@
 
 .top-ranked-names-pulse .trnp-why {
   margin-top: 6px;
-  font-size: 12px;
+  font-size: var(--tl-fs-meta);
   line-height: 1.35;
   color: rgba(255,255,255,0.66);
   max-width: 520px;
@@ -535,7 +535,7 @@
 
 .top-ranked-names-pulse .trnp-pillSub {
   font-weight: 700;
-  font-size: 11px;
+  font-size: var(--tl-fs-meta);
   color: rgba(255,255,255,0.62);
 }
 
@@ -559,7 +559,7 @@
 }
 
 .top-ranked-names-pulse .trnp-detailLabel {
-  font-size: 10px;
+  font-size: var(--tl-fs-meta);
   font-weight: 800;
   letter-spacing: 0.12em;
   text-transform: uppercase;
@@ -568,7 +568,7 @@
 
 .top-ranked-names-pulse .trnp-detailValue {
   margin-top: 6px;
-  font-size: 13px;
+  font-size: var(--tl-fs-meta);
   color: rgba(255,255,255,0.86);
 }
 

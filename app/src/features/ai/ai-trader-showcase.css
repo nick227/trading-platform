@@ -65,18 +65,18 @@
 .rk-ai__who > span {
   display: grid;
   min-width: 0;
-  font: 600 15px/1.25 var(--rk-ui);
+  font: 600 var(--tl-fs-ui)/1.25 var(--rk-ui);
 }
 
 .rk-ai__desc {
   margin: 0;
-  font: 400 14px/1.5 var(--rk-ui);
+  font: 400 var(--tl-fs-ui)/1.5 var(--rk-ui);
   color: var(--rk-ink-2);
 }
 
 .rk-ai__stance {
   margin: auto 0 0;
-  font: 400 14px/1.45 var(--rk-serif);
+  font: 400 var(--tl-fs-ui)/1.45 var(--rk-serif);
   color: var(--rk-ink);
   display: -webkit-box;
   -webkit-line-clamp: 3;
@@ -145,7 +145,7 @@
   padding: 8px 14px;
   border-radius: 999px;
   cursor: pointer;
-  font: 500 13px/1.2 var(--rk-ui);
+  font: 500 var(--tl-fs-meta)/1.2 var(--rk-ui);
 }
 
 .tl-ai-view-nav__button.is-active {
@@ -169,20 +169,20 @@
 }
 
 .tl-ai-selected__empty h4 {
-  font: 500 18px/1.3 var(--rk-display);
+  font: 500 var(--tl-fs-read)/1.3 var(--rk-display);
   margin: 0 0 8px;
   color: var(--rk-ink);
 }
 
 .tl-ai-selected__empty p {
-  font: 400 15px/1.55 var(--rk-ui);
+  font: 400 var(--tl-fs-ui)/1.55 var(--rk-ui);
   color: var(--rk-ink-2);
   max-width: 65ch;
   margin: 0 0 12px;
 }
 
 .tl-ai-selected__record {
-  font: 400 13px/1.5 var(--rk-ui);
+  font: 400 var(--tl-fs-meta)/1.5 var(--rk-ui);
   color: var(--rk-muted);
   margin: 14px 0 0;
 }
@@ -194,7 +194,7 @@
 .tl-ai-selected__details > summary {
   cursor: pointer;
   color: var(--rk-accent-ink);
-  font: 500 13px/1.3 var(--rk-ui);
+  font: 500 var(--tl-fs-meta)/1.3 var(--rk-ui);
   padding: 8px 0;
 }
 
@@ -231,7 +231,7 @@
 
 /* How their work is checked: three plain lines, one link each. */
 .rk-ai__method { list-style: none; margin: 0; padding: 0; display: grid; gap: 12px; }
-.rk-ai__method li { font: 400 16px/1.5 var(--rk-serif, Georgia, serif); color: var(--rk-ink-2); padding-bottom: 12px; border-bottom: 1px solid var(--rk-rule); }
+.rk-ai__method li { font: 400 var(--tl-fs-ui)/1.5 var(--rk-serif, Georgia, serif); color: var(--rk-ink-2); padding-bottom: 12px; border-bottom: 1px solid var(--rk-rule); }
 .rk-ai__method li:last-child { border-bottom: 0; padding-bottom: 0; }
-.rk-ai__method a { white-space: nowrap; font: 500 14px/1 var(--rk-ui); color: var(--rk-accent); text-decoration: none; }
+.rk-ai__method a { white-space: nowrap; font: 500 var(--tl-fs-ui)/1 var(--rk-ui); color: var(--rk-accent); text-decoration: none; }
 .rk-ai__method a:hover { text-decoration: underline; }

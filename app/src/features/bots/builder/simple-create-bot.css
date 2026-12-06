@@ -2,23 +2,23 @@
 .tl-simple-builder { max-width: 1000px; padding-top: 36px; }
 .tl-simple-builder .tl-back { display: inline-block; margin-bottom: 28px; }
 .tl-simple-builder__heading { display: flex; align-items: baseline; gap: 16px; flex-wrap: wrap; border-bottom: 1px solid var(--tl-line); padding-bottom: 24px; }
-.tl-simple-builder__heading h1 { margin: 0; font-size: clamp(28px,3vw,34px); font-weight: 710; letter-spacing: -.04em; line-height: 1.15; }
+.tl-simple-builder__heading h1 { margin: 0; font-size: var(--tl-fs-title); font-weight: 710; letter-spacing: -.04em; line-height: 1.15; }
 .tl-simple-builder form { max-width: 880px; }
 .tl-simple-builder__section { padding: 34px 0 36px; border-bottom: 1px solid var(--tl-line); display: grid; gap: 18px; min-width: 0; }
-.tl-simple-builder__section h2 { font-size: 19px; font-weight: 680; letter-spacing: -.02em; margin: 0 0 3px; }
+.tl-simple-builder__section h2 { font-size: var(--tl-fs-read); font-weight: 680; letter-spacing: -.02em; margin: 0 0 3px; }
 .tl-simple-builder__section .tl-field { max-width: 100%; }
 .tl-simple-builder__section select, .tl-simple-builder__section input:not([type="checkbox"]) { width: 100%; max-width: 100%; min-height: var(--tl-control-height); }
-.tl-simple-builder__help { margin: -9px 0 0; color: var(--tl-muted); font-size: 14px; line-height: 1.55; }
+.tl-simple-builder__help { margin: -9px 0 0; color: var(--tl-muted); font-size: var(--tl-fs-ui); line-height: 1.55; }
 .tl-simple-builder__columns { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px; min-width: 0; }
 .tl-simple-builder__columns--three { grid-template-columns: repeat(3,minmax(0,1fr)); }
 .tl-simple-builder__columns > div { min-width: 0; }
 .tl-simple-builder__limits { background: var(--tl-surface-2); border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius); padding: 20px 22px; }
-.tl-simple-builder__limits h3 { font-size: 13px; color: var(--tl-ink-2); margin: 0 0 10px; font-weight: 680; }
-.tl-simple-builder__limits ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13px; color: var(--tl-ink-2); line-height: 1.5; }
-.tl-simple-builder__rule { color: var(--tl-muted); font-size: 13px; line-height: 1.5; grid-column: 1/-1; margin: 0; }
+.tl-simple-builder__limits h3 { font-size: var(--tl-fs-meta); color: var(--tl-ink-2); margin: 0 0 10px; font-weight: 680; }
+.tl-simple-builder__limits ul { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: var(--tl-fs-meta); color: var(--tl-ink-2); line-height: 1.5; }
+.tl-simple-builder__rule { color: var(--tl-muted); font-size: var(--tl-fs-meta); line-height: 1.5; grid-column: 1/-1; margin: 0; }
 .tl-simple-builder__review { border-bottom: 0; }
 .tl-simple-builder__review p { margin: 0; line-height: 1.55; }
-.tl-simple-builder__confirm { display: flex; gap: 12px; align-items: flex-start; line-height: 1.5; padding: 16px 0; font-size: 14px; }
+.tl-simple-builder__confirm { display: flex; gap: 12px; align-items: flex-start; line-height: 1.5; padding: 16px 0; font-size: var(--tl-fs-ui); }
 .tl-simple-builder__confirm input { margin-top: 5px; }
 .tl-simple-builder__actions { display: flex; justify-content: flex-end; gap: 12px; align-items: center; border-top: 1px solid var(--tl-line); padding-top: 24px; }
 .tl-simple-builder__actions .tl-btn { min-width: 130px; text-align: center; }
@@ -32,14 +32,14 @@
 
 /* Template-first presentation: compact stock facts and clearly exposed strategy values. */
 .tl-simple-builder__facts { display: grid; gap: 18px; padding: 18px 20px; border: 1px solid var(--tl-line); border-radius: 14px; background: var(--tl-surface-2); }
-.tl-simple-builder__facts strong { font-weight: 650; font-size: 13px; color: var(--tl-ink); }
-.tl-simple-builder__facts p { font-size: 14px; color: var(--tl-ink-2); line-height: 1.5; margin: 6px 0 0; }
+.tl-simple-builder__facts strong { font-weight: 650; font-size: var(--tl-fs-meta); color: var(--tl-ink); }
+.tl-simple-builder__facts p { font-size: var(--tl-fs-ui); color: var(--tl-ink-2); line-height: 1.5; margin: 6px 0 0; }
 .tl-simple-builder__facts .tl-field { margin-top: 12px; }
 .tl-simple-builder__amount { max-width: 340px; }
 .tl-simple-builder__section-head h2 { margin: 0 0 8px; }
-.tl-simple-builder__section-head p { font-size: 14px; line-height: 1.5; margin: 0; color: var(--tl-muted); max-width: 65ch; }
+.tl-simple-builder__section-head p { font-size: var(--tl-fs-ui); line-height: 1.5; margin: 0; color: var(--tl-muted); max-width: 65ch; }
 .tl-simple-builder__settings { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 20px 24px; align-items: start; }
-.tl-simple-builder__account { font-size: 12px; color: var(--tl-muted); margin: 10px 0 22px; }
+.tl-simple-builder__account { font-size: var(--tl-fs-meta); color: var(--tl-muted); margin: 10px 0 22px; }
 .tl-simple-builder__settings > * { min-width: 0; }
 .tl-simple-builder__settings .tl-field { min-width: 0; display: flex; flex-direction: column; align-items: stretch; gap: 0; }
 .tl-simple-builder__settings .tl-label { display: flex; align-items: flex-end; min-height: 2.8em; line-height: 1.3; padding-bottom: 7px; }
@@ -52,27 +52,27 @@
 }
 
 /* Remove duplicate narrative blocks; keep only actionable fields and compact factual metadata. */
-.tl-simple-builder__compact { color: var(--tl-muted); font-size: 13px; line-height: 1.4; margin: 0; }
+.tl-simple-builder__compact { color: var(--tl-muted); font-size: var(--tl-fs-meta); line-height: 1.4; margin: 0; }
 .tl-simple-builder__section-head { display: block; }
 
 /* Template conditions are the product: immediately readable, never hidden in a preset message. */
 .tl-simple-builder__behavior { padding: 18px 20px; border: 1px solid var(--tl-line); border-radius: 14px; background: var(--tl-surface-2); }
-.tl-simple-builder__behavior h3 { font-size: 13px; font-weight: 680; margin: 0 0 8px; color: var(--tl-ink-2); }
-.tl-simple-builder__behavior p { font-size: 14px; line-height: 1.55; margin: 0; color: var(--tl-ink); }
-.tl-simple-builder__behavior ul { list-style: disc; padding-left: 19px; margin: 12px 0 0; display: grid; gap: 6px; font-size: 13px; line-height: 1.5; color: var(--tl-ink-2); }
-.tl-simple-builder__settings-heading { font-size: 14px; font-weight: 680; margin: 4px 0 -6px; color: var(--tl-ink-2); }
+.tl-simple-builder__behavior h3 { font-size: var(--tl-fs-meta); font-weight: 680; margin: 0 0 8px; color: var(--tl-ink-2); }
+.tl-simple-builder__behavior p { font-size: var(--tl-fs-ui); line-height: 1.55; margin: 0; color: var(--tl-ink); }
+.tl-simple-builder__behavior ul { list-style: disc; padding-left: 19px; margin: 12px 0 0; display: grid; gap: 6px; font-size: var(--tl-fs-meta); line-height: 1.5; color: var(--tl-ink-2); }
+.tl-simple-builder__settings-heading { font-size: var(--tl-fs-ui); font-weight: 680; margin: 4px 0 -6px; color: var(--tl-ink-2); }
 @media(max-width:700px) { .tl-simple-builder__behavior { padding: 16px; } }
 
 /* Available account funds are the allocation reference, not template capital. */
 .tl-simple-builder__heading .mode-badge { margin-left: auto; flex-shrink: 0; }
-.tl-simple-builder__balance { margin: 0; color: var(--tl-ink-2); font-size: 14px; line-height: 1.5; font-variant-numeric: tabular-nums; }
+.tl-simple-builder__balance { margin: 0; color: var(--tl-ink-2); font-size: var(--tl-fs-ui); line-height: 1.5; font-variant-numeric: tabular-nums; }
 .tl-simple-builder__balance strong { color: var(--tl-ink); font-weight: 680; }
 
 /* Unified trading configuration: same visual hierarchy as the other form fields. */
 .tl-simple-builder__fixed { display: grid; align-content: start; gap: 5px; min-width: 0; padding: 10px 0; }
-.tl-simple-builder__fixed span { color: var(--tl-ink-2); font-size: 13px; font-weight: 600; }
-.tl-simple-builder__fixed strong { color: var(--tl-ink); font-size: 14px; font-weight: 600; line-height: 1.4; }
-.tl-simple-builder__fixed small { color: var(--tl-muted); font-size: 12px; }
+.tl-simple-builder__fixed span { color: var(--tl-ink-2); font-size: var(--tl-fs-meta); font-weight: 600; }
+.tl-simple-builder__fixed strong { color: var(--tl-ink); font-size: var(--tl-fs-ui); font-weight: 600; line-height: 1.4; }
+.tl-simple-builder__fixed small { color: var(--tl-muted); font-size: var(--tl-fs-meta); }
 
 /* Non-editable template schedules occupy a full row, not a mismatched form column. */
 .tl-simple-builder__fixed { grid-column: 1 / -1; padding: 0; }

@@ -38,7 +38,7 @@
 
 /* Balance */
 .home-balance-value {
-  font-size: 40px;
+  font-size: var(--tl-fs-title);
   font-weight: var(--font-weight-bold);
   letter-spacing: -0.02em;
   font-variant-numeric: tabular-nums;
