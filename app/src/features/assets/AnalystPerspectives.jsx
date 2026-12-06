@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
-import { sessionDate } from '../../ui/format'
+import { sessionDate, ratioPct } from '../../ui/format'
 import { AnalystMark, RangeBand, SectionHead, Teaser, profilePath } from '../../ui/research/kit'
 import { getSymbolResearch } from '../research/researchApi'
 
@@ -9,7 +9,7 @@ import { getSymbolResearch } from '../research/researchApi'
  * (with its conviction and what would prove it wrong), dated events and checked expectations,
  * and newest publication, under the macro backdrop. Educational research, not advice.
  */
-const pct = v => `${Math.round(v * 100)}%`
+const pct = v => ratioPct(v, 0)
 const sentence = v => {
   const t = String(v ?? '').trim().replace(/\.$/, '')
   return t ? t.charAt(0).toUpperCase() + t.slice(1) : null

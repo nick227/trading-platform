@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from 'react'
 import { get, post } from '../../../api/client'
 import Disclosure from '../../../ui/Disclosure'
 import ValueChart from '../../../ui/ValueChart'
-import { money, moneyWhole, plural, sessionDate, signedMoney, tone } from '../../../ui/format'
+import { money, moneyWhole, plural, sessionDate, signedMoney, tone, signedPct } from '../../../ui/format'
 
 const RANGES = ['1Y', '3Y', '5Y']
 const MODELS = [
@@ -44,7 +44,6 @@ function whenVisible(signal) {
 }
 const MAX_POLLS = 160
 
-const signedPct = (n) => (n === null || n === undefined ? '—' : `${n > 0 ? '+' : n < 0 ? '−' : ''}${Math.abs(n).toFixed(2)}%`)
 
 const SKIP_TEXT = {
   price_above_threshold_not_met: 'price wasn’t above the trigger',

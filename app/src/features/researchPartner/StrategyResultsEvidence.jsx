@@ -1,12 +1,12 @@
 import { useEffect, useState } from 'react'
 import { getPaperForwardAccount, listPaperStrategyBacktests } from './researchPartnerApi'
 import { secureEvidenceUrl, strategyEvidenceView } from './strategyEvidenceView'
+import { money as dollars } from '../../ui/format'
 
 const missing = error => [error?.status, error?.statusCode, error?.response?.status].includes(404)
 const describe = error => error?.serverMessage || error?.message || 'Results could not be loaded'
 const metric = (value, suffix = '') => Number.isFinite(value) ? String(value) + suffix : 'Unavailable'
-const money = value => Number.isFinite(value)
-  ? value.toLocaleString('en-US', { style:'currency', currency:'USD' }) : 'Unavailable'
+const money = value => (Number.isFinite(value) ? dollars(value) : 'Unavailable')
 
 /** Source-backed explanation; never generates a causal AI narrative. */
 export default function StrategyResultsEvidence({ partnerId, strategy, onClose }) {

@@ -1,5 +1,5 @@
 import { useLayoutEffect, useRef, useState } from 'react'
-import { sessionDate } from '../format'
+import { sessionDate, signedPct, moneyWhole, money as dollars } from '../format'
 
 /**
  * Research charts: each draws exactly the numbers an analyst cited (or, for price, Alpha Engine's
@@ -7,9 +7,10 @@ import { sessionDate } from '../format'
  * plain-language caption, an accessible summary, and the numbers in a table for anyone who wants
  * them. Sized to their container so text stays legible on a phone.
  */
-const pct = (v, d = 1) => `${v >= 0 ? '+' : ''}${(v * 100).toFixed(d)}%`
+const pct = (v, d = 1) => signedPct(v * 100, d)
 const pctPlain = (v, d = 1) => `${(v * 100).toFixed(d)}%`
-const money = v => `$${v >= 1000 ? v.toLocaleString('en-US', { maximumFractionDigits: 0 }) : v.toFixed(2)}`
+// Chart labels drop cents from four-figure prices.
+const money = v => (v >= 1000 ? moneyWhole(v) : dollars(v))
 const HORIZON = Object.freeze({ 1: 'Next session', 5: 'Next week', 21: 'Next month', 63: 'Next quarter', 126: 'Six months', 252: 'Next year' })
 const sentence = s => { const t = String(s).replace(/_/g, ' ').toLowerCase(); return t.charAt(0).toUpperCase() + t.slice(1) }
 const monthYear = s => new Date(`${s}T12:00:00Z`).toLocaleDateString('en-US', { month: 'short', year: '2-digit', timeZone: 'UTC' }).replace(' ', " '")

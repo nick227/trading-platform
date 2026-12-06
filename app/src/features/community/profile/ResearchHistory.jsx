@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { sessionDate } from '../../../ui/format'
+import { sessionDate, ratioPct } from '../../../ui/format'
 import { loadProfileResearchHistory } from '../communityApi'
 
 /**
@@ -9,7 +9,7 @@ import { loadProfileResearchHistory } from '../communityApi'
  * first. Loaded on demand.
  */
 const HORIZON = Object.freeze({ weekly: 'week-ahead', monthly: 'month-ahead', quarterly: 'quarter-ahead', annual: 'year-ahead' })
-const pct = v => (typeof v === 'number' ? `${Math.round(v * 100)}%` : '?')
+const pct = v => (typeof v === 'number' ? ratioPct(v, 0) : '?')
 
 /** One history event as a headline and its detail. */
 export function historyLine(e) {

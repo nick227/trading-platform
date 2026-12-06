@@ -4,6 +4,7 @@ import whatWeTested from '../alphaEnginePublic/researchLedger.json'
 import { VERDICT } from '../alphaEnginePublic/data'
 import '../alphaEnginePublic/alphaEnginePublic.css'
 import './console.css'
+import { ratioPct } from '../../ui/format'
 
 /**
  * Admin engine console (/admin/alpha-engine): three panels only.
@@ -13,7 +14,7 @@ import './console.css'
  *   3. Research ledger   the same static list as the public page's "What we tested"
  * Reads existing endpoints only. Each panel loads on its own; a failed read shows a short note, never the raw error.
  */
-const pct = (x, d = 1) => (typeof x === 'number' ? `${(x * 100).toFixed(d)}%` : '—')
+const pct = ratioPct
 const utc = (iso) => (iso ? new Date(iso).toISOString().replace('T', ' ').slice(0, 16) + ' UTC' : '—')
 const STAGE_ORDER = ['market_data', 'discovery', 'predictions', 'ranges', 'evaluation']
 const STAGE_LABEL = { market_data: 'Market data', discovery: 'Discovery', predictions: 'Predictions', ranges: 'Ranges',

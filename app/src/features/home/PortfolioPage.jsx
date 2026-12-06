@@ -15,6 +15,7 @@ import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
 import './portfolio-page.css'
+import { OPEN_ORDER_STATUSES } from '../../ui/status'
 
 const COLUMNS = [
   { id: 'symbol', label: 'Holding', numeric: false },
@@ -118,7 +119,7 @@ export function sortPortfolioPositions(positions, column, direction = 'desc') {
   })
 }
 
-const PENDING = new Set(['queued', 'processing', 'submitted', 'partially_filled'])
+const PENDING = OPEN_ORDER_STATUSES
 
 function orderKind(sourceId) {
   if (sourceId === 'paper-wait:target') return 'Target price'

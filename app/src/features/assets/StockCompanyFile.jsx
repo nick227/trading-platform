@@ -1,7 +1,9 @@
 import { Link } from 'react-router-dom'
 import { EvidenceChart } from '../../ui/research/charts'
+import { ratioPct } from '../../ui/format'
 
-const pct = (v, d = 1) => (typeof v === 'number' && Number.isFinite(v) ? `${(v * 100).toFixed(d)}%` : null)
+// null drops a row the company file has no figure for.
+const pct = (v, d = 1) => (typeof v === 'number' && Number.isFinite(v) ? ratioPct(v, d) : null)
 const signed = v => (typeof v === 'number' && Number.isFinite(v) ? `${v >= 0 ? '+' : ''}${(v * 100).toFixed(1)}%` : null)
 
 /** The fundamentals chart series from the dossier's own quarterly history. */

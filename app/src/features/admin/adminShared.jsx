@@ -1,4 +1,5 @@
 import { Button, Field, Sheet } from '../../components/ui'
+import { money } from '../../ui/format'
 
 export const SCOPE_META = {
   customer: { label: 'Customer accounts', className: 'tl-scope-badge tl-scope-badge--customer' },
@@ -127,11 +128,8 @@ export function AdminConfirmDialog({
   )
 }
 
-export function formatMoney(value) {
-  const num = Number(value ?? 0)
-  if (!Number.isFinite(num)) return '—'
-  return `$${num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
-}
+// Admin money is the shared formatter: a missing amount is a dash, never $0.00.
+export const formatMoney = money
 
 export function formatDateTime(value) {
   if (!value) return '—'

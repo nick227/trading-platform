@@ -1,5 +1,5 @@
 import { Link } from 'react-router-dom'
-import { sessionDate } from '../format'
+import { sessionDate, money } from '../format'
 
 /**
  * Shared research-record pieces: corrections to findings, challenge threads, and expectations with
@@ -56,7 +56,7 @@ export function DebateThread({ thread, names = {} }) {
 
 const GRADE = Object.freeze({ pass: 'Passed', fail: 'Missed', void: 'Not gradeable' })
 const SELF = Object.freeze({ yes: 'Met (self-reviewed)', partly: 'Partly met (self-reviewed)', no: 'Missed (self-reviewed)', unclear: 'Unclear (self-reviewed)' })
-const usd = v => '$' + Number(v).toFixed(2)
+const usd = money
 
 /** An expectation written before the event, and how it turned out. */
 export function ExpectationResult({ item, who: author = null }) {

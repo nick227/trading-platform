@@ -24,11 +24,12 @@ import { describeAction, describeGuards, isResearchBot } from '../../../ui/descr
 import { strategyDisplayName } from '../../../ui/strategyPresentation'
 import { ago, dateTime, money, plural, sessionDate, shares, signedMoney, tone } from '../../../ui/format'
 import { useResource } from '../../../data/useResource'
+import { OPEN_ORDER_STATUSES } from '../../../ui/status'
 
 export const REFRESH_MS = 30_000
 export const fmtMoney = money
 const fmtWhen = dateTime
-const PENDING = new Set(['queued', 'processing', 'submitted', 'partially_filled', 'needs_reconciliation'])
+const PENDING = OPEN_ORDER_STATUSES
 const MAX_WATCHED = 6
 
 // ── 1. What does this bot do? ───────────────────────────────────────────────
