@@ -56,9 +56,9 @@ describe('ExperimentDetailPage', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('knn_conformal_v1 (range_5s, full)')).toBeInTheDocument()
-    expect(screen.getByText('Statistical Outcomes & Benchmark Comparison')).toBeInTheDocument()
+    expect(screen.getByText('Measured comparison vs baseline')).toBeInTheDocument()
     expect(screen.getAllByText('Interval Score').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getByText('Knowledge Graph Lineage')).toBeInTheDocument()
+    expect(screen.getByText('Connected research')).toBeInTheDocument()
     expect(screen.getByText('kNN stock hypothesis')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })

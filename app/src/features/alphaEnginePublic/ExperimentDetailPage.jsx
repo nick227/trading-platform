@@ -1,20 +1,21 @@
 import { Link, useParams } from 'react-router-dom'
+import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, loadRecord } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadRecord } from './data'
 import { MetricComparisonChart } from './SciCharts'
-import { Chip, Details, Section, Stats } from './parts'
+import { Details } from './parts'
 
-const STATUS_TONE = {
-  supported: 'pos',
-  pass: 'pos',
-  calibration: 'accent',
-  queued: 'accent',
-  running: 'accent',
-  experimental: 'warn',
-  open: 'warn',
-  unsupported: 'muted',
-  not_supported: 'muted',
-  closed: 'muted',
+const STATUS_LABEL = {
+  supported: 'Supported',
+  pass: 'Passed',
+  calibration: 'Calibration',
+  queued: 'Queued',
+  running: 'Running',
+  experimental: 'Open / Tentative',
+  open: 'Open',
+  unsupported: 'Did not hold',
+  not_supported: 'Did not hold',
+  closed: 'Closed',
 }
 
 function comparisonPairs(metrics = {}, baseline = {}) {
@@ -45,11 +46,6 @@ function flatStats(metrics = {}) {
     .slice(0, 16)
 }
 
-/**
- * Dedicated Experiment & Research Record Dossier (Req #3):
- * Displays hypothesis, methodology, pre-registration metadata, sample size, baseline comparison chart,
- * statistical outcomes, explicit limitations, and clickable 1-hop knowledge graph links.
- */
 export default function ExperimentDetailPage() {
   const { id } = useParams()
   const res = useSection(() => loadRecord(id), [id])
@@ -57,14 +53,13 @@ export default function ExperimentDetailPage() {
   if (res.status === 'loading') return <div className="aep-skeleton" aria-hidden="true" />
   if (res.status !== 'ready' || !res.data?.record) {
     return (
-      <Section id="record-not-found" title="Research record not found" lede="This identifier could not be resolved in the Alpha Engine registry.">
-        {() => (
-          <p>
-            <Link to="/alpha-engine/library">← Back to Research Library</Link> ·{' '}
-            <Link to="/alpha-engine/experiments">Laboratory Pipeline</Link>
-          </p>
-        )}
-      </Section>
+      <section className="aep-ed-empty" id="record-not-found">
+        <h2 className="rk-display-m">Research record not found</h2>
+        <p className="rk-prose">
+          <Link to="/alpha-engine/library">← Back to Library</Link> ·{' '}
+          <Link to="/alpha-engine/experiments">Pipeline</Link>
+        </p>
+      </section>
     )
   }
 
@@ -80,127 +75,101 @@ export default function ExperimentDetailPage() {
   const sample = r.sample ?? {}
 
   return (
-    <div data-testid="alpha-engine-record-detail">
+    <article className="rk-page--narrow aep-ed" data-testid="alpha-engine-record-detail">
       <nav className="aep-breadcrumb" aria-label="Record breadcrumb">
         <Link to="/alpha-engine/library">← Research Library</Link>
-        <span>/</span>
+        <span>·</span>
         <Link to="/alpha-engine/experiments">Pipeline</Link>
-        <span>/</span>
-        <code>{r.id}</code>
       </nav>
 
-      <header className="aep-dossier-head">
-        <div className="aep-lib-item__chips">
-          <Chip tone={STATUS_TONE[st] || 'muted'}>{r.status}</Chip>
-          <span className="aep-meta-tag">{String(r.category || r.record_kind || '').replace(/_/g, ' ')}</span>
-          {r.dataset ? <code className="aep-meta-code">{r.dataset}</code> : null}
-          {r.stage ? <code className="aep-meta-code">stage: {r.stage}</code> : null}
-          <span className="aep-meta-tag">Holdout: Untouched</span>
-        </div>
-        <h2 className="aep-dossier-title">{cleanScientificCopy(r.title)}</h2>
-        {r.hypothesis ? <p className="aep-dossier-hyp">{cleanScientificCopy(r.hypothesis)}</p> : null}
+      <header className="aep-ed-lead">
+        <p className="rk-kicker">
+          {STATUS_LABEL[st] ?? r.status} · {String(r.category || r.record_kind || '').replace(/_/g, ' ')}
+          {r.horizon_sessions ? ` · ${formatHorizonPlain(r.horizon_sessions)}` : ''}
+        </p>
+        <h2 className="rk-display-l">{tidyNumbers(cleanScientificCopy(r.title))}</h2>
+        {r.hypothesis ? <p className="rk-dek">{tidyNumbers(cleanScientificCopy(r.hypothesis))}</p> : null}
       </header>
 
-      <Stats
-        cols={4}
-        items={[
-          ['Sample / Folds', String(sample.folds ?? sample.independent_episodes ?? sample.n ?? sample.dates ?? '—'), sample.dates ? `${sample.dates} dates` : (r.lane ? `${r.lane} lane` : null)],
-          ['Horizon', r.horizon_sessions ? `${r.horizon_sessions} trading days` : 'Multi / Global', r.target ? `Target: ${r.target}` : null],
-          ['Requested by', r.requested_by_agent || 'Alpha Engine Lab', r.family ? `Family: ${r.family}` : null],
-          ['Dataset boundary', r.dataset || 'pit_v4', `Holdout lock: ${gov.holdout_lock_from ?? '2026-05-28'}`],
-        ]}
-      />
+      {pairs.length ? (
+        <section className="aep-ed-section" aria-labelledby="dossier-outcomes-head">
+          <SectionHead id="dossier-outcomes-head" title="Measured comparison vs baseline" />
+          <MetricComparisonChart
+            pairs={pairs}
+            candidateLabel={r.method || r.family || 'Experiment'}
+            baselineLabel={r.baseline?.name || r.baseline_name || 'Baseline'}
+          />
+          {r.vs_baseline && Object.keys(r.vs_baseline).length ? (
+            <p className="rk-meta" style={{ marginTop: '8px' }}>
+              Result vs baseline: diff {r.vs_baseline.diff ?? '—'} · t {r.vs_baseline.t ?? '—'} · {r.vs_baseline.better ? 'improved over baseline' : 'did not improve over baseline'}
+            </p>
+          ) : null}
+        </section>
+      ) : null}
 
-      <Section id="dossier-methodology" title="Methodology & Pre-Registration" lede="Fixed evaluation protocol recorded prior to statistical outcome inspection.">
-        {() => (
-          <div className="aep-dossier-grid">
-            <div className="aep-ov-panel">
-              <p><strong>Protocol:</strong> {cleanScientificCopy(r.methodology)}</p>
-              {r.inputs?.length ? <p className="tl-small"><strong>Inputs:</strong> <code>{r.inputs.join(', ')}</code></p> : null}
-              {r.baseline?.name || r.baseline_name ? <p className="tl-small"><strong>Benchmark baseline:</strong> <code>{r.baseline?.name || r.baseline_name}</code></p> : null}
-              {r.preregistration_hash ? <p className="tl-small"><strong>Pre-registration SHA-256:</strong> <code>{r.preregistration_hash}</code></p> : null}
-            </div>
-            {Array.isArray(r.limitations) && r.limitations.length ? (
-              <div className="aep-ov-banner" role="note">
-                <strong>Explicit Limitations &amp; Scope:</strong>
-                <ul className="aep-lib-limits">
-                  {r.limitations.map((lim, i) => <li key={i}>{cleanScientificCopy(lim)}</li>)}
-                </ul>
-              </div>
-            ) : null}
+      <section className="aep-ed-section" aria-labelledby="dossier-graph-head">
+        <SectionHead
+          id="dossier-graph-head"
+          title="Connected research"
+          action={<Link to="/alpha-engine/graph">Open Knowledge Graph →</Link>}
+        />
+        {neighbors.length ? (
+          <ul className="aep-ed-list">
+            {incoming.map((e, i) => (
+              <li key={`in-${i}`} className="aep-ed-row">
+                <div className="aep-ed-row__main">
+                  <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(e.record_id)}`}>
+                    {tidyNumbers(cleanScientificCopy(e.node_label || e.source))}
+                  </Link>
+                </div>
+                <span className="aep-ed-status">{e.edge_type.replace(/_/g, ' ')} ←</span>
+              </li>
+            ))}
+            {outgoing.map((e, i) => (
+              <li key={`out-${i}`} className="aep-ed-row">
+                <div className="aep-ed-row__main">
+                  <Link className="aep-row-link" to={`/alpha-engine/records/${encodeURIComponent(e.record_id)}`}>
+                    {tidyNumbers(cleanScientificCopy(e.node_label || e.target))}
+                  </Link>
+                </div>
+                <span className="aep-ed-status">→ {e.edge_type.replace(/_/g, ' ')}</span>
+              </li>
+            ))}
+          </ul>
+        ) : <p className="rk-meta">No connected records indexed for this item yet.</p>}
+      </section>
+
+      <Details label="Statistical table, methodology &amp; provenance">
+        <div className="aep-ed-meta-grid">
+          <div><span className="rk-meta">Dataset</span><strong>{r.dataset || 'pit_v4'}</strong></div>
+          <div><span className="rk-meta">Sample / Folds</span><strong>{String(sample.folds ?? sample.independent_episodes ?? sample.n ?? sample.dates ?? '—')}</strong></div>
+          <div><span className="rk-meta">Requested by</span><strong>{r.requested_by_agent || 'Alpha Engine Lab'}</strong></div>
+          <div><span className="rk-meta">Holdout lock</span><strong>{gov.holdout_lock_from ?? '2026-05-28'} (Untouched)</strong></div>
+        </div>
+        {r.methodology ? <p className="rk-prose">{cleanScientificCopy(r.methodology)}</p> : null}
+        {r.preregistration_hash ? <p className="rk-meta">Pre-registration SHA-256: <code>{r.preregistration_hash}</code></p> : null}
+        {Array.isArray(r.limitations) && r.limitations.length ? (
+          <ul>
+            {r.limitations.map((lim, i) => <li key={i} className="rk-meta">{cleanScientificCopy(lim)}</li>)}
+          </ul>
+        ) : null}
+        {metricRows.length ? (
+          <div className="aep-scroll">
+            <table className="tl-table">
+              <thead><tr><th>Statistic</th><th className="r">Value</th></tr></thead>
+              <tbody>
+                {metricRows.map(([k, v]) => (
+                  <tr key={k}>
+                    <td><code>{k}</code></td>
+                    <td className="r tl-num">{typeof v === 'number' ? (Math.abs(v) < 10 ? v.toFixed(4) : v.toLocaleString('en-US')) : String(v)}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
           </div>
-        )}
-      </Section>
-
-      <Section id="dossier-outcomes" title="Statistical Outcomes & Benchmark Comparison" lede="Empirical test statistics reported verbatim, whether significant or null.">
-        {() => (
-          <>
-            {pairs.length ? (
-              <MetricComparisonChart
-                pairs={pairs}
-                candidateLabel={r.method || r.family || 'Experiment'}
-                baselineLabel={r.baseline?.name || r.baseline_name || 'Baseline'}
-              />
-            ) : null}
-            {r.vs_baseline && Object.keys(r.vs_baseline).length ? (
-              <div className="aep-ov-banner" role="note">
-                <strong>Versus Baseline:</strong> diff = <span className="tl-num">{r.vs_baseline.diff ?? '—'}</span> · t = <span className="tl-num">{r.vs_baseline.t ?? '—'}</span> · better = <code>{String(r.vs_baseline.better)}</code>
-              </div>
-            ) : null}
-            {metricRows.length ? (
-              <div className="aep-scroll">
-                <table className="tl-table">
-                  <thead><tr><th>Statistic</th><th className="r">Value</th></tr></thead>
-                  <tbody>
-                    {metricRows.map(([k, v]) => (
-                      <tr key={k}>
-                        <td><code>{k}</code></td>
-                        <td className="r tl-num">{typeof v === 'number' ? (Math.abs(v) < 10 ? v.toFixed(4) : v.toLocaleString('en-US')) : String(v)}</td>
-                      </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
-            ) : <p className="tl-muted tl-small">No numeric outcome metrics published yet for this record.</p>}
-          </>
-        )}
-      </Section>
-
-      <Section id="dossier-graph" title="Knowledge Graph Lineage" lede="Navigate directly to connected hypotheses, datasets, experiments, and follow-up questions.">
-        {() => (
-          neighbors.length ? (
-            <div className="aep-ov-split">
-              <div className="aep-ov-panel">
-                <h3 className="aep-h4">Incoming &amp; Outgoing Links ({incoming.length + outgoing.length})</h3>
-                <ul className="aep-compact-list">
-                  {incoming.map((e, i) => (
-                    <li key={`in-${i}`}>
-                      <div className="aep-compact-list__main">
-                        <Chip tone="muted">{e.edge_type} ←</Chip>
-                        <span>{cleanScientificCopy(e.node_label || e.source)}</span>
-                      </div>
-                      <Link className="aep-compact-list__action" to={`/alpha-engine/records/${encodeURIComponent(e.record_id)}`}>Inspect →</Link>
-                    </li>
-                  ))}
-                  {outgoing.map((e, i) => (
-                    <li key={`out-${i}`}>
-                      <div className="aep-compact-list__main">
-                        <Chip tone="accent">→ {e.edge_type}</Chip>
-                        <span>{cleanScientificCopy(e.node_label || e.target)}</span>
-                      </div>
-                      <Link className="aep-compact-list__action" to={`/alpha-engine/records/${encodeURIComponent(e.record_id)}`}>Inspect →</Link>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            </div>
-          ) : <p className="tl-muted tl-small">No graph links indexed for this node yet.</p>
-        )}
-      </Section>
-
-      <Details>
-        <p className="tl-small tl-muted">Source reference: <code>{r.source_ref ?? '—'}</code> · Created: <code>{r.created_at ?? '—'}</code></p>
+        ) : null}
+        <p className="rk-meta">Record ID: <code>{r.id}</code> · Source: <code>{r.source_ref ?? '—'}</code></p>
       </Details>
-    </div>
+    </article>
   )
 }

@@ -41,10 +41,10 @@ describe('ExperimentsPipelineTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Living Research Pipeline')).toBeInTheDocument()
+    expect(await screen.findByText('Research Pipeline')).toBeInTheDocument()
     expect(screen.getByText('Volume trend dispersion in pit_v4')).toBeInTheDocument()
     expect(screen.getByText('knn_conformal_v1 (range_5s, full)')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('tab', { name: /Queued & Running/ }))
+    fireEvent.click(screen.getByRole('tab', { name: /Queued & running/ }))
     expect(screen.getByText('Volume trend dispersion in pit_v4')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
