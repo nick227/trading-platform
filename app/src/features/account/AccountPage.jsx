@@ -48,7 +48,7 @@ export default function AccountPage() {
 
       <section className="tl-section" aria-labelledby="profile-title">
         <div className="tl-section-head"><h2 className="tl-section-title" id="profile-title">Profile</h2></div>
-        <div className="tl-account-card">
+        <div className="tl-settings-identity">
           <div className="tl-account-card__identity">
             <div className="tl-account-card__avatar">
               {initials(user)}
@@ -58,28 +58,21 @@ export default function AccountPage() {
               <div className="tl-account-card__email">{user?.email || '—'}</div>
             </div>
           </div>
-
-          <div className="tl-account-card__footer" style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
-            <Link to="/profile/bots" className="tl-btn tl-btn--secondary tl-btn--sm">Bots</Link>
-            <Link to="/profile/lists" className="tl-btn tl-btn--secondary tl-btn--sm">Lists</Link>
-            <Link to="/schedule" className="tl-btn tl-btn--secondary tl-btn--sm">Schedule</Link>
-            <Link to="/profile/public" className="tl-btn tl-btn--secondary tl-btn--sm">
-              Public profiles &amp; publishing
-            </Link>
-            <Link to="/profiles" className="tl-btn tl-btn--quiet tl-btn--sm">
-              Browse community profiles
-            </Link>
-            <button
-              type="button"
-              className="tl-btn tl-btn--sm"
-              onClick={signOut}
-              disabled={signingOut}
-            >
-              {signingOut ? 'Signing out…' : 'Sign out'}
-            </button>
-          </div>
+          <button type="button" className="tl-btn tl-btn--quiet tl-btn--sm" onClick={signOut} disabled={signingOut}>
+            {signingOut ? 'Signing out…' : 'Sign out'}
+          </button>
         </div>
-        <form className="tl-account-card" style={{ marginTop: 12 }} onSubmit={async event => {
+        <nav className="tl-settings-links" aria-label="Your work">
+          <Link to="/profile/bots">Bots<span aria-hidden="true">→</span></Link>
+          <Link to="/profile/lists">Lists<span aria-hidden="true">→</span></Link>
+          <Link to="/schedule">Schedule<span aria-hidden="true">→</span></Link>
+          <Link to="/profile/public">Public profiles &amp; publishing<span aria-hidden="true">→</span></Link>
+        </nav>
+      </section>
+
+      <section className="tl-section" aria-labelledby="password-title">
+        <div className="tl-section-head"><h2 className="tl-section-title" id="password-title">Password</h2></div>
+        <form className="tl-settings-form" onSubmit={async event => {
           event.preventDefault()
           setPasswordMessage('')
           try {
@@ -91,7 +84,6 @@ export default function AccountPage() {
             setPasswordMessage(err.serverMessage || err.message || 'Password was not changed.')
           }
         }}>
-          <h3 className="tl-section-title">Password</h3>
           <label className="tl-trade-field" htmlFor="current-password">Current password
             <input id="current-password" className="tl-input" type="password" autoComplete="current-password" value={currentPassword} onChange={event => setCurrentPassword(event.target.value)} />
           </label>
@@ -138,10 +130,11 @@ export default function AccountPage() {
             <BrokerTab />
           </div>
         )}
-        {portfolios.length > 0 && <ul className="tl-list">
+        {portfolios.length > 0 && <p className="tl-meta tl-settings-label">Portfolios</p>}
+        {portfolios.length > 0 && <ul className="tl-settings-links">
           {portfolios.map(portfolio => (
             <li key={portfolio.id}>
-              <Link to={`/portfolio?portfolio=${portfolio.id}`}>{portfolioTypeLabel(portfolio.environment)}{portfolio.name ? ` · ${portfolio.name}` : ''}</Link>
+              <Link to={`/portfolio?portfolio=${portfolio.id}`}>{portfolioTypeLabel(portfolio.environment)}{portfolio.name ? ` · ${portfolio.name}` : ''}<span aria-hidden="true">→</span></Link>
             </li>
           ))}
         </ul>}
