@@ -41,12 +41,12 @@ export function layoutChart(chart) {
   const bounds = boundsOf(chart)
   const y = value => yOf(value, bounds)
   const levels = placePills([
-    { id: 'vah', price: chart.valueArea.vah, name: 'Value area high', role: 'VAH', tone: 'value' },
-    { id: 'poc', price: chart.valueArea.poc, name: 'Point of control', role: 'POC', tone: 'poc' },
-    { id: 'val', price: chart.valueArea.val, name: 'Value area low', role: 'VAL', tone: 'value' },
-    { id: 'zone-high', price: chart.lockedZone.high, name: 'Zone high', role: 'ZONE', tone: 'zone' },
-    { id: 'zone-low', price: chart.lockedZone.low, name: 'Zone low', role: 'ZONE', tone: 'zone' },
-    { id: 'invalid', price: chart.hardInvalidation, name: 'Invalidation', role: 'STOP', tone: 'invalid' }
+    { id: 'vah', price: chart.valueArea.vah, name: 'Yesterday high', role: 'HIGH', tone: 'value' },
+    { id: 'poc', price: chart.valueArea.poc, name: 'Yesterday middle', role: 'MID', tone: 'poc' },
+    { id: 'val', price: chart.valueArea.val, name: 'Yesterday low', role: 'LOW', tone: 'value' },
+    { id: 'zone-high', price: chart.lockedZone.high, name: 'Entry zone high', role: 'ENTRY', tone: 'zone' },
+    { id: 'zone-low', price: chart.lockedZone.low, name: 'Entry zone low', role: 'ENTRY', tone: 'zone' },
+    { id: 'invalid', price: chart.hardInvalidation, name: 'Stop if wrong', role: 'STOP', tone: 'invalid' }
   ].map(level => ({ ...level, lineY: y(level.price), tag: price(level.price) })))
 
   const slot = CHART.plotWidth / Math.max(chart.bars.length, 1)

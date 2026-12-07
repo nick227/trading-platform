@@ -11,10 +11,10 @@ function legendItems(chart) {
   const zone = `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
   const range = `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
   return [
-    { tone: 'zone', label: `Target Zone (${zone})` },
-    { tone: 'invalid', label: `Stop / Invalidation (${price(chart.hardInvalidation)})` },
-    { tone: 'poc', label: `Prior Midpoint (${price(chart.valueArea.poc)})` },
-    { tone: 'value', label: `Prior Range (${range})` }
+    { tone: 'zone', label: `Entry zone (${zone})` },
+    { tone: 'invalid', label: `Stop if wrong (${price(chart.hardInvalidation)})` },
+    { tone: 'poc', label: `Yesterday’s middle (${price(chart.valueArea.poc)})` },
+    { tone: 'value', label: `Yesterday’s range (${range})` }
   ]
 }
 
@@ -43,7 +43,7 @@ export default function DeskChart({ chart }) {
       <p className="desk-readout">{readout(active)}</p>
       <div className="desk-figure">
         <div className="desk-plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
-          <svg viewBox={`0 0 ${CHART.plotWidth} ${CHART.height}`} preserveAspectRatio="none" role="img" aria-label="Session bars with the target zone, value area, and invalidation">
+          <svg viewBox={`0 0 ${CHART.plotWidth} ${CHART.height}`} preserveAspectRatio="none" role="img" aria-label="Session bars with the entry zone, yesterday’s range, and stop">
             {layout.grid.map(y => (
               <line key={y} className="desk-grid" vectorEffect="non-scaling-stroke" x1="0" x2={CHART.plotWidth} y1={y} y2={y} />
             ))}

@@ -20,8 +20,10 @@ describe('chooseSession', () => {
     expect(chooseSession(boot, { symbol: 'MNQ' })).toEqual({ sessionId: 'open-two' })
   })
 
-  it('opens the MES session when that asset is selected', () => {
-    expect(chooseSession(boot, { symbol: 'MES' })).toEqual({ sessionId: 'mes-audited' })
+  it('starts a fresh MES session when the only MES run is already reviewed', () => {
+    expect(chooseSession(boot, { symbol: 'MES' })).toEqual({
+      create: { budgetProfileId: 'budget_prop_50k', replayPackId: 'p5' }
+    })
   })
 
   it('opens a fixture only when the address names its pack', () => {

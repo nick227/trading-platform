@@ -13,8 +13,10 @@ export function chooseSession(boot, { packQuery = null, symbol = 'MNQ' } = {}) {
   const packPool = pack ? [pack] : bySymbol
   const slugSet = new Set(packPool.map(item => item.slug))
   const pool = boot.sessions.filter(session => slugSet.has(session.packSlug))
-  const existing = pool.find(session => session.lifecycleState !== 'AUDITED') ?? pool[0]
-  if (existing) return { sessionId: existing.id }
+  const open = pool.find(session => session.lifecycleState !== 'AUDITED')
+  if (open) return { sessionId: open.id }
+  // Named pack QA may reopen an audited fixture. Symbol switches start a fresh desk session.
+  if (pack && pool[0]) return { sessionId: pool[0].id }
 
   const target = packPool[0]
   const budget = boot.budgets[0]

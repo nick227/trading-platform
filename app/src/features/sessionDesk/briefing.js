@@ -1,18 +1,28 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
 
-const MEANING = {
-  failed_auction_reversal: 'a reversal back inside the range after a stalled breakout',
-  value_reclaim_mean_reversion: 'a failed push that comes back through value',
-  range_breakout_squeeze: 'acceptance outside balance that holds',
-  liquidity_sweep_fade: "a mean-reversion pullback inside yesterday's range"
-}
-
-const WAIT = {
-  failed_auction_reversal: (zone, vol) => `Wait for a five-minute bar to test ${zone} with at least ${vol} contracts before acting.`,
-  value_reclaim_mean_reversion: (zone, vol) => `Wait for a five-minute bar to reclaim ${zone} with at least ${vol} contracts before acting.`,
-  range_breakout_squeeze: (zone, vol) => `Wait for a five-minute bar to hold through ${zone} with at least ${vol} contracts before acting.`,
-  liquidity_sweep_fade: (zone, vol) => `Wait for a five-minute bar to dip into ${zone} with at least ${vol} contracts and reject higher before acting.`
+/** One plain-English plan per playbook: what we want, what we wait for, when we quit. */
+const PLAN = {
+  failed_auction_reversal: {
+    idea: 'A breakout already stalled. We are looking to trade back into the prior range, not chase the break.',
+    wait: (zone, vol, stop) =>
+      `Wait for a 5-minute candle to test ${zone} with at least ${vol} contracts and reverse. If price pushes through ${stop}, stand down — the reversal failed.`
+  },
+  value_reclaim_mean_reversion: {
+    idea: 'Price poked outside yesterday’s range and is trying to come back in. We only trade the reclaim, not the poke.',
+    wait: (zone, vol, stop) =>
+      `Wait for a 5-minute candle to reclaim ${zone} with at least ${vol} contracts. If price falls back through ${stop}, the reclaim is dead.`
+  },
+  range_breakout_squeeze: {
+    idea: 'The market is trying to leave yesterday’s range and hold outside it. We want continuation, not a fake-out.',
+    wait: (zone, vol, stop) =>
+      `Wait for a 5-minute candle to hold through ${zone} with at least ${vol} contracts. If price slips back under ${stop}, the breakout failed.`
+  },
+  liquidity_sweep_fade: {
+    idea: 'We are not chasing a trend. We want a dip into the green entry zone, then a bounce back toward the middle of yesterday’s range.',
+    wait: (zone, vol, stop) =>
+      `Wait for a 5-minute candle to trade into ${zone}, print at least ${vol} contracts, and close higher. If price breaks ${stop}, the bounce idea is wrong — stop for the session.`
+  }
 }
 
 function zoneOf(chart) {
@@ -24,7 +34,7 @@ function rangeOf(chart) {
 }
 
 export function strategyTitle(playbookId) {
-  return PLAYBOOK_LABEL[playbookId] ?? 'Session Plan'
+  return PLAYBOOK_LABEL[playbookId] ?? 'Today’s plan'
 }
 
 export function formatSessionDay(sessionDate) {
@@ -50,27 +60,26 @@ export function formatCardWhen(isoStamp, sessionDate) {
 function planRules(snapshot) {
   const { chart, guardrails } = snapshot
   return [
-    { label: 'Target Zone', value: zoneOf(chart) },
-    { label: 'Stop', value: price(chart.hardInvalidation) },
-    { label: 'Min Volume', value: price(guardrails.minFiveMinVolume) },
-    { label: 'Window', value: `${guardrails.sessionWindowMinutes}m` },
-    { label: 'Max Losses', value: String(guardrails.maxConsecutiveLosses) }
+    { label: 'Entry zone', value: zoneOf(chart) },
+    { label: 'Stop if wrong', value: price(chart.hardInvalidation) },
+    { label: 'Min volume', value: price(guardrails.minFiveMinVolume) },
+    { label: 'Watch window', value: `${guardrails.sessionWindowMinutes} minutes` },
+    { label: 'Quit after', value: `${guardrails.maxConsecutiveLosses} losses` }
   ]
 }
 
 function morningBody(snapshot) {
   const { chart, context, guardrails } = snapshot
-  const symbol = snapshot.symbol ?? 'This market'
+  const name = snapshot.symbol ?? 'this market'
   const zone = zoneOf(chart)
   const stop = price(chart.hardInvalidation)
-  const meaning = MEANING[context.activePlaybookId] ?? 'the active session plan'
-  const wait = (WAIT[context.activePlaybookId] ?? WAIT.liquidity_sweep_fade)(zone, price(guardrails.minFiveMinVolume))
+  const plan = PLAN[context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
   const habit = guardrails.isMicroHabitMode
-    ? ' Position size is cut so this session practices the rules.'
+    ? ' Size is cut so this session is about following the rules, not maxing size.'
     : ''
   return [
-    `This morning on ${symbol}, price is working inside the ${rangeOf(chart)} value area, with the midpoint near ${price(chart.valueArea.poc)}. The plan is ${meaning}. Look for price to work the ${zone} band, and treat anything below ${stop} as the end of the idea.`,
-    `${wait}${habit}`
+    `Today’s focus is ${name}. Yesterday it mostly traded between ${rangeOf(chart)}, with the middle near ${price(chart.valueArea.poc)}. ${plan.idea} On the chart, green is the entry zone (${zone}) and red is the stop (${stop}).`,
+    `${plan.wait(zone, price(guardrails.minFiveMinVolume), stop)}${habit}`
   ]
 }
 
@@ -78,18 +87,19 @@ function statusBody(snapshot) {
   const { chart, context, fourGates, lifecycleState, standDownReason, guardrails } = snapshot
   const zone = zoneOf(chart)
   const vol = price(guardrails.minFiveMinVolume)
-  if (lifecycleState === 'AUDITED') return 'The session is reviewed. The stored record below is complete.'
+  const stop = price(chart.hardInvalidation)
+  if (lifecycleState === 'AUDITED') return 'This session is marked reviewed. The record below is locked.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
-  if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the move stalls or the target is hit.'
-  if (fourGates.qualified) return 'This five-minute bar qualifies. You may log the trade in R.'
+  if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the bounce stalls or the target is hit.'
+  if (fourGates.qualified) return 'This 5-minute candle meets the plan. You may log the trade in R.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
-  return (WAIT[context.activePlaybookId] ?? WAIT.liquidity_sweep_fade)(zone, vol)
+  return (PLAN[context.activePlaybookId] ?? PLAN.liquidity_sweep_fade).wait(zone, vol, stop)
 }
 
 /** Identity lines for the page header. No strategy prescription here. */
 export function pageIdentity(snapshot) {
   const day = formatSessionDay(snapshot.sessionDate)
-  const chart = snapshot.timeframe === '1h' ? 'Hourly Chart' : '5-Minute Chart'
+  const chart = snapshot.timeframe === '1h' ? 'Hourly chart' : '5-minute chart'
   return {
     instrument: instrumentLabel(snapshot.symbol),
     sessionLine: `${day} · ${chart}`
@@ -113,9 +123,9 @@ export function morningNote(snapshot) {
     paragraphs: morningBody(frozen),
     rules: planRules(frozen),
     provenance: snapshot.provenance?.isProxy
-      ? 'These prices come from a recorded replay session and stand in for the live contract.'
+      ? 'Prices below come from a recorded practice session that stands in for the live contract.'
       : snapshot.provenance?.isReplay
-        ? 'These prices come from a recorded replay session.'
+        ? 'Prices below come from a recorded practice session.'
         : 'Gamma here is a simple estimate.'
   }
 }

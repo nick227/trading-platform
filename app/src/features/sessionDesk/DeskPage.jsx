@@ -6,7 +6,7 @@ import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
-import { pageIdentity } from './briefing.js'
+import { formatSessionDay } from './briefing.js'
 import { INSTRUMENTS } from './instruments.js'
 import './sessionDesk.css'
 
@@ -62,34 +62,35 @@ export default function DeskPage() {
     if (body.tradeId) return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades/${body.tradeId}/close`, body))
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
   }
-  const identity = snapshot ? pageIdentity(snapshot) : null
+  const sessionLine = snapshot
+    ? `${formatSessionDay(snapshot.sessionDate)} · ${snapshot.timeframe === '1h' ? 'Hourly chart' : '5-minute chart'}`
+    : null
   const selectSymbol = next => {
-    const params = new URLSearchParams(searchParams)
-    params.set('symbol', next)
-    params.delete('pack')
-    setSearchParams(params)
+    setSearchParams({ symbol: next })
   }
 
   return (
     <main className="tl-page desk-page">
       {error && <p role="alert">{error}</p>}
       <header className="desk-identity">
-        <label className="desk-asset-switch">
-          <span className="desk-asset-label">Asset</span>
-          <select className="desk-asset-select" value={symbol} onChange={event => selectSymbol(event.target.value)}>
-            {INSTRUMENTS.map(item => (
-              <option key={item.symbol} value={item.symbol}>{item.label}</option>
-            ))}
-          </select>
-        </label>
-        {identity && (
-          <>
-            <h1 className="desk-instrument">{identity.instrument}</h1>
-            <p className="desk-session-line">{identity.sessionLine}</p>
-          </>
-        )}
+        <h1 className="desk-instrument">
+          <label className="desk-instrument-switch">
+            <span className="desk-sr">Choose asset</span>
+            <select
+              className="desk-instrument-select"
+              value={symbol}
+              aria-label="Asset"
+              onChange={event => selectSymbol(event.target.value)}
+            >
+              {INSTRUMENTS.map(item => (
+                <option key={item.symbol} value={item.symbol}>{item.label}</option>
+              ))}
+            </select>
+          </label>
+        </h1>
+        {sessionLine && <p className="desk-session-line">{sessionLine}</p>}
       </header>
-      {snapshot && !reviewed && (
+      {snapshot && (
         <section className="tl-card-shell desk-chart-card" aria-label="Price and levels">
           <DeskChart chart={snapshot.chart} />
         </section>

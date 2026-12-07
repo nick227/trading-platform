@@ -1,8 +1,8 @@
 export const PLAYBOOK_LABEL = {
-  failed_auction_reversal: 'Failed Breakout Reversal',
-  value_reclaim_mean_reversion: 'Value Reclaim',
-  range_breakout_squeeze: 'Range Breakout',
-  liquidity_sweep_fade: 'Range Reversal (Fade)'
+  failed_auction_reversal: 'Fade a failed breakout',
+  value_reclaim_mean_reversion: 'Buy the reclaim back inside',
+  range_breakout_squeeze: 'Hold the breakout',
+  liquidity_sweep_fade: 'Buy the bounce in the green zone'
 }
 
 export const SKIP_LABEL = {
@@ -14,11 +14,11 @@ export const SKIP_LABEL = {
 }
 
 export const BLOCK_COPY = {
-  REGIME: 'Blocked because the structure no longer matches the locked playbook.',
-  LOCATION: 'Blocked because price closed outside the target zone.',
-  PARTICIPATION: 'Blocked because volume is below the session floor.',
-  FLOW: 'Blocked because the bar did not confirm the playbook.',
-  STAND_DOWN: 'Blocked because new trades are closed for this session.'
+  REGIME: 'Skipped: the market shape no longer matches this morning’s plan.',
+  LOCATION: 'Skipped: that candle closed outside the green entry zone.',
+  PARTICIPATION: 'Skipped: volume on that candle was too light to trust.',
+  FLOW: 'Skipped: buyers/sellers did not confirm the setup on that candle.',
+  STAND_DOWN: 'Skipped: new trades are closed for this session.'
 }
 
 export const STAND_DOWN_LABEL = {
