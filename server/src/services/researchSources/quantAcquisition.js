@@ -159,7 +159,8 @@ export async function acquireQuantEvents({
     })
   }
 
-  const unseen = candidates.filter(c => !processedAccessions.has(c.quantEventKey))
+  const pitCandidates = candidates.filter(c => !asOfSession || !c.eventDate || c.eventDate <= asOfSession)
+  const unseen = pitCandidates.filter(c => !processedAccessions.has(c.quantEventKey))
   const graphSummary = graphPayload
     ? {
         contract: graphPayload.contract || 'alpha-engine-scientific-knowledge-graph/v1',
@@ -169,7 +170,7 @@ export async function acquireQuantEvents({
     : null
 
   return {
-    allCandidatesCount: candidates.length,
+    allCandidatesCount: pitCandidates.length,
     events: unseen,
     graphSummary,
     errors

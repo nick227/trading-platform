@@ -270,11 +270,17 @@ export async function loadCompanyResearchContext({
     where: { naturalKey }
   }).catch(() => null)
 
-  const dossierRevision = dossierEntry
-    ? await prismaClient?.researchLedgerRevision?.findFirst?.({
-        where: { entryId: dossierEntry.id, revision: dossierEntry.currentRevision }
-      }).catch(() => null)
-    : null
+  let dossierRevision = null
+  if (dossierEntry) {
+    const revList = await prismaClient?.researchLedgerRevision?.findMany?.({
+      where: { entryId: dossierEntry.id },
+      orderBy: { revision: 'desc' }
+    }).catch(() => []) ?? []
+    dossierRevision = revList.find(r => !asOfSession || !r.session || r.session <= asOfSession)
+      ?? (await prismaClient?.researchLedgerRevision?.findFirst?.({
+          where: { entryId: dossierEntry.id, revision: dossierEntry.currentRevision }
+        }).catch(() => null))
+  }
 
   const rawFindings = await prismaClient?.researchLedgerEntry?.findMany?.({
     where: {
@@ -559,6 +565,10 @@ export async function upsertCompanyDossier({
   const latestRev = await prismaClient?.researchLedgerRevision?.findFirst?.({
     where: { entryId: existing.id, revision: existing.currentRevision }
   }).catch(() => null)
+  // Historical revisions must never overwrite newer dossier state
+  if (latestRev?.session && session && latestRev.session > session) {
+    return { entry: existing, revision: existing.currentRevision, created: false, skippedOlderSession: true }
+  }
   const prevDossier = latestRev?.body?.dossier ?? {}
 
   const mergedDossier = {
@@ -632,7 +642,7 @@ export async function upsertCompanyDossier({
  * Recovers the complete historical metric timeline across all append-only revisions
  * of a company's dossier, preserving observations beyond the 20-metric active window.
  */
-export async function loadFullMetricHistory({ handle, symbol, prismaClient = prisma }) {
+export async function loadFullMetricHistory({ handle, symbol, asOfSession = null, prismaClient = prisma }) {
   const sym = String(symbol ?? '').toUpperCase().trim()
   const naturalKey = dossierNaturalKey(handle, sym)
   const dossierEntry = await prismaClient?.researchLedgerEntry?.findUnique?.({
@@ -647,6 +657,7 @@ export async function loadFullMetricHistory({ handle, symbol, prismaClient = pri
 
   const seen = new Map()
   for (const rev of revisions) {
+    if (asOfSession && rev.session && rev.session > asOfSession) continue
     for (const m of rev.body?.dossier?.reportedMetrics ?? []) {
       if (!m?.metricKey || !m?.fiscalPeriod) continue
       const key = `${m.metricKey}|${m.fiscalPeriod}|${m.accountingBasis || 'gaap'}|${m.accession || ''}`

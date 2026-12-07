@@ -252,7 +252,7 @@ export async function acquireMacroReleases({
       }
     }
 
-    const bounded = rows.filter(r => !asOfSession || r.observationDate <= asOfSession)
+    const bounded = rows.filter(r => !asOfSession || (r.observationDate <= asOfSession && (!r.realtimeStart || r.realtimeStart <= asOfSession)))
     if (bounded.length > 0) {
       const latest = bounded[bounded.length - 1]
       const prev = bounded.length >= 2 ? bounded[bounded.length - 2] : null
@@ -417,11 +417,12 @@ export async function acquireMacroReleases({
     errors.push(`FOMC RSS: ${err?.message ?? err}`)
   }
 
-  const unseenReleases = candidates.filter(c => !processedAccessions.has(c.releaseKey))
+  const pitCandidates = candidates.filter(c => !asOfSession || (c.observationDate <= asOfSession && c.releaseDate <= asOfSession && c.vintageDate <= asOfSession))
+  const unseenReleases = pitCandidates.filter(c => !processedAccessions.has(c.releaseKey))
   return {
     regimeSummary: ae.regimeSummary,
     coverageGaps: ae.gaps,
-    allCandidatesCount: candidates.length,
+    allCandidatesCount: pitCandidates.length,
     releases: unseenReleases,
     errors
   }

@@ -21,6 +21,68 @@ import { sha256Hex } from './sourceSecurity.js'
 const DEFAULT_ANALYST_MODEL = 'gpt-4o-mini'
 export const PLATFORM_AGENT_OWNER_KIND = 'platform_agent'
 
+export class BudgetCeilingExceededError extends Error {
+  constructor(message, spentUsd = 0, ceilingUsd = 0) {
+    super(message)
+    this.name = 'BudgetCeilingExceededError'
+    this.code = 'BUDGET_CEILING_EXCEEDED'
+    this.spentUsd = spentUsd
+    this.ceilingUsd = ceilingUsd
+  }
+}
+
+function estimateCallUsdFromUsage(usage = {}, model = '') {
+  if (Number.isFinite(Number(usage?.costUsd))) return Number(usage.costUsd)
+  const pt = Number(usage?.prompt_tokens ?? 0)
+  const ct = Number(usage?.completion_tokens ?? 0)
+  const isMini = String(model).includes('mini')
+  const inRate = isMini ? 0.15 / 1e6 : 2.50 / 1e6
+  const outRate = isMini ? 0.60 / 1e6 : 10.00 / 1e6
+  return pt * inRate + ct * outRate
+}
+
+/**
+ * Enforces a hard cumulative USD ceiling BEFORE every paid model call
+ * (including analyst drafting, Marcus verification, and revision retries).
+ */
+export function createProspectiveBudgetProvider({
+  provider,
+  maxCumulativeCostUsd = 1.0,
+  initialSpentUsd = 0
+} = {}) {
+  let spentUsd = Number(initialSpentUsd) || 0
+  let callsExecuted = 0
+  let callsBlocked = 0
+
+  return {
+    getBudgetState() {
+      return {
+        spentUsd: Math.round(spentUsd * 1e6) / 1e6,
+        maxCumulativeCostUsd,
+        remainingUsd: Math.max(0, Math.round((maxCumulativeCostUsd - spentUsd) * 1e6) / 1e6),
+        callsExecuted,
+        callsBlocked
+      }
+    },
+    async completeStructured(params = {}) {
+      const m = String(params.model || '')
+      const projectedMaxUsd = m.includes('gpt-4o') && !m.includes('mini') ? 0.035 : 0.015
+      if (spentUsd + projectedMaxUsd > maxCumulativeCostUsd + 1e-9) {
+        callsBlocked += 1
+        throw new BudgetCeilingExceededError(
+          `Prospective budget ceiling reached: spent $${spentUsd.toFixed(4)} + projected $${projectedMaxUsd.toFixed(4)} > $${maxCumulativeCostUsd.toFixed(2)}`,
+          spentUsd,
+          maxCumulativeCostUsd
+        )
+      }
+      const res = await provider.completeStructured(params)
+      callsExecuted += 1
+      spentUsd += estimateCallUsdFromUsage(res?.usage, res?.model || m)
+      return res
+    }
+  }
+}
+
 export function analystResearchModel(env = process.env) {
   return String(env?.RESEARCH_ANALYST_MODEL || DEFAULT_ANALYST_MODEL).trim()
 }
@@ -37,6 +99,9 @@ function buildCompactProvenance(prov = {}, result = {}, priorAttemptedVersions =
     ...(prov.section ? { section: String(prov.section).slice(0, 120) } : {}),
     acceptanceAt: prov.acceptanceAt ?? null,
     retrievedAt: prov.retrievedAt ?? null,
+    ...(result.executionMode === 'historical_backfill'
+      ? { executionMode: 'historical_backfill', backfill: true, originalSourceDate: prov.acceptanceAt ?? null }
+      : {}),
     parserVersion,
     attemptedParserVersions,
     extractionCompleteness: prov.extractionCompleteness ?? 'complete',
@@ -411,6 +476,8 @@ export async function runOriginalSourceWorkflows({
   currentParserVersion = SEC_PARSER_VERSION,
   forceReprocessAccessions = null,
   reprocessAbsentUnderNewParser = true,
+  executionMode = 'contemporaneous',
+  maxCumulativeCostUsd = null,
   fetchImpl = globalThis.fetch,
   log = console
 }) {
@@ -421,6 +488,10 @@ export async function runOriginalSourceWorkflows({
   if (typeof provider?.completeStructured !== 'function') {
     return { status: 'no_provider', runs: targetHandles.map(handle => ({ handle, status: 'skipped_no_provider' })) }
   }
+
+  const activeProvider = Number.isFinite(Number(maxCumulativeCostUsd)) && Number(maxCumulativeCostUsd) > 0
+    ? createProspectiveBudgetProvider({ provider, maxCumulativeCostUsd: Number(maxCumulativeCostUsd) })
+    : provider
 
   const analystModel = analystResearchModel(env)
   const verifierModel = marcusVerifierModel(env)
@@ -469,50 +540,51 @@ export async function runOriginalSourceWorkflows({
           followUpForms: handle === 'maya' ? ['8-K'] : ['10-K', '10-Q'],
           prismaClient
         })
-        companyContext.fullMetricHistory = await loadFullMetricHistory({ handle, symbol, prismaClient })
+        companyContext.fullMetricHistory = await loadFullMetricHistory({ handle, symbol, asOfSession: session, prismaClient })
 
         const res = await executeResearchLifecycle({
           runAnalysis: ({ revisionFeedback }) => {
             if (handle === 'maya') {
               return runMayaCorporateEvents({
                 symbol, asOfSession: session, retrievedCutoff, processedAccessions, includeNews,
-                companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
               })
             }
             if (handle === 'adrian') {
               return runAdrianCorporateRisk({
                 symbol, asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
               })
             }
             if (handle === 'victor') {
               return runVictorMacroeconomics({
                 asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, engine, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+                companyContext, engine, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
               })
             }
             if (handle === 'claire') {
               return runClaireCompetitiveIntelligence({
                 symbol, asOfSession: session, processedAccessions,
-                companyContext, prismaClient, modelClient: provider, model: analystModel, revisionFeedback
+                companyContext, prismaClient, modelClient: activeProvider, model: analystModel, revisionFeedback
               })
             }
             if (handle === 'julian') {
               return runJulianQuantitativeScience({
                 asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, engine, modelClient: provider, model: analystModel, revisionFeedback
+                companyContext, engine, modelClient: activeProvider, model: analystModel, revisionFeedback
               })
             }
             return runEleanorFundamentals({
               symbol, asOfSession: session, retrievedCutoff, processedAccessions,
-              companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+              companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
             })
           },
           recentRecords,
-          marcusModelClient: provider,
+          marcusModelClient: activeProvider,
           marcusModel: verifierModel,
           maxRevisions: 1
         })
+        res.executionMode = executionMode
 
         handleCostUsd += res.totalCostUsd ?? 0
         handleEvidenceCount += (res.evidenceItems ?? []).length
@@ -623,9 +695,11 @@ export async function runOriginalSourceWorkflows({
   return {
     status: 'ran',
     session,
+    executionMode,
     analystModel,
     marcusModel: verifierModel,
     includeNews,
+    ...(typeof activeProvider.getBudgetState === 'function' ? { budget: activeProvider.getBudgetState() } : {}),
     runs
   }
 }
