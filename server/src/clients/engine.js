@@ -1,4 +1,5 @@
 import { engineAvailability } from '../services/alphaEngineSessions.js'
+import { meterClient } from './engineReadMeter.js'
 import prisma from '../loaders/prisma.js'
 import { BoundedCache } from '../utils/boundedCache.js'
 
@@ -1214,6 +1215,9 @@ export const engineClient = {
     return engineFetch(`/api/engine/calendar?${params.toString()}`)
   }
 }
+
+// P4: count the reads actually made (observed consumption; see engineReadMeter.js). Results are unchanged.
+meterClient(engineClient)
 
 // Best-effort boot warm-up: the API can start before the engine. Retry only
 // unfinished entries, with bounded backoff; never report swallowed quote failures

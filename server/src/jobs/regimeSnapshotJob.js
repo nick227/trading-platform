@@ -1,4 +1,5 @@
 import prisma from '../loaders/prisma.js'
+import { recordEngineRead } from '../clients/engineReadMeter.js'
 
 function getEngineUrl() {
   return process.env.ENGINE_URL ?? 'http://localhost:8090'
@@ -43,7 +44,14 @@ export async function fetchAlphaEngineRegime(symbol) {
   const key = getInternalReadKey()
   if (key) headers['X-Internal-Key'] = key
 
-  const res = await fetch(url, { headers })
+  let res
+  try {
+    res = await fetch(url, { headers })
+  } catch (error) {
+    recordEngineRead('fetchAlphaEngineRegime', 'error')
+    throw error
+  }
+  recordEngineRead('fetchAlphaEngineRegime', res.ok ? 'ok' : 'error')
   const rawText = await res.text()
 
   let json

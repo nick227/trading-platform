@@ -167,7 +167,8 @@ They are not traced per read.
 |---|---|
 | `offered` | Research runs whose evidence pack included the output |
 | `cited` | Evidence first cited by an analyst |
-| `applied` | Scheduled evaluations whose inputs include the output |
+| `declared` | Scheduled evaluations whose declared inputs include the output (by design; renamed from `applied` in P4) |
+| `observed` | Alpha Engine reads actually made, per UTC day (P4; see below) |
 
 - Every production or shadow calculation and every finding is listed, so an unused output shows as zero.
 - It returns counts only, with no user, bot or portfolio identities.
@@ -175,3 +176,73 @@ They are not traced per read.
 
 **Known gap:** Alpha Engine findings do not yet publish a study period, so the anchor carries the sample size and says
 so. The P6 research build manifest supplies it.
+
+## Scheduling, readiness and execution history (P4)
+
+**Contract:** `tradeloom-schedule/v1` at `/api/alpha-engine/public/schedule`.
+
+**Code:**
+- `server/src/jobs/jobGraph.js`, `jobRuns.js`, `scheduledResearch.js` and `regimeTimingShadow.js`;
+- `server/src/clients/engineReadMeter.js`;
+- `server/src/services/scheduling/scheduleReport.js`.
+
+### Declared dependencies
+`JOB_GRAPH` lists each scheduled job with:
+- its time;
+- the Alpha Engine outputs it requires for the session;
+- other sources it reads itself;
+- its gate and retry policy;
+- whether it can change a simulated decision.
+
+Alpha Engine states availability per output (`readiness` in `alpha-engine-session/v1`):
+- `ready`, `on_request` and `artifact` count as available;
+- `pending`, `failed` and `not_tracked` do not.
+
+Trading Platform decides what each job requires.
+
+| Job | Gate | Requires from Alpha Engine | Decides |
+|---|---|---|---|
+| `ai_fleet_open` (9:50 AM ET) | clock | `session_close` | simulation |
+| `regime_snapshot` (4:15 PM ET) | clock | `market_regime` | simulation (risk gate) |
+| `ai_fleet_close` (6:30 PM ET, repeat 8:30 PM ET) | clock | `daily_bars`, `session_close`, `market_regime` | simulation |
+| `research_workflows` (7:30 PM ET) | **readiness**, 5 attempts 30 min apart | `daily_bars`, `market_regime`, `price_range`, `strategy_forward_evaluation`, `expectation_grades`, `base_rate_table`, `directional_hypotheses` | — |
+| `original_source_research` (7:30 PM ET) | clock | none; SEC filings fetched at run time (optional issuer lookup) | — |
+| `regime_timing_shadow` (after the analysts' readiness) | readiness | `market_regime` | — (observational) |
+
+- **Simulation jobs keep their clock.** P4 reports their dependencies and records their executions; it does not move
+  or gate them.
+- **Only research waits.** Waiting means bounded retries. A job that runs out of attempts records `gave_up` with the
+  outputs still missing.
+- **Original-source research does not wait for Alpha Engine.** It runs at its time for the exchange session, even when
+  Alpha Engine is late or down. A direct `runResearchWorkflows` call with Alpha Engine unavailable still runs it.
+- **Out of this graph, with their own cadence:**
+  - Alpha Engine's nightly lifecycle and publisher;
+  - the server's market-data and simulation loops;
+  - the worker's bot engine and order loop;
+  - the Session Desk, which does not call Alpha Engine.
+
+### Execution history
+`ScheduledJobRun` gets one row per attempt:
+- `running`, `completed`, `skipped`, `failed`, `waiting` or `gave_up`;
+- with session, attempt, reason, the readiness seen, a bounded result summary and duration.
+
+Recording never changes a job's result or error.
+
+### Regime timing (observational)
+- **What the risk gate reads:** the 4:15 PM ET snapshot, before Alpha Engine ingests the day, so on session S it sees
+  the regime as of S-1.
+- **The comparison:** once Alpha Engine is ready, `regime_timing_shadow` records the regime an after-engine snapshot
+  would read beside the one the gate used. It writes no `MarketRegime` row.
+- **The report:** `/schedule` summarises the sessions compared and how many had a different regime label.
+
+### Declared vs observed consumption
+- **Declared:**
+  - `engineOutputs.js`: what each client method reads;
+  - `jobGraph.js`: what each job requires;
+  - `BotEvaluation.details.inputs` (`basis: 'declared'`).
+- **Observed:**
+  - **What is counted:** `engineReadMeter` counts every outermost `engineClient` call (and the regime snapshot's direct
+    read) per UTC day, process (`api`, `worker`), method and outcome.
+  - **Where it goes:** it flushes to `EngineReadDay` every 5 minutes.
+  - **How it is reported:** `/usage` reports `observed` beside `declared`, attributing reads to outputs through the
+    method map. Methods that read only views are listed as `unmapped`.

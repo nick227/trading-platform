@@ -102,7 +102,7 @@ describe('bot evaluation inputs', () => {
 })
 
 describe('evidenceUsage', () => {
-  it('counts offered, cited and applied per output and session, with definitions, and lists unused outputs', async () => {
+  it('counts offered, cited, declared and observed per output and session, with definitions, and lists unused outputs', async () => {
     const db = createMemoryPrisma()
     const pack = { items: [{ ref: 'E1', kind: 'range_and_base_rates', cite: { type: 'engine', record: baseRates } }] }
     await db.researchRun.create({ data: { id: 'r1', ownerKind: 'platform_agent', ownerId: 'a', session: '2026-12-04', workflow: 'w', status: 'completed', evidence: offeredRecord(pack, { citedRefs: ['E1'] }) } })
@@ -111,6 +111,10 @@ describe('evidenceUsage', () => {
     await db.botEvaluation.create({ data: { id: 'v1', botId: 'b', portfolioId: 'p', session: '2026-12-04', evaluationKind: 'scheduled_rule', symbolScope: 'AAPL', symbolsEvaluated: [], outcome: 'hold', humanSummary: 'h',
       details: { inputs: decisionInputs('scheduled_rule', { session: '2026-12-04', regimeAsOf: '2026-12-03' }) } } })
 
+    db.engineReadDay = { findMany: async () => [
+      { day: '2026-12-04', process: 'worker', method: 'getRegime', outcome: 'ok', count: 2 },
+      { day: '2026-12-04', process: 'worker', method: 'fetchAlphaEngineRegime', outcome: 'ok', count: 1 },
+      { day: '2026-12-04', process: 'api', method: 'getRegime', outcome: 'error', count: 1 }] }
     // Real Prisma returns only selected fields; the memory store does not, so project here.
     for (const name of ['researchRun', 'researchLedgerEvidence', 'botEvaluation']) {
       const findMany = db[name].findMany.bind(db[name])
@@ -123,13 +127,18 @@ describe('evidenceUsage', () => {
     const [d4, d3] = u.sessions
     expect(d4.researchRuns).toMatchObject({ total: 1, withEvidenceRecord: 1 })
     expect(d4.offered).toEqual({ price_range: 1, base_rate_table: 1 })
-    expect(d4.applied).toMatchObject({ daily_bars: 1, session_close: 1, market_regime: 1 })
+    expect(d4.declared).toMatchObject({ daily_bars: 1, session_close: 1, market_regime: 1 })
     expect(d3.researchRuns.withEvidenceRecord).toBe(0)
     expect(d3.citations).toEqual({ total: 1, alphaEngine: 1, inferred: 1, other: 0 })
-    expect(u.outputs.market_regime).toMatchObject({ cited: 1, applied: 1, lastCited: '2026-12-03', lastApplied: '2026-12-04' })
-    expect(u.outputs.syntheses).toMatchObject({ offered: 0, cited: 0, applied: 0, class: 'synthesis' })
+    expect(u.outputs.market_regime).toMatchObject({ cited: 1, declared: 1, lastCited: '2026-12-03', lastDeclared: '2026-12-04' })
+    // Observed reads (EngineReadDay) are kept apart from declared inputs and attributed through the method map.
+    expect(u.outputs.market_regime).toMatchObject({ observed: 3, observedErrors: 1, lastObserved: '2026-12-04' })
+    expect(u.outputs.price_range.observed).toBe(0)
+    expect(u.observed.days[0]).toMatchObject({ day: '2026-12-04', reads: 3, errors: 1, byProcess: { worker: 3, api: 1 } })
+    expect(u.observed.days[0].byOutput.market_regime.byUse).toEqual({ application: 3 })
+    expect(u.outputs.syntheses).toMatchObject({ offered: 0, cited: 0, declared: 0, observed: 0, class: 'synthesis' })
     expect(u.outputs.rankings).toBeUndefined()
-    expect(Object.keys(u.definitions)).toEqual(expect.arrayContaining(['offered', 'cited', 'applied']))
+    expect(Object.keys(u.definitions)).toEqual(expect.arrayContaining(['offered', 'cited', 'declared', 'observed']))
   })
 
   it('serves the usage route', async () => {

@@ -1,21 +1,25 @@
 /**
  * Observed use of Alpha Engine outputs by Trading Platform (tradeloom-evidence-usage/v1), per session and per output.
  *
- * Three uses, each counted from stored records with its definition:
- *   offered  research runs whose evidence pack contained the output (ResearchRun.evidence, recorded since P3)
- *   cited    evidence items an analyst cited (ResearchLedgerEvidence, first citation per owner; class from
- *            provenance.outputs since P3, inferred from the recorded evidence kind before)
- *   applied  scheduled bot evaluations that read the output (BotEvaluation.details.inputs, recorded since P3)
+ * Declared and observed use are kept apart:
+ *   offered   research runs whose evidence pack contained the output (ResearchRun.evidence, recorded since P3)
+ *   cited     evidence items an analyst cited (ResearchLedgerEvidence, first citation per owner; class from
+ *             provenance.outputs since P3, inferred from the recorded source_ref before)
+ *   declared  scheduled bot evaluations whose declared inputs include the output (BotEvaluation.details.inputs,
+ *             basis 'declared': what the evaluation kind reads by design, not a traced read)
+ *   observed  Alpha Engine reads actually made, per UTC day (EngineReadDay, recorded since P4), attributed to outputs
+ *             through the client method map (clients/engineOutputs.js)
  *
  * Read-only aggregation; counts only (no user, bot or portfolio identities).
  */
-import { AE_OUTPUTS } from '../../clients/engineOutputs.js'
+import { AE_OUTPUTS, ENGINE_METHOD_OUTPUTS } from '../../clients/engineOutputs.js'
 import { USAGE_CONTRACT, citationOutputs } from './evidenceProvenance.js'
 
 const DEFINITIONS = Object.freeze({
   offered: 'research runs whose evidence pack included the output (one per run)',
   cited: 'evidence items first cited by an analyst that came from the output',
-  applied: 'scheduled bot evaluations whose recorded inputs include the output',
+  declared: 'scheduled bot evaluations whose declared inputs include the output (by design, not a traced read)',
+  observed: 'Alpha Engine reads actually made by Trading Platform, per UTC day, attributed through the client method map',
   researchRuns: 'research runs by status for the session',
   evaluations: 'scheduled bot evaluations for the session, and how many recorded their inputs'
 })
@@ -33,7 +37,8 @@ async function windowSessions(prisma, limit) {
 
 export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
   const sessions = await windowSessions(prisma, Math.max(1, Math.min(30, limit)))
-  const empty = { contract: USAGE_CONTRACT, generatedAt: new Date().toISOString(), definitions: DEFINITIONS, sessions: [], outputs: {} }
+  const empty = { contract: USAGE_CONTRACT, generatedAt: new Date().toISOString(), definitions: DEFINITIONS, sessions: [], outputs: {},
+    observed: { recordedSince: 'P4', days: [] } }
   if (!sessions.length) return empty
   const where = { session: { in: sessions } }
   const [runs, citations, evaluations] = await Promise.all([
@@ -46,14 +51,15 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
     session: s,
     researchRuns: { total: 0, byStatus: {}, withEvidenceRecord: 0 },
     evaluations: { total: 0, byKind: {}, withInputs: 0 },
-    offered: {}, cited: {}, applied: {},
+    offered: {}, cited: {}, declared: {},
     citations: { total: 0, alphaEngine: 0, inferred: 0, other: 0 }
   }]))
   const outputs = {}
   const touch = (id, use, session) => {
     const meta = AE_OUTPUTS[id] ?? {}
     const o = outputs[id] ??= { family: meta.family ?? null, class: meta.class ?? null, status: meta.status ?? null,
-      offered: 0, cited: 0, applied: 0, lastOffered: null, lastCited: null, lastApplied: null }
+      offered: 0, cited: 0, declared: 0, observed: 0, observedErrors: 0,
+      lastOffered: null, lastCited: null, lastDeclared: null, lastObserved: null }
     o[use] += 1
     const key = `last${use[0].toUpperCase()}${use.slice(1)}`
     if (!o[key] || session > o[key]) o[key] = session
@@ -86,15 +92,54 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
     const inputs = e.details?.inputs?.inputs
     if (!Array.isArray(inputs)) continue
     s.evaluations.withInputs += 1
-    for (const i of inputs) { bump(s.applied, i.output); touch(i.output, 'applied', e.session) }
+    for (const i of inputs) { bump(s.declared, i.output); touch(i.output, 'declared', e.session) }
   }
 
   // Every production or shadow calculation and every finding appears, used or not: an unused output is a result.
   for (const [id, meta] of Object.entries(AE_OUTPUTS)) {
     if (meta.status === 'legacy' || meta.status === 'internal') continue
-    outputs[id] ??= { family: meta.family, class: meta.class, status: meta.status, offered: 0, cited: 0, applied: 0,
-      lastOffered: null, lastCited: null, lastApplied: null }
+    outputs[id] ??= { family: meta.family, class: meta.class, status: meta.status, offered: 0, cited: 0, declared: 0,
+      observed: 0, observedErrors: 0, lastOffered: null, lastCited: null, lastDeclared: null, lastObserved: null }
   }
 
-  return { ...empty, sessions: sessions.map(s => bySession[s]), outputs }
+  const observed = await observedReads(prisma, { from: sessions.at(-1) })
+  for (const d of observed.days) {
+    for (const [id, v] of Object.entries(d.byOutput)) {
+      const o = outputs[id]
+      if (!o) continue
+      o.observed += v.reads
+      o.observedErrors += v.errors
+      if (v.reads && (!o.lastObserved || d.day > o.lastObserved)) o.lastObserved = d.day
+    }
+  }
+
+  return { ...empty, sessions: sessions.map(s => bySession[s]), outputs, observed }
+}
+
+/** Reads not made through engineClient, named as recorded by their callers. */
+const DIRECT_READS = Object.freeze({ fetchAlphaEngineRegime: { use: 'application', outputs: ['market_regime'] } })
+
+/** Observed Alpha Engine reads per UTC day (EngineReadDay), attributed to outputs through the method map. */
+export async function observedReads(prisma, { from = null } = {}) {
+  const rows = await prisma.engineReadDay?.findMany?.({
+    where: from ? { day: { gte: from } } : {}, orderBy: { day: 'desc' }, take: 5000
+  }).catch(() => null)
+  if (!rows) return { recordedSince: 'P4', days: [], unavailable: true }
+  const days = {}
+  for (const r of rows) {
+    const d = days[r.day] ??= { day: r.day, reads: 0, errors: 0, byProcess: {}, byMethod: {}, byOutput: {}, unmapped: {} }
+    const ok = r.outcome === 'ok'
+    d[ok ? 'reads' : 'errors'] += r.count
+    bump(d.byProcess, r.process, r.count)
+    const m = d.byMethod[r.method] ??= { reads: 0, errors: 0 }
+    m[ok ? 'reads' : 'errors'] += r.count
+    const map = ENGINE_METHOD_OUTPUTS[r.method] ?? DIRECT_READS[r.method]
+    if (!map || !map.outputs?.length) { bump(d.unmapped, r.method, r.count); continue }
+    for (const id of map.outputs) {
+      const o = d.byOutput[id] ??= { reads: 0, errors: 0, byUse: {} }
+      o[ok ? 'reads' : 'errors'] += r.count
+      if (ok) bump(o.byUse, map.use, r.count)
+    }
+  }
+  return { recordedSince: 'P4', days: Object.values(days).sort((a, b) => b.day.localeCompare(a.day)) }
 }
