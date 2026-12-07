@@ -190,6 +190,29 @@ export const demoSessionSpecs = Object.freeze([
       referencePrice: '21390.0000',
       hypotheticalR: null
     })])
+  }),
+  Object.freeze({
+    id: 'sess_demo_pack_05',
+    packSlug: 'pack_05_mes_range_fade',
+    budgetProfileId: 'budget_prop_50k',
+    sessionDate: '2026-01-10T00:00:00.000Z',
+    lifecycleState: 'AUDITED',
+    standDownReason: null,
+    planLockedAt: '2026-01-10T14:30:00.000Z',
+    consecutiveLosses: 0,
+    gates: Object.freeze([Object.freeze({
+      id: 'gate_demo_pack_05_pass',
+      barTimestamp: '2026-01-10T15:10:00.000Z',
+      cadence: 'FIVE_MIN',
+      regimeAligned: true,
+      inTargetLocation: true,
+      participationPassed: true,
+      flowConfirmed: true,
+      overallStatus: 'PASS',
+      blockReason: null
+    })]),
+    journal: Object.freeze([]),
+    skipped: Object.freeze([])
   })
 ])
 

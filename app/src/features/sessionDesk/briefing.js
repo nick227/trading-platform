@@ -1,28 +1,18 @@
-import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
-
-const INSTRUMENT = {
-  MNQ: 'MNQ · Micro E-mini Nasdaq-100 Futures'
-}
+import { BLOCK_COPY, STAND_DOWN_LABEL, price } from './copy.js'
+import { instrumentLabel } from './instruments.js'
 
 const MEANING = {
-  failed_auction_reversal: 'Reversal back inside the range after a stalled breakout',
-  value_reclaim_mean_reversion: 'Failed push that comes back through value',
-  range_breakout_squeeze: 'Acceptance outside balance that holds',
-  liquidity_sweep_fade: "Mean-reversion pullback inside yesterday's range"
-}
-
-const RULE = {
-  failed_auction_reversal: (zone, stop) => `Waiting for a flush into ${zone} that reclaims higher · Stop below ${stop}`,
-  value_reclaim_mean_reversion: (zone, stop) => `Waiting for a failed push that comes back through ${zone} · Stop below ${stop}`,
-  range_breakout_squeeze: (zone, stop) => `Waiting for acceptance through ${zone} that holds · Stop below ${stop}`,
-  liquidity_sweep_fade: (zone, stop) => `Waiting for a dip into ${zone} that rejects higher · Stop below ${stop}`
+  failed_auction_reversal: 'a reversal back inside the range after a stalled breakout',
+  value_reclaim_mean_reversion: 'a failed push that comes back through value',
+  range_breakout_squeeze: 'acceptance outside balance that holds',
+  liquidity_sweep_fade: "a mean-reversion pullback inside yesterday's range"
 }
 
 const WAIT = {
-  failed_auction_reversal: (zone, vol) => `Waiting for a 5m bar to test ${zone} with at least ${vol} contracts`,
-  value_reclaim_mean_reversion: (zone, vol) => `Waiting for a 5m bar to reclaim ${zone} with at least ${vol} contracts`,
-  range_breakout_squeeze: (zone, vol) => `Waiting for a 5m bar to hold through ${zone} with at least ${vol} contracts`,
-  liquidity_sweep_fade: (zone, vol) => `Waiting for a 5m bar to test ${zone} with at least ${vol} contracts`
+  failed_auction_reversal: (zone, vol) => `Wait for a five-minute bar to test ${zone} with at least ${vol} contracts before acting.`,
+  value_reclaim_mean_reversion: (zone, vol) => `Wait for a five-minute bar to reclaim ${zone} with at least ${vol} contracts before acting.`,
+  range_breakout_squeeze: (zone, vol) => `Wait for a five-minute bar to hold through ${zone} with at least ${vol} contracts before acting.`,
+  liquidity_sweep_fade: (zone, vol) => `Wait for a five-minute bar to dip into ${zone} with at least ${vol} contracts and reject higher before acting.`
 }
 
 function zoneOf(chart) {
@@ -33,76 +23,89 @@ function rangeOf(chart) {
   return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
 }
 
-function instrumentOf(snapshot) {
-  return INSTRUMENT[snapshot.symbol] ?? (snapshot.symbol ? `${snapshot.symbol}` : 'Instrument')
+export function formatSessionDay(sessionDate) {
+  if (!sessionDate) return 'Session date pending'
+  return new Date(`${sessionDate}T12:00:00.000Z`).toLocaleDateString('en-US', {
+    weekday: 'long', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
+  })
 }
 
-function sessionLine(snapshot) {
-  const day = snapshot.sessionDate
-    ? new Date(`${snapshot.sessionDate}T12:00:00.000Z`).toLocaleDateString('en-US', {
-      weekday: 'long', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC'
-    })
-    : 'Session date pending'
-  const bars = snapshot.timeframe === '1h' ? 'Hourly Bars' : '5-Minute Bars'
-  return `${day} · ${bars} · Single-Instrument Session`
+export function formatCardWhen(isoStamp, sessionDate) {
+  const stamp = isoStamp || (sessionDate ? `${sessionDate}T14:30:00.000Z` : null)
+  if (!stamp) return 'Time pending'
+  const at = new Date(stamp)
+  const day = at.toLocaleDateString('en-US', {
+    weekday: 'long', month: 'short', day: 'numeric', year: 'numeric', timeZone: 'America/New_York'
+  })
+  const time = at.toLocaleTimeString('en-US', {
+    hour: 'numeric', minute: '2-digit', hour12: true, timeZone: 'America/New_York'
+  })
+  return `${day} · ${time}`
 }
 
-function summaryFor(snapshot) {
-  const { chart, context } = snapshot
-  const name = PLAYBOOK_LABEL[context.activePlaybookId] ?? 'Session setup'
-  const meaning = MEANING[context.activePlaybookId] ?? 'Named setup for this session'
+function morningBody(snapshot) {
+  const { chart, context, guardrails } = snapshot
+  const symbol = snapshot.symbol ?? 'This market'
   const zone = zoneOf(chart)
   const stop = price(chart.hardInvalidation)
-  const symbol = snapshot.symbol ?? 'Price'
-  return `${symbol} is working inside ${rangeOf(chart)} (midpoint ${price(chart.valueArea.poc)}). ${name}: ${meaning}. Play the ${zone} band; stop below ${stop}.`
+  const meaning = MEANING[context.activePlaybookId] ?? 'the active session plan'
+  const wait = (WAIT[context.activePlaybookId] ?? WAIT.liquidity_sweep_fade)(zone, price(guardrails.minFiveMinVolume))
+  const habit = guardrails.isMicroHabitMode
+    ? ' Position size is cut so this session practices the rules.'
+    : ''
+  return [
+    `This morning on ${symbol}, price is working inside the ${rangeOf(chart)} value area, with the midpoint near ${price(chart.valueArea.poc)}. The plan is ${meaning}. Look for price to work the ${zone} band, and treat anything below ${stop} as the end of the idea.`,
+    `${wait} Session limits are a maximum of ${guardrails.maxConsecutiveLosses} losses, a ${guardrails.sessionWindowMinutes}-minute window, and a ${price(guardrails.minFiveMinVolume)}-contract minimum on the five-minute bar.${habit}`
+  ]
 }
 
-function statusFor(snapshot) {
+function statusBody(snapshot) {
   const { chart, context, fourGates, lifecycleState, standDownReason, guardrails } = snapshot
   const zone = zoneOf(chart)
   const vol = price(guardrails.minFiveMinVolume)
-  if (lifecycleState === 'AUDITED') return 'Session reviewed. The record below is what was stored.'
+  if (lifecycleState === 'AUDITED') return 'The session is reviewed. The stored record below is complete.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
-  const drift = context.hourlyDriftNote ? ` ${context.hourlyDriftNote}` : ''
-  if (lifecycleState === 'ACTIVE_TRADE') return `A trade is open. Close it in R when the move stalls or the target is hit.${drift}`
-  if (fourGates.qualified) return `This bar qualifies. You may log the trade in R.${drift}`
-  if (fourGates.blockedByGate) return `${BLOCK_COPY[fourGates.blockedByGate]}${drift}`
-  const wait = WAIT[context.activePlaybookId] ?? WAIT.liquidity_sweep_fade
-  return `${wait(zone, vol)}.${drift}`
+  if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the move stalls or the target is hit.'
+  if (fourGates.qualified) return 'This five-minute bar qualifies. You may log the trade in R.'
+  if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
+  return (WAIT[context.activePlaybookId] ?? WAIT.liquidity_sweep_fade)(zone, vol)
 }
 
-/** Plain-English morning brief from fixed snapshot fields. */
-export function morningNote(snapshot) {
-  const { chart, context, guardrails, provenance } = snapshot
-  const zone = zoneOf(chart)
-  const stop = price(chart.hardInvalidation)
-  const name = PLAYBOOK_LABEL[context.activePlaybookId] ?? 'Session setup'
-  const rule = (RULE[context.activePlaybookId] ?? RULE.liquidity_sweep_fade)(zone, stop)
-  const habit = guardrails.isMicroHabitMode ? ' Size is cut so the session practices the rules.' : ''
-  const source = provenance.isProxy
-    ? 'Replay session · Proxy prices · Approximate gamma'
-    : provenance.isReplay
-      ? 'Replay session · Approximate gamma'
-      : 'Approximate gamma'
+/** Identity lines for the page header. No strategy prescription here. */
+export function pageIdentity(snapshot) {
+  const day = formatSessionDay(snapshot.sessionDate)
+  const chart = snapshot.timeframe === '1h' ? 'Hourly Chart' : '5-Minute Chart'
   return {
-    instrument: instrumentOf(snapshot),
-    sessionLine: sessionLine(snapshot),
-    strategy: { name, rule },
-    summary: summaryFor(snapshot),
-    status: statusFor(snapshot),
-    guardrails: `Max ${guardrails.maxConsecutiveLosses} losses · ${guardrails.sessionWindowMinutes}m window · ${price(guardrails.minFiveMinVolume)}-contract minimum${habit}`,
-    provenance: source
+    instrument: instrumentLabel(snapshot.symbol),
+    sessionLine: `${day} · ${chart}`
   }
 }
 
-/** The note written once, before any bar is stepped. Later calls do not rewrite it. */
+/** Frozen morning plan fields used by the message log. */
+export function morningNote(snapshot) {
+  return {
+    instrument: instrumentLabel(snapshot.symbol),
+    sessionLine: pageIdentity(snapshot).sessionLine,
+    paragraphs: morningBody({
+      ...snapshot,
+      lifecycleState: 'PRE_MARKET_LOCK',
+      standDownReason: null,
+      context: { ...snapshot.context, hourlyDriftNote: null },
+      fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
+      guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
+    }),
+    provenance: snapshot.provenance?.isProxy
+      ? 'These prices come from a recorded replay session and stand in for the live contract.'
+      : snapshot.provenance?.isReplay
+        ? 'These prices come from a recorded replay session.'
+        : 'Gamma here is a simple estimate.'
+  }
+}
+
 export function nightlyNote(snapshot) {
-  return morningNote({
-    ...snapshot,
-    lifecycleState: 'PRE_MARKET_LOCK',
-    standDownReason: null,
-    context: { ...snapshot.context, hourlyDriftNote: null },
-    fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
-    guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
-  })
+  return morningNote(snapshot)
+}
+
+export function liveStatus(snapshot) {
+  return statusBody(snapshot)
 }

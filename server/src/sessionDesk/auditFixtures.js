@@ -31,7 +31,7 @@ export function auditDeskFixtures() {
   const slugs = new Set()
   const packs = new Map(replayPacks.map(pack => [pack.slug, pack]))
 
-  if (replayPacks.length !== 4) errors.push('expected 4 replay packs')
+  if (replayPacks.length !== 5) errors.push('expected 5 replay packs')
 
   for (const pack of replayPacks) {
     if (slugs.has(pack.slug)) errors.push(`duplicate slug ${pack.slug}`)

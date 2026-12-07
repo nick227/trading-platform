@@ -11,7 +11,7 @@ const migrationPath = join(
 )
 
 describe('session desk fixtures', () => {
-  it('accepts the four packs and their scripted sessions', () => {
+  it('accepts the replay packs and their scripted sessions', () => {
     expect(auditDeskFixtures()).toEqual([])
   })
 

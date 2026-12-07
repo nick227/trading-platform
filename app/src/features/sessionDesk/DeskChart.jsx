@@ -1,24 +1,18 @@
 import { useState } from 'react'
 import { CHART, layoutChart } from './chartGeometry.js'
-import { clock, price } from './copy.js'
-
-function sourceLabel(provenance) {
-  if (provenance?.isProxy) return 'Replay · Proxy'
-  return 'Replay'
-}
+import { price } from './copy.js'
 
 function readout(bar) {
-  if (!bar) return ''
-  return `O ${price(bar.open)} · H ${price(bar.high)} · L ${price(bar.low)} · C ${price(bar.close)} · Vol ${price(bar.volume)}`
+  if (!bar) return 'Hover a candle to read Open, High, Low, Close, and Volume.'
+  return `Open ${price(bar.open)} · High ${price(bar.high)} · Low ${price(bar.low)} · Close ${price(bar.close)} · Volume ${price(bar.volume)}`
 }
 
 /** Bars on the left, price pills pinned to an 84px spine on the right. */
-export default function DeskChart({ chart, provenance, strategy }) {
+export default function DeskChart({ chart }) {
   const layout = layoutChart(chart)
   const review = layout.bars.find(bar => bar.isBarUnderReview) ?? layout.bars.at(-1) ?? null
   const [hover, setHover] = useState(null)
   const active = hover ?? review
-  const focus = active && review && active.timestamp === review.timestamp ? '5m Bars Under Review' : clock(active?.timestamp)
   const onMove = event => {
     const rect = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - rect.left) / rect.width * CHART.plotWidth
@@ -27,16 +21,7 @@ export default function DeskChart({ chart, provenance, strategy }) {
   }
   return (
     <figure className="desk-chart">
-      <header className="desk-chart-head">
-        <div>
-          <p className="desk-chart-title">{strategy?.name}</p>
-          <p className="desk-chart-purpose">{strategy?.rule}</p>
-        </div>
-        <div className="desk-chart-meta">
-          <span>{sourceLabel(provenance)} · {focus}</span>
-          <span className="desk-readout">{readout(active)}</span>
-        </div>
-      </header>
+      <p className="desk-readout">{readout(active)}</p>
       <div className="desk-figure">
         <div className="desk-plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
           <svg viewBox={`0 0 ${CHART.plotWidth} ${CHART.height}`} preserveAspectRatio="none" role="img" aria-label="Session bars with the target zone, value area, and invalidation">

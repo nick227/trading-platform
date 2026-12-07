@@ -6,13 +6,14 @@ import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
-import { nightlyNote } from './briefing.js'
-import { dayHelperLines } from './dayHelper.js'
+import { pageIdentity } from './briefing.js'
+import { INSTRUMENTS } from './instruments.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
-  const [searchParams] = useSearchParams()
+  const [searchParams, setSearchParams] = useSearchParams()
   const packQuery = searchParams.get('pack')
+  const symbol = (searchParams.get('symbol') || 'MNQ').toUpperCase()
   const [snapshot, setSnapshot] = useState(null)
   const [audit, setAudit] = useState(null)
   const [error, setError] = useState('')
@@ -23,7 +24,7 @@ export default function DeskPage() {
     setSnapshot(null)
     setError('')
     get('/session-desk/bootstrap').then(async data => {
-      const choice = chooseSession(data, packQuery)
+      const choice = chooseSession(data, { packQuery, symbol })
       if (choice.error) throw Object.assign(new Error(choice.error), { serverMessage: choice.error })
       const next = choice.sessionId
         ? await get(`/session-desk/sessions/${choice.sessionId}`)
@@ -31,7 +32,7 @@ export default function DeskPage() {
       if (!cancel) setSnapshot(next)
     }).catch(err => { if (!cancel) setError(err.serverMessage || err.message) })
     return () => { cancel = true }
-  }, [packQuery])
+  }, [packQuery, symbol])
 
   useEffect(() => {
     if (!snapshot) { setAudit(null); return undefined }
@@ -61,28 +62,43 @@ export default function DeskPage() {
     if (body.tradeId) return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades/${body.tradeId}/close`, body))
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
   }
-  const note = snapshot ? nightlyNote(snapshot) : null
+  const identity = snapshot ? pageIdentity(snapshot) : null
+  const selectSymbol = next => {
+    const params = new URLSearchParams(searchParams)
+    params.set('symbol', next)
+    params.delete('pack')
+    setSearchParams(params)
+  }
 
   return (
     <main className="tl-page desk-page">
       {error && <p role="alert">{error}</p>}
-      {snapshot && note && (
-        <header className="desk-identity">
-          <h1 className="desk-instrument">{note.instrument}</h1>
-          <p className="desk-session-line">{note.sessionLine}</p>
-        </header>
-      )}
+      <header className="desk-identity">
+        <label className="desk-asset-switch">
+          <span className="desk-asset-label">Asset</span>
+          <select className="desk-asset-select" value={symbol} onChange={event => selectSymbol(event.target.value)}>
+            {INSTRUMENTS.map(item => (
+              <option key={item.symbol} value={item.symbol}>{item.label}</option>
+            ))}
+          </select>
+        </label>
+        {identity && (
+          <>
+            <h1 className="desk-instrument">{identity.instrument}</h1>
+            <p className="desk-session-line">{identity.sessionLine}</p>
+          </>
+        )}
+      </header>
       {snapshot && !reviewed && (
         <section className="tl-card-shell desk-chart-card" aria-label="Price and levels">
-          <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} strategy={note.strategy} />
+          <DeskChart chart={snapshot.chart} />
         </section>
       )}
       {snapshot && (
-        <section className="tl-card-shell desk-brief-card" aria-label="Morning note">
+        <section className="desk-log-panel" aria-label="Session messages">
           <DeskBrief
-            note={note}
-            lines={dayHelperLines(snapshot, audit?.gates)}
             snapshot={snapshot}
+            gates={audit?.gates}
             busy={busy}
             onStep={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/step-bar`, {}))}
             onStandDown={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'manual' }))}

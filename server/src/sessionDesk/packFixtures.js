@@ -108,6 +108,32 @@ export const replayPacks = Object.freeze([
     footprints: [
       flow('2026-01-09T16:00:00.000Z', 28000, -600, 21388, 90, 140, 0.25)
     ]
+  },
+  {
+    id: 'pack_05_mes_range_fade',
+    slug: 'pack_05_mes_range_fade',
+    title: 'MES range fade',
+    symbol: 'MES',
+    structureState: 'balanced',
+    volatilityState: 'neutral',
+    calculationType: 'naive',
+    isProxy: false,
+    isReplay: true,
+    activePlaybookId: 'liquidity_sweep_fade',
+    suppressedPlaybooks: ['failed_auction_reversal', 'range_breakout_squeeze'],
+    levels: {
+      vah: 5920, poc: 5900, val: 5880,
+      zoneHigh: 5910, zoneLow: 5890, hardInvalidation: 5870,
+      gammaFlip: 5900, callWall: 5980, putWall: 5840
+    },
+    bars: [
+      bar('2026-01-10T15:00:00.000Z', 5900, 5918, 5892, 5914, 22000),
+      bar('2026-01-10T15:05:00.000Z', 5914, 5922, 5888, 5916, 21000),
+      bar('2026-01-10T15:10:00.000Z', 5896, 5905, 5884, 5890, 24000)
+    ],
+    footprints: [
+      flow('2026-01-10T15:10:00.000Z', 24000, 900, 5894, 410, 30, 0.72)
+    ]
   }
 ])
 

@@ -46,6 +46,7 @@ export async function bootstrap(prisma, userId) {
       id: pack.id,
       slug: pack.slug,
       title: pack.title,
+      symbol: pack.symbol,
       structureState: pack.structureState,
       volatilityState: pack.volatilityState,
       isReplay: pack.isReplay,
@@ -54,7 +55,11 @@ export async function bootstrap(prisma, userId) {
     sessions: sessions.map(session => ({
       id: session.id,
       packSlug: session.replayPack.slug,
-      lifecycleState: session.lifecycleState
+      symbol: session.replayPack.symbol,
+      lifecycleState: session.lifecycleState,
+      sessionDate: session.sessionDate instanceof Date
+        ? session.sessionDate.toISOString().slice(0, 10)
+        : String(session.sessionDate).slice(0, 10)
     }))
   }
 }

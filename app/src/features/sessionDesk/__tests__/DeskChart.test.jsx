@@ -12,28 +12,16 @@ const chart = {
 }
 
 describe('desk candlestick', () => {
-  it('pins value, zone, and invalidation prices to the right edge and leaves gamma off the figure', () => {
-    render(
-      <DeskChart
-        chart={chart}
-        provenance={{ isReplay: true, isProxy: true }}
-        strategy={{ name: 'Failed Breakout Reversal', rule: 'Waiting for a flush into 21,322–21,348 that reclaims higher · Stop below 21,295' }}
-      />
-    )
+  it('keeps a full-word readout and leaves strategy prescription off the chart', () => {
+    render(<DeskChart chart={chart} />)
     expect(screen.getByRole('img', { name: /target zone, value area, and invalidation/i })).toBeInTheDocument()
-    expect(screen.getByText('Failed Breakout Reversal')).toBeInTheDocument()
-    expect(screen.getByText(/Stop below 21,295/)).toBeInTheDocument()
-    expect(screen.queryByText(/Liquidity-Sweep Fade ·/)).not.toBeInTheDocument()
+    expect(screen.getByText(/Open 21,355 · High 21,362 · Low 21,322 · Close 21,348 · Volume 31,000/)).toBeInTheDocument()
+    expect(screen.queryByText(/Replay/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Under Review/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Range Reversal/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Value area high 21,480')).toBeInTheDocument()
-    expect(screen.getByLabelText('Point of control 21,420')).toBeInTheDocument()
-    expect(screen.getByLabelText('Value area low 21,365')).toBeInTheDocument()
-    expect(screen.getByLabelText('Zone high 21,348')).toBeInTheDocument()
-    expect(screen.getByLabelText('Zone low 21,322')).toBeInTheDocument()
     expect(screen.getByLabelText('Invalidation 21,295')).toBeInTheDocument()
     expect(screen.queryByText(/Gamma flip/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Call wall/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Put wall/)).not.toBeInTheDocument()
-    expect(screen.getByText(/Replay · Proxy · 5m Bars Under Review/)).toBeInTheDocument()
   })
 
   it('separates price pills that would land on the same row', () => {
