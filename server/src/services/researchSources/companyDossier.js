@@ -16,6 +16,40 @@ export const VALID_PERIOD_TYPES = Object.freeze(['quarter', 'ytd', 'annual', 'po
 export const VALID_METRIC_UNITS = Object.freeze(['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER'])
 export const VALID_ACCOUNTING_BASES = Object.freeze(['gaap', 'non_gaap', 'operational', 'guidance'])
 export const VALID_STATEMENT_STATUSES = Object.freeze(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded', 'indeterminate'])
+export const VALID_RISK_STATUSES = Object.freeze(['new', 'escalated', 'quantified', 'unchanged', 'superseded', 'omitted_unverified'])
+
+export function makeRiskId(title) {
+  return `risk_${sha256Hex(String(title ?? '').toLowerCase().trim()).slice(0, 8)}`
+}
+
+function mergeDisclosedRisks({ incoming = [], existing = [], accession = null, period = null }) {
+  const byId = new Map()
+  for (const r of existing) {
+    if (!r?.title) continue
+    const id = r.riskId || makeRiskId(r.title)
+    // Omitted disclosures must NEVER be marked resolved without explicit evidence
+    const nextStatus = r.status === 'superseded' ? 'superseded' : 'omitted_unverified'
+    byId.set(id, { ...r, riskId: id, status: nextStatus })
+  }
+  for (const r of incoming) {
+    if (!r?.title) continue
+    const title = String(r.title).trim().slice(0, 240)
+    const id = r.riskId || makeRiskId(title)
+    const prev = byId.get(id)
+    const status = VALID_RISK_STATUSES.includes(r.status) ? r.status : (prev ? 'escalated' : 'new')
+    byId.set(id, {
+      riskId: id,
+      category: r.category ? String(r.category).trim().slice(0, 60) : (prev?.category ?? 'operational'),
+      title,
+      status,
+      quantifiedExposure: r.quantifiedExposure ? String(r.quantifiedExposure).trim().slice(0, 160) : (prev?.quantifiedExposure ?? null),
+      accession: accession || prev?.accession || null,
+      period: period || prev?.period || null,
+      citedRef: r.citedRef ? String(r.citedRef).trim().slice(0, 20) : null
+    })
+  }
+  return [...byId.values()].slice(-15)
+}
 export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
 
 export function dossierNaturalKey(handle, symbol) {
@@ -276,6 +310,12 @@ export async function loadCompanyResearchContext({
       lines.push(`- [MANAGEMENT_STATEMENT id=${id} status=${m.status || 'open'}${m.targetPeriod ? ` target=${m.targetPeriod}` : ''}] ${m.text}`)
     }
   }
+  if (dossier?.disclosedRisks?.length) {
+    lines.push('=== PRIOR DISCLOSED RISKS (OMITTED != RESOLVED) ===')
+    for (const r of dossier.disclosedRisks.slice(0, 8)) {
+      lines.push(`- [DISCLOSED_RISK id=${r.riskId} status=${r.status}${r.quantifiedExposure ? ` exposure=${r.quantifiedExposure}` : ''}] ${r.title}`)
+    }
+  }
   if (verifiedEvidence.length) {
     lines.push('=== PRIOR VERIFIED SOURCE EVIDENCE EXCERPTS ===')
     for (const ev of verifiedEvidence) {
@@ -386,6 +426,7 @@ export async function upsertCompanyDossier({
       verifiedFacts: dedupeDossierItems(newFacts, 12),
       reportedMetrics: mergeReportedMetrics(newMetrics, []),
       managementStatements: mergeManagementStatements({ incoming: newMgmt, updates: [], existing: [], accession: primaryAcc }),
+      disclosedRisks: mergeDisclosedRisks({ incoming: Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [], existing: [], accession: primaryAcc, period: primaryDate }),
       historicalInterpretations: dedupeDossierItems(newInterp, 8)
     }
     const { entry } = await createEntry({
@@ -435,6 +476,12 @@ export async function upsertCompanyDossier({
       updates: stmtUpdates,
       existing: prevDossier.managementStatements ?? [],
       accession: primaryAcc
+    }),
+    disclosedRisks: mergeDisclosedRisks({
+      incoming: Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [],
+      existing: prevDossier.disclosedRisks ?? [],
+      accession: primaryAcc,
+      period: primaryDate
     }),
     historicalInterpretations: dedupeDossierItems([...newInterp, ...(prevDossier.historicalInterpretations ?? [])], 8)
   }

@@ -3,7 +3,7 @@ import { assertSafeSourceUrl, frameUntrustedEvidence, safeFetchExternal, sanitiz
 import { clearCikDirectoryCache, normalizeTickerAliases, resolveSymbolCik } from '../../src/services/researchSources/cikDirectory.js'
 import { extractFilingSections, extractReadableFilingText, fetchAndExtractSecFiling, fetchSec8KExhibits, SEC_PARSER_VERSION } from '../../src/services/researchSources/secFilingExtractor.js'
 import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCaches, dedupeNewsArticles } from '../../src/services/researchSources/evidenceAcquisition.js'
-import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
+import { runAdrianCorporateRisk, runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
 import { analystResearchModel, loadProcessedAccessions, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
 import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, loadFullMetricHistory, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
@@ -1302,5 +1302,94 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(exhibits[0].parserVersion).toBe(SEC_PARSER_VERSION)
     expect(exhibits[0].contentSha256).toMatch(/^[a-f0-9]{64}$/)
     expect(exhibits[0].text).toContain('$105.2B')
+  })
+
+  it('AD2: Adrian Corporate Risk tracks disclosed/escalated/quantified risks without treating omitted disclosures as resolved and reuses filingCache', async () => {
+    const entries = []
+    const revisions = []
+    const links = []
+    const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      researchLedgerEntry: {
+        findUnique: async ({ where }) => entries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
+        create: async ({ data }) => { const row = { id: `ent_${entries.length + 1}`, ...data }; entries.push(row); return row },
+        updateMany: async ({ where, data }) => {
+          const hit = entries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
+        }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => revisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        create: async ({ data }) => { const row = { id: `rev_${revisions.length + 1}`, ...data }; revisions.push(row); return row }
+      },
+      researchLedgerLink: { create: async ({ data }) => { links.push(data); return data } }
+    }
+
+    // Seed revision 1 with an active supply commitment risk
+    await upsertCompanyDossier({
+      handle: 'adrian', symbol: 'NVDA', session: '2026-05-21',
+      draft: {
+        accession: 'acc_1',
+        summary: 'Supply commitments reached $119B.',
+        disclosedRisks: [{ category: 'supply_chain', title: 'Wafer and packaging supply commitments', status: 'quantified', quantifiedExposure: '$119B', citedRef: 'E1' }]
+      },
+      evidenceItems: [{ accession: 'acc_1', filingDate: '2026-05-20', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+
+    // Revision 2 omits that risk without explicit resolution -> must become omitted_unverified, never resolved
+    await upsertCompanyDossier({
+      handle: 'adrian', symbol: 'NVDA', session: '2026-08-27',
+      draft: {
+        accession: 'acc_2',
+        summary: 'New export control risk disclosed.',
+        disclosedRisks: [{ category: 'regulatory', title: 'Expanded export licensing restrictions', status: 'new', quantifiedExposure: '$4.5B quarterly revenue at risk', citedRef: 'E1' }]
+      },
+      evidenceItems: [{ accession: 'acc_2', filingDate: '2026-08-26', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+
+    const rev2Risks = revisions[1].body.dossier.disclosedRisks
+    expect(rev2Risks.find(r => r.title.includes('supply commitments')).status).toBe('omitted_unverified')
+    expect(rev2Risks.find(r => r.title.includes('export licensing')).status).toBe('new')
+
+    // Verify Adrian reuses cached SEC filings (0 extra doc fetches after Eleanor)
+    let docFetches = 0
+    const secFetch = async (url) => {
+      if (url.includes('company_tickers.json')) return { ok: true, json: async () => ({ '0': { cik_str: 1045810, ticker: 'NVDA', title: 'NVIDIA Corp' } }) }
+      if (url.includes('submissions/')) {
+        return {
+          ok: true,
+          json: async () => ({
+            filings: { recent: { form: ['10-Q'], accessionNumber: ['0001045810-26-000080'], filingDate: ['2026-08-26'], acceptanceDateTime: ['2026-08-26T21:00:00Z'], primaryDocument: ['nvda10q.htm'] } }
+          })
+        }
+      }
+      docFetches += 1
+      return { ok: true, text: async () => '<p>Item 1A. Risk Factors</p><p>Supply commitments increased to $279B.</p>' }
+    }
+    const mockModel = {
+      completeStructured: async () => ({
+        model: 'gpt-4o-mini',
+        usage: { prompt_tokens: 300, completion_tokens: 100 },
+        structured: {
+          shouldPublish: true, evidenceAssessment: 'sufficient', changeRelationship: 'supplemental',
+          title: 'NVDA Supply Commitments Escalated to $279B',
+          summary: 'NVIDIA disclosed supply commitments rose to $279B in Q2 FY2027.',
+          disclosedRisks: [{ category: 'supply_chain', title: 'Supply commitments', status: 'escalated', quantifiedExposure: '$279B', citedRef: 'E1' }],
+          citations: [{ ref: 'E1', support: 'Supply commitments $279B' }],
+          limitations: ['Based on Form 10-Q Item 1A.']
+        }
+      })
+    }
+
+    await runEleanorFundamentals({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', fetchImpl: secFetch, modelClient: mockModel })
+    expect(docFetches).toBe(1)
+    const adrianRes = await runAdrianCorporateRisk({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', fetchImpl: secFetch, modelClient: mockModel })
+    expect(adrianRes.triggered).toBe(true)
+    expect(adrianRes.draft.discipline).toBe('corporate_risk')
+    expect(docFetches).toBe(1) // Reused filingCache!
   })
 })

@@ -12,7 +12,7 @@ import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledg
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
 import { applyQuestionResolutions, persistNewQuestions } from './researchQuestions.js'
-import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
+import { runAdrianCorporateRisk, runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { SEC_PARSER_VERSION } from './secFilingExtractor.js'
 import { sha256Hex } from './sourceSecurity.js'
@@ -92,7 +92,9 @@ export function buildCanonicalFindingBody({ draft, evidenceItems = [], result = 
     implications,
     limitations: limitations.length > 0 ? limitations : ['Based on extracted SEC filing sections.'],
     evidenceRefs,
-    workflow: draft.discipline === 'corporate_events' ? 'original_source_events' : 'original_source_fundamentals',
+    workflow: draft.discipline === 'corporate_events'
+      ? 'original_source_events'
+      : (draft.discipline === 'corporate_risk' ? 'original_source_risk' : 'original_source_fundamentals'),
     verification: {
       analystModel: result.analystModel ?? null,
       marcusModel: result.marcusReview?.model ?? null,
@@ -392,7 +394,7 @@ export async function repairIncompatibleOriginalSourceRecords({ prismaClient = p
  */
 export async function runOriginalSourceWorkflows({
   session,
-  handles = ['eleanor', 'maya'],
+  handles = ['eleanor', 'maya', 'adrian'],
   provider,
   prismaClient = prisma,
   engine = null,
@@ -408,7 +410,7 @@ export async function runOriginalSourceWorkflows({
   if (env.ENABLE_ORIGINAL_SOURCE_RESEARCH === 'false') {
     return { status: 'disabled', runs: [] }
   }
-  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya')
+  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya' || h === 'adrian')
   if (typeof provider?.completeStructured !== 'function') {
     return { status: 'no_provider', runs: targetHandles.map(handle => ({ handle, status: 'skipped_no_provider' })) }
   }
@@ -457,34 +459,24 @@ export async function runOriginalSourceWorkflows({
         companyContext.fullMetricHistory = await loadFullMetricHistory({ handle, symbol, prismaClient })
 
         const res = await executeResearchLifecycle({
-          runAnalysis: ({ revisionFeedback }) => handle === 'maya'
-            ? runMayaCorporateEvents({
-                symbol,
-                asOfSession: session,
-                retrievedCutoff,
-                processedAccessions,
-                includeNews,
-                companyContext,
-                p2DirectoryLookup,
-                fetchImpl,
-                modelClient: provider,
-                model: analystModel,
-                env,
-                revisionFeedback
+          runAnalysis: ({ revisionFeedback }) => {
+            if (handle === 'maya') {
+              return runMayaCorporateEvents({
+                symbol, asOfSession: session, retrievedCutoff, processedAccessions, includeNews,
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
               })
-            : runEleanorFundamentals({
-                symbol,
-                asOfSession: session,
-                retrievedCutoff,
-                processedAccessions,
-                companyContext,
-                p2DirectoryLookup,
-                fetchImpl,
-                modelClient: provider,
-                model: analystModel,
-                env,
-                revisionFeedback
-              }),
+            }
+            if (handle === 'adrian') {
+              return runAdrianCorporateRisk({
+                symbol, asOfSession: session, retrievedCutoff, processedAccessions,
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+              })
+            }
+            return runEleanorFundamentals({
+              symbol, asOfSession: session, retrievedCutoff, processedAccessions,
+              companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+            })
+          },
           recentRecords,
           marcusModelClient: provider,
           marcusModel: verifierModel,

@@ -15,7 +15,7 @@ const ROSTER = Object.freeze([
     key: 'trend-hold',
     handle: 'evelyn',
     name: 'Evelyn',
-    personality: 'Methodical, composed, disciplined',
+    personality: 'Market Sentiment (Paused)',
     methodology: 'Evidence-first',
     universe: 'Core Index & Blue Chips',
     objective: 'balanced_growth',
@@ -27,13 +27,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_evelyn',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['SPY', 'QQQ', 'MSFT', 'AAPL', 'JPM', 'V', 'HD', 'COST'],
-    mandate: 'Focus on durable trend confirmation and steady institutional compounding across core index and blue-chip leaders.'
+    mandate: 'Market sentiment research discipline (paused pending verified news and sentiment data sources).'
   },
   {
     key: 'buy-with-a-stop',
     handle: 'marcus',
     name: 'Marcus',
-    personality: 'Critical, patient, independent-minded',
+    personality: 'Research Integrity',
     methodology: 'Contradiction-seeking',
     universe: 'Value, Energy & Defensives',
     objective: 'capital_preservation',
@@ -45,13 +45,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_marcus',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['XOM', 'CVX', 'JPM', 'JNJ', 'PG', 'KO', 'UNH', 'WMT'],
-    mandate: 'Challenge consensus narratives, insist on downside protection, and favor cash-generative defensive and value leaders.'
+    mandate: 'Independently verify research claims, financial arithmetic, and citations against primary SEC filings.'
   },
   {
     key: 'momentum-ai',
     handle: 'julian',
     name: 'Julian',
-    personality: 'Curious, adaptable, inventive',
+    personality: 'Quantitative Science',
     methodology: 'Hypothesis-seeking',
     universe: 'Momentum & Mega-Cap Leaders',
     objective: 'growth',
@@ -63,13 +63,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_canonical',
     templateId: 'tmpl_ai_catalyst_momentum',
     symbols: ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'JPM', 'XOM', 'META'],
-    mandate: 'Synthesize cross-asset catalysts, technical momentum, and regime shifts across flagship mega-cap leaders.'
+    mandate: 'Evaluate pre-registered quantitative hypotheses and Alpha Engine laboratory experiment outcomes.'
   },
   {
     key: 'price-trigger',
     handle: 'claire',
     name: 'Claire',
-    personality: 'Analytical, precise',
+    personality: 'Competitive Intelligence',
     methodology: 'Evidence-first',
     universe: 'Healthcare & Quality Compounders',
     objective: 'balanced_growth',
@@ -81,13 +81,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_claire',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['AAPL', 'MSFT', 'LLY', 'UNH', 'V', 'MA', 'SPGI', 'ACN'],
-    mandate: 'Target high-margin quality compounders and healthcare/payments franchises with disciplined entry discipline.'
+    mandate: 'Compare segment performance, margins, and competitive positioning across sector peers using primary filings.'
   },
   {
     key: 'rise-and-exit',
     handle: 'adrian',
     name: 'Adrian',
-    personality: 'Independent, adaptable',
+    personality: 'Corporate Risk',
     methodology: 'Hypothesis-seeking',
     universe: 'High-Beta Growth & Semis',
     objective: 'growth',
@@ -99,13 +99,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_adrian',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['QQQ', 'NVDA', 'META', 'AMZN', 'TSLA', 'NFLX', 'AMD', 'CRM'],
-    mandate: 'Capture asymmetric upside in high-beta technology, AI infrastructure, and consumer growth leaders while managing exits tightly.'
+    mandate: 'Track newly disclosed, escalated, and quantified risk factors, commitments, and market-risk exposures in SEC filings.'
   },
   {
     key: 'stock-trader-ai',
     handle: 'maya',
     name: 'Maya',
-    personality: 'Technology-focused, precise',
+    personality: 'Corporate Developments',
     methodology: 'Evidence-first',
     universe: 'Tech & AI Growth',
     objective: 'growth',
@@ -117,13 +117,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_stock_trader_v1',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['QQQ', 'NVDA', 'MSFT', 'AAPL', 'META', 'GOOGL', 'AMZN', 'AMD', 'ORCL', 'CRM'],
-    mandate: 'Invest in leading technology, cloud, and semiconductor compounders backed by verifiable relative-strength evidence.'
+    mandate: 'Track Form 8-K corporate events, earnings exhibits, leadership changes, and capital actions.'
   },
   {
     key: 'alpha-research-follower',
     handle: 'victor',
     name: 'Victor',
-    personality: 'Macroeconomic, patient',
+    personality: 'Macroeconomics',
     methodology: 'Contradiction-seeking',
     universe: 'Broad-Market & Sector ETFs',
     objective: 'capital_preservation',
@@ -135,13 +135,13 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_victor',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['SPY', 'QQQ', 'DIA', 'IWM', 'XLE', 'XLF', 'XLK', 'XLV', 'TLT', 'GLD'],
-    mandate: 'Rotate patiently across broad equity, sector, fixed-income, and commodity ETFs based on macro regime shifts.'
+    mandate: 'Analyze macroeconomic regimes, inflation, interest rates, and cross-asset sensitivity.'
   },
   {
     key: 'scheduled-buy',
     handle: 'eleanor',
     name: 'Eleanor',
-    personality: 'Fundamental, business-oriented',
+    personality: 'Corporate Fundamentals',
     methodology: 'Evidence-first',
     universe: 'Large-Cap Compounders',
     objective: 'balanced_growth',
@@ -153,7 +153,7 @@ const ROSTER = Object.freeze([
     portfolioId: 'port_platform_ai_eleanor',
     templateId: 'tmpl_ai_stock_trader',
     symbols: ['MSFT', 'AAPL', 'AMZN', 'GOOGL', 'JPM', 'CAT', 'COST', 'PG'],
-    mandate: 'Accumulate durable large-cap franchises on a deliberate weekly cadence, prioritizing long-term business fundamentals.'
+    mandate: 'Analyze Form 10-K and 10-Q financial statements, margins, cash flows, and management commentary.'
   }
 ])
 

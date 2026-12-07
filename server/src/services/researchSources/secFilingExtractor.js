@@ -187,12 +187,16 @@ export function extractFilingSections(normalizedText, formType, { maxSectionChar
       ? new RegExp(`(?:^|\\n)\\|?\\s*(Item\\s+7${sep}Management['’]?s\\s+Discussion[^\\n]*)`, 'gi')
       : new RegExp(`(?:^|\\n)\\|?\\s*(Item\\s+2${sep}Management['’]?s\\s+Discussion[^\\n]*)`, 'gi')
     const riskPattern = new RegExp(`(?:^|\\n)\\|?\\s*(Item\\s+1A${sep}Risk\\s+Factors[^\\n]*)`, 'gi')
+    const marketRiskPattern = form.startsWith('10-K')
+      ? new RegExp(`(?:^|\\n)\\|?\\s*(Item\\s+7A${sep}Quantitative\\s+and\\s+Qualitative[^\\n]*)`, 'gi')
+      : new RegExp(`(?:^|\\n)\\|?\\s*(Item\\s+3${sep}Quantitative\\s+and\\s+Qualitative[^\\n]*)`, 'gi')
 
     const isTocRow = (line) => /\|\s*\d+\s*\|?\s*$/.test(line) || /\.{2,}\s*\d+\s*$/.test(line) || /\s{2,}\d+\s*$/.test(line)
 
     const candidates = [
       { key: 'MD&A', re: mdaPattern },
-      { key: 'Risk Factors', re: riskPattern }
+      { key: 'Risk Factors', re: riskPattern },
+      { key: 'Market Risk', re: marketRiskPattern }
     ]
     for (const { key, re } of candidates) {
       const matches = [...text.matchAll(re)].filter(m => !isTocRow(m[1]))

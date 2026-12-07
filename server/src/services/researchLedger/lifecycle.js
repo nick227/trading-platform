@@ -159,6 +159,26 @@ const KINDS = {
         })
         .filter(Boolean)
 
+      const RISK_STATUSES = ['new', 'escalated', 'quantified', 'unchanged', 'superseded', 'omitted_unverified']
+      const normRisksList = (arr, maxItems = 15) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(r => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) return null
+          const title = text(r.title ?? r.text, 240, 'dossier.riskTitle')
+          if (!title) return null
+          return {
+            riskId: text(r.riskId, 40, 'dossier.riskId'),
+            category: text(r.category, 60, 'dossier.riskCategory'),
+            title,
+            status: oneOf(r.status ?? 'new', RISK_STATUSES, 'dossier.riskStatus'),
+            quantifiedExposure: text(r.quantifiedExposure, 160, 'dossier.quantifiedExposure'),
+            accession: text(r.accession, 40, 'dossier.accession'),
+            period: text(r.period, 40, 'dossier.period'),
+            citedRef: text(r.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
       const dossier = b.dossier == null ? undefined
         : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
             ? {
@@ -168,6 +188,7 @@ const KINDS = {
                 verifiedFacts: normDossierList(b.dossier.verifiedFacts, 12),
                 reportedMetrics: normMetricsList(b.dossier.reportedMetrics, 20),
                 managementStatements: normDossierList(b.dossier.managementStatements, 15),
+                disclosedRisks: normRisksList(b.dossier.disclosedRisks, 15),
                 historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
               }
             : fail('dossier must be an object', 'dossier'))
