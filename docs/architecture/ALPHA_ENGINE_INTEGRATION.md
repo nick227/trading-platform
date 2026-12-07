@@ -1,0 +1,80 @@
+# Alpha Engine integration: decision record
+
+**Status:** accepted, 2026-12-07. **Evidence:** `ALPHA_ENGINE_UTILIZATION_AUDIT_2026-12-07.md`.
+**Plan:** `ALPHA_ENGINE_ROADMAP.md` (P0–P8).
+
+## Decision
+
+**Alpha Engine measures; Trading Platform interprets and applies application policy.**
+
+| Alpha Engine owns | Trading Platform owns |
+|---|---|
+| Market data (bars, session close, simulation observations, macro vintages) | Tradability: which symbols bots and portfolios may trade (`CoreSecurity`, fleet defaults) |
+| Every quantitative calculation (ranges, regime, base rates, screens, forward evaluation, grades) | Simulation, fills, accounting, risk *policy* |
+| The research record (studies, syntheses) and its build | AI interpretation, publication and the provenance of what it used |
+| Security identity and research coverage | Presentation, including the Alpha Engine output console |
+
+## Calculation vs finding
+
+Every Alpha Engine output belongs to one family. The two families are never presented or consumed as each other.
+
+| | Calculation | Finding |
+|---|---|---|
+| Produced by | Repeated computation per security or session | An experiment or completed investigation |
+| Time anchor | Observation time (`as_of_session`, or a dataset vintage) | Study period |
+| Can be | Stale | Superseded (never stale) |
+| Consumers | Application and research | Research only |
+
+Calculation statuses:
+- `production`;
+- `shadow` (never consumed);
+- `experimental` (lab method; research context only, labelled);
+- `internal`;
+- `legacy` (frozen, pending verified retirement);
+- `retired`.
+
+## Where this is enforced
+
+- **Alpha Engine inventory:** `alpha-engine/app/contracts/outputs.py`.
+  - Served at `GET /api/outputs` (`alpha-engine-outputs/v1`); spec at `alpha-engine/docs/contracts/OUTPUTS.md`.
+  - Its tests require every served path to be declared.
+  - They also check that findings and non-production methods have no application consumers.
+- **Trading Platform method map:** `server/src/clients/engineOutputs.js`. Each `engineClient` method is mapped to:
+  - the outputs or views it reads;
+  - its use: `application`, `research`, `display`, `admin` or `operational`.
+
+  `server/test/clients/engineOutputs.test.js` requires:
+  - **Completeness:** every method is mapped.
+  - **Application reads:** application methods read only production calculations, unless marked
+    `pendingRetirement`.
+  - **Findings stay out of application paths.**
+  - **Agreement:** the snapshot matches Alpha Engine's inventory when `alpha-engine` is checked out beside, or when
+    `ALPHA_ENGINE_CHECKOUT` points to it.
+
+## Consumer rule
+
+- **Application paths** (simulation, fills, valuation, risk, the active universe) consume only `production`
+  calculations.
+- **Research paths** may read any output. Every item offered to, or cited by, an analyst carries:
+  - family;
+  - class;
+  - status;
+  - time anchor.
+
+  Recorded from P3.
+- **Display** of an output shows its time anchor. It never presents a finding as current data, or a calculation as a
+  study.
+
+## Constraints during the roadmap
+
+- **Simulation behaviour and safeguards are unchanged:**
+  - paper only;
+  - risk defaults;
+  - locked research decision policy;
+  - holdout lock;
+  - budgets and flags;
+  - append-only accounting.
+- **Duplicated calculations** are audited (P7), not replaced.
+- **Regime timing** is compared in shadow (P4). It is not switched.
+- **Legacy surfaces** are removed only after dependency verification (P5). Zero traffic alone is not proof.
+- **Community, Analysts and Research presentation** are not modified by this initiative.
