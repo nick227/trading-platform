@@ -128,3 +128,50 @@ None implies another.
   ETF kinds and CIKs against Alpha Engine's identity when `alpha-engine` is checked out beside.
 - **Display strings unchanged:** Trading Platform's catalog names and sector labels (for example "Healthcare") feed
   analyst prompts and Stocks pages, so they are left alone here. Alpha Engine's GICS names are canonical.
+
+## Evidence provenance and observed use (P3)
+
+**Contract:** `tradeloom-evidence-usage/v1`.
+
+**Code:** `server/src/services/evidence/evidenceProvenance.js` and `evidenceUsage.js`.
+
+Every piece of Alpha Engine evidence and every decision input is recorded against the Alpha Engine outputs it came from.
+Each output is recorded with its family, class, status and time anchor. The anchor is set by the class:
+
+| Class | Anchor | Example |
+|---|---|---|
+| `session_calculation`, `forward_evaluation` | `as_of_session` | regime for 2026-12-04 |
+| `reference_dataset` | `vintage` | base-rate table built 2026-05-27 |
+| `study`, `synthesis` | `study_period` | a finding; its status is the verdict (supported, unsupported…) |
+
+A record built from several outputs keeps each part separately. For example, "ranges and base rates" is a production
+range as of the session plus the base-rate table with its vintage. Views (the company dossier) name their parts.
+
+**What is recorded (additive; no decision, prompt or evidence selection changed):**
+
+| Record | Where | Since |
+|---|---|---|
+| What a research run was offered (per item: ref, kind, outputs) and which refs it cited | `ResearchRun.evidence` (new nullable JSON column) | P3 |
+| Outputs behind a citation | `ResearchLedgerEvidence.provenance.outputs` | P3. Older citations are inferred from their `sourceRef` and marked `inferred` |
+| Alpha Engine outputs a scheduled bot evaluation reads | `BotEvaluation.details.inputs` | P3 |
+
+Evaluation inputs are **declared** per evaluation kind (`basis: 'declared'`), with the as-of actually in force:
+- the evaluated session, for bars and closes;
+- the regime snapshot's own `asOf`, for the risk gate (it can lag the session; see P1).
+
+They are not traced per read.
+
+**Observed use:** `GET /api/alpha-engine/public/usage?sessions=10` returns, per session and per Alpha Engine output:
+
+| Count | Definition |
+|---|---|
+| `offered` | Research runs whose evidence pack included the output |
+| `cited` | Evidence first cited by an analyst |
+| `applied` | Scheduled evaluations whose inputs include the output |
+
+- Every production or shadow calculation and every finding is listed, so an unused output shows as zero.
+- It returns counts only, with no user, bot or portfolio identities.
+- Sessions before P3 show `withEvidenceRecord: 0` and `withInputs: 0` rather than guessed values.
+
+**Known gap:** Alpha Engine findings do not yet publish a study period, so the anchor carries the sample size and says
+so. The P6 research build manifest supplies it.

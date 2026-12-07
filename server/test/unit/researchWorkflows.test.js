@@ -130,6 +130,12 @@ describe('runResearchSession', () => {
     const ev = await db.researchLedgerEvidence.findMany({ where: { ownerId: 'victor' } })
     expect(ev.map(e => e.evidenceClass).sort()).toEqual(['descriptive', 'rejected'])
     expect(ev.every(e => e.provenance?.contentHash)).toBe(true)
+    // P3 provenance: the run records what it was offered and cited, by Alpha Engine output; citations carry outputs.
+    expect(out.evidence.contract).toBe('tradeloom-evidence-usage/v1')
+    expect(out.evidence.offered.find(i => i.ref === 'E1').outputs[0]).toMatchObject({ id: 'directional_hypotheses', class: 'study', status: 'unsupported' })
+    expect(out.evidence.cited.sort()).toEqual(['E1', 'E2'])
+    expect(out.evidence.offered).toHaveLength(out.evidenceCount)
+    expect(ev.every(e => Array.isArray(e.provenance?.outputs) && e.provenance.outputs.length)).toBe(true)
     const pubs = await db.publicResearchPublication.findMany({})
     expect(pubs).toHaveLength(1)
     expect(pubs[0].publicPayload.evidence[0].evidenceClass).toBe('rejected')

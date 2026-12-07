@@ -13,6 +13,7 @@ import {
   formatEngineEvidenceForLedger, readHistoricalBaseRates, readMarketRegime, readResearchKnowledge
 } from '../ai/evidence/alphaEngineEvidenceGateway.js'
 import { recordEvidence } from './ledger.js'
+import { describeEvidence } from '../evidence/evidenceProvenance.js'
 
 /** Registry status (or record type) → ledger evidence class. */
 const STATUS_CLASS = {
@@ -64,6 +65,8 @@ export async function citeEngineEvidence({ ownerKind, ownerId, record, session }
       gatewayContract: record.gatewayContract ?? null, evidenceKind: p.evidenceKind, contentHash: p.contentHash,
       asOfSession: record.asOfSession ?? null, symbol: record.symbol ?? null,
       category: record.category ?? null, status: record.status ?? null, limitations: p.limitations,
+      // P3: the Alpha Engine outputs behind this record, each with family, class, status and time anchor.
+      outputs: describeEvidence(record).outputs,
       // The numbers a publication may chart: exactly what was cited, nothing fetched later.
       // Provenance is capped at 8 KB, so an oversized series is dropped rather than failing the citation.
       ...(record.chart && JSON.stringify(record.chart).length <= 5000 ? { chart: record.chart } : {}),

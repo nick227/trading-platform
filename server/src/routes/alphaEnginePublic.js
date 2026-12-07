@@ -5,6 +5,7 @@ import { BoundedCache } from '../utils/boundedCache.js'
 import defaultPrisma from '../loaders/prisma.js'
 import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services/alphaEngineSessions.js'
 import { tradingPlatformSecurityFlags } from '../services/securities/securityIdentity.js'
+import { evidenceUsage } from '../services/evidence/evidenceUsage.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -18,6 +19,8 @@ import { tradingPlatformSecurityFlags } from '../services/securities/securityIde
  *   GET /securities      public   canonical identity and coverage (alpha-engine-securities/v1), with Trading
  *                                 Platform's own simulation eligibility and Stocks directory membership
  *   GET /securities/:symbol public one security by any spelling
+ *   GET /usage           public   observed use of Alpha Engine outputs (tradeloom-evidence-usage/v1): offered, cited
+ *                                 and applied per output and session; counts only
  * Nothing here writes to the engine. Each response carries only what the page shows.
  */
 const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/
@@ -93,6 +96,17 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
   const KINDS = new Set(['company', 'etf', 'index', 'future', 'crypto', 'other'])
   const bool = (v) => (v === 'true' ? true : v === 'false' ? false : undefined)
   const tpFlags = opts.securityFlags ?? (() => tradingPlatformSecurityFlags(db))
+
+  const rememberUsage = opts.usageCache ?? cache(5 * 60 * 1000)
+  app.get('/usage', async (request, reply) => {
+    const n = Math.max(1, Math.min(30, Number.parseInt(request.query?.sessions, 10) || 10))
+    try {
+      return { data: await rememberUsage(`usage:${n}`, () => evidenceUsage(db, { sessions: n })) }
+    } catch (err) {
+      request.log?.warn?.({ err: err.message }, 'evidence_usage_failed')
+      return reply.code(503).send({ error: 'usage_unavailable' })
+    }
+  })
 
   app.get('/securities', async (request, reply) => {
     const query = request.query ?? {}

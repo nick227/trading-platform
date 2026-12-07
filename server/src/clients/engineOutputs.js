@@ -22,49 +22,53 @@
  * See docs/architecture/ALPHA_ENGINE_INTEGRATION.md.
  */
 
-/** Snapshot of the Alpha Engine inventory (family, status). The test compares it to alpha-engine when checked out beside. */
+/**
+ * Snapshot of the Alpha Engine inventory (family, class, status). The test compares it to alpha-engine when checked out
+ * beside. Class fixes the time anchor: session_calculation and forward_evaluation → as_of_session,
+ * reference_dataset → vintage, study and synthesis → study_period.
+ */
 export const AE_OUTPUTS = Object.freeze({
-  daily_bars: { family: 'calculation', status: 'production' },
-  live_bars: { family: 'calculation', status: 'production' },
-  session_close: { family: 'calculation', status: 'production' },
-  simulation_observation: { family: 'calculation', status: 'production' },
-  market_regime: { family: 'calculation', status: 'production' },
-  price_range: { family: 'calculation', status: 'production' },
-  price_range_etf_shadow: { family: 'calculation', status: 'shadow' },
-  price_range_twopart_shadow: { family: 'calculation', status: 'shadow' },
-  range_calibration_backtest: { family: 'calculation', status: 'production' },
-  discovery_screens: { family: 'calculation', status: 'experimental' },
-  technical_predictions: { family: 'calculation', status: 'experimental' },
-  features: { family: 'calculation', status: 'internal' },
-  research_publication: { family: 'calculation', status: 'production' },
-  range_forward_coverage: { family: 'calculation', status: 'production' },
-  strategy_forward_evaluation: { family: 'calculation', status: 'production' },
-  expectation_grades: { family: 'calculation', status: 'production' },
-  macro_series: { family: 'calculation', status: 'production' },
-  fundamentals: { family: 'calculation', status: 'production' },
-  industry_benchmarks: { family: 'calculation', status: 'production' },
-  base_rate_table: { family: 'calculation', status: 'production' },
-  macro_analog_archive: { family: 'calculation', status: 'production' },
-  macro_grading_series: { family: 'calculation', status: 'production' },
-  security_metadata: { family: 'calculation', status: 'production' },
-  directional_hypotheses: { family: 'finding', status: 'current' },
-  discoveries: { family: 'finding', status: 'current' },
-  investigations: { family: 'finding', status: 'current' },
-  macro_regime_studies: { family: 'finding', status: 'current' },
-  multi_horizon_studies: { family: 'finding', status: 'current' },
-  lab_experiments: { family: 'finding', status: 'current' },
-  fundamental_studies: { family: 'finding', status: 'current' },
-  commissioned_experiments: { family: 'finding', status: 'current' },
-  syntheses: { family: 'finding', status: 'current' },
-  contradictions: { family: 'finding', status: 'current' },
-  rankings: { family: 'calculation', status: 'legacy' },
-  recommendations: { family: 'calculation', status: 'legacy' },
-  consensus: { family: 'calculation', status: 'legacy' },
-  ml_predictions: { family: 'calculation', status: 'legacy' },
-  legacy_run_health: { family: 'calculation', status: 'legacy' },
-  legacy_candidate_queue: { family: 'calculation', status: 'legacy' },
-  meta_ranker_experiments: { family: 'calculation', status: 'legacy' },
-  legacy_strategy_performance: { family: 'calculation', status: 'legacy' }
+  daily_bars: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  live_bars: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  session_close: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  simulation_observation: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  market_regime: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  price_range: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  price_range_etf_shadow: { family: 'calculation', class: 'session_calculation', status: 'shadow' },
+  price_range_twopart_shadow: { family: 'calculation', class: 'session_calculation', status: 'shadow' },
+  range_calibration_backtest: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  discovery_screens: { family: 'calculation', class: 'session_calculation', status: 'experimental' },
+  technical_predictions: { family: 'calculation', class: 'session_calculation', status: 'experimental' },
+  features: { family: 'calculation', class: 'session_calculation', status: 'internal' },
+  research_publication: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  range_forward_coverage: { family: 'calculation', class: 'forward_evaluation', status: 'production' },
+  strategy_forward_evaluation: { family: 'calculation', class: 'forward_evaluation', status: 'production' },
+  expectation_grades: { family: 'calculation', class: 'forward_evaluation', status: 'production' },
+  macro_series: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  fundamentals: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  industry_benchmarks: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  base_rate_table: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  macro_analog_archive: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  macro_grading_series: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  security_metadata: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  directional_hypotheses: { family: 'finding', class: 'study', status: 'current' },
+  discoveries: { family: 'finding', class: 'study', status: 'current' },
+  investigations: { family: 'finding', class: 'study', status: 'current' },
+  macro_regime_studies: { family: 'finding', class: 'study', status: 'current' },
+  multi_horizon_studies: { family: 'finding', class: 'study', status: 'current' },
+  lab_experiments: { family: 'finding', class: 'study', status: 'current' },
+  fundamental_studies: { family: 'finding', class: 'study', status: 'current' },
+  commissioned_experiments: { family: 'finding', class: 'study', status: 'current' },
+  syntheses: { family: 'finding', class: 'synthesis', status: 'current' },
+  contradictions: { family: 'finding', class: 'synthesis', status: 'current' },
+  rankings: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  recommendations: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  consensus: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  ml_predictions: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  legacy_run_health: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  legacy_candidate_queue: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  meta_ranker_experiments: { family: 'calculation', class: 'session_calculation', status: 'legacy' },
+  legacy_strategy_performance: { family: 'calculation', class: 'session_calculation', status: 'legacy' }
 })
 
 /** Alpha Engine derived views (assembled from outputs; each section keeps its source's family). */
@@ -164,3 +168,12 @@ export function isApplicationGrade(outputId) {
   const o = AE_OUTPUTS[outputId]
   return Boolean(o && o.family === 'calculation' && o.status === 'production')
 }
+
+/** The time a value of this class is anchored to (alpha-engine-outputs/v1). */
+export const CLASS_ANCHOR = Object.freeze({
+  session_calculation: 'as_of_session',
+  forward_evaluation: 'as_of_session',
+  reference_dataset: 'vintage',
+  study: 'study_period',
+  synthesis: 'study_period'
+})

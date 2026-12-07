@@ -28,6 +28,7 @@ import { getMethodology } from '../researchLedger/methodologies.js'
 import { buildPublicResearchPublication } from '../community/profileDomain.js'
 import { guardedModelCall, isSpendBlock } from '../ai/aiProviderCall.js'
 import { buildEvidencePack } from './evidencePack.js'
+import { offeredRecord } from '../evidence/evidenceProvenance.js'
 import { weekday } from './workflows.js'
 import { agentProfile } from './owners.js'
 
@@ -756,7 +757,7 @@ export async function applyProposal({ handle, profile = agentProfile(handle), se
     })
   }
 
-  return { applied, rejected, cited: evidenceIds.size }
+  return { applied, rejected, cited: evidenceIds.size, citedRefs: [...evidenceIds.keys()] }
 }
 
 async function publisher(handle, prismaClient) {
@@ -883,7 +884,7 @@ export async function runOwnerResearchSession({ profile, session, engine, provid
     } catch (error) {
       const blocked = isSpendBlock(error)
       return finish({ status: blocked ? 'budget_blocked' : 'failed', reason: String(error.message).slice(0, 300),
-        evidenceCount: pack.items.length, applied: swept })
+        evidenceCount: pack.items.length, evidence: offeredRecord(pack), applied: swept })
     }
 
     const proposal = result?.structured && typeof result.structured === 'object' ? scrub(result.structured) : {}
@@ -898,7 +899,7 @@ export async function runOwnerResearchSession({ profile, session, engine, provid
     const call = await prismaClient.aiUsageCall.findFirst({ where: { botId: profile.usageBotId, jobKey: `${profile.jobPrefix}research:${session}` } }).catch(() => null)
     return finish({
       status: 'completed', model: result.model ?? model, costCents: call?.actualCents ?? null,
-      evidenceCount: pack.items.length, summary: str(proposal.workSummary, 2000),
+      evidenceCount: pack.items.length, evidence: offeredRecord(pack, { citedRefs: out.citedRefs }), summary: str(proposal.workSummary, 2000),
       reason: focus.due.length ? focus.due.join('; ').slice(0, 300) : 'scheduled review',
       applied: [...swept, ...out.applied],
       rejected: [

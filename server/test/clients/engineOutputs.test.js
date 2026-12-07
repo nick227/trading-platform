@@ -43,8 +43,8 @@ describe('Alpha Engine method map (alpha-engine-outputs/v1, Trading Platform sid
     if (!file) return
     const src = readFileSync(file, 'utf8')
     const declared = {}
-    for (const [, id, family, , status] of src.matchAll(/Output\(\s*"([a-z0-9_]+)",\s*"(calculation|finding)",\s*"([a-z_]+)",\s*"([a-z]+)"/g)) {
-      declared[id] = { family, status }
+    for (const [, id, family, cls, status] of src.matchAll(/Output\(\s*"([a-z0-9_]+)",\s*"(calculation|finding)",\s*"([a-z_]+)",\s*"([a-z]+)"/g)) {
+      declared[id] = { family, class: cls, status }
     }
     const views = [...src.matchAll(/DerivedView\(\s*"([a-z0-9_]+)"/g)].map(x => x[1])
     // Compare only when the checkout already has the inventory (alpha-engine P0 and later).
