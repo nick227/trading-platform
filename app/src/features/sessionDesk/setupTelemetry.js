@@ -14,10 +14,16 @@ function pts(value) {
   return text
 }
 
-const VOL_POSTURE = {
-  positive_gamma: 'positive-gamma',
-  negative_gamma: 'negative-gamma',
-  neutral: 'neutral'
+function marketPace(snapshot) {
+  const structure = snapshot.context?.structureState
+  const vol = snapshot.context?.volatilityState
+  if (structure === 'balanced' || vol === 'positive_gamma' || vol === 'neutral') {
+    return 'Range-bound, not trending'
+  }
+  if (vol === 'negative_gamma' || structure === 'value_up' || structure === 'value_down') {
+    return 'More trending than range-bound'
+  }
+  return 'Mixed range and trend'
 }
 
 /** Live strip items from the latest bar vs locked zone, volume floor, and stop. */
@@ -66,39 +72,20 @@ export function payoffGeometry(chart) {
   return `${pts(mid - from)} pts to mid / ${pts(stop - from)} pts to stop`
 }
 
-/** Matter-of-fact attribution lines for the Morning Plan card. */
+/** Compact fact rows for the Morning Plan card — plain trader English only. */
 export function dataSources(snapshot) {
   const chart = snapshot.chart
   const bar = latestBar(chart)
   const floor = snapshot.guardrails?.minFiveMinVolume
-  const volState = VOL_POSTURE[snapshot.context?.volatilityState] ?? snapshot.context?.volatilityState ?? 'unspecified'
-  const flip = chart?.gammaLevels?.gammaFlip
-  const lines = [
+  const volume = Number.isFinite(bar?.volume) && Number.isFinite(floor)
+    ? `Latest bar ${price(bar.volume)} contracts · need ${price(floor)}`
+    : `Need ${price(floor)} contracts on the trigger bar`
+  return [
     {
-      label: 'Prior session profile',
-      text: `Yesterday’s range is ${price(chart.valueArea.val)}–${price(chart.valueArea.vah)} (LOW–HIGH) with midpoint ${price(chart.valueArea.poc)} (MID) from the stored session profile.`
-    }
+      label: 'Yesterday',
+      text: `${price(chart.valueArea.val)} to ${price(chart.valueArea.vah)}, midpoint ${price(chart.valueArea.poc)}`
+    },
+    { label: 'Volume', text: volume },
+    { label: 'Pace', text: marketPace(snapshot) }
   ]
-  if (Number.isFinite(bar?.volume) && Number.isFinite(floor)) {
-    lines.push({
-      label: 'Bar volume',
-      text: `Latest 5-minute bar volume is ${price(bar.volume)} against a minimum floor of ${price(floor)}.`
-    })
-  } else {
-    lines.push({
-      label: 'Bar volume',
-      text: `Minimum 5-minute volume floor is ${price(floor)}. No latest bar volume is on the snapshot yet.`
-    })
-  }
-  const gammaBit = Number.isFinite(flip)
-    ? ` Gamma flip on the session estimate is ${price(flip)} (${chart.gammaLevels?.badge ?? 'naive'}).`
-    : ''
-  const aeBit = snapshot.context?.overnightRegime
-    ? ` Overnight Alpha Engine regime on file: ${snapshot.context.overnightRegime}.`
-    : ' No overnight Alpha Engine regime snapshot is attached to this session.'
-  lines.push({
-    label: 'Volatility / gamma estimate',
-    text: `Stored session volatility posture is ${volState}.${gammaBit}${aeBit}`
-  })
-  return lines
 }

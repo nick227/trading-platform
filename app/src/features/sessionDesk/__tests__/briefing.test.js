@@ -47,11 +47,14 @@ describe('morning note', () => {
       { label: 'Min volume', value: '20,000' },
       { label: 'Watch window', value: '90 minutes' },
       { label: 'Quit after', value: '2 losses' },
-      { label: 'Payoff geometry', value: '+10 pts to mid / -20 pts to stop' }
+      { label: 'To mid / stop', value: '+10 pts to mid / -20 pts to stop' }
     ])
-    expect(note.sources).toHaveLength(3)
-    expect(note.sources[0].label).toBe('Prior session profile')
-    expect(note.sources.map(source => source.label).join(' ')).not.toMatch(/Competing|Other Side/i)
+    expect(note.sources).toEqual([
+      { label: 'Yesterday', text: '20,080 to 20,120, midpoint 20,100' },
+      { label: 'Volume', text: 'Latest bar 22,000 contracts · need 20,000' },
+      { label: 'Pace', text: 'Range-bound, not trending' }
+    ])
+    expect(JSON.stringify(note.sources)).not.toMatch(/\bLOW\b|\bHIGH\b|\bMID\b|gamma|naive|Alpha Engine|stored session|snapshot/i)
   })
 })
 

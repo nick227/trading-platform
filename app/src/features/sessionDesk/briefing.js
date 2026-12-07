@@ -66,7 +66,7 @@ function planRules(snapshot) {
     { label: 'Min volume', value: price(guardrails.minFiveMinVolume) },
     { label: 'Watch window', value: `${guardrails.sessionWindowMinutes} minutes` },
     { label: 'Quit after', value: `${guardrails.maxConsecutiveLosses} losses` },
-    { label: 'Payoff geometry', value: payoffGeometry(chart) }
+    { label: 'To mid / stop', value: payoffGeometry(chart) }
   ]
 }
 
@@ -126,10 +126,10 @@ export function morningNote(snapshot) {
     sources: dataSources(frozen),
     rules: planRules(frozen),
     provenance: snapshot.provenance?.isProxy
-      ? 'Prices below come from a recorded practice session that stands in for the live contract.'
+      ? 'Prices come from a recorded practice session that stands in for the live contract.'
       : snapshot.provenance?.isReplay
-        ? 'Prices below come from a recorded practice session.'
-        : 'Gamma here is a simple estimate.'
+        ? 'Prices come from a recorded practice session.'
+        : null
   }
 }
 

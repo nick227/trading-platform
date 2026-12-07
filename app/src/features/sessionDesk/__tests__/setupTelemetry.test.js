@@ -40,19 +40,14 @@ describe('payoff geometry', () => {
 })
 
 describe('data sources', () => {
-  it('cites profile, volume, and stored volatility without inventing Alpha Engine data', () => {
+  it('states facts in plain English without plumbing jargon', () => {
     const lines = dataSources(snapshot)
-    expect(lines.map(line => line.label)).toEqual([
-      'Prior session profile',
-      'Bar volume',
-      'Volatility / gamma estimate'
+    expect(lines).toEqual([
+      { label: 'Yesterday', text: '20,080 to 20,120, midpoint 20,100' },
+      { label: 'Volume', text: 'Latest bar 22,000 contracts · need 20,000' },
+      { label: 'Pace', text: 'Range-bound, not trending' }
     ])
-    expect(lines[0].text).toMatch(/20,080–20,120/)
-    expect(lines[0].text).toMatch(/20,100/)
-    expect(lines[1].text).toMatch(/22,000/)
-    expect(lines[1].text).toMatch(/20,000/)
-    expect(lines[2].text).toMatch(/neutral/)
-    expect(lines[2].text).toMatch(/20,050/)
-    expect(lines[2].text).toMatch(/No overnight Alpha Engine regime snapshot/)
+    const blob = JSON.stringify(lines)
+    expect(blob).not.toMatch(/\bLOW\b|\bHIGH\b|\bMID\b|gamma|naive|Alpha Engine|stored session|snapshot/i)
   })
 })
