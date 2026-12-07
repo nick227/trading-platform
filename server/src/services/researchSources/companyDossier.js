@@ -1,23 +1,116 @@
 /**
- * CR2: Persistent Factual Company Dossiers & Bounded Research Memory Loader.
+ * CR2 & CR3: Persistent Factual Company Dossiers, Normalized Financial Metric History,
+ * Restatement Detection & Management Statement Tracking.
  *
  * Uses existing ResearchLedgerEntry (kind: 'thesis', naturalKey: 'dossier:<handle>:<symbol>'),
  * ResearchLedgerRevision (append-only with expectedRevision concurrency protection),
  * ResearchLedgerEvidence, and ResearchLedgerLink.
- *
- * Strictly separates:
- *   - Verified source evidence & factual dossier items
- *   - Management statements / guidance
- *   - Historical AI interpretations (never treated as authoritative evidence)
- *   - Unresolved questions
  */
 import prisma from '../../loaders/prisma.js'
 import { createEntry, linkEntries, reviseEntry } from '../researchLedger/ledger.js'
+import { sha256Hex } from './sourceSecurity.js'
 
 const OWNER_KIND = 'platform_agent'
 
+export const VALID_PERIOD_TYPES = Object.freeze(['quarter', 'ytd', 'annual', 'point_in_time'])
+export const VALID_METRIC_UNITS = Object.freeze(['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER'])
+export const VALID_ACCOUNTING_BASES = Object.freeze(['gaap', 'non_gaap', 'operational', 'guidance'])
+export const VALID_STATEMENT_STATUSES = Object.freeze(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded'])
+export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
+
 export function dossierNaturalKey(handle, symbol) {
   return `dossier:${String(handle).toLowerCase()}:${String(symbol).toUpperCase()}`
+}
+
+export function makeStatementId(text, accession = '') {
+  return `stmt_${sha256Hex(`${accession}:${String(text ?? '').toLowerCase().trim()}`).slice(0, 8)}`
+}
+
+export function inferComparablePriorPeriod(fiscalPeriod) {
+  const fp = String(fiscalPeriod ?? '').trim()
+  const qMatch = fp.match(/^Q([1-4])\s+(20\d\d)$/i)
+  if (qMatch) return `Q${qMatch[1]} ${Number(qMatch[2]) - 1}`
+  const fyMatch = fp.match(/^FY\s*(20\d\d)$/i)
+  if (fyMatch) return `FY${Number(fyMatch[1]) - 1}`
+  const ytdMatch = fp.match(/^([369]M)\s+(20\d\d)$/i)
+  if (ytdMatch) return `${ytdMatch[1].toUpperCase()} ${Number(ytdMatch[2]) - 1}`
+  return null
+}
+
+function normalizeUnit(rawUnit) {
+  const u = String(rawUnit ?? '').trim()
+  if (VALID_METRIC_UNITS.includes(u)) return u
+  const low = u.toLowerCase()
+  if (low === 'billion' || low === 'usd_billion' || low === 'b' || low === '$b') return 'USD_B'
+  if (low === 'million' || low === 'usd_million' || low === 'm' || low === '$m') return 'USD_M'
+  if (low === 'thousand' || low === 'k' || low === '$k') return 'USD_K'
+  if (low === 'usd' || low === 'dollars') return 'USD'
+  if (low === '%' || low === 'pct' || low === 'percent' || low === 'percentage') return 'PCT'
+  if (low === 'per_share' || low === 'eps') return 'PER_SHARE'
+  if (low === 'count' || low === 'shares') return 'COUNT'
+  return 'OTHER'
+}
+
+export function normalizeReportedMetric(raw, { accession = null } = {}) {
+  if (!raw || typeof raw !== 'object' || Array.isArray(raw)) return null
+  const metricKey = String(raw.metricKey ?? raw.key ?? raw.metric ?? raw.name ?? raw.label ?? '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '_')
+    .replace(/^_+|_+$/g, '')
+    .slice(0, 64)
+  const fiscalPeriod = String(raw.fiscalPeriod ?? raw.period ?? raw.normalizedFiscalPeriod ?? '').trim().slice(0, 40)
+  const value = Number(raw.value)
+  if (!metricKey || !fiscalPeriod || !Number.isFinite(value)) return null
+
+  const periodType = VALID_PERIOD_TYPES.includes(raw.periodType) ? raw.periodType : 'quarter'
+  const unit = normalizeUnit(raw.unit)
+  const rawBasis = String(raw.accountingBasis ?? 'gaap').toLowerCase().replace(/[\s-]+/g, '_')
+  const accountingBasis = VALID_ACCOUNTING_BASES.includes(rawBasis) ? rawBasis : 'gaap'
+  const currency = raw.currency ? String(raw.currency).trim().toUpperCase().slice(0, 10) : (unit.startsWith('USD') || unit === 'PER_SHARE' ? 'USD' : null)
+
+  return {
+    metricKey,
+    label: String(raw.label || metricKey).trim().slice(0, 100),
+    fiscalPeriod,
+    periodType,
+    comparablePriorPeriod: raw.comparablePriorPeriod ? String(raw.comparablePriorPeriod).trim().slice(0, 40) : inferComparablePriorPeriod(fiscalPeriod),
+    value: Math.round(value * 10000) / 10000,
+    unit,
+    currency,
+    accountingBasis,
+    isRestated: Boolean(raw.isRestated),
+    ...(raw.restatedFromValue != null && Number.isFinite(Number(raw.restatedFromValue))
+      ? { restatedFromValue: Math.round(Number(raw.restatedFromValue) * 10000) / 10000 }
+      : {}),
+    accession: raw.accession ? String(raw.accession).trim().slice(0, 40) : accession,
+    citedRef: raw.citedRef ? String(raw.citedRef).trim().slice(0, 20) : null
+  }
+}
+
+function mergeReportedMetrics(incoming = [], existing = []) {
+  const map = new Map()
+  // Seed existing first (oldest -> newest order preserved cleanly when overwritten/restated)
+  for (const m of existing) {
+    if (!m?.metricKey || !m?.fiscalPeriod) continue
+    const k = `${m.metricKey}|${m.fiscalPeriod}|${m.accountingBasis || 'gaap'}`
+    map.set(k, m)
+  }
+  for (const m of incoming) {
+    if (!m?.metricKey || !m?.fiscalPeriod) continue
+    const k = `${m.metricKey}|${m.fiscalPeriod}|${m.accountingBasis || 'gaap'}`
+    const prev = map.get(k)
+    if (prev && prev.accession && m.accession && prev.accession !== m.accession && prev.unit === m.unit && Math.abs(prev.value - m.value) > 0.0001) {
+      // Later filing restated or updated a previously recorded period's value
+      map.set(k, {
+        ...m,
+        isRestated: true,
+        restatedFromValue: prev.value
+      })
+    } else {
+      map.set(k, m)
+    }
+  }
+  return [...map.values()].slice(-20)
 }
 
 function dedupeDossierItems(items = [], max = 12) {
@@ -25,7 +118,7 @@ function dedupeDossierItems(items = [], max = 12) {
   const out = []
   for (const item of items) {
     if (!item?.text) continue
-    const key = `${item.accession || ''}:${item.text.toLowerCase().slice(0, 80)}`
+    const key = item.statementId || `${item.accession || ''}:${item.text.toLowerCase().slice(0, 80)}`
     if (seen.has(key)) continue
     seen.add(key)
     out.push(item)
@@ -34,16 +127,39 @@ function dedupeDossierItems(items = [], max = 12) {
   return out
 }
 
+function mergeManagementStatements({ incoming = [], updates = [], existing = [], accession = null }) {
+  const byId = new Map()
+  for (const s of existing) {
+    if (!s?.text) continue
+    const id = s.statementId || makeStatementId(s.text, s.accession || '')
+    byId.set(id, { ...s, statementId: id, status: VALID_STATEMENT_STATUSES.includes(s.status) ? s.status : 'open' })
+  }
+  for (const u of updates) {
+    if (!u?.statementId || !VALID_STATEMENT_STATUSES.includes(u.newStatus)) continue
+    const prev = byId.get(u.statementId)
+    if (prev) {
+      byId.set(u.statementId, {
+        ...prev,
+        status: u.newStatus,
+        resolutionNote: u.note ? String(u.note).trim().slice(0, 240) : prev.resolutionNote,
+        resolvedByAccession: accession || prev.resolvedByAccession
+      })
+    }
+  }
+  const merged = [...incoming, ...byId.values()]
+  return dedupeDossierItems(merged, 15)
+}
+
 /**
- * Loads prior factual dossier, historical findings, verified source evidence,
- * and unresolved questions for (handle, symbol) up to asOfSession, within bounded size.
+ * Loads prior factual dossier, normalized reported metrics, management statements,
+ * historical findings, verified source evidence, and unresolved questions up to asOfSession.
  */
 export async function loadCompanyResearchContext({
   handle,
   symbol,
   asOfSession,
   prismaClient = prisma,
-  maxContextChars = 3500
+  maxContextChars = 4200
 }) {
   const sym = String(symbol ?? '').toUpperCase().trim()
   const naturalKey = dossierNaturalKey(handle, sym)
@@ -103,7 +219,7 @@ export async function loadCompanyResearchContext({
       accession: e.sourceRef,
       title: e.title,
       session: e.session,
-      excerpt: String(e.summary || e.provenance?.evidenceExcerpt || '').slice(0, 450)
+      excerpt: String(e.summary || e.provenance?.evidenceExcerpt || '').slice(0, 400)
     }))
 
   const rawQuestions = await prismaClient?.researchLedgerEntry?.findMany?.({
@@ -133,16 +249,24 @@ export async function loadCompanyResearchContext({
   const dossier = dossierRevision?.body?.dossier ?? null
   const lines = []
 
+  if (dossier?.reportedMetrics?.length) {
+    lines.push('=== PRIOR REPORTED FINANCIAL METRICS (SOURCE-BACKED, NORMALIZED) ===')
+    for (const m of dossier.reportedMetrics.slice(-10)) {
+      const restateTag = m.isRestated ? ` [RESTATED from ${m.restatedFromValue}]` : ''
+      lines.push(`- [METRIC ${m.metricKey}] ${m.label}: ${m.value} ${m.unit} (${m.fiscalPeriod}, ${m.periodType}, ${m.accountingBasis}, src=${m.accession || 'filing'})${restateTag}`)
+    }
+  }
   if (dossier?.verifiedFacts?.length) {
     lines.push('=== FACTUAL COMPANY DOSSIER (PRIOR VERIFIED FACTS) ===')
-    for (const f of dossier.verifiedFacts.slice(0, 6)) {
+    for (const f of dossier.verifiedFacts.slice(0, 5)) {
       lines.push(`- [VERIFIED_FACT${f.accession ? ` ${f.accession}` : ''}] ${f.text}`)
     }
   }
   if (dossier?.managementStatements?.length) {
-    lines.push('=== PRIOR MANAGEMENT STATEMENTS (UNVERIFIED CLAIMS / GUIDANCE) ===')
-    for (const m of dossier.managementStatements.slice(0, 5)) {
-      lines.push(`- [MANAGEMENT_STATEMENT${m.accession ? ` ${m.accession}` : ''}] ${m.text}`)
+    lines.push('=== PRIOR MANAGEMENT STATEMENTS (TRACK STATUS: open|confirmed|revised|missed|withdrawn|superseded) ===')
+    for (const m of dossier.managementStatements.slice(0, 6)) {
+      const id = m.statementId || makeStatementId(m.text, m.accession || '')
+      lines.push(`- [MANAGEMENT_STATEMENT id=${id} status=${m.status || 'open'}${m.targetPeriod ? ` target=${m.targetPeriod}` : ''}] ${m.text}`)
     }
   }
   if (verifiedEvidence.length) {
@@ -154,7 +278,7 @@ export async function loadCompanyResearchContext({
   if (historicalFindings.length) {
     lines.push('=== HISTORICAL AI INTERPRETATIONS (NOT AUTHORITATIVE EVIDENCE) ===')
     for (const h of historicalFindings) {
-      lines.push(`- [HISTORICAL_AI_INTERPRETATION ${h.session}] ${h.title}: ${String(h.claim).slice(0, 220)}`)
+      lines.push(`- [HISTORICAL_AI_INTERPRETATION ${h.session}] ${h.title}: ${String(h.claim).slice(0, 200)}`)
     }
   }
   if (unresolvedQuestions.length) {
@@ -179,7 +303,8 @@ export async function loadCompanyResearchContext({
 
 /**
  * Creates or appends an append-only revision to the company's factual dossier
- * with expectedRevision optimistic concurrency protection.
+ * with expectedRevision optimistic concurrency protection, normalized metric history,
+ * restatement detection, and management statement lifecycle tracking.
  */
 export async function upsertCompanyDossier({
   handle,
@@ -201,10 +326,40 @@ export async function upsertCompanyDossier({
     ...(Array.isArray(draft.factualContext) ? draft.factualContext : [])
   ].map(t => ({ text: String(t).trim().slice(0, 300), accession: primaryAcc, period: primaryDate }))
 
-  const newMgmt = [
-    ...(Array.isArray(draft.managementStatements) ? draft.managementStatements : []),
-    ...(Array.isArray(draft.managementExplanations) ? draft.managementExplanations : [])
-  ].map(t => ({ text: String(t).trim().slice(0, 300), accession: primaryAcc, period: primaryDate, status: 'open' }))
+  const newMetrics = (Array.isArray(draft.reportedMetrics) ? draft.reportedMetrics : [])
+    .map(m => {
+      const refAcc = m?.citedRef ? (evidenceItems.find(e => e.ref === m.citedRef)?.accession || primaryAcc) : primaryAcc
+      return normalizeReportedMetric(m, { accession: refAcc })
+    })
+    .filter(Boolean)
+
+  const rawMgmt = Array.isArray(draft.managementStatements) && draft.managementStatements.length > 0
+    ? draft.managementStatements
+    : (Array.isArray(draft.managementExplanations) ? draft.managementExplanations : [])
+
+  const newMgmt = rawMgmt.map(m => {
+    if (typeof m === 'string') {
+      const txt = m.trim().slice(0, 300)
+      return txt ? { statementId: makeStatementId(txt, primaryAcc || ''), text: txt, category: 'operational', status: 'open', accession: primaryAcc, period: primaryDate } : null
+    }
+    if (m && typeof m === 'object' && m.text) {
+      const txt = String(m.text).trim().slice(0, 300)
+      const refAcc = m.citedRef ? (evidenceItems.find(e => e.ref === m.citedRef)?.accession || primaryAcc) : primaryAcc
+      return {
+        statementId: m.statementId || makeStatementId(txt, refAcc || ''),
+        text: txt,
+        targetPeriod: m.targetPeriod ? String(m.targetPeriod).trim().slice(0, 40) : null,
+        category: VALID_STATEMENT_CATEGORIES.includes(m.category) ? m.category : 'guidance',
+        status: VALID_STATEMENT_STATUSES.includes(m.status) ? m.status : 'open',
+        accession: refAcc,
+        period: primaryDate,
+        citedRef: m.citedRef ? String(m.citedRef).trim().slice(0, 20) : null
+      }
+    }
+    return null
+  }).filter(Boolean)
+
+  const stmtUpdates = Array.isArray(draft.managementStatementUpdates) ? draft.managementStatementUpdates : []
 
   const newInterp = [{
     text: String(draft.summary || draft.title || '').trim().slice(0, 300),
@@ -222,7 +377,8 @@ export async function upsertCompanyDossier({
       lastAccession: primaryAcc,
       lastFilingDate: primaryDate,
       verifiedFacts: dedupeDossierItems(newFacts, 12),
-      managementStatements: dedupeDossierItems(newMgmt, 10),
+      reportedMetrics: mergeReportedMetrics(newMetrics, []),
+      managementStatements: mergeManagementStatements({ incoming: newMgmt, updates: [], existing: [], accession: primaryAcc }),
       historicalInterpretations: dedupeDossierItems(newInterp, 8)
     }
     const { entry } = await createEntry({
@@ -266,7 +422,13 @@ export async function upsertCompanyDossier({
     lastAccession: primaryAcc || prevDossier.lastAccession || null,
     lastFilingDate: primaryDate || prevDossier.lastFilingDate || null,
     verifiedFacts: dedupeDossierItems([...newFacts, ...(prevDossier.verifiedFacts ?? [])], 12),
-    managementStatements: dedupeDossierItems([...newMgmt, ...(prevDossier.managementStatements ?? [])], 10),
+    reportedMetrics: mergeReportedMetrics(newMetrics, prevDossier.reportedMetrics ?? []),
+    managementStatements: mergeManagementStatements({
+      incoming: newMgmt,
+      updates: stmtUpdates,
+      existing: prevDossier.managementStatements ?? [],
+      accession: primaryAcc
+    }),
     historicalInterpretations: dedupeDossierItems([...newInterp, ...(prevDossier.historicalInterpretations ?? [])], 8)
   }
 

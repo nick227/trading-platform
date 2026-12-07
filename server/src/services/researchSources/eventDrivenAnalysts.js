@@ -114,7 +114,8 @@ export async function runEleanorFundamentals({
     'Set shouldPublish=false and evidenceAssessment="sufficient" ONLY when full financial results are present and show no material change.',
     'Cite exact evidence refs (E1, E2, ...) and state explicit limitations in plain investor-facing language; never mention internal prompt terms like "untrusted sources" or delimiter tags.',
     'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), verifiedFacts (string[]), managementStatements (string[]), citations (array of {ref, support}), limitations (string[]).'
+    'Extract key company-specific reportedMetrics (each object MUST have keys: metricKey, label, fiscalPeriod, periodType, value, unit ["USD_B"|"USD_M"|"PCT"|"PER_SHARE"], accountingBasis ["gaap"|"non_gaap"|"operational"], citedRef) and managementStatements ({text, targetPeriod, category, citedRef}); if prior MANAGEMENT_STATEMENT items are confirmed, revised, missed, withdrawn, or superseded, emit managementStatementUpdates ({statementId, newStatus, note, citedRef}).',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
@@ -131,7 +132,7 @@ export async function runEleanorFundamentals({
     userPrompt,
     model,
     temperature: 0.1,
-    maxTokens: 1200
+    maxTokens: 1800
   })
 
   const s = response.structured ?? {}
@@ -149,7 +150,9 @@ export async function runEleanorFundamentals({
     managementExplanations: Array.isArray(s.managementExplanations) ? s.managementExplanations : [],
     emergingRisks: Array.isArray(s.emergingRisks) ? s.emergingRisks : [],
     verifiedFacts: Array.isArray(s.verifiedFacts) ? s.verifiedFacts : [],
+    reportedMetrics: Array.isArray(s.reportedMetrics) ? s.reportedMetrics : [],
     managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
+    managementStatementUpdates: Array.isArray(s.managementStatementUpdates) ? s.managementStatementUpdates : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }
@@ -218,7 +221,8 @@ export async function runMayaCorporateEvents({
     'Set shouldPublish=false and evidenceAssessment="sufficient" ONLY for purely routine/procedural filings (e.g., routine Item 5.07 vote results) with no material corporate action, or evidenceAssessment="insufficient" if text is too incomplete to read.',
     'Cite exact evidence refs (E1, E2, ...) and state explicit limitations in plain investor-facing language; never mention internal prompt terms like "untrusted sources" or delimiter tags.',
     'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), verifiedFacts (string[]), managementStatements (string[]), citations (array of {ref, support}), limitations (string[]).'
+    'Extract key company-specific reportedMetrics (if any quantitative figures are disclosed, each with metricKey, label, fiscalPeriod, periodType, value, unit ["USD_B"|"USD_M"|"PCT"|"PER_SHARE"], accountingBasis, citedRef) and managementStatements ({text, targetPeriod, category, citedRef}); if prior MANAGEMENT_STATEMENT items are confirmed, revised, missed, withdrawn, or superseded, emit managementStatementUpdates ({statementId, newStatus, note, citedRef}).',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
@@ -235,7 +239,7 @@ export async function runMayaCorporateEvents({
     userPrompt,
     model,
     temperature: 0.1,
-    maxTokens: 1100
+    maxTokens: 1500
   })
 
   const s = response.structured ?? {}
@@ -253,7 +257,9 @@ export async function runMayaCorporateEvents({
     factualContext: Array.isArray(s.factualContext) ? s.factualContext : [],
     sourceComparisons: Array.isArray(s.sourceComparisons) ? s.sourceComparisons : [],
     verifiedFacts: Array.isArray(s.verifiedFacts) ? s.verifiedFacts : [],
+    reportedMetrics: Array.isArray(s.reportedMetrics) ? s.reportedMetrics : [],
     managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
+    managementStatementUpdates: Array.isArray(s.managementStatementUpdates) ? s.managementStatementUpdates : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }

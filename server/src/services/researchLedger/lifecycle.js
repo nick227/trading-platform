@@ -98,6 +98,12 @@ const KINDS = {
     },
     body: (b, status) => {
       const live = ['active', 'under_review'].includes(status)
+      const STATEMENT_STATUSES = ['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded']
+      const STATEMENT_CATEGORIES = ['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive']
+      const PERIOD_TYPES = ['quarter', 'ytd', 'annual', 'point_in_time']
+      const METRIC_UNITS = ['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER']
+      const ACCOUNTING_BASES = ['gaap', 'non_gaap', 'operational', 'guidance']
+
       const normDossierList = (arr, maxItems) => (Array.isArray(arr) ? arr : [])
         .slice(0, maxItems)
         .map(item => {
@@ -109,16 +115,50 @@ const KINDS = {
             const t = text(item.text ?? item.fact ?? item.statement, 300, 'dossier.text')
             if (!t) return null
             return {
+              ...(item.statementId ? { statementId: text(item.statementId, 40, 'dossier.statementId') } : {}),
               text: t,
               period: text(item.period ?? item.fiscalPeriod, 40, 'dossier.period'),
+              ...(item.targetPeriod !== undefined ? { targetPeriod: text(item.targetPeriod, 40, 'dossier.targetPeriod') } : {}),
+              ...(item.category ? { category: oneOf(item.category, STATEMENT_CATEGORIES, 'dossier.category') } : {}),
               accession: text(item.accession, 40, 'dossier.accession'),
               citedRef: text(item.citedRef, 20, 'dossier.citedRef'),
-              status: text(item.status, 24, 'dossier.status')
+              status: item.status ? oneOf(item.status, STATEMENT_STATUSES, 'dossier.status') : null,
+              ...(item.resolutionNote ? { resolutionNote: text(item.resolutionNote, 240, 'dossier.resolutionNote') } : {}),
+              ...(item.resolvedByAccession ? { resolvedByAccession: text(item.resolvedByAccession, 40, 'dossier.resolvedByAccession') } : {})
             }
           }
           return null
         })
         .filter(Boolean)
+
+      const normMetricsList = (arr, maxItems = 20) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(m => {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+          const metricKey = text(m.metricKey ?? m.key, 64, 'dossier.metricKey')
+          const fiscalPeriod = text(m.fiscalPeriod ?? m.period, 40, 'dossier.fiscalPeriod')
+          const val = Number(m.value)
+          if (!metricKey || !fiscalPeriod || !Number.isFinite(val)) return null
+          return {
+            metricKey: metricKey.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, ''),
+            label: text(m.label ?? metricKey, 100, 'dossier.label'),
+            fiscalPeriod,
+            periodType: oneOf(m.periodType ?? 'quarter', PERIOD_TYPES, 'dossier.periodType'),
+            comparablePriorPeriod: text(m.comparablePriorPeriod, 40, 'dossier.comparablePriorPeriod'),
+            value: Math.round(val * 10000) / 10000,
+            unit: oneOf(m.unit ?? 'OTHER', METRIC_UNITS, 'dossier.unit'),
+            currency: text(m.currency, 10, 'dossier.currency'),
+            accountingBasis: oneOf(m.accountingBasis ?? 'gaap', ACCOUNTING_BASES, 'dossier.accountingBasis'),
+            isRestated: Boolean(m.isRestated),
+            ...(m.restatedFromValue != null && Number.isFinite(Number(m.restatedFromValue))
+              ? { restatedFromValue: Math.round(Number(m.restatedFromValue) * 10000) / 10000 }
+              : {}),
+            accession: text(m.accession, 40, 'dossier.accession'),
+            citedRef: text(m.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
       const dossier = b.dossier == null ? undefined
         : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
             ? {
@@ -126,7 +166,8 @@ const KINDS = {
                 lastAccession: text(b.dossier.lastAccession, 40, 'dossier.lastAccession'),
                 lastFilingDate: text(b.dossier.lastFilingDate, 20, 'dossier.lastFilingDate'),
                 verifiedFacts: normDossierList(b.dossier.verifiedFacts, 12),
-                managementStatements: normDossierList(b.dossier.managementStatements, 10),
+                reportedMetrics: normMetricsList(b.dossier.reportedMetrics, 20),
+                managementStatements: normDossierList(b.dossier.managementStatements, 15),
                 historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
               }
             : fail('dossier must be an object', 'dossier'))

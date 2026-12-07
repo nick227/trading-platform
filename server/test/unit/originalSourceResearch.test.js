@@ -6,7 +6,7 @@ import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCach
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
 import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
-import { dossierNaturalKey, loadCompanyResearchContext, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
+import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
 import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
 import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
@@ -899,7 +899,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     })
     expect(ctx.contextText.length).toBeLessThanOrEqual(2000)
     expect(ctx.contextText).toContain('[VERIFIED_FACT 0000789019-26-000010]')
-    expect(ctx.contextText).toContain('[MANAGEMENT_STATEMENT 0000789019-26-000010]')
+    expect(ctx.contextText).toContain('[MANAGEMENT_STATEMENT id=')
     expect(ctx.contextText).toContain('[VERIFIED_SOURCE_EVIDENCE')
     expect(ctx.contextText).toContain('[HISTORICAL_AI_INTERPRETATION 2026-07-30]')
     expect(ctx.contextText).toContain('[UNRESOLVED_QUESTION q_1]')
@@ -922,5 +922,106 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(d2.created).toBe(false)
     expect(d2.revision).toBe(2)
     expect(revisions.filter(r => r.entryId === d1.entry.id)).toHaveLength(2)
+  })
+
+  it('CR3: normalizes company-specific metrics, detects restatements, tracks management statement statuses, and validates dossier additions', async () => {
+    expect(inferComparablePriorPeriod('Q3 2026')).toBe('Q3 2025')
+    expect(inferComparablePriorPeriod('FY2026')).toBe('FY2025')
+
+    const customMetric = normalizeReportedMetric({
+      metricKey: 'Commercial RPO',
+      label: 'Commercial Remaining Performance Obligation',
+      fiscalPeriod: 'Q1 2027',
+      periodType: 'quarter',
+      value: 677,
+      unit: 'USD_B',
+      accountingBasis: 'operational',
+      citedRef: 'E1'
+    }, { accession: '0000789019-26-000055' })
+    expect(customMetric.metricKey).toBe('commercial_rpo')
+    expect(customMetric.comparablePriorPeriod).toBe('Q1 2026')
+    expect(customMetric.currency).toBe('USD')
+
+    // Deterministic validation blocks un-cited metrics and bad statement update statuses
+    const badDet = validateDraftDeterministically({
+      draft: {
+        shouldPublish: true,
+        symbol: 'MSFT',
+        title: 'MSFT Q1 2027 Update',
+        summary: 'Microsoft Commercial RPO rose 73% to $677B in Q1 2027.',
+        citations: [{ ref: 'E1', support: 'Commercial RPO $677B' }],
+        limitations: ['Q1 2027 10-Q MD&A'],
+        reportedMetrics: [{ metricKey: 'commercial_rpo', fiscalPeriod: 'Q1 2027', value: 677, citedRef: 'E99' }],
+        managementStatementUpdates: [{ statementId: 'stmt_1', newStatus: 'invalid_state', citedRef: 'E99' }]
+      },
+      evidenceItems: [{ ref: 'E1', filingDate: '2026-10-28', provenance: { evidenceSnapshot: 'Commercial RPO $677B Q1 2027' } }]
+    })
+    expect(badDet.ok).toBe(false)
+    expect(badDet.flags).toContain('invalid_metric_citation:commercial_rpo')
+    expect(badDet.flags).toContain('invalid_statement_update_citation:stmt_1')
+    expect(badDet.flags).toContain('invalid_statement_update_status:invalid_state')
+
+    // Append-only restatement & management statement transition test
+    const entries = []
+    const revisions = []
+    const links = []
+    const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      researchLedgerEntry: {
+        findUnique: async ({ where }) => entries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
+        findMany: async () => [],
+        create: async ({ data }) => { const row = { id: `ent_${entries.length + 1}`, createdAt: new Date(), ...data }; entries.push(row); return row },
+        updateMany: async ({ where, data }) => {
+          const hit = entries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
+        }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => revisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        create: async ({ data }) => { const row = { id: `rev_${revisions.length + 1}`, ...data }; revisions.push(row); return row }
+      },
+      researchLedgerEvidence: { findMany: async () => [] },
+      researchLedgerLink: { create: async ({ data }) => { links.push(data); return data } }
+    }
+
+    const stmtText = 'Azure capex expected to moderate in H2 FY2027.'
+    const stmtId = makeStatementId(stmtText, 'acc_1')
+    await upsertCompanyDossier({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      session: '2026-07-30',
+      draft: {
+        accession: 'acc_1',
+        summary: 'Initial FY2026 cloud metrics.',
+        reportedMetrics: [{ metricKey: 'microsoft_cloud_revenue', label: 'Microsoft Cloud Revenue', fiscalPeriod: 'Q4 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', citedRef: 'E1' }],
+        managementStatements: [{ statementId: stmtId, text: stmtText, targetPeriod: 'H2 FY2027', category: 'capital_allocation', citedRef: 'E1' }]
+      },
+      evidenceItems: [{ accession: 'acc_1', filingDate: '2026-07-29', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+
+    // Later filing restates Q4 2026 metric and revises management statement status
+    await upsertCompanyDossier({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      session: '2026-10-29',
+      draft: {
+        accession: 'acc_2',
+        summary: 'Restated Q4 2026 cloud revenue and revised capex outlook.',
+        reportedMetrics: [{ metricKey: 'microsoft_cloud_revenue', label: 'Microsoft Cloud Revenue', fiscalPeriod: 'Q4 2026', periodType: 'quarter', value: 64.2, unit: 'USD_B', accountingBasis: 'gaap', citedRef: 'E1' }],
+        managementStatementUpdates: [{ statementId: stmtId, newStatus: 'revised', note: 'Capex guidance raised for H2 FY2027', citedRef: 'E1' }]
+      },
+      evidenceItems: [{ accession: 'acc_2', filingDate: '2026-10-28', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+
+    expect(revisions).toHaveLength(2)
+    expect(revisions[0].body.dossier.reportedMetrics[0].value).toBe(63.9) // rev 1 preserved intact
+    expect(revisions[1].body.dossier.reportedMetrics[0].value).toBe(64.2)
+    expect(revisions[1].body.dossier.reportedMetrics[0].isRestated).toBe(true)
+    expect(revisions[1].body.dossier.reportedMetrics[0].restatedFromValue).toBe(63.9)
+    expect(revisions[1].body.dossier.managementStatements.find(s => s.statementId === stmtId).status).toBe('revised')
   })
 })
