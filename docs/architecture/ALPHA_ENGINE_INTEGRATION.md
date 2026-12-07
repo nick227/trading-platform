@@ -78,3 +78,23 @@ Calculation statuses:
 - **Regime timing** is compared in shadow (P4). It is not switched.
 - **Legacy surfaces** are removed only after dependency verification (P5). Zero traffic alone is not proof.
 - **Community, Analysts and Research presentation** are not modified by this initiative.
+
+## Session record and engine availability (P1)
+
+- **Engine health comes from the session record** (`alpha-engine-session/v1`):
+  - Trading Platform reads it through `engineClient.getSessions`, `getLatestSession` and `getSession`.
+  - It is served at `/api/alpha-engine/sessions`, `/sessions/latest` and `/sessions/:date`.
+- **Legacy run-health endpoints:** `/api/predictions/runs/latest` and `/api/system/data-health` are deprecated.
+- **Availability** is classified by `server/src/services/alphaEngineSessions.js`:
+
+  | State | Meaning |
+  |---|---|
+  | `initializing` | 503 from Alpha Engine while it verifies its database after a deploy; not a failure |
+  | `failed` | Alpha Engine refused to start |
+  | `unreachable` | Connection refused or timed out |
+
+- **Regime lag** is reported next to the latest session:
+  - It compares the SPY `MarketRegime` row that the simulation's risk gate reads with Alpha Engine's newest session.
+  - The snapshot job runs at 21:15 UTC, before Alpha Engine ingests the session at 22:00 UTC, so it is normally one
+    session behind.
+  - This is reporting only. Comparing timing is P4's shadow work; the simulation's regime source is unchanged.

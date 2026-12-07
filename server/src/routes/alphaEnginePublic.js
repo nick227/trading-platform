@@ -2,6 +2,8 @@ import { authenticate } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 import { valuePortfolio } from '../services/portfolioValuationService.js'
 import { BoundedCache } from '../utils/boundedCache.js'
+import defaultPrisma from '../loaders/prisma.js'
+import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services/alphaEngineSessions.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -9,6 +11,9 @@ import { BoundedCache } from '../utils/boundedCache.js'
  *   GET /accuracy        public   measured coverage of the weekly / monthly price ranges
  *   GET /evidence        public   research knowledge registry, base rates, regimes & lab governance
  *   GET /my-stocks       signed in  the user's holdings, each one's research-context, and portfolio risk
+ *   GET /sessions        public   recorded engine sessions (alpha-engine-session/v1), newest first
+ *   GET /sessions/latest public   the newest session record, with the simulation's regime lag
+ *   GET /sessions/:date  public   one session record
  * Nothing here writes to the engine. Each response carries only what the page shows.
  */
 const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/
@@ -41,6 +46,57 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }))
 
   const unavailable = (reply) => reply.code(503).send({ error: 'alpha_engine_unavailable' })
+  const db = opts.prisma ?? defaultPrisma
+  const rememberSession = opts.sessionCache ?? cache(60 * 1000)
+  const SESSION = /^\d{4}-\d{2}-\d{2}$/
+  const engineDown = (reply, err) => reply.code(503).send({ error: 'alpha_engine_unavailable', engine: engineAvailability(err) })
+  // Reporting only: the regime the simulation's risk gate reads, against Alpha Engine's newest session.
+  const simulationRegime = async (recordedSessions, latestMarketSession) => {
+    try {
+      const snapshot = await latestRegimeSnapshot(db)
+      return regimeLag({ snapshot, recordedSessions, latestMarketSession })
+    } catch {
+      return null
+    }
+  }
+
+  app.get('/sessions', async (request, reply) => {
+    const limit = Math.max(1, Math.min(120, Number.parseInt(request.query?.limit, 10) || 20))
+    const before = request.query?.before ? String(request.query.before) : undefined
+    if (before && !SESSION.test(before)) return reply.code(400).send({ error: 'invalid_session' })
+    try {
+      const data = await rememberSession(`sessions:${limit}:${before ?? ''}`, () => engine.getSessions({ limit, before }))
+      const regime = before ? null : await simulationRegime((data?.sessions ?? []).map((x) => x.session), data?.latest_session ?? null)
+      return { data, tradingPlatform: { regime } }
+    } catch (err) {
+      return engineDown(reply, err)
+    }
+  })
+
+  app.get('/sessions/latest', async (_request, reply) => {
+    try {
+      const data = await rememberSession('sessions:latest', () => engine.getLatestSession())
+      const recorded = [data?.session, data?.previous_session].filter(Boolean)
+      const regime = await simulationRegime(recorded, data?.freshness?.latest_market_session ?? data?.session ?? null)
+      return { data, tradingPlatform: { regime } }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'no_sessions' })
+      return engineDown(reply, err)
+    }
+  })
+
+  app.get('/sessions/:session', async (request, reply) => {
+    const s = String(request.params.session ?? '')
+    if (!SESSION.test(s)) return reply.code(400).send({ error: 'invalid_session' })
+    try {
+      const data = await rememberSession(`session:${s}`, () => engine.getSession(s))
+      return { data }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'session_not_found', session: s })
+      if (err?.statusCode === 422) return reply.code(400).send({ error: 'invalid_session' })
+      return engineDown(reply, err)
+    }
+  })
 
   app.get('/stock/:ticker', async (request, reply) => {
     const ticker = String(request.params.ticker ?? '').trim().toUpperCase()

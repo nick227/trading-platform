@@ -1,3 +1,4 @@
+import { engineAvailability } from '../services/alphaEngineSessions.js'
 import prisma from '../loaders/prisma.js'
 import { BoundedCache } from '../utils/boundedCache.js'
 
@@ -163,6 +164,7 @@ async function engineFetch(endpoint, options = {}) {
     const snippet = errorText && errorText.length > 500 ? `${errorText.slice(0, 500)}…` : errorText
     const err = new Error(`Alpha Engine ${response.status}: ${snippet}`)
     err.statusCode = response.status
+    try { err.body = errorText ? JSON.parse(errorText) : null } catch { err.body = null }
     throw err
   }
 
@@ -305,8 +307,29 @@ export const engineClient = {
     try {
       return await engineFetch('/health')
     } catch (error) {
-      return { status: 'unreachable', error: error.message }
+      // 503 "initializing" (database verification after a deploy) is not a failure; see alpha-engine-session/v1.
+      const availability = engineAvailability(error)
+      return { ...availability, status: availability.status === 'error' ? 'unreachable' : availability.status, error: error.message }
     }
+  },
+
+  /** Recorded market sessions, newest first (alpha-engine-session/v1). */
+  async getSessions({ limit, before } = {}) {
+    const params = new URLSearchParams()
+    if (limit) params.set('limit', String(limit))
+    if (before) params.set('before', String(before))
+    const qs = params.toString()
+    return engineFetch('/api/sessions' + (qs ? `?${qs}` : ''))
+  },
+
+  /** The newest recorded session's full record. */
+  async getLatestSession() {
+    return engineFetch('/api/sessions/latest')
+  },
+
+  /** One session's full record (YYYY-MM-DD). */
+  async getSession(session) {
+    return engineFetch(`/api/sessions/${encodeURIComponent(session)}`)
   },
 
   async getResearchConsole(section, params = {}) {
