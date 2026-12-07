@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
-import { overlayLegend } from '../chartData.js'
+import { planNoteLevels, practiceLevelsNote } from '../planNotes.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -52,13 +52,15 @@ describe('morning note', () => {
   })
 })
 
-describe('plan overlay legend', () => {
-  it('labels entry, mid, and stop for the session chart', () => {
-    expect(overlayLegend(snapshot.chart).map(item => item.label)).toEqual([
-      'Entry 20,090–20,110',
-      'Mid 20,100',
-      'Stop 20,070'
+describe('plan notes', () => {
+  it('labels entry, mid, and stop without conversational chrome', () => {
+    expect(planNoteLevels(snapshot.chart).map((item) => [item.label, item.value])).toEqual([
+      ['Entry zone', '20,090–20,110'],
+      ['Target mid', '20,100'],
+      ['Stop', '20,070']
     ])
+    expect(practiceLevelsNote('2026-01-08', true)).toMatch(/Practice session levels \(Jan 8, 2026\)/)
+    expect(practiceLevelsNote('2026-01-08', false)).toBeNull()
   })
 })
 

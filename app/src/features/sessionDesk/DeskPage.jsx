@@ -88,9 +88,14 @@ export default function DeskPage() {
         </div>
         {sessionLine && <p className="desk-session-line">{sessionLine}</p>}
       </header>
-      {snapshot?.chart && (
-        <section className="tl-card-shell desk-chart-card" aria-label="Session chart">
-          <DeskChart chart={snapshot.chart} asset={symbol} sessionDate={snapshot.sessionDate} />
+      {snapshot && (
+        <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
+          <DeskChart
+            symbol={symbol}
+            sessionDate={snapshot.sessionDate}
+            isReplay={Boolean(snapshot.provenance?.isReplay)}
+            chart={snapshot.chart}
+          />
         </section>
       )}
       {snapshot && (

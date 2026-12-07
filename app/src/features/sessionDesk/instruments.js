@@ -1,8 +1,26 @@
 export const INSTRUMENTS = [
-  { symbol: 'MNQ', label: 'MNQ · Micro E-mini Nasdaq-100 Futures' },
-  { symbol: 'MES', label: 'MES · Micro E-mini S&P 500 Futures' }
+  {
+    symbol: 'MNQ',
+    label: 'MNQ · Micro E-mini Nasdaq-100 Futures',
+    // Free advanced-chart embeds reject CME_MINI:MNQ1!; NAS100 tracks the same index.
+    tvSymbol: 'FOREXCOM:NAS100'
+  },
+  {
+    symbol: 'MES',
+    label: 'MES · Micro E-mini S&P 500 Futures',
+    // Free advanced-chart embeds reject CME_MINI:MES1!; SPX500 tracks the same index.
+    tvSymbol: 'FOREXCOM:SPX500'
+  }
 ]
 
+export function instrumentOf(symbol) {
+  return INSTRUMENTS.find(item => item.symbol === symbol) ?? null
+}
+
 export function instrumentLabel(symbol) {
-  return INSTRUMENTS.find(item => item.symbol === symbol)?.label ?? symbol
+  return instrumentOf(symbol)?.label ?? symbol
+}
+
+export function tradingViewSymbol(symbol) {
+  return instrumentOf(symbol)?.tvSymbol ?? `FOREXCOM:${symbol}`
 }
