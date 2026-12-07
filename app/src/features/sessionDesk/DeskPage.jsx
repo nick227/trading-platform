@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { get, post } from '../../api/client'
 import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
+import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
 import PaperPulse from './PaperPulse'
 import { nightlyNote } from './briefing.js'
@@ -52,8 +53,10 @@ export default function DeskPage() {
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
   }
 
+  const note = snapshot ? nightlyNote(snapshot) : null
+
   return (
-    <main className="tl-page">
+    <main className="tl-page desk-page">
       <header className="tl-header">
         <h1 className="tl-title">Dashboard</h1>
         {snapshot && <button type="button" className="tl-btn tl-btn--quiet" onClick={() => setSnapshot(null)}>Another session</button>}
@@ -79,7 +82,7 @@ export default function DeskPage() {
       {snapshot && (
         <div className={reviewed ? 'desk-stage desk-stage--note' : 'desk-stage'}>
           <DeskBrief
-            note={nightlyNote(snapshot)}
+            note={note}
             lines={dayHelperLines(snapshot, audit?.gates)}
             snapshot={snapshot}
             busy={busy}
@@ -91,13 +94,14 @@ export default function DeskPage() {
           />
           {!reviewed && (
             <section className="tl-card-shell" aria-label="Price and levels">
-              <DeskChart chart={snapshot.chart} />
+              <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} />
             </section>
           )}
         </div>
       )}
       {snapshot && closed && <DeskSummary snapshot={snapshot} audit={audit} />}
       {(!snapshot || !closed) && <PaperPulse />}
+      <DeskDigest />
     </main>
   )
 }

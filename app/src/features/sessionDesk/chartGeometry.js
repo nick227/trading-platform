@@ -1,12 +1,13 @@
 import { price } from './copy.js'
 
+/** Plot is a 100×340 user space stretched to the card. The 84px spine is HTML, so 1 y-unit is 1px. */
 export const CHART = {
-  width: 960,
-  height: 360,
-  plotLeft: 12,
-  plotRight: 620,
-  plotTop: 18,
-  plotBottom: 324
+  plotWidth: 100,
+  height: 340,
+  plotTop: 16,
+  plotBottom: 324,
+  spine: 84,
+  pillGap: 20
 }
 
 function boundsOf(chart) {
@@ -25,37 +26,39 @@ function yOf(value, bounds) {
   return CHART.plotTop + (bounds.max - value) / (bounds.max - bounds.min) * span
 }
 
-function stagger(levels) {
+/** Sort top to bottom and keep price pills at least 20px apart. Nudged pills keep their true lineY for the elbow. */
+export function placePills(levels, gap = CHART.pillGap) {
   const sorted = [...levels].sort((a, b) => a.lineY - b.lineY)
-  let last = CHART.plotTop
+  let previous = -Infinity
   return sorted.map(level => {
-    const labelY = Math.min(CHART.plotBottom, Math.max(level.lineY, last + 20))
-    last = labelY
-    return { ...level, labelY }
+    const labelY = level.lineY - previous < gap ? previous + gap : level.lineY
+    previous = labelY
+    return { ...level, labelY, nudged: labelY !== level.lineY }
   })
 }
 
 export function layoutChart(chart) {
   const bounds = boundsOf(chart)
   const y = value => yOf(value, bounds)
-  const zoneMid = (chart.lockedZone.low + chart.lockedZone.high) / 2
-  const levels = stagger([
-    { id: 'vah', price: chart.valueArea.vah, name: 'Value area high (VAH)', tone: 'value', tag: price(chart.valueArea.vah) },
-    { id: 'poc', price: chart.valueArea.poc, name: 'Point of control (POC)', tone: 'value', tag: price(chart.valueArea.poc) },
-    { id: 'val', price: chart.valueArea.val, name: 'Value area low (VAL)', tone: 'value', tag: price(chart.valueArea.val) },
-    { id: 'zone', price: zoneMid, name: `Target zone · ${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`, tone: 'zone', tag: '' },
-    { id: 'invalid', price: chart.hardInvalidation, name: 'Invalidation', tone: 'invalid', tag: price(chart.hardInvalidation) }
-  ].map(level => ({ ...level, lineY: y(level.price) })))
+  const levels = placePills([
+    { id: 'vah', price: chart.valueArea.vah, name: 'Value area high', tone: 'value' },
+    { id: 'poc', price: chart.valueArea.poc, name: 'Point of control', tone: 'poc' },
+    { id: 'val', price: chart.valueArea.val, name: 'Value area low', tone: 'value' },
+    { id: 'zone-high', price: chart.lockedZone.high, name: 'Zone high', tone: 'zone' },
+    { id: 'zone-low', price: chart.lockedZone.low, name: 'Zone low', tone: 'zone' },
+    { id: 'invalid', price: chart.hardInvalidation, name: 'Invalidation', tone: 'invalid' }
+  ].map(level => ({ ...level, lineY: y(level.price), tag: price(level.price) })))
 
-  const slot = (CHART.plotRight - CHART.plotLeft) / Math.max(chart.bars.length, 1)
-  const body = Math.min(16, Math.max(6, slot * 0.42))
+  const slot = CHART.plotWidth / Math.max(chart.bars.length, 1)
+  const body = Math.min(4, Math.max(1.2, slot * 0.45))
   const bars = chart.bars.map((bar, index) => {
-    const x = CHART.plotLeft + slot * (index + 0.5)
+    const x = slot * (index + 0.5)
     const open = y(bar.open)
     const close = y(bar.close)
     return {
       ...bar,
       x,
+      slot,
       highY: y(bar.high),
       lowY: y(bar.low),
       bodyY: Math.min(open, close),
@@ -66,13 +69,11 @@ export function layoutChart(chart) {
   })
   const zoneTop = y(chart.lockedZone.high)
   const zoneBottom = y(chart.lockedZone.low)
+  const span = CHART.plotBottom - CHART.plotTop
   return {
     levels,
     bars,
-    zone: {
-      y: Math.min(zoneTop, zoneBottom),
-      height: Math.max(8, Math.abs(zoneBottom - zoneTop)),
-      label: `Target zone · ${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
-    }
+    grid: [0.2, 0.4, 0.6, 0.8].map(step => CHART.plotTop + span * step),
+    zone: { y: Math.min(zoneTop, zoneBottom), height: Math.max(2, Math.abs(zoneBottom - zoneTop)) }
   }
 }

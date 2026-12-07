@@ -112,6 +112,11 @@
   /* Matches the research pages (--rk-page, --rk-gutter) so every page shares one edge. */
   --tl-width: 1180px;
   --tl-gutter: clamp(20px, 4vw, 40px);
+  /* Quiet shared surfaces: a reading column, a hairline, and tabular prices. */
+  --tl-read-width: 960px;
+  --tl-hairline: rgba(15, 23, 42, 0.08);
+  --tl-num-font: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  --tl-inset: #f1f4f8;
 }
 
 /* ── Base ─────────────────────────────────────────────────────────────────── */
@@ -139,7 +144,7 @@ body {
   border-radius: 4px;
 }
 
-.tl-num { font-variant-numeric: tabular-nums; }
+.tl-num { font-family: var(--tl-num-font); font-variant-numeric: tabular-nums; }
 .tl-pos { color: var(--tl-pos); }
 .tl-neg { color: var(--tl-neg); }
 .tl-muted { color: var(--tl-muted); }
@@ -336,7 +341,7 @@ body {
 .tl-card-shell {
   min-width: 0;
   width: 100%;
-  border: 1px solid var(--tl-line);
+  border: 1px solid var(--tl-hairline);
   border-radius: var(--tl-card-radius);
   padding: var(--tl-card-padding);
   background: var(--tl-surface);

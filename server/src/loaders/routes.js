@@ -26,6 +26,7 @@ import publicResearchRoutes from '../routes/publicResearch.js'
 import publicBuyListRoutes from '../routes/publicBuyLists.js'
 import communityRoutes from '../routes/community.js'
 import sessionDeskRoutes from '../routes/sessionDesk.js'
+import dashboardRoutes from '../routes/dashboard.js'
 import aiStrategyRoutes from '../routes/aiStrategyRoutes.js'
 import adminRoutes from '../routes/adminRoutes.js'
 import adminSecurityRoutes from '../routes/adminSecurities.js'
@@ -70,6 +71,7 @@ export default async function registerRoutes(app) {
     await secured.register(backtestRoutes, { prefix: '/api/backtests' })
     await secured.register(communityRoutes, { prefix: '/api/community' })
     await secured.register(sessionDeskRoutes, { prefix: '/api/session-desk' })
+    await secured.register(dashboardRoutes, { prefix: '/api/dashboard' })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })
