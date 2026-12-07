@@ -1,5 +1,6 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
+import { dataSources, payoffGeometry } from './setupTelemetry.js'
 
 /** One plain-English plan per playbook: what we want, what we wait for, when we quit. */
 const PLAN = {
@@ -64,7 +65,8 @@ function planRules(snapshot) {
     { label: 'Stop if wrong', value: price(chart.hardInvalidation) },
     { label: 'Min volume', value: price(guardrails.minFiveMinVolume) },
     { label: 'Watch window', value: `${guardrails.sessionWindowMinutes} minutes` },
-    { label: 'Quit after', value: `${guardrails.maxConsecutiveLosses} losses` }
+    { label: 'Quit after', value: `${guardrails.maxConsecutiveLosses} losses` },
+    { label: 'Payoff geometry', value: payoffGeometry(chart) }
   ]
 }
 
@@ -121,6 +123,7 @@ export function morningNote(snapshot) {
     sessionLine: pageIdentity(snapshot).sessionLine,
     title: strategyTitle(snapshot.context.activePlaybookId),
     paragraphs: morningBody(frozen),
+    sources: dataSources(frozen),
     rules: planRules(frozen),
     provenance: snapshot.provenance?.isProxy
       ? 'Prices below come from a recorded practice session that stands in for the live contract.'

@@ -14,10 +14,11 @@ const snapshot = {
   fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
   guardrails: { consecutiveLosses: 0, maxConsecutiveLosses: 2, sessionWindowMinutes: 90, minFiveMinVolume: 20000, isMicroHabitMode: false },
   chart: {
-    bars: [{ timestamp: '2026-01-08T15:10:00.000Z', isBarUnderReview: true }],
+    bars: [{ timestamp: '2026-01-08T15:10:00.000Z', close: 20090, volume: 22000, isBarUnderReview: true }],
     valueArea: { vah: 20120, poc: 20100, val: 20080 },
     lockedZone: { low: 20090, high: 20110 },
-    hardInvalidation: 20070
+    hardInvalidation: 20070,
+    gammaLevels: { gammaFlip: 20050, badge: 'naive' }
   }
 }
 
@@ -45,8 +46,12 @@ describe('morning note', () => {
       { label: 'Stop if wrong', value: '20,070' },
       { label: 'Min volume', value: '20,000' },
       { label: 'Watch window', value: '90 minutes' },
-      { label: 'Quit after', value: '2 losses' }
+      { label: 'Quit after', value: '2 losses' },
+      { label: 'Payoff geometry', value: '+10 pts to mid / -20 pts to stop' }
     ])
+    expect(note.sources).toHaveLength(3)
+    expect(note.sources[0].label).toBe('Prior session profile')
+    expect(note.sources.map(source => source.label).join(' ')).not.toMatch(/Competing|Other Side/i)
   })
 })
 
@@ -62,7 +67,8 @@ describe('message log', () => {
     expect(cards[0].title).toBe('Buy the bounce in the green zone')
     expect(cards[0].when).toMatch(/Jan 8, 2026/)
     expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).rules.length).toBe(5)
+    expect(cards.at(-1).rules.length).toBe(6)
+    expect(cards.at(-1).sources).toHaveLength(3)
   })
 })
 

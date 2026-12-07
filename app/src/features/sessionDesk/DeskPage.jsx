@@ -5,9 +5,10 @@ import { chooseSession } from './chooseSession.js'
 import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
+import DeskReadiness from './DeskReadiness'
 import DeskSummary from './DeskSummary'
 import { formatSessionDay } from './briefing.js'
-import { INSTRUMENTS } from './instruments.js'
+import { INSTRUMENTS, instrumentLabel } from './instruments.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
@@ -65,29 +66,27 @@ export default function DeskPage() {
   const sessionLine = snapshot
     ? `${formatSessionDay(snapshot.sessionDate)} · ${snapshot.timeframe === '1h' ? 'Hourly chart' : '5-minute chart'}`
     : null
-  const selectSymbol = next => {
-    setSearchParams({ symbol: next })
-  }
 
   return (
     <main className="tl-page desk-page">
       {error && <p role="alert">{error}</p>}
       <header className="desk-identity">
-        <h1 className="desk-instrument">
-          <label className="desk-instrument-switch">
-            <span className="desk-sr">Choose asset</span>
-            <select
-              className="desk-instrument-select"
-              value={symbol}
-              aria-label="Asset"
-              onChange={event => selectSymbol(event.target.value)}
-            >
-              {INSTRUMENTS.map(item => (
-                <option key={item.symbol} value={item.symbol}>{item.label}</option>
-              ))}
-            </select>
-          </label>
-        </h1>
+        <div className="desk-identity-row">
+          <h1 className="desk-instrument">{instrumentLabel(symbol)}</h1>
+          <div className="desk-asset-pill" role="group" aria-label="Asset">
+            {INSTRUMENTS.map(item => (
+              <button
+                key={item.symbol}
+                type="button"
+                className={`desk-asset-pill-btn${symbol === item.symbol ? ' is-active' : ''}`}
+                aria-pressed={symbol === item.symbol}
+                onClick={() => setSearchParams({ symbol: item.symbol })}
+              >
+                {item.symbol}
+              </button>
+            ))}
+          </div>
+        </div>
         {sessionLine && <p className="desk-session-line">{sessionLine}</p>}
       </header>
       {snapshot && (
@@ -95,6 +94,7 @@ export default function DeskPage() {
           <DeskChart chart={snapshot.chart} />
         </section>
       )}
+      {snapshot && <DeskReadiness snapshot={snapshot} />}
       {snapshot && (
         <section className="desk-log-panel" aria-label="Session messages">
           <DeskBrief

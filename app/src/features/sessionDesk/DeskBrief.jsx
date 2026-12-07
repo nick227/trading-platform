@@ -21,6 +21,17 @@ export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, 
             {card.paragraphs.map(paragraph => (
               <p key={paragraph} className="desk-message-body">{paragraph}</p>
             ))}
+            {card.sources?.length > 0 && (
+              <section className="desk-sources" aria-label="Data sources">
+                <h3 className="desk-sources-title">Data Sources</h3>
+                {card.sources.map(source => (
+                  <div key={source.label} className="desk-source">
+                    <p className="desk-source-label">{source.label}</p>
+                    <p className="desk-source-text">{source.text}</p>
+                  </div>
+                ))}
+              </section>
+            )}
             {card.rules?.length > 0 && (
               <dl className="desk-rule-strip">
                 {card.rules.map(rule => (
