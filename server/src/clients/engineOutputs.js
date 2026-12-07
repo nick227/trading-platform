@@ -1,0 +1,160 @@
+/**
+ * What every Alpha Engine client method reads, and how Trading Platform uses it.
+ *
+ * Alpha Engine declares its outputs in its own inventory (alpha-engine `app/contracts/outputs.py`,
+ * GET /api/outputs, alpha-engine-outputs/v1): each output is a *calculation* (repeated per security or
+ * session, can go stale) or a *finding* (from an experiment, stays historical evidence), with a status.
+ * This file is Trading Platform's side of that contract: one entry per `engineClient` method.
+ *
+ * Uses:
+ *   application  can change a simulated decision, a fill, a valuation or the active universe
+ *   research     offered to AI analysts or agents as citable context
+ *   display      rendered on a page
+ *   admin        Admin / operator views
+ *   operational  health and task control; reads no output
+ *
+ * Rules (server/test/clients/engineOutputs.test.js):
+ *   - every engineClient method has an entry;
+ *   - application methods read only production calculations, or are marked `pendingRetirement`
+ *     (legacy paths awaiting P5 dependency verification);
+ *   - findings never reach an application method.
+ *
+ * See docs/architecture/ALPHA_ENGINE_INTEGRATION.md.
+ */
+
+/** Snapshot of the Alpha Engine inventory (family, status). The test compares it to alpha-engine when checked out beside. */
+export const AE_OUTPUTS = Object.freeze({
+  daily_bars: { family: 'calculation', status: 'production' },
+  live_bars: { family: 'calculation', status: 'production' },
+  session_close: { family: 'calculation', status: 'production' },
+  simulation_observation: { family: 'calculation', status: 'production' },
+  market_regime: { family: 'calculation', status: 'production' },
+  price_range: { family: 'calculation', status: 'production' },
+  price_range_etf_shadow: { family: 'calculation', status: 'shadow' },
+  price_range_twopart_shadow: { family: 'calculation', status: 'shadow' },
+  range_calibration_backtest: { family: 'calculation', status: 'production' },
+  discovery_screens: { family: 'calculation', status: 'experimental' },
+  technical_predictions: { family: 'calculation', status: 'experimental' },
+  features: { family: 'calculation', status: 'internal' },
+  research_publication: { family: 'calculation', status: 'production' },
+  range_forward_coverage: { family: 'calculation', status: 'production' },
+  strategy_forward_evaluation: { family: 'calculation', status: 'production' },
+  expectation_grades: { family: 'calculation', status: 'production' },
+  macro_series: { family: 'calculation', status: 'production' },
+  fundamentals: { family: 'calculation', status: 'production' },
+  industry_benchmarks: { family: 'calculation', status: 'production' },
+  base_rate_table: { family: 'calculation', status: 'production' },
+  macro_analog_archive: { family: 'calculation', status: 'production' },
+  macro_grading_series: { family: 'calculation', status: 'production' },
+  security_metadata: { family: 'calculation', status: 'production' },
+  directional_hypotheses: { family: 'finding', status: 'current' },
+  discoveries: { family: 'finding', status: 'current' },
+  investigations: { family: 'finding', status: 'current' },
+  macro_regime_studies: { family: 'finding', status: 'current' },
+  multi_horizon_studies: { family: 'finding', status: 'current' },
+  lab_experiments: { family: 'finding', status: 'current' },
+  fundamental_studies: { family: 'finding', status: 'current' },
+  commissioned_experiments: { family: 'finding', status: 'current' },
+  syntheses: { family: 'finding', status: 'current' },
+  contradictions: { family: 'finding', status: 'current' },
+  rankings: { family: 'calculation', status: 'legacy' },
+  recommendations: { family: 'calculation', status: 'legacy' },
+  consensus: { family: 'calculation', status: 'legacy' },
+  ml_predictions: { family: 'calculation', status: 'legacy' },
+  legacy_run_health: { family: 'calculation', status: 'legacy' },
+  legacy_candidate_queue: { family: 'calculation', status: 'legacy' },
+  meta_ranker_experiments: { family: 'calculation', status: 'legacy' },
+  legacy_strategy_performance: { family: 'calculation', status: 'legacy' }
+})
+
+/** Alpha Engine derived views (assembled from outputs; each section keeps its source's family). */
+export const AE_VIEWS = Object.freeze([
+  'stock_dossier', 'stock_directory', 'research_knowledge', 'knowledge_graph', 'market_research_context',
+  'console_summary', 'price_views', 'prediction_views', 'research_console', 'session_health', 'research_build_status'
+])
+
+const m = (use, outputs = [], views = [], extra = {}) => Object.freeze({ use, outputs, views, ...extra })
+
+export const ENGINE_METHOD_OUTPUTS = Object.freeze({
+  // Application: simulation, valuation and the active universe
+  getDailyBars: m('application', ['daily_bars']),
+  getMarketDataObservations: m('application', ['daily_bars']),
+  getSessionClose: m('application', ['session_close']),
+  getSimulationObservation: m('application', ['simulation_observation']),
+  getRegime: m('application', ['market_regime']),
+  getHistory: m('application', ['daily_bars'], ['price_views']),
+  getMarketDataCore: m('application', ['security_metadata']),
+  syncMarketDataCoverage: m('application', ['security_metadata']),
+  locateResearchPrediction: m('application', ['research_publication']),
+  getRecommendationsLatest: m('application', ['recommendations'], [], { pendingRetirement: true, note: 'legacy botService live-broker path' }),
+
+  // Research: AI analysts and agents (through the evidence gateway)
+  getMarketResearchContext: m('research', ['base_rate_table', 'market_regime', 'price_range'], ['market_research_context']),
+  getRegimeHistory: m('research', ['market_regime']),
+  getPortfolioRisk: m('research', ['price_range']),
+  gradeResearchChecks: m('research', ['expectation_grades']),
+  getResearchKnowledge: m('research', ['directional_hypotheses', 'strategy_forward_evaluation', 'base_rate_table'], ['research_knowledge']),
+  getResearchAnalogs: m('research', ['macro_analog_archive']),
+  getResearchHorizons: m('research', ['multi_horizon_studies']),
+  getResearchFundamentals: m('research', ['fundamentals', 'fundamental_studies']),
+  getResearchIndustries: m('research', ['industry_benchmarks', 'fundamental_studies']),
+  getResearchMacro: m('research', ['macro_regime_studies']),
+  getResearchContradictions: m('research', ['contradictions']),
+  getResearchSyntheses: m('research', ['syntheses']),
+  getResearchSynthesis: m('research', ['syntheses']),
+  getResearchStockDossier: m('research', [], ['stock_dossier']),
+  getResearchExperiments: m('research', ['commissioned_experiments']),
+  submitExperimentRequest: m('research', ['commissioned_experiments']),
+  getExperimentRequest: m('research', ['commissioned_experiments']),
+
+  // Display: pages
+  getResearchDiscoveries: m('display', ['discoveries']),
+  getResearchGraph: m('display', [], ['knowledge_graph']),
+  getResearchLibrary: m('display', [], ['research_knowledge']),
+  getResearchRecord: m('display', [], ['research_knowledge']),
+  getResearchEvaluation: m('display', ['range_calibration_backtest', 'lab_experiments']),
+  getResearchStocks: m('display', [], ['stock_directory']),
+  getResearchRefreshStatus: m('display', [], ['research_build_status']),
+  getTickers: m('display', ['security_metadata']),
+  getCompany: m('display', ['security_metadata']),
+  getQuote: m('display', ['daily_bars'], ['price_views']),
+  getStats: m('display', ['daily_bars'], ['price_views']),
+  getCandles: m('display', ['daily_bars'], ['price_views']),
+  getBootstrapData: m('display', ['daily_bars', 'market_regime', 'security_metadata'], ['price_views']),
+  getTickerAccuracy: m('display', ['technical_predictions'], ['prediction_views']),
+  getTickerAttribution: m('display', ['technical_predictions'], ['prediction_views']),
+  getPredictionContext: m('display', ['technical_predictions'], ['prediction_views']),
+  getTopRankings: m('display', ['rankings'], [], { pendingRetirement: true }),
+  getRankingMovers: m('display', ['rankings'], [], { pendingRetirement: true }),
+  getDashboardData: m('display', ['rankings', 'legacy_strategy_performance'], [], { pendingRetirement: true }),
+  getTickerPerformance: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
+  getAdmissionChanges: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
+  getCalendarEvents: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
+  getConsensusSignals: m('display', ['consensus'], [], { pendingRetirement: true }),
+  getActiveSignals: m('display', ['consensus'], [], { pendingRetirement: true }),
+  getBestRecommendation: m('display', ['recommendations'], [], { pendingRetirement: true }),
+  getTickerRecommendation: m('display', ['recommendations'], [], { pendingRetirement: true }),
+  getBatchRecommendations: m('display', ['recommendations'], [], { pendingRetirement: true }),
+  getRecommendationsUnder: m('display', ['recommendations'], [], { pendingRetirement: true }),
+
+  // Admin
+  getResearchConsole: m('admin', ['strategy_forward_evaluation', 'range_forward_coverage'], ['console_summary', 'research_console']),
+  getPredictionTrace: m('admin', ['technical_predictions', 'research_publication'], ['prediction_views']),
+  getResearchPublication: m('admin', ['research_publication']),
+  getPredictionsScoreboard: m('admin', [], ['prediction_views'], { pendingRetirement: true, note: 'no caller' }),
+  getResearchDataCatalog: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
+  getResearchDataFreshness: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
+  getResearchDataTable: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
+
+  // Operational
+  checkHealth: m('operational'),
+  getHealth: m('operational'),
+  getResearchTask: m('operational'),
+  setResearchTaskEnabled: m('operational')
+})
+
+/** True when an output may feed an application path (simulation, risk, valuation, active universe). */
+export function isApplicationGrade(outputId) {
+  const o = AE_OUTPUTS[outputId]
+  return Boolean(o && o.family === 'calculation' && o.status === 'production')
+}
