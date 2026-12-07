@@ -34,9 +34,12 @@ export async function runResearchWorkflows({
   log.log(`[research_workflows] grades ${at}: ${grading.status}, ${grading.graded.length} recorded${grading.reason ? ` (${grading.reason})` : ''}`)
   const llm = provider ?? getProvider('openai')
   const runs = []
+  const originalSourceEnabled = env.ENABLE_ORIGINAL_SOURCE_RESEARCH !== 'false'
+  const originalHandles = new Set(originalSourceEnabled ? ['eleanor', 'maya'] : [])
   // The skeptic runs last, so its challenges can target every thesis written this session.
   const ordered = [...handles].sort((a, b) => (PERSONALITY_METHODOLOGIES[a]?.mentality === 'skeptic') - (PERSONALITY_METHODOLOGIES[b]?.mentality === 'skeptic'))
   for (const handle of ordered) {
+    if (originalHandles.has(handle)) continue
     const governor = governorFor ? governorFor(handle, budgets.perAgent[handle])
       : createAiUsageGovernor({ audience: 'research', researchBudgetCents: budgets.perAgent[handle], prismaClient, env })
     const run = await runResearchSession({ handle, session: at, engine, provider: llm, governor, prismaClient, force, env })
@@ -52,5 +55,11 @@ export async function runResearchWorkflows({
     env,
     log
   }).catch(error => ({ status: 'error', reason: error?.message ?? String(error), runs: [] }))
+  for (const h of ordered.filter(x => originalHandles.has(x))) {
+    const hRuns = (originalSource.runs ?? []).filter(r => r.handle === h)
+    const status = hRuns.some(r => r.status === 'published') ? 'completed' : (hRuns[0]?.status ?? originalSource.status)
+    runs.push({ handle: h, status, reason: `original_source (${hRuns.length} evaluated)` })
+    log.log(`[research_workflows] ${h} ${at}: ${status} (original_source)`)
+  }
   return { status: 'ran', session: at, grading, runs, originalSource }
 }

@@ -18,5 +18,7 @@ describe('runResearchWorkflows', () => {
     })
     expect(out.runs).toHaveLength(8)
     expect(order.at(-1)).toBe('marcus')
+    expect(order).not.toContain('eleanor')
+    expect(order).not.toContain('maya')
   })
 })

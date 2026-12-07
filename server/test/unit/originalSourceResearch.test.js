@@ -593,4 +593,96 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(run2.runs[0].status).toBe('skipped_no_new_evidence')
     expect(modelsCalled).toHaveLength(2)
   })
+
+  it('records rejected and insufficient_evidence outcomes in ResearchRun/Evidence without publishing or retrying', async () => {
+    const evidenceRows = []
+    const runRows = []
+    const entryRows = []
+    const mockPrisma = {
+      researchLedgerEvidence: {
+        findMany: async () => evidenceRows.map(e => ({ sourceRef: e.sourceRef, provenance: e.provenance })),
+        upsert: async ({ create }) => {
+          const row = { id: `ev_${evidenceRows.length + 1}`, ...create }
+          evidenceRows.push(row)
+          return row
+        }
+      },
+      researchLedgerEntry: {
+        findMany: async () => [],
+        findUnique: async () => null,
+        create: async ({ data }) => { entryRows.push(data); return data }
+      },
+      researchRun: {
+        upsert: async ({ create }) => { runRows.push(create); return create }
+      }
+    }
+
+    let llmCalls = 0
+    const mockProvider = {
+      completeStructured: async () => {
+        llmCalls += 1
+        return {
+          model: 'gpt-4o-mini',
+          usage: { prompt_tokens: 200, completion_tokens: 50 },
+          structured: {
+            shouldPublish: false,
+            evidenceAssessment: 'insufficient',
+            insufficiencyReason: 'Boilerplate only before financial tables.'
+          }
+        }
+      }
+    }
+
+    const secFetch = async (url) => {
+      if (url.includes('submissions/CIK0000320193.json')) {
+        return {
+          ok: true,
+          json: async () => ({
+            filings: {
+              recent: {
+                form: ['10-Q'],
+                accessionNumber: ['0000320193-26-000088'],
+                filingDate: ['2026-12-03'],
+                acceptanceDateTime: ['2026-12-03T21:10:00Z'],
+                primaryDocument: ['a10q.htm']
+              }
+            }
+          })
+        }
+      }
+      return { ok: true, text: async () => '<p>Item 2. Management\'s Discussion</p><p>Forward-looking statements...</p>' }
+    }
+
+    const first = await runOriginalSourceWorkflows({
+      session: '2026-12-04',
+      handles: ['eleanor'],
+      symbols: ['AAPL'],
+      provider: mockProvider,
+      prismaClient: mockPrisma,
+      engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
+      fetchImpl: secFetch,
+      env: {}
+    })
+    expect(first.runs[0].status).toBe('insufficient_evidence')
+    expect(entryRows).toHaveLength(0)
+    expect(evidenceRows).toHaveLength(1)
+    expect(evidenceRows[0].evidenceClass).toBe('absent')
+    expect(runRows).toHaveLength(1)
+    expect(runRows[0].rejected[0].type).toBe('insufficient_evidence')
+
+    // Next session must skip without calling the LLM again
+    clearOriginalSourceCaches()
+    const second = await runOriginalSourceWorkflows({
+      session: '2026-12-05',
+      handles: ['eleanor'],
+      symbols: ['AAPL'],
+      provider: mockProvider,
+      prismaClient: mockPrisma,
+      engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
+      fetchImpl: secFetch,
+      env: {}
+    })
+    expect(second.runs[0].status).toBe('skipped_no_new_evidence')
+    expect(llmCalls).toBe(1)
+  })
 })
