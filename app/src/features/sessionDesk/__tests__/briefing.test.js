@@ -17,8 +17,7 @@ const snapshot = {
     bars: [{ timestamp: '2026-01-08T15:10:00.000Z', close: 20090, volume: 22000, isBarUnderReview: true }],
     valueArea: { vah: 20120, poc: 20100, val: 20080 },
     lockedZone: { low: 20090, high: 20110 },
-    hardInvalidation: 20070,
-    gammaLevels: { gammaFlip: 20050, badge: 'naive' }
+    hardInvalidation: 20070
   }
 }
 
@@ -32,34 +31,27 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('states the plan in plain English with a rule strip', () => {
+  it('keeps one plain paragraph and puts numbers only in the metric strip', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
-    expect(note.paragraphs[0]).toMatch(/Today’s focus is MNQ/)
-    expect(note.paragraphs[0]).toMatch(/20,080–20,120/)
-    expect(note.paragraphs[0]).toMatch(/green is the entry zone/)
-    expect(note.paragraphs[0]).toMatch(/red is the stop/)
-    expect(note.paragraphs[1]).toMatch(/close higher/)
-    expect(note.paragraphs.join(' ')).not.toMatch(/mean-reversion|value area|Liquidity-Sweep|Range Reversal/i)
+    expect(note.paragraphs).toHaveLength(1)
+    expect(note.paragraphs[0]).toMatch(/Today’s plan on MNQ/)
+    expect(note.paragraphs[0]).toMatch(/bounce/)
+    expect(note.paragraphs[0]).not.toMatch(/20,090|20,070|20,100|20,000/)
+    expect(note.sources).toBeUndefined()
     expect(note.rules).toEqual([
       { label: 'Entry zone', value: '20,090–20,110' },
-      { label: 'Stop if wrong', value: '20,070' },
+      { label: 'Stop', value: '20,070' },
+      { label: 'Target mid', value: '20,100' },
       { label: 'Min volume', value: '20,000' },
-      { label: 'Watch window', value: '90 minutes' },
-      { label: 'Quit after', value: '2 losses' },
-      { label: 'To mid / stop', value: '+10 pts to mid / -20 pts to stop' }
+      { label: 'Watch window', value: '90m' },
+      { label: 'Max losses', value: '2' }
     ])
-    expect(note.sources).toEqual([
-      { label: 'Yesterday', text: '20,080 to 20,120, midpoint 20,100' },
-      { label: 'Volume', text: 'Latest bar 22,000 contracts · need 20,000' },
-      { label: 'Pace', text: 'Range-bound, not trending' }
-    ])
-    expect(JSON.stringify(note.sources)).not.toMatch(/\bLOW\b|\bHIGH\b|\bMID\b|gamma|naive|Alpha Engine|stored session|snapshot/i)
   })
 })
 
 describe('message log', () => {
-  it('builds dated morning and update cards with plain titles', () => {
+  it('builds dated morning and update cards without a facts block', () => {
     const cards = buildMessageLog(
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
@@ -67,11 +59,10 @@ describe('message log', () => {
       ]
     )
     expect(cards[0].kind).toBe('Session Update')
-    expect(cards[0].title).toBe('Buy the bounce in the green zone')
-    expect(cards[0].when).toMatch(/Jan 8, 2026/)
     expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).rules.length).toBe(6)
-    expect(cards.at(-1).sources).toHaveLength(3)
+    expect(cards.at(-1).paragraphs).toHaveLength(1)
+    expect(cards.at(-1).rules).toHaveLength(6)
+    expect(cards.at(-1).sources).toBeUndefined()
   })
 })
 

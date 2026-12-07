@@ -1,37 +1,20 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
-import { dataSources, payoffGeometry } from './setupTelemetry.js'
 
-/** One plain-English plan per playbook: what we want, what we wait for, when we quit. */
+/** One plain-English condition per playbook. Numbers live in the metric strip. */
 const PLAN = {
-  failed_auction_reversal: {
-    idea: 'A breakout already stalled. We are looking to trade back into the prior range, not chase the break.',
-    wait: (zone, vol, stop) =>
-      `Wait for a 5-minute candle to test ${zone} with at least ${vol} contracts and reverse. If price pushes through ${stop}, stand down — the reversal failed.`
-  },
-  value_reclaim_mean_reversion: {
-    idea: 'Price poked outside yesterday’s range and is trying to come back in. We only trade the reclaim, not the poke.',
-    wait: (zone, vol, stop) =>
-      `Wait for a 5-minute candle to reclaim ${zone} with at least ${vol} contracts. If price falls back through ${stop}, the reclaim is dead.`
-  },
-  range_breakout_squeeze: {
-    idea: 'The market is trying to leave yesterday’s range and hold outside it. We want continuation, not a fake-out.',
-    wait: (zone, vol, stop) =>
-      `Wait for a 5-minute candle to hold through ${zone} with at least ${vol} contracts. If price slips back under ${stop}, the breakout failed.`
-  },
-  liquidity_sweep_fade: {
-    idea: 'We are not chasing a trend. We want a dip into the green entry zone, then a bounce back toward the middle of yesterday’s range.',
-    wait: (zone, vol, stop) =>
-      `Wait for a 5-minute candle to trade into ${zone}, print at least ${vol} contracts, and close higher. If price breaks ${stop}, the bounce idea is wrong — stop for the session.`
-  }
+  failed_auction_reversal:
+    'Looking for a failed breakout to reverse back into the prior range. Act only when a 5-minute candle tests the entry zone with enough volume and turns; if the stop breaks, stand down.',
+  value_reclaim_mean_reversion:
+    'Looking for a reclaim after price poked outside the prior range. Act only when a 5-minute candle reclaims the entry zone with enough volume; if the stop breaks, stand down.',
+  range_breakout_squeeze:
+    'Looking for continuation after price leaves the prior range. Act only when a 5-minute candle holds through the entry zone with enough volume; if price slips back through the stop, stand down.',
+  liquidity_sweep_fade:
+    'Looking for a bounce, not a chase. Wait for a 5-minute dip into the entry zone with enough volume and a close higher toward yesterday’s midpoint; if the stop breaks, stand down for the session.'
 }
 
 function zoneOf(chart) {
   return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
-}
-
-function rangeOf(chart) {
-  return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
 }
 
 export function strategyTitle(playbookId) {
@@ -62,40 +45,31 @@ function planRules(snapshot) {
   const { chart, guardrails } = snapshot
   return [
     { label: 'Entry zone', value: zoneOf(chart) },
-    { label: 'Stop if wrong', value: price(chart.hardInvalidation) },
+    { label: 'Stop', value: price(chart.hardInvalidation) },
+    { label: 'Target mid', value: price(chart.valueArea.poc) },
     { label: 'Min volume', value: price(guardrails.minFiveMinVolume) },
-    { label: 'Watch window', value: `${guardrails.sessionWindowMinutes} minutes` },
-    { label: 'Quit after', value: `${guardrails.maxConsecutiveLosses} losses` },
-    { label: 'To mid / stop', value: payoffGeometry(chart) }
+    { label: 'Watch window', value: `${guardrails.sessionWindowMinutes}m` },
+    { label: 'Max losses', value: String(guardrails.maxConsecutiveLosses) }
   ]
 }
 
 function morningBody(snapshot) {
-  const { chart, context, guardrails } = snapshot
   const name = snapshot.symbol ?? 'this market'
-  const zone = zoneOf(chart)
-  const stop = price(chart.hardInvalidation)
-  const plan = PLAN[context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
-  const habit = guardrails.isMicroHabitMode
-    ? ' Size is cut so this session is about following the rules, not maxing size.'
+  const plan = PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
+  const habit = snapshot.guardrails.isMicroHabitMode
+    ? ' Size is cut so this session practices the rules.'
     : ''
-  return [
-    `Today’s focus is ${name}. Yesterday it mostly traded between ${rangeOf(chart)}, with the middle near ${price(chart.valueArea.poc)}. ${plan.idea} On the chart, green is the entry zone (${zone}) and red is the stop (${stop}).`,
-    `${plan.wait(zone, price(guardrails.minFiveMinVolume), stop)}${habit}`
-  ]
+  return [`Today’s plan on ${name}: ${plan}${habit}`]
 }
 
 function statusBody(snapshot) {
-  const { chart, context, fourGates, lifecycleState, standDownReason, guardrails } = snapshot
-  const zone = zoneOf(chart)
-  const vol = price(guardrails.minFiveMinVolume)
-  const stop = price(chart.hardInvalidation)
+  const { fourGates, lifecycleState, standDownReason } = snapshot
   if (lifecycleState === 'AUDITED') return 'This session is marked reviewed. The record below is locked.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
   if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the bounce stalls or the target is hit.'
   if (fourGates.qualified) return 'This 5-minute candle meets the plan. You may log the trade in R.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
-  return (PLAN[context.activePlaybookId] ?? PLAN.liquidity_sweep_fade).wait(zone, vol, stop)
+  return PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
 }
 
 /** Identity lines for the page header. No strategy prescription here. */
@@ -123,12 +97,11 @@ export function morningNote(snapshot) {
     sessionLine: pageIdentity(snapshot).sessionLine,
     title: strategyTitle(snapshot.context.activePlaybookId),
     paragraphs: morningBody(frozen),
-    sources: dataSources(frozen),
     rules: planRules(frozen),
     provenance: snapshot.provenance?.isProxy
-      ? 'Prices come from a recorded practice session that stands in for the live contract.'
+      ? 'Levels come from a recorded practice session that stands in for the live contract.'
       : snapshot.provenance?.isReplay
-        ? 'Prices come from a recorded practice session.'
+        ? 'Levels come from a recorded practice session.'
         : null
   }
 }

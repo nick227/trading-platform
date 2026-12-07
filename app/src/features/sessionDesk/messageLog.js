@@ -39,7 +39,6 @@ export function buildMessageLog(snapshot, gates) {
     title: note.title,
     when: formatCardWhen(null, snapshot.sessionDate),
     paragraphs: note.paragraphs,
-    sources: note.sources,
     rules: note.rules,
     footer: note.provenance
   })
