@@ -246,3 +246,25 @@ Recording never changes a job's result or error.
   - **Where it goes:** it flushes to `EngineReadDay` every 5 minutes.
   - **How it is reported:** `/usage` reports `observed` beside `declared`, attributing reads to outputs through the
     method map. Methods that read only views are listed as `unmapped`.
+
+## Shared-schema integration notes
+
+Other initiatives change `server/prisma/schema.prisma` in parallel with this roadmap. This section records the
+known overlaps so that each side can integrate when it lands, without either one waiting for the other. Nothing
+here asks another initiative to change its design. Coordination is needed only for an actual blocking dependency.
+
+### Session Desk (Cursor, in development, not on `main`)
+Observed on 2026-12-07, from its unpushed commits:
+
+| Overlap | What happens on integration | Resolution |
+|---|---|---|
+| `schema.prisma` tail | Both sides append models at the end of the file: Session Desk adds 6 (`SessionBudgetProfile`, `ReplayPack`, `SessionDeskSession`, `GateEvaluation`, `JournalTrade`, `SkippedSetup`) and P4 added 2 (`ScheduledJobRun`, `EngineReadDay`). Git reports a textual conflict. | Keep both blocks. There are no shared models or relations; Session Desk adds one back-relation on `User`, which the roadmap doesn't touch. |
+| Migration timestamps | `20261207120000_research_run_evidence` (P3, applied in production) and `20261207120000_session_desk` share a timestamp. `20261207153000_session_desk_cursor` sorts before P4's applied `20261207200000_p4_job_runs_engine_reads`. | No action needed. `prisma migrate deploy` applies every migration missing from `_prisma_migrations`, whatever its position, and none of these touch the same tables. |
+| The word "session" | In this roadmap a session is an **exchange session** (a market date, `YYYY-MM-DD`): `ScheduledJobRun.session` and Alpha Engine's session record. In Session Desk, `SessionDeskSession` is a user's trading session. | Keep the qualified names. This roadmap won't add a model or column called plain `Session`. |
+| Scheduling | Session Desk has its own cadence and doesn't call Alpha Engine. | It stays outside `jobs/jobGraph.js`. Only jobs that read Alpha Engine outputs, or that share the nightly research run, are declared there. |
+
+### Rules this roadmap follows until those branches land
+- **Isolation.** All work is done in worktrees from `origin/main`. This roadmap never modifies, merges, rebases or cleans up another initiative's branch or commits.
+- **Migration names.** New migrations use timestamps after the latest one on `main` and after any known pending one.
+- **Model placement.** New models go at the end of `schema.prisma`, and existing models aren't reordered or renamed, so any conflict stays a "keep both" append.
+- **Shared models.** Changing a model another initiative also changes (today, `User` and `ResearchRun`) is a blocking dependency, and only then is it coordinated.
