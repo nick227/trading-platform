@@ -10,7 +10,7 @@
 import prisma from '../../loaders/prisma.js'
 import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledger.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
-import { loadCompanyResearchContext, upsertCompanyDossier } from './companyDossier.js'
+import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { sha256Hex } from './sourceSecurity.js'
@@ -209,6 +209,17 @@ async function persistPublishedFinding({ handle, session, symbol, result, prisma
         note: `Original-source evidence (${draft.accession || symbol})`
       }, { prismaClient })
     }
+    const priorFindingId = result.priorFindingId
+    if (priorFindingId && priorFindingId !== entry.id) {
+      const relation = draft.changeRelationship === 'supersedes' ? 'supersedes' : 'cites'
+      await linkEntries({
+        fromEntryId: entry.id,
+        toEntryId: priorFindingId,
+        relation,
+        session,
+        note: draft.changeFromPriorFinding || `${relation} prior ${symbol} finding`
+      }, { prismaClient }).catch(() => null)
+    }
   }
 
   return { entryId: entry?.id ?? null, evidenceIds, deduplicated: !created }
@@ -401,6 +412,7 @@ export async function runOriginalSourceWorkflows({
           asOfSession: session,
           prismaClient
         })
+        companyContext.fullMetricHistory = await loadFullMetricHistory({ handle, symbol, prismaClient })
 
         const res = await executeResearchLifecycle({
           runAnalysis: ({ revisionFeedback }) => handle === 'maya'
@@ -443,6 +455,7 @@ export async function runOriginalSourceWorkflows({
         let persisted = null
         let dossierResult = null
         if (res.status === 'published' && res.draft) {
+          res.priorFindingId = companyContext.historicalFindings?.[0]?.id ?? null
           persisted = await persistPublishedFinding({ handle, session, symbol, result: res, prismaClient })
           dossierResult = await upsertCompanyDossier({
             handle,
@@ -455,8 +468,8 @@ export async function runOriginalSourceWorkflows({
           }).catch(() => null)
           if (res.draft.accession) processedAccessions.add(res.draft.accession)
           recentRecords.unshift({ id: persisted.entryId || symbol, symbol, accession: res.draft.accession, title: res.draft.title, status: 'published' })
-          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, dossierRevision: dossierResult?.revision ?? null, title: res.draft.title })
-        } else if (res.status === 'rejected' || res.status === 'insufficient_evidence' || res.status === 'not_published_not_material') {
+          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, dossierRevision: dossierResult?.revision ?? null, relationship: res.draft.changeRelationship, title: res.draft.title })
+        } else if (res.status === 'rejected' || res.status === 'insufficient_evidence' || res.status === 'not_published_not_material' || res.status === 'not_published_no_substantive_change') {
           const evidenceClass = res.status === 'rejected' ? 'rejected' : 'absent'
           await persistEvidenceItems({ handle, session, symbol, result: res, evidenceClass, prismaClient })
           for (const item of res.evidenceItems ?? []) {

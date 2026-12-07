@@ -98,7 +98,7 @@ const KINDS = {
     },
     body: (b, status) => {
       const live = ['active', 'under_review'].includes(status)
-      const STATEMENT_STATUSES = ['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded']
+      const STATEMENT_STATUSES = ['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded', 'indeterminate']
       const STATEMENT_CATEGORIES = ['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive']
       const PERIOD_TYPES = ['quarter', 'ytd', 'annual', 'point_in_time']
       const METRIC_UNITS = ['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER']

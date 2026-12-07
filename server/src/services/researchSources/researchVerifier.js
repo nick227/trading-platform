@@ -6,6 +6,8 @@
  *         -> publish | revise (bounded, max 1 attempt) | reject (preserved internally)
  */
 
+import { detectCrossFilingChanges } from './changeDetector.js'
+
 export const DEFAULT_MARCUS_MODEL = 'gpt-4o'
 
 export function marcusVerifierModel(env = process.env) {
@@ -217,7 +219,7 @@ function similarity(a, b) {
 /**
  * Deterministic verification gate before Marcus's LLM review.
  */
-export function validateDraftDeterministically({ draft, evidenceItems = [], recentRecords = [] }) {
+export function validateDraftDeterministically({ draft, evidenceItems = [], recentRecords = [], companyContext = null }) {
   if (!draft) {
     return { ok: false, decision: 'reject', flags: ['missing_draft'] }
   }
@@ -226,6 +228,24 @@ export function validateDraftDeterministically({ draft, evidenceItems = [], rece
       return { ok: true, decision: 'insufficient_evidence', flags: ['insufficient_evidence'] }
     }
     return { ok: true, decision: 'not_published_not_material', flags: [] }
+  }
+
+  const delta = companyContext
+    ? detectCrossFilingChanges({
+        evidenceItems,
+        priorEvidence: companyContext.verifiedEvidence ?? [],
+        priorMetrics: companyContext.fullMetricHistory ?? companyContext.dossier?.reportedMetrics ?? [],
+        incomingMetrics: Array.isArray(draft.reportedMetrics) ? draft.reportedMetrics : []
+      })
+    : null
+
+  if (delta && (delta.identicalContent || delta.unchangedOnly) && delta.newDisclosureSignals.length === 0) {
+    return {
+      ok: true,
+      decision: 'not_published_no_substantive_change',
+      flags: ['no_substantive_change'],
+      delta
+    }
   }
 
   const flags = []
@@ -271,7 +291,7 @@ export function validateDraftDeterministically({ draft, evidenceItems = [], rece
     }
   }
   if (Array.isArray(draft.managementStatementUpdates)) {
-    const allowedStatuses = new Set(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded'])
+    const allowedStatuses = new Set(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded', 'indeterminate'])
     for (const u of draft.managementStatementUpdates) {
       if (!u || typeof u !== 'object') continue
       if (!u.citedRef || !validRefs.has(u.citedRef)) {
@@ -406,10 +426,11 @@ export async function executeResearchLifecycle({
     const det = validateDraftDeterministically({
       draft: current.draft,
       evidenceItems: current.evidenceItems,
-      recentRecords
+      recentRecords,
+      companyContext: current.companyContext ?? null
     })
 
-    if (det.decision === 'not_published_not_material' || det.decision === 'insufficient_evidence') {
+    if (det.decision === 'not_published_not_material' || det.decision === 'insufficient_evidence' || det.decision === 'not_published_no_substantive_change') {
       return {
         status: det.decision,
         draft: current.draft,

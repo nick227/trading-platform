@@ -15,7 +15,7 @@ const OWNER_KIND = 'platform_agent'
 export const VALID_PERIOD_TYPES = Object.freeze(['quarter', 'ytd', 'annual', 'point_in_time'])
 export const VALID_METRIC_UNITS = Object.freeze(['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER'])
 export const VALID_ACCOUNTING_BASES = Object.freeze(['gaap', 'non_gaap', 'operational', 'guidance'])
-export const VALID_STATEMENT_STATUSES = Object.freeze(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded'])
+export const VALID_STATEMENT_STATUSES = Object.freeze(['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded', 'indeterminate'])
 export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
 
 export function dossierNaturalKey(handle, symbol) {
@@ -455,5 +455,41 @@ export async function upsertCompanyDossier({
     }, { prismaClient }).catch(() => null)
   }
 
-  return { entry, revision, created: false }
+  const revList = await prismaClient?.researchLedgerRevision?.findMany?.({
+    where: { entryId: existing.id },
+    orderBy: { revision: 'asc' }
+  }).catch(() => []) ?? []
+  const archivedCount = new Set(
+    revList.flatMap(r => (r.body?.dossier?.reportedMetrics ?? []).map(m => `${m.metricKey}|${m.fiscalPeriod}|${m.accountingBasis}|${m.accession}`))
+  ).size
+
+  return { entry, revision, created: false, totalArchivedMetricObservations: archivedCount }
+}
+
+/**
+ * Recovers the complete historical metric timeline across all append-only revisions
+ * of a company's dossier, preserving observations beyond the 20-metric active window.
+ */
+export async function loadFullMetricHistory({ handle, symbol, prismaClient = prisma }) {
+  const sym = String(symbol ?? '').toUpperCase().trim()
+  const naturalKey = dossierNaturalKey(handle, sym)
+  const dossierEntry = await prismaClient?.researchLedgerEntry?.findUnique?.({
+    where: { naturalKey }
+  }).catch(() => null)
+  if (!dossierEntry) return []
+
+  const revisions = await prismaClient?.researchLedgerRevision?.findMany?.({
+    where: { entryId: dossierEntry.id },
+    orderBy: { revision: 'asc' }
+  }).catch(() => []) ?? []
+
+  const seen = new Map()
+  for (const rev of revisions) {
+    for (const m of rev.body?.dossier?.reportedMetrics ?? []) {
+      if (!m?.metricKey || !m?.fiscalPeriod) continue
+      const key = `${m.metricKey}|${m.fiscalPeriod}|${m.accountingBasis || 'gaap'}|${m.accession || ''}`
+      seen.set(key, { ...m, dossierRevision: rev.revision, recordedSession: rev.session })
+    }
+  }
+  return [...seen.values()]
 }

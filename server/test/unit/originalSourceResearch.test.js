@@ -6,7 +6,8 @@ import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCach
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
 import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
-import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
+import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, loadFullMetricHistory, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
+import { compareMetricPair, detectCrossFilingChanges } from '../../src/services/researchSources/changeDetector.js'
 import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
 import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
@@ -1023,5 +1024,94 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(revisions[1].body.dossier.reportedMetrics[0].isRestated).toBe(true)
     expect(revisions[1].body.dossier.reportedMetrics[0].restatedFromValue).toBe(63.9)
     expect(revisions[1].body.dossier.managementStatements.find(s => s.statementId === stmtId).status).toBe('revised')
+  })
+
+  it('CR4: distinguishes rounding, unit conversions, incompatible periods/bases, restatements, and prevents redundant publications', async () => {
+    expect(compareMetricPair(
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63900, unit: 'USD_M', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('unit_conversion_equivalent')
+
+    expect(compareMetricPair(
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.95, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('rounding_only')
+
+    expect(compareMetricPair(
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'rev', fiscalPeriod: 'FY2026', periodType: 'annual', value: 250.0, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('incompatible_period')
+
+    expect(compareMetricPair(
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 65.5, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('formal_restatement')
+
+    // Redundant publication blocked deterministically when metrics are unit-equivalent/unchanged
+    const unchangedDet = validateDraftDeterministically({
+      draft: {
+        shouldPublish: true,
+        symbol: 'MSFT',
+        title: 'MSFT Repeat Metrics',
+        summary: 'Microsoft Cloud revenue remained $63.9B in Q1 2026.',
+        citations: [{ ref: 'E1', support: 'Cloud $63.9B' }],
+        limitations: ['Single 10-Q'],
+        reportedMetrics: [{ metricKey: 'cloud_rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', citedRef: 'E1' }]
+      },
+      evidenceItems: [{ ref: 'E1', filingDate: '2026-10-28', provenance: { contentSha256: 'hash_new', evidenceSnapshot: 'Cloud revenue $63.9B' } }],
+      companyContext: {
+        verifiedEvidence: [{ contentHash: 'hash_old', summary: 'Cloud revenue $63,900M' }],
+        fullMetricHistory: [{ metricKey: 'cloud_rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63900, unit: 'USD_M', accountingBasis: 'gaap', accession: 'a1' }]
+      }
+    })
+    expect(unchangedDet.decision).toBe('not_published_no_substantive_change')
+
+    // Full metric history > 20 observations + indeterminate status
+    const entries = []
+    const revisions = []
+    const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      researchLedgerEntry: {
+        findUnique: async ({ where }) => entries.find(e => e.naturalKey === where.naturalKey || e.id === where.id) || null,
+        create: async ({ data }) => { const row = { id: `ent_${entries.length + 1}`, ...data }; entries.push(row); return row },
+        updateMany: async ({ where, data }) => {
+          const hit = entries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
+        }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => revisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        findMany: async ({ where }) => revisions.filter(r => r.entryId === where.entryId),
+        create: async ({ data }) => { const row = { id: `rev_${revisions.length + 1}`, ...data }; revisions.push(row); return row }
+      },
+      researchLedgerLink: { create: async () => ({}) }
+    }
+
+    const batch1 = Array.from({ length: 15 }, (_, i) => ({
+      metricKey: `metric_${i}`, label: `Metric ${i}`, fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: i + 1, unit: 'USD_B', accountingBasis: 'gaap', citedRef: 'E1'
+    }))
+    const batch2 = Array.from({ length: 12 }, (_, i) => ({
+      metricKey: `metric_${15 + i}`, label: `Metric ${15 + i}`, fiscalPeriod: 'Q2 2026', periodType: 'quarter', value: i + 20, unit: 'USD_B', accountingBasis: 'gaap', citedRef: 'E1'
+    }))
+    const stmtId = makeStatementId('Margin outlook depends on mix.', 'acc_1')
+    await upsertCompanyDossier({
+      handle: 'eleanor', symbol: 'NVDA', session: '2026-05-21',
+      draft: { accession: 'acc_1', summary: 'Batch 1', reportedMetrics: batch1, managementStatements: [{ statementId: stmtId, text: 'Margin outlook depends on mix.', citedRef: 'E1' }] },
+      evidenceItems: [{ accession: 'acc_1', filingDate: '2026-05-20', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+    const rev2 = await upsertCompanyDossier({
+      handle: 'eleanor', symbol: 'NVDA', session: '2026-08-27',
+      draft: { accession: 'acc_2', summary: 'Batch 2', reportedMetrics: batch2, managementStatementUpdates: [{ statementId: stmtId, newStatus: 'indeterminate', note: 'Insufficient disclosure', citedRef: 'E1' }] },
+      evidenceItems: [{ accession: 'acc_2', filingDate: '2026-08-26', ref: 'E1' }],
+      prismaClient: mockPrisma
+    })
+    expect(revisions[1].body.dossier.reportedMetrics).toHaveLength(20) // active window capped at 20
+    expect(revisions[1].body.dossier.managementStatements[0].status).toBe('indeterminate')
+    expect(rev2.totalArchivedMetricObservations).toBe(27)
+    const fullHistory = await loadFullMetricHistory({ handle: 'eleanor', symbol: 'NVDA', prismaClient: mockPrisma })
+    expect(fullHistory).toHaveLength(27) // all 27 preserved across revisions
   })
 })
