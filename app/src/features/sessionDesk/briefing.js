@@ -5,23 +5,86 @@ function zoneOf(chart) {
   return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
 }
 
-/** One imperative action line per playbook — exact levels in the sentence and strip. */
-function actionLine(snapshot) {
-  const zone = zoneOf(snapshot.chart)
-  const stop = price(snapshot.chart.hardInvalidation)
-  const mid = price(snapshot.chart.valueArea.poc)
-  const vol = price(snapshot.guardrails.minFiveMinVolume)
+function rangeOf(chart) {
+  return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
+}
+
+/** Paragraph 1: why this plan exists — uses yesterday’s range, not the metric strip. */
+function contextParagraph(snapshot) {
+  const name = snapshot.symbol ?? 'this market'
+  const range = rangeOf(snapshot.chart)
   const playbook = snapshot.context.activePlaybookId
+
   if (playbook === 'failed_auction_reversal') {
-    return `Wait for a 5m test of ${zone} with ≥${vol} volume and a reversal close; take profit near ${mid}; exit immediately below ${stop}.`
+    return (
+      `Yesterday ${name} mostly traded between ${range}. When a breakout attempt stalls and price is pulled back toward that band, ` +
+      `it often means the auction outside the range failed—so the clearer edge is a turn back into value rather than chasing the failed break.`
+    )
   }
   if (playbook === 'value_reclaim_mean_reversion') {
-    return `Wait for a 5m reclaim of ${zone} with ≥${vol} volume; take profit near ${mid}; exit immediately below ${stop}.`
+    return (
+      `Yesterday ${name} mostly traded between ${range}. A poke outside that band that starts to reclaim back inside usually marks a temporary excursion—` +
+      `so today’s bias is to trade the reclaim toward the middle of yesterday’s range, not to chase the poke further away.`
+    )
   }
   if (playbook === 'range_breakout_squeeze') {
-    return `Wait for a 5m hold through ${zone} with ≥${vol} volume; take profit near ${mid}; exit immediately below ${stop}.`
+    return (
+      `Yesterday ${name} mostly traded between ${range}. If price is finally trying to leave that balance and hold outside it, ` +
+      `the edge is continuation after acceptance—not fading the first push as if the range must persist.`
+    )
   }
-  return `Wait for a 5m dip into ${zone} with ≥${vol} volume and a higher close; take profit near ${mid}; exit immediately below ${stop}.`
+  return (
+    `Yesterday ${name} mostly traded between ${range}, with most of the day’s business done near the middle of that band. ` +
+    `When the early session still looks balanced like this, an early dip is more often a rotation inside the range than the start of a clean breakout—` +
+    `so today’s bias is a bounce back toward that midpoint rather than chasing strength.`
+  )
+}
+
+/** Paragraph 2: how to confirm and when to stop — no strip numbers repeated. */
+function executionParagraph(snapshot) {
+  const playbook = snapshot.context.activePlaybookId
+  const habit = snapshot.guardrails.isMicroHabitMode
+    ? ' Position size is reduced today so the priority stays on practicing the process.'
+    : ''
+
+  let confirm
+  if (playbook === 'failed_auction_reversal') {
+    confirm =
+      'Before entering, wait for a 5-minute candle that tests the failed breakout area, rejects further extension, and closes back toward the prior range with solid participation—do not fade mid-candle while price is still accelerating.'
+  } else if (playbook === 'value_reclaim_mean_reversion') {
+    confirm =
+      'Before entering, wait for a 5-minute candle that reclaims back into yesterday’s range and closes with solid participation—do not buy or sell the poke while price is still outside and unfinished.'
+  } else if (playbook === 'range_breakout_squeeze') {
+    confirm =
+      'Before entering, wait for a 5-minute candle that holds outside yesterday’s range and closes with solid participation—do not chase the first tick of the break if acceptance is still unclear.'
+  } else {
+    confirm =
+      'Before entering, wait for a 5-minute candle that rejects lower prices and closes higher with solid participation—buying in the middle of a falling candle is usually too early.'
+  }
+
+  return (
+    `${confirm} ` +
+    `If price breaks the plan’s invalidation level, or you reach the session loss limit, stand down for the rest of the watch window; ` +
+    `protecting the process matters more than forcing a trade today.${habit}`
+  )
+}
+
+function morningBody(snapshot) {
+  return [contextParagraph(snapshot), executionParagraph(snapshot)]
+}
+
+function waitingStatus(snapshot) {
+  const playbook = snapshot.context.activePlaybookId
+  if (playbook === 'failed_auction_reversal') {
+    return 'Still waiting for a 5-minute candle that rejects the failed breakout and closes back toward yesterday’s range with solid participation.'
+  }
+  if (playbook === 'value_reclaim_mean_reversion') {
+    return 'Still waiting for a 5-minute candle that reclaims yesterday’s range and closes with solid participation.'
+  }
+  if (playbook === 'range_breakout_squeeze') {
+    return 'Still waiting for a 5-minute candle that holds outside yesterday’s range with solid participation.'
+  }
+  return 'Still waiting for a 5-minute candle that rejects lower prices and closes higher with solid participation.'
 }
 
 export function strategyTitle(playbookId) {
@@ -60,21 +123,14 @@ function planRules(snapshot) {
   ]
 }
 
-function morningBody(snapshot) {
-  const habit = snapshot.guardrails.isMicroHabitMode
-    ? ' Size is cut so this session practices the rules.'
-    : ''
-  return [`${actionLine(snapshot)}${habit}`]
-}
-
 function statusBody(snapshot) {
   const { fourGates, lifecycleState, standDownReason } = snapshot
   if (lifecycleState === 'AUDITED') return 'This session is marked reviewed. The record below is locked.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
-  if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the bounce stalls or the target is hit.'
-  if (fourGates.qualified) return 'This 5-minute candle meets the plan. You may log the trade in R.'
+  if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Manage it toward the plan target, and exit if the bounce stalls or invalidation breaks.'
+  if (fourGates.qualified) return 'This 5-minute candle meets the plan criteria. You may log the trade when ready.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
-  return actionLine(snapshot)
+  return waitingStatus(snapshot)
 }
 
 /** Identity lines for the page header. No strategy prescription here. */
@@ -102,12 +158,7 @@ export function morningNote(snapshot) {
     sessionLine: pageIdentity(snapshot).sessionLine,
     title: strategyTitle(snapshot.context.activePlaybookId),
     paragraphs: morningBody(frozen),
-    rules: planRules(frozen),
-    provenance: snapshot.provenance?.isProxy
-      ? 'Levels come from a recorded practice session that stands in for the live contract.'
-      : snapshot.provenance?.isReplay
-        ? 'Levels come from a recorded practice session.'
-        : null
+    rules: planRules(frozen)
   }
 }
 

@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
+
 const snapshot = {
   symbol: 'MNQ',
   sessionDate: '2026-01-08',
@@ -30,13 +31,17 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('uses one imperative action line with exact levels plus the metric strip', () => {
+  it('adds two substance paragraphs without repeating the metric strip or practice footer', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
-    expect(note.paragraphs).toHaveLength(1)
-    expect(note.paragraphs[0]).toBe(
-      'Wait for a 5m dip into 20,090–20,110 with ≥20,000 volume and a higher close; take profit near 20,100; exit immediately below 20,070.'
-    )
+    expect(note.paragraphs).toHaveLength(2)
+    expect(note.paragraphs[0]).toMatch(/Yesterday MNQ mostly traded between 20,080–20,120/)
+    expect(note.paragraphs[0]).toMatch(/bounce back toward that midpoint|rotation inside the range/i)
+    expect(note.paragraphs[1]).toMatch(/5-minute candle that rejects lower prices and closes higher/i)
+    expect(note.paragraphs[1]).toMatch(/stand down/i)
+    expect(note.paragraphs.join(' ')).not.toMatch(/20,090–20,110|20,070|≥20,000|Levels come from a recorded practice session/)
+    expect(note.paragraphs.join(' ')).not.toMatch(/take profit near 20,100/i)
+    expect(note.provenance).toBeUndefined()
     expect(note.rules).toEqual([
       { label: 'Entry zone', value: '20,090–20,110' },
       { label: 'Stop', value: '20,070' },
@@ -49,7 +54,7 @@ describe('morning note', () => {
 })
 
 describe('message log', () => {
-  it('builds dated morning and update cards without a facts block', () => {
+  it('builds the morning plan without a practice-session footer', () => {
     const cards = buildMessageLog(
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
@@ -57,9 +62,12 @@ describe('message log', () => {
       ]
     )
     expect(cards[0].kind).toBe('Session Update')
-    expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).paragraphs).toHaveLength(1)
-    expect(cards.at(-1).rules).toHaveLength(6)
+    const plan = cards.at(-1)
+    expect(plan.kind).toBe('Morning Plan')
+    expect(plan.paragraphs).toHaveLength(2)
+    expect(plan.rules).toHaveLength(6)
+    expect(plan.footer).toBeUndefined()
+    expect(JSON.stringify(plan)).not.toMatch(/Levels come from a recorded practice session/)
   })
 })
 
