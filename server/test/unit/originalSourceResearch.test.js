@@ -5,7 +5,7 @@ import { extractFilingSections, extractReadableFilingText, fetchAndExtractSecFil
 import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCaches, dedupeNewsArticles } from '../../src/services/researchSources/evidenceAcquisition.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
-import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
+import { analystResearchModel, loadProcessedAccessions, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
 import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, loadFullMetricHistory, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
 import { compareMetricPair, detectCrossFilingChanges } from '../../src/services/researchSources/changeDetector.js'
 import { applyQuestionResolutions, isDuplicateQuestion, isGenericQuestion, persistNewQuestions } from '../../src/services/researchSources/researchQuestions.js'
@@ -1207,5 +1207,46 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(entries.find(e => e.id === opened[0].id).status).toBe('investigating')
     expect(links.some(l => l.relation === 'answers' && l.toEntryId === opened[1].id)).toBe(true)
     expect(links.some(l => l.relation === 'contradicts' && l.fromEntryId === opened[0].id)).toBe(true)
+  })
+
+  it('CR6: allows bounded 1-time reprocessing of absent/insufficient_evidence filings under a newer parser version without automatic retries', async () => {
+    const evRows = [{
+      id: 'ev_abs_1',
+      ownerKind: 'platform_agent',
+      ownerId: 'eleanor',
+      sourceKind: 'filing',
+      sourceRef: '0000320193-26-000099',
+      evidenceClass: 'absent',
+      provenance: { accession: '0000320193-26-000099', parserVersion: 'sec-html-v1.0.0', attemptedParserVersions: ['sec-html-v1.0.0'] }
+    }, {
+      id: 'ev_meas_1',
+      ownerKind: 'platform_agent',
+      ownerId: 'eleanor',
+      sourceKind: 'filing',
+      sourceRef: '0000320193-26-000050',
+      evidenceClass: 'measured',
+      provenance: { accession: '0000320193-26-000050', parserVersion: 'sec-html-v1.0.0', attemptedParserVersions: ['sec-html-v1.0.0'] }
+    }]
+
+    const mockPrisma = {
+      researchLedgerEvidence: {
+        findMany: async () => evRows
+      }
+    }
+
+    // Under same parser version v1.0.0, both are skipped
+    const skipSame = await loadProcessedAccessions('eleanor', mockPrisma, { currentParserVersion: 'sec-html-v1.0.0' })
+    expect(skipSame.has('0000320193-26-000099')).toBe(true)
+    expect(skipSame.has('0000320193-26-000050')).toBe(true)
+
+    // Under upgraded parser version v1.1.0, absent filing is eligible once, while measured stays skipped
+    const skipNewer = await loadProcessedAccessions('eleanor', mockPrisma, { currentParserVersion: 'sec-html-v1.1.0' })
+    expect(skipNewer.has('0000320193-26-000099')).toBe(false)
+    expect(skipNewer.has('0000320193-26-000050')).toBe(true)
+
+    // After attempting under v1.1.0, it is never retried again under v1.1.0
+    evRows[0].provenance.attemptedParserVersions.push('sec-html-v1.1.0')
+    const skipAfterAttempt = await loadProcessedAccessions('eleanor', mockPrisma, { currentParserVersion: 'sec-html-v1.1.0' })
+    expect(skipAfterAttempt.has('0000320193-26-000099')).toBe(true)
   })
 })

@@ -14,6 +14,7 @@ import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier
 import { applyQuestionResolutions, persistNewQuestions } from './researchQuestions.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
+import { SEC_PARSER_VERSION } from './secFilingExtractor.js'
 import { sha256Hex } from './sourceSecurity.js'
 
 const DEFAULT_ANALYST_MODEL = 'gpt-4o-mini'
@@ -23,8 +24,10 @@ export function analystResearchModel(env = process.env) {
   return String(env?.RESEARCH_ANALYST_MODEL || DEFAULT_ANALYST_MODEL).trim()
 }
 
-function buildCompactProvenance(prov = {}, result = {}) {
+function buildCompactProvenance(prov = {}, result = {}, priorAttemptedVersions = []) {
   const excerpt = String(prov.evidenceSnapshot ?? prov.evidenceExcerpt ?? '').slice(0, 3500)
+  const parserVersion = prov.parserVersion ?? SEC_PARSER_VERSION
+  const attemptedParserVersions = [...new Set([...(Array.isArray(priorAttemptedVersions) ? priorAttemptedVersions : []), parserVersion].filter(Boolean))].slice(-8)
   return {
     sourceKind: prov.sourceKind || 'sec_filing',
     sourceRef: prov.sourceRef || prov.accession || null,
@@ -33,7 +36,8 @@ function buildCompactProvenance(prov = {}, result = {}) {
     ...(prov.section ? { section: String(prov.section).slice(0, 120) } : {}),
     acceptanceAt: prov.acceptanceAt ?? null,
     retrievedAt: prov.retrievedAt ?? null,
-    parserVersion: prov.parserVersion ?? null,
+    parserVersion,
+    attemptedParserVersions,
     extractionCompleteness: prov.extractionCompleteness ?? 'complete',
     contentSha256: prov.contentSha256 ?? null,
     injectionSignalsDetected: prov.injectionSignalsDetected ?? 0,
@@ -99,22 +103,39 @@ export function buildCanonicalFindingBody({ draft, evidenceItems = [], result = 
   }
 }
 
-async function loadProcessedAccessions(handle, prismaClient) {
+export async function loadProcessedAccessions(handle, prismaClient, {
+  currentParserVersion = SEC_PARSER_VERSION,
+  forceReprocessAccessions = null,
+  reprocessAbsentUnderNewParser = true
+} = {}) {
+  const forceSet = new Set(forceReprocessAccessions ? [...forceReprocessAccessions] : [])
   const rows = await prismaClient?.researchLedgerEvidence?.findMany?.({
     where: {
       ownerKind: { in: [PLATFORM_AGENT_OWNER_KIND, 'agent'] },
       ownerId: handle,
       sourceKind: { in: ['filing', 'sec_filing'] }
     },
-    select: { sourceRef: true, provenance: true },
+    select: { sourceRef: true, evidenceClass: true, provenance: true },
     take: 500,
     orderBy: { createdAt: 'desc' }
   }).catch(() => []) ?? []
   const set = new Set()
   for (const row of rows) {
+    const acc = row.sourceRef || row.provenance?.accession
+    if (!acc) continue
+    if (forceSet.has(acc)) continue
+
+    if (row.evidenceClass === 'absent' && reprocessAbsentUnderNewParser) {
+      const attempted = Array.isArray(row.provenance?.attemptedParserVersions)
+        ? row.provenance.attemptedParserVersions
+        : [row.provenance?.parserVersion].filter(Boolean)
+      if (!attempted.includes(currentParserVersion)) {
+        continue
+      }
+    }
+
     if (row.sourceRef) set.add(row.sourceRef)
-    const acc = row.provenance?.accession
-    if (acc) set.add(acc)
+    if (row.provenance?.accession) set.add(row.provenance.accession)
   }
   return set
 }
@@ -151,7 +172,7 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
     const url = prov.url && /^https:\/\//.test(String(prov.url)) ? String(prov.url).slice(0, 500) : null
     const provenance = buildCompactProvenance(prov, result)
 
-    const { evidence } = await recordEvidence({
+    const { evidence, created } = await recordEvidence({
       ownerKind: PLATFORM_AGENT_OWNER_KIND,
       ownerId: handle,
       sourceKind,
@@ -164,6 +185,17 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
       evidenceClass,
       provenance
     }, { prismaClient })
+    if (!created && evidence?.id) {
+      const mergedProv = buildCompactProvenance(prov, result, evidence.provenance?.attemptedParserVersions)
+      await prismaClient?.researchLedgerEvidence?.update?.({
+        where: { id: evidence.id },
+        data: {
+          evidenceClass: evidenceClass === 'measured' || evidence.evidenceClass === 'absent' ? evidenceClass : evidence.evidenceClass,
+          summary: summary || evidence.summary,
+          provenance: mergedProv
+        }
+      }).catch(() => null)
+    }
     if (evidence?.id) evidenceIds.push(evidence.id)
   }
   return evidenceIds
@@ -366,6 +398,9 @@ export async function runOriginalSourceWorkflows({
   env = process.env,
   symbols = null,
   maxSymbolsPerRun = 5,
+  currentParserVersion = SEC_PARSER_VERSION,
+  forceReprocessAccessions = null,
+  reprocessAbsentUnderNewParser = true,
   fetchImpl = globalThis.fetch,
   log = console
 }) {
@@ -398,7 +433,11 @@ export async function runOriginalSourceWorkflows({
     const persona = getMethodology(handle)
     const universe = (symbols && symbols.length > 0 ? symbols : persona?.symbols ?? ['AAPL', 'MSFT', 'NVDA', 'COST'])
       .slice(0, maxSymbolsPerRun)
-    const processedAccessions = await loadProcessedAccessions(handle, prismaClient)
+    const processedAccessions = await loadProcessedAccessions(handle, prismaClient, {
+      currentParserVersion,
+      forceReprocessAccessions,
+      reprocessAbsentUnderNewParser
+    })
     const recentRecords = await loadRecentPublishedFindings(handle, prismaClient)
     const appliedLog = []
     const rejectedLog = []
