@@ -232,6 +232,25 @@ const KINDS = {
         })
         .filter(Boolean)
 
+      const normQuantList = (arr, maxItems = 20) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(q => {
+          if (!q || typeof q !== 'object' || Array.isArray(q)) return null
+          const quantEventKey = text(q.quantEventKey, 96, 'dossier.quantEventKey')
+          if (!quantEventKey) return null
+          return {
+            quantEventKey,
+            eventKind: text(q.eventKind, 40, 'dossier.quantEventKind'),
+            verdict: text(q.verdict, 40, 'dossier.quantVerdict'),
+            studyPeriod: text(q.studyPeriod, 60, 'dossier.quantStudyPeriod'),
+            sampleSize: q.sampleSize == null || !Number.isFinite(Number(q.sampleSize)) ? null : Number(q.sampleSize),
+            isNegativeResult: Boolean(q.isNegativeResult),
+            contract: text(q.contract, 64, 'dossier.quantContract'),
+            citedRef: text(q.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
       const dossier = b.dossier == null ? undefined
         : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
             ? {
@@ -244,6 +263,7 @@ const KINDS = {
                 disclosedRisks: normRisksList(b.dossier.disclosedRisks, 15),
                 macroObservations: normMacroList(b.dossier.macroObservations, 30),
                 industryComparisons: normIndustryComparisons(b.dossier.industryComparisons, 15),
+                quantFindings: normQuantList(b.dossier.quantFindings, 20),
                 historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
               }
             : fail('dossier must be an object', 'dossier'))

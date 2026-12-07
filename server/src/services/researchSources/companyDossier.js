@@ -104,6 +104,19 @@ function mergeIndustryComparisons({ incoming = [], existing = [] }) {
   }
   return [...byKey.values()].slice(-15)
 }
+
+function mergeQuantFindings({ incoming = [], existing = [] }) {
+  const byKey = new Map()
+  for (const q of existing) {
+    if (!q?.quantEventKey) continue
+    byKey.set(q.quantEventKey, { ...q })
+  }
+  for (const q of incoming) {
+    if (!q?.quantEventKey) continue
+    byKey.set(q.quantEventKey, { ...q })
+  }
+  return [...byKey.values()].slice(-20)
+}
 export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
 
 export function dossierNaturalKey(handle, symbol) {
@@ -398,6 +411,12 @@ export async function loadCompanyResearchContext({
       lines.push(`- ${c.industryKey} ${c.metricKey} [${c.comparabilityBasis || 'comparable'}]: leader ${c.leaderSymbol}=${c.leaderValue} vs laggard ${c.laggardSymbol}=${c.laggardValue} (spread ${c.spread} ${c.unit || ''})`)
     }
   }
+  if (dossier?.quantFindings?.length) {
+    lines.push('=== PRIOR ALPHA ENGINE QUANTITATIVE RESULTS ===')
+    for (const q of dossier.quantFindings.slice(-10)) {
+      lines.push(`- ${q.quantEventKey} (${q.eventKind}): verdict=${q.verdict}, period=${q.studyPeriod}, n=${q.sampleSize ?? 'n/a'}${q.isNegativeResult ? ' [NEGATIVE/REFUTED]' : ''}`)
+    }
+  }
   if (unresolvedQuestions.length) {
     lines.push('=== UNRESOLVED RESEARCH QUESTIONS ===')
     for (const q of unresolvedQuestions) {
@@ -499,6 +518,7 @@ export async function upsertCompanyDossier({
       disclosedRisks: mergeDisclosedRisks({ incoming: Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [], existing: [], accession: primaryAcc, period: primaryDate }),
       macroObservations: mergeMacroObservations({ incoming: Array.isArray(draft.macroObservations) ? draft.macroObservations : [], existing: [] }),
       industryComparisons: mergeIndustryComparisons({ incoming: Array.isArray(draft.industryComparisons) ? draft.industryComparisons : [], existing: [] }),
+      quantFindings: mergeQuantFindings({ incoming: Array.isArray(draft.quantFindings) ? draft.quantFindings : [], existing: [] }),
       historicalInterpretations: dedupeDossierItems(newInterp, 8)
     }
     const { entry } = await createEntry({
@@ -510,7 +530,9 @@ export async function upsertCompanyDossier({
       actor: 'model',
       title: sym === 'MACRO'
         ? 'US Macroeconomic & Policy Dossier'
-        : (sym.startsWith('IND.') ? `${sym.replace(/^IND\./, '')} Industry Competitive Dossier` : `${sym} Factual Company Dossier`),
+        : (sym === 'QUANT'
+            ? 'Quantitative Science & Experimental Dossier'
+            : (sym.startsWith('IND.') ? `${sym.replace(/^IND\./, '')} Industry Competitive Dossier` : `${sym} Factual Company Dossier`)),
       symbol: sym,
       naturalKey,
       body: {
@@ -564,6 +586,10 @@ export async function upsertCompanyDossier({
     industryComparisons: mergeIndustryComparisons({
       incoming: Array.isArray(draft.industryComparisons) ? draft.industryComparisons : [],
       existing: prevDossier.industryComparisons ?? []
+    }),
+    quantFindings: mergeQuantFindings({
+      incoming: Array.isArray(draft.quantFindings) ? draft.quantFindings : [],
+      existing: prevDossier.quantFindings ?? []
     }),
     historicalInterpretations: dedupeDossierItems([...newInterp, ...(prevDossier.historicalInterpretations ?? [])], 8)
   }

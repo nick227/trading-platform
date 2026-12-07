@@ -130,4 +130,32 @@ describe('AD4 Claire Competitive Intelligence', () => {
     expect(skipped.reason).toBe('no_new_peer_disclosures')
     expect(modelClient.completeStructured).not.toHaveBeenCalled()
   })
+
+  it('rejects quantitative comparisons between unrelated business models (AAPL vs COST)', () => {
+    const cohort = getIndustryCohort('CONSUMER_RETAIL')
+    const comparison = buildDeterministicPeerComparison({
+      cohort,
+      peerSnapshots: [
+        {
+          symbol: 'AAPL',
+          businessModel: 'consumer_hardware_ecosystem',
+          accession: 'acc-aapl',
+          filingDate: '2026-11-01',
+          evidence: [{ summary: 'AAPL net sales' }],
+          metrics: [{ metricKey: 'net_sales', label: 'Net Sales', fiscalPeriod: 'FY26', periodType: 'annual', accountingBasis: 'gaap', currency: 'USD', value: 478.8, unit: 'USD_B' }]
+        },
+        {
+          symbol: 'COST',
+          businessModel: 'membership_mass_retail',
+          accession: 'acc-cost',
+          filingDate: '2026-10-15',
+          evidence: [{ summary: 'COST net sales' }],
+          metrics: [{ metricKey: 'net_sales', label: 'Net Sales', fiscalPeriod: 'FY26', periodType: 'annual', accountingBasis: 'gaap', currency: 'USD', value: 275.0, unit: 'USD_B' }]
+        }
+      ]
+    })
+    expect(comparison.sufficientCoverage).toBe(false)
+    expect(comparison.comparableMetrics).toHaveLength(0)
+    expect(comparison.excludedComparisons.length).toBeGreaterThan(0)
+  })
 })

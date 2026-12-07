@@ -12,7 +12,7 @@ import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledg
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
 import { applyQuestionResolutions, persistNewQuestions } from './researchQuestions.js'
-import { runAdrianCorporateRisk, runClaireCompetitiveIntelligence, runEleanorFundamentals, runMayaCorporateEvents, runVictorMacroeconomics } from './eventDrivenAnalysts.js'
+import { runAdrianCorporateRisk, runClaireCompetitiveIntelligence, runEleanorFundamentals, runJulianQuantitativeScience, runMayaCorporateEvents, runVictorMacroeconomics } from './eventDrivenAnalysts.js'
 import { resolveIndustryCohorts } from './competitiveIntelligence.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { SEC_PARSER_VERSION } from './secFilingExtractor.js'
@@ -99,7 +99,9 @@ export function buildCanonicalFindingBody({ draft, evidenceItems = [], result = 
           ? 'original_source_risk'
           : (draft.discipline === 'macroeconomics'
               ? 'original_source_macro'
-              : (draft.discipline === 'competitive_intelligence' ? 'original_source_competitive' : 'original_source_fundamentals'))),
+              : (draft.discipline === 'competitive_intelligence'
+                  ? 'original_source_competitive'
+                  : (draft.discipline === 'quantitative_science' ? 'original_source_quant' : 'original_source_fundamentals')))),
     verification: {
       analystModel: result.analystModel ?? null,
       marcusModel: result.marcusReview?.model ?? null,
@@ -399,7 +401,7 @@ export async function repairIncompatibleOriginalSourceRecords({ prismaClient = p
  */
 export async function runOriginalSourceWorkflows({
   session,
-  handles = ['eleanor', 'maya', 'adrian', 'victor', 'claire'],
+  handles = ['eleanor', 'maya', 'adrian', 'victor', 'claire', 'julian'],
   provider,
   prismaClient = prisma,
   engine = null,
@@ -415,7 +417,7 @@ export async function runOriginalSourceWorkflows({
   if (env.ENABLE_ORIGINAL_SOURCE_RESEARCH === 'false') {
     return { status: 'disabled', runs: [] }
   }
-  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya' || h === 'adrian' || h === 'victor' || h === 'claire')
+  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya' || h === 'adrian' || h === 'victor' || h === 'claire' || h === 'julian')
   if (typeof provider?.completeStructured !== 'function') {
     return { status: 'no_provider', runs: targetHandles.map(handle => ({ handle, status: 'skipped_no_provider' })) }
   }
@@ -441,10 +443,12 @@ export async function runOriginalSourceWorkflows({
     const persona = getMethodology(handle)
     const universe = handle === 'victor'
       ? ['MACRO']
-      : (handle === 'claire'
-          ? (await resolveIndustryCohorts({ engine, targetSymbols: symbols })).map(c => c.symbol).slice(0, maxSymbolsPerRun)
-          : (symbols && symbols.length > 0 ? symbols : persona?.symbols ?? ['AAPL', 'MSFT', 'NVDA', 'COST'])
-              .slice(0, maxSymbolsPerRun))
+      : (handle === 'julian'
+          ? ['QUANT']
+          : (handle === 'claire'
+              ? (await resolveIndustryCohorts({ engine, targetSymbols: symbols })).map(c => c.symbol).slice(0, maxSymbolsPerRun)
+              : (symbols && symbols.length > 0 ? symbols : persona?.symbols ?? ['AAPL', 'MSFT', 'NVDA', 'COST'])
+                  .slice(0, maxSymbolsPerRun)))
     const processedAccessions = await loadProcessedAccessions(handle, prismaClient, {
       currentParserVersion,
       forceReprocessAccessions,
@@ -491,6 +495,12 @@ export async function runOriginalSourceWorkflows({
               return runClaireCompetitiveIntelligence({
                 symbol, asOfSession: session, processedAccessions,
                 companyContext, prismaClient, modelClient: provider, model: analystModel, revisionFeedback
+              })
+            }
+            if (handle === 'julian') {
+              return runJulianQuantitativeScience({
+                asOfSession: session, retrievedCutoff, processedAccessions,
+                companyContext, engine, modelClient: provider, model: analystModel, revisionFeedback
               })
             }
             return runEleanorFundamentals({
@@ -596,7 +606,9 @@ export async function runOriginalSourceWorkflows({
               ? 'original_source_risk'
               : (handle === 'victor'
                   ? 'original_source_macro'
-                  : (handle === 'claire' ? 'original_source_competitive' : 'original_source_fundamentals'))),
+                  : (handle === 'claire'
+                      ? 'original_source_competitive'
+                      : (handle === 'julian' ? 'original_source_quant' : 'original_source_fundamentals')))),
         status: 'completed',
         model: `${analystModel}+${verifierModel}`,
         costCents: Math.round(handleCostUsd * 100),

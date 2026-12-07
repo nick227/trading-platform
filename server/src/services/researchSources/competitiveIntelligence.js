@@ -13,6 +13,25 @@ import prisma from '../../loaders/prisma.js'
 import { loadFullMetricHistory } from './companyDossier.js'
 import { frameUntrustedEvidence, sha256Hex } from './sourceSecurity.js'
 
+export const PEER_BUSINESS_MODELS = Object.freeze({
+  NVDA: 'fabless_compute',
+  AMD: 'fabless_compute',
+  AVGO: 'infra_software_semis',
+  INTC: 'idm_foundry',
+  MSFT: 'enterprise_cloud_software',
+  ORCL: 'enterprise_cloud_software',
+  CRM: 'enterprise_cloud_software',
+  AMZN: 'ecommerce_cloud_hybrid',
+  GOOGL: 'ads_cloud_hybrid',
+  AAPL: 'consumer_hardware_ecosystem',
+  COST: 'membership_mass_retail',
+  WMT: 'membership_mass_retail',
+  PG: 'consumer_packaged_goods',
+  JPM: 'universal_money_center_bank',
+  BAC: 'universal_money_center_bank',
+  GS: 'investment_banking_markets'
+})
+
 export const INDUSTRY_COHORTS = Object.freeze([
   {
     industryKey: 'SEMICONDUCTORS',
@@ -168,6 +187,7 @@ export async function loadCohortPeerEvidence({
 
     peerSnapshots.push({
       symbol: sym,
+      businessModel: PEER_BUSINESS_MODELS[sym] || 'general',
       accession: latestAcc,
       filingDate: latestDate,
       metrics,
@@ -210,7 +230,7 @@ export function buildDeterministicPeerComparison({ cohort, peerSnapshots = [] })
       if (matching.length === 0) continue
       const latest = matching[matching.length - 1]
       const norm = toNormalizedUnitValue(latest)
-      if (!norm || norm.family !== spec.unitFamily) {
+      if (!norm || norm.family !== spec.unitFamily || norm.family === 'OTHER' || norm.family === 'COUNT') {
         excludedComparisons.push({
           metricKey: spec.metricKey,
           symbol: peer.symbol,
@@ -220,6 +240,7 @@ export function buildDeterministicPeerComparison({ cohort, peerSnapshots = [] })
       }
       candidates.push({
         symbol: peer.symbol,
+        businessModel: peer.businessModel || PEER_BUSINESS_MODELS[peer.symbol] || 'general',
         metricKey: latest.metricKey,
         label: latest.label || spec.label,
         fiscalPeriod: latest.fiscalPeriod,
@@ -237,15 +258,15 @@ export function buildDeterministicPeerComparison({ cohort, peerSnapshots = [] })
 
     if (candidates.length < 2) continue
 
-    // Group by (periodType, accountingBasis, currency, segmentScope) so we NEVER mix GAAP/Non-GAAP or quarter/annual or segment/consolidated
+    // Group by (periodType, accountingBasis, currency, segmentScope, businessModel)
+    // so we NEVER mix GAAP/Non-GAAP, quarter/annual, segment/consolidated, or unrelated business models
     const buckets = new Map()
     for (const c of candidates) {
-      const bucketKey = `${c.periodType}|${c.accountingBasis}|${c.currency}|${c.segmentScope}`
+      const bucketKey = `${c.periodType}|${c.accountingBasis}|${c.currency}|${c.segmentScope}|${c.businessModel}`
       if (!buckets.has(bucketKey)) buckets.set(bucketKey, [])
       buckets.get(bucketKey).push(c)
     }
 
-    // Find largest comparable bucket
     const sortedBuckets = [...buckets.entries()].sort((a, b) => b[1].length - a[1].length)
     const [bestKey, bestGroup] = sortedBuckets[0]
 
@@ -254,12 +275,21 @@ export function buildDeterministicPeerComparison({ cohort, peerSnapshots = [] })
         excludedComparisons.push({
           metricKey: spec.metricKey,
           symbol: item.symbol,
-          reason: `Excluded from ${bestKey} comparison due to incompatible basis/period/segment (${k})`
+          reason: `Excluded from ${bestKey} comparison due to incompatible business model, basis, period, or segment (${k})`
         })
       }
     }
 
-    if (bestGroup.length < 2) continue
+    if (bestGroup.length < 2) {
+      for (const item of bestGroup) {
+        excludedComparisons.push({
+          metricKey: spec.metricKey,
+          symbol: item.symbol,
+          reason: `No comparable peer with matching business model/basis/period (${bestKey})`
+        })
+      }
+      continue
+    }
 
     const ordered = [...bestGroup].sort((a, b) => b.value - a.value)
     const leader = ordered[0]
@@ -278,10 +308,17 @@ export function buildDeterministicPeerComparison({ cohort, peerSnapshots = [] })
     })
   }
 
+  const modelGroups = new Map()
+  for (const p of peerSnapshots.filter(x => x.evidence.length > 0 || x.metrics.length > 0)) {
+    const bm = p.businessModel || PEER_BUSINESS_MODELS[p.symbol] || 'general'
+    modelGroups.set(bm, (modelGroups.get(bm) || 0) + 1)
+  }
+  const hasSameModelPair = [...modelGroups.values()].some(cnt => cnt >= 2)
+
   return {
-    sufficientCoverage: comparableMetrics.length > 0 || peerSnapshots.filter(p => p.evidence.length > 0).length >= 2,
-    reason: comparableMetrics.length === 0
-      ? 'Peers have SEC evidence but lack >= 2 comparable normalized metrics with matching periodType/basis/segment.'
+    sufficientCoverage: comparableMetrics.length > 0 || hasSameModelPair,
+    reason: comparableMetrics.length === 0 && !hasSameModelPair
+      ? 'Peers span unrelated business models or lack >= 2 comparable normalized metrics with matching businessModel/periodType/basis/segment.'
       : null,
     comparableMetrics,
     excludedComparisons
