@@ -78,7 +78,7 @@ export default function PublicationPage() {
       <main className="rk-page rk-page--narrow">
         <h1 className="rk-display-m">{state.status === 'missing' ? 'This publication is not available' : 'This publication could not load'}</h1>
         <p className="rk-dek">{state.status === 'missing' ? 'It may have been removed from public view.' : 'Try again in a moment.'}</p>
-        <p><Link className="rk-link" to="/research">Browse all research</Link></p>
+        <p><Link className="rk-link" to="/analysts">View analysts</Link></p>
       </main>
     )
   }
@@ -88,7 +88,7 @@ export default function PublicationPage() {
   const related = [...p.related.sameSymbol, ...p.related.sameAuthor, ...(p.related.latest ?? [])]
   return (
     <main className="rk-page" data-testid="publication-page">
-      <Link className="rk-back" to="/research">← Research</Link>
+      <Link className="rk-back" to="/analysts">← Analysts</Link>
       <div className="rk-article rk-article--single">
         <article>
           <header className="rk-article__head">

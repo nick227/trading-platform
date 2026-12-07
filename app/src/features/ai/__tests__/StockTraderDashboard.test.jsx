@@ -45,16 +45,18 @@ describe('AI Trader public showcase', () => {
     }
     expect(screen.queryByText(/Catalyst Research Trader|Defensive AI Trader|Planned concept/i)).toBeNull()
 
-    // Cards carry identity and method; the selected analyst's outlook shows once, in the focus panel.
-    expect(await screen.findByText(/Current outlook: Yield curve remains inverted across short bills\./)).toBeInTheDocument()
+    // Cards carry short identification and latest publication; no hardcoded bios or outlook prose.
+    expect(await screen.findByText(/Latest publication Dec 5/)).toBeInTheDocument()
     expect(screen.getByTestId('ai-analyst-select-victor')).not.toHaveTextContent('Yield curve')
-    // Live investigations and debates belong to Home and Research, not to the Analysts page.
+    expect(screen.queryByText(/Current outlook:/)).toBeNull()
+    expect(screen.queryByText(/Analysts in Community/)).toBeNull()
+    // Live investigations and debates belong to Home, not to the Analysts page.
     expect(screen.queryByText('Do sector-pooled residuals narrow weekly ranges?')).toBeNull()
     expect(screen.queryByText('Post-filing return direction has not held out of sample.')).toBeNull()
-    expect(screen.getByTestId('analysts-method')).toHaveTextContent('graded by Alpha Engine')
 
     fireEvent.click(screen.getByTestId('ai-analyst-select-maya'))
-    expect(screen.getByTestId('ai-analyst-focus')).toHaveTextContent('Cloud capex filings show sustained demand.')
+    expect(screen.getByTestId('ai-analyst-focus')).toHaveTextContent('Maya')
+    expect(screen.getByRole('link', { name: /Open Maya's profile/ })).toHaveAttribute('href', '/u/maya')
     // The flagship bot's dashboard is its own page; Analysts links to it in one line.
     expect(screen.queryByTestId('flagship-ai-dashboard')).toBeNull()
     expect(screen.getByRole('link', { name: 'See its record →' })).toHaveAttribute('href', '/analysts/paper-trading')

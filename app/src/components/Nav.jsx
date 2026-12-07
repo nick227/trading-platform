@@ -8,7 +8,6 @@ import AccountMenu from './AccountMenu'
 // Public destinations are the same before and after sign-in; signing in only adds Portfolio
 // (first) and the account menu.
 const PUBLIC_DESTINATIONS = Object.freeze([
-  { path: '/research', label: 'Research', match: p => p === '/research' || p.startsWith('/research/') },
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/analysts', label: 'Analysts', match: p => p.startsWith('/analysts') || p.startsWith('/ai-stock-trader') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/lists') || p.startsWith('/strategies') },

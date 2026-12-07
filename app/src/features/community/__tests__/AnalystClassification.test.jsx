@@ -17,11 +17,6 @@ const analyst = { ...strategyProfile, id: 'prof_maya', handle: 'maya', displayNa
 afterEach(() => vi.restoreAllMocks())
 
 describe('platform strategy bots are not analysts', () => {
-  it('lists only the analysts under Analysts', () => {
-    render(<MemoryRouter><CommunityCatalog tab="analysts" profiles={[analyst, strategyProfile]} /></MemoryRouter>)
-    expect(screen.getAllByText('Maya').length).toBeGreaterThan(0)
-    expect(screen.queryByText('Take Profit and Rebuy')).not.toBeInTheDocument()
-  })
 
   it('gives a strategy bot the standard profile, labelled rules-based, never AI', async () => {
     vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({

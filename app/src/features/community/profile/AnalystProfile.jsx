@@ -38,18 +38,18 @@ function useLoad(loader, key) {
 function Outlook({ r, name }) {
   const o = r.outlook
   const written = r.horizonOutlooks.filter(h => h.latest)
-  const pending = r.horizonOutlooks.filter(h => !h.latest)
   const checks = r.upcoming.filter(w => w.body?.check)
+  if (!o?.body?.stance && !written.length && !checks.length) return null
   return (
     <section className="rk-section" id="outlook" aria-labelledby="h-outlook">
-      <SectionHead id="h-outlook" title="Current outlook" />
+      <SectionHead id="h-outlook" title="Observations" />
       {o?.body?.stance ? (
         <div className="rk-analyst__stance">
           <p className="rk-dek">{o.body.stance}</p>
-          <p className="rk-meta">{[sentence(o.body.posture), `Written ${sessionDate(o.openedSession, { year: true })}`].filter(Boolean).join(' · ')}</p>
+          <p className="rk-meta">{[sentence(o.body.posture), sessionDate(o.openedSession, { year: true })].filter(Boolean).join(' · ')}</p>
           {o.body.watching?.length ? <p className="rk-meta"><strong>Watching:</strong> {o.body.watching.join('; ')}</p> : null}
         </div>
-      ) : <p className="rk-empty">{name} has not published an outlook yet.</p>}
+      ) : null}
 
       {written.length > 0 && (
         <ul className="rk-horizons">
@@ -63,16 +63,10 @@ function Outlook({ r, name }) {
           ))}
         </ul>
       )}
-      {pending.length > 0 && (
-        <p className="rk-meta rk-analyst__pending">
-          {pending.map(h => h.label.toLowerCase()).join(' and ').replace(/^./, c => c.toUpperCase())} {pending.length === 1 ? 'outlook' : 'outlooks'} not yet written.
-          {' '}{pending.map(h => h.focus).filter(Boolean).slice(0, 1).map(f => `First up: ${f.charAt(0).toLowerCase()}${f.slice(1)}`)}
-        </p>
-      )}
 
       {checks.length > 0 && (
         <div className="rk-analyst__checks">
-          <h3 className="rk-label">Expectations Alpha Engine will grade</h3>
+          <h3 className="rk-label">Expectations</h3>
           {checks.map(w => (
             <div key={w.id} className="rk-front__check">
               <p className="rk-meta"><strong>{w.body.check.symbol}</strong> · closes after {sessionDate(w.eventDate)} · {w.body.expectation}</p>
@@ -85,60 +79,44 @@ function Outlook({ r, name }) {
   )
 }
 
-function Agenda({ r, name }) {
-  const empty = !r.objectives.length && !r.theses.length && !r.questions.length
+function Agenda({ r }) {
+  if (!r.theses.length && !r.questions.length) return null
   return (
     <section className="rk-section" id="agenda" aria-labelledby="h-agenda">
-      <SectionHead id="h-agenda" title="Research agenda" />
-      {empty ? <p className="rk-empty">{name} has not set an agenda yet.</p> : (
-        <div className="rk-agenda-cols">
-          {r.objectives.length > 0 && (
-            <div>
-              <h3 className="rk-label">Objectives</h3>
-              <ul className="rk-list">
-                {r.objectives.map(x => (
-                  <li key={x.id}>
-                    <p className="rk-display-s">{x.title}</p>
-                    {x.body?.question && x.body.question !== x.title ? <p className="rk-analyst__q">{x.body.question}</p> : null}
-                    {x.body?.rationale ? <p className="rk-meta">{x.body.rationale}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {r.theses.length > 0 && (
-            <div>
-              <h3 className="rk-label">Theses</h3>
-              <ul className="rk-list">
-                {r.theses.map(t => (
-                  <li key={t.id} data-testid="analyst-thesis">
-                    <p className="rk-display-s">{t.title}</p>
-                    {t.body?.statement ? <p className="rk-analyst__q">{t.body.statement}</p> : null}
-                    <p className="rk-meta">
-                      {[pct(t.body?.conviction) && `Conviction ${pct(t.body.conviction)}${t.body?.convictionBasis === 'uncalibrated' ? ' (uncalibrated)' : ''}`,
-                        t.dueSession && `Review by ${sessionDate(t.dueSession, { year: true })}`].filter(Boolean).join(' · ')}
-                    </p>
-                    {t.body?.invalidationConditions?.length ? <p className="rk-meta"><strong>Wrong if:</strong> {t.body.invalidationConditions.join('; ')}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          {r.questions.length > 0 && (
-            <div>
-              <h3 className="rk-label">Open questions</h3>
-              <ul className="rk-list">
-                {r.questions.map(q => (
-                  <li key={q.id}>
-                    <p className="rk-analyst__q">{q.body?.question ?? q.title}</p>
-                    {q.dueSession ? <p className="rk-meta">Due {sessionDate(q.dueSession, { year: true })}</p> : null}
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-        </div>
-      )}
+      <SectionHead id="h-agenda" title="Active research" />
+      <div className="rk-agenda-cols">
+        {r.theses.length > 0 && (
+          <div>
+            <h3 className="rk-label">Theses</h3>
+            <ul className="rk-list">
+              {r.theses.map(t => (
+                <li key={t.id} data-testid="analyst-thesis">
+                  <p className="rk-display-s">{t.title}</p>
+                  {t.body?.statement ? <p className="rk-analyst__q">{t.body.statement}</p> : null}
+                  <p className="rk-meta">
+                    {[pct(t.body?.conviction) && `Conviction ${pct(t.body.conviction)}${t.body?.convictionBasis === 'uncalibrated' ? ' (uncalibrated)' : ''}`,
+                      t.dueSession && `Review by ${sessionDate(t.dueSession, { year: true })}`].filter(Boolean).join(' · ')}
+                  </p>
+                  {t.body?.invalidationConditions?.length ? <p className="rk-meta"><strong>Wrong if:</strong> {t.body.invalidationConditions.join('; ')}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+        {r.questions.length > 0 && (
+          <div>
+            <h3 className="rk-label">Open questions</h3>
+            <ul className="rk-list">
+              {r.questions.map(q => (
+                <li key={q.id}>
+                  <p className="rk-analyst__q">{q.body?.question ?? q.title}</p>
+                  {q.dueSession ? <p className="rk-meta">Due {sessionDate(q.dueSession, { year: true })}</p> : null}
+                </li>
+              ))}
+            </ul>
+          </div>
+        )}
+      </div>
     </section>
   )
 }
@@ -150,6 +128,8 @@ function Record({ r, history, name }) {
   const shownWrong = new Set((h?.didNotHold ?? []).map(e => `${e.session}|${e.type}|${e.title}`))
   const weeks = (h?.weeks ?? []).map(w => ({ ...w, events: w.events.filter(e => !shownWrong.has(`${e.session}|${e.type}|${e.title}`)) })).filter(w => w.events.length)
   const shown = all ? weeks : weeks.slice(0, 2)
+  const hasRecord = r.expectations.length > 0 || (h && (h.counts.events > 0 || h.didNotHold.length > 0))
+  if (history.status === 'ready' && !hasRecord) return null
   return (
     <section className="rk-section" id="record" aria-labelledby="h-record">
       <SectionHead id="h-record" title="The record" action={<Link to="/research/accuracy">How the track record is graded</Link>} />
@@ -226,46 +206,21 @@ function Record({ r, history, name }) {
   )
 }
 
-function Aside({ r, name }) {
+function Aside({ r }) {
   const m = r.methodology ?? {}
   const inputs = (m.inputs ?? []).filter(i => i.status === 'available')
+  if (!inputs.length && !r.lastSession) return null
   return (
     <aside className="rk-aside rk-analyst__aside">
-      {r.upcoming.length > 0 && (
-      <div>
-        <p className="rk-label">Coming up</p>
-          <ul className="rk-agenda">
-            {r.upcoming.map(w => (
-              <li key={w.id}>
-                <span className="rk-agenda__date rk-num">{sessionDate(w.eventDate)}{w.eventDateBasis === 'estimated' ? <em> est.</em> : null}</span>
-                <span className="rk-agenda__what">{w.title}</span>
-              </li>
-            ))}
-          </ul>
-      </div>
-      )}
-      {m.method?.length ? (
-        <div>
-          <p className="rk-label">Method</p>
-          <ol className="rk-analyst__method">{m.method.map((x, i) => <li key={i}>{x}</li>)}</ol>
-          {m.reviewCadence ? <p className="rk-meta">Reviews: {m.reviewCadence}</p> : null}
-        </div>
-      ) : null}
-      {r.voice?.watchFor ? (
-        <div>
-          <p className="rk-label">Known blind spot</p>
-          <p className="rk-meta">{r.voice.watchFor}</p>
-        </div>
-      ) : null}
       {inputs.length ? (
         <div>
-          <p className="rk-label">Evidence it reads</p>
+          <p className="rk-label">Evidence read</p>
           <p className="rk-meta">{inputs.map(i => i.label).join(' · ')}</p>
         </div>
       ) : null}
       {r.lastSession ? (
         <div>
-          <p className="rk-label">Last research session · {sessionDate(r.lastSession.session)}</p>
+          <p className="rk-label">Last session · {sessionDate(r.lastSession.session)}</p>
           <p className="rk-meta">{r.lastSession.summary}</p>
         </div>
       ) : null}
@@ -283,9 +238,23 @@ export default function AnalystProfile({ profile, controls = null, tradeControls
   const m = r?.methodology ?? {}
   const followers = Number(profile.followerCount) || 0
 
+  const hasOutlook = Boolean(r?.outlook?.body?.stance || r?.horizonOutlooks?.some(h => h.latest) || r?.upcoming?.some(w => w.body?.check))
+  const hasAgenda = Boolean(r?.theses?.length || r?.questions?.length)
+  const hasPubs = pubs.status === 'ready' && pubs.data.length > 0
+  const hasDebates = Boolean(r?.debates?.length)
+  const hasRecord = Boolean(r?.expectations?.length || (history.data && (history.data.counts.events > 0 || history.data.didNotHold.length > 0)))
+  const visibleSections = [
+    hasOutlook && ['outlook', 'Observations'],
+    hasAgenda && ['agenda', 'Active research'],
+    hasPubs && ['publications', 'Publications'],
+    hasDebates && ['debates', 'Debates'],
+    hasRecord && ['record', 'Record'],
+    ['portfolio', 'Trading'],
+  ].filter(Boolean)
+
   return (
     <main className="rk-page rk-analyst" data-testid="public-profile-page">
-      <Link className="rk-back" to="/profiles">← Community</Link>
+      <Link className="rk-back" to="/analysts">← Analysts</Link>
       <header className="rk-analyst__head">
         <div className="rk-analyst__portrait">
           {hasPortrait(handle)
@@ -293,10 +262,8 @@ export default function AnalystProfile({ profile, controls = null, tradeControls
             : <AnalystMark handle={handle} name={name} size="xl" />}
         </div>
         <div className="rk-analyst__id">
-          <p className="rk-kicker" data-testid="profile-kind-badge">{['AI analyst', m.name, m.horizonLabel].filter(Boolean).join(' · ')}</p>
+          <p className="rk-kicker" data-testid="profile-kind-badge">{['AI analyst', m.name].filter(Boolean).join(' · ')}</p>
           <h1 className="rk-display-xl">{name}</h1>
-          {r?.voice?.perspective ? <p className="rk-analyst__ask" data-testid="analyst-question">{r.voice.perspective}</p> : null}
-          {m.approach ? <p className="rk-meta rk-analyst__approach">{m.approach}</p> : null}
           <div className="rk-analyst__controls">
             {controls}
             <span className="rk-meta" data-testid="profile-follower-count">{followers} {followers === 1 ? 'follower' : 'followers'}</span>
@@ -305,25 +272,26 @@ export default function AnalystProfile({ profile, controls = null, tradeControls
       </header>
 
       <nav className="rk-tabs" aria-label={`${name}'s research`}>
-        {SECTIONS.filter(([id]) => id !== 'debates' || r?.debates?.length).map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
+        {visibleSections.map(([id, label]) => <a key={id} href={`#${id}`}>{label}</a>)}
       </nav>
 
-      {research.status === 'loading' ? <p className="rk-meta" role="status">Loading research…</p> : null}
-      {research.status === 'error' ? <p className="rk-empty">{name}’s research could not load. Try again in a moment.</p> : null}
+      {research.status === 'loading' ? <p className="rk-meta" role="status">Loading…</p> : null}
+      {research.status === 'error' ? <p className="rk-empty">{name}’s activity could not load. Try again in a moment.</p> : null}
 
       {r && (
         <div className="rk-article rk-analyst__body">
           <div>
             <Outlook r={r} name={name} />
-            <Agenda r={r} name={name} />
-            <section className="rk-section" id="publications" aria-labelledby="h-pubs">
-              <SectionHead id="h-pubs" title="Publications" action={<Link to={`/research?analyst=${encodeURIComponent(handle)}`}>All of {name}’s research</Link>} />
-              {pubs.status === 'ready' && pubs.data.length === 0 ? <p className="rk-empty">{name} has not published a finding yet.</p> : null}
-              {pubs.status === 'ready' && pubs.data.length > 0 ? (
-                <ul className="rk-list">{pubs.data.map(p => <li key={p.id}><Teaser item={p} variant="compact" showAuthor={false} /></li>)}</ul>
-              ) : null}
-            </section>
-            {r.debates.length > 0 && (
+            <Agenda r={r} />
+            {(hasPubs || pubs.status === 'error') && (
+              <section className="rk-section" id="publications" aria-labelledby="h-pubs">
+                <SectionHead id="h-pubs" title="Publications" />
+                {pubs.status === 'error'
+                  ? <p className="rk-empty">Publications could not load.</p>
+                  : <ul className="rk-list">{pubs.data.map(p => <li key={p.id}><Teaser item={p} variant="compact" showAuthor={false} /></li>)}</ul>}
+              </section>
+            )}
+            {hasDebates && (
               <section className="rk-section" id="debates" aria-labelledby="h-debates">
                 <SectionHead id="h-debates" title="Debates" />
                 {r.debates.map(t => <Thread key={t.challengeId} thread={t} />)}
@@ -331,7 +299,7 @@ export default function AnalystProfile({ profile, controls = null, tradeControls
             )}
             <Record r={r} history={history} name={name} />
           </div>
-          <Aside r={r} name={name} />
+          <Aside r={r} />
         </div>
       )}
 

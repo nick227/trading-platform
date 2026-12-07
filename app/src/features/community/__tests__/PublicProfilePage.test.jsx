@@ -165,16 +165,16 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
 
     await waitFor(() => expect(screen.getByTestId('public-profile-page')).toBeInTheDocument())
     expect(screen.getByRole('heading', { level: 1, name: 'Evelyn' })).toBeInTheDocument()
-    // Research first: the question, the outlook, the agenda and the record, then the paper portfolio.
-    expect(await screen.findByTestId('analyst-question')).toHaveTextContent('Is the trend intact, and what would break it?')
-    expect(screen.getByTestId('profile-kind-badge')).toHaveTextContent('AI analyst · Trend confirmation and core allocation · 1–6 months')
+    // Concise identification, recorded observations, active theses, and record; empty sections omitted.
+    expect(await screen.findByTestId('profile-kind-badge')).toHaveTextContent('AI analyst · Trend confirmation and core allocation')
+    expect(screen.queryByTestId('analyst-question')).not.toBeInTheDocument()
     expect(screen.getByText('The index trend is broken.')).toBeInTheDocument()
-    expect(screen.getByText('Month ahead outlook not yet written. First up: the SPY trend')).toBeInTheDocument()
+    expect(screen.queryByText(/outlook not yet written/)).not.toBeInTheDocument()
     expect(screen.getByTestId('analyst-thesis')).toHaveTextContent('Conviction 70% (uncalibrated) · Review by Mar 4, 2027')
     expect(screen.getByTestId('analyst-thesis')).toHaveTextContent('Wrong if: SPY closes above its 200-day average')
     expect(await screen.findByTestId('analyst-tally')).toHaveTextContent('3 recorded changes')
     expect(screen.getByTestId('analyst-timeline')).toHaveTextContent('Opened thesis “Core exposure minimized”')
-    expect(screen.getByText('Evelyn has not published a finding yet.')).toBeInTheDocument()
+    expect(screen.queryByText('Evelyn has not published a finding yet.')).not.toBeInTheDocument()
     // Scheduling internals are no longer on the analyst's page.
     expect(screen.queryByText('Wednesday · After close')).not.toBeInTheDocument()
     expect(screen.getByTestId('profile-recorded-simulation')).toBeInTheDocument()
@@ -396,17 +396,16 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     await waitFor(() => expect(screen.getByTestId('community-catalog')).toBeInTheDocument())
     expect(dirSpy).toHaveBeenCalledTimes(1)
 
-    // Primary tabs: Research network (the default), Analysts, Members, Strategies, Lists — no All or Following primary tabs.
-    // ?group=people is an old link and opens Members.
+    // Primary tabs: Members (default), Strategies, Lists — no Research network or Analysts tabs.
     const primaryTabs = screen.getByRole('tablist', { name: 'Community' })
-    expect(within(primaryTabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Research network', 'Analysts', 'Members', 'Strategies', 'Lists'])
+    expect(within(primaryTabs).getAllByRole('tab').map(t => t.textContent)).toEqual(['Members', 'Strategies', 'Lists'])
     expect(within(primaryTabs).getByRole('tab', { name: 'Members' })).toHaveAttribute('aria-selected', 'true')
 
     // Exact 6 headers, no Type or Action header
     const headers = screen.getAllByRole('columnheader').map(h => h.textContent.replace(/[↑↓↕]/g, '').trim())
     expect(headers).toEqual(['Name', 'Securities', 'Amount', 'Frequency', 'Trades', 'Last activity'])
 
-    // Members: people and their published Research Partners; analysts have their own tab
+    // Members: people and their published Research Partners; analysts are on /analysts
     expect(screen.getByText('Maya Chen')).toBeInTheDocument()
     expect(screen.getByText('Freight Margin Scout')).toBeInTheDocument()
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
@@ -424,17 +423,6 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByText('Freight Margin Scout')).not.toBeInTheDocument()
     fireEvent.click(within(followingBar()).getByRole('tab', { name: 'All' }))
 
-    // Analysts: the AI personalities, with the AI mark; Following stays available
-    fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
-    expect(screen.getByPlaceholderText('Search analysts or symbols')).toBeInTheDocument()
-    expect(within(followingBar()).getByRole('tab', { name: 'Following' })).toBeEnabled()
-    expect(screen.getByText('Evelyn')).toBeInTheDocument()
-    // Analysts are a roster to recognise, not a trading table.
-    expect(screen.getByTestId('community-catalog').tagName).toBe('UL')
-    expect(screen.queryByRole('columnheader')).not.toBeInTheDocument()
-    expect(screen.queryByText('Simulated capital')).not.toBeInTheDocument()
-    expect(screen.queryByText('Maya Chen')).not.toBeInTheDocument()
-
     // Strategies: AI and rule strategies together; no filters apply
     fireEvent.click(screen.getByRole('tab', { name: 'Strategies' }))
     expect(screen.getByPlaceholderText('Search strategies or symbols')).toBeInTheDocument()
@@ -442,7 +430,7 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.queryByRole('tablist', { name: 'List types' })).not.toBeInTheDocument()
     expect(screen.queryByText('Evelyn')).not.toBeInTheDocument()
     expect(screen.getByText('AI Momentum & Technical Breakout')).toBeInTheDocument()
-    expect(screen.getByText('Personal AI bot')).toBeInTheDocument()
+    expect(screen.queryByText('Personal AI bot')).not.toBeInTheDocument()
     expect(screen.getByText('Buy with a stop')).toBeInTheDocument()
     expect(screen.getByText('Every 30 days')).toBeInTheDocument()
     expect(screen.getByText('Order · $10,000 cap')).toBeInTheDocument()
@@ -457,9 +445,9 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(screen.getByText('Proposed total')).toBeInTheDocument()
     expect(screen.getByTestId('community-catalog').tagName).toBe('UL')
 
-    // Back to Analysts and click a row to navigate to profile detail
-    fireEvent.click(screen.getByRole('tab', { name: 'Analysts' }))
-    fireEvent.click(screen.getByText('Evelyn').closest('a'))
+    // Back to Members and click a row to navigate to profile detail
+    fireEvent.click(screen.getByRole('tab', { name: 'Members' }))
+    fireEvent.click(screen.getByText('Maya Chen').closest('a'))
     expect(screen.getByText('Profile Detail')).toBeInTheDocument()
   })
 
@@ -596,7 +584,8 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
       ],
     })
     renderProfileRoute('victor')
-    expect(await screen.findByTestId('analyst-question')).toHaveTextContent('Is the trend intact')
+    expect(await screen.findByTestId('profile-kind-badge')).toHaveTextContent('AI analyst')
+    expect(screen.queryByTestId('analyst-question')).not.toBeInTheDocument()
     expect(screen.queryByTestId('profile-purpose')).not.toBeInTheDocument()
     expect(screen.getByTestId('sync-explainer')).toHaveTextContent('Sign in to Sync')
     expect(screen.queryByTestId('profile-snapshot')).not.toBeInTheDocument()
@@ -632,13 +621,13 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     vi.spyOn(platformBotsApi, 'loadPlatformBots').mockResolvedValue({ bots: [] })
 
     render(
-      <MemoryRouter initialEntries={['/profiles?group=analysts']}>
+      <MemoryRouter initialEntries={['/profiles?group=members']}>
         <ProfilesDirectoryPage />
       </MemoryRouter>
     )
 
-    // The analysts roster keeps the latest evaluation beside each analyst.
-    expect(await screen.findByText('Checked · Weekly schedule')).toBeInTheDocument()
+    // Members table shows empty state when only analysts are present.
+    expect(await screen.findByText(/No member profiles are public yet/)).toBeInTheDocument()
 
     cleanup()
     vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({

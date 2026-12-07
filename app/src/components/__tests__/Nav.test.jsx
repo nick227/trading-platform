@@ -19,7 +19,7 @@ beforeEach(() => {
 })
 
 const navLinks = () => screen.getAllByRole('link').filter((a) => a.classList.contains('tl-nav-link') && a.textContent !== 'Sign in').map((a) => a.textContent)
-const PUBLIC = ['Research', 'Stocks', 'Analysts', 'Community', 'Alpha Engine']
+const PUBLIC = ['Stocks', 'Analysts', 'Community', 'Alpha Engine']
 
 describe('Nav', () => {
   it('shows the same public destinations before and after sign-in; sign-in adds Portfolio first', () => {

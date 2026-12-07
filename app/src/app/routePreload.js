@@ -3,7 +3,6 @@
 // so both resolve to the same chunk.
 const PRELOAD = Object.freeze({
   '/portfolio': () => import('../features/home/PortfolioPage'),
-  '/research': () => import('../features/research/ResearchIndexPage'),
   '/assets': () => import('../features/AssetsIndex'),
   '/analysts': () => import('../features/ai/StockTraderDashboard'),
   '/profiles': () => import('../features/community/ProfilesDirectoryPage'),

@@ -34,7 +34,7 @@ describe('AnalystPerspectives', () => {
   it('says when no analyst covers the symbol, and stays out of the way if research fails', async () => {
     vi.spyOn(api, 'getSymbolResearch').mockResolvedValueOnce({ ...DATA, perspectives: [], backdrop: null })
     const { unmount } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)
-    expect(await screen.findByText(/No analyst covers AAPL yet/)).toBeTruthy()
+    expect(await screen.findByText(/No analyst observations recorded for AAPL yet/)).toBeTruthy()
     unmount()
     vi.spyOn(api, 'getSymbolResearch').mockRejectedValueOnce(new Error('down'))
     const { container } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)

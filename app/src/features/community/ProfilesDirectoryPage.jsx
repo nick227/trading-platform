@@ -1,17 +1,14 @@
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { Link, Navigate, useSearchParams } from 'react-router-dom'
 import { useAuth } from '../../app/AuthProvider'
 import { ContentState } from '../../components/content/ContentBlocks'
 import { loadPlatformBots } from '../platformBots/platformBotsApi'
 import { loadPublicStrategies } from '../strategies/strategiesApi'
 import { loadFollowedProfiles, loadPublicProfiles, loadPublishedBuyLists } from './communityApi'
 import CommunityCatalog from './CommunityCatalog'
-import CommunityNetwork from './CommunityNetwork'
 import './community.css'
 
 const TABS = [
-  { id: 'network', label: 'Research network' },
-  { id: 'analysts', label: 'Analysts' },
   { id: 'members', label: 'Members' },
   { id: 'strategies', label: 'Strategies' },
   { id: 'lists', label: 'Lists' }
@@ -31,7 +28,6 @@ const FOLLOWING_FILTERS = [
 ]
 
 const SEARCH_COPY = {
-  analysts: 'Search analysts or symbols',
   members: 'Search members, handles, or symbols',
   strategies: 'Search strategies or symbols',
   lists: 'Search lists, symbols, or authors'
@@ -40,11 +36,9 @@ const SEARCH_COPY = {
 const DESC_DEFAULT_COLUMNS = new Set(['amount', 'trades', 'lastActivity'])
 
 function normalizeInitialTab(requested) {
-  if (requested === 'analysts') return 'analysts'
-  if (['members', 'people', 'person', 'following'].includes(requested)) return 'members'
   if (['strategies', 'agents', 'bots', 'rules'].includes(requested)) return 'strategies'
   if (requested === 'lists') return 'lists'
-  return 'network'
+  return 'members'
 }
 
 function Segment({ label, value, onChange, items, disabled = false, title = undefined }) {
@@ -148,15 +142,16 @@ export default function ProfilesDirectoryPage() {
 
   const searchLabel = SEARCH_COPY[tab] || 'Search Community'
   // Only filters that apply here are shown; none are left on screen disabled.
-  const showFollowing = Boolean(user) && (tab === 'analysts' || tab === 'members')
+  const showFollowing = Boolean(user) && tab === 'members'
   const showListTypes = tab === 'lists'
+
+  if (requested === 'analysts') return <Navigate to="/analysts" replace />
 
   return (
     <main className="tl-page rk-community" data-testid="profiles-directory-page">
       <header className="rk-community__head">
         <div>
           <h1 className="rk-display-l">Community</h1>
-          <p className="rk-dek">Members and analysts share research, lists and strategies, and question one another’s work in the open.</p>
         </div>
         {user ? <Link to="/buy-lists/new" state={{ from: { href: '/profiles?group=lists', label: 'Community' } }} className="tl-btn tl-btn--secondary tl-btn--sm">Publish a list</Link> : null}
       </header>
@@ -164,8 +159,7 @@ export default function ProfilesDirectoryPage() {
         {TABS.map(t => <button key={t.id} type="button" role="tab" className={tab === t.id ? 'is-on' : undefined} aria-selected={tab === t.id} onClick={() => handleTabChange(t.id)}>{t.label}</button>)}
       </div>
 
-      {tab === 'network' && <CommunityNetwork />}
-      {tab !== 'network' && <div className="tl-directory-bar">
+      <div className="tl-directory-bar">
         <div className="tl-directory-primary">
           <label className="tl-directory-search">
             <svg viewBox="0 0 16 16" aria-hidden="true"><circle cx="7" cy="7" r="4.25" /><path d="M10.5 10.5 14 14" /></svg>
@@ -192,15 +186,15 @@ export default function ProfilesDirectoryPage() {
             items={LIST_FILTERS}
           /> : null}
         </div> : null}
-      </div>}
+      </div>
 
-      {tab !== 'network' && state.status === 'loading' && <p role="status">Loading Community…</p>}
-      {tab !== 'network' && state.error && (
+      {state.status === 'loading' && <p role="status">Loading Community…</p>}
+      {state.error && (
         <ContentState title="Directory unavailable" description={state.error} tone="error">
           <button type="button" className="tl-btn tl-btn--sm" onClick={load}>Retry</button>
         </ContentState>
       )}
-      {state.status === 'ready' && tab !== 'network' && (
+      {state.status === 'ready' && !state.error && (
         <CommunityCatalog
           tab={tab}
           signedIn={Boolean(user)}

@@ -35,28 +35,24 @@ describe('ResearchFront', () => {
       featuredDiscoveries: [{ id: 'vol_vix25', hypothesis: 'Higher VIX precedes wider weekly swings.' }],
     })
     render(<MemoryRouter><ResearchFront /></MemoryRouter>)
-    // One concise product statement above the lead story.
-    expect(screen.getByRole('heading', { level: 1, name: /Eight AI analysts research the stock market in public/ })).toBeTruthy()
-    const lead = await screen.findByRole('link', { name: /COST 8-K filing is the key new evidence/ })
-    expect(lead.getAttribute('href')).toBe('/research/f1/cost')
-    expect(screen.getByText(/session of Friday, December 4/)).toBeTruthy()
-    expect(screen.getByText('ORCL Q2 earnings report')).toBeTruthy()
-    expect(screen.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123.0 to 156.4, awaiting the close/ })).toBeTruthy()
+    // One concise product statement above the activity sections.
+    expect(screen.getByRole('heading', { level: 1, name: /Simulated paper trading with Alpha Engine and eight AI analysts/ })).toBeTruthy()
+    expect(await screen.findByText(/Session of Friday, December 4/)).toBeTruthy()
+    expect(screen.queryByRole('link', { name: /COST 8-K filing is the key new evidence/ })).toBeNull()
+    expect(screen.queryByText('Upcoming research')).toBeNull()
     // Analysts strip: identity and standing posture; full outlooks live on their profiles.
-    expect(screen.getByText('The analysts')).toBeTruthy()
+    expect(screen.getByText('Analysts')).toBeTruthy()
     expect(screen.getByText('Defensive · Dec 4')).toBeTruthy()
     expect(screen.queryByText('The regime is risk_off.')).toBeNull()
     expect(await screen.findByText('How Accurately Can Price Ranges Be Estimated?')).toBeTruthy()
     expect(screen.getByText('No validated signal.')).toBeTruthy()
-    // A correction already among the lead stories is not repeated on the record.
-    expect(screen.queryByText('0.96 is contango.')).toBeNull()
     expect(screen.getByText('ORCL closed above the range.')).toBeTruthy()
     expect(await screen.findByText('80.2%')).toBeTruthy()
     expect(screen.getByText('Automated paper trading')).toBeTruthy()
-    expect(screen.getByText('Free during beta')).toBeTruthy()
+    expect(screen.queryByText('Free during beta')).toBeNull()
     // One sign-up action per view.
     expect(screen.getAllByRole('link', { name: 'Create free account' })).toHaveLength(1)
-    expect(screen.getByRole('link', { name: 'All publications →' }).getAttribute('href')).toBe('/research')
+    expect(screen.queryByRole('link', { name: 'All publications →' })).toBeNull()
     expect(screen.queryByText('Under investigation')).toBeNull()
   })
 
@@ -66,7 +62,7 @@ describe('ResearchFront', () => {
     vi.spyOn(ae, 'loadAccuracy').mockRejectedValue(new Error('down'))
     vi.spyOn(ae, 'loadOverview').mockRejectedValue(new Error('down'))
     render(<MemoryRouter><ResearchFront /></MemoryRouter>)
-    await screen.findByText('ORCL Q2 earnings report')
+    await screen.findByText('Analysts')
     expect(screen.queryByRole('link', { name: 'Create free account' })).toBeNull()
   })
 })

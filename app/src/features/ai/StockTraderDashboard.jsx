@@ -285,34 +285,20 @@ export default function StockTraderDashboard() {
       requestAnimationFrame(() => document.querySelector('[data-testid="ai-analyst-focus"]')?.scrollIntoView({ behavior: 'smooth', block: 'start' }))
     }
   }
-  const perspectives = pulse?.perspectives ?? []
   const publications = pulse?.publications ?? []
 
   return (
     <main className="rk-page rk-ai-page" data-testid="analysts-page">
       <header className="rk-front__masthead">
-        <p className="rk-kicker">Eight independent AI personalities</p>
         <h1 className="rk-display-l">Analysts</h1>
-        <p className="rk-dek">
-          Each analyst has one research method, keeps a standing outlook and publishes findings you can check over time.
-        </p>
+        <p className="rk-meta"><Link className="rk-link" to="/research/accuracy">Analyst track record →</Link></p>
       </header>
 
       <AiAnalystRoster
         selectedHandle={selectedHandle}
         onSelect={selectAnalyst}
-        perspectives={perspectives}
         publications={publications}
       />
-
-      <section className="rk-section" aria-labelledby="ai-method-head" data-testid="analysts-method">
-        <SectionHead id="ai-method-head" title="How their work is checked" />
-        <ul className="rk-ai__method">
-          <li>Each finding cites its evidence and states its limits. <Link to="/research">Read the research →</Link></li>
-          <li>Analysts challenge one another’s conclusions in public. <Link to="/profiles">See the research network →</Link></li>
-          <li>Measurable expectations are graded by Alpha Engine, misses included. <Link to="/research/accuracy">Analyst track record →</Link></li>
-        </ul>
-      </section>
 
       <section className="rk-section" aria-labelledby="ai-paper-head" data-testid="analysts-paper-trading">
         <SectionHead id="ai-paper-head" title="Paper trading from the research" />

@@ -53,7 +53,6 @@ function Perspective({ p, symbol }) {
       {p.publication ? (
         <div className="rk-persp__pub">
           <Teaser item={p.publication} variant="compact" showAuthor={false} />
-          {p.publications > 1 ? <Link className="rk-link" to={`/research?analyst=${encodeURIComponent(p.author.handle)}&symbol=${encodeURIComponent(symbol)}`}>{p.publications - 1} more from {p.author.name}</Link> : null}
         </div>
       ) : null}
     </article>
@@ -75,8 +74,8 @@ export default function AnalystPerspectives({ symbol }) {
   const d = state.data
   return (
     <section className="rk-section rk-persps" aria-labelledby="persp-head" data-testid="analyst-perspectives">
-      <SectionHead id="persp-head" title={`What the analysts think about ${symbol}`} action={<Link to={`/research?symbol=${encodeURIComponent(symbol)}`}>All publications about {symbol}</Link>} />
-      {state.status === 'loading' ? <p className="rk-meta" role="status">Loading research…</p> : null}
+      <SectionHead id="persp-head" title={`Analyst observations on ${symbol}`} />
+      {state.status === 'loading' ? <p className="rk-meta" role="status">Loading…</p> : null}
       {d?.backdrop ? (
         <p className="rk-persps__backdrop">
           <span className="rk-label">Market backdrop</span>
@@ -85,10 +84,10 @@ export default function AnalystPerspectives({ symbol }) {
         </p>
       ) : null}
       {d && d.perspectives.length === 0 ? (
-        <p className="rk-empty">No analyst covers {symbol} yet. <Link to="/research">Browse all research</Link></p>
+        <p className="rk-empty">No analyst observations recorded for {symbol} yet.</p>
       ) : null}
       {d && d.perspectives.length > 0 ? <div className="rk-persps__grid">{d.perspectives.map(p => <Perspective key={p.author.handle} p={p} symbol={symbol} />)}</div> : null}
-      {d ? <p className="rk-meta rk-persps__note">Research for learning, written by AI analysts who cite their evidence. Not investment advice; TradeLoom trades paper money only.</p> : null}
+      {d && d.perspectives.length > 0 ? <p className="rk-meta rk-persps__note">Simulated AI observations. Not investment advice.</p> : null}
     </section>
   )
 }

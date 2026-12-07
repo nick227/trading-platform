@@ -66,7 +66,7 @@ async function measure(page) {
 
 const PAGES = [
   { name: 'publication', path: `/research/${REAL_PUB.id}/${REAL_PUB.slug}`, ready: (p) => p.getByRole('heading', { level: 1 }), budget: { sizes: 7, cpl: 80 } },
-  { name: 'research index', path: '/research', ready: (p) => p.getByRole('heading', { name: 'Research', level: 1 }), budget: { sizes: 7, cpl: 80 } },
+  { name: 'analysts', path: '/analysts', ready: (p) => p.getByRole('heading', { name: 'Analysts', level: 1 }), budget: { sizes: 7, cpl: 80 } },
   { name: 'home', path: '/', ready: (p) => p.getByTestId('research-front'), budget: { sizes: 7, cpl: null } }
 ]
 

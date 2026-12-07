@@ -4,8 +4,6 @@ import { strategyDisplayName } from '../../ui/strategyPresentation'
 import { DASH, ago, listJoin, moneyWhole, plural, sessionDate } from '../../ui/format'
 import { strategyCategoryMeta } from '../strategies/strategyCatalogCopy'
 import { listPath, profilePath } from './paths'
-import { isAnalystProfile } from './communityApi'
-import { AnalystMark } from '../../ui/research/kit'
 
 const RULE_MECHANISMS = Object.freeze({
   tmpl_momentum_buy: 'Price trigger buy',
@@ -15,8 +13,6 @@ const RULE_MECHANISMS = Object.freeze({
   tmpl_spy_trend_filter: 'Uptrend regime hold',
   tmpl_take_profit_rebuy: 'Take profit + rebuy'
 })
-
-const PERSONAL_AGENT_SYMBOLS = ['SPY', 'QQQ', 'AAPL', 'MSFT', 'NVDA', 'AMZN', 'GOOGL', 'JPM', 'XOM', 'META']
 
 const FREQUENCY_RANK = Object.freeze({
   'Market hours': 1,
@@ -195,23 +191,12 @@ function mapProfileRow(profile, isAgentTab) {
 
   const subline = isAgentTab
     ? (profile.operatedBy?.handle ? `by @${profile.operatedBy.handle}` : `@${profile.handle}`)
-    : `@${profile.handle}${profile.research?.mentalityLabel ? ` · ${profile.research.mentalityLabel}` : ''}${profile.broadcasting ? ' · Broadcasting' : ''}`
-
-  const rc = profile.research?.counts
-  const plural = (n, one, many) => `${n} ${n === 1 ? one : many}`
-  // Open research, most specific first; objectives alone when nothing else is open yet.
-  const open = rc ? [rc.findings && plural(rc.findings, 'finding', 'findings'), rc.theses && plural(rc.theses, 'thesis', 'theses'), rc.questions && plural(rc.questions, 'question', 'questions'),
-    rc.watching && plural(rc.watching, 'event', 'events'), rc.plans && plural(rc.plans, 'plan', 'plans')].filter(Boolean) : []
-  const researchLine = isPersonality && rc
-    ? (open.length ? open.join(' · ') : plural(rc.objectives, 'standing objective', 'standing objectives'))
-    : null
+    : `@${profile.handle}${profile.broadcasting ? ' · Broadcasting' : ''}`
 
   return {
     id: profile.id,
     kind: isPersonality ? 'personality' : isAgentTab ? 'agent' : 'person',
-    researchLine,
     handle: profile.handle,
-    method: profile.research?.methodologyName || null,
     isAi,
     avatarText: avatarMonogram(profile.displayName, profile.handle),
     name: profile.displayName,
@@ -290,35 +275,6 @@ function mapPlatformAgentRow(strategy, bot, symbolQuery) {
     activitySecondary: actSource.label,
     activitySort: toTimestampMs(actSource.stamp),
     searchText: `${name} tradeloom ${tickers.join(' ')}`.toLowerCase()
-  }
-}
-
-function personalAgentRow() {
-  return {
-    id: 'personal-ai',
-    kind: 'platform_agent',
-    isAi: true,
-    avatarText: 'PA',
-    name: 'Personal AI bot',
-    aiLabel: null,
-    subline: 'TradeLoom · Configurable',
-    detailHref: '/analysts#personal-ai-trader',
-    securitiesPrimary: listJoin(PERSONAL_AGENT_SYMBOLS, 3),
-    securitiesSecondary: `${PERSONAL_AGENT_SYMBOLS.length} default symbols`,
-    securitiesSort: PERSONAL_AGENT_SYMBOLS.join(', '),
-    amountPrimary: moneyWhole(10000),
-    amountSecondary: 'Default allocation',
-    amountSort: 10000,
-    frequencyPrimary: 'Daily',
-    frequencySecondary: 'Evaluated after close',
-    frequencySort: frequencyRank('Daily'),
-    tradesPrimary: DASH,
-    tradesSecondary: 'Per-user setup',
-    tradesSort: null,
-    activityPrimary: DASH,
-    activitySecondary: 'Configurable',
-    activitySort: null,
-    searchText: `personal ai stock trader tradeloom ${PERSONAL_AGENT_SYMBOLS.join(' ')}`.toLowerCase()
   }
 }
 
@@ -443,30 +399,6 @@ function mapListRow(list) {
   }
 }
 
-/** Analysts: a roster to recognise — portrait, method, open research, last activity. */
-function AnalystRoster({ rows }) {
-  return (
-    <ul className="tl-community-roster" data-testid="community-catalog">
-      {rows.map(item => (
-        <li key={item.id} data-testid="community-catalog-row" data-kind={item.kind}>
-          <Link to={item.detailHref} className="tl-community-roster__row">
-            <AnalystMark handle={item.handle} name={item.name} size="lg" />
-            <span className="tl-community-roster__id">
-              <strong className="tl-community-name">{item.name}</strong>
-              {item.method ? <span className="tl-community-secondary">{item.method}</span> : null}
-              {item.researchLine ? <span className="tl-community-secondary tl-community-research" data-testid="community-research-line">{item.researchLine}</span> : null}
-            </span>
-            <span className="tl-community-roster__when">
-              <span className="tl-community-primary">{item.activityPrimary}</span>
-              {item.activitySecondary ? <span className="tl-community-secondary">{item.activitySecondary}</span> : null}
-            </span>
-          </Link>
-        </li>
-      ))}
-    </ul>
-  )
-}
-
 /** Lists: read like a reading list — the name, who made it, what is in it, what it adds up to. */
 function ListShelf({ rows }) {
   return (
@@ -526,11 +458,6 @@ function CommunityRow({ item, columns = COLUMNS }) {
               )}
             </div>
             {item.subline && <span className="tl-community-secondary">{item.subline}</span>}
-            {item.researchLine && (
-              <span className="tl-community-secondary tl-community-research" data-testid="community-research-line">
-                {item.researchLine}
-              </span>
-            )}
           </div>
         </div>
       </td>
@@ -567,12 +494,11 @@ function EmptyCatalog({ tab, filtered, signedIn }) {
   if (tab === 'lists') {
     return <p className="tl-muted">No lists have been published yet.{signedIn ? <> <Link to="/buy-lists/new">Publish one</Link>.</> : null}</p>
   }
-  if (tab === 'strategies') return <p className="tl-muted">Strategies are unavailable right now.</p>
-  return <p className="tl-muted">Analyst profiles are unavailable right now.</p>
+  return <p className="tl-muted">Strategies are unavailable right now.</p>
 }
 
 export default function CommunityCatalog({
-  tab = 'analysts',
+  tab = 'members',
   signedIn = false,
   query = '',
   symbol = null,
@@ -596,11 +522,7 @@ export default function CommunityCatalog({
   const rows = useMemo(() => {
     let items = []
     const isFollowed = p => !followingOnly || followed.has(p.id)
-    if (tab === 'analysts') {
-      items = (profiles ?? [])
-        .filter(p => isAnalystProfile(p) && isFollowed(p))
-        .map(p => mapProfileRow(p, false))
-    } else if (tab === 'members') {
+    if (tab === 'members') {
       // People, and the Research Partners they chose to publish.
       items = (profiles ?? [])
         .filter(p => (p.profileKind === 'member' || p.profileKind === 'agent') && isFollowed(p))
@@ -610,8 +532,6 @@ export default function CommunityCatalog({
       items = [
         ...published.filter(s => strategyCategoryMeta(s).isAiOrResearch)
           .map(s => mapPlatformAgentRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery)),
-        // The Personal AI bot sits with the published catalog, not in place of it.
-        ...(published.length ? [personalAgentRow()] : []),
         ...published.filter(s => !strategyCategoryMeta(s).isAiOrResearch)
           .map(s => mapRuleRow(s, botsByTemplate.get(s.templateId) ?? null, symbolQuery))
       ]
@@ -620,8 +540,6 @@ export default function CommunityCatalog({
     }
 
     const filtered = needle ? items.filter(item => item.searchText.includes(needle)) : items
-    // Analysts read most recent first; the other tabs follow the chosen sort.
-    if (tab === 'analysts') return sortCommunityRows(filtered, COLUMNS, { column: 'lastActivity', direction: 'desc' })
     return sortCommunityRows(filtered, COLUMNS, sort)
   }, [botsByTemplate, followed, followingOnly, lists, needle, profiles, sort, strategies, symbolQuery, tab])
 
@@ -629,7 +547,6 @@ export default function CommunityCatalog({
     return <EmptyCatalog tab={tab} filtered={Boolean(needle || followingOnly)} signedIn={signedIn} />
   }
 
-  if (tab === 'analysts') return <AnalystRoster rows={rows} />
   if (tab === 'lists') return <ListShelf rows={rows} />
   const columns = tab === 'strategies' ? STRATEGY_COLUMNS : COLUMNS
 

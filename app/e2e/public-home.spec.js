@@ -39,10 +39,8 @@ for (const width of [320, 375, 768, 1024, 1440]) {
     await page.goto('/')
 
     const front = page.getByTestId('research-front')
-    await expect(front.getByRole('link', { name: /COST 8-K filing is the key new evidence/ })).toHaveAttribute('href', '/research/f1/cost-8-k')
-    await expect(front).toContainText('session of Friday, December 4')
-    await expect(front).toContainText('ORCL Q2 2027 earnings report')
-    await expect(front.getByRole('img', { name: /Adrian's expectation for NVDA: 80% range 123.0 to 156.4/ })).toBeVisible()
+    await expect(front.getByRole('link', { name: /COST 8-K filing is the key new evidence/ })).toHaveCount(0)
+    await expect(front).toContainText('Session of Friday, December 4')
     await expect(front.locator('.rk-perspective')).toHaveCount(8)
     await expect(front).toContainText('None of the engine findings support a predictive signal.')
     await expect(front).toContainText('79.2%')
@@ -94,7 +92,7 @@ test('a signed-in visitor reaches the front page from the masthead and returns t
   await page.getByRole('link', { name: 'TradeLoom home' }).click()
   await expect(page).toHaveURL(/\/$/)
   const front = page.getByTestId('research-front')
-  await expect(front.getByRole('link', { name: /COST 8-K filing/ })).toBeVisible()
+  await expect(front.getByRole('heading', { name: 'Analysts' })).toBeVisible()
   await expect(front.getByRole('link', { name: 'Create free account' })).toHaveCount(0)
 
   // Portfolio lives in the nav; the front page does not repeat it.

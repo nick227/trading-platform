@@ -90,7 +90,7 @@ export default function AccuracyPage() {
   const r = ours.data
   return (
     <main className="rk-page rk-acc" data-testid="research-accuracy">
-      <Link className="rk-back" to="/research">← Research</Link>
+      <Link className="rk-back" to="/analysts">← Analysts</Link>
       <header className="rk-index-head">
         <h1 className="rk-display-l">Analyst track record</h1>
         <p className="rk-dek">How often the ranges hold, what each analyst has put on the record that can be checked, and what has been corrected. Grades come only from Alpha Engine.</p>
