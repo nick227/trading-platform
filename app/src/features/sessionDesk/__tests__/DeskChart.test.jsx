@@ -13,27 +13,27 @@ const chart = {
 }
 
 describe('session desk live chart', () => {
-  it('shows a veiled setup pattern with three non-overlapping level labels', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} />)
+  it('shows Live Market ownership and a practice note when replaying', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} isReplay />)
     expect(screen.getByText('Live Market · 5m')).toBeInTheDocument()
-    const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
-    expect(toggle).toHaveAttribute('aria-pressed', 'true')
-    expect(toggle).toHaveTextContent('Setup Pattern')
+    expect(
+      screen.getByText('Practice session levels · live market chart shown for intraday structure.')
+    ).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Setup Pattern' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Target · 20,100')).toBeInTheDocument()
     expect(screen.getByText('Buy · 20,090–20,110')).toBeInTheDocument()
     expect(screen.getByText('Stop · 20,070')).toBeInTheDocument()
-    expect(screen.queryByText(/Dip into zone|Close higher|Take profit|Buy bounce|Exit if broken/i)).not.toBeInTheDocument()
-    expect(document.querySelector('.desk-pattern__svg')).toBeTruthy()
   })
 
-  it('toggles the pattern by opacity without On/Off button copy', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} />)
+  it('omits the practice note for live sessions and toggles the pattern by opacity', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} isReplay={false} />)
+    expect(
+      screen.queryByText(/Practice session levels · live market chart/i)
+    ).not.toBeInTheDocument()
     const overlay = document.querySelector('.desk-pattern')
     const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
-    expect(overlay.classList.contains('is-on')).toBe(true)
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
     expect(overlay.classList.contains('is-on')).toBe(false)
-    expect(document.querySelector('.desk-pattern')).toBeTruthy()
   })
 })

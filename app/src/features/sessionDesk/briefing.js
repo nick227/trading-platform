@@ -133,13 +133,11 @@ function statusBody(snapshot) {
   return waitingStatus(snapshot)
 }
 
-/** Identity lines for the page header. No strategy prescription here. */
+/** Identity lines for the page header. Chart timeframe lives on the chart card. */
 export function pageIdentity(snapshot) {
-  const day = formatSessionDay(snapshot.sessionDate)
-  const chart = snapshot.timeframe === '1h' ? 'Hourly chart' : '5-minute chart'
   return {
     instrument: instrumentLabel(snapshot.symbol),
-    sessionLine: `${day} · ${chart}`
+    sessionLine: formatSessionDay(snapshot.sessionDate)
   }
 }
 

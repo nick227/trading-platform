@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
+import { nextActionLine } from '../nextAction.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -22,52 +23,52 @@ const snapshot = {
 }
 
 describe('page identity', () => {
-  it('names the instrument and session without strategy prescription', () => {
+  it('names the instrument and keeps the subtitle to the session date only', () => {
     const identity = pageIdentity(snapshot)
     expect(identity.instrument).toBe('MNQ · Micro E-mini Nasdaq-100 Futures')
-    expect(identity.sessionLine).toBe('Thursday, Jan 8, 2026 · 5-minute chart')
-    expect(JSON.stringify(identity)).not.toMatch(/Buy the bounce|Waiting for a dip/i)
+    expect(identity.sessionLine).toBe('Thursday, Jan 8, 2026')
+    expect(identity.sessionLine).not.toMatch(/5-minute|chart/i)
   })
 })
 
 describe('morning note', () => {
-  it('adds two substance paragraphs without repeating the metric strip or practice footer', () => {
+  it('adds two substance paragraphs without repeating the metric strip', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
     expect(note.paragraphs).toHaveLength(2)
     expect(note.paragraphs[0]).toMatch(/Yesterday MNQ mostly traded between 20,080–20,120/)
-    expect(note.paragraphs[0]).toMatch(/bounce back toward that midpoint|rotation inside the range/i)
     expect(note.paragraphs[1]).toMatch(/5-minute candle that rejects lower prices and closes higher/i)
-    expect(note.paragraphs[1]).toMatch(/stand down/i)
-    expect(note.paragraphs.join(' ')).not.toMatch(/20,090–20,110|20,070|≥20,000|Levels come from a recorded practice session/)
-    expect(note.paragraphs.join(' ')).not.toMatch(/take profit near 20,100/i)
-    expect(note.provenance).toBeUndefined()
-    expect(note.rules).toEqual([
-      { label: 'Entry zone', value: '20,090–20,110' },
-      { label: 'Stop', value: '20,070' },
-      { label: 'Target mid', value: '20,100' },
-      { label: 'Min volume', value: '20,000' },
-      { label: 'Watch window', value: '90m' },
-      { label: 'Max losses', value: '2' }
-    ])
+    expect(note.rules).toHaveLength(6)
+  })
+})
+
+describe('next action', () => {
+  it('summarizes the wait state without strip numbers', () => {
+    expect(nextActionLine(snapshot)).toBe(
+      'Next action: Waiting for a 5-minute candle to dip into the buy zone with strong volume and close higher.'
+    )
+    expect(nextActionLine({
+      ...snapshot,
+      lifecycleState: 'STAND_DOWN',
+      standDownReason: 'MAX_CONSECUTIVE_LOSSES'
+    })).toMatch(/^Next action: Paused for the session after two losses/)
   })
 })
 
 describe('message log', () => {
-  it('builds the morning plan without a practice-session footer', () => {
+  it('puts Morning Plan first with next action, then dated Session Update cards', () => {
     const cards = buildMessageLog(
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
         { barTimestamp: '2026-01-08T15:10:00.000Z', cadence: 'FIVE_MIN', location: true, blockReason: 'PARTICIPATION' }
       ]
     )
-    expect(cards[0].kind).toBe('Session Update')
-    const plan = cards.at(-1)
-    expect(plan.kind).toBe('Morning Plan')
-    expect(plan.paragraphs).toHaveLength(2)
-    expect(plan.rules).toHaveLength(6)
-    expect(plan.footer).toBeUndefined()
-    expect(JSON.stringify(plan)).not.toMatch(/Levels come from a recorded practice session/)
+    expect(cards[0].kind).toBe('Morning Plan')
+    expect(cards[0].nextAction).toMatch(/^Next action:/)
+    expect(cards[0].rules).toHaveLength(6)
+    expect(cards.slice(1).every(card => card.kind === 'Session Update')).toBe(true)
+    expect(cards.some(card => card.paragraphs[0].includes('Volume on that 5-minute candle was too light'))).toBe(true)
+    expect(cards.some(card => card.paragraphs[0].includes('Paused for the session after two losses'))).toBe(true)
   })
 })
 

@@ -1,13 +1,18 @@
 import { useState } from 'react'
 import RealMarketChart from './RealMarketChart'
 
-export default function DeskChart({ symbol, chart = null }) {
+const PRACTICE_NOTE = 'Practice session levels · live market chart shown for intraday structure.'
+
+export default function DeskChart({ symbol, chart = null, isReplay = false }) {
   const [patternOn, setPatternOn] = useState(true)
 
   return (
     <section className="desk-chart" aria-label="Live market chart">
       <div className="desk-chart__toolbar">
-        <span className="desk-chart__title">Live Market · 5m</span>
+        <div className="desk-chart__meta">
+          <span className="desk-chart__title">Live Market · 5m</span>
+          {isReplay ? <p className="desk-chart__practice">{PRACTICE_NOTE}</p> : null}
+        </div>
         <button
           type="button"
           className={`desk-chart__pattern-toggle${patternOn ? ' is-on' : ''}`}

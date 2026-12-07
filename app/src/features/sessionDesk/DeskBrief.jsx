@@ -21,6 +21,7 @@ export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, 
             {card.paragraphs.map(paragraph => (
               <p key={paragraph} className="desk-message-body">{paragraph}</p>
             ))}
+            {card.nextAction ? <p className="desk-next-action">{card.nextAction}</p> : null}
             {card.rules?.length > 0 && (
               <dl className="desk-rule-strip">
                 {card.rules.map(rule => (
@@ -31,7 +32,6 @@ export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, 
                 ))}
               </dl>
             )}
-            {card.footer && <p className="desk-provenance">{card.footer}</p>}
           </div>
         </article>
       ))}

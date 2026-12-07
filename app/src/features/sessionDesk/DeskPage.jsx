@@ -62,9 +62,7 @@ export default function DeskPage() {
     if (body.tradeId) return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades/${body.tradeId}/close`, body))
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
   }
-  const sessionLine = snapshot
-    ? `${formatSessionDay(snapshot.sessionDate)} · ${snapshot.timeframe === '1h' ? 'Hourly session chart' : '5-minute session chart'}`
-    : null
+  const sessionLine = snapshot ? formatSessionDay(snapshot.sessionDate) : null
 
   return (
     <main className="tl-page desk-page">
@@ -90,7 +88,11 @@ export default function DeskPage() {
       </header>
       {snapshot && (
         <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
-          <DeskChart symbol={symbol} chart={snapshot.chart} />
+          <DeskChart
+            symbol={symbol}
+            chart={snapshot.chart}
+            isReplay={Boolean(snapshot.provenance?.isReplay)}
+          />
         </section>
       )}
       {snapshot && (
