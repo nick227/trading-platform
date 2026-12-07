@@ -3,7 +3,8 @@ import { get, post } from '../../api/client'
 import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskSummary from './DeskSummary'
-import { morningNote } from './briefing.js'
+import { nightlyNote } from './briefing.js'
+import { dayHelperLines } from './dayHelper.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
@@ -77,7 +78,8 @@ export default function DeskPage() {
       {snapshot && (
         <div className={reviewed ? 'desk-stage desk-stage--note' : 'desk-stage'}>
           <DeskBrief
-            note={morningNote(snapshot)}
+            note={nightlyNote(snapshot)}
+            lines={dayHelperLines(snapshot, audit?.gates)}
             snapshot={snapshot}
             busy={busy}
             onLock={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/lock-plan`, {}))}

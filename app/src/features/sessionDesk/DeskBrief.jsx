@@ -7,7 +7,7 @@ const LINES = [
   ['guardrails', 'Limits']
 ]
 
-export default function DeskBrief({ note, snapshot, busy, onLock, onStep, onStandDown, onReview, onTrade }) {
+export default function DeskBrief({ note, lines, snapshot, busy, onLock, onStep, onStandDown, onReview, onTrade }) {
   const locked = snapshot.lifecycleState !== 'PRE_MARKET_LOCK'
   const stoodDown = snapshot.lifecycleState === 'STAND_DOWN'
   const reviewed = snapshot.lifecycleState === 'AUDITED'
@@ -20,6 +20,12 @@ export default function DeskBrief({ note, snapshot, busy, onLock, onStep, onStan
         </div>
       ))}
       <p className="desk-provenance">{note.provenance}</p>
+      {lines.length > 0 && (
+        <div>
+          <p className="desk-kicker">Day helper</p>
+          {lines.map(line => <p key={line.id} className="desk-call">{line.text}</p>)}
+        </div>
+      )}
       <div className="desk-actions">
         {!locked && <button type="button" className="tl-btn tl-btn--primary" disabled={busy} onClick={onLock}>Lock plan</button>}
         {locked && !reviewed && <button type="button" className="tl-btn" disabled={busy} onClick={onStep}>Step bar</button>}

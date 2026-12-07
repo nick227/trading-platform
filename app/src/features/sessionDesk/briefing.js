@@ -32,7 +32,7 @@ function callFor(snapshot) {
   return `Standing aside.${drift}`
 }
 
-/** The morning note. Four sentences, in this order, for the whole session. */
+/** The morning note. Four sentences, in this order. */
 export function morningNote(snapshot) {
   const { chart, context, guardrails, provenance } = snapshot
   const zone = `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
@@ -50,4 +50,16 @@ export function morningNote(snapshot) {
     guardrails: `Stop after ${guardrails.maxConsecutiveLosses} losses in a row (${guardrails.consecutiveLosses} so far). The window is ${guardrails.sessionWindowMinutes} minutes. Skip a five-minute bar under ${price(guardrails.minFiveMinVolume)} contracts.${habit}`,
     provenance: provenance.isReplay ? source : 'Gamma here is a simple estimate.'
   }
+}
+
+/** The note written once, before any bar is stepped. Later calls do not rewrite it. */
+export function nightlyNote(snapshot) {
+  return morningNote({
+    ...snapshot,
+    lifecycleState: 'PRE_MARKET_LOCK',
+    standDownReason: null,
+    context: { ...snapshot.context, hourlyDriftNote: null },
+    fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
+    guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
+  })
 }
