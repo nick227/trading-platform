@@ -11,6 +11,7 @@ import { PERSONALITY_METHODOLOGIES } from '../services/researchLedger/methodolog
 import { researchBudgets } from '../services/researchWorkflows/budgets.js'
 import { runResearchSession, researchModel } from '../services/researchWorkflows/runner.js'
 import { syncExpectationGrades } from '../services/researchWorkflows/gradeSync.js'
+import { runOriginalSourceWorkflows } from '../services/researchSources/productionPipeline.js'
 
 export const RESEARCH_WORKFLOW_CRON = '30 19 * * 1-5' // 7:30 PM ET, after Alpha Engine's nightly publish
 
@@ -42,5 +43,14 @@ export async function runResearchWorkflows({
     runs.push({ handle, status: run.status, reason: run.reason })
     log.log(`[research_workflows] ${handle} ${at}: ${run.status}${run.reason ? ` (${run.reason})` : ''}`)
   }
-  return { status: 'ran', session: at, grading, runs }
+  const originalSource = await runOriginalSourceWorkflows({
+    session: at,
+    handles,
+    provider: llm,
+    prismaClient,
+    engine,
+    env,
+    log
+  }).catch(error => ({ status: 'error', reason: error?.message ?? String(error), runs: [] }))
+  return { status: 'ran', session: at, grading, runs, originalSource }
 }
