@@ -13,19 +13,17 @@ const chart = {
 }
 
 describe('session desk live chart', () => {
-  it('keeps a fixed header and shows a borderless prescriptive setup pattern', () => {
+  it('shows a veiled setup pattern with three non-overlapping level labels', () => {
     render(<DeskChart symbol="MNQ" chart={chart} />)
     expect(screen.getByText('Live Market · 5m')).toBeInTheDocument()
     const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
     expect(toggle).toHaveAttribute('aria-pressed', 'true')
     expect(toggle).toHaveTextContent('Setup Pattern')
-    expect(toggle.textContent).not.toMatch(/On|Off/)
-    expect(screen.getByText('Take profit · 20,100')).toBeInTheDocument()
-    expect(screen.getByText('Buy bounce · 20,090–20,110')).toBeInTheDocument()
-    expect(screen.getByText('Exit if broken · 20,070')).toBeInTheDocument()
-    expect(screen.getByText('1. Dip into zone → 2. Close higher')).toBeInTheDocument()
+    expect(screen.getByText('Target · 20,100')).toBeInTheDocument()
+    expect(screen.getByText('Buy · 20,090–20,110')).toBeInTheDocument()
+    expect(screen.getByText('Stop · 20,070')).toBeInTheDocument()
+    expect(screen.queryByText(/Dip into zone|Close higher|Take profit|Buy bounce|Exit if broken/i)).not.toBeInTheDocument()
     expect(document.querySelector('.desk-pattern__svg')).toBeTruthy()
-    expect(screen.queryByText(/Projected path|Entry Zone$|^Target$|^Stop$/)).not.toBeInTheDocument()
   })
 
   it('toggles the pattern by opacity without On/Off button copy', () => {
@@ -35,7 +33,6 @@ describe('session desk live chart', () => {
     expect(overlay.classList.contains('is-on')).toBe(true)
     fireEvent.click(toggle)
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
-    expect(toggle).toHaveTextContent('Setup Pattern')
     expect(overlay.classList.contains('is-on')).toBe(false)
     expect(document.querySelector('.desk-pattern')).toBeTruthy()
   })

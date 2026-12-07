@@ -137,7 +137,12 @@
   height: 100%;
   display: block;
   overflow: visible;
-  background: transparent;
+  background: linear-gradient(
+    90deg,
+    rgba(255, 255, 255, 0) 0%,
+    rgba(255, 255, 255, 0.72) 14%,
+    rgba(255, 255, 255, 0.72) 100%
+  );
 }
 .desk-pattern__zone {
   fill: rgba(18, 128, 74, 0.16);
@@ -170,12 +175,6 @@
 .desk-pattern__label--zone { fill: #0f6b3c; }
 .desk-pattern__label--target { fill: #b45309; }
 .desk-pattern__label--stop { fill: #dc2626; }
-.desk-pattern__caption {
-  fill: #334155;
-  font-size: 11px;
-  font-weight: 700;
-  font-family: Inter Variable, Inter, system-ui, sans-serif;
-}
 @media (max-width: 720px) {
   .desk-tv-stage { height: 400px; }
   .desk-pattern {
