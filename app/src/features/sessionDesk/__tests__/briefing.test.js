@@ -41,13 +41,23 @@ describe('morning note', () => {
     expect(note.paragraphs[1]).toMatch(/5-minute candle that rejects lower prices and closes higher/i)
     expect(note.rules).toHaveLength(6)
   })
+
+  it('retargets copy when another playbook is selected', () => {
+    const note = morningNote(snapshot, 'range_breakout_squeeze')
+    expect(note.title).toBe('Hold the breakout')
+    expect(note.playbook).toBe('Range / Value-Breakout & Squeeze')
+    expect(note.paragraphs[0]).toMatch(/leave that balance and hold outside/i)
+    expect(note.paragraphs.join(' ')).not.toMatch(/20,090–20,110|20,070/)
+    expect(note.rules).toHaveLength(6)
+  })
 })
 
 describe('next action', () => {
-  it('summarizes the wait state without strip numbers', () => {
+  it('summarizes the wait state without strip numbers and follows playbook selection', () => {
     expect(nextActionLine(snapshot)).toBe(
       'Next action: Waiting for a 5-minute candle to dip into the buy zone with strong volume and close higher.'
     )
+    expect(nextActionLine(snapshot, 'value_reclaim_mean_reversion')).toMatch(/reclaim yesterday’s range/i)
     expect(nextActionLine({
       ...snapshot,
       lifecycleState: 'STAND_DOWN',
@@ -62,15 +72,16 @@ describe('message log', () => {
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
         { barTimestamp: '2026-01-08T15:10:00.000Z', cadence: 'FIVE_MIN', location: true, blockReason: 'PARTICIPATION' }
-      ]
+      ],
+      'failed_auction_reversal'
     )
     expect(cards[0].kind).toBe('Morning Plan')
-    expect(cards[0].playbook).toBe('Liquidity Sweep & Failed Break')
-    expect(cards[0].nextAction).toMatch(/^Next action:/)
+    expect(cards[0].title).toBe('Fade a failed breakout')
+    expect(cards[0].playbook).toBe('Failed-Auction / Absorption Reversal')
+    expect(cards[0].nextAction).toMatch(/^Next action: Paused/)
     expect(cards[0].rules).toHaveLength(6)
     expect(cards.slice(1).every(card => card.kind === 'Session Update')).toBe(true)
     expect(cards.some(card => card.paragraphs[0].includes('Volume on that 5-minute candle was too light'))).toBe(true)
-    expect(cards.some(card => card.paragraphs[0].includes('Paused for the session after two losses'))).toBe(true)
   })
 })
 

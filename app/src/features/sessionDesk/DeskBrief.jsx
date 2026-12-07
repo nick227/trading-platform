@@ -1,11 +1,21 @@
 import JournalForm from './JournalForm'
 import { buildMessageLog } from './messageLog.js'
+import { DEFAULT_PLAYBOOK } from './playbooks.js'
 
-export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, onReview, onTrade }) {
+export default function DeskBrief({
+  snapshot,
+  gates,
+  busy,
+  onStep,
+  onStandDown,
+  onReview,
+  onTrade,
+  playbookId = DEFAULT_PLAYBOOK
+}) {
   const locked = snapshot.lifecycleState !== 'PRE_MARKET_LOCK'
   const stoodDown = snapshot.lifecycleState === 'STAND_DOWN'
   const reviewed = snapshot.lifecycleState === 'AUDITED'
-  const cards = buildMessageLog(snapshot, gates)
+  const cards = buildMessageLog(snapshot, gates, playbookId)
   return (
     <div className="desk-log">
       {cards.map(card => (

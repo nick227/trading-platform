@@ -3,8 +3,8 @@ import { dayHelperLines } from './dayHelper.js'
 import { nextActionLine } from './nextAction.js'
 
 /** Morning Plan first, then dated Session Update cards underneath (oldest → newest). */
-export function buildMessageLog(snapshot, gates) {
-  const note = morningNote(snapshot)
+export function buildMessageLog(snapshot, gates, playbookId = snapshot.context.activePlaybookId) {
+  const note = morningNote(snapshot, playbookId)
   const helpers = dayHelperLines(snapshot, gates)
   const cards = [
     {
@@ -14,7 +14,7 @@ export function buildMessageLog(snapshot, gates) {
       playbook: note.playbook,
       when: formatCardWhen(null, snapshot.sessionDate),
       paragraphs: note.paragraphs,
-      nextAction: nextActionLine(snapshot),
+      nextAction: nextActionLine(snapshot, playbookId),
       rules: note.rules
     }
   ]

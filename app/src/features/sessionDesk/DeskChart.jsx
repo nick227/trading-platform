@@ -1,9 +1,15 @@
 import { useState } from 'react'
 import RealMarketChart from './RealMarketChart'
+import { DEFAULT_PLAYBOOK } from './playbooks.js'
 
 const PRACTICE_NOTE = 'Practice session levels · live market chart shown for intraday structure.'
 
-export default function DeskChart({ symbol, chart = null, isReplay = false }) {
+export default function DeskChart({
+  symbol,
+  chart = null,
+  isReplay = false,
+  playbookId = DEFAULT_PLAYBOOK
+}) {
   const [patternOn, setPatternOn] = useState(true)
 
   return (
@@ -23,7 +29,13 @@ export default function DeskChart({ symbol, chart = null, isReplay = false }) {
           Setup Pattern
         </button>
       </div>
-      <RealMarketChart symbol={symbol} interval="5" patternOn={patternOn} chart={chart} />
+      <RealMarketChart
+        symbol={symbol}
+        interval="5"
+        patternOn={patternOn}
+        chart={chart}
+        playbookId={playbookId}
+      />
     </section>
   )
 }

@@ -145,17 +145,16 @@ export function pageIdentity(snapshot) {
   }
 }
 
-/** Frozen morning plan fields used by the message log. */
-export function morningNote(snapshot) {
+/** Morning plan fields; optional playbookId overrides the session lock for desk previews. */
+export function morningNote(snapshot, playbookId = snapshot.context.activePlaybookId) {
   const frozen = {
     ...snapshot,
     lifecycleState: 'PRE_MARKET_LOCK',
     standDownReason: null,
-    context: { ...snapshot.context, hourlyDriftNote: null },
+    context: { ...snapshot.context, activePlaybookId: playbookId, hourlyDriftNote: null },
     fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
     guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
   }
-  const playbookId = snapshot.context.activePlaybookId
   return {
     instrument: instrumentLabel(snapshot.symbol),
     sessionLine: pageIdentity(snapshot).sessionLine,
@@ -166,8 +165,8 @@ export function morningNote(snapshot) {
   }
 }
 
-export function nightlyNote(snapshot) {
-  return morningNote(snapshot)
+export function nightlyNote(snapshot, playbookId) {
+  return morningNote(snapshot, playbookId)
 }
 
 export function liveStatus(snapshot) {

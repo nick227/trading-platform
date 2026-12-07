@@ -6,8 +6,10 @@ import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
+import PlaybookSwitcher from './PlaybookSwitcher'
 import { formatSessionDay } from './briefing.js'
 import { INSTRUMENTS, instrumentLabel } from './instruments.js'
+import { DEFAULT_PLAYBOOK } from './playbooks.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
@@ -18,6 +20,7 @@ export default function DeskPage() {
   const [audit, setAudit] = useState(null)
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
+  const [playbookId, setPlaybookId] = useState(DEFAULT_PLAYBOOK)
 
   useEffect(() => {
     let cancel = false
@@ -36,6 +39,7 @@ export default function DeskPage() {
 
   useEffect(() => {
     if (!snapshot) { setAudit(null); return undefined }
+    setPlaybookId(snapshot.context?.activePlaybookId || DEFAULT_PLAYBOOK)
     let cancel = false
     get(`/session-desk/sessions/${snapshot.sessionId}/audit`).then(data => { if (!cancel) setAudit(data) }).catch(() => { if (!cancel) setAudit(null) })
     return () => { cancel = true }
@@ -85,6 +89,11 @@ export default function DeskPage() {
           </div>
         </div>
         {sessionLine && <p className="desk-session-line">{sessionLine}</p>}
+        {snapshot && (
+          <div className="desk-playbook-row">
+            <PlaybookSwitcher value={playbookId} onChange={setPlaybookId} />
+          </div>
+        )}
       </header>
       {snapshot && (
         <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
@@ -92,6 +101,7 @@ export default function DeskPage() {
             symbol={symbol}
             chart={snapshot.chart}
             isReplay={Boolean(snapshot.provenance?.isReplay)}
+            playbookId={playbookId}
           />
         </section>
       )}
@@ -100,6 +110,7 @@ export default function DeskPage() {
           <DeskBrief
             snapshot={snapshot}
             gates={audit?.gates}
+            playbookId={playbookId}
             busy={busy}
             onStep={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/step-bar`, {}))}
             onStandDown={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'manual' }))}

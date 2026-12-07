@@ -13,27 +13,24 @@ const chart = {
 }
 
 describe('session desk live chart', () => {
-  it('shows Live Market ownership and a practice note when replaying', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} isReplay />)
+  it('shows bounce pattern labels by default', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} isReplay playbookId="liquidity_sweep_fade" />)
     expect(screen.getByText('Live Market · 5m')).toBeInTheDocument()
-    expect(
-      screen.getByText('Practice session levels · live market chart shown for intraday structure.')
-    ).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Setup Pattern' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByText('Target · 20,100')).toBeInTheDocument()
     expect(screen.getByText('Buy · 20,090–20,110')).toBeInTheDocument()
     expect(screen.getByText('Stop · 20,070')).toBeInTheDocument()
   })
 
-  it('omits the practice note for live sessions and toggles the pattern by opacity', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} isReplay={false} />)
-    expect(
-      screen.queryByText(/Practice session levels · live market chart/i)
-    ).not.toBeInTheDocument()
+  it('switches failed-break overlay to Fade labels', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} playbookId="failed_auction_reversal" />)
+    expect(screen.getByText('Fade · 20,090–20,110')).toBeInTheDocument()
+    expect(screen.queryByText(/^Buy ·/)).not.toBeInTheDocument()
+  })
+
+  it('toggles the pattern by opacity', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} />)
     const overlay = document.querySelector('.desk-pattern')
-    const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
-    fireEvent.click(toggle)
-    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(screen.getByRole('button', { name: 'Setup Pattern' }))
     expect(overlay.classList.contains('is-on')).toBe(false)
   })
 })

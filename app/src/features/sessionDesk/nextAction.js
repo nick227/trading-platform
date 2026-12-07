@@ -1,9 +1,9 @@
 import { STAND_DOWN_LABEL } from './copy.js'
 
 /** One immediate next-step line — no metric-strip numbers. */
-export function nextActionLine(snapshot) {
-  const { lifecycleState, fourGates, standDownReason, context } = snapshot
-  const playbook = context.activePlaybookId
+export function nextActionLine(snapshot, playbookId = snapshot.context.activePlaybookId) {
+  const { lifecycleState, fourGates, standDownReason } = snapshot
+  const playbook = playbookId
 
   if (lifecycleState === 'AUDITED') {
     return 'Next action: Session reviewed — the record is locked.'

@@ -59,6 +59,39 @@
   font-weight: 500;
   line-height: 1.4;
 }
+.desk-playbook-row {
+  margin-top: 12px;
+}
+.desk-playbook-pill {
+  display: inline-flex;
+  flex-wrap: wrap;
+  padding: 3px;
+  border: 1px solid var(--tl-hairline);
+  border-radius: 999px;
+  background: var(--tl-surface);
+}
+.desk-playbook-pill-btn {
+  min-height: 32px;
+  padding: 0 14px;
+  border: 0;
+  border-radius: 999px;
+  background: transparent;
+  color: var(--tl-muted);
+  font: inherit;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.01em;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.desk-playbook-pill-btn.is-active {
+  background: var(--tl-ink);
+  color: #fff;
+}
+.desk-playbook-pill-btn:focus-visible {
+  outline: 2px solid var(--tl-line-strong);
+  outline-offset: 2px;
+}
 
 .desk-chart-card {
   margin-top: 24px;
@@ -187,8 +220,13 @@
   font-family: Inter Variable, Inter, system-ui, sans-serif;
 }
 .desk-pattern__label--zone { fill: #0f6b3c; }
+.desk-pattern__label--fade { fill: #7c3aed; }
 .desk-pattern__label--target { fill: #b45309; }
 .desk-pattern__label--stop { fill: #dc2626; }
+.desk-pattern__zone--fade {
+  fill: rgba(124, 58, 237, 0.14);
+  stroke: rgba(124, 58, 237, 0.5);
+}
 @media (max-width: 720px) {
   .desk-tv-stage { height: 400px; }
   .desk-pattern {
