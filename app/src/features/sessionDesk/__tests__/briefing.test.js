@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
-import { money, riskPerContract, suggestedContracts, targetPerContract } from '../dollarRisk.js'
+import {
+  ledgerLine, money, realizedUsd, riskPerContract, suggestedContracts, targetPerContract
+} from '../dollarRisk.js'
 import { buildMessageLog } from '../messageLog.js'
 import { nextActionLine, standDownWhyNow } from '../nextAction.js'
 
@@ -43,6 +45,10 @@ describe('dollar risk', () => {
     expect(suggestedContracts(150, 60)).toBe(2)
     expect(suggestedContracts(null, 60)).toBeNull()
     expect(money(60)).toBe('$60')
+    expect(realizedUsd('MNQ', 'LONG', 20100, 20130, 2)).toBe(120)
+    expect(realizedUsd('MNQ', 'SHORT', 20100, 20070, 1)).toBe(60)
+    expect(ledgerLine(84, 1.2)).toBe('+$84 · +1.2000 R')
+    expect(ledgerLine(-40, -1)).toBe('-$40 · -1.0000 R')
   })
 })
 

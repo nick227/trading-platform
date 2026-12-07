@@ -1780,6 +1780,7 @@ model JournalTrade {
   entryPrice      Decimal   @db.Decimal(12, 4)
   stopPrice       Decimal   @db.Decimal(12, 4)
   targetPrice     Decimal   @db.Decimal(12, 4)
+  contractSize    Int       @default(1)
   exitPrice       Decimal?  @db.Decimal(12, 4)
   realizedR       Decimal?  @db.Decimal(8, 4)
   outcomeCategory String?   @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION

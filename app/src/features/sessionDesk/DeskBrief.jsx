@@ -65,7 +65,7 @@ export default function DeskBrief({
         {locked && !stoodDown && !reviewed && <button type="button" className="tl-btn tl-btn--quiet" disabled={busy} onClick={onStandDown}>Stand down</button>}
         {locked && !reviewed && <button type="button" className="tl-btn tl-btn--secondary" disabled={busy} onClick={onReview}>Mark session reviewed</button>}
       </div>
-      <JournalForm snapshot={snapshot} busy={busy} onSubmit={onTrade} />
+      <JournalForm snapshot={snapshot} busy={busy} onSubmit={onTrade} riskBudgetUsd={riskBudgetUsd} />
     </div>
   )
 }

@@ -2,6 +2,13 @@ import { Fragment } from 'react'
 import {
   ADHERENCE_LABEL, BLOCK_COPY, OUTCOME_LABEL, PLAYBOOK_LABEL, SKIP_LABEL, VIOLATION_LABEL, clock, rMultiple
 } from './copy.js'
+import { ledgerLine, realizedUsd } from './dollarRisk.js'
+
+function tradeLedger(symbol, trade) {
+  if (trade.exitPrice == null || trade.realizedR == null) return rMultiple(trade.realizedR)
+  const usd = realizedUsd(symbol, trade.direction, trade.entryPrice, trade.exitPrice, trade.contractSize ?? 1)
+  return ledgerLine(usd, trade.realizedR) ?? rMultiple(trade.realizedR)
+}
 
 export default function DeskSummary({ snapshot, audit }) {
   if (!audit) return null
@@ -10,6 +17,8 @@ export default function DeskSummary({ snapshot, audit }) {
   const quiet = !audit.journal.length && !audit.skipped.length && !audit.gates.length
   if (quiet && snapshot.lifecycleState !== 'AUDITED') return null
   const adherence = snapshot.adherenceStatus ? ADHERENCE_LABEL[snapshot.adherenceStatus] : null
+  const score = audit.adherenceScorecard
+  const showScore = score && score.sampleSize > 0
   return (
     <section className="tl-section" aria-labelledby="desk-summary-title">
       <div className="tl-section-head"><h2 className="tl-section-title" id="desk-summary-title">Evening wrap</h2></div>
@@ -21,7 +30,10 @@ export default function DeskSummary({ snapshot, audit }) {
         {process.length === 0 ? <p className="tl-help">No journal trades.</p> : (
           <dl className="tl-fact-rows">
             {process.map(trade => (
-              <div key={trade.id}><dt>{trade.direction === 'SHORT' ? 'Short' : 'Long'} · {OUTCOME_LABEL[trade.outcomeCategory] ?? 'Open'}</dt><dd>{rMultiple(trade.realizedR)}</dd></div>
+              <div key={trade.id}>
+                <dt>{trade.direction === 'SHORT' ? 'Short' : 'Long'} · {OUTCOME_LABEL[trade.outcomeCategory] ?? 'Open'}</dt>
+                <dd>{tradeLedger(snapshot.symbol, trade)}</dd>
+              </div>
             ))}
           </dl>
         )}
@@ -29,7 +41,10 @@ export default function DeskSummary({ snapshot, audit }) {
         {broken.length === 0 ? <p className="tl-help">None.</p> : (
           <dl className="tl-fact-rows">
             {broken.map(trade => (
-              <div key={trade.id}><dt>{VIOLATION_LABEL[trade.violationTag] ?? 'Rule violation'}</dt><dd>{rMultiple(trade.realizedR)}</dd></div>
+              <div key={trade.id}>
+                <dt>{VIOLATION_LABEL[trade.violationTag] ?? 'Rule violation'}</dt>
+                <dd>{tradeLedger(snapshot.symbol, trade)}</dd>
+              </div>
             ))}
           </dl>
         )}
@@ -45,6 +60,16 @@ export default function DeskSummary({ snapshot, audit }) {
           </dl>
         )}
       </div>
+      {showScore ? (
+        <footer className="desk-scorecard" aria-label="Adherence scorecard">
+          <dl className="desk-scorecard-grid">
+            <div><dt>Followed plan</dt><dd>{score.followedPct}%</dd></div>
+            <div><dt>Skipped (gate)</dt><dd>{score.skippedCount}</dd></div>
+            <div><dt>Overrides</dt><dd>{score.overrideCount}</dd></div>
+          </dl>
+          <p className="desk-scorecard-note">Across {score.sampleSize} closed session{score.sampleSize === 1 ? '' : 's'} with a logged adherence tap.</p>
+        </footer>
+      ) : null}
       {audit.gates.length > 0 && (
         <details className="tl-evidence">
           <summary>Check history</summary>

@@ -93,7 +93,8 @@ export function buildSnapshot(session, pack) {
       direction: open.direction,
       entryPrice: num(open.entryPrice),
       stopPrice: num(open.stopPrice),
-      targetPrice: num(open.targetPrice)
+      targetPrice: num(open.targetPrice),
+      contractSize: open.contractSize ?? 1
     } : null,
     chart: pack ? {
       bars: pack.bars.map((bar, index) => ({
