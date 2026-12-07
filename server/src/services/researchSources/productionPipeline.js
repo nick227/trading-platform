@@ -11,6 +11,7 @@ import prisma from '../../loaders/prisma.js'
 import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledger.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
+import { applyQuestionResolutions, persistNewQuestions } from './researchQuestions.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { sha256Hex } from './sourceSecurity.js'
@@ -410,6 +411,7 @@ export async function runOriginalSourceWorkflows({
           handle,
           symbol,
           asOfSession: session,
+          followUpForms: handle === 'maya' ? ['8-K'] : ['10-K', '10-Q'],
           prismaClient
         })
         companyContext.fullMetricHistory = await loadFullMetricHistory({ handle, symbol, prismaClient })
@@ -467,8 +469,27 @@ export async function runOriginalSourceWorkflows({
             prismaClient
           }).catch(() => null)
           if (res.draft.accession) processedAccessions.add(res.draft.accession)
+          const resolvedQs = await applyQuestionResolutions({
+            session,
+            findingId: persisted.entryId,
+            resolvedQuestions: res.draft.resolvedQuestions ?? [],
+            evidenceItems: res.evidenceItems ?? [],
+            evidenceIds: persisted.evidenceIds ?? [],
+            prismaClient
+          }).catch(() => [])
+          const openedQs = await persistNewQuestions({
+            handle,
+            symbol,
+            session,
+            parentEntryId: dossierResult?.entry?.id ?? persisted.entryId,
+            newQuestions: res.draft.newQuestions ?? [],
+            existingQuestions: companyContext.unresolvedQuestions ?? [],
+            evidenceItems: res.evidenceItems ?? [],
+            evidenceIds: persisted.evidenceIds ?? [],
+            prismaClient
+          }).catch(() => [])
           recentRecords.unshift({ id: persisted.entryId || symbol, symbol, accession: res.draft.accession, title: res.draft.title, status: 'published' })
-          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, dossierRevision: dossierResult?.revision ?? null, relationship: res.draft.changeRelationship, title: res.draft.title })
+          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, dossierRevision: dossierResult?.revision ?? null, relationship: res.draft.changeRelationship, questionsOpened: openedQs.length, questionsResolved: resolvedQs.length, title: res.draft.title })
         } else if (res.status === 'rejected' || res.status === 'insufficient_evidence' || res.status === 'not_published_not_material' || res.status === 'not_published_no_substantive_change') {
           const evidenceClass = res.status === 'rejected' ? 'rejected' : 'absent'
           await persistEvidenceItems({ handle, session, symbol, result: res, evidenceClass, prismaClient })

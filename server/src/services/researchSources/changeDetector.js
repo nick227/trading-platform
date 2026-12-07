@@ -28,7 +28,16 @@ export function toCommonScale(value, unit) {
   return { scaled: num, family: unit || 'OTHER' }
 }
 
-export function compareMetricPair(prev, curr) {
+const RESTATEMENT_DOC_RE = /\b(?:restat(?:e|ed|ement)|revis(?:ed|ion)\s+of\s+prior|non-reliance|reclassif(?:ied|ication)|error\s+correction|retrospectively\s+adjusted)\b/i
+
+function isWithinRoundingTolerance(prev, curr, diff, pctChange) {
+  if (curr.unit === 'PCT') return Math.abs(diff) <= 0.15
+  if (curr.unit === 'PER_SHARE') return Math.abs(diff) <= 0.02
+  const base = Math.abs(toCommonScale(prev.value, prev.unit)?.scaled ?? 0)
+  return base > 0 ? Math.abs(pctChange) <= 0.5 : Math.abs(diff) <= 0.05
+}
+
+export function compareMetricPair(prev, curr, { explicitRestatementSupport = false } = {}) {
   if (!prev || !curr) return null
   if ((prev.accountingBasis || 'gaap') !== (curr.accountingBasis || 'gaap')) {
     return {
@@ -51,7 +60,7 @@ export function compareMetricPair(prev, curr) {
   const diff = currScaled.scaled - prevScaled.scaled
   const base = Math.abs(prevScaled.scaled)
   const pctChange = base > 0 ? (diff / base) * 100 : (diff === 0 ? 0 : null)
-  const isRounding = base > 0 ? Math.abs(pctChange) <= 0.5 : Math.abs(diff) <= 0.05
+  const isRounding = isWithinRoundingTolerance(prev, curr, diff, pctChange)
 
   // Same period & basis
   if (prev.fiscalPeriod === curr.fiscalPeriod) {
@@ -74,10 +83,11 @@ export function compareMetricPair(prev, curr) {
       }
     }
     if (prev.accession && curr.accession && prev.accession !== curr.accession) {
+      const hasDocSupport = explicitRestatementSupport || Boolean(curr.isExplicitRestatement)
       return {
         metricKey: curr.metricKey,
         fiscalPeriod: curr.fiscalPeriod,
-        classification: 'formal_restatement',
+        classification: hasDocSupport ? 'formal_restatement' : 'same_period_discrepancy',
         priorValue: prev.value,
         priorUnit: prev.unit,
         currentValue: curr.value,
@@ -150,6 +160,7 @@ export function detectCrossFilingChanges({
   const priorHashes = new Set(priorEvidence.map(e => e.contentHash || e.provenance?.contentSha256).filter(Boolean))
   let identicalHashCount = 0
 
+  let explicitRestatementSupport = false
   for (const item of evidenceItems) {
     const comp = item.provenance?.extractionCompleteness || 'complete'
     if (comp !== 'complete') {
@@ -159,6 +170,7 @@ export function detectCrossFilingChanges({
     if (hash && priorHashes.has(hash)) identicalHashCount += 1
 
     const txt = String(item.provenance?.evidenceSnapshot ?? item.framedText ?? '')
+    if (RESTATEMENT_DOC_RE.test(txt)) explicitRestatementSupport = true
     for (const p of RISK_COMMITMENT_PATTERNS) {
       if (p.re.test(txt)) currentSignals.add(p.key)
     }
@@ -185,7 +197,7 @@ export function detectCrossFilingChanges({
       : null
     const target = samePeriod || compPeriod || sameKeyFallback
     if (target) {
-      const cmp = compareMetricPair(target, curr)
+      const cmp = compareMetricPair(target, curr, { explicitRestatementSupport })
       if (cmp) metricComparisons.push(cmp)
     } else {
       metricComparisons.push({
@@ -200,6 +212,7 @@ export function detectCrossFilingChanges({
 
   const identicalContent = evidenceItems.length > 0 && identicalHashCount === evidenceItems.length
   const restatements = metricComparisons.filter(c => c.classification === 'formal_restatement')
+  const discrepancies = metricComparisons.filter(c => c.classification === 'same_period_discrepancy')
   const materialChanges = metricComparisons.filter(c => c.classification === 'material_change')
   const newMetrics = metricComparisons.filter(c => c.classification === 'new_metric')
   const contradictory = metricComparisons.filter(c => c.classification === 'contradictory_same_period')
@@ -207,6 +220,7 @@ export function detectCrossFilingChanges({
 
   const hasSubstantiveChange = !identicalContent && (
     restatements.length > 0 ||
+    discrepancies.length > 0 ||
     materialChanges.length > 0 ||
     contradictory.length > 0 ||
     newMetrics.length > 0 ||
@@ -214,7 +228,7 @@ export function detectCrossFilingChanges({
     (metricComparisons.length === 0 && currentSignals.size > 0)
   ) && !unchangedOnly
 
-  const recommendedRelationship = restatements.length > 0 || contradictory.length > 0
+  const recommendedRelationship = restatements.length > 0 || discrepancies.length > 0 || contradictory.length > 0
     ? 'supersedes'
     : 'supplemental'
 
@@ -224,6 +238,7 @@ export function detectCrossFilingChanges({
     newDisclosureSignals,
     metricComparisons,
     restatements,
+    discrepancies,
     materialChanges,
     contradictory,
     unchangedOnly,

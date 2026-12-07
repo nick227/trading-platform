@@ -8,6 +8,7 @@ import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterminist
 import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
 import { dossierNaturalKey, inferComparablePriorPeriod, loadCompanyResearchContext, loadFullMetricHistory, makeStatementId, normalizeReportedMetric, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
 import { compareMetricPair, detectCrossFilingChanges } from '../../src/services/researchSources/changeDetector.js'
+import { applyQuestionResolutions, isDuplicateQuestion, isGenericQuestion, persistNewQuestions } from '../../src/services/researchSources/researchQuestions.js'
 import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
 import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
@@ -903,7 +904,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(ctx.contextText).toContain('[MANAGEMENT_STATEMENT id=')
     expect(ctx.contextText).toContain('[VERIFIED_SOURCE_EVIDENCE')
     expect(ctx.contextText).toContain('[HISTORICAL_AI_INTERPRETATION 2026-07-30]')
-    expect(ctx.contextText).toContain('[UNRESOLVED_QUESTION q_1]')
+    expect(ctx.contextText).toContain('[UNRESOLVED_QUESTION id=q_1]')
 
     // Append-only revision 2 on subsequent filing
     const d2 = await upsertCompanyDossier({
@@ -1045,6 +1046,12 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(compareMetricPair(
       { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a1' },
       { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 65.5, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('same_period_discrepancy')
+
+    expect(compareMetricPair(
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 63.9, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'rev', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 65.5, unit: 'USD_B', accountingBasis: 'gaap', accession: 'a2' },
+      { explicitRestatementSupport: true }
     ).classification).toBe('formal_restatement')
 
     // Redundant publication blocked deterministically when metrics are unit-equivalent/unchanged
@@ -1113,5 +1120,92 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(rev2.totalArchivedMetricObservations).toBe(27)
     const fullHistory = await loadFullMetricHistory({ handle: 'eleanor', symbol: 'NVDA', prismaClient: mockPrisma })
     expect(fullHistory).toHaveLength(27) // all 27 preserved across revisions
+  })
+
+  it('CR5: enforces specific non-duplicate questions, documentary restatement support, PCT rounding tolerances, and Marcus-verified resolutions', async () => {
+    expect(compareMetricPair(
+      { metricKey: 'op_margin', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 46.2, unit: 'PCT', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'op_margin', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 46.24, unit: 'PCT', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('rounding_only')
+    expect(compareMetricPair(
+      { metricKey: 'net_margin', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 1.0, unit: 'PCT', accountingBasis: 'gaap', accession: 'a1' },
+      { metricKey: 'net_margin', fiscalPeriod: 'Q1 2026', periodType: 'quarter', value: 1.25, unit: 'PCT', accountingBasis: 'gaap', accession: 'a2' }
+    ).classification).toBe('same_period_discrepancy')
+
+    expect(isGenericQuestion('What will happen next?')).toBe(true)
+    expect(isGenericQuestion('Did Azure capex compress Microsoft Cloud gross margins in Q1 2027?')).toBe(false)
+    expect(isDuplicateQuestion(
+      'Did Azure capex compress Microsoft Cloud gross margins in Q1 2027?',
+      [{ question: 'Did Azure capex compress Microsoft Cloud gross margin in Q1 2027?' }]
+    )).toBe(true)
+
+    const entries = []
+    const revisions = []
+    const links = []
+    const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      researchLedgerEntry: {
+        findUnique: async ({ where }) => entries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
+        create: async ({ data }) => { const row = { id: `q_${entries.length + 1}`, ...data }; entries.push(row); return row },
+        updateMany: async ({ where, data }) => {
+          const hit = entries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
+        }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => revisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        create: async ({ data }) => { const row = { id: `rev_${revisions.length + 1}`, ...data }; revisions.push(row); return row }
+      },
+      researchLedgerEvidence: { findUnique: async ({ where }) => ({ id: where.id, ownerKind: 'platform_agent', ownerId: 'eleanor' }) },
+      researchLedgerLink: { create: async ({ data }) => { links.push(data); return data } }
+    }
+
+    const opened = await persistNewQuestions({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      session: '2026-07-30',
+      newQuestions: [
+        { question: 'What will happen next?', resolutionCriteria: 'Check Q1', citedRef: 'E1' },
+        {
+          question: 'Will Azure AI capacity expansion compress Microsoft Cloud gross margin below 68% in Q1 2027?',
+          whyItMatters: 'Cloud capex accelerated in FY2026.',
+          resolutionCriteria: 'Compare Q1 2027 Microsoft Cloud gross margin % against 68%.',
+          followUpSources: ['10-Q'],
+          citedRef: 'E1'
+        },
+        {
+          question: 'Will Commercial RPO growth sustain above 50% YoY in Q1 2027?',
+          whyItMatters: 'Verify enterprise backlog durability.',
+          resolutionCriteria: 'Compare Q1 2027 Commercial RPO YoY % in MD&A.',
+          followUpSources: ['10-Q'],
+          citedRef: 'E1'
+        }
+      ],
+      evidenceItems: [{ ref: 'E1', form: '10-K', filingDate: '2026-07-29', accession: 'acc_1' }],
+      evidenceIds: ['ev_1'],
+      prismaClient: mockPrisma
+    })
+    expect(opened).toHaveLength(2)
+    expect(opened[0].status).toBe('open')
+
+    entries.push({ id: 'f_2', ownerKind: 'platform_agent', ownerId: 'eleanor', kind: 'finding', status: 'published' })
+    const res = await applyQuestionResolutions({
+      session: '2026-10-29',
+      findingId: 'f_2',
+      resolvedQuestions: [
+        { questionId: opened[1].id, outcome: 'answered', answer: 'Commercial RPO grew 73% YoY to $677B in Q1 2027, above 50%.', citedRef: 'E1' },
+        { questionId: opened[0].id, outcome: 'contradictory_evidence', answer: 'Segment margin rose while company gross margin fell.', citedRef: 'E1' }
+      ],
+      evidenceItems: [{ ref: 'E1', accession: 'acc_2' }],
+      evidenceIds: ['ev_2'],
+      prismaClient: mockPrisma
+    })
+    expect(res).toHaveLength(2)
+    expect(entries.find(e => e.id === opened[1].id).status).toBe('answered')
+    expect(entries.find(e => e.id === opened[0].id).status).toBe('investigating')
+    expect(links.some(l => l.relation === 'answers' && l.toEntryId === opened[1].id)).toBe(true)
+    expect(links.some(l => l.relation === 'contradicts' && l.fromEntryId === opened[0].id)).toBe(true)
   })
 })

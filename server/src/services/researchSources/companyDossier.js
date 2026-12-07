@@ -158,6 +158,7 @@ export async function loadCompanyResearchContext({
   handle,
   symbol,
   asOfSession,
+  followUpForms = [],
   prismaClient = prisma,
   maxContextChars = 4200
 }) {
@@ -235,15 +236,21 @@ export async function loadCompanyResearchContext({
   }).catch(() => []) ?? []
 
   const unresolvedQuestions = []
-  for (const q of rawQuestions.filter(r => !asOfSession || r.openedSession <= asOfSession).slice(0, 5)) {
+  const formHints = (Array.isArray(followUpForms) ? followUpForms : []).map(f => String(f).toUpperCase())
+  for (const q of rawQuestions.filter(r => !asOfSession || r.openedSession <= asOfSession)) {
     const rev = await prismaClient?.researchLedgerRevision?.findFirst?.({
       where: { entryId: q.id, revision: q.currentRevision }
     }).catch(() => null)
+    const method = String(rev?.body?.method ?? '')
+    const matchesForm = formHints.length === 0 || !/Follow-up sources:/i.test(method) || formHints.some(f => method.toUpperCase().includes(f))
+    if (!matchesForm) continue
     unresolvedQuestions.push({
       id: q.id,
       session: q.openedSession,
-      question: rev?.body?.question ?? q.title
+      question: rev?.body?.question ?? q.title,
+      method
     })
+    if (unresolvedQuestions.length >= 5) break
   }
 
   const dossier = dossierRevision?.body?.dossier ?? null
@@ -284,7 +291,7 @@ export async function loadCompanyResearchContext({
   if (unresolvedQuestions.length) {
     lines.push('=== UNRESOLVED RESEARCH QUESTIONS ===')
     for (const q of unresolvedQuestions) {
-      lines.push(`- [UNRESOLVED_QUESTION ${q.id}] ${q.question}`)
+      lines.push(`- [UNRESOLVED_QUESTION id=${q.id}] ${q.question}${q.method ? ` (${q.method})` : ''}`)
     }
   }
 

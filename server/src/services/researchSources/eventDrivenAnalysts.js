@@ -127,7 +127,8 @@ export async function runEleanorFundamentals({
     'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
     'Declare changeRelationship ("supplemental" if adding new period/context alongside prior findings, or "supersedes" if replacing/restating an earlier finding) and changeFromPriorFinding.',
     'Extract key company-specific reportedMetrics (each object MUST have keys: metricKey, label, fiscalPeriod, periodType, value, unit ["USD_B"|"USD_M"|"PCT"|"PER_SHARE"], accountingBasis ["gaap"|"non_gaap"|"operational"], citedRef) and managementStatements ({text, targetPeriod, category, citedRef}); if prior MANAGEMENT_STATEMENT items are confirmed, revised, missed, withdrawn, or superseded, emit managementStatementUpdates ({statementId, newStatus, note, citedRef}).',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), changeRelationship ("supplemental"|"supersedes"), changeFromPriorFinding (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), citations (array of {ref, support}), limitations (string[]).'
+    'If the filing leaves a specific, material ambiguity requiring follow-up, emit up to 2 newQuestions ({question, whyItMatters, resolutionCriteria, followUpSources, citedRef}); never emit generic questions. If prior UNRESOLVED_QUESTION items are answered or contradicted by E*, emit resolvedQuestions ({questionId, outcome ("answered"|"contradictory_evidence"|"unresolved"), answer, citedRef}).',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), changeRelationship ("supplemental"|"supersedes"), changeFromPriorFinding (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), newQuestions (array), resolvedQuestions (array), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
@@ -168,6 +169,8 @@ export async function runEleanorFundamentals({
     reportedMetrics: Array.isArray(s.reportedMetrics) ? s.reportedMetrics : [],
     managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
     managementStatementUpdates: Array.isArray(s.managementStatementUpdates) ? s.managementStatementUpdates : [],
+    newQuestions: Array.isArray(s.newQuestions) ? s.newQuestions : [],
+    resolvedQuestions: Array.isArray(s.resolvedQuestions) ? s.resolvedQuestions : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }
@@ -249,7 +252,8 @@ export async function runMayaCorporateEvents({
     'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
     'Declare changeRelationship ("supplemental" if adding new event context alongside prior findings, or "supersedes" if replacing/correcting an earlier finding) and changeFromPriorFinding.',
     'Extract key company-specific reportedMetrics (if any quantitative figures are disclosed, each with metricKey, label, fiscalPeriod, periodType, value, unit ["USD_B"|"USD_M"|"PCT"|"PER_SHARE"], accountingBasis, citedRef) and managementStatements ({text, targetPeriod, category, citedRef}); if prior MANAGEMENT_STATEMENT items are confirmed, revised, missed, withdrawn, or superseded, emit managementStatementUpdates ({statementId, newStatus, note, citedRef}).',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), changeRelationship ("supplemental"|"supersedes"), changeFromPriorFinding (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), citations (array of {ref, support}), limitations (string[]).'
+    'If the event leaves a specific, material ambiguity requiring follow-up, emit up to 2 newQuestions ({question, whyItMatters, resolutionCriteria, followUpSources, citedRef}); never emit generic questions. If prior UNRESOLVED_QUESTION items are answered or contradicted by E*, emit resolvedQuestions ({questionId, outcome ("answered"|"contradictory_evidence"|"unresolved"), answer, citedRef}).',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), changeRelationship ("supplemental"|"supersedes"), changeFromPriorFinding (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), verifiedFacts (string[]), reportedMetrics (array), managementStatements (array), managementStatementUpdates (array), newQuestions (array), resolvedQuestions (array), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
@@ -290,6 +294,8 @@ export async function runMayaCorporateEvents({
     reportedMetrics: Array.isArray(s.reportedMetrics) ? s.reportedMetrics : [],
     managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
     managementStatementUpdates: Array.isArray(s.managementStatementUpdates) ? s.managementStatementUpdates : [],
+    newQuestions: Array.isArray(s.newQuestions) ? s.newQuestions : [],
+    resolvedQuestions: Array.isArray(s.resolvedQuestions) ? s.resolvedQuestions : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }
