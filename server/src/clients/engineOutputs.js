@@ -154,7 +154,8 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getPredictionsScoreboard: m('admin', [], ['prediction_views'], { pendingRetirement: true, note: 'no caller' }),
   getResearchDataCatalog: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
   getResearchDataFreshness: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
-  getResearchDataTable: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
+  // AD3 (Victor, original-source macro) reads macro_series rows as a reference dataset; no longer a retirement candidate.
+  getResearchDataTable: m('research', ['macro_series'], [], { note: 'Victor macro workflow: macro_series table only' }),
 
   // Operational
   checkHealth: m('operational'),

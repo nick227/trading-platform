@@ -194,3 +194,53 @@ describe('schedule report', () => {
     expect(res.json().data.contract).toBe('tradeloom-schedule/v1')
   })
 })
+
+describe('research outcome classification (P4)', () => {
+  it('separates executed, abstained, no new evidence, paused and failed runs per analyst', async () => {
+    const { classifyRuns, outcomeOf } = await import('../../src/jobs/researchOutcomes.js')
+    const { totals, handles } = classifyRuns([
+      { handle: 'claire', status: 'paused_discipline_redesign' },
+      { handle: 'eleanor', symbol: 'AAPL', status: 'published' },
+      { handle: 'eleanor', symbol: 'MSFT', status: 'not_published_no_substantive_change' },
+      { handle: 'maya', symbol: 'AAPL', status: 'skipped_no_new_evidence' },
+      { handle: 'adrian', symbol: 'AAPL', status: 'rejected' },
+      { handle: 'victor', symbol: 'MACRO', status: 'error', reason: 'BLS 503' },
+      { handle: 'julian', status: 'something_new' }
+    ])
+    const by = Object.fromEntries(handles.map(h => [h.handle, h]))
+    expect(by.claire.outcome).toBe('paused')
+    expect(by.eleanor.outcome).toBe('executed')
+    expect(by.eleanor.outcomes).toEqual({ executed: 1, abstained: 1 })
+    expect(by.maya.outcome).toBe('no_new_evidence')
+    expect(by.adrian.outcome).toBe('abstained')
+    expect(by.victor).toMatchObject({ outcome: 'failed', reasons: ['BLS 503'] })
+    expect(by.julian.outcome).toBe('unknown')
+    expect(totals).toEqual({ executed: 1, abstained: 1, no_new_evidence: 1, paused: 1, failed: 1, unknown: 1 })
+    expect(outcomeOf('budget_blocked')).toBe('blocked')
+    expect(outcomeOf('skipped')).toBe('not_scheduled')
+  })
+
+  it('stores classified outcomes, not the run log, in the research history rows', async () => {
+    const { runScheduledResearch } = await import('../../src/jobs/scheduledResearch.js')
+    const rows = []
+    const prismaClient = {
+      scheduledJobRun: {
+        create: async ({ data }) => { rows.push({ id: rows.length + 1, ...data }); return rows.at(-1) },
+        update: async ({ where, data }) => Object.assign(rows.find(r => r.id === where.id), data)
+      }
+    }
+    const engine = { getLatestSession: async () => ({ session: '2026-12-04', status: 'complete' }) }
+    const out = await runScheduledResearch({
+      engine, prismaClient, env: { ENABLE_RESEARCH_WORKFLOWS: 'true' }, provider: {}, log: { log() {}, warn() {} },
+      now: () => new Date('2026-12-07T00:30:00Z'), sleep: async () => {},
+      runOriginalSource: async () => ({ status: 'ran', session: '2026-12-04', runs: [{ handle: 'maya', symbol: 'AAPL', status: 'skipped_no_new_evidence' }] }),
+      runAnalysts: async () => ({ status: 'ran', session: '2026-12-04', grading: { status: 'ok', graded: [1, 2] }, runs: [{ handle: 'claire', status: 'paused_discipline_redesign' }] }),
+      compareRegime: async () => ({ status: 'skipped' })
+    })
+    expect(out.originalSource.outcomes.totals).toEqual({ no_new_evidence: 1 })
+    const analystsRow = rows.find(r => r.jobId === 'research_workflows' && r.status === 'completed')
+    expect(analystsRow.details.outcomes.handles).toEqual([{ handle: 'claire', outcome: 'paused', statuses: { paused_discipline_redesign: 1 } }])
+    expect(analystsRow.details.grading).toEqual({ status: 'ok', recorded: 2 })
+    expect(rows.find(r => r.jobId === 'original_source_research').details.outcomes.totals).toEqual({ no_new_evidence: 1 })
+  })
+})

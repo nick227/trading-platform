@@ -46,15 +46,22 @@ export const JOB_GRAPH = Object.freeze({
         'base_rate_table', 'directional_hypotheses'],
       sources: []
     },
-    retry: { attempts: 5, intervalMinutes: 30 }
+    retry: { attempts: 5, intervalMinutes: 30 },
+    note: 'Grades due expectations, then runs the Alpha Engine analysts. Under the AD1 roster those analysts are paused (recorded as paused, not failed); grading still runs.'
   },
   original_source_research: {
-    title: 'Original-source research (SEC filings; Eleanor, Maya, Marcus)',
+    title: 'Original-source research (SEC filings and official macro releases; Eleanor, Maya, Adrian, Victor)',
     cron: '30 19 * * 1-5', timezone: NY, gate: 'clock', decides: null,
     requires: {
       alphaEngine: [],
-      sources: [{ id: 'sec_edgar', freshness: 'filings retrieved at run time, up to the session close' }],
-      optional: { alphaEngine: ['security_metadata'], note: 'issuer lookup; falls back to the local CIK directory' }
+      sources: [
+        { id: 'sec_edgar', freshness: 'filings retrieved at run time, up to the session close' },
+        { id: 'official_macro_releases', freshness: 'FRED/ALFRED, BLS, Treasury Fiscal Data and FOMC releases retrieved at run time (Victor)' }
+      ],
+      optional: {
+        alphaEngine: ['security_metadata', 'macro_series', 'macro_regime_studies'],
+        note: 'issuer lookup (falls back to the local CIK directory); Victor reads Alpha Engine macro tables as reference data and records a gap when they are unavailable. None of these gate the run.'
+      }
     },
     note: 'Independent of Alpha Engine readiness: runs at its time for the exchange session even when Alpha Engine is late or down.'
   },

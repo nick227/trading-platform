@@ -51,7 +51,9 @@ function summarize(result) {
     if (v == null || typeof v === 'function') continue
     if (Array.isArray(v)) out[k] = { count: v.length, ...(v.every(x => x && typeof x === 'object' && 'status' in x) ? { byStatus: v.reduce((a, x) => ({ ...a, [x.status]: (a[x.status] ?? 0) + 1 }), {}) } : {}) }
     else if (typeof v === 'object') {
-      if ('status' in v) out[k] = { status: v.status, ...(v.reason ? { reason: str(v.reason, 200) } : {}) }
+      // Classified analyst outcomes and grading counts are the point of the research rows: keep them whole when bounded.
+      if ((k === 'outcomes' || k === 'grading') && JSON.stringify(v).length <= 4000) out[k] = v
+      else if ('status' in v) out[k] = { status: v.status, ...(v.reason ? { reason: str(v.reason, 200) } : {}) }
       else if (JSON.stringify(v).length <= 1500) out[k] = v
     }
     else out[k] = typeof v === 'string' ? str(v, 200) : v
