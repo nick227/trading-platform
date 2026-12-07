@@ -111,6 +111,12 @@ describe('evidenceUsage', () => {
     await db.botEvaluation.create({ data: { id: 'v1', botId: 'b', portfolioId: 'p', session: '2026-12-04', evaluationKind: 'scheduled_rule', symbolScope: 'AAPL', symbolsEvaluated: [], outcome: 'hold', humanSummary: 'h',
       details: { inputs: decisionInputs('scheduled_rule', { session: '2026-12-04', regimeAsOf: '2026-12-03' }) } } })
 
+    // Real Prisma returns only selected fields; the memory store does not, so project here.
+    for (const name of ['researchRun', 'researchLedgerEvidence', 'botEvaluation']) {
+      const findMany = db[name].findMany.bind(db[name])
+      db[name].findMany = async (args = {}) => (await findMany(args)).map(r => args.select
+        ? Object.fromEntries(Object.keys(args.select).filter(k => args.select[k]).map(k => [k, r[k]])) : r)
+    }
     const u = await evidenceUsage(db, { sessions: 10 })
     expect(u.contract).toBe('tradeloom-evidence-usage/v1')
     expect(u.sessions.map(s => s.session)).toEqual(['2026-12-04', '2026-12-03'])

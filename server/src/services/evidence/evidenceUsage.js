@@ -38,7 +38,7 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
   const where = { session: { in: sessions } }
   const [runs, citations, evaluations] = await Promise.all([
     prisma.researchRun.findMany({ where, select: { session: true, status: true, evidence: true } }),
-    prisma.researchLedgerEvidence.findMany({ where, select: { session: true, sourceKind: true, provenance: true } }),
+    prisma.researchLedgerEvidence.findMany({ where, select: { session: true, sourceKind: true, sourceRef: true, provenance: true } }),
     prisma.botEvaluation.findMany({ where, select: { session: true, evaluationKind: true, details: true } })
   ])
 
