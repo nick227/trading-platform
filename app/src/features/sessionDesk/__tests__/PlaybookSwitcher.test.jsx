@@ -8,7 +8,7 @@ describe('PlaybookSwitcher', () => {
     render(<PlaybookSwitcher value="liquidity_sweep_fade" onChange={onChange} />)
     expect(screen.getByRole('button', { name: 'Bounce' })).toHaveAttribute('aria-pressed', 'true')
     expect(screen.getByRole('button', { name: 'Reclaim' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Failed Break' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Rejection' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Breakout' })).toBeInTheDocument()
     expect(screen.queryByText(/Locked|Scenario Preview|Reset/i)).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Breakout' }))

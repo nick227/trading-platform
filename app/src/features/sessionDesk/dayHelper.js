@@ -1,34 +1,65 @@
-import { BLOCK_COPY, STAND_DOWN_LABEL } from './copy.js'
+import { standDownWhyNow } from './nextAction.js'
 
-/** One line per stored transition. The gate row is the decision; this only reads it. */
-export function dayHelperLines(snapshot, gates) {
+/** Timestamped session updates from stored gates + lifecycle. No conversational filler. */
+export function dayHelperLines(snapshot, gates, skipped = []) {
   const lines = []
   let entered = false
   for (const gate of gates ?? []) {
     if (gate.cadence === 'FIVE_MIN' && gate.location && !entered) {
       entered = true
-      lines.push({ id: `zone-${gate.barTimestamp}`, at: gate.barTimestamp, text: 'Price closed inside the green entry zone.' })
+      lines.push({
+        id: `zone-${gate.barTimestamp}`,
+        at: gate.barTimestamp,
+        text: 'Zone entry · price closed inside entry zone'
+      })
     }
     if (gate.blockReason === 'PARTICIPATION') {
       lines.push({
         id: `volume-${gate.barTimestamp}`,
         at: gate.barTimestamp,
-        text: 'Volume on that 5-minute candle was too light, so the setup was skipped.'
+        text: 'Volume fail · below min participation — setup skipped'
+      })
+    }
+    if (gate.blockReason === 'FLOW') {
+      lines.push({
+        id: `flow-${gate.barTimestamp}`,
+        at: gate.barTimestamp,
+        text: 'Confirmation fail · flow did not confirm — setup skipped'
+      })
+    }
+    if (gate.overallStatus === 'PASS') {
+      lines.push({
+        id: `pass-${gate.barTimestamp}`,
+        at: gate.barTimestamp,
+        text: 'Confirmation · all four gates passed'
       })
     }
     if (gate.cadence === 'HOURLY' && gate.blockReason === 'REGIME' && snapshot.context.hourlyDriftNote) {
       lines.push({
         id: `drift-${gate.barTimestamp}`,
         at: gate.barTimestamp,
-        text: 'Hourly check-in: price stalled back inside yesterday’s range. Morning plan stays as written.'
+        text: 'Hourly drift · price stalled back inside yesterday’s range'
       })
     }
   }
+
+  for (const skip of skipped) {
+    if (Number(skip.hypotheticalR) === -1) {
+      lines.push({
+        id: `stop-${skip.candidatePlaybook}`,
+        at: null,
+        text: 'Stop invalidated · hypothetical −1R on skipped setup'
+      })
+    }
+  }
+
   if (snapshot.standDownReason) {
     lines.push({
       id: 'stand-down',
-      at: snapshot.chart?.bars?.find(bar => bar.isBarUnderReview)?.timestamp ?? null,
-      text: STAND_DOWN_LABEL[snapshot.standDownReason]
+      at: snapshot.chart?.bars?.find(bar => bar.isBarUnderReview)?.timestamp
+        ?? snapshot.fourGates?.barTimestamp
+        ?? null,
+      text: standDownWhyNow(snapshot)
     })
   }
   return lines

@@ -43,6 +43,14 @@ export const OUTCOME_LABEL = {
   RULE_VIOLATION: 'Rule violation'
 }
 
+export const ADHERENCE_LABEL = {
+  FOLLOWED_PLAN: 'Followed Plan',
+  SKIPPED_GATE: 'Skipped (Gate/Filter)',
+  RULE_OVERRIDE: 'Rule Override'
+}
+
+export const ADHERENCE_STATUSES = Object.keys(ADHERENCE_LABEL)
+
 export const VIOLATION_LABEL = {
   EARLY_ANTICIPATION: 'Early anticipation',
   LOW_VOLUME: 'Low volume',

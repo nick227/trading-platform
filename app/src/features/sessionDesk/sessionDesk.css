@@ -284,13 +284,60 @@
   font-weight: 500;
   line-height: 1.45;
 }
+.desk-risk-budget {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  margin: 12px 0 0;
+  color: var(--tl-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+.desk-risk-budget input {
+  width: 96px;
+  margin: 0;
+  padding: 4px 8px;
+  border: 1px solid var(--tl-hairline);
+  border-radius: 4px;
+  background: var(--tl-inset);
+  color: var(--tl-ink);
+  font-family: var(--tl-num-font);
+  font-size: 13px;
+  font-variant-numeric: tabular-nums;
+}
 .desk-rule-strip {
   display: grid;
-  grid-template-columns: repeat(6, minmax(0, 1fr));
+  grid-template-columns: repeat(4, minmax(0, 1fr));
   gap: 12px 14px;
   margin: 14px 0 0;
   padding: 12px 0 0;
   border-top: 1px solid var(--tl-hairline);
+}
+.desk-adherence {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 4px 0 0;
+}
+.desk-adherence-btn {
+  margin: 0;
+  padding: 6px 10px;
+  border: 1px solid var(--tl-hairline);
+  border-radius: 4px;
+  background: transparent;
+  color: var(--tl-muted);
+  font-size: 12px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.desk-adherence-btn.is-active {
+  border-color: var(--tl-ink);
+  color: var(--tl-ink);
+  background: var(--tl-inset);
+}
+.desk-adherence-btn:disabled {
+  cursor: not-allowed;
+  opacity: 0.55;
 }
 .desk-rule { margin: 0; min-width: 0; }
 .desk-rule dt {

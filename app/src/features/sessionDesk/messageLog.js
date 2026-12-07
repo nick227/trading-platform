@@ -3,9 +3,14 @@ import { dayHelperLines } from './dayHelper.js'
 import { nextActionLine } from './nextAction.js'
 
 /** Plan card first, then dated updates underneath (oldest → newest). */
-export function buildMessageLog(snapshot, gates, playbookId = snapshot.context.activePlaybookId) {
-  const note = morningNote(snapshot, playbookId)
-  const helpers = dayHelperLines(snapshot, gates)
+export function buildMessageLog(
+  snapshot,
+  gates,
+  playbookId = snapshot.context.activePlaybookId,
+  { riskBudgetUsd = null, skipped = [] } = {}
+) {
+  const note = morningNote(snapshot, playbookId, riskBudgetUsd)
+  const helpers = dayHelperLines(snapshot, gates, skipped)
   const cards = [
     {
       id: 'morning-plan',

@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
+import { money, riskPerContract, suggestedContracts, targetPerContract } from '../dollarRisk.js'
 import { buildMessageLog } from '../messageLog.js'
-import { nextActionLine } from '../nextAction.js'
+import { nextActionLine, standDownWhyNow } from '../nextAction.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -10,6 +11,7 @@ const snapshot = {
   timeframe: '5m',
   lifecycleState: 'PRE_MARKET_LOCK',
   standDownReason: null,
+  adherenceStatus: null,
   provenance: { isReplay: true, isProxy: false },
   context: { structureState: 'balanced', volatilityState: 'neutral', activePlaybookId: 'liquidity_sweep_fade', hourlyDriftNote: null },
   fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
@@ -30,6 +32,20 @@ describe('page identity', () => {
   })
 })
 
+describe('dollar risk', () => {
+  it('prices MNQ risk and target per contract from zone mid', () => {
+    // entry mid 20100, stop 20070 → 30 pts × $2 = $60; target mid 20100 → $0
+    expect(riskPerContract('MNQ', snapshot.chart)).toBe(60)
+    expect(targetPerContract('MNQ', {
+      ...snapshot.chart,
+      valueArea: { ...snapshot.chart.valueArea, poc: 20130 }
+    })).toBe(60)
+    expect(suggestedContracts(150, 60)).toBe(2)
+    expect(suggestedContracts(null, 60)).toBeNull()
+    expect(money(60)).toBe('$60')
+  })
+})
+
 describe('morning note', () => {
   it('keeps context and risk prose without repeating wait instructions or strip numbers', () => {
     const note = morningNote(snapshot)
@@ -39,7 +55,15 @@ describe('morning note', () => {
     expect(note.paragraphs[1]).toMatch(/stand down for the rest of the watch window/i)
     expect(note.paragraphs[1]).not.toMatch(/wait for a 5-minute candle/i)
     expect(note.paragraphs.join(' ')).not.toMatch(/20,090–20,110|20,070/)
-    expect(note.rules).toHaveLength(6)
+    expect(note.rules.map(rule => rule.label)).toEqual([
+      'Entry zone', 'Stop', 'Target mid', 'Risk $/ct', 'Target $/ct', 'Min volume', 'Watch window', 'Max losses'
+    ])
+    expect(note.rules.find(rule => rule.label === 'Risk $/ct').value).toBe('$60')
+  })
+
+  it('adds a sizing chip when a risk budget can fund at least one contract', () => {
+    const note = morningNote(snapshot, snapshot.context.activePlaybookId, 150)
+    expect(note.rules.at(-1)).toEqual({ label: 'Size', value: '2 ct · $120 @ 2 ct' })
   })
 
   it('retargets context when another playbook is selected', () => {
@@ -50,23 +74,36 @@ describe('morning note', () => {
 })
 
 describe('status line', () => {
-  it('states the wait without a Next action prefix', () => {
+  it('names the blocking gate and playbook wait without a Next action prefix', () => {
     expect(nextActionLine(snapshot)).toBe(
-      'Waiting for a 5-minute candle to dip into the buy zone with strong volume and close higher.'
+      'LOCATION · wait for zone entry close + min volume + confirmation'
     )
-    expect(nextActionLine(snapshot, 'value_reclaim_mean_reversion')).toMatch(/^Waiting for a 5-minute candle to reclaim/)
-    expect(nextActionLine({
+    expect(nextActionLine(snapshot, 'value_reclaim_mean_reversion')).toBe(
+      'LOCATION · wait for reclaim close into range + min volume + confirmation'
+    )
+    const stood = {
       ...snapshot,
       lifecycleState: 'STAND_DOWN',
-      standDownReason: 'MAX_CONSECUTIVE_LOSSES'
-    })).toBe('Paused for the session after two losses in a row.')
+      standDownReason: 'MAX_CONSECUTIVE_LOSSES',
+      fourGates: { ...snapshot.fourGates, barTimestamp: '2026-01-08T15:10:00.000Z' },
+      guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
+    }
+    expect(standDownWhyNow(stood)).toMatch(/^STAND DOWN · Max losses 2\/2/)
+    expect(nextActionLine(stood)).toBe(standDownWhyNow(stood))
   })
 })
 
 describe('message log', () => {
   it('uses a title-only plan card with status, then dated updates', () => {
+    const stood = {
+      ...snapshot,
+      lifecycleState: 'STAND_DOWN',
+      standDownReason: 'MAX_CONSECUTIVE_LOSSES',
+      fourGates: { ...snapshot.fourGates, barTimestamp: '2026-01-08T15:10:00.000Z' },
+      guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
+    }
     const cards = buildMessageLog(
-      { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
+      stood,
       [
         { barTimestamp: '2026-01-08T15:10:00.000Z', cadence: 'FIVE_MIN', location: true, blockReason: 'PARTICIPATION' }
       ],
@@ -75,17 +112,23 @@ describe('message log', () => {
     expect(cards[0].title).toBe('Fade a failed breakout')
     expect(cards[0].kind).toBeUndefined()
     expect(cards[0].playbook).toBeUndefined()
-    expect(cards[0].status).toBe('Paused for the session after two losses in a row.')
-    expect(cards[0].rules).toHaveLength(6)
+    expect(cards[0].status).toMatch(/^STAND DOWN · Max losses 2\/2/)
+    expect(cards[0].rules).toHaveLength(8)
     expect(cards[1].when).toMatch(/2026/)
-    expect(cards.map(card => card.paragraphs[0]).join(' ')).toMatch(/Volume on that 5-minute candle was too light/)
+    expect(cards.map(card => card.paragraphs[0]).join(' ')).toMatch(/Volume fail/)
   })
 })
 
 describe('day helper', () => {
-  it('speaks only for zone entry, a volume miss, a value stall, or a stand-down', () => {
+  it('emits crisp timestamped cards for zone, volume, drift, flow, and stand-down', () => {
     const lines = dayHelperLines(
-      { ...snapshot, context: { hourlyDriftNote: 'ignored raw' }, standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
+      {
+        ...snapshot,
+        context: { hourlyDriftNote: 'ignored raw' },
+        standDownReason: 'MAX_CONSECUTIVE_LOSSES',
+        fourGates: { ...snapshot.fourGates, barTimestamp: '2026-01-08T16:05:00.000Z' },
+        guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
+      },
       [
         { barTimestamp: '2026-01-08T15:10:00.000Z', cadence: 'FIVE_MIN', location: true, blockReason: 'PARTICIPATION' },
         { barTimestamp: '2026-01-08T16:00:00.000Z', cadence: 'HOURLY', location: false, blockReason: 'REGIME' },
@@ -94,10 +137,16 @@ describe('day helper', () => {
       ]
     )
     expect(lines.map(line => line.text)).toEqual([
-      'Price closed inside the green entry zone.',
-      'Volume on that 5-minute candle was too light, so the setup was skipped.',
-      'Hourly check-in: price stalled back inside yesterday’s range. Morning plan stays as written.',
-      'Paused for the session after two losses in a row.'
+      'Zone entry · price closed inside entry zone',
+      'Volume fail · below min participation — setup skipped',
+      'Hourly drift · price stalled back inside yesterday’s range',
+      'Confirmation fail · flow did not confirm — setup skipped',
+      standDownWhyNow({
+        ...snapshot,
+        standDownReason: 'MAX_CONSECUTIVE_LOSSES',
+        fourGates: { ...snapshot.fourGates, barTimestamp: '2026-01-08T16:05:00.000Z' },
+        guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
+      })
     ])
   })
 })

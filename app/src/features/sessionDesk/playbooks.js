@@ -2,7 +2,7 @@
 export const PLAYBOOKS = [
   { id: 'liquidity_sweep_fade', pill: 'Bounce' },
   { id: 'value_reclaim_mean_reversion', pill: 'Reclaim' },
-  { id: 'failed_auction_reversal', pill: 'Failed Break' },
+  { id: 'failed_auction_reversal', pill: 'Rejection' },
   { id: 'range_breakout_squeeze', pill: 'Breakout' }
 ]
 

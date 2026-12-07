@@ -3,7 +3,7 @@ import {
   bootstrap, createSession, lockPlan, stepBar
 } from '../sessionDesk/sessionService.js'
 import {
-  closeTrade, openTrade, readAudit, readSnapshot, setStandDown
+  closeTrade, openTrade, readAudit, readSnapshot, setAdherence, setStandDown
 } from '../sessionDesk/sessionActions.js'
 
 function send(handler) {
@@ -32,5 +32,8 @@ export default async function sessionDeskRoutes(fastify) {
   )))
   fastify.post('/sessions/:sessionId/stand-down', send(request => (
     setStandDown(prisma, userId(request), request.params.sessionId, request.body?.action)
+  )))
+  fastify.post('/sessions/:sessionId/adherence', send(request => (
+    setAdherence(prisma, userId(request), request.params.sessionId, request.body?.status ?? null)
   )))
 }

@@ -1744,6 +1744,7 @@ model SessionDeskSession {
   putWall            Decimal?  @db.Decimal(12, 4)
   gexCalculationType String    @db.VarChar(16) // naive
   consecutiveLosses  Int       @default(0)
+  adherenceStatus    String?   @db.VarChar(24) // FOLLOWED_PLAN | SKIPPED_GATE | RULE_OVERRIDE
   planLockedAt       DateTime?
   cursorTimestamp    DateTime?
   gateEvaluations    GateEvaluation[]

@@ -1,5 +1,7 @@
-import { BLOCK_COPY, PLAYBOOK_LABEL, PLAYBOOK_NAME, STAND_DOWN_LABEL, price } from './copy.js'
+import { BLOCK_COPY, PLAYBOOK_LABEL, PLAYBOOK_NAME, price } from './copy.js'
+import { money, riskPerContract, sizingChip, targetPerContract } from './dollarRisk.js'
 import { instrumentLabel } from './instruments.js'
+import { standDownWhyNow } from './nextAction.js'
 
 function zoneOf(chart) {
   return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
@@ -97,22 +99,29 @@ export function formatCardWhen(isoStamp, sessionDate) {
   return `${day} · ${time}`
 }
 
-function planRules(snapshot) {
-  const { chart, guardrails } = snapshot
-  return [
+function planRules(snapshot, riskBudgetUsd = null) {
+  const { chart, guardrails, symbol } = snapshot
+  const riskCt = riskPerContract(symbol, chart)
+  const targetCt = targetPerContract(symbol, chart)
+  const rules = [
     { label: 'Entry zone', value: zoneOf(chart) },
     { label: 'Stop', value: price(chart.hardInvalidation) },
     { label: 'Target mid', value: price(chart.valueArea.poc) },
+    { label: 'Risk $/ct', value: money(riskCt) ?? '—' },
+    { label: 'Target $/ct', value: money(targetCt) ?? '—' },
     { label: 'Min volume', value: price(guardrails.minFiveMinVolume) },
     { label: 'Watch window', value: `${guardrails.sessionWindowMinutes}m` },
     { label: 'Max losses', value: String(guardrails.maxConsecutiveLosses) }
   ]
+  const size = sizingChip(riskBudgetUsd, riskCt)
+  if (size) rules.push(size)
+  return rules
 }
 
 function statusBody(snapshot) {
-  const { fourGates, lifecycleState, standDownReason } = snapshot
+  const { fourGates, lifecycleState } = snapshot
   if (lifecycleState === 'AUDITED') return 'This session is marked reviewed. The record below is locked.'
-  if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
+  if (lifecycleState === 'STAND_DOWN') return standDownWhyNow(snapshot)
   if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Manage it toward the plan target, and exit if the bounce stalls or invalidation breaks.'
   if (fourGates.qualified) return 'This 5-minute candle meets the plan criteria. You may log the trade when ready.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
@@ -128,7 +137,7 @@ export function pageIdentity(snapshot) {
 }
 
 /** Morning plan fields; optional playbookId overrides the session lock for desk previews. */
-export function morningNote(snapshot, playbookId = snapshot.context.activePlaybookId) {
+export function morningNote(snapshot, playbookId = snapshot.context.activePlaybookId, riskBudgetUsd = null) {
   const frozen = {
     ...snapshot,
     lifecycleState: 'PRE_MARKET_LOCK',
@@ -143,7 +152,7 @@ export function morningNote(snapshot, playbookId = snapshot.context.activePlaybo
     title: strategyTitle(playbookId),
     playbook: strategyName(playbookId),
     paragraphs: morningBody(frozen),
-    rules: planRules(frozen)
+    rules: planRules(frozen, riskBudgetUsd)
   }
 }
 

@@ -84,6 +84,7 @@ export async function readAudit(prisma, userId, sessionId) {
     sessionId: session.id,
     lifecycleState: session.lifecycleState,
     standDownReason: session.standDownReason,
+    adherenceStatus: session.adherenceStatus ?? null,
     guardrails: view.guardrails,
     gates: [...session.gateEvaluations].sort((a, b) => a.barTimestamp - b.barTimestamp).map(gate => ({
       barTimestamp: gate.barTimestamp.toISOString(),
@@ -113,4 +114,18 @@ export async function readAudit(prisma, userId, sessionId) {
 
 export async function readSnapshot(prisma, userId, sessionId) {
   return toSnapshot(await ownedSession(prisma, userId, sessionId))
+}
+
+const ADHERENCE = new Set(['FOLLOWED_PLAN', 'SKIPPED_GATE', 'RULE_OVERRIDE'])
+
+export async function setAdherence(prisma, userId, sessionId, status) {
+  const session = await ownedSession(prisma, userId, sessionId)
+  if (session.lifecycleState === 'AUDITED') throw new DeskError(409, 'Session is already audited')
+  if (status != null && !ADHERENCE.has(status)) throw new DeskError(400, 'Unknown adherence status')
+  const updated = await prisma.sessionDeskSession.update({
+    where: { id: session.id },
+    data: { adherenceStatus: status ?? null },
+    include: sessionInclude
+  })
+  return toSnapshot(updated)
 }

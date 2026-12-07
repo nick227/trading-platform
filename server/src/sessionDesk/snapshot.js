@@ -51,6 +51,7 @@ export function buildSnapshot(session, pack) {
     timeframe: timeframeOf(pack),
     lifecycleState: session.lifecycleState,
     standDownReason: session.standDownReason ?? null,
+    adherenceStatus: session.adherenceStatus ?? null,
     provenance: {
       isReplay: pack?.isReplay !== false,
       isProxy: Boolean(pack?.isProxy),
