@@ -2,8 +2,6 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
-import { planNoteLevels, practiceLevelsNote } from '../planNotes.js'
-
 const snapshot = {
   symbol: 'MNQ',
   sessionDate: '2026-01-08',
@@ -49,18 +47,6 @@ describe('morning note', () => {
       { label: 'Watch window', value: '90m' },
       { label: 'Max losses', value: '2' }
     ])
-  })
-})
-
-describe('plan notes', () => {
-  it('labels entry, mid, and stop without conversational chrome', () => {
-    expect(planNoteLevels(snapshot.chart).map((item) => [item.label, item.value])).toEqual([
-      ['Entry zone', '20,090–20,110'],
-      ['Target mid', '20,100'],
-      ['Stop', '20,070']
-    ])
-    expect(practiceLevelsNote('2026-01-08', true)).toMatch(/Practice session levels \(Jan 8, 2026\)/)
-    expect(practiceLevelsNote('2026-01-08', false)).toBeNull()
   })
 })
 

@@ -1,10 +1,11 @@
 import { useEffect, useRef } from 'react'
 import { tradingViewSymbol } from './instruments.js'
+import SetupPatternOverlay from './SetupPatternOverlay'
 
 const SCRIPT = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'
 
 /** Quiet TradingView advanced chart — no top toolbar, no symbol picker. */
-export default function RealMarketChart({ symbol, interval = '5' }) {
+export default function RealMarketChart({ symbol, interval = '5', patternOn = true }) {
   const host = useRef(null)
   const tvSymbol = tradingViewSymbol(symbol)
 
@@ -44,6 +45,7 @@ export default function RealMarketChart({ symbol, interval = '5' }) {
     <div className="desk-tv" aria-label={`${symbol} 5-minute market chart`}>
       <div className="desk-tv-stage">
         <div className="tradingview-widget-container desk-tv-host" ref={host} />
+        <SetupPatternOverlay active={patternOn} />
       </div>
     </div>
   )
