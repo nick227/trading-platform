@@ -16,25 +16,20 @@ export default function DeskBrief({
   const stoodDown = snapshot.lifecycleState === 'STAND_DOWN'
   const reviewed = snapshot.lifecycleState === 'AUDITED'
   const cards = buildMessageLog(snapshot, gates, playbookId)
+
   return (
     <div className="desk-log">
       {cards.map(card => (
         <article key={card.id} className="desk-message">
           <header className="desk-message-head">
-            <div className="desk-message-lead">
-              <span className="desk-message-badge">{card.kind}</span>
-              {card.title && <span className="desk-message-title">{card.title}</span>}
-              {card.playbook && (
-                <span className="desk-message-playbook">Active playbook · {card.playbook}</span>
-              )}
-            </div>
+            {card.title ? <h2 className="desk-message-title">{card.title}</h2> : null}
             <p className="desk-message-when">{card.when}</p>
           </header>
           <div className="desk-message-main">
             {card.paragraphs.map(paragraph => (
               <p key={paragraph} className="desk-message-body">{paragraph}</p>
             ))}
-            {card.nextAction ? <p className="desk-next-action">{card.nextAction}</p> : null}
+            {card.status ? <p className="desk-status">{card.status}</p> : null}
             {card.rules?.length > 0 && (
               <dl className="desk-rule-strip">
                 {card.rules.map(rule => (

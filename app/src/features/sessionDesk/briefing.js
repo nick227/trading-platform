@@ -9,7 +9,7 @@ function rangeOf(chart) {
   return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
 }
 
-/** Paragraph 1: why this plan exists — uses yesterday’s range, not the metric strip. */
+/** Paragraph 1: market context — yesterday’s range only, not the metric strip. */
 function contextParagraph(snapshot) {
   const name = snapshot.symbol ?? 'this market'
   const range = rangeOf(snapshot.chart)
@@ -17,55 +17,37 @@ function contextParagraph(snapshot) {
 
   if (playbook === 'failed_auction_reversal') {
     return (
-      `Yesterday ${name} mostly traded between ${range}. When a breakout attempt stalls and price is pulled back toward that band, ` +
-      `it often means the auction outside the range failed—so the clearer edge is a turn back into value rather than chasing the failed break.`
+      `Yesterday ${name} mostly traded between ${range}. When a breakout stalls and price is pulled back toward that band, ` +
+      `the auction outside the range often failed—favoring a turn back into value over chasing the break.`
     )
   }
   if (playbook === 'value_reclaim_mean_reversion') {
     return (
-      `Yesterday ${name} mostly traded between ${range}. A poke outside that band that starts to reclaim back inside usually marks a temporary excursion—` +
-      `so today’s bias is to trade the reclaim toward the middle of yesterday’s range, not to chase the poke further away.`
+      `Yesterday ${name} mostly traded between ${range}. A poke outside that band that starts reclaiming back inside is usually a temporary excursion—` +
+      `favor trading the reclaim toward mid-range, not chasing the poke further away.`
     )
   }
   if (playbook === 'range_breakout_squeeze') {
     return (
-      `Yesterday ${name} mostly traded between ${range}. If price is finally trying to leave that balance and hold outside it, ` +
+      `Yesterday ${name} mostly traded between ${range}. If price is leaving that balance and holding outside it, ` +
       `the edge is continuation after acceptance—not fading the first push as if the range must persist.`
     )
   }
   return (
-    `Yesterday ${name} mostly traded between ${range}, with most of the day’s business done near the middle of that band. ` +
-    `When the early session still looks balanced like this, an early dip is more often a rotation inside the range than the start of a clean breakout—` +
-    `so today’s bias is a bounce back toward that midpoint rather than chasing strength.`
+    `Yesterday ${name} mostly traded between ${range}, with most of the day’s business near the middle of that band. ` +
+    `In a still-balanced open, an early dip is more often a rotation inside the range than a clean breakout—` +
+    `favor a bounce toward that midpoint over chasing strength.`
   )
 }
 
-/** Paragraph 2: how to confirm and when to stop — no strip numbers repeated. */
+/** Paragraph 2: risk discipline only — wait/confirm lives in the status line above the strip. */
 function executionParagraph(snapshot) {
-  const playbook = snapshot.context.activePlaybookId
   const habit = snapshot.guardrails.isMicroHabitMode
     ? ' Position size is reduced today so the priority stays on practicing the process.'
     : ''
-
-  let confirm
-  if (playbook === 'failed_auction_reversal') {
-    confirm =
-      'Before entering, wait for a 5-minute candle that tests the failed breakout area, rejects further extension, and closes back toward the prior range with solid participation—do not fade mid-candle while price is still accelerating.'
-  } else if (playbook === 'value_reclaim_mean_reversion') {
-    confirm =
-      'Before entering, wait for a 5-minute candle that reclaims back into yesterday’s range and closes with solid participation—do not buy or sell the poke while price is still outside and unfinished.'
-  } else if (playbook === 'range_breakout_squeeze') {
-    confirm =
-      'Before entering, wait for a 5-minute candle that holds outside yesterday’s range and closes with solid participation—do not chase the first tick of the break if acceptance is still unclear.'
-  } else {
-    confirm =
-      'Before entering, wait for a 5-minute candle that rejects lower prices and closes higher with solid participation—buying in the middle of a falling candle is usually too early.'
-  }
-
   return (
-    `${confirm} ` +
-    `If price breaks the plan’s invalidation level, or you reach the session loss limit, stand down for the rest of the watch window; ` +
-    `protecting the process matters more than forcing a trade today.${habit}`
+    `If price breaks the plan’s invalidation level, or you reach the session loss limit, stand down for the rest of the watch window. ` +
+    `Protecting the process matters more than forcing a trade today.${habit}`
   )
 }
 

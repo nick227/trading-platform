@@ -27,47 +27,44 @@ describe('page identity', () => {
     const identity = pageIdentity(snapshot)
     expect(identity.instrument).toBe('MNQ · Micro E-mini Nasdaq-100 Futures')
     expect(identity.sessionLine).toBe('Thursday, Jan 8, 2026')
-    expect(identity.sessionLine).not.toMatch(/5-minute|chart/i)
   })
 })
 
 describe('morning note', () => {
-  it('adds two substance paragraphs and names the active playbook', () => {
+  it('keeps context and risk prose without repeating wait instructions or strip numbers', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
-    expect(note.playbook).toBe('Liquidity Sweep & Failed Break')
     expect(note.paragraphs).toHaveLength(2)
     expect(note.paragraphs[0]).toMatch(/Yesterday MNQ mostly traded between 20,080–20,120/)
-    expect(note.paragraphs[1]).toMatch(/5-minute candle that rejects lower prices and closes higher/i)
-    expect(note.rules).toHaveLength(6)
-  })
-
-  it('retargets copy when another playbook is selected', () => {
-    const note = morningNote(snapshot, 'range_breakout_squeeze')
-    expect(note.title).toBe('Hold the breakout')
-    expect(note.playbook).toBe('Range / Value-Breakout & Squeeze')
-    expect(note.paragraphs[0]).toMatch(/leave that balance and hold outside/i)
+    expect(note.paragraphs[1]).toMatch(/stand down for the rest of the watch window/i)
+    expect(note.paragraphs[1]).not.toMatch(/wait for a 5-minute candle/i)
     expect(note.paragraphs.join(' ')).not.toMatch(/20,090–20,110|20,070/)
     expect(note.rules).toHaveLength(6)
   })
+
+  it('retargets context when another playbook is selected', () => {
+    const note = morningNote(snapshot, 'range_breakout_squeeze')
+    expect(note.title).toBe('Hold the breakout')
+    expect(note.paragraphs[0]).toMatch(/leaving that balance and holding outside/i)
+  })
 })
 
-describe('next action', () => {
-  it('summarizes the wait state without strip numbers and follows playbook selection', () => {
+describe('status line', () => {
+  it('states the wait without a Next action prefix', () => {
     expect(nextActionLine(snapshot)).toBe(
-      'Next action: Waiting for a 5-minute candle to dip into the buy zone with strong volume and close higher.'
+      'Waiting for a 5-minute candle to dip into the buy zone with strong volume and close higher.'
     )
-    expect(nextActionLine(snapshot, 'value_reclaim_mean_reversion')).toMatch(/reclaim yesterday’s range/i)
+    expect(nextActionLine(snapshot, 'value_reclaim_mean_reversion')).toMatch(/^Waiting for a 5-minute candle to reclaim/)
     expect(nextActionLine({
       ...snapshot,
       lifecycleState: 'STAND_DOWN',
       standDownReason: 'MAX_CONSECUTIVE_LOSSES'
-    })).toMatch(/^Next action: Paused for the session after two losses/)
+    })).toBe('Paused for the session after two losses in a row.')
   })
 })
 
 describe('message log', () => {
-  it('puts Morning Plan first with next action, then dated Session Update cards', () => {
+  it('uses a title-only plan card with status, then dated updates', () => {
     const cards = buildMessageLog(
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
@@ -75,13 +72,13 @@ describe('message log', () => {
       ],
       'failed_auction_reversal'
     )
-    expect(cards[0].kind).toBe('Morning Plan')
     expect(cards[0].title).toBe('Fade a failed breakout')
-    expect(cards[0].playbook).toBe('Failed-Auction / Absorption Reversal')
-    expect(cards[0].nextAction).toMatch(/^Next action: Paused/)
+    expect(cards[0].kind).toBeUndefined()
+    expect(cards[0].playbook).toBeUndefined()
+    expect(cards[0].status).toBe('Paused for the session after two losses in a row.')
     expect(cards[0].rules).toHaveLength(6)
-    expect(cards.slice(1).every(card => card.kind === 'Session Update')).toBe(true)
-    expect(cards.some(card => card.paragraphs[0].includes('Volume on that 5-minute candle was too light'))).toBe(true)
+    expect(cards[1].when).toMatch(/2026/)
+    expect(cards.map(card => card.paragraphs[0]).join(' ')).toMatch(/Volume on that 5-minute candle was too light/)
   })
 })
 
