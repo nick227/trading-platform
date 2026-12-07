@@ -921,16 +921,17 @@ export const engineClient = {
     return engineFetch(`/api/predictions/${encodeURIComponent(id)}/context?tenant_id=default`)
   },
 
-  // Bootstrap data for Orders page - combines multiple alpha-engine calls
+  // Stock page bootstrap (/api/engine/ticker/:symbol/dashboard). It does not request a
+  // recommendation: the page never rendered one, and Alpha Engine's recommendations are a retired,
+  // suppressed surface (AE_TP_UTILIZATION_AUDIT_2026-12-07 §5.4).
   async getBootstrapData(symbol, range = '1Y', interval = '1D') {
     try {
-      const [quote, stats, company, history, regime, recommendation] = await Promise.all([
+      const [quote, stats, company, history, regime] = await Promise.all([
         this.getQuote(symbol).catch(() => null),
         this.getStats(symbol).catch(() => null),
         this.getCompany(symbol).catch(() => null),
         this.getHistory(symbol, range, interval).catch(() => null),
-        this.getRegime(symbol).catch(() => null),
-        this.getTickerRecommendation(symbol).catch(() => null)
+        this.getRegime(symbol).catch(() => null)
       ])
 
       return {
@@ -939,8 +940,7 @@ export const engineClient = {
         company,
         history,
         regime,
-        alpha: null,
-        recommendation
+        alpha: null
       }
     } catch (error) {
       console.error(`Failed to load bootstrap data for ${symbol}:`, error)

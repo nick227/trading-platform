@@ -40,11 +40,3 @@ export function compactMoney(value) {
   return money(num)
 }
 
-export function readRecommendation(recommendation) {
-  const rec = recommendation?.recommendation ?? recommendation ?? null
-  if (!rec || typeof rec !== 'object') return null
-  const raw = Number(rec.confidence)
-  const confidence = !Number.isFinite(raw) ? null : raw <= 1 ? Math.round(raw * 100) : raw <= 100 ? Math.round(raw) : null
-  const thesis = Array.isArray(rec.explanations) ? rec.explanations : Array.isArray(rec.thesis) ? rec.thesis : typeof rec.thesis === 'string' ? [rec.thesis] : []
-  return { action: rec.action || null, confidence, thesis: thesis.filter(Boolean).slice(0, 3) }
-}
