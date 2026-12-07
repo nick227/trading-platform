@@ -60,11 +60,11 @@ describe('Auth returns people to where they were', () => {
     await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/u/ada?tab=lists'))
   })
 
-  it('after sign-in, falling back to Portfolio for an unsafe destination', async () => {
+  it('after sign-in, falling back to Dashboard for an unsafe destination', async () => {
     renderAuth('/auth?next=%2F%2Fevil.test')
     fireEvent.change(screen.getByLabelText('Email Address'), { target: { value: 'a@example.test' } })
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'password123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
-    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/portfolio'))
+    await waitFor(() => expect(screen.getByTestId('where')).toHaveTextContent('/dashboard'))
   })
 })

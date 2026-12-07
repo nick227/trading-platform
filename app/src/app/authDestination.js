@@ -1,7 +1,7 @@
 // One rule for where people go after signing in or creating an account:
-// back to where they were, otherwise Portfolio.
+// back to where they were, otherwise Dashboard.
 
-export const DEFAULT_DESTINATION = '/portfolio'
+export const DEFAULT_DESTINATION = '/dashboard'
 
 const AUTH_PREFIXES = ['/auth', '/login', '/register']
 
@@ -22,7 +22,7 @@ export function locationPath(location) {
 
 /**
  * Link to the auth page that returns to `next` afterwards.
- * The home page needs no `next`: Portfolio is already the right default from there.
+ * The home page needs no `next`: Dashboard is already the right default from there.
  */
 export function authPath(next, mode) {
   const params = new URLSearchParams()

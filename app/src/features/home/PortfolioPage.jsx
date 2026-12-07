@@ -14,6 +14,7 @@ import { useBotControls } from '../../ui/useBotControls'
 import { EmergencyBanner, useEmergencyStop } from '../../ui/Safety'
 import { money, sessionDate, shares, signedMoney, signedPct, tone } from '../../ui/format'
 import HoldingDetail from './HoldingDetail'
+import DashboardStrip from './DashboardStrip'
 import './portfolio-page.css'
 import { OPEN_ORDER_STATUSES } from '../../ui/status'
 
@@ -206,6 +207,7 @@ export default function PortfolioPage() {
       <button className="tl-btn tl-btn--quiet tl-btn--sm" type="button" onClick={load}
         disabled={state.status === 'loading'}>{state.status === 'loading' ? 'Refreshing…' : 'Refresh'}</button>
     </header>
+    <DashboardStrip />
 
     {state.status === 'loading' && !data && <p role="status">Loading portfolio…</p>}
     {state.status === 'error' && <div role="alert" className="tl-content-state tl-content-state--error">

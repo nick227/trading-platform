@@ -1,7 +1,10 @@
 import { Fragment } from 'react'
+import { Link } from 'react-router-dom'
 import { BLOCK_COPY, OUTCOME_LABEL, PLAYBOOK_LABEL, SKIP_LABEL, VIOLATION_LABEL, clock, rMultiple } from './copy.js'
+import { usePaperLine } from './PaperPulse'
 
 export default function DeskSummary({ snapshot, audit }) {
+  const book = usePaperLine()
   if (!audit) return null
   const process = audit.journal.filter(trade => trade.outcomeCategory !== 'RULE_VIOLATION')
   const broken = audit.journal.filter(trade => trade.outcomeCategory === 'RULE_VIOLATION')
@@ -9,8 +12,9 @@ export default function DeskSummary({ snapshot, audit }) {
   if (quiet && snapshot.lifecycleState !== 'AUDITED') return null
   return (
     <section className="tl-section" aria-labelledby="desk-summary-title">
-      <div className="tl-section-head"><h2 className="tl-section-title" id="desk-summary-title">Session record</h2></div>
+      <div className="tl-section-head"><h2 className="tl-section-title" id="desk-summary-title">Evening wrap</h2></div>
       <p className="tl-section-note">Locked playbook: {PLAYBOOK_LABEL[snapshot.context.activePlaybookId]}. Dollar drawdown is not applied.</p>
+      {book && <p>{book} <Link to="/portfolio">Open Portfolio</Link></p>}
       {snapshot.context.hourlyDriftNote && <p>{snapshot.context.hourlyDriftNote}</p>}
       <div className="tl-card-shell">
         <h3 className="tl-section-title">Process outcomes</h3>

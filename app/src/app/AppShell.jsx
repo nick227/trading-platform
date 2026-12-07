@@ -120,6 +120,7 @@ function AppLayout() {
   useEffect(() => {
     const routeNameMap = {
       '/': 'Home',
+      '/dashboard': 'Dashboard',
       '/portfolio': 'Portfolio',
       '/assets': 'Stocks',
       '/bots/new': 'New bot',
@@ -231,6 +232,7 @@ export function AppShell() {
         <Route path="/research-partners/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><OwnedAgentPage /></Suspense></Protected>} />
         <Route path="/research-partners" element={<Protected><Suspense fallback={<PageSkeleton />}><ResearchPartnerWorkspace /></Suspense></Protected>} />
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
+        <Route path="/dashboard" element={<Protected><Suspense fallback={<PageSkeleton />}><DeskPage /></Suspense></Protected>} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
         <Route path="/assets" element={<AssetsIndex />} />
         <Route path="/assets/:ticker" element={<Asset />} />
@@ -274,7 +276,7 @@ export function AppShell() {
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
-        <Route path="/session-desk" element={<Protected><Suspense fallback={<PageSkeleton />}><DeskPage /></Suspense></Protected>} />
+        <Route path="/session-desk" element={<Navigate to="/dashboard" replace />} />
         <Route path="/profile/bots" element={<Protected><ProgramsPage /></Protected>} />
         <Route path="/profile/programs" element={<Navigate to="/profile/bots" replace />} />
         <Route path="/profile/lists" element={<Protected><ListsPage /></Protected>} />

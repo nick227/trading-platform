@@ -3,6 +3,7 @@ import { get, post } from '../../api/client'
 import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskSummary from './DeskSummary'
+import PaperPulse from './PaperPulse'
 import { nightlyNote } from './briefing.js'
 import { dayHelperLines } from './dayHelper.js'
 import './sessionDesk.css'
@@ -54,7 +55,7 @@ export default function DeskPage() {
   return (
     <main className="tl-page">
       <header className="tl-header">
-        <h1 className="tl-title">Morning brief</h1>
+        <h1 className="tl-title">Dashboard</h1>
         {snapshot && <button type="button" className="tl-btn tl-btn--quiet" onClick={() => setSnapshot(null)}>Another session</button>}
       </header>
       {error && <p role="alert">{error}</p>}
@@ -96,6 +97,7 @@ export default function DeskPage() {
         </div>
       )}
       {snapshot && closed && <DeskSummary snapshot={snapshot} audit={audit} />}
+      {(!snapshot || !closed) && <PaperPulse />}
     </main>
   )
 }

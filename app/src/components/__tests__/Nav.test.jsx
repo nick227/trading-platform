@@ -22,19 +22,25 @@ const navLinks = () => screen.getAllByRole('link').filter((a) => a.classList.con
 const PUBLIC = ['Stocks', 'Analysts', 'Community', 'Alpha Engine']
 
 describe('Nav', () => {
-  it('shows the same public destinations before and after sign-in; sign-in adds Portfolio first', () => {
+  it('shows the same public destinations before and after sign-in; sign-in adds Dashboard and Portfolio', () => {
     authState.user = null
     renderNav()
     expect(navLinks()).toEqual(PUBLIC)
     cleanup()
     authState.user = { fullName: 'Ada' }
     renderNav()
-    expect(navLinks()).toEqual(['Portfolio', ...PUBLIC])
+    expect(navLinks()).toEqual(['Dashboard', 'Portfolio', ...PUBLIC])
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('href', '/dashboard')
     expect(screen.getByRole('link', { name: 'Analysts' })).toHaveAttribute('href', '/analysts')
     expect(screen.getByRole('link', { name: 'Alpha Engine' })).toHaveAttribute('href', '/alpha-engine')
     for (const removed of ['AI Trader', 'Admin', 'Research Partner', 'Sign in']) {
       expect(screen.queryByRole('link', { name: removed })).not.toBeInTheDocument()
     }
+  })
+
+  it('marks Dashboard as the current destination', () => {
+    renderNav('/dashboard')
+    expect(screen.getByRole('link', { name: 'Dashboard' })).toHaveAttribute('aria-current', 'page')
   })
 
   it('marks the current destination', () => {
@@ -92,7 +98,7 @@ describe('Nav', () => {
     fireEvent.click(button)
     expect(button).toHaveAttribute('aria-expanded', 'true')
     const account = screen.getByRole('list', { name: 'Your account' })
-    expect(within(account).getAllByRole('link').map((a) => a.textContent)).toEqual(['Your profile', 'Research Partner', 'Bots', 'Lists', 'Session desk', 'Account settings'])
+    expect(within(account).getAllByRole('link').map((a) => a.textContent)).toEqual(['Your profile', 'Research Partner', 'Bots', 'Lists', 'Account settings'])
     expect(within(account).getByRole('link', { name: 'Research Partner' })).toHaveAttribute('href', '/research-partners')
     expect(within(account).getByRole('link', { name: 'Bots' })).toHaveAttribute('href', '/profile/bots')
     expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()

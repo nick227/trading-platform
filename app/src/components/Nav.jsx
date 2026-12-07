@@ -5,18 +5,19 @@ import { authPath, locationPath } from '../app/authDestination'
 import ModeBadge from './ModeBadge'
 import AccountMenu from './AccountMenu'
 
-// Public destinations are the same before and after sign-in; signing in only adds Portfolio
-// (first) and the account menu.
+// Public destinations are the same before and after sign-in. Signing in adds Dashboard
+// and Portfolio, in that order, plus the account menu.
 const PUBLIC_DESTINATIONS = Object.freeze([
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/analysts', label: 'Analysts', match: p => p.startsWith('/analysts') || p.startsWith('/ai-stock-trader') },
   { path: '/profiles', label: 'Community', match: p => p.startsWith('/profiles') || p.startsWith('/u/') || p.startsWith('/lists') || p.startsWith('/strategies') },
   { path: '/alpha-engine', label: 'Alpha Engine', match: p => p.startsWith('/alpha-engine') },
 ])
+const DASHBOARD = { path: '/dashboard', label: 'Dashboard', match: p => p === '/dashboard' || p.startsWith('/dashboard/') }
 const PORTFOLIO = { path: '/portfolio', label: 'Portfolio', match: p => p === '/portfolio' }
 
 function destinationsFor(user) {
-  return user ? [PORTFOLIO, ...PUBLIC_DESTINATIONS] : [...PUBLIC_DESTINATIONS]
+  return user ? [DASHBOARD, PORTFOLIO, ...PUBLIC_DESTINATIONS] : [...PUBLIC_DESTINATIONS]
 }
 
 function Mark() {

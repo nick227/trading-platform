@@ -2,6 +2,7 @@
 // touch, so the click usually finds it ready. Each import() matches the lazy route in AppShell,
 // so both resolve to the same chunk.
 const PRELOAD = Object.freeze({
+  '/dashboard': () => import('../features/sessionDesk/DeskPage'),
   '/portfolio': () => import('../features/home/PortfolioPage'),
   '/assets': () => import('../features/AssetsIndex'),
   '/analysts': () => import('../features/ai/StockTraderDashboard'),
