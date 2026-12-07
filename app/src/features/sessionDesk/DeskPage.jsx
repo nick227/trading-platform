@@ -65,6 +65,7 @@ export default function DeskPage() {
         <>
           <div className="desk-strip">
             <strong>{LIFECYCLE_LABEL[snapshot.lifecycleState]}</strong>
+            <span>{PLAYBOOK_LABEL[snapshot.context.activePlaybookId]}</span>
             <span>Losses {snapshot.guardrails.consecutiveLosses}/{snapshot.guardrails.maxConsecutiveLosses}</span>
             <span>{Math.max(0, snapshot.guardrails.sessionWindowMinutes - snapshot.guardrails.elapsedMinutes)}m left</span>
             <span>Floor {snapshot.guardrails.minFiveMinVolume}</span>
@@ -107,6 +108,14 @@ export default function DeskPage() {
                 </div>
               )}
               <button type="button" className="tl-btn" disabled={busy || snapshot.lifecycleState === 'PRE_MARKET_LOCK' || snapshot.lifecycleState === 'AUDITED'} onClick={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/step-bar`, {}))}>Step bar</button>
+              {!stoodDown && snapshot.lifecycleState !== 'AUDITED' && snapshot.lifecycleState !== 'PRE_MARKET_LOCK' && (
+                <button type="button" className="tl-btn tl-btn--primary" disabled={busy} onClick={async () => {
+                  const next = await run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'audit' }))
+                  if (!next) return
+                  setView('audit')
+                  setAudit(await get(`/session-desk/sessions/${snapshot.sessionId}/audit`))
+                }}>Record post-session audit</button>
+              )}
               {!stoodDown && snapshot.lifecycleState !== 'AUDITED' && (
                 <button type="button" className="tl-btn tl-btn--quiet" disabled={busy || snapshot.lifecycleState === 'PRE_MARKET_LOCK'} onClick={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'manual' }))}>Stand down</button>
               )}
@@ -118,7 +127,10 @@ export default function DeskPage() {
           )}
           {view === 'audit' && audit && (
             <section>
+              <p>Locked playbook {PLAYBOOK_LABEL[snapshot.context.activePlaybookId]}</p>
+              {snapshot.context.hourlyDriftNote && <p>{snapshot.context.hourlyDriftNote}</p>}
               <h2 className="tl-section-title">Process and rule violations</h2>
+              {audit.journal.length === 0 && <p>No journal trades.</p>}
               <ul className="desk-gates">
                 {audit.journal.filter(trade => trade.outcomeCategory !== 'RULE_VIOLATION').map(trade => (
                   <li key={trade.id}><span>{trade.direction} {trade.outcomeCategory ?? 'Open'}</span><span>{trade.realizedR == null ? 'Open' : `${trade.realizedR}R`}</span></li>
@@ -133,7 +145,7 @@ export default function DeskPage() {
               <h2 className="tl-section-title">Skipped setups</h2>
               <ul className="desk-gates">
                 {audit.skipped.map(skip => (
-                  <li key={`${skip.candidatePlaybook}-${skip.blockedByGate}`}><span>{PLAYBOOK_LABEL[skip.candidatePlaybook]} · {skip.blockedByGate}</span><span className="desk-badge">Hypothetical</span><span>{skip.hypotheticalR ?? '—'}</span></li>
+                  <li key={`${skip.candidatePlaybook}-${skip.blockedByGate}`}><span>{PLAYBOOK_LABEL[skip.candidatePlaybook]} · {skip.blockedByGate}</span><span className="desk-badge">Hypothetical</span><span>{skip.hypotheticalR == null ? '—' : Number(skip.hypotheticalR).toFixed(4)}</span></li>
                 ))}
               </ul>
             </section>
