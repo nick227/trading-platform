@@ -12,20 +12,29 @@ import { researchBudgets } from '../services/researchWorkflows/budgets.js'
 import { runResearchSession, researchModel } from '../services/researchWorkflows/runner.js'
 import { syncExpectationGrades } from '../services/researchWorkflows/gradeSync.js'
 import { runOriginalSourceWorkflows } from '../services/researchSources/productionPipeline.js'
+import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
 
 export const RESEARCH_WORKFLOW_CRON = '30 19 * * 1-5' // 7:30 PM ET, after Alpha Engine's nightly publish
 
 export async function runResearchWorkflows({
   handles = Object.keys(PERSONALITY_METHODOLOGIES), engine = engineClient, provider = null, env = process.env,
-  prismaClient = prisma, governorFor = null, session = null, force = false, log = console
+  prismaClient = prisma, governorFor = null, session = null, force = false, log = console,
+  // P4: the scheduled run starts original-source research separately (jobs/scheduledResearch.js), so it does not wait
+  // for Alpha Engine readiness. Direct callers keep the combined run.
+  includeOriginalSource = true, now = () => new Date()
 } = {}) {
   if (env.ENABLE_RESEARCH_WORKFLOWS !== 'true') return { status: 'disabled', runs: [] }
   const budgets = researchBudgets(Object.keys(PERSONALITY_METHODOLOGIES), env) // throws on an over-ceiling configuration
   researchModel(env) // throws when a non-default model has no prices configured
   const at = session ?? (await engine.getResearchConsole('summary').catch(() => null))?.lifecycle?.market_session
   if (!at) {
-    log.warn('[research_workflows] Alpha Engine session unavailable; skipping tonight')
-    return { status: 'engine_unavailable', runs: [] }
+    log.warn('[research_workflows] Alpha Engine session unavailable; skipping the Alpha Engine analysts tonight')
+    // Original-source research does not depend on Alpha Engine: it still runs for the exchange session.
+    if (!includeOriginalSource || env.ENABLE_ORIGINAL_SOURCE_RESEARCH === 'false') return { status: 'engine_unavailable', runs: [] }
+    const originalSource = await runOriginalSourceWorkflows({
+      session: getExpectedCompletedExchangeSession(now()), handles, provider: provider ?? getProvider('openai'), prismaClient, engine, env, log
+    }).catch(error => ({ status: 'error', reason: error?.message ?? String(error), runs: [] }))
+    return { status: 'engine_unavailable', runs: [], originalSource }
   }
   // Alpha Engine grades the expectations that came due before anyone writes, so each analyst
   // reads tonight's grades as evidence. Grading needs no model call and no budget.
@@ -46,6 +55,7 @@ export async function runResearchWorkflows({
     runs.push({ handle, status: run.status, reason: run.reason })
     log.log(`[research_workflows] ${handle} ${at}: ${run.status}${run.reason ? ` (${run.reason})` : ''}`)
   }
+  if (!includeOriginalSource) return { status: 'ran', session: at, grading, runs }
   const originalSource = await runOriginalSourceWorkflows({
     session: at,
     handles,

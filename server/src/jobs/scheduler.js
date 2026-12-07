@@ -7,6 +7,11 @@ import { runRegimeSnapshot } from './regimeSnapshotJob.js'
 import { runAiPaperFleet } from './aiPaperFleetJob.js'
 import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
 import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
+import prisma from '../loaders/prisma.js'
+import { trackJob } from './jobRuns.js'
+
+// P4: record every scheduled execution (ScheduledJobRun); the job itself, its result and its errors are unchanged.
+const tracked = (jobId, run) => () => trackJob(prisma, { jobId }, run)
 
 export const REGIME_SNAPSHOT_CRON = '15 16 * * 1-5'
 export const RESEARCH_MONITOR_CRON = '20 17 * * 1-5'
@@ -40,7 +45,7 @@ export function saveResearchMonitorEnabled(enabled) {
 function armResearchMonitor(cron) {
   if (researchMonitorArmed || process.env.ENABLE_RESEARCH_PARTNER_MONITORING !== 'true') return
   researchMonitorArmed = true
-  cron.schedule(RESEARCH_MONITOR_CRON, () => runResearchPartnerMonitorJob().catch((err) => {
+  cron.schedule(RESEARCH_MONITOR_CRON, () => tracked('research_partner_monitor', () => runResearchPartnerMonitorJob())().catch((err) => {
     console.error('[scheduler] Research Partner monitor failed:', err?.message ?? err)
   }), { timezone: TASK_TIMEZONE })
 }
@@ -118,28 +123,32 @@ async function startCronSchedulers() {
     return false
   }
 
-  cron.schedule(AI_FLEET_CLOCK.open.cron, () => runAiPaperFleet({ pass: 'open' }).catch(err => {
+  cron.schedule(AI_FLEET_CLOCK.open.cron, () => tracked('ai_fleet_open', () => runAiPaperFleet({ pass: 'open' }))().catch(err => {
     console.error('[scheduler] AI fleet open pass error:', err?.message ?? err)
   }), { timezone: AI_FLEET_CLOCK.timezone })
 
   // Once daily at 4:15 PM ET, Mon–Fri.
-  cron.schedule(REGIME_SNAPSHOT_CRON, () => runRegimeSnapshot(DEFAULT_SYMBOLS), {
+  cron.schedule(REGIME_SNAPSHOT_CRON, () => tracked('regime_snapshot', () => runRegimeSnapshot(DEFAULT_SYMBOLS))().catch(err => {
+    console.error('[scheduler] regime snapshot error:', err?.message ?? err)
+  }), {
     timezone: 'America/New_York'
   })
 
   // Bars publish around 22:00 UTC. Research then, and retry later. The close pass is idempotent per session.
   for (const [hour, minute] of AI_POST_CLOSE_TIMES) {
-    cron.schedule(`${minute} ${hour} * * 1-5`, () => runAiPaperFleet({ pass: 'close' }).catch(err => {
+    cron.schedule(`${minute} ${hour} * * 1-5`, () => tracked('ai_fleet_close', () => runAiPaperFleet({ pass: 'close' }))().catch(err => {
       console.error('[scheduler] AI fleet close pass error:', err?.message ?? err)
     }), { timezone: AI_FLEET_CLOCK.timezone })
   }
 
   // Research workflows (theses, questions, findings) for the platform personalities. Opt-in.
   if (process.env.ENABLE_RESEARCH_WORKFLOWS === 'true') {
-    cron.schedule('30 19 * * 1-5', () => import('./researchWorkflowJob.js')
-      .then(m => m.runResearchWorkflows())
+    // P4: original-source research starts at once; the Alpha Engine analysts wait for readiness (bounded retries).
+    cron.schedule('30 19 * * 1-5', () => import('./scheduledResearch.js')
+      .then(m => m.runScheduledResearch())
+      .then(r => console.log('[scheduler] research:', JSON.stringify(r)))
       .catch(err => console.error('[scheduler] research workflows error:', err?.message ?? err)), { timezone: 'America/New_York' })
-    console.log('[scheduler] research workflows scheduled (7:30 PM ET, Mon–Fri)')
+    console.log('[scheduler] research workflows scheduled (7:30 PM ET, Mon–Fri; analysts wait for Alpha Engine readiness)')
   }
 
   // Read-only evidence checks are separately opt-in, never paid LLM calls.
@@ -162,7 +171,7 @@ async function startCronSchedulers() {
   }
 
   // Once daily at 2:00 AM ET, every day.
-  cron.schedule(BACKFILL_RECONCILER_CRON, () => runBackfillReconciler(), {
+  cron.schedule(BACKFILL_RECONCILER_CRON, () => tracked('backfill_reconciler', () => runBackfillReconciler())().catch(() => {}), {
     timezone: 'America/New_York'
   })
 

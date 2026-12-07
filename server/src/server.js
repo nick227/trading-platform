@@ -4,6 +4,7 @@ import registerRoutes from './loaders/routes.js'
 import prisma from './loaders/prisma.js'
 import { startSchedulers } from './jobs/scheduler.js'
 import { warmCache } from './clients/engine.js'
+import { startEngineReadMeter } from './clients/engineReadMeter.js'
 import { ensurePlatformFleet } from './services/platformFleetService.js'
 import { adoptPlatformPersonalities } from './services/community/platformPersonalities.js'
 
@@ -11,6 +12,7 @@ async function start() {
   const app = await createApp()
 
   await registerRoutes(app)
+  startEngineReadMeter(prisma, { process: 'api' })
   await startSchedulers()
 
   // One-time, append-only correction of AI books whose opening cash absorbed their fills.

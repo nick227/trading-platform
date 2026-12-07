@@ -6,6 +6,7 @@ import defaultPrisma from '../loaders/prisma.js'
 import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services/alphaEngineSessions.js'
 import { tradingPlatformSecurityFlags } from '../services/securities/securityIdentity.js'
 import { evidenceUsage } from '../services/evidence/evidenceUsage.js'
+import { scheduleReport } from '../services/scheduling/scheduleReport.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -19,6 +20,8 @@ import { evidenceUsage } from '../services/evidence/evidenceUsage.js'
  *   GET /securities      public   canonical identity and coverage (alpha-engine-securities/v1), with Trading
  *                                 Platform's own simulation eligibility and Stocks directory membership
  *   GET /securities/:symbol public one security by any spelling
+ *   GET /schedule        public   scheduling dependencies, readiness, freshness, execution history and the regime timing
+ *                                 comparison (tradeloom-schedule/v1)
  *   GET /usage           public   observed use of Alpha Engine outputs (tradeloom-evidence-usage/v1): offered, cited
  *                                 and applied per output and session; counts only
  * Nothing here writes to the engine. Each response carries only what the page shows.
@@ -96,6 +99,16 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
   const KINDS = new Set(['company', 'etf', 'index', 'future', 'crypto', 'other'])
   const bool = (v) => (v === 'true' ? true : v === 'false' ? false : undefined)
   const tpFlags = opts.securityFlags ?? (() => tradingPlatformSecurityFlags(db))
+
+  const rememberSchedule = opts.scheduleCache ?? cache(60 * 1000)
+  app.get('/schedule', async (request, reply) => {
+    try {
+      return { data: await rememberSchedule('schedule', () => scheduleReport({ prisma: db, engine })) }
+    } catch (err) {
+      request.log?.warn?.({ err: err.message }, 'schedule_report_failed')
+      return reply.code(503).send({ error: 'schedule_unavailable' })
+    }
+  })
 
   const rememberUsage = opts.usageCache ?? cache(5 * 60 * 1000)
   app.get('/usage', async (request, reply) => {
