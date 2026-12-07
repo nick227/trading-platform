@@ -397,6 +397,7 @@ model User {
   createdAt             DateTime               @default(now())
   subscription          Subscription?
   defaultPaperPortfolio DefaultPaperPortfolio?
+  sessionBudgetProfiles SessionBudgetProfile[]
 }
 
 // Immutable audit log of administrative actions and operational mutations
@@ -1679,4 +1680,121 @@ model ResearchRun {
 
   @@unique([ownerKind, ownerId, session])
   @@index([ownerKind, ownerId, createdAt])
+}
+
+/// Session Desk budget. Not a Portfolio. The only platform relation is User.
+model SessionBudgetProfile {
+  id                     String   @id @default(cuid()) @db.VarChar(191)
+  userId                 String   @db.VarChar(191)
+  user                   User     @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name                   String   @db.VarChar(80)
+  profileKind            String   @db.VarChar(16) // PROP_EVAL | PROP_FUNDED | PERSONAL
+  startingBalance        Decimal  @db.Decimal(12, 2)
+  maxDrawdownLimit       Decimal  @db.Decimal(12, 2)
+  dailyLossLimit         Decimal  @db.Decimal(12, 2)
+  maxConsecutiveLosses   Int      @default(2)
+  sessionDurationMinutes Int      @default(90)
+  minFiveMinVolume       Int      @default(20000)
+  isMicroHabitMode       Boolean  @default(false)
+  sessions               SessionDeskSession[]
+
+  @@index([userId])
+}
+
+/// Deterministic replay fixture. Bars, footprints, and naive GEX levels stay on this row.
+model ReplayPack {
+  id              String   @id @db.VarChar(64)
+  slug            String   @unique @db.VarChar(64)
+  title           String   @db.VarChar(120)
+  symbol          String   @db.VarChar(16)
+  structureState  String   @db.VarChar(16) // value_up | value_down | balanced
+  volatilityState String   @db.VarChar(20) // positive_gamma | negative_gamma | neutral
+  calculationType String   @db.VarChar(16) // naive
+  isProxy         Boolean
+  isReplay        Boolean  @default(true)
+  levelsJson      Json
+  barsJson        Json
+  footprintsJson  Json
+  sessions        SessionDeskSession[]
+}
+
+model SessionDeskSession {
+  id                 String    @id @default(cuid()) @db.VarChar(191)
+  budgetProfileId    String    @db.VarChar(191)
+  budgetProfile      SessionBudgetProfile @relation(fields: [budgetProfileId], references: [id], onDelete: Restrict)
+  replayPackId       String    @db.VarChar(64)
+  replayPack         ReplayPack @relation(fields: [replayPackId], references: [id], onDelete: Restrict)
+  sessionDate        DateTime
+  lifecycleState     String    @db.VarChar(24) // PRE_MARKET_LOCK | WAITING_FOR_ZONE | IN_ZONE | ACTIVE_TRADE | EVALUATE | STAND_DOWN | AUDITED
+  standDownReason    String?   @db.VarChar(32) // MAX_CONSECUTIVE_LOSSES | SESSION_CUTOFF | RULE_VIOLATION | MANUAL
+  structureState     String    @db.VarChar(16)
+  volatilityState    String    @db.VarChar(20)
+  activePlaybookId   String    @db.VarChar(40)
+  suppressedJson     Json
+  zoneLow            Decimal   @db.Decimal(12, 4)
+  zoneHigh           Decimal   @db.Decimal(12, 4)
+  hardInvalidation   Decimal   @db.Decimal(12, 4)
+  vah                Decimal   @db.Decimal(12, 4)
+  poc                Decimal   @db.Decimal(12, 4)
+  val                Decimal   @db.Decimal(12, 4)
+  gammaFlip          Decimal?  @db.Decimal(12, 4)
+  callWall           Decimal?  @db.Decimal(12, 4)
+  putWall            Decimal?  @db.Decimal(12, 4)
+  gexCalculationType String    @db.VarChar(16) // naive
+  consecutiveLosses  Int       @default(0)
+  planLockedAt       DateTime?
+  gateEvaluations    GateEvaluation[]
+  journalTrades      JournalTrade[]
+  skippedSetups      SkippedSetup[]
+
+  @@index([budgetProfileId])
+  @@index([replayPackId])
+}
+
+model GateEvaluation {
+  id                  String   @id @default(cuid()) @db.VarChar(191)
+  sessionId           String   @db.VarChar(191)
+  session             SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  barTimestamp        DateTime
+  cadence             String   @db.VarChar(16) // MORNING | HOURLY | FIVE_MIN
+  regimeAligned       Boolean
+  inTargetLocation    Boolean
+  participationPassed Boolean
+  flowConfirmed       Boolean
+  overallStatus       String   @db.VarChar(8) // PASS | BLOCKED
+  blockReason         String?  @db.VarChar(32)
+
+  @@index([sessionId])
+}
+
+model JournalTrade {
+  id              String    @id @default(cuid()) @db.VarChar(191)
+  sessionId       String    @db.VarChar(191)
+  session         SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  playbookId      String    @db.VarChar(40)
+  direction       String    @db.VarChar(8) // LONG | SHORT
+  entryPrice      Decimal   @db.Decimal(12, 4)
+  stopPrice       Decimal   @db.Decimal(12, 4)
+  targetPrice     Decimal   @db.Decimal(12, 4)
+  exitPrice       Decimal?  @db.Decimal(12, 4)
+  realizedR       Decimal?  @db.Decimal(8, 4)
+  outcomeCategory String    @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION
+  violationTag    String?   @db.VarChar(24) // EARLY_ANTICIPATION | LOW_VOLUME | POST_CUTOFF | MOVED_STOP | OVERSIZED
+  enteredAt       DateTime
+  exitedAt        DateTime?
+
+  @@index([sessionId])
+}
+
+model SkippedSetup {
+  id                String   @id @default(cuid()) @db.VarChar(191)
+  sessionId         String   @db.VarChar(191)
+  session           SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+  timestamp         DateTime
+  candidatePlaybook String   @db.VarChar(40)
+  blockedByGate     String   @db.VarChar(16) // REGIME | LOCATION | PARTICIPATION | FLOW | STAND_DOWN
+  referencePrice    Decimal  @db.Decimal(12, 4)
+  hypotheticalR     Decimal? @db.Decimal(8, 4)
+
+  @@index([sessionId])
 }
