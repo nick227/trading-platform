@@ -1,4 +1,4 @@
-import { BLOCK_COPY, STAND_DOWN_LABEL, price } from './copy.js'
+import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
 
 const MEANING = {
@@ -23,6 +23,10 @@ function rangeOf(chart) {
   return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
 }
 
+export function strategyTitle(playbookId) {
+  return PLAYBOOK_LABEL[playbookId] ?? 'Session Plan'
+}
+
 export function formatSessionDay(sessionDate) {
   if (!sessionDate) return 'Session date pending'
   return new Date(`${sessionDate}T12:00:00.000Z`).toLocaleDateString('en-US', {
@@ -43,6 +47,17 @@ export function formatCardWhen(isoStamp, sessionDate) {
   return `${day} · ${time}`
 }
 
+function planRules(snapshot) {
+  const { chart, guardrails } = snapshot
+  return [
+    { label: 'Target Zone', value: zoneOf(chart) },
+    { label: 'Stop', value: price(chart.hardInvalidation) },
+    { label: 'Min Volume', value: price(guardrails.minFiveMinVolume) },
+    { label: 'Window', value: `${guardrails.sessionWindowMinutes}m` },
+    { label: 'Max Losses', value: String(guardrails.maxConsecutiveLosses) }
+  ]
+}
+
 function morningBody(snapshot) {
   const { chart, context, guardrails } = snapshot
   const symbol = snapshot.symbol ?? 'This market'
@@ -55,7 +70,7 @@ function morningBody(snapshot) {
     : ''
   return [
     `This morning on ${symbol}, price is working inside the ${rangeOf(chart)} value area, with the midpoint near ${price(chart.valueArea.poc)}. The plan is ${meaning}. Look for price to work the ${zone} band, and treat anything below ${stop} as the end of the idea.`,
-    `${wait} Session limits are a maximum of ${guardrails.maxConsecutiveLosses} losses, a ${guardrails.sessionWindowMinutes}-minute window, and a ${price(guardrails.minFiveMinVolume)}-contract minimum on the five-minute bar.${habit}`
+    `${wait}${habit}`
   ]
 }
 
@@ -83,17 +98,20 @@ export function pageIdentity(snapshot) {
 
 /** Frozen morning plan fields used by the message log. */
 export function morningNote(snapshot) {
+  const frozen = {
+    ...snapshot,
+    lifecycleState: 'PRE_MARKET_LOCK',
+    standDownReason: null,
+    context: { ...snapshot.context, hourlyDriftNote: null },
+    fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
+    guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
+  }
   return {
     instrument: instrumentLabel(snapshot.symbol),
     sessionLine: pageIdentity(snapshot).sessionLine,
-    paragraphs: morningBody({
-      ...snapshot,
-      lifecycleState: 'PRE_MARKET_LOCK',
-      standDownReason: null,
-      context: { ...snapshot.context, hourlyDriftNote: null },
-      fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
-      guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
-    }),
+    title: strategyTitle(snapshot.context.activePlaybookId),
+    paragraphs: morningBody(frozen),
+    rules: planRules(frozen),
     provenance: snapshot.provenance?.isProxy
       ? 'These prices come from a recorded replay session and stand in for the live contract.'
       : snapshot.provenance?.isReplay

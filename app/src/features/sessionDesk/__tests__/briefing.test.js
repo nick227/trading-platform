@@ -31,20 +31,26 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('writes full sentences without strategy-name colons or quips', () => {
+  it('writes full sentences and keeps limits in a rule strip', () => {
     const note = morningNote(snapshot)
+    expect(note.title).toBe('Range Reversal (Fade)')
     expect(note.paragraphs[0]).toMatch(/This morning on MNQ/)
     expect(note.paragraphs[0]).toMatch(/20,080–20,120/)
     expect(note.paragraphs[0]).toMatch(/mean-reversion pullback/)
-    expect(note.paragraphs[0]).toMatch(/20,090–20,110/)
-    expect(note.paragraphs[0]).toMatch(/below 20,070/)
     expect(note.paragraphs.join(' ')).not.toMatch(/Range Reversal \(Fade\):/)
-    expect(note.paragraphs.join(' ')).not.toMatch(/Liquidity-Sweep|Standing aside is the default|dead through/i)
+    expect(note.paragraphs.join(' ')).not.toMatch(/Session limits are a maximum/)
+    expect(note.rules).toEqual([
+      { label: 'Target Zone', value: '20,090–20,110' },
+      { label: 'Stop', value: '20,070' },
+      { label: 'Min Volume', value: '20,000' },
+      { label: 'Window', value: '90m' },
+      { label: 'Max Losses', value: '2' }
+    ])
   })
 })
 
 describe('message log', () => {
-  it('builds dated morning and update cards', () => {
+  it('builds dated morning and update cards with strategy titles', () => {
     const cards = buildMessageLog(
       { ...snapshot, lifecycleState: 'STAND_DOWN', standDownReason: 'MAX_CONSECUTIVE_LOSSES' },
       [
@@ -52,9 +58,10 @@ describe('message log', () => {
       ]
     )
     expect(cards[0].kind).toBe('Session Update')
+    expect(cards[0].title).toBe('Range Reversal (Fade)')
     expect(cards[0].when).toMatch(/Jan 8, 2026/)
     expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).paragraphs.length).toBe(2)
+    expect(cards.at(-1).rules.length).toBe(5)
   })
 })
 

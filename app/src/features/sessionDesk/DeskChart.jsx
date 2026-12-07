@@ -7,7 +7,18 @@ function readout(bar) {
   return `Open ${price(bar.open)} · High ${price(bar.high)} · Low ${price(bar.low)} · Close ${price(bar.close)} · Volume ${price(bar.volume)}`
 }
 
-/** Bars on the left, price pills pinned to an 84px spine on the right. */
+function legendItems(chart) {
+  const zone = `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
+  const range = `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
+  return [
+    { tone: 'zone', label: `Target Zone (${zone})` },
+    { tone: 'invalid', label: `Stop / Invalidation (${price(chart.hardInvalidation)})` },
+    { tone: 'poc', label: `Prior Midpoint (${price(chart.valueArea.poc)})` },
+    { tone: 'value', label: `Prior Range (${range})` }
+  ]
+}
+
+/** Bars on the left, tagged price pills on a 104px spine. */
 export default function DeskChart({ chart }) {
   const layout = layoutChart(chart)
   const review = layout.bars.find(bar => bar.isBarUnderReview) ?? layout.bars.at(-1) ?? null
@@ -21,6 +32,14 @@ export default function DeskChart({ chart }) {
   }
   return (
     <figure className="desk-chart">
+      <ul className="desk-legend" aria-label="Chart key">
+        {legendItems(chart).map(item => (
+          <li key={item.label} className="desk-legend-item">
+            <span className={`desk-swatch desk-swatch--${item.tone}`} aria-hidden="true" />
+            <span>{item.label}</span>
+          </li>
+        ))}
+      </ul>
       <p className="desk-readout">{readout(active)}</p>
       <div className="desk-figure">
         <div className="desk-plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
@@ -42,7 +61,12 @@ export default function DeskChart({ chart }) {
               </g>
             ))}
           </svg>
-          {review && <span className="desk-pointer" style={{ left: `${review.x}%`, top: review.highY - 8 }} />}
+          {review && (
+            <>
+              <span className="desk-latest" style={{ left: `${review.x}%` }}>Latest Bar</span>
+              <span className="desk-pointer" style={{ left: `${review.x}%`, top: review.highY - 8 }} />
+            </>
+          )}
         </div>
         <div className="desk-spine">
           {layout.levels.map(level => (
@@ -50,7 +74,10 @@ export default function DeskChart({ chart }) {
               {level.nudged && (
                 <span className={`desk-elbow desk-elbow--${level.tone}`} style={{ top: level.lineY, height: level.labelY - level.lineY }} />
               )}
-              <span className={`desk-pill desk-pill--${level.tone}`} style={{ top: level.labelY - 9 }} aria-label={`${level.name} ${level.tag}`}>{level.tag}</span>
+              <span className={`desk-pill desk-pill--${level.tone}`} style={{ top: level.labelY - 9 }} aria-label={`${level.name} ${level.tag}`}>
+                <span className="desk-pill-role">{level.role}</span>
+                <span className="desk-pill-price">{level.tag}</span>
+              </span>
             </span>
           ))}
         </div>

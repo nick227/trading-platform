@@ -12,16 +12,19 @@ const chart = {
 }
 
 describe('desk candlestick', () => {
-  it('keeps a full-word readout and leaves strategy prescription off the chart', () => {
+  it('explains the chart with a legend, tagged pills, and a latest-bar label', () => {
     render(<DeskChart chart={chart} />)
     expect(screen.getByRole('img', { name: /target zone, value area, and invalidation/i })).toBeInTheDocument()
+    expect(screen.getByText('Target Zone (21,322–21,348)')).toBeInTheDocument()
+    expect(screen.getByText('Stop / Invalidation (21,295)')).toBeInTheDocument()
+    expect(screen.getByText('Prior Midpoint (21,420)')).toBeInTheDocument()
+    expect(screen.getByText('Prior Range (21,365–21,480)')).toBeInTheDocument()
+    expect(screen.getByText('Latest Bar')).toBeInTheDocument()
     expect(screen.getByText(/Open 21,355 · High 21,362 · Low 21,322 · Close 21,348 · Volume 31,000/)).toBeInTheDocument()
+    expect(screen.getByLabelText('Value area high 21,480')).toHaveTextContent(/VAH/)
+    expect(screen.getByLabelText('Invalidation 21,295')).toHaveTextContent(/STOP/)
     expect(screen.queryByText(/Replay/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Under Review/)).not.toBeInTheDocument()
-    expect(screen.queryByText(/Range Reversal/)).not.toBeInTheDocument()
-    expect(screen.getByLabelText('Value area high 21,480')).toBeInTheDocument()
-    expect(screen.getByLabelText('Invalidation 21,295')).toBeInTheDocument()
-    expect(screen.queryByText(/Gamma flip/)).not.toBeInTheDocument()
   })
 
   it('separates price pills that would land on the same row', () => {

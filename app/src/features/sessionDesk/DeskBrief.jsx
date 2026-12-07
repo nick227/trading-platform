@@ -11,13 +11,28 @@ export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, 
       {cards.map(card => (
         <article key={card.id} className="desk-message">
           <header className="desk-message-head">
-            <p className="desk-message-kind">{card.kind}</p>
+            <div className="desk-message-lead">
+              <span className="desk-message-badge">{card.kind}</span>
+              {card.title && <span className="desk-message-title">{card.title}</span>}
+            </div>
             <p className="desk-message-when">{card.when}</p>
           </header>
-          {card.paragraphs.map(paragraph => (
-            <p key={paragraph} className="desk-message-body">{paragraph}</p>
-          ))}
-          {card.footer && <p className="desk-provenance">{card.footer}</p>}
+          <div className="desk-message-main">
+            {card.paragraphs.map(paragraph => (
+              <p key={paragraph} className="desk-message-body">{paragraph}</p>
+            ))}
+            {card.rules?.length > 0 && (
+              <dl className="desk-rule-strip">
+                {card.rules.map(rule => (
+                  <div key={rule.label} className="desk-rule">
+                    <dt>{rule.label}</dt>
+                    <dd>{rule.value}</dd>
+                  </div>
+                ))}
+              </dl>
+            )}
+            {card.footer && <p className="desk-provenance">{card.footer}</p>}
+          </div>
         </article>
       ))}
       <div className="desk-actions">

@@ -1,4 +1,4 @@
-import { formatCardWhen, liveStatus, morningNote } from './briefing.js'
+import { formatCardWhen, liveStatus, morningNote, strategyTitle } from './briefing.js'
 import { dayHelperLines } from './dayHelper.js'
 
 /** Dated message cards for the session, newest first so history scrolls downward. */
@@ -11,6 +11,7 @@ export function buildMessageLog(snapshot, gates) {
     cards.push({
       id: line.id,
       kind: 'Session Update',
+      title: strategyTitle(snapshot.context.activePlaybookId),
       when: formatCardWhen(line.at, snapshot.sessionDate),
       paragraphs: [line.text]
     })
@@ -26,6 +27,7 @@ export function buildMessageLog(snapshot, gates) {
     cards.push({
       id: 'status-now',
       kind: 'Session Update',
+      title: strategyTitle(snapshot.context.activePlaybookId),
       when: formatCardWhen(snapshot.chart?.bars?.find(bar => bar.isBarUnderReview)?.timestamp, snapshot.sessionDate),
       paragraphs: [status]
     })
@@ -34,8 +36,10 @@ export function buildMessageLog(snapshot, gates) {
   cards.push({
     id: 'morning-plan',
     kind: 'Morning Plan',
+    title: note.title,
     when: formatCardWhen(null, snapshot.sessionDate),
     paragraphs: note.paragraphs,
+    rules: note.rules,
     footer: note.provenance
   })
 
