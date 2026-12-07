@@ -112,4 +112,4 @@ No desk code path creates or updates `Portfolio`, `Bot`, `BotRule`, `Execution`,
 Documented in doc 08. Not built in Weeks 1–4.
 
 - **Phase 2.** One read-only line on the Morning Brief: `getRegime` for SPY or QQQ, including `asOf`. It does not change routing, gates, or stand-down.
-- **Phase 3.** A narrator may paraphrase stored lock, gate, and tag fields after the lock exists. If the paraphrase changes a number, the paraphrase is dropped. A desk-only bar view is considered only after a replay review shows the checklist cannot carry the decision.
+- **Phase 3.** A narrator may paraphrase stored lock, gate, and tag fields after the lock exists. If the paraphrase changes a number, the paraphrase is dropped. The desk candlestick is a Week 3 view of those stored levels (doc 05), not a later decision. Recommendations, publications, and fundamentals stay off the desk.
