@@ -16,6 +16,16 @@ function iso(value) {
   return value instanceof Date ? value.toISOString() : new Date(value).toISOString()
 }
 
+function sessionDay(value) {
+  const stamp = iso(value)
+  return stamp ? stamp.slice(0, 10) : null
+}
+
+function timeframeOf(pack) {
+  const bar = pack?.bars?.find(item => item.timeframe) ?? pack?.bars?.[0]
+  return bar?.timeframe ?? '5m'
+}
+
 export function lifecycleAfterStep({ standDownReason, gate, openTrade }) {
   if (standDownReason) return 'STAND_DOWN'
   if (openTrade) return 'ACTIVE_TRADE'
@@ -36,6 +46,9 @@ export function buildSnapshot(session, pack) {
   return {
     sessionId: session.id,
     packSlug: pack?.slug ?? null,
+    symbol: pack?.symbol ?? null,
+    sessionDate: sessionDay(session.sessionDate),
+    timeframe: timeframeOf(pack),
     lifecycleState: session.lifecycleState,
     standDownReason: session.standDownReason ?? null,
     provenance: {

@@ -1,8 +1,8 @@
 export const PLAYBOOK_LABEL = {
-  failed_auction_reversal: 'Failed-auction reversal',
-  value_reclaim_mean_reversion: 'Value-area reclaim',
-  range_breakout_squeeze: 'Range breakout',
-  liquidity_sweep_fade: 'Liquidity sweep'
+  failed_auction_reversal: 'Failed Breakout Reversal',
+  value_reclaim_mean_reversion: 'Value Reclaim',
+  range_breakout_squeeze: 'Range Breakout',
+  liquidity_sweep_fade: 'Range Reversal (Fade)'
 }
 
 export const SKIP_LABEL = {

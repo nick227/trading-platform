@@ -13,12 +13,12 @@ function readout(bar) {
 }
 
 /** Bars on the left, price pills pinned to an 84px spine on the right. */
-export default function DeskChart({ chart, provenance, purpose }) {
+export default function DeskChart({ chart, provenance, strategy }) {
   const layout = layoutChart(chart)
   const review = layout.bars.find(bar => bar.isBarUnderReview) ?? layout.bars.at(-1) ?? null
   const [hover, setHover] = useState(null)
   const active = hover ?? review
-  const focus = active && review && active.timestamp === review.timestamp ? 'Bar under review' : clock(active?.timestamp)
+  const focus = active && review && active.timestamp === review.timestamp ? '5m Bars Under Review' : clock(active?.timestamp)
   const onMove = event => {
     const rect = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - rect.left) / rect.width * CHART.plotWidth
@@ -29,8 +29,8 @@ export default function DeskChart({ chart, provenance, purpose }) {
     <figure className="desk-chart">
       <header className="desk-chart-head">
         <div>
-          <p className="desk-chart-title">{purpose?.title}</p>
-          <p className="desk-chart-purpose">{purpose?.watching}</p>
+          <p className="desk-chart-title">{strategy?.name}</p>
+          <p className="desk-chart-purpose">{strategy?.rule}</p>
         </div>
         <div className="desk-chart-meta">
           <span>{sourceLabel(provenance)} · {focus}</span>

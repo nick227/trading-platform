@@ -3,6 +3,9 @@ import { morningNote, nightlyNote } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 
 const snapshot = {
+  symbol: 'MNQ',
+  sessionDate: '2026-01-06',
+  timeframe: '5m',
   lifecycleState: 'PRE_MARKET_LOCK',
   standDownReason: null,
   provenance: { isReplay: true, isProxy: false },
@@ -17,27 +20,24 @@ const snapshot = {
 }
 
 describe('morning note', () => {
-  it('states context, setup, posture, and limits in plain trader language', () => {
+  it('grounds the page in instrument, date, and plain-English strategy', () => {
     const note = morningNote(snapshot)
-    expect(note.purpose.title).toMatch(/Failed-Auction Reversal/)
-    expect(note.purpose.title).toMatch(/21,322–21,348 Zone/)
-    expect(note.purpose.watching).toMatch(/Hard stop at 21,295/)
-    expect(note.sit).toMatch(/migrating higher/)
-    expect(note.sit).toMatch(/VAH 21,480/)
-    expect(note.plan).toMatch(/Failed-auction reversal/)
-    expect(note.plan).toMatch(/21,322–21,348/)
-    expect(note.plan).toMatch(/Invalidated below 21,295/)
-    expect(note.plan).not.toMatch(/dead through/)
-    expect(note.call).toMatch(/Wait for price to test and reject the 21,322–21,348 zone/)
-    expect(note.call).not.toMatch(/Standing aside is the default/)
-    expect(note.guardrails).toMatch(/Max 2 losses \(0 used\)/)
-    expect(note.guardrails).toMatch(/90-minute session window/)
-    expect(note.guardrails).toMatch(/20,000-contract/)
+    expect(note.instrument).toBe('MNQ · Micro E-mini Nasdaq-100 Futures')
+    expect(note.sessionLine).toMatch(/Tuesday, Jan 6, 2026/)
+    expect(note.sessionLine).toMatch(/5-Minute Bars/)
+    expect(note.sessionLine).toMatch(/Single-Instrument Session/)
+    expect(note.strategy.name).toBe('Failed Breakout Reversal')
+    expect(note.strategy.rule).toMatch(/21,322–21,348/)
+    expect(note.strategy.rule).toMatch(/Stop below 21,295/)
+    expect(note.summary).toMatch(/MNQ is working inside 21,365–21,480/)
+    expect(note.summary).toMatch(/midpoint 21,420/)
+    expect(note.summary).not.toMatch(/Liquidity-Sweep|dead through|Standing aside is the default/i)
+    expect(note.status).toMatch(/Waiting for a 5m bar to test 21,322–21,348 with at least 20,000 contracts/)
+    expect(note.guardrails).toMatch(/Max 2 losses · 90m window · 20,000-contract minimum/)
     expect(note.provenance).toMatch(/Replay session/)
-    expect(`${note.sit} ${note.plan} ${note.call}`).not.toMatch(/undervalued|fair value|recommendation/i)
   })
 
-  it('keeps the four sentences as they were before the session', () => {
+  it('keeps the brief as it was before the session', () => {
     const later = nightlyNote({
       ...snapshot,
       lifecycleState: 'STAND_DOWN',
@@ -47,6 +47,23 @@ describe('morning note', () => {
       guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
     })
     expect(later).toEqual(morningNote(snapshot))
+  })
+
+  it('names the range-reversal fade without auction jargon in the title', () => {
+    const note = morningNote({
+      ...snapshot,
+      sessionDate: '2026-01-08',
+      context: { ...snapshot.context, structureState: 'balanced', volatilityState: 'neutral', activePlaybookId: 'liquidity_sweep_fade' },
+      chart: {
+        valueArea: { vah: 20120, poc: 20100, val: 20080 },
+        lockedZone: { low: 20090, high: 20110 },
+        hardInvalidation: 20070
+      }
+    })
+    expect(note.strategy.name).toBe('Range Reversal (Fade)')
+    expect(note.strategy.rule).toMatch(/dip into 20,090–20,110 that rejects higher/)
+    expect(note.summary).toMatch(/Mean-reversion pullback inside yesterday's range/)
+    expect(JSON.stringify(note)).not.toMatch(/Liquidity-Sweep Fade/)
   })
 })
 

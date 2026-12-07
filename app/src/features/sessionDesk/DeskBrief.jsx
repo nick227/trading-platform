@@ -1,28 +1,19 @@
 import JournalForm from './JournalForm'
 
-const ROWS = [
-  ['sit', 'Context'],
-  ['plan', 'Setup'],
-  ['call', 'Posture'],
-  ['guardrails', 'Limits']
-]
-
 export default function DeskBrief({ note, lines, snapshot, busy, onStep, onStandDown, onReview, onTrade }) {
   const locked = snapshot.lifecycleState !== 'PRE_MARKET_LOCK'
   const stoodDown = snapshot.lifecycleState === 'STAND_DOWN'
   const reviewed = snapshot.lifecycleState === 'AUDITED'
   return (
     <article className="desk-brief">
-      {ROWS.map(([key, label]) => (
-        <div key={key} className="desk-brief-row">
-          <p className="desk-kicker">{label}</p>
-          <p className={key === 'call' ? 'desk-call' : key === 'guardrails' ? 'desk-guard' : undefined}>{note[key]}</p>
-        </div>
-      ))}
+      <p className="desk-brief-summary">{note.summary}</p>
+      <div className="desk-brief-status">
+        <p className="desk-call">{note.status}</p>
+        <p className="desk-guard">{note.guardrails}</p>
+      </div>
       {lines.length > 0 && (
-        <div className="desk-brief-row">
-          <p className="desk-kicker">Day helper</p>
-          {lines.map(line => <p key={line.id} className="desk-call">{line.text}</p>)}
+        <div className="desk-brief-helper">
+          {lines.map(line => <p key={line.id} className="desk-helper-line">{line.text}</p>)}
         </div>
       )}
       <p className="desk-provenance">{note.provenance}</p>

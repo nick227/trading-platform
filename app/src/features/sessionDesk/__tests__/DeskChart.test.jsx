@@ -17,12 +17,13 @@ describe('desk candlestick', () => {
       <DeskChart
         chart={chart}
         provenance={{ isReplay: true, isProxy: true }}
-        purpose={{ title: 'Failed-Auction Reversal · 21,322–21,348 Zone', watching: 'Watching for a failed breakdown into 21,322–21,348 · Hard stop at 21,295' }}
+        strategy={{ name: 'Failed Breakout Reversal', rule: 'Waiting for a flush into 21,322–21,348 that reclaims higher · Stop below 21,295' }}
       />
     )
     expect(screen.getByRole('img', { name: /target zone, value area, and invalidation/i })).toBeInTheDocument()
-    expect(screen.getByText('Failed-Auction Reversal · 21,322–21,348 Zone')).toBeInTheDocument()
-    expect(screen.getByText(/Hard stop at 21,295/)).toBeInTheDocument()
+    expect(screen.getByText('Failed Breakout Reversal')).toBeInTheDocument()
+    expect(screen.getByText(/Stop below 21,295/)).toBeInTheDocument()
+    expect(screen.queryByText(/Liquidity-Sweep Fade ·/)).not.toBeInTheDocument()
     expect(screen.getByLabelText('Value area high 21,480')).toBeInTheDocument()
     expect(screen.getByLabelText('Point of control 21,420')).toBeInTheDocument()
     expect(screen.getByLabelText('Value area low 21,365')).toBeInTheDocument()
@@ -32,7 +33,7 @@ describe('desk candlestick', () => {
     expect(screen.queryByText(/Gamma flip/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Call wall/)).not.toBeInTheDocument()
     expect(screen.queryByText(/Put wall/)).not.toBeInTheDocument()
-    expect(screen.getByText(/Replay · Proxy · Bar under review/)).toBeInTheDocument()
+    expect(screen.getByText(/Replay · Proxy · 5m Bars Under Review/)).toBeInTheDocument()
   })
 
   it('separates price pills that would land on the same row', () => {

@@ -6,7 +6,6 @@ import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
-import PaperPulse from './PaperPulse'
 import { nightlyNote } from './briefing.js'
 import { dayHelperLines } from './dayHelper.js'
 import './sessionDesk.css'
@@ -66,13 +65,16 @@ export default function DeskPage() {
 
   return (
     <main className="tl-page desk-page">
-      <header className="tl-header">
-        <h1 className="tl-title">Dashboard</h1>
-      </header>
       {error && <p role="alert">{error}</p>}
+      {snapshot && note && (
+        <header className="desk-identity">
+          <h1 className="desk-instrument">{note.instrument}</h1>
+          <p className="desk-session-line">{note.sessionLine}</p>
+        </header>
+      )}
       {snapshot && !reviewed && (
         <section className="tl-card-shell desk-chart-card" aria-label="Price and levels">
-          <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} purpose={note.purpose} />
+          <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} strategy={note.strategy} />
         </section>
       )}
       {snapshot && (
@@ -90,7 +92,6 @@ export default function DeskPage() {
         </section>
       )}
       {snapshot && closed && <DeskSummary snapshot={snapshot} audit={audit} />}
-      {(!snapshot || !closed) && <PaperPulse />}
       <DeskDigest />
     </main>
   )

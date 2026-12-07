@@ -40,6 +40,7 @@ describe('session desk step cursor', () => {
       activePlaybookId: 'failed_auction_reversal',
       suppressedJson: ['value_reclaim_mean_reversion', 'range_breakout_squeeze'],
       consecutiveLosses: 0,
+      sessionDate: '2026-01-06T00:00:00.000Z',
       planLockedAt: '2026-01-06T14:30:00.000Z',
       cursorTimestamp: '2026-01-06T15:10:00.000Z',
       vah: '21480',
@@ -66,10 +67,14 @@ describe('session desk step cursor', () => {
       skippedSetups: []
     }, {
       slug: 'pack_01_absorption_win',
+      symbol: 'MNQ',
       isReplay: true,
       isProxy: false,
-      bars: [{ timestamp: '2026-01-06T15:10:00.000Z', open: 1, high: 2, low: 0, close: 1, volume: 10 }]
+      bars: [{ timestamp: '2026-01-06T15:10:00.000Z', open: 1, high: 2, low: 0, close: 1, volume: 10, timeframe: '5m' }]
     })
+    expect(snapshot.symbol).toBe('MNQ')
+    expect(snapshot.sessionDate).toBe('2026-01-06')
+    expect(snapshot.timeframe).toBe('5m')
     expect(snapshot.fourGates.qualified).toBe(true)
     expect(snapshot.fourGates.blockedByGate).toBeNull()
     expect(snapshot.guardrails.dollarDrawdownApplied).toBe(false)
