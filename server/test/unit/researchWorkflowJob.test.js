@@ -25,7 +25,6 @@ describe('runResearchWorkflows', () => {
     expect(order).not.toContain('evelyn')
     expect(order).not.toContain('marcus')
     expect(order).not.toContain('julian')
-    expect(out.runs.find(r => r.handle === 'claire')?.status).toBe('paused_discipline_redesign')
     expect(out.runs.find(r => r.handle === 'evelyn')?.status).toBe('paused_discipline_redesign')
     expect(out.runs.find(r => r.handle === 'marcus')?.status).toBe('paused_discipline_redesign')
     expect(out.runs.find(r => r.handle === 'julian')?.status).toBe('paused_discipline_redesign')

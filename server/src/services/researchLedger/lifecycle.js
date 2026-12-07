@@ -208,6 +208,30 @@ const KINDS = {
         })
         .filter(Boolean)
 
+      const normIndustryComparisons = (arr, maxItems = 15) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(c => {
+          if (!c || typeof c !== 'object' || Array.isArray(c)) return null
+          const industryKey = text(c.industryKey, 48, 'dossier.industryKey')
+          const metricKey = text(c.metricKey, 64, 'dossier.metricKey')
+          if (!industryKey || !metricKey) return null
+          return {
+            industryKey,
+            metricKey,
+            label: text(c.label, 120, 'dossier.label'),
+            comparabilityBasis: text(c.comparabilityBasis, 80, 'dossier.comparabilityBasis'),
+            unit: text(c.unit, 24, 'dossier.unit'),
+            leaderSymbol: text(c.leaderSymbol, 16, 'dossier.leaderSymbol'),
+            leaderValue: c.leaderValue == null ? null : Number(c.leaderValue),
+            laggardSymbol: text(c.laggardSymbol, 16, 'dossier.laggardSymbol'),
+            laggardValue: c.laggardValue == null ? null : Number(c.laggardValue),
+            spread: c.spread == null ? null : Number(c.spread),
+            peerCount: Number.isFinite(Number(c.peerCount)) ? Number(c.peerCount) : 0,
+            triggerKey: text(c.triggerKey, 80, 'dossier.triggerKey')
+          }
+        })
+        .filter(Boolean)
+
       const dossier = b.dossier == null ? undefined
         : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
             ? {
@@ -219,6 +243,7 @@ const KINDS = {
                 managementStatements: normDossierList(b.dossier.managementStatements, 15),
                 disclosedRisks: normRisksList(b.dossier.disclosedRisks, 15),
                 macroObservations: normMacroList(b.dossier.macroObservations, 30),
+                industryComparisons: normIndustryComparisons(b.dossier.industryComparisons, 15),
                 historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
               }
             : fail('dossier must be an object', 'dossier'))

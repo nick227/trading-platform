@@ -91,6 +91,19 @@ function mergeMacroObservations({ incoming = [], existing = [] }) {
   }
   return [...byKey.values()].slice(-30)
 }
+
+function mergeIndustryComparisons({ incoming = [], existing = [] }) {
+  const byKey = new Map()
+  for (const c of existing) {
+    if (!c?.industryKey || !c?.metricKey) continue
+    byKey.set(`${c.industryKey}:${c.metricKey}`, { ...c })
+  }
+  for (const c of incoming) {
+    if (!c?.industryKey || !c?.metricKey) continue
+    byKey.set(`${c.industryKey}:${c.metricKey}`, { ...c })
+  }
+  return [...byKey.values()].slice(-15)
+}
 export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
 
 export function dossierNaturalKey(handle, symbol) {
@@ -379,6 +392,12 @@ export async function loadCompanyResearchContext({
       lines.push(`- ${m.seriesId} (${m.observationDate}, release ${m.releaseDate || 'n/a'}, vintage ${m.vintageDate || 'n/a'}): ${valStr} [${revStr}]`)
     }
   }
+  if (dossier?.industryComparisons?.length) {
+    lines.push('=== PRIOR INDUSTRY PEER COMPARISONS ===')
+    for (const c of dossier.industryComparisons.slice(-10)) {
+      lines.push(`- ${c.industryKey} ${c.metricKey} [${c.comparabilityBasis || 'comparable'}]: leader ${c.leaderSymbol}=${c.leaderValue} vs laggard ${c.laggardSymbol}=${c.laggardValue} (spread ${c.spread} ${c.unit || ''})`)
+    }
+  }
   if (unresolvedQuestions.length) {
     lines.push('=== UNRESOLVED RESEARCH QUESTIONS ===')
     for (const q of unresolvedQuestions) {
@@ -479,6 +498,7 @@ export async function upsertCompanyDossier({
       managementStatements: mergeManagementStatements({ incoming: newMgmt, updates: [], existing: [], accession: primaryAcc }),
       disclosedRisks: mergeDisclosedRisks({ incoming: Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [], existing: [], accession: primaryAcc, period: primaryDate }),
       macroObservations: mergeMacroObservations({ incoming: Array.isArray(draft.macroObservations) ? draft.macroObservations : [], existing: [] }),
+      industryComparisons: mergeIndustryComparisons({ incoming: Array.isArray(draft.industryComparisons) ? draft.industryComparisons : [], existing: [] }),
       historicalInterpretations: dedupeDossierItems(newInterp, 8)
     }
     const { entry } = await createEntry({
@@ -488,7 +508,9 @@ export async function upsertCompanyDossier({
       status: 'investigating',
       session,
       actor: 'model',
-      title: sym === 'MACRO' ? 'US Macroeconomic & Policy Dossier' : `${sym} Factual Company Dossier`,
+      title: sym === 'MACRO'
+        ? 'US Macroeconomic & Policy Dossier'
+        : (sym.startsWith('IND.') ? `${sym.replace(/^IND\./, '')} Industry Competitive Dossier` : `${sym} Factual Company Dossier`),
       symbol: sym,
       naturalKey,
       body: {
@@ -538,6 +560,10 @@ export async function upsertCompanyDossier({
     macroObservations: mergeMacroObservations({
       incoming: Array.isArray(draft.macroObservations) ? draft.macroObservations : [],
       existing: prevDossier.macroObservations ?? []
+    }),
+    industryComparisons: mergeIndustryComparisons({
+      incoming: Array.isArray(draft.industryComparisons) ? draft.industryComparisons : [],
+      existing: prevDossier.industryComparisons ?? []
     }),
     historicalInterpretations: dedupeDossierItems([...newInterp, ...(prevDossier.historicalInterpretations ?? [])], 8)
   }
