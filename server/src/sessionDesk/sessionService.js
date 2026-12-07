@@ -1,4 +1,5 @@
 import { budgetProfiles, demoSessionSpecs } from './demoSessions.js'
+import { replayPacks } from './packFixtures.js'
 import { canonicalFromPack } from './replayPackAdapter.js'
 import { evaluateMorningBrief } from './morningBrief.js'
 import { reviewThrough } from './runPack.js'
@@ -7,6 +8,22 @@ import {
 } from './sessionAccess.js'
 
 export { DeskError }
+
+function packRow(pack) {
+  return {
+    slug: pack.slug,
+    title: pack.title,
+    symbol: pack.symbol,
+    structureState: pack.structureState,
+    volatilityState: pack.volatilityState,
+    calculationType: pack.calculationType,
+    isProxy: pack.isProxy,
+    isReplay: pack.isReplay,
+    levelsJson: pack.levels,
+    barsJson: pack.bars,
+    footprintsJson: pack.footprints
+  }
+}
 
 function journalRows(script, playbookId) {
   return (script?.journal ?? []).map(trade => ({
@@ -26,6 +43,7 @@ function journalRows(script, playbookId) {
 
 export async function bootstrap(prisma, userId) {
   await ensureBudgets(prisma, userId)
+  await ensurePacks(prisma)
   const budgets = await prisma.sessionBudgetProfile.findMany({ where: { userId }, orderBy: { name: 'asc' } })
   const packs = await prisma.replayPack.findMany({ orderBy: { slug: 'asc' } })
   const sessions = await prisma.sessionDeskSession.findMany({
@@ -81,6 +99,14 @@ export async function ensureBudgets(prisma, userId) {
       isMicroHabitMode: profile.isMicroHabitMode
     }))
   })
+}
+
+export async function ensurePacks(prisma) {
+  const existing = await prisma.replayPack.count()
+  if (existing) return
+  for (const pack of replayPacks) {
+    await prisma.replayPack.create({ data: { id: pack.id, ...packRow(pack) } })
+  }
 }
 
 export async function createSession(prisma, userId, { budgetProfileId, replayPackId }) {
