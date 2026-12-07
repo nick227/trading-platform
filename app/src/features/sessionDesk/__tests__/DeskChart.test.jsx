@@ -11,14 +11,18 @@ const chart = {
 }
 
 describe('desk candlestick', () => {
-  it('draws the value area, zone, invalidation, naive gamma, and replay badge', () => {
-    render(<DeskChart chart={chart} provenance={{ isReplay: true, isProxy: false }} />)
-    expect(screen.getByRole('img', { name: /value area/i })).toBeInTheDocument()
-    expect(screen.getByText(/21480 \/ 21420 \/ 21365/)).toBeInTheDocument()
-    expect(screen.getByText(/21322–21348/)).toBeInTheDocument()
-    expect(screen.getByText(/Invalidation 21295/)).toBeInTheDocument()
-    expect(screen.getByText(/Gamma naive/)).toBeInTheDocument()
-    expect(screen.getByText('REPLAY')).toBeInTheDocument()
-    expect(screen.queryByText('PROXY')).not.toBeInTheDocument()
+  it('names the zone, value area, invalidation, and naive gamma levels', () => {
+    render(<DeskChart chart={chart} gate={{ barTimestamp: chart.bars[0].timestamp, regime: true, location: true, participation: true, flow: true }} />)
+    expect(screen.getByRole('img', { name: /target zone, value area, and invalidation/i })).toBeInTheDocument()
+    expect(screen.getByText('Target zone · 21,322–21,348')).toBeInTheDocument()
+    expect(screen.getByText('Value area high (VAH)')).toBeInTheDocument()
+    expect(screen.getByText('Point of control (POC)')).toBeInTheDocument()
+    expect(screen.getByText('Value area low (VAL)')).toBeInTheDocument()
+    expect(screen.getByText('Invalidation')).toBeInTheDocument()
+    expect(screen.getByText('Gamma flip (naive)')).toBeInTheDocument()
+    expect(screen.getByText('Call wall (naive)')).toBeInTheDocument()
+    expect(screen.getByText('Put wall (naive)')).toBeInTheDocument()
+    expect(screen.getByText('21,295')).toBeInTheDocument()
+    expect(screen.getByText(/Bar under review/)).toBeInTheDocument()
   })
 })

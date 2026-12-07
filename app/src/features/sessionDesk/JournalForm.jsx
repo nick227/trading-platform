@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { VIOLATION_LABEL } from './copy.js'
 
 export default function JournalForm({ snapshot, busy, onSubmit }) {
   const [direction, setDirection] = useState('LONG')
@@ -14,46 +15,43 @@ export default function JournalForm({ snapshot, busy, onSubmit }) {
   const open = snapshot.openTrade
   if (!open) {
     return (
-      <form className="desk-form" onSubmit={event => { event.preventDefault(); onSubmit({ direction, entryPrice, stopPrice, targetPrice }) }}>
-        <h2 className="tl-section-title">Journal trade</h2>
-        <label>Direction
-          <select value={direction} onChange={event => setDirection(event.target.value)}>
+      <form onSubmit={event => { event.preventDefault(); onSubmit({ direction, entryPrice, stopPrice, targetPrice }) }}>
+        <h3 className="tl-section-title">Log a trade</h3>
+        <p className="tl-help">Stored in R. Dollar drawdown is not applied.</p>
+        <label className="tl-field"><span className="tl-label">Direction</span>
+          <select className="tl-input" value={direction} onChange={event => setDirection(event.target.value)}>
             <option value="LONG">Long</option>
             <option value="SHORT">Short</option>
           </select>
         </label>
-        <label>Entry<input value={entryPrice} onChange={event => setEntry(event.target.value)} required /></label>
-        <label>Stop<input value={stopPrice} onChange={event => setStop(event.target.value)} required /></label>
-        <label>Target<input value={targetPrice} onChange={event => setTarget(event.target.value)} required /></label>
-        <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Log entry</button>
+        <label className="tl-field"><span className="tl-label">Entry</span><input className="tl-input" value={entryPrice} onChange={event => setEntry(event.target.value)} required /></label>
+        <label className="tl-field"><span className="tl-label">Stop</span><input className="tl-input" value={stopPrice} onChange={event => setStop(event.target.value)} required /></label>
+        <label className="tl-field"><span className="tl-label">Target</span><input className="tl-input" value={targetPrice} onChange={event => setTarget(event.target.value)} required /></label>
+        <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Log the trade</button>
       </form>
     )
   }
   return (
-    <form className="desk-form" onSubmit={event => { event.preventDefault(); onSubmit({ tradeId: open.id, exitPrice, realizedR, outcomeCategory, violationTag }) }}>
-      <h2 className="tl-section-title">Close journal trade</h2>
-      <p>{open.direction} from {open.entryPrice}. Result is in R. Dollar drawdown is not applied.</p>
-      <label>Exit<input value={exitPrice} onChange={event => setExit(event.target.value)} required /></label>
-      <label>Realized R<input value={realizedR} onChange={event => setR(event.target.value)} required /></label>
-      <label>Outcome
-        <select value={outcomeCategory} onChange={event => setOutcome(event.target.value)}>
+    <form onSubmit={event => { event.preventDefault(); onSubmit({ tradeId: open.id, exitPrice, realizedR, outcomeCategory, violationTag }) }}>
+      <h3 className="tl-section-title">Close the trade</h3>
+      <p className="tl-help">{open.direction === 'SHORT' ? 'Short' : 'Long'} from {open.entryPrice}. The result is stored in R.</p>
+      <label className="tl-field"><span className="tl-label">Exit</span><input className="tl-input" value={exitPrice} onChange={event => setExit(event.target.value)} required /></label>
+      <label className="tl-field"><span className="tl-label">Result in R</span><input className="tl-input" value={realizedR} onChange={event => setR(event.target.value)} required /></label>
+      <label className="tl-field"><span className="tl-label">How to record it</span>
+        <select className="tl-input" value={outcomeCategory} onChange={event => setOutcome(event.target.value)}>
           <option value="PROCESS_WIN" disabled={!snapshot.fourGates.qualified}>Process win</option>
           <option value="PROCESS_LOSS">Process loss</option>
           <option value="RULE_VIOLATION">Rule violation</option>
         </select>
       </label>
       {outcomeCategory === 'RULE_VIOLATION' && (
-        <label>Tag
-          <select value={violationTag} onChange={event => setTag(event.target.value)}>
-            <option value="EARLY_ANTICIPATION">Early anticipation</option>
-            <option value="LOW_VOLUME">Low volume</option>
-            <option value="POST_CUTOFF">After cutoff</option>
-            <option value="MOVED_STOP">Moved stop</option>
-            <option value="OVERSIZED">Oversized</option>
+        <label className="tl-field"><span className="tl-label">What was broken</span>
+          <select className="tl-input" value={violationTag} onChange={event => setTag(event.target.value)}>
+            {Object.entries(VIOLATION_LABEL).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
         </label>
       )}
-      <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Close trade</button>
+      <button className="tl-btn tl-btn--primary" type="submit" disabled={busy}>Close the trade</button>
     </form>
   )
 }
