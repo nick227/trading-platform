@@ -327,6 +327,21 @@ export const engineClient = {
     return engineFetch('/api/sessions/latest')
   },
 
+  /** Canonical identity and coverage (alpha-engine-securities/v1). */
+  async getSecurities({ scope, kind, listed, monitored, q, limit, offset } = {}) {
+    const params = new URLSearchParams()
+    for (const [k, v] of Object.entries({ scope, kind, listed, monitored, q, limit, offset })) {
+      if (v !== undefined && v !== null && v !== '') params.set(k, String(v))
+    }
+    const qs = params.toString()
+    return engineFetch('/api/securities' + (qs ? `?${qs}` : ''))
+  },
+
+  /** One security by any spelling (aliases resolve to the canonical symbol). */
+  async getSecurity(symbol) {
+    return engineFetch(`/api/securities/${encodeURIComponent(symbol)}`)
+  },
+
   /** One session's full record (YYYY-MM-DD). */
   async getSession(session) {
     return engineFetch(`/api/sessions/${encodeURIComponent(session)}`)

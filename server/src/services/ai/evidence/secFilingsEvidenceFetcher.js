@@ -67,7 +67,6 @@ export const COMMON_CIKS = Object.freeze({
   V: '0001403161',
   MA: '0001141391',
   PGR: '0000080661',
-  BRKB: '0001067983',
   'BRK-B': '0001067983',
   // Healthcare & Biotech
   LLY: '0000059478',

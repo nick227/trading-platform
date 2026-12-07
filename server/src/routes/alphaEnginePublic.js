@@ -4,6 +4,7 @@ import { valuePortfolio } from '../services/portfolioValuationService.js'
 import { BoundedCache } from '../utils/boundedCache.js'
 import defaultPrisma from '../loaders/prisma.js'
 import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services/alphaEngineSessions.js'
+import { tradingPlatformSecurityFlags } from '../services/securities/securityIdentity.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -14,6 +15,9 @@ import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services
  *   GET /sessions        public   recorded engine sessions (alpha-engine-session/v1), newest first
  *   GET /sessions/latest public   the newest session record, with the simulation's regime lag
  *   GET /sessions/:date  public   one session record
+ *   GET /securities      public   canonical identity and coverage (alpha-engine-securities/v1), with Trading
+ *                                 Platform's own simulation eligibility and Stocks directory membership
+ *   GET /securities/:symbol public one security by any spelling
  * Nothing here writes to the engine. Each response carries only what the page shows.
  */
 const TICKER = /^[A-Z][A-Z0-9.-]{0,9}$/
@@ -81,6 +85,47 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
       return { data, tradingPlatform: { regime } }
     } catch (err) {
       if (err?.statusCode === 404) return reply.code(404).send({ error: 'no_sessions' })
+      return engineDown(reply, err)
+    }
+  })
+
+  const SECURITY = /^[A-Za-z0-9^][A-Za-z0-9.=^/-]{0,19}$/
+  const KINDS = new Set(['company', 'etf', 'index', 'future', 'crypto', 'other'])
+  const bool = (v) => (v === 'true' ? true : v === 'false' ? false : undefined)
+  const tpFlags = opts.securityFlags ?? (() => tradingPlatformSecurityFlags(db))
+
+  app.get('/securities', async (request, reply) => {
+    const query = request.query ?? {}
+    const scope = query.scope === 'observed' ? 'observed' : 'registry'
+    if (query.kind && !KINDS.has(String(query.kind))) return reply.code(400).send({ error: 'invalid_kind' })
+    const params = {
+      scope,
+      kind: query.kind ? String(query.kind) : undefined,
+      listed: bool(query.listed),
+      monitored: bool(query.monitored),
+      q: query.q ? String(query.q).trim().slice(0, 40) : undefined,
+      limit: Math.max(1, Math.min(500, Number.parseInt(query.limit, 10) || 200)),
+      offset: Math.max(0, Number.parseInt(query.offset, 10) || 0)
+    }
+    try {
+      const data = await rememberSession(`securities:${JSON.stringify(params)}`, () => engine.getSecurities(params))
+      const flags = await tpFlags()
+      const securities = (data?.securities ?? []).map((s) => ({ ...s, tradingPlatform: flags.for(s.symbol) }))
+      return { data: { ...data, securities }, tradingPlatform: flags.summary }
+    } catch (err) {
+      return engineDown(reply, err)
+    }
+  })
+
+  app.get('/securities/:symbol', async (request, reply) => {
+    const symbol = String(request.params.symbol ?? '').trim()
+    if (!SECURITY.test(symbol)) return reply.code(400).send({ error: 'invalid_symbol' })
+    try {
+      const data = await rememberSession(`security:${symbol.toUpperCase()}`, () => engine.getSecurity(symbol))
+      const flags = await tpFlags()
+      return { data: { ...data, tradingPlatform: flags.for(data?.symbol ?? symbol) } }
+    } catch (err) {
+      if (err?.statusCode === 404) return reply.code(404).send({ error: 'unknown_security', symbol })
       return engineDown(reply, err)
     }
   })

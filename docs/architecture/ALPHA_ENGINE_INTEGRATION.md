@@ -83,7 +83,8 @@ Calculation statuses:
 
 - **Engine health comes from the session record** (`alpha-engine-session/v1`):
   - Trading Platform reads it through `engineClient.getSessions`, `getLatestSession` and `getSession`.
-  - It is served at `/api/alpha-engine/sessions`, `/sessions/latest` and `/sessions/:date`.
+  - It is served at `/api/alpha-engine/public/sessions`, `/api/alpha-engine/public/sessions/latest` and
+    `/api/alpha-engine/public/sessions/:date`.
 - **Legacy run-health endpoints:** `/api/predictions/runs/latest` and `/api/system/data-health` are deprecated.
 - **Availability** is classified by `server/src/services/alphaEngineSessions.js`:
 
@@ -98,3 +99,32 @@ Calculation statuses:
   - The snapshot job runs at 21:15 UTC, before Alpha Engine ingests the session at 22:00 UTC, so it is normally one
     session behind.
   - This is reporting only. Comparing timing is P4's shadow work; the simulation's regime source is unchanged.
+
+## Security identity and coverage (P2)
+
+Alpha Engine owns **identity** and **research coverage** (`alpha-engine-securities/v1`, `/api/securities`):
+- canonical symbol, aliases and kind (company, ETF, index, future, crypto);
+- name, GICS sector and issuer CIK;
+- history, latest observation, calculations, fundamentals, research and monitoring.
+
+Its identity reference is `alpha-engine/config/securities.yaml`.
+
+Trading Platform owns **tradability**. Its flags are reported beside Alpha Engine's and never merged with them:
+
+| Flag | Owner | Source |
+|---|---|---|
+| `directory.listed` | Alpha Engine | Identity and research coverage |
+| `monitoring.monitored` | Alpha Engine | Market-data tiers, live bars |
+| `tradingPlatform.simulationEligible` | Trading Platform | `simulationConfig().tradableSymbols` |
+| `tradingPlatform.stocksDirectory` | Trading Platform | `CoreSecurity` |
+
+None implies another.
+
+**Where to find it:**
+- **Served at:** `/api/alpha-engine/public/securities` and `/api/alpha-engine/public/securities/:symbol`.
+- **Canonical symbols:** `normalizeSecurity` resolves aliases with `SECURITY_ALIASES` (for example BRK.B, BRK/B and
+  BRKB become BRK-B). The duplicate `BRKB` catalog and CIK entries are removed.
+- **Kept in step by a test:** `server/test/unit/securityIdentity.test.js` checks Trading Platform's aliases, catalogs,
+  ETF kinds and CIKs against Alpha Engine's identity when `alpha-engine` is checked out beside.
+- **Display strings unchanged:** Trading Platform's catalog names and sector labels (for example "Healthcare") feed
+  analyst prompts and Stocks pages, so they are left alone here. Alpha Engine's GICS names are canonical.
