@@ -1,8 +1,17 @@
+/** Action-oriented title shown on the Morning Plan card. */
 export const PLAYBOOK_LABEL = {
   failed_auction_reversal: 'Fade a failed breakout',
   value_reclaim_mean_reversion: 'Buy the reclaim back inside',
   range_breakout_squeeze: 'Hold the breakout',
   liquidity_sweep_fade: 'Buy the bounce in the green zone'
+}
+
+/** Formal playbook names — one of four desk-routed strategies locked at plan time. */
+export const PLAYBOOK_NAME = {
+  failed_auction_reversal: 'Failed-Auction / Absorption Reversal',
+  value_reclaim_mean_reversion: 'Value-Area / VWAP Reclaim',
+  range_breakout_squeeze: 'Range / Value-Breakout & Squeeze',
+  liquidity_sweep_fade: 'Liquidity Sweep & Failed Break'
 }
 
 export const SKIP_LABEL = {

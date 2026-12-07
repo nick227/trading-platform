@@ -32,9 +32,10 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('adds two substance paragraphs without repeating the metric strip', () => {
+  it('adds two substance paragraphs and names the active playbook', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
+    expect(note.playbook).toBe('Liquidity Sweep & Failed Break')
     expect(note.paragraphs).toHaveLength(2)
     expect(note.paragraphs[0]).toMatch(/Yesterday MNQ mostly traded between 20,080–20,120/)
     expect(note.paragraphs[1]).toMatch(/5-minute candle that rejects lower prices and closes higher/i)
@@ -64,6 +65,7 @@ describe('message log', () => {
       ]
     )
     expect(cards[0].kind).toBe('Morning Plan')
+    expect(cards[0].playbook).toBe('Liquidity Sweep & Failed Break')
     expect(cards[0].nextAction).toMatch(/^Next action:/)
     expect(cards[0].rules).toHaveLength(6)
     expect(cards.slice(1).every(card => card.kind === 'Session Update')).toBe(true)

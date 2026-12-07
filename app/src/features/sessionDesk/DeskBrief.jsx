@@ -14,6 +14,9 @@ export default function DeskBrief({ snapshot, gates, busy, onStep, onStandDown, 
             <div className="desk-message-lead">
               <span className="desk-message-badge">{card.kind}</span>
               {card.title && <span className="desk-message-title">{card.title}</span>}
+              {card.playbook && (
+                <span className="desk-message-playbook">Active playbook · {card.playbook}</span>
+              )}
             </div>
             <p className="desk-message-when">{card.when}</p>
           </header>

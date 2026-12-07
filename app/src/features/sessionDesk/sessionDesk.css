@@ -235,6 +235,13 @@
   font-size: 14px;
   font-weight: 600;
 }
+.desk-message-playbook {
+  flex: 1 0 100%;
+  color: var(--tl-muted);
+  font-size: 12px;
+  font-weight: 500;
+  line-height: 1.35;
+}
 .desk-message-when {
   margin: 0;
   color: var(--tl-muted);
@@ -253,10 +260,11 @@
 }
 .desk-message-body:last-of-type { margin-bottom: 0; }
 .desk-next-action {
+  width: 100%;
   margin: 14px 0 0;
-  padding: 10px 12px;
-  border-left: 3px solid var(--tl-ink);
-  background: #f8fafc;
+  padding: 0;
+  border: 0;
+  background: transparent;
   color: var(--tl-ink);
   font-size: 14px;
   font-weight: 600;

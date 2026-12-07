@@ -11,6 +11,7 @@ export function buildMessageLog(snapshot, gates) {
       id: 'morning-plan',
       kind: 'Morning Plan',
       title: note.title,
+      playbook: note.playbook,
       when: formatCardWhen(null, snapshot.sessionDate),
       paragraphs: note.paragraphs,
       nextAction: nextActionLine(snapshot),

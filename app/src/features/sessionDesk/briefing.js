@@ -1,4 +1,4 @@
-import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
+import { BLOCK_COPY, PLAYBOOK_LABEL, PLAYBOOK_NAME, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
 
 function zoneOf(chart) {
@@ -91,6 +91,10 @@ export function strategyTitle(playbookId) {
   return PLAYBOOK_LABEL[playbookId] ?? 'Today’s plan'
 }
 
+export function strategyName(playbookId) {
+  return PLAYBOOK_NAME[playbookId] ?? 'Desk playbook'
+}
+
 export function formatSessionDay(sessionDate) {
   if (!sessionDate) return 'Session date pending'
   return new Date(`${sessionDate}T12:00:00.000Z`).toLocaleDateString('en-US', {
@@ -151,10 +155,12 @@ export function morningNote(snapshot) {
     fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
     guardrails: { ...snapshot.guardrails, consecutiveLosses: 0 }
   }
+  const playbookId = snapshot.context.activePlaybookId
   return {
     instrument: instrumentLabel(snapshot.symbol),
     sessionLine: pageIdentity(snapshot).sessionLine,
-    title: strategyTitle(snapshot.context.activePlaybookId),
+    title: strategyTitle(playbookId),
+    playbook: strategyName(playbookId),
     paragraphs: morningBody(frozen),
     rules: planRules(frozen)
   }
