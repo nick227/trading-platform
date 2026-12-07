@@ -70,7 +70,8 @@ export const AE_OUTPUTS = Object.freeze({
 /** Alpha Engine derived views (assembled from outputs; each section keeps its source's family). */
 export const AE_VIEWS = Object.freeze([
   'stock_dossier', 'stock_directory', 'research_knowledge', 'knowledge_graph', 'market_research_context',
-  'console_summary', 'price_views', 'prediction_views', 'research_console', 'session_health', 'research_build_status'
+  'console_summary', 'price_views', 'prediction_views', 'research_console', 'session_health', 'research_build_status',
+  'session_record'
 ])
 
 const m = (use, outputs = [], views = [], extra = {}) => Object.freeze({ use, outputs, views, ...extra })
@@ -115,6 +116,9 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getResearchEvaluation: m('display', ['range_calibration_backtest', 'lab_experiments']),
   getResearchStocks: m('display', [], ['stock_directory']),
   getResearchRefreshStatus: m('display', [], ['research_build_status']),
+  getSessions: m('display', [], ['session_record']),
+  getLatestSession: m('display', [], ['session_record']),
+  getSession: m('display', [], ['session_record']),
   getTickers: m('display', ['security_metadata']),
   getCompany: m('display', ['security_metadata']),
   getQuote: m('display', ['daily_bars'], ['price_views']),
