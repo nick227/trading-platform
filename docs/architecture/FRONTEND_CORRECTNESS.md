@@ -59,7 +59,7 @@ Both scripts live in `app/scripts/perf/` and are run before and after each pull 
 | Signed-in portfolio, first load | 12 requests, 60 component renders |
 | Public pages, first load (requests / renders) | Home 4 / 123 · Analysts 2 / 124 · Evelyn 5 / 95 · NVDA 5 / 122 · Community 5 / 60 · Research 2 / 113 |
 
-### After the release (FC1–FC7, 2026-12-06)
+### After the release (FC1–FC9, 2026-12-07)
 
 Same scripts; public pages against live data, so their render counts move with which answer arrives
 first (Home measured 124–205 on main across three runs).
@@ -74,17 +74,21 @@ first (Home measured 124–205 on main across three runs).
 | Admin bot search "alpha" | 15 requests | **1** |
 | Admin order filter "NVDA" | 12 requests | **1** |
 | Admin orders, one page forward | 4 requests, three tables | **1**, its own table |
-| Admin customer search "alice" | 5 requests, 1,060 renders | **1**, 848 |
+| Admin customer search "alice" | 5 requests, 1,060 renders | **1**, 742 |
 | Stocks catalog search "nvidia" | 6 requests | **1** |
 | Stock chart 1Y → 1M → 1Y | 2 history requests | **1** |
 | Stock page → trade page | 1 dashboard request | **0** |
 | Research pulse, Home → Analysts → Home | 3 requests | **1** |
-| Signed-in portfolio, first load | 12 requests, 60 renders | 12, 62 |
-| Public pages, first load (requests / renders) | Home 4 / 123 · Analysts 2 / 124 · Evelyn 5 / 95 · NVDA 5 / 122 · Community 5 / 60 · Research 2 / 113 | Home 4 / 123–172 · Analysts 2 / **114** · Evelyn 5 / 78–92 · NVDA 5 / 144 · Community 5 / 58 · Research 2 / **81** |
+| Signed-in portfolio, first load | 12 requests, 60 renders | 12, 59 |
+| Public pages, first load (requests / renders) | Home 4 / 123 · Analysts 2 / 124 · Evelyn 5 / 95 · NVDA 5 / 122 · Community 5 / 60 · Research 2 / 113 | Home 4 / 125–154 · Analysts 2 / **102** · Evelyn 5 / 77–91 · NVDA 5 / 131 · Community 5 / 58 · Research 2 / **81** |
 
-One measure is worse: the NVDA stock page renders about 144 components on load, against 122 (main
-measured 147–153 from FC2 on). Since FC2 the page reads its dashboard, dossier and history as three
-store entries, and each one re-renders the page as it lands. Not addressed in this release.
+NVDA stays above its baseline: 131 renders against 122. FC2 split the stock page into three
+independent store entries (dashboard, dossier, history), and each answer re-renders the page as it
+lands, which was 144 renders. FC9 removed the part that was pure overhead: the store no longer
+publishes "fetching" before an entry has data, because readers only show it as `refreshing`, so a
+first load no longer renders every reader once before any answer exists (144 → 131 on NVDA, and
+fewer renders on every page that reads through the store). The remaining difference is one render
+per independent answer; merging the reads would trade away independent loading, so it stays.
 
 Visible polling is unchanged on purpose: a running bot refreshes every 10 s and the admin overview
 every 30 s while someone is looking.
@@ -93,6 +97,18 @@ Correctness fixes along the way: account switches no longer show the previous ac
 profile answer no longer redirects back to the previous profile; backtests no longer time out while
 the tab is hidden; an order being checked no longer vanishes from Portfolio; the admin order filter
 lists the statuses the server sets; strategy bots are no longer listed or badged as AI analysts.
+
+## Known architectural debt
+
+**The analyst roster is hardcoded.** `app/src/ui/research/analysts.js` lists the eight analysts, and
+`isAnalystProfile` classifies a profile as an analyst by membership in that list (FC7). This is a
+temporary measure, not the classification model: the server gives analysts and platform strategy bots
+the same profile kind (`platform_personality`), and nothing in the profile says which one it is. The
+lasting fix is for the server to state the classification in the profile it serves (for example an
+explicit analyst/strategy field derived from its own roster, `personalityRoster.js`), after which the
+frontend list and `isAnalystProfile`'s lookup should be removed. Until then, adding or renaming an
+analyst requires updating `analysts.js` as well as the server roster; the eight-portrait design is
+kept provisionally on the same terms.
 
 ## Release log
 
@@ -105,3 +121,5 @@ lists the statuses the server sets; strategy bots are no longer listed or badged
 | FC5 | #323 | Search amplification. Admin Trading reloaded all three tables (orders, fleet status, bots) on every keystroke and on paging, because its refresh depended on every filter. Each table now reads the store under its own applied query: a filter or page change reloads only that table, the superseded request is cancelled, and the rows stay while the next page loads (`useLastDefined`). Typed text applies once typing pauses (300 ms; Enter applies at once). Admin Users sent one uncancelled request per keystroke; it now follows the same pattern, and a later account drilldown wins over an earlier one. The Stocks catalog search waits for a pause (`useDebouncedValue`) and cancels superseded requests. | Admin bot search "alpha": 15 → 1 request. Order ticker "NVDA": 12 → 1. Next page: 4 requests on 3 endpoints → 1. Users search "alice": 5 → 1 request, 1,060 → 848 renders. Stocks search "nvidia": 6 → 1. |
 | FC6 | #324 | One formatting and status vocabulary. Thirteen local money, percent and signed-percent helpers now delegate to `ui/format.js`; a local wrapper stays only where a caller needs a distinct fallback (`null` to hide a row, `?`, `Unavailable`). Admin money shows a dash for a missing amount, not $0.00. Chart summaries use the typographic minus like every other signed figure. New `ui/status.js` mirrors the server's execution statuses: bot labels (two tables merged), open-order set, order labels and tones. Fixes: Portfolio dropped an order being checked (`needs_reconciliation` was missing from its waiting set); the admin order filter offered `pending_fill`, which the server never sets, and lacked submitted, partly filled and being checked. | Behaviour only; regression test for the dropped order fails on the old page. |
 | FC7 | #325 | Strategy bots among the analysts. Platform strategy bots share the analysts' profile kind (`platform_personality`): that kind is what lets members follow and sync them, and the server's broadcasting, sync and fleet code depend on it, so the kind stays. The analyst classification now comes from the roster (`ui/research/analysts.js`, `isAnalystProfile`), not the profile kind: the Community Analysts tab lists only the eight, and a strategy profile gets the standard profile page labelled "Rules-based strategy", never "AI analyst". Sync stays, since the strategy page has none. The eight-portrait design is unchanged. | Live data: Analysts listed the eight plus Take profit and rebuy; now the eight. |
+| FC8 | #326 | Before-and-after measurements (above). | — |
+| FC9 | #327 | Release close. `e2e/visual-admin-foundation.spec.js` had failed since before this release: its mock lacked the market-data health response added with `MarketDataHealthPanel`, so the panel threw and blanked the admin AI page. The mock now carries the server's response shape, the panel treats a partial answer as empty lists instead of crashing the page, and the spec joined both CI browser suites. Removed `chart.js` and `react-chartjs-2` (nothing imported them; charts are plain SVG). The store no longer renders readers before an entry's first answer. Documented the analyst roster as debt (above). Verified that work preserved from the parallel remediation session is in `main` or archived (`archive/remediation-series-20261206`, `archive/security-private-caching-20261206`; the FC4 snapshot in `archive/feat-fc4-renders` matches #322). | NVDA 144 → 131 renders; Analysts 114 → 102; admin customer search 848 → 742. |

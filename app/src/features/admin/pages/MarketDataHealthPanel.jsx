@@ -2,12 +2,19 @@ import { fetchAdminMarketDataHealth } from '../../../api/adminClient'
 import { useResource } from '../../../data/useResource'
 import { formatDateTime } from '../adminShared'
 
+const LISTS = ['missing', 'stale', 'providerErrors', 'workers', 'missingHistory', 'missingResearch', 'symbols']
+
 export default function MarketDataHealthPanel() {
   const res = useResource('admin/market-data/health', ({ signal }) => fetchAdminMarketDataHealth({ signal }).then((r) => r?.data ?? r), {
     scope: 'account',
     refreshMs: 60_000
   })
-  const health = res.data ?? null
+  // A partial answer shows as empty lists rather than taking the whole admin page down.
+  const raw = res.data ?? null
+  const health = raw && {
+    ...raw,
+    ...Object.fromEntries(LISTS.map(key => [key, Array.isArray(raw[key]) ? raw[key] : []])),
+  }
   const error = res.error?.message ?? null
   return <section className="tl-admin-card" aria-label="Shared market data health">
     <h2>Shared market data</h2>

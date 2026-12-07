@@ -44,6 +44,23 @@ describe('shared resource store', () => {
     expect(view.getByTestId('c').textContent).toBe('ready')
   })
 
+  it('renders nothing extra while the first request runs, and shows later requests as refreshing', async () => {
+    const { fetcher, calls } = deferredFetcher()
+    let renders = 0
+    const { result } = renderHook(() => { renders++; return useResource('quotes', fetcher) })
+    await flush()
+    expect(fetcher).toHaveBeenCalledTimes(1)
+    expect(renders).toBe(1)
+    expect(result.current.loading).toBe(true)
+    await act(async () => calls[0].resolve('first'))
+    expect(result.current.data).toBe('first')
+    await act(async () => { result.current.refresh() })
+    expect(result.current.refreshing).toBe(true)
+    await act(async () => calls[1].resolve('second'))
+    expect(result.current.refreshing).toBe(false)
+    expect(result.current.data).toBe('second')
+  })
+
   it('follows a request in flight with one fresh request, shared by concurrent refreshes', async () => {
     const { fetcher, calls } = deferredFetcher()
     const { result } = renderHook(() => useResource('quotes', fetcher))

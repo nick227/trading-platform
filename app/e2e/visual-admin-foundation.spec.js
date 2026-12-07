@@ -170,6 +170,25 @@ async function mockAdminReadOnlySession(page) {
           },
         ],
       }
+    } else if (path === '/api/admin/market-data/health') {
+      // Shape of GET /admin/market-data/health (server/src/services/marketDataHealth.js).
+      data = {
+        job: { lastSuccessAt: '2026-11-25T21:30:00.000Z', lastStartedAt: '2026-11-25T21:29:00.000Z', lastError: null },
+        workers: [],
+        monitored: 1,
+        missing: [],
+        stale: [],
+        providerErrors: [],
+        missingHistory: [],
+        missingResearch: [],
+        symbols: [
+          {
+            ticker: 'AAPL', core: true,
+            quote: { price: 232.5, freshness: 'fresh', observedAt: '2026-11-25T21:00:00.000Z', source: 'alpaca', feed: 'iex' },
+            historyThrough: '2026-11-25T00:00:00.000Z', lastSuccessAt: '2026-11-25T21:30:00.000Z', lastError: null,
+          },
+        ],
+      }
     } else if (path === '/api/admin/research/pipeline-diagnostics') {
       data = {
         status: 'healthy',

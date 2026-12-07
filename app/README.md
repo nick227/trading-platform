@@ -12,7 +12,7 @@ The app currently runs on client-side mock data with a clean boundary for API cl
 - React 18
 - Vite 5
 - React Router
-- Chart.js + `react-chartjs-2`
+- Charts drawn as plain SVG (`ui/research/charts.jsx`, `ui/ValueChart.jsx`); no chart library
 - Modular CSS files with shared design tokens
 
 ## Features
