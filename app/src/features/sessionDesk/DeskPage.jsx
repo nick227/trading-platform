@@ -3,9 +3,9 @@ import { useSearchParams } from 'react-router-dom'
 import { get, post } from '../../api/client'
 import { chooseSession } from './chooseSession.js'
 import DeskBrief from './DeskBrief'
+import DeskChart from './DeskChart'
 import DeskDigest from './DeskDigest'
 import DeskSummary from './DeskSummary'
-import RealMarketChart from './RealMarketChart'
 import { formatSessionDay } from './briefing.js'
 import { INSTRUMENTS, instrumentLabel } from './instruments.js'
 import './sessionDesk.css'
@@ -63,8 +63,8 @@ export default function DeskPage() {
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
   }
   const sessionLine = snapshot
-    ? `${formatSessionDay(snapshot.sessionDate)} · Live 5-minute chart`
-    : 'Live 5-minute chart'
+    ? `${formatSessionDay(snapshot.sessionDate)} · ${snapshot.timeframe === '1h' ? 'Hourly session chart' : '5-minute session chart'}`
+    : null
 
   return (
     <main className="tl-page desk-page">
@@ -86,11 +86,13 @@ export default function DeskPage() {
             ))}
           </div>
         </div>
-        <p className="desk-session-line">{sessionLine}</p>
+        {sessionLine && <p className="desk-session-line">{sessionLine}</p>}
       </header>
-      <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
-        <RealMarketChart symbol={symbol} interval="5" chart={snapshot?.chart ?? null} />
-      </section>
+      {snapshot?.chart && (
+        <section className="tl-card-shell desk-chart-card" aria-label="Session chart">
+          <DeskChart chart={snapshot.chart} />
+        </section>
+      )}
       {snapshot && (
         <section className="desk-log-panel" aria-label="Session messages">
           <DeskBrief

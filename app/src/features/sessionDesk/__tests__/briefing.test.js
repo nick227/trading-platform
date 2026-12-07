@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
-import { planOverlayLevels } from '../planOverlay.js'
+import { overlayLegend, placePills } from '../chartGeometry.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -32,15 +32,15 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('uses two clear paragraphs and keeps action levels in the metric strip', () => {
+  it('keeps one narrative paragraph and puts action levels in the metric strip', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
-    expect(note.paragraphs).toHaveLength(2)
+    expect(note.paragraphs).toHaveLength(1)
     expect(note.paragraphs[0]).toMatch(/Today’s focus is MNQ/)
     expect(note.paragraphs[0]).toMatch(/20,080–20,120/)
     expect(note.paragraphs[0]).toMatch(/bounce setup/)
-    expect(note.paragraphs[1]).toMatch(/entry zone/)
-    expect(note.paragraphs[1]).not.toMatch(/20,090|20,070|20,000/)
+    expect(note.paragraphs[0]).toMatch(/entry zone/)
+    expect(note.paragraphs[0]).not.toMatch(/20,090–20,110|20,070|20,000/)
     expect(note.rules).toEqual([
       { label: 'Entry zone', value: '20,090–20,110' },
       { label: 'Stop', value: '20,070' },
@@ -52,12 +52,12 @@ describe('morning note', () => {
   })
 })
 
-describe('plan overlay', () => {
-  it('exposes entry, mid, and stop proposals for the live chart', () => {
-    expect(planOverlayLevels(snapshot.chart).map(item => item.label)).toEqual([
-      'Entry zone',
-      'Target mid',
-      'Stop'
+describe('plan overlay legend', () => {
+  it('labels entry, mid, and stop for the session chart', () => {
+    expect(overlayLegend(snapshot.chart).map(item => item.label)).toEqual([
+      'Entry 20,090–20,110',
+      'Mid 20,100',
+      'Stop 20,070'
     ])
   })
 })
@@ -72,7 +72,7 @@ describe('message log', () => {
     )
     expect(cards[0].kind).toBe('Session Update')
     expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).paragraphs).toHaveLength(2)
+    expect(cards.at(-1).paragraphs).toHaveLength(1)
     expect(cards.at(-1).rules).toHaveLength(6)
   })
 })
@@ -94,5 +94,16 @@ describe('day helper', () => {
       'Hourly check-in: price stalled back inside yesterday’s range. Morning plan stays as written.',
       'Paused for the session after two losses in a row.'
     ])
+  })
+})
+
+describe('pill placement', () => {
+  it('separates pills that would collide', () => {
+    const placed = placePills([
+      { id: 'a', lineY: 40 },
+      { id: 'b', lineY: 48 },
+      { id: 'c', lineY: 90 }
+    ])
+    expect(placed.map(level => level.labelY)).toEqual([40, 60, 90])
   })
 })

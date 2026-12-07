@@ -72,8 +72,7 @@ function morningBody(snapshot) {
     ? ' Size is cut so this session practices the rules.'
     : ''
   return [
-    `Today’s focus is ${name}. Yesterday mostly traded between ${rangeOf(snapshot.chart)}, with the midpoint near ${price(snapshot.chart.valueArea.poc)}. ${plan.idea}`,
-    `${plan.wait}${habit}`
+    `Today’s focus is ${name}. Yesterday mostly traded between ${rangeOf(snapshot.chart)}, with the midpoint near ${price(snapshot.chart.valueArea.poc)}. ${plan.idea} ${plan.wait}${habit}`
   ]
 }
 
