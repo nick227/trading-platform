@@ -10,11 +10,9 @@ export const CHART = {
 }
 
 function boundsOf(chart) {
-  const gamma = chart.gammaLevels
   const prices = chart.bars.flatMap(bar => [bar.high, bar.low]).concat([
     chart.valueArea.vah, chart.valueArea.poc, chart.valueArea.val,
-    chart.lockedZone.low, chart.lockedZone.high, chart.hardInvalidation,
-    gamma?.gammaFlip, gamma?.callWall, gamma?.putWall
+    chart.lockedZone.low, chart.lockedZone.high, chart.hardInvalidation
   ]).filter(value => Number.isFinite(value))
   const min = Math.min(...prices)
   const max = Math.max(...prices)
@@ -40,16 +38,14 @@ function stagger(levels) {
 export function layoutChart(chart) {
   const bounds = boundsOf(chart)
   const y = value => yOf(value, bounds)
-  const gamma = chart.gammaLevels
+  const zoneMid = (chart.lockedZone.low + chart.lockedZone.high) / 2
   const levels = stagger([
-    { id: 'vah', price: chart.valueArea.vah, name: 'Value area high (VAH)', tone: 'value' },
-    { id: 'poc', price: chart.valueArea.poc, name: 'Point of control (POC)', tone: 'value' },
-    { id: 'val', price: chart.valueArea.val, name: 'Value area low (VAL)', tone: 'value' },
-    { id: 'invalid', price: chart.hardInvalidation, name: 'Invalidation', tone: 'invalid' },
-    gamma?.gammaFlip != null && { id: 'flip', price: gamma.gammaFlip, name: 'Gamma flip (naive)', tone: 'gamma' },
-    gamma?.callWall != null && { id: 'call', price: gamma.callWall, name: 'Call wall (naive)', tone: 'gamma' },
-    gamma?.putWall != null && { id: 'put', price: gamma.putWall, name: 'Put wall (naive)', tone: 'gamma' }
-  ].filter(Boolean).map(level => ({ ...level, lineY: y(level.price), tag: price(level.price) })))
+    { id: 'vah', price: chart.valueArea.vah, name: 'Value area high (VAH)', tone: 'value', tag: price(chart.valueArea.vah) },
+    { id: 'poc', price: chart.valueArea.poc, name: 'Point of control (POC)', tone: 'value', tag: price(chart.valueArea.poc) },
+    { id: 'val', price: chart.valueArea.val, name: 'Value area low (VAL)', tone: 'value', tag: price(chart.valueArea.val) },
+    { id: 'zone', price: zoneMid, name: `Target zone · ${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`, tone: 'zone', tag: '' },
+    { id: 'invalid', price: chart.hardInvalidation, name: 'Invalidation', tone: 'invalid', tag: price(chart.hardInvalidation) }
+  ].map(level => ({ ...level, lineY: y(level.price) })))
 
   const slot = (CHART.plotRight - CHART.plotLeft) / Math.max(chart.bars.length, 1)
   const body = Math.min(16, Math.max(6, slot * 0.42))

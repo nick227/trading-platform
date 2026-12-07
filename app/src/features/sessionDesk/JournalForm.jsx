@@ -11,7 +11,7 @@ export default function JournalForm({ snapshot, busy, onSubmit }) {
   const [outcomeCategory, setOutcome] = useState('PROCESS_LOSS')
   const [violationTag, setTag] = useState('EARLY_ANTICIPATION')
   const closed = snapshot.lifecycleState === 'STAND_DOWN' || snapshot.lifecycleState === 'AUDITED' || snapshot.lifecycleState === 'PRE_MARKET_LOCK'
-  if (closed) return null
+  if (closed || (!snapshot.openTrade && !snapshot.fourGates.qualified)) return null
   const open = snapshot.openTrade
   if (!open) {
     return (

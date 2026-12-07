@@ -1,9 +1,9 @@
 import { useEffect, useState } from 'react'
 import { get, post } from '../../api/client'
+import DeskBrief from './DeskBrief'
 import DeskChart from './DeskChart'
-import DeskSetup from './DeskSetup'
 import DeskSummary from './DeskSummary'
-import { STAGE, price } from './copy.js'
+import { morningNote } from './briefing.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
@@ -43,11 +43,8 @@ export default function DeskPage() {
     }
   }
 
-  const stage = snapshot ? STAGE[snapshot.lifecycleState] : null
-  const pack = boot?.packs.find(item => item.slug === snapshot?.packSlug)
-  const budget = boot?.budgets.find(item => item.id === budgetId)
   const reviewed = snapshot?.lifecycleState === 'AUDITED'
-  const guard = snapshot?.guardrails
+  const closed = reviewed || snapshot?.lifecycleState === 'STAND_DOWN'
   const postTrade = body => {
     if (body.tradeId) return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades/${body.tradeId}/close`, body))
     return run(() => post(`/session-desk/sessions/${snapshot.sessionId}/journal-trades`, body))
@@ -56,24 +53,13 @@ export default function DeskPage() {
   return (
     <main className="tl-page">
       <header className="tl-header">
-        <div>
-          <h1 className="tl-title">Session desk</h1>
-          <p className="tl-lede">{stage ? stage.help : 'Pick a replay pack. The plan, the checks, and the review stay on this page.'}</p>
-          {stage && <p className={`tl-status${stage.tone ? ` tl-status--${stage.tone}` : ''}`}>{stage.label}</p>}
-          {snapshot && (
-            <div className="desk-pills">
-              <span className="desk-pill" title="This session replays a recorded pack.">{snapshot.provenance.isReplay ? 'Replay' : 'Live'}</span>
-              {snapshot.provenance.isProxy && <span className="desk-pill" title="Prices stand in for the live contract.">Proxy</span>}
-              <span className="desk-pill" title="Gamma levels are a simple estimate, not live dealer positioning.">Gamma is approximate</span>
-            </div>
-          )}
-        </div>
-        {snapshot && <button type="button" className="tl-btn tl-btn--quiet" onClick={() => setSnapshot(null)}>Start another session</button>}
+        <h1 className="tl-title">Morning brief</h1>
+        {snapshot && <button type="button" className="tl-btn tl-btn--quiet" onClick={() => setSnapshot(null)}>Another session</button>}
       </header>
       {error && <p role="alert">{error}</p>}
       {!snapshot && boot && (
         <section className="tl-section">
-          <div className="tl-section-head"><h2 className="tl-section-title">Start a session</h2></div>
+          <p className="tl-lede">Pick a recorded session. The note gives you where value sits, the one plan, and the line that kills it.</p>
           {boot.budgets.length > 1 && (
             <label className="tl-field"><span className="tl-label">Session limits</span>
               <select className="tl-input" value={budgetId} onChange={event => setBudgetId(event.target.value)}>
@@ -88,20 +74,10 @@ export default function DeskPage() {
           </div>
         </section>
       )}
-      {snapshot && guard && (
-        <dl className="tl-stats">
-          <div className="tl-stat"><dt>Pack</dt><dd>{pack?.title ?? 'Replay'}<small>{budget?.name}</small></dd></div>
-          <div className="tl-stat"><dt>Losses</dt><dd>{guard.consecutiveLosses} / {guard.maxConsecutiveLosses}<small>in a row</small></dd></div>
-          <div className="tl-stat"><dt>Time left</dt><dd>{Math.max(0, guard.sessionWindowMinutes - guard.elapsedMinutes)} min<small>of {guard.sessionWindowMinutes}</small></dd></div>
-          <div className="tl-stat"><dt>Volume floor</dt><dd>{price(guard.minFiveMinVolume)}<small>{guard.isMicroHabitMode ? 'Micro-habit session' : 'Per five-minute bar'}</small></dd></div>
-        </dl>
-      )}
-      {snapshot && !reviewed && (
-        <div className="desk-stage">
-          <section className="tl-card-shell" aria-label="Price and levels">
-            <DeskChart chart={snapshot.chart} gate={snapshot.fourGates} />
-          </section>
-          <DeskSetup
+      {snapshot && (
+        <div className={reviewed ? 'desk-stage desk-stage--note' : 'desk-stage'}>
+          <DeskBrief
+            note={morningNote(snapshot)}
             snapshot={snapshot}
             busy={busy}
             onLock={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/lock-plan`, {}))}
@@ -110,9 +86,14 @@ export default function DeskPage() {
             onReview={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'audit' }))}
             onTrade={postTrade}
           />
+          {!reviewed && (
+            <section className="tl-card-shell" aria-label="Price and levels">
+              <DeskChart chart={snapshot.chart} />
+            </section>
+          )}
         </div>
       )}
-      {snapshot && <DeskSummary snapshot={snapshot} audit={audit} />}
+      {snapshot && closed && <DeskSummary snapshot={snapshot} audit={audit} />}
     </main>
   )
 }

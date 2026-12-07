@@ -5,41 +5,6 @@ export const PLAYBOOK_LABEL = {
   liquidity_sweep_fade: 'Liquidity sweep'
 }
 
-export const STAGE = {
-  PRE_MARKET_LOCK: { label: 'Ready to lock the plan', help: 'Review the setup and the limits, then lock them before stepping a bar.', tone: '' },
-  WAITING_FOR_ZONE: { label: 'Waiting for the target zone', help: 'The plan is locked. Step bars until a close lands inside the zone.', tone: 'running' },
-  IN_ZONE: { label: 'Watching the setup in the zone', help: 'Price closed inside the target zone. The stored checks decide whether it qualifies.', tone: 'running' },
-  ACTIVE_TRADE: { label: 'Trade open', help: 'A journal trade is open. Close it in R when you exit.', tone: 'running' },
-  EVALUATE: { label: 'Reviewing the last bar', help: 'The latest bar is under review.', tone: 'running' },
-  STAND_DOWN: { label: 'Stood down', help: 'New trades are closed for this session.', tone: 'paused' },
-  AUDITED: { label: 'Session reviewed', help: 'The chart is put away. The record below is what was stored.', tone: 'stopped' }
-}
-
-export const STRUCTURE_LABEL = {
-  value_up: 'Value migrating higher',
-  value_down: 'Value migrating lower',
-  balanced: 'Balanced value'
-}
-
-export const VOLATILITY_LABEL = {
-  positive_gamma: 'Positive gamma',
-  negative_gamma: 'Negative gamma',
-  neutral: 'Neutral gamma'
-}
-
-export const ROUTE_LABEL = {
-  ACTIVE: 'Locked for this session',
-  CONDITIONAL: 'Only if the checks pass',
-  SUPPRESSED: 'Not used this session'
-}
-
-export const GATE_COPY = [
-  ['regime', 'Regime', 'The session structure still matches the locked playbook.'],
-  ['location', 'Location', 'Price closed inside the target zone.'],
-  ['participation', 'Participation', 'Volume meets the session floor.'],
-  ['flow', 'Flow', 'The bar confirms the playbook.']
-]
-
 export const SKIP_LABEL = {
   REGIME: 'Structure changed',
   LOCATION: 'Outside the zone',

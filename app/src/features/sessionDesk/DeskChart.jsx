@@ -1,18 +1,15 @@
 import { useState } from 'react'
 import { CHART, layoutChart } from './chartGeometry.js'
-import { clock, GATE_COPY, price } from './copy.js'
+import { clock, price } from './copy.js'
 
-function readout(bar, gate) {
+function readout(bar) {
   if (!bar) return 'Hover a bar to read its prices.'
-  const ohlc = `${clock(bar.timestamp)}  ·  Open ${price(bar.open)}  ·  High ${price(bar.high)}  ·  Low ${price(bar.low)}  ·  Close ${price(bar.close)}  ·  Volume ${price(bar.volume)}`
   const focus = bar.isBarUnderReview ? '  ·  Bar under review' : ''
-  if (!gate?.barTimestamp || gate.barTimestamp !== bar.timestamp) return ohlc + focus
-  const checks = GATE_COPY.map(([key, label]) => `${label} ${gate[key] ? 'passed' : 'blocked'}`).join(', ')
-  return `${ohlc}${focus}  ·  ${checks}`
+  return `${clock(bar.timestamp)}  ·  Open ${price(bar.open)}  ·  High ${price(bar.high)}  ·  Low ${price(bar.low)}  ·  Close ${price(bar.close)}  ·  Volume ${price(bar.volume)}${focus}`
 }
 
-/** Desk figure. Every line is named. The stored checks stay the decision. */
-export default function DeskChart({ chart, gate }) {
+/** The picture for the morning note: bars, value area, target zone, invalidation. */
+export default function DeskChart({ chart }) {
   const layout = layoutChart(chart)
   const review = layout.bars.find(bar => bar.isBarUnderReview) ?? layout.bars.at(-1) ?? null
   const [hover, setHover] = useState(null)
@@ -26,16 +23,15 @@ export default function DeskChart({ chart, gate }) {
   }
   return (
     <figure className="desk-chart">
-      <p className="desk-readout">{readout(active, gate)}</p>
+      <p className="desk-readout">{readout(active)}</p>
       <svg viewBox={`0 0 ${CHART.width} ${CHART.height}`} role="img" aria-label="Session bars with the target zone, value area, and invalidation labeled" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
         <rect className="desk-zone" x={CHART.plotLeft} y={layout.zone.y} width={CHART.plotRight - CHART.plotLeft} height={layout.zone.height} />
-        <text className="desk-label" fontSize="13" x={CHART.plotLeft + 8} y={layout.zone.y + Math.min(16, layout.zone.height / 2)}>{layout.zone.label}</text>
         {layout.levels.map(level => (
           <g key={level.id}>
-            <line className={`desk-level desk-level--${level.tone}`} x1={CHART.plotLeft} x2={CHART.width - 230} y1={level.lineY} y2={level.lineY} />
-            {Math.abs(level.labelY - level.lineY) > 2 && <line className="desk-leader" x1={CHART.width - 230} x2={CHART.width - 214} y1={level.lineY} y2={level.labelY} />}
-            <text className={`desk-label desk-label--${level.tone}`} fontSize="13" x={CHART.width - 84} y={level.labelY} dominantBaseline="middle" textAnchor="end">{level.name}</text>
-            <text className="desk-price" fontSize="13" x={CHART.width - 8} y={level.labelY} dominantBaseline="middle" textAnchor="end">{level.tag}</text>
+            {level.tone !== 'zone' && <line className={`desk-level desk-level--${level.tone}`} x1={CHART.plotLeft} x2={CHART.width - 248} y1={level.lineY} y2={level.lineY} />}
+            {level.tone !== 'zone' && Math.abs(level.labelY - level.lineY) > 2 && <line className="desk-leader" x1={CHART.width - 248} x2={CHART.width - 232} y1={level.lineY} y2={level.labelY} />}
+            <text className={`desk-label desk-label--${level.tone}`} fontSize="13" x={level.tag ? CHART.width - 96 : CHART.width - 8} y={level.labelY} dominantBaseline="middle" textAnchor="end">{level.name}</text>
+            {level.tag && <text className="desk-price" fontSize="13" x={CHART.width - 8} y={level.labelY} dominantBaseline="middle" textAnchor="end">{level.tag}</text>}
           </g>
         ))}
         {layout.bars.map(bar => (

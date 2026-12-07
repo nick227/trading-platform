@@ -11,17 +11,17 @@ const chart = {
 }
 
 describe('desk candlestick', () => {
-  it('names the zone, value area, invalidation, and naive gamma levels', () => {
-    render(<DeskChart chart={chart} gate={{ barTimestamp: chart.bars[0].timestamp, regime: true, location: true, participation: true, flow: true }} />)
+  it('names the zone, value area, and invalidation, and leaves gamma off the figure', () => {
+    render(<DeskChart chart={chart} />)
     expect(screen.getByRole('img', { name: /target zone, value area, and invalidation/i })).toBeInTheDocument()
     expect(screen.getByText('Target zone · 21,322–21,348')).toBeInTheDocument()
     expect(screen.getByText('Value area high (VAH)')).toBeInTheDocument()
     expect(screen.getByText('Point of control (POC)')).toBeInTheDocument()
     expect(screen.getByText('Value area low (VAL)')).toBeInTheDocument()
     expect(screen.getByText('Invalidation')).toBeInTheDocument()
-    expect(screen.getByText('Gamma flip (naive)')).toBeInTheDocument()
-    expect(screen.getByText('Call wall (naive)')).toBeInTheDocument()
-    expect(screen.getByText('Put wall (naive)')).toBeInTheDocument()
+    expect(screen.queryByText(/Gamma flip/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Call wall/)).not.toBeInTheDocument()
+    expect(screen.queryByText(/Put wall/)).not.toBeInTheDocument()
     expect(screen.getByText('21,295')).toBeInTheDocument()
     expect(screen.getByText(/Bar under review/)).toBeInTheDocument()
   })
