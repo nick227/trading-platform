@@ -88,6 +88,9 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     const e = evidenceRows.find(r => r.id === l.evidenceId)
     return e ? [{ relation: l.relation, note: l.note ?? null, title: e.title, summary: e.summary ?? null, sourceKind: e.sourceKind,
       evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
+      accession: e.provenance?.accession ?? null,
+      extractionCompleteness: e.provenance?.extractionCompleteness ?? null,
+      parserVersion: e.provenance?.parserVersion ?? null,
       chart: e.provenance?.chart ?? null, link: e.provenance?.link ?? null }] : []
   })
 
@@ -101,9 +104,9 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     followsUp: parent.kind === 'question' ? await followsUp(prismaClient, parent) : null
   } : null
 
-  // Research it builds on, and research that builds on it.
-  const citesOut = outLinks.filter(l => l.relation === 'cites' && l.toEntryId)
-  const citesIn = await prismaClient.researchLedgerLink.findMany({ where: { relation: 'cites', toEntryId: entry.id } })
+  // Research it builds on, and research that builds on it (cites & supersedes).
+  const citesOut = outLinks.filter(l => (l.relation === 'cites' || l.relation === 'supersedes') && l.toEntryId)
+  const citesIn = await prismaClient.researchLedgerLink.findMany({ where: { relation: { in: ['cites', 'supersedes'] }, toEntryId: entry.id } })
   const ids = [...citesOut.map(l => l.toEntryId), ...citesIn.map(l => l.fromEntryId)]
   const linked = ids.length ? await prismaClient.researchLedgerEntry.findMany({ where: { id: { in: ids }, ownerKind: AGENT } }) : []
   const cardsFor = async list => Promise.all(linked.filter(e => list.includes(e.id) && e.kind === 'finding' && LISTED.includes(e.status)).map(e => card(prismaClient, e)))
@@ -130,6 +133,12 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
       by: c.byHandle ? author(c.byHandle).name : (c.by === 'tradeloom' ? 'TradeLoom' : c.by ?? null) })),
     retraction: entry.status === 'retracted' ? (body.retraction ?? null) : null,
     revisions: revisions.map(r => ({ revision: r.revision, session: r.session, status: r.status, actor: r.actor })),
+    verification: body.verification ? {
+      marcusReviewed: Boolean(body.verification.marcusModel),
+      analystModel: body.verification.analystModel ?? null,
+      marcusModel: body.verification.marcusModel ?? null,
+      claimChecksCount: Number(body.verification.claimChecksCount ?? 0)
+    } : null,
     context, citations, buildsOn, builtOnBy, debate,
     related: { sameSymbol, sameAuthor, latest }
   }

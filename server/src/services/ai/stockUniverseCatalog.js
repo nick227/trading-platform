@@ -95,7 +95,6 @@ export const COMPANY_DIRECTORY = Object.freeze({
   V: { name: 'Visa Inc.', sector: 'Financials', industry: 'Global Payment Networks' },
   MA: { name: 'Mastercard Inc.', sector: 'Financials', industry: 'Global Payment Networks' },
   'BRK-B': { name: 'Berkshire Hathaway', sector: 'Financials', industry: 'Diversified Conglomerate & Insurance' },
-  BRKB: { name: 'Berkshire Hathaway', sector: 'Financials', industry: 'Diversified Conglomerate & Insurance' },
   EEFT: { name: 'Euronet Worldwide', sector: 'Financials', industry: 'Cross-Border Payments' },
   FDS: { name: 'FactSet Research Systems', sector: 'Financials', industry: 'Financial Data & Analytics' },
   FIS: { name: 'Fidelity National Info Services', sector: 'Financials', industry: 'Core Banking & Payment Processing' },

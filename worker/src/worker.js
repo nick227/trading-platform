@@ -2,6 +2,7 @@ import { startUniverseSubscriptions, stopUniverseSubscriptions } from './market/
 import 'dotenv/config'
 import os from 'os'
 import prisma from './db/prisma.js'
+import { startEngineReadMeter } from '../../server/src/clients/engineReadMeter.js'
 import { AlpacaClient } from './broker/alpacaClient.js'
 import { getMarketDataCredentials } from './market/marketCredentials.js'
 import { startOrderWorker, stopOrderWorker, setInflightMap } from './queues/orderWorker.js'
@@ -35,6 +36,7 @@ const healthState = {
 
 async function main() {
   log.info({ workerId: WORKER_ID, env: process.env.NODE_ENV ?? 'development' }, 'worker_start')
+  startEngineReadMeter(prisma, { process: 'worker' })
 
   // Wire the inflight map from the bot engine into the order worker
   // so the worker can clear it when an order reaches a terminal state

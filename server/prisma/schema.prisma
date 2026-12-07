@@ -1675,6 +1675,8 @@ model ResearchRun {
   summary       String?  @db.Text
   applied       Json?
   rejected      Json?
+  /// tradeloom-evidence-usage/v1: what the run was offered (by Alpha Engine output, with class, status, anchor) and cited
+  evidence      Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
@@ -1798,4 +1800,38 @@ model SkippedSetup {
   hypotheticalR     Decimal? @db.Decimal(8, 4)
 
   @@index([sessionId])
+}
+
+/// P4 execution history: one row per attempt of a scheduled job (alpha-engine dependencies, retries, outcome).
+model ScheduledJobRun {
+  id         String    @id @default(cuid()) @db.VarChar(191)
+  jobId      String    @db.VarChar(64)
+  /// Market session the attempt served (YYYY-MM-DD), when it has one
+  session    String?   @db.VarChar(10)
+  attempt    Int       @default(1)
+  /// running | completed | skipped | waiting | gave_up | failed
+  status     String    @db.VarChar(16)
+  reason     String?   @db.VarChar(300)
+  /// Readiness of the declared Alpha Engine requirements at the attempt (from the session record)
+  readiness  Json?
+  details    Json?
+  startedAt  DateTime  @default(now()) @db.DateTime(3)
+  finishedAt DateTime? @db.DateTime(3)
+  durationMs Int?
+
+  @@index([jobId, startedAt])
+  @@index([session, jobId])
+}
+
+/// P4 observed consumption: Alpha Engine reads actually made, per UTC day, process, client method and outcome.
+model EngineReadDay {
+  day     String   @db.VarChar(10)
+  process String   @db.VarChar(16)
+  method  String   @db.VarChar(64)
+  outcome String   @db.VarChar(8)
+  count   Int      @default(0)
+  lastAt  DateTime @db.DateTime(3)
+
+  @@id([day, process, method, outcome])
+  @@index([day])
 }

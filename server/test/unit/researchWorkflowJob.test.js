@@ -11,12 +11,22 @@ describe('runResearchWorkflows', () => {
   it('is off unless enabled', async () => {
     expect((await runResearchWorkflows({ env: {} })).status).toBe('disabled')
   })
-  it('runs the skeptic last so it can challenge every thesis written this session', async () => {
+  it('runs original-source analysts via productionPipeline and pauses redundant legacy loops', async () => {
     const out = await runResearchWorkflows({
       env: { ENABLE_RESEARCH_WORKFLOWS: 'true', AI_STOCK_TRADER_MONTHLY_BUDGET_CENTS: '500' },
       session: '2026-12-04', provider: {}, governorFor: () => ({}), log: { log() {}, warn() {} }
     })
     expect(out.runs).toHaveLength(8)
-    expect(order.at(-1)).toBe('marcus')
+    expect(order).not.toContain('eleanor')
+    expect(order).not.toContain('maya')
+    expect(order).not.toContain('adrian')
+    expect(order).not.toContain('victor')
+    expect(order).not.toContain('claire')
+    expect(order).not.toContain('evelyn')
+    expect(order).not.toContain('marcus')
+    expect(order).not.toContain('julian')
+    expect(out.runs.find(r => r.handle === 'evelyn')?.status).toBe('paused_discipline_redesign')
+    expect(out.runs.find(r => r.handle === 'marcus')?.status).toBe('paused_discipline_redesign')
+    expect(out.runs.find(r => r.handle === 'julian')?.status).not.toBe('paused_discipline_redesign')
   })
 })

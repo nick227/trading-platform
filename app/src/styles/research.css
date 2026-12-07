@@ -578,3 +578,17 @@ svg.rk-mark--portrait { overflow: hidden; background: #15171b; }
 .rk-analyst__portfolio .tl-program-card h3 a:hover { color: var(--rk-accent-ink); }
 .rk-analyst__portfolio .tl-program-card__link a { color: var(--rk-accent-ink); text-decoration: none; }
 .rk-analyst__portfolio .tl-program-card__link a:hover { text-decoration: underline; }
+
+/* ---------- CE2 & CE3: Company Research Panels & Provenance ---------- */
+.rk-metrics, .rk-stmts, .rk-source-meta { margin-top: 10px; }
+.rk-metrics__list { margin: 6px 0 0; padding: 0; display: grid; gap: 6px; }
+.rk-metrics__row { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; padding-bottom: 6px; border-bottom: 1px solid var(--rk-rule); }
+.rk-metrics__row dt { display: flex; flex-direction: column; gap: 2px; font-size: 0.9rem; }
+.rk-metrics__row dd { margin: 0; font-weight: 600; white-space: nowrap; }
+.rk-stmts__list { list-style: none; margin: 6px 0 0; padding: 0; display: grid; gap: 8px; }
+.rk-stmts__item { display: flex; align-items: flex-start; gap: 8px; font-size: 0.9rem; }
+.rk-stmts__item p { margin: 0; }
+.rk-stmt-status { display: inline-block; padding: 1px 6px; border: 1px solid var(--rk-rule); border-radius: 3px; font-size: 0.72rem; text-transform: uppercase; letter-spacing: 0.04em; flex-shrink: 0; margin-top: 2px; }
+.rk-source-details { margin-top: 6px; }
+.rk-source-details summary { cursor: pointer; }
+.rk-source-details ul { margin: 6px 0 0; padding-left: 18px; }

@@ -124,9 +124,9 @@ describe('MR3 independent AI personalities & recorded evaluations', () => {
     // Every personality got a distinct persona-enriched system prompt (except Eleanor who is weekly cadence)
     expect(promptsByBot.size).toBe(6)
     expect(promptsByBot.get('bot_platform_ai_marcus')).toContain('@marcus')
-    expect(promptsByBot.get('bot_platform_ai_marcus')).toContain('Challenge consensus narratives')
+    expect(promptsByBot.get('bot_platform_ai_marcus')).toContain('Independently verify research claims')
     expect(promptsByBot.get('bot_platform_ai_adrian')).toContain('@adrian')
-    expect(promptsByBot.get('bot_platform_ai_adrian')).toContain('Capture asymmetric upside')
+    expect(promptsByBot.get('bot_platform_ai_adrian')).toContain('Track newly disclosed, escalated, and quantified risk factors')
 
     // Every single one of the 8 AI bots has a recorded BotEvaluation for Wednesday
     const closeEvals = await db.botEvaluation.findMany({

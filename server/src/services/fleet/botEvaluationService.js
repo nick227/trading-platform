@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto'
 import prisma from '../../loaders/prisma.js'
+import { decisionInputs, regimeSnapshotAsOf } from '../evidence/evidenceProvenance.js'
 
 export const EVALUATION_KINDS = Object.freeze({
   SCHEDULED_RULE: 'scheduled_rule',
@@ -116,6 +117,15 @@ export async function recordBotEvaluation({
     : []
   const summary = String(humanSummary || outcome).slice(0, 255)
   const code = reasonCode ? String(reasonCode).slice(0, 96) : null
+  // Provenance (P3, additive): the Alpha Engine outputs this kind of evaluation reads, with the as-of in force.
+  // Recorded beside the caller's details; it never changes the evaluation.
+  let record = details
+  const declared = decisionInputs(evaluationKind, {
+    session: normSession, regimeAsOf: await regimeSnapshotAsOf(prismaClient).catch(() => null)
+  })
+  if (declared && (details == null || (typeof details === 'object' && !Array.isArray(details) && !('inputs' in details)))) {
+    record = { ...(details ?? {}), inputs: declared }
+  }
 
   return prismaClient.botEvaluation.upsert({
     where: {
@@ -137,7 +147,7 @@ export async function recordBotEvaluation({
       outcome,
       reasonCode: code,
       humanSummary: summary,
-      details: details ?? undefined,
+      details: record ?? undefined,
       executionId: executionId ?? null,
       evaluatedAt,
     },
@@ -147,7 +157,7 @@ export async function recordBotEvaluation({
       outcome,
       reasonCode: code,
       humanSummary: summary,
-      details: details ?? undefined,
+      details: record ?? undefined,
       executionId: executionId ?? null,
       evaluatedAt,
     },

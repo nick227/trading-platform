@@ -98,6 +98,175 @@ const KINDS = {
     },
     body: (b, status) => {
       const live = ['active', 'under_review'].includes(status)
+      const STATEMENT_STATUSES = ['open', 'confirmed', 'revised', 'missed', 'withdrawn', 'superseded', 'indeterminate']
+      const STATEMENT_CATEGORIES = ['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive']
+      const PERIOD_TYPES = ['quarter', 'ytd', 'annual', 'point_in_time']
+      const METRIC_UNITS = ['USD_M', 'USD_B', 'USD_K', 'USD', 'PCT', 'PER_SHARE', 'COUNT', 'OTHER']
+      const ACCOUNTING_BASES = ['gaap', 'non_gaap', 'operational', 'guidance']
+
+      const normDossierList = (arr, maxItems) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(item => {
+          if (typeof item === 'string') {
+            const t = item.trim().slice(0, 300)
+            return t ? { text: t } : null
+          }
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const t = text(item.text ?? item.fact ?? item.statement, 300, 'dossier.text')
+            if (!t) return null
+            return {
+              ...(item.statementId ? { statementId: text(item.statementId, 40, 'dossier.statementId') } : {}),
+              text: t,
+              period: text(item.period ?? item.fiscalPeriod, 40, 'dossier.period'),
+              ...(item.targetPeriod !== undefined ? { targetPeriod: text(item.targetPeriod, 40, 'dossier.targetPeriod') } : {}),
+              ...(item.category ? { category: oneOf(item.category, STATEMENT_CATEGORIES, 'dossier.category') } : {}),
+              accession: text(item.accession, 40, 'dossier.accession'),
+              citedRef: text(item.citedRef, 20, 'dossier.citedRef'),
+              status: item.status ? oneOf(item.status, STATEMENT_STATUSES, 'dossier.status') : null,
+              ...(item.resolutionNote ? { resolutionNote: text(item.resolutionNote, 240, 'dossier.resolutionNote') } : {}),
+              ...(item.resolvedByAccession ? { resolvedByAccession: text(item.resolvedByAccession, 40, 'dossier.resolvedByAccession') } : {})
+            }
+          }
+          return null
+        })
+        .filter(Boolean)
+
+      const normMetricsList = (arr, maxItems = 20) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(m => {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+          const metricKey = text(m.metricKey ?? m.key, 64, 'dossier.metricKey')
+          const fiscalPeriod = text(m.fiscalPeriod ?? m.period, 40, 'dossier.fiscalPeriod')
+          const val = Number(m.value)
+          if (!metricKey || !fiscalPeriod || !Number.isFinite(val)) return null
+          return {
+            metricKey: metricKey.toLowerCase().replace(/[^a-z0-9_]+/g, '_').replace(/^_+|_+$/g, ''),
+            label: text(m.label ?? metricKey, 100, 'dossier.label'),
+            fiscalPeriod,
+            periodType: oneOf(m.periodType ?? 'quarter', PERIOD_TYPES, 'dossier.periodType'),
+            comparablePriorPeriod: text(m.comparablePriorPeriod, 40, 'dossier.comparablePriorPeriod'),
+            value: Math.round(val * 10000) / 10000,
+            unit: oneOf(m.unit ?? 'OTHER', METRIC_UNITS, 'dossier.unit'),
+            currency: text(m.currency, 10, 'dossier.currency'),
+            accountingBasis: oneOf(m.accountingBasis ?? 'gaap', ACCOUNTING_BASES, 'dossier.accountingBasis'),
+            isRestated: Boolean(m.isRestated),
+            ...(m.restatedFromValue != null && Number.isFinite(Number(m.restatedFromValue))
+              ? { restatedFromValue: Math.round(Number(m.restatedFromValue) * 10000) / 10000 }
+              : {}),
+            accession: text(m.accession, 40, 'dossier.accession'),
+            citedRef: text(m.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
+      const RISK_STATUSES = ['new', 'escalated', 'quantified', 'unchanged', 'superseded', 'omitted_unverified']
+      const normRisksList = (arr, maxItems = 15) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(r => {
+          if (!r || typeof r !== 'object' || Array.isArray(r)) return null
+          const title = text(r.title ?? r.text, 240, 'dossier.riskTitle')
+          if (!title) return null
+          return {
+            riskId: text(r.riskId, 40, 'dossier.riskId'),
+            category: text(r.category, 60, 'dossier.riskCategory'),
+            title,
+            status: oneOf(r.status ?? 'new', RISK_STATUSES, 'dossier.riskStatus'),
+            quantifiedExposure: text(r.quantifiedExposure, 160, 'dossier.quantifiedExposure'),
+            accession: text(r.accession, 40, 'dossier.accession'),
+            period: text(r.period, 40, 'dossier.period'),
+            citedRef: text(r.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
+      const MACRO_REVISION_STATUSES = ['initial', 'revised', 'unchanged']
+      const normMacroList = (arr, maxItems = 30) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(m => {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+          const seriesId = text(m.seriesId, 48, 'dossier.macroSeriesId')
+          const observationDate = text(m.observationDate, 20, 'dossier.macroObservationDate')
+          if (!seriesId || !observationDate) return null
+          const numOrNull = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+          return {
+            seriesId,
+            releaseKey: text(m.releaseKey, 80, 'dossier.macroReleaseKey'),
+            observationDate,
+            releaseDate: text(m.releaseDate, 20, 'dossier.macroReleaseDate'),
+            vintageDate: text(m.vintageDate, 20, 'dossier.macroVintageDate'),
+            revisionStatus: oneOf(m.revisionStatus ?? 'initial', MACRO_REVISION_STATUSES, 'dossier.macroRevisionStatus'),
+            value: numOrNull(m.value),
+            priorValue: numOrNull(m.priorValue),
+            priorVintageValue: numOrNull(m.priorVintageValue),
+            deltaAbs: numOrNull(m.deltaAbs),
+            deltaPct: numOrNull(m.deltaPct),
+            bpsChange: numOrNull(m.bpsChange),
+            unit: text(m.unit, 40, 'dossier.macroUnit'),
+            sourceKind: text(m.sourceKind, 40, 'dossier.macroSourceKind'),
+            citedRef: text(m.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
+      const normIndustryComparisons = (arr, maxItems = 15) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(c => {
+          if (!c || typeof c !== 'object' || Array.isArray(c)) return null
+          const industryKey = text(c.industryKey, 48, 'dossier.industryKey')
+          const metricKey = text(c.metricKey, 64, 'dossier.metricKey')
+          if (!industryKey || !metricKey) return null
+          return {
+            industryKey,
+            metricKey,
+            label: text(c.label, 120, 'dossier.label'),
+            comparabilityBasis: text(c.comparabilityBasis, 80, 'dossier.comparabilityBasis'),
+            unit: text(c.unit, 24, 'dossier.unit'),
+            leaderSymbol: text(c.leaderSymbol, 16, 'dossier.leaderSymbol'),
+            leaderValue: c.leaderValue == null ? null : Number(c.leaderValue),
+            laggardSymbol: text(c.laggardSymbol, 16, 'dossier.laggardSymbol'),
+            laggardValue: c.laggardValue == null ? null : Number(c.laggardValue),
+            spread: c.spread == null ? null : Number(c.spread),
+            peerCount: Number.isFinite(Number(c.peerCount)) ? Number(c.peerCount) : 0,
+            triggerKey: text(c.triggerKey, 80, 'dossier.triggerKey')
+          }
+        })
+        .filter(Boolean)
+
+      const normQuantList = (arr, maxItems = 20) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(q => {
+          if (!q || typeof q !== 'object' || Array.isArray(q)) return null
+          const quantEventKey = text(q.quantEventKey, 96, 'dossier.quantEventKey')
+          if (!quantEventKey) return null
+          return {
+            quantEventKey,
+            eventKind: text(q.eventKind, 40, 'dossier.quantEventKind'),
+            verdict: text(q.verdict, 40, 'dossier.quantVerdict'),
+            studyPeriod: text(q.studyPeriod, 60, 'dossier.quantStudyPeriod'),
+            sampleSize: q.sampleSize == null || !Number.isFinite(Number(q.sampleSize)) ? null : Number(q.sampleSize),
+            isNegativeResult: Boolean(q.isNegativeResult),
+            contract: text(q.contract, 64, 'dossier.quantContract'),
+            citedRef: text(q.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
+      const dossier = b.dossier == null ? undefined
+        : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
+            ? {
+                recordKind: 'factual_company_dossier',
+                lastAccession: text(b.dossier.lastAccession, 40, 'dossier.lastAccession'),
+                lastFilingDate: text(b.dossier.lastFilingDate, 20, 'dossier.lastFilingDate'),
+                verifiedFacts: normDossierList(b.dossier.verifiedFacts, 12),
+                reportedMetrics: normMetricsList(b.dossier.reportedMetrics, 20),
+                managementStatements: normDossierList(b.dossier.managementStatements, 15),
+                disclosedRisks: normRisksList(b.dossier.disclosedRisks, 15),
+                macroObservations: normMacroList(b.dossier.macroObservations, 30),
+                industryComparisons: normIndustryComparisons(b.dossier.industryComparisons, 15),
+                quantFindings: normQuantList(b.dossier.quantFindings, 20),
+                historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
+              }
+            : fail('dossier must be an object', 'dossier'))
       return {
         statement: text(b.statement, 600, 'statement', { required: true }),
         conviction: unit(b.conviction, 'conviction'),
@@ -108,7 +277,8 @@ const KINDS = {
         assumptions: list(b.assumptions, 8, 300, 'assumptions'),
         resolution: text(b.resolution, 1200, 'resolution', {
           required: ['confirmed', 'invalidated', 'expired', 'abandoned'].includes(status)
-        })
+        }),
+        ...(dossier ? { dossier } : {})
       }
     }
   },
@@ -200,7 +370,16 @@ const KINDS = {
       evidenceRefs: list(b.evidenceRefs, 8, 300, 'evidenceRefs', { required: true }),
       workflow: text(b.workflow, 80, 'workflow'),
       retraction: text(b.retraction, 800, 'retraction', { required: status === 'retracted' }),
-      corrections: corrections(b.corrections)
+      corrections: corrections(b.corrections),
+      ...(b.verification && typeof b.verification === 'object' && !Array.isArray(b.verification) ? {
+        verification: {
+          analystModel: text(b.verification.analystModel, 80, 'verification.analystModel'),
+          marcusModel: text(b.verification.marcusModel, 80, 'verification.marcusModel'),
+          marcusDecision: text(b.verification.marcusDecision, 24, 'verification.marcusDecision'),
+          claimChecksCount: Number.isFinite(Number(b.verification.claimChecksCount)) ? Number(b.verification.claimChecksCount) : 0,
+          revisionsUsed: Number.isFinite(Number(b.verification.revisionsUsed)) ? Number(b.verification.revisionsUsed) : 0
+        }
+      } : {})
     })
   },
   // A commissioned Alpha Engine laboratory experiment (parent: the question it serves).
