@@ -1674,6 +1674,8 @@ model ResearchRun {
   summary       String?  @db.Text
   applied       Json?
   rejected      Json?
+  /// tradeloom-evidence-usage/v1: what the run was offered (by Alpha Engine output, with class, status, anchor) and cited
+  evidence      Json?
   createdAt     DateTime @default(now())
   updatedAt     DateTime @updatedAt
 
