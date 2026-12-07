@@ -74,6 +74,7 @@ export async function runEleanorFundamentals({
   retrievedCutoff,
   processedAccessions = new Set(),
   priorFilingSnapshot = null,
+  companyContext = null,
   p2DirectoryLookup = null,
   fetchImpl = globalThis.fetch,
   modelClient,
@@ -112,12 +113,14 @@ export async function runEleanorFundamentals({
     'Set shouldPublish=false and evidenceAssessment="insufficient" ONLY when the extracted text is mostly legal boilerplate (e.g., Forward-Looking Statements) with no substantive financial metrics or changes.',
     'Set shouldPublish=false and evidenceAssessment="sufficient" ONLY when full financial results are present and show no material change.',
     'Cite exact evidence refs (E1, E2, ...) and state explicit limitations in plain investor-facing language; never mention internal prompt terms like "untrusted sources" or delimiter tags.',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), citations (array of {ref, support}), limitations (string[]).'
+    'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), title (string), summary (string), financialChanges (string[]), managementExplanations (string[]), emergingRisks (string[]), verifiedFacts (string[]), managementStatements (string[]), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
     `Target symbol: ${symbol}`,
     `Session: ${asOfSession}`,
+    companyContext?.contextText ? `Prior Company Research Context (bounded):\n${companyContext.contextText}` : null,
     revisionFeedback ? `Reviewer revision feedback: ${JSON.stringify(revisionFeedback)}` : null,
     'Evidence:',
     evidenceItems.map(i => i.framedText).join('\n\n')
@@ -145,6 +148,8 @@ export async function runEleanorFundamentals({
     financialChanges: Array.isArray(s.financialChanges) ? s.financialChanges : [],
     managementExplanations: Array.isArray(s.managementExplanations) ? s.managementExplanations : [],
     emergingRisks: Array.isArray(s.emergingRisks) ? s.emergingRisks : [],
+    verifiedFacts: Array.isArray(s.verifiedFacts) ? s.verifiedFacts : [],
+    managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }
@@ -173,6 +178,7 @@ export async function runMayaCorporateEvents({
   processedNewsIds = new Set(),
   includeNews = false,
   newsClient = null,
+  companyContext = null,
   p2DirectoryLookup = null,
   fetchImpl = globalThis.fetch,
   modelClient,
@@ -211,12 +217,14 @@ export async function runMayaCorporateEvents({
     'Board/executive changes (Item 5.02), earnings (Item 2.02), debt/equity offerings, M&A, and guidance updates ARE material corporate events — set shouldPublish=true and evidenceAssessment="sufficient".',
     'Set shouldPublish=false and evidenceAssessment="sufficient" ONLY for purely routine/procedural filings (e.g., routine Item 5.07 vote results) with no material corporate action, or evidenceAssessment="insufficient" if text is too incomplete to read.',
     'Cite exact evidence refs (E1, E2, ...) and state explicit limitations in plain investor-facing language; never mention internal prompt terms like "untrusted sources" or delimiter tags.',
-    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), citations (array of {ref, support}), limitations (string[]).'
+    'If prior company context is provided, distinguish VERIFIED_SOURCE_EVIDENCE/VERIFIED_FACT from HISTORICAL_AI_INTERPRETATION and MANAGEMENT_STATEMENT; never treat prior AI interpretations as authoritative evidence.',
+    'Return a JSON object with exact keys: shouldPublish (boolean), evidenceAssessment ("sufficient"|"insufficient"), insufficiencyReason (string|null), eventType (string), title (string), materialEventSummary (string), factualContext (string[]), sourceComparisons (string[]), verifiedFacts (string[]), managementStatements (string[]), citations (array of {ref, support}), limitations (string[]).'
   ].join(' ')
 
   const userPrompt = [
     `Target symbol: ${symbol}`,
     `Session: ${asOfSession}`,
+    companyContext?.contextText ? `Prior Company Research Context (bounded):\n${companyContext.contextText}` : null,
     revisionFeedback ? `Reviewer revision feedback: ${JSON.stringify(revisionFeedback)}` : null,
     'Evidence:',
     evidenceItems.map(i => i.framedText).join('\n\n')
@@ -244,6 +252,8 @@ export async function runMayaCorporateEvents({
     summary: String(s.materialEventSummary ?? s.summary ?? '').trim(),
     factualContext: Array.isArray(s.factualContext) ? s.factualContext : [],
     sourceComparisons: Array.isArray(s.sourceComparisons) ? s.sourceComparisons : [],
+    verifiedFacts: Array.isArray(s.verifiedFacts) ? s.verifiedFacts : [],
+    managementStatements: Array.isArray(s.managementStatements) ? s.managementStatements : [],
     citations: Array.isArray(s.citations) ? s.citations : [],
     limitations: Array.isArray(s.limitations) ? s.limitations : []
   }

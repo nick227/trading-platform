@@ -10,6 +10,7 @@
 import prisma from '../../loaders/prisma.js'
 import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledger.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
+import { loadCompanyResearchContext, upsertCompanyDossier } from './companyDossier.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { sha256Hex } from './sourceSecurity.js'
@@ -369,6 +370,9 @@ export async function runOriginalSourceWorkflows({
   const includeNews = env.ENABLE_ORIGINAL_SOURCE_NEWS === 'true'
   const retrievedCutoff = `${session}T23:59:59Z`
 
+  // Ensure any pre-CR1 records in the active database are safely repaired (idempotent no-op when clean)
+  await repairIncompatibleOriginalSourceRecords({ prismaClient }).catch(() => null)
+
   const p2DirectoryLookup = typeof engine?.getSecurity === 'function'
     ? async (sym) => {
         const sec = await engine.getSecurity(sym).catch(() => null)
@@ -391,6 +395,13 @@ export async function runOriginalSourceWorkflows({
 
     for (const symbol of universe) {
       try {
+        const companyContext = await loadCompanyResearchContext({
+          handle,
+          symbol,
+          asOfSession: session,
+          prismaClient
+        })
+
         const res = await executeResearchLifecycle({
           runAnalysis: ({ revisionFeedback }) => handle === 'maya'
             ? runMayaCorporateEvents({
@@ -399,6 +410,7 @@ export async function runOriginalSourceWorkflows({
                 retrievedCutoff,
                 processedAccessions,
                 includeNews,
+                companyContext,
                 p2DirectoryLookup,
                 fetchImpl,
                 modelClient: provider,
@@ -411,6 +423,7 @@ export async function runOriginalSourceWorkflows({
                 asOfSession: session,
                 retrievedCutoff,
                 processedAccessions,
+                companyContext,
                 p2DirectoryLookup,
                 fetchImpl,
                 modelClient: provider,
@@ -428,11 +441,21 @@ export async function runOriginalSourceWorkflows({
         handleEvidenceCount += (res.evidenceItems ?? []).length
 
         let persisted = null
+        let dossierResult = null
         if (res.status === 'published' && res.draft) {
           persisted = await persistPublishedFinding({ handle, session, symbol, result: res, prismaClient })
+          dossierResult = await upsertCompanyDossier({
+            handle,
+            symbol,
+            session,
+            draft: res.draft,
+            evidenceItems: res.evidenceItems ?? [],
+            evidenceIds: persisted.evidenceIds ?? [],
+            prismaClient
+          }).catch(() => null)
           if (res.draft.accession) processedAccessions.add(res.draft.accession)
           recentRecords.unshift({ id: persisted.entryId || symbol, symbol, accession: res.draft.accession, title: res.draft.title, status: 'published' })
-          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, title: res.draft.title })
+          appliedLog.push({ type: 'finding_published', symbol, accession: res.draft.accession, entryId: persisted?.entryId ?? null, dossierRevision: dossierResult?.revision ?? null, title: res.draft.title })
         } else if (res.status === 'rejected' || res.status === 'insufficient_evidence' || res.status === 'not_published_not_material') {
           const evidenceClass = res.status === 'rejected' ? 'rejected' : 'absent'
           await persistEvidenceItems({ handle, session, symbol, result: res, evidenceClass, prismaClient })

@@ -6,6 +6,7 @@ import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCach
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
 import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
+import { dossierNaturalKey, loadCompanyResearchContext, upsertCompanyDossier } from '../../src/services/researchSources/companyDossier.js'
 import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
 import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
@@ -505,13 +506,19 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
         }
       },
       researchLedgerEntry: {
-        findMany: async ({ where } = {}) => createdEntries.filter(e => (!where?.ownerKind || e.ownerKind === where.ownerKind) && (!where?.symbol || e.symbol === where.symbol) && (!where?.kind || (typeof where.kind === 'string' ? e.kind === where.kind : where.kind.in?.includes(e.kind)))),
+        findMany: async ({ where } = {}) => createdEntries.filter(e => (!where?.ownerKind || e.ownerKind === where.ownerKind) && (!where?.symbol || e.symbol === where.symbol) && (!where?.kind || (typeof where.kind === 'string' ? e.kind === where.kind : where.kind.in?.includes(e.kind))) && (!where?.status || (typeof where.status === 'string' ? e.status === where.status : where.status.in?.includes(e.status)))),
         findUnique: async ({ where }) => createdEntries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
         findFirst: async ({ where }) => createdEntries.find(e => (!where.id || e.id === where.id) && (!where.ownerKind || e.ownerKind === where.ownerKind) && (!where.kind || e.kind === where.kind)) || null,
         create: async ({ data }) => {
           const row = { id: `ent_${createdEntries.length + 1}`, createdAt: new Date(), ...data }
           createdEntries.push(row)
           return row
+        },
+        updateMany: async ({ where, data }) => {
+          const hit = createdEntries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
         }
       },
       researchLedgerRevision: {
@@ -611,7 +618,8 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(createdEvidence).toHaveLength(1)
     expect(createdEvidence[0].ownerKind).toBe('platform_agent')
     expect(createdEvidence[0].sourceKind).toBe('filing')
-    expect(createdEntries).toHaveLength(1)
+    expect(createdEntries).toHaveLength(2)
+    expect(createdEntries.map(e => e.kind).sort()).toEqual(['finding', 'thesis'])
     expect(createdEntries[0].ownerKind).toBe('platform_agent')
     expect(createdRuns).toHaveLength(1)
     expect(createdRuns[0].ownerKind).toBe('platform_agent')
@@ -807,5 +815,112 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     // Idempotent second pass
     const r2 = await repairIncompatibleOriginalSourceRecords({ prismaClient: mockPrisma })
     expect(r2.repaired).toEqual({ entries: 0, revisions: 0, evidence: 0, links: 0, runs: 0 })
+  })
+
+  it('CR2: builds and revises persistent factual company dossiers with bounded context and separates facts from AI interpretations', async () => {
+    const entries = []
+    const revisions = []
+    const evidence = [{
+      id: 'ev_1',
+      ownerKind: 'platform_agent',
+      ownerId: 'eleanor',
+      sourceKind: 'filing',
+      sourceRef: '0000789019-26-000010',
+      session: '2026-07-29',
+      title: 'MSFT 10-K (2026-07-29)',
+      summary: 'Microsoft Cloud revenue was $63.9B (+30% YoY).',
+      evidenceClass: 'measured',
+      provenance: { evidenceExcerpt: 'Microsoft Cloud revenue was $63.9B (+30% YoY).' },
+      createdAt: new Date('2026-07-29T21:00:00Z')
+    }]
+    const links = []
+    const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      researchLedgerEntry: {
+        findUnique: async ({ where }) => entries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
+        findMany: async ({ where }) => entries.filter(e => e.ownerKind === where.ownerKind && e.ownerId === where.ownerId && e.symbol === where.symbol && e.kind === where.kind && (typeof where.status === 'string' ? e.status === where.status : where.status.in.includes(e.status))),
+        create: async ({ data }) => { const row = { id: `ent_${entries.length + 1}`, createdAt: new Date(), ...data }; entries.push(row); return row },
+        updateMany: async ({ where, data }) => {
+          const hit = entries.find(e => e.id === where.id && e.currentRevision === where.currentRevision)
+          if (!hit) return { count: 0 }
+          Object.assign(hit, data)
+          return { count: 1 }
+        }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => revisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        create: async ({ data }) => { const row = { id: `rev_${revisions.length + 1}`, ...data }; revisions.push(row); return row }
+      },
+      researchLedgerEvidence: {
+        findMany: async () => evidence,
+        findUnique: async ({ where }) => evidence.find(e => e.id === where.id) || null
+      },
+      researchLedgerLink: {
+        create: async ({ data }) => { const row = { id: `lnk_${links.length + 1}`, ...data }; links.push(row); return row }
+      }
+    }
+
+    // Seed an open question and a prior finding to verify context separation
+    entries.push({
+      id: 'q_1', ownerKind: 'platform_agent', ownerId: 'eleanor', kind: 'question', status: 'open',
+      title: 'Will Azure capex weigh on gross margin?', symbol: 'MSFT', currentRevision: 1, openedSession: '2026-08-01', createdAt: new Date('2026-08-01')
+    })
+    revisions.push({ id: 'rev_q1', entryId: 'q_1', revision: 1, body: { question: 'Will Azure capex weigh on gross margin?' } })
+    entries.push({
+      id: 'f_1', ownerKind: 'platform_agent', ownerId: 'eleanor', kind: 'finding', status: 'published',
+      title: 'MSFT 10-K FY2026 Cloud Growth', symbol: 'MSFT', currentRevision: 1, openedSession: '2026-07-30', createdAt: new Date('2026-07-30')
+    })
+    revisions.push({ id: 'rev_f1', entryId: 'f_1', revision: 1, body: { claim: 'Microsoft Cloud grew 30%.', basis: '10-K MD&A' } })
+
+    const d1 = await upsertCompanyDossier({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      session: '2026-07-30',
+      draft: {
+        accession: '0000789019-26-000010',
+        summary: 'Microsoft Cloud grew 30% to $63.9B.',
+        verifiedFacts: ['Microsoft Cloud revenue $63.9B (+30% YoY)'],
+        managementStatements: ['Management expects continued AI capex investment.']
+      },
+      evidenceItems: [{ accession: '0000789019-26-000010', filingDate: '2026-07-29' }],
+      evidenceIds: ['ev_1'],
+      prismaClient: mockPrisma
+    })
+    expect(d1.created).toBe(true)
+    expect(d1.revision).toBe(1)
+    expect(d1.entry.naturalKey).toBe(dossierNaturalKey('eleanor', 'MSFT'))
+
+    const ctx = await loadCompanyResearchContext({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      asOfSession: '2026-10-28',
+      prismaClient: mockPrisma,
+      maxContextChars: 2000
+    })
+    expect(ctx.contextText.length).toBeLessThanOrEqual(2000)
+    expect(ctx.contextText).toContain('[VERIFIED_FACT 0000789019-26-000010]')
+    expect(ctx.contextText).toContain('[MANAGEMENT_STATEMENT 0000789019-26-000010]')
+    expect(ctx.contextText).toContain('[VERIFIED_SOURCE_EVIDENCE')
+    expect(ctx.contextText).toContain('[HISTORICAL_AI_INTERPRETATION 2026-07-30]')
+    expect(ctx.contextText).toContain('[UNRESOLVED_QUESTION q_1]')
+
+    // Append-only revision 2 on subsequent filing
+    const d2 = await upsertCompanyDossier({
+      handle: 'eleanor',
+      symbol: 'MSFT',
+      session: '2026-10-29',
+      draft: {
+        accession: '0000789019-26-000055',
+        summary: 'Commercial RPO rose 73% to $677B.',
+        verifiedFacts: ['Commercial RPO $677B (+73% YoY)'],
+        managementStatements: []
+      },
+      evidenceItems: [{ accession: '0000789019-26-000055', filingDate: '2026-10-28' }],
+      evidenceIds: ['ev_1'],
+      prismaClient: mockPrisma
+    })
+    expect(d2.created).toBe(false)
+    expect(d2.revision).toBe(2)
+    expect(revisions.filter(r => r.entryId === d1.entry.id)).toHaveLength(2)
   })
 })

@@ -98,6 +98,38 @@ const KINDS = {
     },
     body: (b, status) => {
       const live = ['active', 'under_review'].includes(status)
+      const normDossierList = (arr, maxItems) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(item => {
+          if (typeof item === 'string') {
+            const t = item.trim().slice(0, 300)
+            return t ? { text: t } : null
+          }
+          if (item && typeof item === 'object' && !Array.isArray(item)) {
+            const t = text(item.text ?? item.fact ?? item.statement, 300, 'dossier.text')
+            if (!t) return null
+            return {
+              text: t,
+              period: text(item.period ?? item.fiscalPeriod, 40, 'dossier.period'),
+              accession: text(item.accession, 40, 'dossier.accession'),
+              citedRef: text(item.citedRef, 20, 'dossier.citedRef'),
+              status: text(item.status, 24, 'dossier.status')
+            }
+          }
+          return null
+        })
+        .filter(Boolean)
+      const dossier = b.dossier == null ? undefined
+        : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
+            ? {
+                recordKind: 'factual_company_dossier',
+                lastAccession: text(b.dossier.lastAccession, 40, 'dossier.lastAccession'),
+                lastFilingDate: text(b.dossier.lastFilingDate, 20, 'dossier.lastFilingDate'),
+                verifiedFacts: normDossierList(b.dossier.verifiedFacts, 12),
+                managementStatements: normDossierList(b.dossier.managementStatements, 10),
+                historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
+              }
+            : fail('dossier must be an object', 'dossier'))
       return {
         statement: text(b.statement, 600, 'statement', { required: true }),
         conviction: unit(b.conviction, 'conviction'),
@@ -108,7 +140,8 @@ const KINDS = {
         assumptions: list(b.assumptions, 8, 300, 'assumptions'),
         resolution: text(b.resolution, 1200, 'resolution', {
           required: ['confirmed', 'invalidated', 'expired', 'abandoned'].includes(status)
-        })
+        }),
+        ...(dossier ? { dossier } : {})
       }
     }
   },
