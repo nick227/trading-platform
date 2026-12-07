@@ -16,7 +16,7 @@ export const OUTCOME_OF_STATUS = Object.freeze({
   rejected: 'abstained', insufficient_evidence: 'abstained', not_published_not_material: 'abstained',
   not_published_no_substantive_change: 'abstained', no_finding: 'abstained', no_substantive_change: 'abstained',
   skipped_no_new_evidence: 'no_new_evidence', no_new_event: 'no_new_evidence', no_new_filing: 'no_new_evidence',
-  no_new_macro_releases: 'no_new_evidence',
+  no_new_macro_releases: 'no_new_evidence', no_new_peer_disclosures: 'no_new_evidence',
   paused_discipline_redesign: 'paused', disabled: 'paused',
   skipped: 'not_scheduled',
   budget_blocked: 'blocked', skipped_no_provider: 'blocked', no_provider: 'blocked',
