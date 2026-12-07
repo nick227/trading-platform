@@ -228,6 +228,24 @@ Trading Platform decides what each job requires.
 
 Recording never changes a job's result or error.
 
+### Analyst outcomes
+Research history rows classify each analyst's result (`jobs/researchOutcomes.js`), so a quiet night is not mistaken
+for a failure:
+
+| Outcome | Meaning | Examples |
+|---|---|---|
+| executed | ran and published or recorded research | `published`, `completed` |
+| abstained | reviewed new material and intentionally declined to publish | `rejected`, `insufficient_evidence`, `not_published_no_substantive_change` |
+| no_new_evidence | nothing new from its sources since its last run | `skipped_no_new_evidence`, `no_new_filing`, `no_new_macro_releases` |
+| paused | discipline paused or disabled by configuration | `paused_discipline_redesign` (AD1 roster) |
+| not_scheduled | not its day and nothing due | `skipped` |
+| blocked | a guard stopped it before any work | `budget_blocked`, `skipped_no_provider` |
+| failed | an actual execution error | `error`, `failed` |
+
+Original-source research (Eleanor, Maya, Adrian, Victor) reads SEC EDGAR and official macro releases at run time.
+Its Alpha Engine reads (security metadata, Victor's `macro_series` table and macro regime studies) are optional
+reference data and never gate it.
+
 ### Regime timing (observational)
 - **What the risk gate reads:** the 4:15 PM ET snapshot, before Alpha Engine ingests the day, so on session S it sees
   the regime as of S-1.
