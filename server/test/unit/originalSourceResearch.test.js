@@ -1,7 +1,7 @@
 import { describe, expect, it, beforeEach } from 'vitest'
 import { assertSafeSourceUrl, frameUntrustedEvidence, safeFetchExternal, sanitizeUntrustedText } from '../../src/services/researchSources/sourceSecurity.js'
 import { clearCikDirectoryCache, normalizeTickerAliases, resolveSymbolCik } from '../../src/services/researchSources/cikDirectory.js'
-import { extractFilingSections, extractReadableFilingText, fetchAndExtractSecFiling, SEC_PARSER_VERSION } from '../../src/services/researchSources/secFilingExtractor.js'
+import { extractFilingSections, extractReadableFilingText, fetchAndExtractSecFiling, fetchSec8KExhibits, SEC_PARSER_VERSION } from '../../src/services/researchSources/secFilingExtractor.js'
 import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCaches, dedupeNewsArticles } from '../../src/services/researchSources/evidenceAcquisition.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
@@ -1255,5 +1255,52 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     evRows[0].provenance.attemptedParserVersions.push('sec-html-v1.1.0')
     const skipAfterAttempt = await loadProcessedAccessions('eleanor', mockPrisma, { currentParserVersion: 'sec-html-v1.1.0' })
     expect(skipAfterAttempt.has('0000320193-26-000099')).toBe(true)
+  })
+
+  it('RQ1 & RQ2: strips leading MD&A safe-harbor boilerplate while keeping units, and fetches 8-K Exhibit 99.1 with independent provenance', async () => {
+    const mdaText = [
+      'Item 2. Management\'s Discussion and Analysis of Financial Condition and Results of Operations',
+      '(amounts in millions, except per share data)',
+      'FORWARD-LOOKING STATEMENTS',
+      'Certain statements in this report are forward-looking statements under the Private Securities Litigation Reform Act.',
+      'Actual results may differ materially due to macro risks, supply chain constraints, and regulatory changes.',
+      'RESULTS OF OPERATIONS',
+      '| Net sales | $69,154 | $61,965 |'
+    ].join('\n')
+    const parsed = extractFilingSections(mdaText, '10-Q', { maxSectionChars: 400 })
+    expect(parsed.sections[0].text).toContain('(amounts in millions, except per share data)')
+    expect(parsed.sections[0].text).toContain('| Net sales | $69,154 | $61,965 |')
+    expect(parsed.sections[0].text).not.toContain('Private Securities Litigation Reform Act')
+
+    const exhibits = await fetchSec8KExhibits({
+      filingUrl: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/aapl-20261102.htm',
+      primaryDocName: 'aapl-20261102.htm',
+      accession: '0000320193-26-000024',
+      fetchImpl: async (url) => {
+        if (url.endsWith('/index.json')) {
+          return {
+            ok: true,
+            json: async () => ({
+              directory: {
+                item: [
+                  { name: 'aapl-20261102.htm' },
+                  { name: 'a8-kex991q42026.htm' },
+                  { name: 'R1.htm' }
+                ]
+              }
+            })
+          }
+        }
+        return {
+          ok: true,
+          text: async () => '<p>Apple Reports Q4 Revenue of $105.2B and Diluted EPS of $1.82.</p>'
+        }
+      }
+    })
+    expect(exhibits).toHaveLength(1)
+    expect(exhibits[0].exhibitName).toBe('a8-kex991q42026.htm')
+    expect(exhibits[0].parserVersion).toBe(SEC_PARSER_VERSION)
+    expect(exhibits[0].contentSha256).toMatch(/^[a-f0-9]{64}$/)
+    expect(exhibits[0].text).toContain('$105.2B')
   })
 })

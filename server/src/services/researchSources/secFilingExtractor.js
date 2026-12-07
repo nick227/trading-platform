@@ -9,7 +9,7 @@
  */
 import { assertSafeSourceUrl, safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
 
-export const SEC_PARSER_VERSION = 'sec-html-v1.1.0'
+export const SEC_PARSER_VERSION = 'sec-html-v1.2.0'
 
 const ENTITY_MAP = Object.freeze({
   '&nbsp;': ' ',
@@ -112,6 +112,33 @@ export function extractReadableFilingText(rawHtml) {
 }
 
 /**
+ * Strips leading Safe Harbor / Forward-Looking Statements boilerplate inside MD&A
+ * while preserving units headers (e.g., "(amounts in millions...)") and jumping to
+ * substantive Overview / Results of Operations / financial tables.
+ */
+function trimLeadingMdaBoilerplate(body) {
+  const lines = String(body ?? '').split('\n')
+  if (lines.length < 6) return body
+  const flsIdx = lines.findIndex((l, i) => i > 0 && i < 12 && /^FORWARD-LOOKING\s+STATEMENTS?\b/i.test(l.trim()))
+  if (flsIdx < 0) return body
+
+  // Keep heading + any units/rounding line before FORWARD-LOOKING STATEMENTS
+  const headerLines = lines.slice(0, flsIdx).filter(l => !/^Due to rounding/i.test(l.trim()))
+  // Find where substantive commentary or tables resume after boilerplate
+  const resumeRe = /^(OVERVIEW|RESULTS\s+OF\s+OPERATIONS|HIGHLIGHTS|EXECUTIVE\s+SUMMARY|FINANCIAL\s+CONDITION|LIQUIDITY|SEGMENT|NET\s+SALES|REVENUES?|CONSOLIDATED\s+RESULTS)\b|\|/i
+  let resumeIdx = -1
+  for (let i = flsIdx + 1; i < lines.length && i < flsIdx + 80; i++) {
+    if (resumeRe.test(lines[i].trim())) {
+      resumeIdx = i
+      break
+    }
+  }
+  if (resumeIdx > flsIdx) {
+    return [...headerLines, '[Forward-looking statements boilerplate omitted]', ...lines.slice(resumeIdx)].join('\n')
+  }
+  return body
+}
+/**
  * Slices text at a clean boundary (table end or paragraph/sentence end) so financial tables
  * are never split mid-row.
  */
@@ -174,7 +201,8 @@ export function extractFilingSections(normalizedText, formType, { maxSectionChar
       if (!chosen || chosen.index == null) continue
       const rest = text.slice(chosen.index)
       const nextItem = rest.slice(chosen[0].length).search(/(?:^|\n)\|?\s*Item\s+\d+[A-Z]?(?:\s*[.\-—–:|]|\s)/i)
-      const body = nextItem > 0 ? rest.slice(0, chosen[0].length + nextItem).trim() : rest.trim()
+      let body = nextItem > 0 ? rest.slice(0, chosen[0].length + nextItem).trim() : rest.trim()
+      if (key === 'MD&A') body = trimLeadingMdaBoilerplate(body)
       const { text: bounded, truncated } = cleanBoundarySlice(body, maxSectionChars)
       sections.push({
         sectionKey: key,
@@ -246,4 +274,69 @@ export async function fetchAndExtractSecFiling({
     contentSha256: sha256Hex(combinedText),
     sections
   }
+}
+
+/**
+ * RQ2: Fetches bounded 8-K earnings/press-release exhibits (e.g., Exhibit 99.1) from www.sec.gov/index.json
+ * with independent SHA-256 hashes, URLs, and completeness metadata.
+ */
+export async function fetchSec8KExhibits({
+  filingUrl,
+  primaryDocName = '',
+  accession,
+  fetchImpl = globalThis.fetch,
+  env = process.env,
+  maxExhibitChars = 6000,
+  maxExhibits = 2
+}) {
+  const safeFilingUrl = assertSafeSourceUrl(filingUrl, ['www.sec.gov'])
+  const indexUrl = assertSafeSourceUrl(safeFilingUrl.replace(/\/[^/]+$/, '/index.json'), ['www.sec.gov'])
+  const userAgent = env.SEC_EDGAR_USER_AGENT || 'TradeLoom-Research/2.0 (research@tradeloom.com)'
+
+  const idxRes = await safeFetchExternal(indexUrl, {
+    allowedHosts: ['www.sec.gov'],
+    headers: { 'User-Agent': userAgent, Accept: 'application/json' },
+    timeoutMs: 8000,
+    fetchImpl
+  }).catch(() => null)
+  if (!idxRes?.ok) return []
+
+  const idxJson = await idxRes.json().catch(() => null)
+  const items = Array.isArray(idxJson?.directory?.item) ? idxJson.directory.item : []
+  const primaryLower = String(primaryDocName || '').toLowerCase()
+  const exhibitRe = /(?:ex[-_.]?99|99[-_.]?1|pressrelease|q\d.*pr|cfocommentary|earnings|supplemental)/i
+  const candidates = items
+    .map(i => String(i?.name || ''))
+    .filter(name => /\.htm[l]?$/i.test(name) && name.toLowerCase() !== primaryLower && !/index|^r\d+\.htm/i.test(name) && exhibitRe.test(name))
+    .slice(0, maxExhibits)
+
+  const exhibits = []
+  for (const name of candidates) {
+    const exhibitUrl = assertSafeSourceUrl(safeFilingUrl.replace(/\/[^/]+$/, `/${name}`), ['www.sec.gov'])
+    const retrievedAt = new Date().toISOString()
+    const res = await safeFetchExternal(exhibitUrl, {
+      allowedHosts: ['www.sec.gov'],
+      headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml,text/plain' },
+      timeoutMs: 10000,
+      fetchImpl
+    }).catch(() => null)
+    if (!res?.ok) continue
+    const rawHtml = await res.text()
+    const readable = extractReadableFilingText(rawHtml)
+    const { text: bounded, truncated } = cleanBoundarySlice(readable.text, maxExhibitChars)
+    if (!bounded) continue
+    exhibits.push({
+      accession,
+      exhibitName: name,
+      url: exhibitUrl,
+      retrievedAt,
+      parserVersion: SEC_PARSER_VERSION,
+      extractionCompleteness: truncated ? 'truncated' : 'complete',
+      tablesPreservedCount: readable.tablesPreservedCount,
+      injectionSignalsDetected: readable.injectionSignalsDetected,
+      contentSha256: sha256Hex(bounded),
+      text: bounded
+    })
+  }
+  return exhibits
 }

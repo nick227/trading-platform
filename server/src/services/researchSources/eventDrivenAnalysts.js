@@ -31,6 +31,27 @@ function buildEvidenceList(filings = [], news = []) {
       framedText: framed.framedText,
       provenance: f.provenance
     })
+    for (const ex of f.exhibits ?? []) {
+      const exRef = `E${items.length + 1}`
+      const exFramed = frameUntrustedEvidence({
+        ref: exRef,
+        title: `${f.symbol} ${f.form} ${ex.exhibitName} (${f.filingDate})`,
+        sourceUrl: ex.provenance.url,
+        acceptanceAt: f.acceptanceAt,
+        text: ex.provenance.evidenceSnapshot
+      })
+      items.push({
+        ref: exRef,
+        kind: 'sec_exhibit',
+        exhibitName: ex.exhibitName,
+        symbol: f.symbol,
+        accession: f.accession,
+        filingDate: f.filingDate,
+        form: `${f.form} Exhibit`,
+        framedText: exFramed.framedText,
+        provenance: ex.provenance
+      })
+    }
   }
   for (const n of news) {
     const ref = `E${items.length + 1}`

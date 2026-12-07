@@ -166,8 +166,9 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
   for (const item of result.evidenceItems ?? []) {
     const prov = item.provenance ?? {}
     const sourceKind = item.kind === 'news_article' ? 'news' : 'filing'
-    const sourceRef = String(item.accession || prov.sourceRef || item.ref).trim()
-    const title = `${symbol} ${item.form || 'SEC'} (${item.filingDate || session})`.slice(0, 300)
+    const baseAcc = String(item.accession || prov.sourceRef || item.ref).trim()
+    const sourceRef = item.kind === 'sec_exhibit' && item.exhibitName ? `${baseAcc}:${item.exhibitName}` : baseAcc
+    const title = `${symbol} ${item.form || 'SEC'}${item.exhibitName ? ` ${item.exhibitName}` : ''} (${item.filingDate || session})`.slice(0, 300)
     const summary = String(prov.evidenceSnapshot ?? '').slice(0, 4000) || null
     const url = prov.url && /^https:\/\//.test(String(prov.url)) ? String(prov.url).slice(0, 500) : null
     const provenance = buildCompactProvenance(prov, result)

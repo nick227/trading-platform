@@ -10,7 +10,7 @@
  */
 import { fetchNewsEvidence } from '../ai/evidence/newsEvidenceFetcher.js'
 import { resolveSymbolCik } from './cikDirectory.js'
-import { fetchAndExtractSecFiling, SEC_PARSER_VERSION } from './secFilingExtractor.js'
+import { fetchAndExtractSecFiling, fetchSec8KExhibits, SEC_PARSER_VERSION } from './secFilingExtractor.js'
 import { assertSafeSourceUrl, frameUntrustedEvidence, safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
 
 export const NEWS_PARSER_VERSION = 'alpaca-news-v1.0.0'
@@ -150,8 +150,38 @@ export async function acquireSecFilingSections({
     let extracted = filingCache.get(accession)
     if (!extracted) {
       extracted = await fetchAndExtractSecFiling({ url: docUrl, formType: form, accession, fetchImpl, env })
+      if (form.startsWith('8-K') && /(?:99\.1|exhibit\s+99|press\s+release)/i.test(extracted.sections.map(s => s.text).join('\n'))) {
+        extracted.exhibits = await fetchSec8KExhibits({
+          filingUrl: docUrl,
+          primaryDocName: primaryDoc,
+          accession,
+          fetchImpl,
+          env
+        }).catch(() => [])
+      }
       filingCache.set(accession, extracted)
     }
+
+    const exhibits = (extracted.exhibits ?? []).map(ex => ({
+      exhibitName: ex.exhibitName,
+      accession,
+      filingDate,
+      acceptanceAt,
+      provenance: buildProvenanceRecord({
+        sourceKind: 'sec_exhibit',
+        sourceRef: `sec:${accession}:${ex.exhibitName}`,
+        url: ex.url,
+        accession,
+        section: `Exhibit (${ex.exhibitName})`,
+        acceptanceAt,
+        retrievedAt: ex.retrievedAt,
+        parserVersion: ex.parserVersion,
+        extractionCompleteness: ex.extractionCompleteness,
+        contentSha256: ex.contentSha256,
+        evidenceSnapshot: ex.text,
+        injectionSignalsDetected: ex.injectionSignalsDetected
+      })
+    }))
 
     const sectionText = extracted.sections.map(s => `[${s.sectionKey}]\n${s.text}`).join('\n\n')
     const framed = frameUntrustedEvidence({
@@ -169,6 +199,7 @@ export async function acquireSecFilingSections({
       acceptanceAt,
       accession,
       framedText: framed.framedText,
+      exhibits,
       provenance: buildProvenanceRecord({
         sourceKind: 'sec_filing_section',
         sourceRef: `sec:${accession}`,
