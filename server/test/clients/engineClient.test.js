@@ -50,5 +50,16 @@ describe('engineClient', () => {
       statusCode: 502
     })
   })
+  it('stock page bootstrap never requests a recommendation', async () => {
+    const fetchMock = vi.fn(async () => new Response(JSON.stringify({}), { status: 200, headers: { 'Content-Type': 'application/json' } }))
+    global.fetch = fetchMock
+
+    const { engineClient } = await import('../../src/clients/engine.js')
+    const data = await engineClient.getBootstrapData('NVDA')
+
+    const urls = fetchMock.mock.calls.map(([url]) => String(url))
+    expect(urls.some(url => url.includes('/api/recommendations'))).toBe(false)
+    expect(data).not.toHaveProperty('recommendation')
+  })
 })
 
