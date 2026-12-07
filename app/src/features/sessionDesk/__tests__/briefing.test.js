@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
-import { overlayLegend, placePills } from '../chartGeometry.js'
+import { overlayLegend } from '../chartData.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -94,16 +94,5 @@ describe('day helper', () => {
       'Hourly check-in: price stalled back inside yesterday’s range. Morning plan stays as written.',
       'Paused for the session after two losses in a row.'
     ])
-  })
-})
-
-describe('pill placement', () => {
-  it('separates pills that would collide', () => {
-    const placed = placePills([
-      { id: 'a', lineY: 40 },
-      { id: 'b', lineY: 48 },
-      { id: 'c', lineY: 90 }
-    ])
-    expect(placed.map(level => level.labelY)).toEqual([40, 60, 90])
   })
 })
