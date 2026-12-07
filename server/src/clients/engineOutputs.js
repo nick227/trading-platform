@@ -119,6 +119,8 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getSessions: m('display', [], ['session_record']),
   getLatestSession: m('display', [], ['session_record']),
   getSession: m('display', [], ['session_record']),
+  getSecurities: m('display', ['security_metadata']),
+  getSecurity: m('display', ['security_metadata']),
   getTickers: m('display', ['security_metadata']),
   getCompany: m('display', ['security_metadata']),
   getQuote: m('display', ['daily_bars'], ['price_views']),

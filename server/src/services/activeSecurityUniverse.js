@@ -1,8 +1,18 @@
 // Policy only: no provider calls and no user-specific copies of market observations.
+// Spellings of one security that resolve to its canonical symbol. Mirrors Alpha Engine's identity
+// (alpha-engine config/securities.yaml, alpha-engine-securities/v1); a test keeps them equal.
+export const SECURITY_ALIASES = Object.freeze({
+  'BRK-B': ['BRK.B', 'BRK/B', 'BRKB'],
+  'BF-B': ['BF.B', 'BF/B', 'BFB']
+})
+const ALIAS_TO = new Map(Object.entries(SECURITY_ALIASES).flatMap(([canonical, aliases]) => aliases.map(a => [a, canonical])))
+
 export function normalizeSecurity(value) {
   if (typeof value !== 'string') return null
-  const symbol = value.trim().toUpperCase().replaceAll('.', '-')
-  return /^[A-Z][A-Z0-9-]{0,14}$/.test(symbol) ? symbol : null
+  const raw = value.trim().toUpperCase()
+  const symbol = ALIAS_TO.get(raw) ?? raw.replaceAll('.', '-').replaceAll('/', '-')
+  const canonical = ALIAS_TO.get(symbol) ?? symbol
+  return /^[A-Z][A-Z0-9-]{0,14}$/.test(canonical) ? canonical : null
 }
 export function mergeCoverage({ core = [], holdings = [], programs = [], watchlists = [] }) {
   const rows = new Map()
