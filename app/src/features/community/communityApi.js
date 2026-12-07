@@ -24,7 +24,8 @@ export function profileAudience(profile) {
 
 /**
  * One of the eight AI analysts. Platform strategy bots share the platform profile kind (it is
- * what lets members follow and sync them) but are rules, not analysts.
+ * what lets members follow and sync them) but are rules, not analysts. Temporary: decided by the
+ * hardcoded roster until the server states the classification (see ui/research/analysts.js).
  */
 export const isAnalystProfile = profile =>
   profile?.profileKind === 'platform_personality' && ANALYST_HANDLES.has(canonicalHandle(profile.handle))

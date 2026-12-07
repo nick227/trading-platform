@@ -67,7 +67,9 @@ function run(e) {
   const current = () => generation === e.generation && !controller.signal.aborted
   e.controller = controller
   e.attemptAt = now()
-  publish(e, { fetching: true })
+  // Readers see fetching only as refreshing (a request while data is shown). Before the first
+  // answer it changes nothing they render, so it is not published: no render before data exists.
+  if (e.snapshot.data !== undefined) publish(e, { fetching: true })
   let started
   try {
     started = Promise.resolve(fetcher({ signal: controller.signal }))
