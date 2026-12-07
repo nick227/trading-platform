@@ -242,8 +242,8 @@ for a failure:
 | blocked | a guard stopped it before any work | `budget_blocked`, `skipped_no_provider` |
 | failed | an actual execution error | `error`, `failed` |
 
-Original-source research (Eleanor, Maya, Adrian, Victor, Claire) reads SEC EDGAR and official macro releases at run time.
-Its Alpha Engine reads (security metadata, Victor's `macro_series` table and macro regime studies, Claire's industry benchmarks) are optional
+Original-source research (Eleanor, Maya, Adrian, Victor, Claire, Julian) reads SEC EDGAR and official macro releases at run time.
+Its Alpha Engine reads (security metadata, Victor's `macro_series` table and macro regime studies, Claire's industry benchmarks, Julian's completed experiments, contradictions and discoveries) are optional
 reference data and never gate it.
 
 ### Regime timing (observational)

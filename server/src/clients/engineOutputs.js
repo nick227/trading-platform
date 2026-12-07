@@ -113,6 +113,7 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getExperimentRequest: m('research', ['commissioned_experiments']),
 
   // Display: pages
+  // Also read by Julian (AD5, original-source quant) as research evidence.
   getResearchDiscoveries: m('display', ['discoveries']),
   getResearchGraph: m('display', [], ['knowledge_graph']),
   getResearchLibrary: m('display', [], ['research_knowledge']),
