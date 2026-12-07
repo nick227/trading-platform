@@ -663,6 +663,52 @@ describe('Unified PublicProfilePage & ProfilesDirectoryPage', () => {
     expect(await screen.findByText('Weekly schedule not due on mid-week session')).toBeInTheDocument()
     expect(screen.queryByTestId('profile-activity-heartbeat')).not.toBeInTheDocument()
   })
+
+  it('displays actual evaluation outcomes instead of blanket Running labels on bot cards', async () => {
+    vi.spyOn(communityApi, 'loadPublicProfile').mockResolvedValue({
+      profile: {
+        id: 'prof_victor_eval',
+        handle: 'victor',
+        displayName: 'Victor',
+        profileKind: 'platform_personality',
+        visibility: 'public',
+        broadcasting: true,
+        followerCount: 2,
+        syncedCount: 0,
+      },
+      viewerRelationship: { authenticated: false, isOwner: false, isFollowing: false, synced: false },
+      capabilities: { follow: { available: true }, personalitySync: { available: false } },
+      schedules: [],
+      bots: [
+        {
+          id: 'bot_platform_ai_victor',
+          name: 'Victor · AI Paper',
+          templateId: 'tmpl_ai_stock_trader',
+          botType: 'strategy_based',
+          status: 'running',
+          symbols: ['SPY', 'TLT'],
+          allocatedCapital: 10000,
+          slug: 'victor-ai-paper',
+          latestEvaluation: {
+            session: '2026-12-04',
+            outcome: 'error',
+            reasonCode: 'research_claim_exists',
+            humanSummary: 'Research was already running; it will check again next session.'
+          }
+        }
+      ],
+      activity: []
+    })
+    renderProfileRoute('victor')
+    expect(await screen.findByText(/Error \(Dec 4\)/)).toBeInTheDocument()
+    expect(screen.getByTestId('program-eval-summary')).toHaveTextContent('Research was already running; it will check again next session.')
+    expect(screen.queryByText(/^Running ·/)).not.toBeInTheDocument()
+
+    const { programStatusLabel } = await import('../../platformBots/platformBotsApi')
+    expect(programStatusLabel({ status: 'paused', latestEvaluation: { session: '2026-12-04', outcome: 'hold' } })).toBe('Paused')
+    expect(programStatusLabel({ status: 'running', latestEvaluation: null })).toBe('Enabled · Not evaluated yet')
+    expect(programStatusLabel({ status: 'running', latestEvaluation: { session: '2026-12-04', outcome: 'hold' } })).toBe('Active · Held (Dec 4)')
+  })
 })
 
 describe('Community invites participation', () => {

@@ -27,7 +27,7 @@ import {
 import { projectPublishedResearch } from './profileDomain.js'
 import { describeRuntimeSchedule } from './personalitySchedule.js'
 import { participationPreview, receivedPaperActivity, sharedPaperActivity } from './broadcastView.js'
-import { canonicalProfileHandle, personalityStarter } from './personalityRoster.js'
+import { canonicalProfileHandle, getPersonalityByHandle, personalityStarter } from './personalityRoster.js'
 import { getResearchCounts } from '../researchLedger/outlook.js'
 import { methodologyView } from '../researchLedger/methodologies.js'
 import {
@@ -195,17 +195,53 @@ async function resolveStartingCapital(portfolio, bots, prismaClient) {
 }
 
 async function computeProfileSimulation(profile, { prismaClient, engine, today }) {
-  if (!profile.featuredPortfolioId) {
-    return { simulation: null, bots: [], activity: [] }
+  const analyst = profile.profileKind === 'platform_personality' ? getPersonalityByHandle(profile.handle) : null
+  const isAnalyst = Boolean(analyst && analyst.handle === String(profile.handle || '').toLowerCase())
+
+  let portfolio = profile.featuredPortfolioId
+    ? await prismaClient.portfolio.findUnique({ where: { id: profile.featuredPortfolioId } })
+    : null
+  let ownerUserId = profile.ownerUserId
+  let overrideBot = null
+
+  if (isAnalyst && (!portfolio || portfolio.userId !== ownerUserId || normalizePortfolioEnvironment(portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM)) {
+    portfolio = null
   }
 
-  const portfolio = await prismaClient.portfolio.findUnique({
-    where: { id: profile.featuredPortfolioId }
-  })
+  // If an AI analyst profile's featuredPortfolioId points to a legacy rule-based portfolio (or has no AI bot),
+  // resolve only the analyst's canonical AI bot and its own internal_sim portfolio—never a rule-based bot.
+  if (isAnalyst && typeof prismaClient.bot?.findUnique === 'function') {
+    const featuredBots = portfolio
+      ? await prismaClient.bot.findMany({
+          where: { portfolioId: portfolio.id, userId: ownerUserId, deletedAt: null },
+          select: { id: true, botType: true }
+        })
+      : []
+    const hasStrategyBot = featuredBots.some(b => b.botType !== 'rule_based')
+    if (!hasStrategyBot) {
+      const aiBot = await prismaClient.bot.findUnique({
+        where: { id: analyst.botId },
+        include: {
+          portfolio: true,
+          rules: { where: { enabled: true }, orderBy: { createdAt: 'asc' } },
+          template: { select: { id: true, name: true, description: true, botType: true } }
+        }
+      }).catch(() => null)
+      if (!aiBot || aiBot.deletedAt || aiBot.botType === 'rule_based' || normalizePortfolioEnvironment(aiBot.portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM) {
+        return { simulation: null, bots: [], activity: [] }
+      }
+      overrideBot = aiBot
+      portfolio = aiBot.portfolio
+      ownerUserId = aiBot.userId
+    }
+  }
+
+  if (!portfolio) {
+    return { simulation: null, bots: [], activity: [] }
+  }
   // Strictly enforce owner match and internal_sim environment: never expose brokerage accounts.
   if (
-    !portfolio ||
-    portfolio.userId !== profile.ownerUserId ||
+    portfolio.userId !== ownerUserId ||
     normalizePortfolioEnvironment(portfolio) !== PORTFOLIO_ENVIRONMENTS.INTERNAL_SIM
   ) {
     return { simulation: null, bots: [], activity: [] }
@@ -213,19 +249,21 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
 
   const [owner, bots, rawExecutions, rawEvents, rawEvaluations] = await Promise.all([
     prismaClient.user.findUnique({
-      where: { id: profile.ownerUserId },
+      where: { id: ownerUserId },
       select: { riskSettings: true }
     }),
-    prismaClient.bot.findMany({
-      where: { portfolioId: portfolio.id, userId: profile.ownerUserId, deletedAt: null },
-      include: {
-        rules: { where: { enabled: true }, orderBy: { createdAt: 'asc' } },
-        template: { select: { id: true, name: true, description: true, botType: true } }
-      },
-      orderBy: { createdAt: 'asc' }
-    }),
+    overrideBot
+      ? Promise.resolve([overrideBot])
+      : prismaClient.bot.findMany({
+          where: { portfolioId: portfolio.id, userId: ownerUserId, deletedAt: null },
+          include: {
+            rules: { where: { enabled: true }, orderBy: { createdAt: 'asc' } },
+            template: { select: { id: true, name: true, description: true, botType: true } }
+          },
+          orderBy: { createdAt: 'asc' }
+        }),
     prismaClient.execution.findMany({
-      where: { portfolioId: portfolio.id, userId: profile.ownerUserId },
+      where: { portfolioId: portfolio.id, userId: ownerUserId },
       orderBy: [{ filledAt: 'asc' }, { createdAt: 'asc' }]
     }),
     prismaClient.botEvent.findMany({
@@ -244,8 +282,9 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
       : []
   ])
 
-  const canonical = bots.filter(bot => CANONICAL_PLATFORM_BOT_IDS.has(bot.id))
-  const shown = profile.profileKind === 'platform_personality' && canonical.length ? canonical : bots
+  const eligibleBots = isAnalyst ? bots.filter(bot => bot.botType !== 'rule_based') : bots
+  const canonical = eligibleBots.filter(bot => CANONICAL_PLATFORM_BOT_IDS.has(bot.id))
+  const shown = profile.profileKind === 'platform_personality' && canonical.length ? canonical : eligibleBots
   const shownIds = new Set(shown.map(bot => bot.id))
   const scopedExecutions = profile.profileKind === 'platform_personality'
     ? rawExecutions.filter(fill => shownIds.has(fill.botId))
@@ -284,28 +323,53 @@ async function computeProfileSimulation(profile, { prismaClient, engine, today }
   const activity = summarizeActivity(scopedEvents, 25)
 
   const fillCountByBot = new Map()
+  const lastFillByBot = new Map()
   for (const f of fills) {
-    if (f.botId) fillCountByBot.set(f.botId, (fillCountByBot.get(f.botId) ?? 0) + 1)
+    if (f.botId) {
+      fillCountByBot.set(f.botId, (fillCountByBot.get(f.botId) ?? 0) + 1)
+      lastFillByBot.set(f.botId, f)
+    }
+  }
+  const latestEvalByBot = new Map()
+  for (const ev of rawEvaluations) {
+    if (ev.botId && shownIds.has(ev.botId) && !latestEvalByBot.has(ev.botId)) {
+      latestEvalByBot.set(ev.botId, {
+        id: ev.id,
+        session: ev.session,
+        evaluationKind: ev.evaluationKind,
+        outcome: ev.outcome,
+        reasonCode: ev.reasonCode ?? null,
+        humanSummary: plainEvaluation(ev),
+        evaluatedAt: ev.evaluatedAt
+      })
+    }
   }
 
-  const sanitizedBots = shown.map(b => ({
-    id: b.id,
-    name: b.name,
-    templateId: b.templateId ?? null,
-    templateName: b.template?.name ?? null,
-    botType: b.botType,
-    status: stop.active ? 'stopped' : b.enabled ? 'running' : 'paused',
-    symbols: Array.isArray(b.config?.tickers)
-      ? b.config.tickers
-      : Array.isArray(b.config?.universe?.symbols)
-        ? b.config.universe.symbols
-        : [],
-    allocatedCapital: Number(b.config?.allocatedAmount) > 0 ? Number(b.config.allocatedAmount) : null,
-    fillCount: fillCountByBot.get(b.id) ?? 0,
-    slug: publicSlug(b.name, 'program'),
-    rules: (b.rules ?? []).map(r => ({ id: r.id, name: r.name, type: r.type })),
-    startedAt: b.createdAt
-  }))
+  const sanitizedBots = shown.map(b => {
+    const botEval = latestEvalByBot.get(b.id) ?? null
+    const botFill = lastFillByBot.get(b.id) ?? null
+    return {
+      id: b.id,
+      name: b.name,
+      templateId: b.templateId ?? null,
+      templateName: b.template?.name ?? null,
+      botType: b.botType,
+      status: stop.active ? 'stopped' : b.enabled ? 'running' : 'paused',
+      latestEvaluation: botEval,
+      lastEvaluationAt: botEval?.evaluatedAt ?? null,
+      lastTransactionAt: botFill?.filledAt ?? null,
+      symbols: Array.isArray(b.config?.tickers)
+        ? b.config.tickers
+        : Array.isArray(b.config?.universe?.symbols)
+          ? b.config.universe.symbols
+          : [],
+      allocatedCapital: Number(b.config?.allocatedAmount) > 0 ? Number(b.config.allocatedAmount) : null,
+      fillCount: fillCountByBot.get(b.id) ?? 0,
+      slug: publicSlug(b.name, 'program'),
+      rules: (b.rules ?? []).map(r => ({ id: r.id, name: r.name, type: r.type })),
+      startedAt: b.createdAt
+    }
+  })
 
   const simulation = {
     name: profile.displayName,

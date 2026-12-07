@@ -92,7 +92,7 @@ test('a signed-in visitor reaches the front page from the masthead and returns t
   await page.getByRole('link', { name: 'TradeLoom home' }).click()
   await expect(page).toHaveURL(/\/$/)
   const front = page.getByTestId('research-front')
-  await expect(front.getByRole('heading', { name: 'Analysts' })).toBeVisible()
+  await expect(front.getByRole('heading', { name: 'Analysts', exact: true })).toBeVisible()
   await expect(front.getByRole('link', { name: 'Create free account' })).toHaveCount(0)
 
   // Portfolio lives in the nav; the front page does not repeat it.

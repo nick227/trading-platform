@@ -8,6 +8,39 @@ export const loadPlatformBot = (templateId) => get(`/public/platform-bots/${enco
 
 export const STATUS_LABEL = BOT_STATUS_LABEL
 
+/** Actual evaluation-derived status for a bot card, avoiding blanket "Running" claims. */
+export function programStatusLabel(program) {
+  if (!program) return 'Unavailable'
+  if (program.status === 'stopped') return STATUS_LABEL.stopped || 'Stopped'
+  if (program.status === 'paused') return STATUS_LABEL.paused || 'Paused'
+  const ev = program.latestEvaluation
+  if (!ev) return program.status === 'running' ? 'Enabled · Not evaluated yet' : (STATUS_LABEL[program.status] ?? program.status ?? 'Unknown')
+  const when = ev.session ? ` (${sessionDate(ev.session)})` : ''
+  switch (ev.outcome) {
+    case 'error':
+      return `Error${when}`
+    case 'skipped_stale_data':
+      return `Waiting · Stale data${when}`
+    case 'provider_disabled':
+      return `AI disabled${when}`
+    case 'budget_capped':
+      return `Budget capped${when}`
+    case 'blocked_by_risk':
+      return `Held by safety${when}`
+    case 'order_admitted':
+      return `Active · Order admitted${when}`
+    case 'hold':
+    case 'rule_not_met':
+    case 'no_signal':
+    case 'no_qualified_signal':
+      return `Active · Held${when}`
+    case 'paused':
+      return `Paused${when}`
+    default:
+      return `Evaluated${when}`
+  }
+}
+
 export const RECORDED_LABEL = 'Recorded paper trading'
 export const RECORDED_DISCLOSURE = 'Simulated paper trades recorded by TradeLoom’s own bots, including losses. Not investor accounts; past results don’t predict future results.'
 

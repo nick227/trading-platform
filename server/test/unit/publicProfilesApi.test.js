@@ -146,17 +146,17 @@ function createProfileReadPrismaFixture() {
         if (where.portfolioId !== 'port_evelyn_sim') return []
         return [
           {
-            id: 'bot_evelyn_core',
+            id: 'bot_platform_ai_evelyn',
             userId: 'usr_persona_evelyn',
             portfolioId: 'port_evelyn_sim',
-            templateId: 'tmpl_spy_trend_filter',
-            botType: 'rule_based',
+            templateId: 'tmpl_ai_stock_trader',
+            botType: 'strategy_based',
             name: 'Evelyn Trend Guard',
             enabled: true,
             config: { tickers: ['UNP', 'SPY'], allocatedAmount: 10000 },
             createdAt: new Date('2026-11-24T00:00:00Z'),
-            template: { id: 'tmpl_spy_trend_filter', name: 'SPY Trend Filter', botType: 'rule_based' },
-            rules: [{ id: 'r_1', name: 'SPY uptrend', type: 'trend_filter', enabled: true }]
+            template: { id: 'tmpl_ai_stock_trader', name: 'AI Stock Trader', botType: 'strategy_based' },
+            rules: []
           }
         ]
       }
@@ -169,7 +169,7 @@ function createProfileReadPrismaFixture() {
             id: 'exec_fill_1',
             userId: 'usr_persona_evelyn',
             portfolioId: 'port_evelyn_sim',
-            botId: 'bot_evelyn_core',
+            botId: 'bot_platform_ai_evelyn',
             ticker: 'UNP',
             direction: 'buy',
             status: 'filled',
@@ -190,14 +190,14 @@ function createProfileReadPrismaFixture() {
         if (where.portfolioId !== 'port_evelyn_sim') return []
         return [
           {
-            botId: 'bot_evelyn_core',
+            botId: 'bot_platform_ai_evelyn',
             type: 'execution_created',
             detail: 'Placed buy order for UNP',
             metadata: {},
             createdAt: new Date('2026-11-24T14:50:00Z')
           },
           {
-            botId: 'bot_evelyn_core',
+            botId: 'bot_platform_ai_evelyn',
             type: 'decision_made',
             detail: '[Pipeline: ai_research_decision] internal bookkeeping should be stripped',
             metadata: {},
@@ -383,7 +383,7 @@ describe('Unified Public Profile Service & Capability Gates', () => {
     expect(evelynCard.transactionCount).toBe(1)
     expect(evelynCard.openPositions).toBe(1)
     expect(evelynCard.symbols).toEqual(['UNP', 'SPY'])
-    expect(evelynCard.evaluationCadence).toEqual({ label: 'Daily', detail: 'Evaluated at close' })
+    expect(evelynCard.evaluationCadence).toEqual({ label: 'Daily', detail: 'Open & after close' })
     expect(evelynCard.lastTransactionAt).toEqual(new Date('2026-11-24T14:50:00Z'))
     expect(evelynCard.lastEvaluationAt).toEqual(new Date('2026-11-24T23:30:00Z'))
 

@@ -37,7 +37,8 @@ export function platformHandleFor(bot, template) {
   if (personality) return personality.handle
   const override = HANDLE_OVERRIDES[bot.templateId]
   const slug = override || slugify(template?.name ?? bot.name) || slugify(bot.templateId?.replace(/^tmpl_/, ''))
-  return formatHandle(canonicalProfileHandle(slug))
+  // Rule-based bots keep their own strategy slug and never alias onto an AI analyst handle.
+  return formatHandle(bot.botType === 'rule_based' ? slug : canonicalProfileHandle(slug))
 }
 
 function aiDefinitionFor(bot) {
