@@ -4,14 +4,8 @@
   padding-right: 24px;
 }
 .desk-page .tl-section { margin-top: 32px; }
-.desk-stage {
-  display: grid;
-  grid-template-columns: minmax(0, 58fr) minmax(0, 42fr);
-  gap: 28px;
-  align-items: start;
-  margin-top: 32px;
-}
-.desk-stage--note { grid-template-columns: minmax(0, 1fr); }
+.desk-note,
+.desk-chart-card { margin-top: 32px; }
 .desk-brief p { margin: 0 0 16px; color: var(--tl-ink); font-size: 15px; line-height: 1.55; }
 .desk-kicker {
   margin: 0 0 4px;
@@ -130,7 +124,7 @@
 .desk-thread-side { text-align: right; }
 .desk-thread-count { display: block; margin-bottom: 4px; color: var(--tl-muted); font-family: var(--tl-num-font); font-size: 13px; font-variant-numeric: tabular-nums; }
 @media (max-width: 900px) {
-  .desk-stage, .desk-voice, .desk-mover { grid-template-columns: 1fr; }
+  .desk-voice, .desk-mover { grid-template-columns: 1fr; }
   .desk-thread { flex-direction: column; }
   .desk-thread-side, .desk-mover .desk-jump, .desk-delta { text-align: left; }
 }

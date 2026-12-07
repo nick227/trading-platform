@@ -26,6 +26,7 @@ describe('morning note', () => {
     expect(note.plan).toMatch(/21,322–21,348/)
     expect(note.plan).toMatch(/dead through 21,295/)
     expect(note.call).toMatch(/Standing aside/)
+    expect(note.call).not.toMatch(/Lock/)
     expect(note.guardrails).toMatch(/2 losses/)
     expect(note.guardrails).toMatch(/90 minutes/)
     expect(note.guardrails).toMatch(/20,000/)

@@ -24,7 +24,7 @@ function callFor(snapshot) {
   if (lifecycleState === 'AUDITED') return 'The session is reviewed. The record below is what was stored.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
   const drift = context.hourlyDriftNote ? ` ${context.hourlyDriftNote}` : ''
-  if (lifecycleState === 'PRE_MARKET_LOCK') return 'Lock this plan before price is moving. Standing aside is the default.'
+  if (lifecycleState === 'PRE_MARKET_LOCK') return 'Standing aside is the default until price is in the zone.'
   if (lifecycleState === 'ACTIVE_TRADE') return `A trade is open. Close it in R when the move stalls or the target is hit.${drift}`
   if (!fourGates.barTimestamp) return `Standing aside until a close lands inside the zone.${drift}`
   if (fourGates.qualified) return `This bar qualifies. You may log the trade in R.${drift}`
