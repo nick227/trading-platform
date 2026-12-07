@@ -1,54 +1,80 @@
 import { BLOCK_COPY, STAND_DOWN_LABEL, price } from './copy.js'
 
-const SIT = {
-  value_up: 'Value is migrating higher. Do not chase; wait for the pullback.',
-  value_down: 'Value is migrating lower. Do not chase; wait for the rally into the zone.',
-  balanced: 'Value is balanced. Price is rotating inside the prior value area.'
+const SETUP = {
+  failed_auction_reversal: 'Failed-Auction Reversal',
+  value_reclaim_mean_reversion: 'Value-Area Reclaim',
+  range_breakout_squeeze: 'Range Breakout',
+  liquidity_sweep_fade: 'Liquidity-Sweep Fade'
+}
+
+const CONTEXT = {
+  value_up: 'Value migrating higher',
+  value_down: 'Value migrating lower',
+  balanced: 'Balanced value'
 }
 
 const GAMMA = {
-  negative_gamma: 'Gamma is negative, so a move that gets going tends to extend.',
-  positive_gamma: 'Gamma is positive, so pushes tend to fade and breakouts fail.',
-  neutral: 'Gamma sits near the flip, so structure and participation decide.'
+  negative_gamma: 'negative gamma favors extension once a move starts; wait for the pullback into the zone',
+  positive_gamma: 'positive gamma favors fades; expect failed breakouts to snap back',
+  neutral: 'near gamma flip; expect rotation and mean reversion rather than breakout follow-through'
 }
 
 const PLAN = {
-  failed_auction_reversal: (zone, dead) => `The plan is a failed-auction reversal. Wait for price in ${zone}. The idea is dead through ${dead}.`,
-  value_reclaim_mean_reversion: (zone, dead) => `The plan is a value-area reclaim. Wait for a failed push that comes back through ${zone}. The idea is dead through ${dead}.`,
-  range_breakout_squeeze: (zone, dead) => `The plan is a range breakout. Wait for price to leave balance and hold ${zone}. The idea is dead through ${dead}.`,
-  liquidity_sweep_fade: (zone, dead) => `The plan is a liquidity-sweep fade. Wait for a sweep that rejects back through ${zone}. The idea is dead through ${dead}.`
+  failed_auction_reversal: (zone, dead) => `Failed-auction reversal into ${zone}, looking for a reclaim after the flush. Invalidated below ${dead}.`,
+  value_reclaim_mean_reversion: (zone, dead) => `Value-area reclaim into ${zone}, looking for a failed push that comes back through the band. Invalidated below ${dead}.`,
+  range_breakout_squeeze: (zone, dead) => `Range breakout through ${zone}, looking for acceptance outside balance. Invalidated below ${dead}.`,
+  liquidity_sweep_fade: (zone, dead) => `Liquidity-sweep fade into ${zone}, looking for rejection back inside the band. Invalidated below ${dead}.`
+}
+
+const WATCHING = {
+  failed_auction_reversal: (zone, dead) => `Watching for a failed breakdown into ${zone} · Hard stop at ${dead}`,
+  value_reclaim_mean_reversion: (zone, dead) => `Watching for a failed push that reclaims ${zone} · Hard stop at ${dead}`,
+  range_breakout_squeeze: (zone, dead) => `Watching for acceptance through ${zone} · Hard stop at ${dead}`,
+  liquidity_sweep_fade: (zone, dead) => `Watching for a sweep and rejection back inside ${zone} · Hard stop at ${dead}`
+}
+
+function zoneOf(chart) {
+  return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
 }
 
 function callFor(snapshot) {
-  const { context, fourGates, lifecycleState, standDownReason } = snapshot
-  if (lifecycleState === 'AUDITED') return 'The session is reviewed. The record below is what was stored.'
+  const { chart, context, fourGates, lifecycleState, standDownReason } = snapshot
+  const zone = zoneOf(chart)
+  if (lifecycleState === 'AUDITED') return 'Session reviewed. The record below is what was stored.'
   if (lifecycleState === 'STAND_DOWN') return STAND_DOWN_LABEL[standDownReason]
   const drift = context.hourlyDriftNote ? ` ${context.hourlyDriftNote}` : ''
-  if (lifecycleState === 'PRE_MARKET_LOCK') return 'Standing aside is the default until price is in the zone.'
+  if (lifecycleState === 'PRE_MARKET_LOCK' || !fourGates.barTimestamp) {
+    return `Wait for price to test and reject the ${zone} zone before acting.${drift}`
+  }
   if (lifecycleState === 'ACTIVE_TRADE') return `A trade is open. Close it in R when the move stalls or the target is hit.${drift}`
-  if (!fourGates.barTimestamp) return `Standing aside until a close lands inside the zone.${drift}`
   if (fourGates.qualified) return `This bar qualifies. You may log the trade in R.${drift}`
   if (fourGates.blockedByGate) return `${BLOCK_COPY[fourGates.blockedByGate]}${drift}`
-  return `Standing aside.${drift}`
+  return `Wait for price to test and reject the ${zone} zone before acting.${drift}`
 }
 
-/** The morning note. Four sentences, in this order. */
+/** The morning note. Four points, in this order. */
 export function morningNote(snapshot) {
   const { chart, context, guardrails, provenance } = snapshot
-  const zone = `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
+  const zone = zoneOf(chart)
   const dead = price(chart.hardInvalidation)
-  const plan = PLAN[context.activePlaybookId]?.(zone, dead)
-    ?? `The plan uses ${zone}. The idea is dead through ${dead}.`
+  const setup = SETUP[context.activePlaybookId] ?? 'Session setup'
+  const levels = `VAH ${price(chart.valueArea.vah)} · POC ${price(chart.valueArea.poc)} · VAL ${price(chart.valueArea.val)}`
   const habit = guardrails.isMicroHabitMode ? ' Size is cut so the session practices the rules.' : ''
   const source = provenance.isProxy
-    ? 'Recorded session. Prices stand in for the live contract. Gamma here is a simple estimate.'
-    : 'Recorded session. Gamma here is a simple estimate.'
+    ? 'Replay session · Proxy prices · Approximate gamma'
+    : provenance.isReplay
+      ? 'Replay session · Approximate gamma'
+      : 'Approximate gamma'
   return {
-    sit: `${SIT[context.structureState]} ${GAMMA[context.volatilityState]} Value area high ${price(chart.valueArea.vah)}, point of control ${price(chart.valueArea.poc)}, value area low ${price(chart.valueArea.val)}.`,
-    plan,
+    purpose: {
+      title: `${setup} · ${zone} Zone`,
+      watching: (WATCHING[context.activePlaybookId] ?? ((z, d) => `Watching ${z} · Hard stop at ${d}`))(zone, dead)
+    },
+    sit: `${CONTEXT[context.structureState]} (${levels}); ${GAMMA[context.volatilityState]}.`,
+    plan: PLAN[context.activePlaybookId]?.(zone, dead) ?? `Setup into ${zone}. Invalidated below ${dead}.`,
     call: callFor(snapshot),
-    guardrails: `Stop after ${guardrails.maxConsecutiveLosses} losses in a row (${guardrails.consecutiveLosses} so far). The window is ${guardrails.sessionWindowMinutes} minutes. Skip a five-minute bar under ${price(guardrails.minFiveMinVolume)} contracts.${habit}`,
-    provenance: provenance.isReplay ? source : 'Gamma here is a simple estimate.'
+    guardrails: `Max ${guardrails.maxConsecutiveLosses} losses (${guardrails.consecutiveLosses} used) · ${guardrails.sessionWindowMinutes}-minute session window · ${price(guardrails.minFiveMinVolume)}-contract minimum bar volume.${habit}`,
+    provenance: source
   }
 }
 

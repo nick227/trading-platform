@@ -70,8 +70,13 @@ export default function DeskPage() {
         <h1 className="tl-title">Dashboard</h1>
       </header>
       {error && <p role="alert">{error}</p>}
+      {snapshot && !reviewed && (
+        <section className="tl-card-shell desk-chart-card" aria-label="Price and levels">
+          <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} purpose={note.purpose} />
+        </section>
+      )}
       {snapshot && (
-        <article className="desk-note">
+        <section className="tl-card-shell desk-brief-card" aria-label="Morning note">
           <DeskBrief
             note={note}
             lines={dayHelperLines(snapshot, audit?.gates)}
@@ -82,11 +87,6 @@ export default function DeskPage() {
             onReview={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'audit' }))}
             onTrade={postTrade}
           />
-        </article>
-      )}
-      {snapshot && !reviewed && (
-        <section className="tl-card-shell desk-chart-card" aria-label="Price and levels">
-          <DeskChart chart={snapshot.chart} provenance={snapshot.provenance} />
         </section>
       )}
       {snapshot && closed && <DeskSummary snapshot={snapshot} audit={audit} />}

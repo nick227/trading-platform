@@ -17,19 +17,23 @@ const snapshot = {
 }
 
 describe('morning note', () => {
-  it('states where value sits, the one plan, the call, and the limits', () => {
+  it('states context, setup, posture, and limits in plain trader language', () => {
     const note = morningNote(snapshot)
+    expect(note.purpose.title).toMatch(/Failed-Auction Reversal/)
+    expect(note.purpose.title).toMatch(/21,322–21,348 Zone/)
+    expect(note.purpose.watching).toMatch(/Hard stop at 21,295/)
     expect(note.sit).toMatch(/migrating higher/)
-    expect(note.sit).toMatch(/Gamma is negative/)
-    expect(note.sit).toMatch(/21,480/)
-    expect(note.plan).toMatch(/failed-auction reversal/)
+    expect(note.sit).toMatch(/VAH 21,480/)
+    expect(note.plan).toMatch(/Failed-auction reversal/)
     expect(note.plan).toMatch(/21,322–21,348/)
-    expect(note.plan).toMatch(/dead through 21,295/)
-    expect(note.call).toMatch(/Standing aside/)
-    expect(note.call).not.toMatch(/Lock/)
-    expect(note.guardrails).toMatch(/2 losses/)
-    expect(note.guardrails).toMatch(/90 minutes/)
-    expect(note.guardrails).toMatch(/20,000/)
+    expect(note.plan).toMatch(/Invalidated below 21,295/)
+    expect(note.plan).not.toMatch(/dead through/)
+    expect(note.call).toMatch(/Wait for price to test and reject the 21,322–21,348 zone/)
+    expect(note.call).not.toMatch(/Standing aside is the default/)
+    expect(note.guardrails).toMatch(/Max 2 losses \(0 used\)/)
+    expect(note.guardrails).toMatch(/90-minute session window/)
+    expect(note.guardrails).toMatch(/20,000-contract/)
+    expect(note.provenance).toMatch(/Replay session/)
     expect(`${note.sit} ${note.plan} ${note.call}`).not.toMatch(/undervalued|fair value|recommendation/i)
   })
 

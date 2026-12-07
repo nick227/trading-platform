@@ -9,15 +9,16 @@ function sourceLabel(provenance) {
 
 function readout(bar) {
   if (!bar) return ''
-  return `O ${price(bar.open)}   H ${price(bar.high)}   L ${price(bar.low)}   C ${price(bar.close)}   Vol ${price(bar.volume)}`
+  return `O ${price(bar.open)} · H ${price(bar.high)} · L ${price(bar.low)} · C ${price(bar.close)} · Vol ${price(bar.volume)}`
 }
 
 /** Bars on the left, price pills pinned to an 84px spine on the right. */
-export default function DeskChart({ chart, provenance }) {
+export default function DeskChart({ chart, provenance, purpose }) {
   const layout = layoutChart(chart)
   const review = layout.bars.find(bar => bar.isBarUnderReview) ?? layout.bars.at(-1) ?? null
   const [hover, setHover] = useState(null)
   const active = hover ?? review
+  const focus = active && review && active.timestamp === review.timestamp ? 'Bar under review' : clock(active?.timestamp)
   const onMove = event => {
     const rect = event.currentTarget.getBoundingClientRect()
     const x = (event.clientX - rect.left) / rect.width * CHART.plotWidth
@@ -26,11 +27,16 @@ export default function DeskChart({ chart, provenance }) {
   }
   return (
     <figure className="desk-chart">
-      <div className="desk-chart-bar">
-        <span>{sourceLabel(provenance)}</span>
-        <span>{active && review && active.timestamp === review.timestamp ? 'Bar under review' : clock(active?.timestamp)}</span>
-      </div>
-      <p className="desk-readout">{readout(active)}</p>
+      <header className="desk-chart-head">
+        <div>
+          <p className="desk-chart-title">{purpose?.title}</p>
+          <p className="desk-chart-purpose">{purpose?.watching}</p>
+        </div>
+        <div className="desk-chart-meta">
+          <span>{sourceLabel(provenance)} · {focus}</span>
+          <span className="desk-readout">{readout(active)}</span>
+        </div>
+      </header>
       <div className="desk-figure">
         <div className="desk-plot" onMouseMove={onMove} onMouseLeave={() => setHover(null)}>
           <svg viewBox={`0 0 ${CHART.plotWidth} ${CHART.height}`} preserveAspectRatio="none" role="img" aria-label="Session bars with the target zone, value area, and invalidation">

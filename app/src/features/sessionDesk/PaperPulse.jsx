@@ -1,36 +1,45 @@
 import { useEffect, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { get } from '../../api/client'
 import { normalizeValuation } from '../home/homeApi'
 import { money, signedMoney } from '../../ui/format'
 
-export function bookSentence(book) {
-  if (!book || book.equity == null) return 'Open Portfolio to see the paper book.'
-  const name = book.simulated ? 'Paper book' : 'Book'
-  const pnl = book.totalPnl == null ? '' : ` Total return ${signedMoney(book.totalPnl)}.`
-  return `${name} ${money(book.equity)}.${pnl}`
+export function bookFigures(book) {
+  if (!book || book.equity == null) return { line: 'Paper book figures are unavailable.', ready: false }
+  return {
+    ready: true,
+    equity: money(book.equity),
+    returnLine: book.totalPnl == null ? null : `${signedMoney(book.totalPnl)} return`,
+    label: book.simulated ? 'Paper book' : 'Book'
+  }
 }
 
-export function usePaperLine() {
-  const [line, setLine] = useState('')
+export function usePaperBook() {
+  const [figures, setFigures] = useState(null)
   useEffect(() => {
     let cancel = false
     get('/account/valuation')
-      .then(raw => { if (!cancel) setLine(bookSentence(normalizeValuation(raw))) })
-      .catch(() => { if (!cancel) setLine('Paper book figures are unavailable.') })
+      .then(raw => { if (!cancel) setFigures(bookFigures(normalizeValuation(raw))) })
+      .catch(() => { if (!cancel) setFigures(bookFigures(null)) })
     return () => { cancel = true }
   }, [])
-  return line
+  return figures
 }
 
-/** One line on the paper book. Shown before and during the session. */
+/** Equity and return on the dashboard. Stays on this page. */
 export default function PaperPulse() {
-  const line = usePaperLine()
-  if (!line) return null
+  const figures = usePaperBook()
+  if (!figures) return null
   return (
-    <section className="tl-section" aria-labelledby="paper-book-title">
-      <h2 className="tl-section-title" id="paper-book-title">Paper book</h2>
-      <p>{line} <Link to="/portfolio">Open Portfolio</Link></p>
+    <section className="tl-card-shell desk-book-card" aria-labelledby="paper-book-title">
+      <h2 className="tl-section-title" id="paper-book-title">{figures.label ?? 'Paper book'}</h2>
+      {figures.ready ? (
+        <p className="desk-book-line">
+          <span className="tl-num">{figures.equity}</span>
+          {figures.returnLine && <> · <span className="tl-num">{figures.returnLine}</span></>}
+        </p>
+      ) : (
+        <p className="desk-book-line">{figures.line}</p>
+      )}
     </section>
   )
 }
