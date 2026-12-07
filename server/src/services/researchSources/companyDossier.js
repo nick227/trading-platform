@@ -50,6 +50,47 @@ function mergeDisclosedRisks({ incoming = [], existing = [], accession = null, p
   }
   return [...byId.values()].slice(-15)
 }
+
+function mergeMacroObservations({ incoming = [], existing = [] }) {
+  const byKey = new Map()
+  for (const m of existing) {
+    if (!m?.seriesId || !m?.observationDate) continue
+    byKey.set(`${m.seriesId}:${m.observationDate}`, { ...m })
+  }
+  for (const m of incoming) {
+    if (!m?.seriesId || !m?.observationDate) continue
+    const key = `${m.seriesId}:${m.observationDate}`
+    const prev = byKey.get(key)
+    let revisionStatus = m.revisionStatus || 'initial'
+    let priorVintageValue = m.priorVintageValue ?? null
+    if (prev && prev.value != null && m.value != null) {
+      if (Math.abs(Number(prev.value) - Number(m.value)) > 1e-6) {
+        revisionStatus = 'revised'
+        priorVintageValue = Number(prev.value)
+      } else {
+        revisionStatus = 'unchanged'
+      }
+    }
+    byKey.set(key, {
+      seriesId: String(m.seriesId).trim().slice(0, 48),
+      releaseKey: m.releaseKey ? String(m.releaseKey).trim().slice(0, 80) : null,
+      observationDate: String(m.observationDate).trim().slice(0, 20),
+      releaseDate: m.releaseDate ? String(m.releaseDate).trim().slice(0, 20) : null,
+      vintageDate: m.vintageDate ? String(m.vintageDate).trim().slice(0, 20) : null,
+      revisionStatus,
+      value: m.value != null && Number.isFinite(Number(m.value)) ? Number(m.value) : null,
+      priorValue: m.priorValue != null && Number.isFinite(Number(m.priorValue)) ? Number(m.priorValue) : null,
+      priorVintageValue,
+      deltaAbs: m.deltaAbs != null && Number.isFinite(Number(m.deltaAbs)) ? Number(m.deltaAbs) : null,
+      deltaPct: m.deltaPct != null && Number.isFinite(Number(m.deltaPct)) ? Number(m.deltaPct) : null,
+      bpsChange: m.bpsChange != null && Number.isFinite(Number(m.bpsChange)) ? Number(m.bpsChange) : null,
+      unit: m.unit ? String(m.unit).trim().slice(0, 40) : null,
+      sourceKind: m.sourceKind ? String(m.sourceKind).trim().slice(0, 40) : null,
+      citedRef: m.citedRef ? String(m.citedRef).trim().slice(0, 20) : null
+    })
+  }
+  return [...byKey.values()].slice(-30)
+}
 export const VALID_STATEMENT_CATEGORIES = Object.freeze(['guidance', 'capital_allocation', 'operational', 'risk_outlook', 'executive'])
 
 export function dossierNaturalKey(handle, symbol) {
@@ -328,6 +369,16 @@ export async function loadCompanyResearchContext({
       lines.push(`- [HISTORICAL_AI_INTERPRETATION ${h.session}] ${h.title}: ${String(h.claim).slice(0, 200)}`)
     }
   }
+  if (dossier?.macroObservations?.length) {
+    lines.push('=== PRIOR MACRO OBSERVATIONS & VINTAGES ===')
+    for (const m of dossier.macroObservations.slice(-12)) {
+      const valStr = m.value != null ? `${m.value} ${m.unit || ''}`.trim() : 'text release'
+      const revStr = m.revisionStatus === 'revised' && m.priorVintageValue != null
+        ? `REVISED from ${m.priorVintageValue}`
+        : (m.revisionStatus || 'initial')
+      lines.push(`- ${m.seriesId} (${m.observationDate}, release ${m.releaseDate || 'n/a'}, vintage ${m.vintageDate || 'n/a'}): ${valStr} [${revStr}]`)
+    }
+  }
   if (unresolvedQuestions.length) {
     lines.push('=== UNRESOLVED RESEARCH QUESTIONS ===')
     for (const q of unresolvedQuestions) {
@@ -427,6 +478,7 @@ export async function upsertCompanyDossier({
       reportedMetrics: mergeReportedMetrics(newMetrics, []),
       managementStatements: mergeManagementStatements({ incoming: newMgmt, updates: [], existing: [], accession: primaryAcc }),
       disclosedRisks: mergeDisclosedRisks({ incoming: Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [], existing: [], accession: primaryAcc, period: primaryDate }),
+      macroObservations: mergeMacroObservations({ incoming: Array.isArray(draft.macroObservations) ? draft.macroObservations : [], existing: [] }),
       historicalInterpretations: dedupeDossierItems(newInterp, 8)
     }
     const { entry } = await createEntry({
@@ -436,7 +488,7 @@ export async function upsertCompanyDossier({
       status: 'investigating',
       session,
       actor: 'model',
-      title: `${sym} Factual Company Dossier`,
+      title: sym === 'MACRO' ? 'US Macroeconomic & Policy Dossier' : `${sym} Factual Company Dossier`,
       symbol: sym,
       naturalKey,
       body: {
@@ -482,6 +534,10 @@ export async function upsertCompanyDossier({
       existing: prevDossier.disclosedRisks ?? [],
       accession: primaryAcc,
       period: primaryDate
+    }),
+    macroObservations: mergeMacroObservations({
+      incoming: Array.isArray(draft.macroObservations) ? draft.macroObservations : [],
+      existing: prevDossier.macroObservations ?? []
     }),
     historicalInterpretations: dedupeDossierItems([...newInterp, ...(prevDossier.historicalInterpretations ?? [])], 8)
   }

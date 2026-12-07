@@ -12,7 +12,7 @@ import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledg
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
 import { applyQuestionResolutions, persistNewQuestions } from './researchQuestions.js'
-import { runAdrianCorporateRisk, runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
+import { runAdrianCorporateRisk, runEleanorFundamentals, runMayaCorporateEvents, runVictorMacroeconomics } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { SEC_PARSER_VERSION } from './secFilingExtractor.js'
 import { sha256Hex } from './sourceSecurity.js'
@@ -94,7 +94,9 @@ export function buildCanonicalFindingBody({ draft, evidenceItems = [], result = 
     evidenceRefs,
     workflow: draft.discipline === 'corporate_events'
       ? 'original_source_events'
-      : (draft.discipline === 'corporate_risk' ? 'original_source_risk' : 'original_source_fundamentals'),
+      : (draft.discipline === 'corporate_risk'
+          ? 'original_source_risk'
+          : (draft.discipline === 'macroeconomics' ? 'original_source_macro' : 'original_source_fundamentals')),
     verification: {
       analystModel: result.analystModel ?? null,
       marcusModel: result.marcusReview?.model ?? null,
@@ -394,7 +396,7 @@ export async function repairIncompatibleOriginalSourceRecords({ prismaClient = p
  */
 export async function runOriginalSourceWorkflows({
   session,
-  handles = ['eleanor', 'maya', 'adrian'],
+  handles = ['eleanor', 'maya', 'adrian', 'victor'],
   provider,
   prismaClient = prisma,
   engine = null,
@@ -410,7 +412,7 @@ export async function runOriginalSourceWorkflows({
   if (env.ENABLE_ORIGINAL_SOURCE_RESEARCH === 'false') {
     return { status: 'disabled', runs: [] }
   }
-  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya' || h === 'adrian')
+  const targetHandles = handles.filter(h => h === 'eleanor' || h === 'maya' || h === 'adrian' || h === 'victor')
   if (typeof provider?.completeStructured !== 'function') {
     return { status: 'no_provider', runs: targetHandles.map(handle => ({ handle, status: 'skipped_no_provider' })) }
   }
@@ -434,8 +436,10 @@ export async function runOriginalSourceWorkflows({
 
   for (const handle of targetHandles) {
     const persona = getMethodology(handle)
-    const universe = (symbols && symbols.length > 0 ? symbols : persona?.symbols ?? ['AAPL', 'MSFT', 'NVDA', 'COST'])
-      .slice(0, maxSymbolsPerRun)
+    const universe = handle === 'victor'
+      ? ['MACRO']
+      : (symbols && symbols.length > 0 ? symbols : persona?.symbols ?? ['AAPL', 'MSFT', 'NVDA', 'COST'])
+          .slice(0, maxSymbolsPerRun)
     const processedAccessions = await loadProcessedAccessions(handle, prismaClient, {
       currentParserVersion,
       forceReprocessAccessions,
@@ -470,6 +474,12 @@ export async function runOriginalSourceWorkflows({
               return runAdrianCorporateRisk({
                 symbol, asOfSession: session, retrievedCutoff, processedAccessions,
                 companyContext, p2DirectoryLookup, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
+              })
+            }
+            if (handle === 'victor') {
+              return runVictorMacroeconomics({
+                asOfSession: session, retrievedCutoff, processedAccessions,
+                companyContext, engine, fetchImpl, modelClient: provider, model: analystModel, env, revisionFeedback
               })
             }
             return runEleanorFundamentals({
@@ -569,7 +579,9 @@ export async function runOriginalSourceWorkflows({
         ownerKind: PLATFORM_AGENT_OWNER_KIND,
         ownerId: handle,
         session,
-        workflow: handle === 'maya' ? 'original_source_events' : 'original_source_fundamentals',
+        workflow: handle === 'maya'
+          ? 'original_source_events'
+          : (handle === 'adrian' ? 'original_source_risk' : (handle === 'victor' ? 'original_source_macro' : 'original_source_fundamentals')),
         status: 'completed',
         model: `${analystModel}+${verifierModel}`,
         costCents: Math.round(handleCostUsd * 100),

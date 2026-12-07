@@ -44,8 +44,8 @@ export async function runResearchWorkflows({
   const llm = provider ?? getProvider('openai')
   const runs = []
   const originalSourceEnabled = env.ENABLE_ORIGINAL_SOURCE_RESEARCH !== 'false'
-  const originalHandles = new Set(originalSourceEnabled ? ['eleanor', 'maya', 'adrian'] : [])
-  const pausedLegacyHandles = new Set(originalSourceEnabled ? ['claire', 'evelyn', 'marcus'] : [])
+  const originalHandles = new Set(originalSourceEnabled ? ['eleanor', 'maya', 'adrian', 'victor'] : [])
+  const pausedLegacyHandles = new Set(originalSourceEnabled ? ['claire', 'evelyn', 'marcus', 'julian'] : [])
   // The skeptic runs last, so its challenges can target every thesis written this session.
   const ordered = [...handles].sort((a, b) => (PERSONALITY_METHODOLOGIES[a]?.mentality === 'skeptic') - (PERSONALITY_METHODOLOGIES[b]?.mentality === 'skeptic'))
   for (const handle of ordered) {

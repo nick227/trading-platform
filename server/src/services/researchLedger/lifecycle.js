@@ -179,6 +179,35 @@ const KINDS = {
         })
         .filter(Boolean)
 
+      const MACRO_REVISION_STATUSES = ['initial', 'revised', 'unchanged']
+      const normMacroList = (arr, maxItems = 30) => (Array.isArray(arr) ? arr : [])
+        .slice(0, maxItems)
+        .map(m => {
+          if (!m || typeof m !== 'object' || Array.isArray(m)) return null
+          const seriesId = text(m.seriesId, 48, 'dossier.macroSeriesId')
+          const observationDate = text(m.observationDate, 20, 'dossier.macroObservationDate')
+          if (!seriesId || !observationDate) return null
+          const numOrNull = v => (v == null || !Number.isFinite(Number(v)) ? null : Number(v))
+          return {
+            seriesId,
+            releaseKey: text(m.releaseKey, 80, 'dossier.macroReleaseKey'),
+            observationDate,
+            releaseDate: text(m.releaseDate, 20, 'dossier.macroReleaseDate'),
+            vintageDate: text(m.vintageDate, 20, 'dossier.macroVintageDate'),
+            revisionStatus: oneOf(m.revisionStatus ?? 'initial', MACRO_REVISION_STATUSES, 'dossier.macroRevisionStatus'),
+            value: numOrNull(m.value),
+            priorValue: numOrNull(m.priorValue),
+            priorVintageValue: numOrNull(m.priorVintageValue),
+            deltaAbs: numOrNull(m.deltaAbs),
+            deltaPct: numOrNull(m.deltaPct),
+            bpsChange: numOrNull(m.bpsChange),
+            unit: text(m.unit, 40, 'dossier.macroUnit'),
+            sourceKind: text(m.sourceKind, 40, 'dossier.macroSourceKind'),
+            citedRef: text(m.citedRef, 20, 'dossier.citedRef')
+          }
+        })
+        .filter(Boolean)
+
       const dossier = b.dossier == null ? undefined
         : (typeof b.dossier === 'object' && !Array.isArray(b.dossier)
             ? {
@@ -189,6 +218,7 @@ const KINDS = {
                 reportedMetrics: normMetricsList(b.dossier.reportedMetrics, 20),
                 managementStatements: normDossierList(b.dossier.managementStatements, 15),
                 disclosedRisks: normRisksList(b.dossier.disclosedRisks, 15),
+                macroObservations: normMacroList(b.dossier.macroObservations, 30),
                 historicalInterpretations: normDossierList(b.dossier.historicalInterpretations, 8)
               }
             : fail('dossier must be an object', 'dossier'))
