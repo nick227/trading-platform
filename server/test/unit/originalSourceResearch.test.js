@@ -5,7 +5,9 @@ import { extractFilingSections, extractReadableFilingText, fetchAndExtractSecFil
 import { acquireFinancialNews, acquireSecFilingSections, clearOriginalSourceCaches, dedupeNewsArticles } from '../../src/services/researchSources/evidenceAcquisition.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from '../../src/services/researchSources/eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel, validateDraftDeterministically } from '../../src/services/researchSources/researchVerifier.js'
-import { analystResearchModel, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
+import { analystResearchModel, repairIncompatibleOriginalSourceRecords, runOriginalSourceWorkflows } from '../../src/services/researchSources/productionPipeline.js'
+import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
+import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
 beforeEach(() => {
   clearCikDirectoryCache()
@@ -474,33 +476,64 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(immaterial.decision).toBe('not_published_not_material')
   })
 
-  it('defaults Marcus to gpt-4o independently of Eleanor/Maya gpt-4o-mini, keeps news disabled, and persists to ResearchLedger', async () => {
+  it('defaults Marcus to gpt-4o independently of Eleanor/Maya gpt-4o-mini, persists via canonical ledger, and renders in publications & symbolResearch', async () => {
     expect(marcusVerifierModel({})).toBe('gpt-4o')
     expect(analystResearchModel({})).toBe('gpt-4o-mini')
     expect(marcusVerifierModel({ RESEARCH_VERIFIER_MODEL: 'gpt-4o-2024-08-06' })).toBe('gpt-4o-2024-08-06')
 
     const createdEvidence = []
     const createdEntries = []
+    const createdRevisions = []
+    const createdLinks = []
+    const createdRuns = []
     const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
+      publicProfile: {
+        findMany: async () => [{ handle: 'maya' }, { handle: 'eleanor' }, { handle: 'victor' }]
+      },
       researchLedgerEvidence: {
-        findMany: async () => createdEvidence.map(e => ({ sourceRef: e.sourceRef, provenance: e.provenance })),
-        upsert: async ({ create }) => {
-          const row = { id: `ev_${createdEvidence.length + 1}`, ...create }
+        findMany: async ({ where } = {}) => {
+          if (where?.id?.in) return createdEvidence.filter(e => where.id.in.includes(e.id))
+          return createdEvidence
+        },
+        findFirst: async ({ where } = {}) => createdEvidence.find(e => e.ownerKind === where.ownerKind && e.ownerId === where.ownerId && e.contentHash === where.contentHash) || null,
+        findUnique: async ({ where } = {}) => createdEvidence.find(e => e.id === where.id) || null,
+        create: async ({ data }) => {
+          const row = { id: `ev_${createdEvidence.length + 1}`, createdAt: new Date(), ...data }
           createdEvidence.push(row)
           return row
         }
       },
       researchLedgerEntry: {
-        findMany: async () => createdEntries,
-        findUnique: async ({ where }) => createdEntries.find(e => e.naturalKey === where.naturalKey) || null,
+        findMany: async ({ where } = {}) => createdEntries.filter(e => (!where?.ownerKind || e.ownerKind === where.ownerKind) && (!where?.symbol || e.symbol === where.symbol) && (!where?.kind || (typeof where.kind === 'string' ? e.kind === where.kind : where.kind.in?.includes(e.kind)))),
+        findUnique: async ({ where }) => createdEntries.find(e => (where.naturalKey && e.naturalKey === where.naturalKey) || (where.id && e.id === where.id)) || null,
+        findFirst: async ({ where }) => createdEntries.find(e => (!where.id || e.id === where.id) && (!where.ownerKind || e.ownerKind === where.ownerKind) && (!where.kind || e.kind === where.kind)) || null,
         create: async ({ data }) => {
-          const row = { id: `ent_${createdEntries.length + 1}`, ...data }
+          const row = { id: `ent_${createdEntries.length + 1}`, createdAt: new Date(), ...data }
           createdEntries.push(row)
           return row
         }
       },
-      researchLedgerRevision: { create: async () => ({ id: 'rev_1' }) },
-      researchLedgerLink: { create: async () => ({ id: 'lnk_1' }) }
+      researchLedgerRevision: {
+        findMany: async ({ where } = {}) => createdRevisions.filter(r => r.entryId === where.entryId),
+        findFirst: async ({ where } = {}) => createdRevisions.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        create: async ({ data }) => {
+          const row = { id: `rev_${createdRevisions.length + 1}`, createdAt: new Date(), ...data }
+          createdRevisions.push(row)
+          return row
+        }
+      },
+      researchLedgerLink: {
+        findMany: async ({ where } = {}) => createdLinks.filter(l => (!where?.fromEntryId || l.fromEntryId === where.fromEntryId) && (!where?.toEntryId || l.toEntryId === where.toEntryId) && (!where?.relation || l.relation === where.relation)),
+        create: async ({ data }) => {
+          const row = { id: `lnk_${createdLinks.length + 1}`, createdAt: new Date(), ...data }
+          createdLinks.push(row)
+          return row
+        }
+      },
+      researchRun: {
+        upsert: async ({ create }) => { createdRuns.push(create); return create }
+      }
     }
 
     const modelsCalled = []
@@ -576,7 +609,26 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     expect(modelsCalled).toEqual(['gpt-4o-mini', 'gpt-4o'])
     expect(run1.runs[0].status).toBe('published')
     expect(createdEvidence).toHaveLength(1)
+    expect(createdEvidence[0].ownerKind).toBe('platform_agent')
+    expect(createdEvidence[0].sourceKind).toBe('filing')
     expect(createdEntries).toHaveLength(1)
+    expect(createdEntries[0].ownerKind).toBe('platform_agent')
+    expect(createdRuns).toHaveLength(1)
+    expect(createdRuns[0].ownerKind).toBe('platform_agent')
+
+    // Verify public surfaces (listPublications, getPublication, symbolResearch) read the persisted finding
+    const pubs = await listPublications({ handle: 'maya' }, { prismaClient: mockPrisma })
+    expect(pubs).toHaveLength(1)
+    expect(pubs[0].claim).toContain('$94.9B')
+
+    const detail = await getPublication(createdEntries[0].id, { prismaClient: mockPrisma })
+    expect(detail.claim).toContain('$94.9B')
+    expect(detail.citations).toHaveLength(1)
+    expect(detail.citations[0].sourceKind).toBe('filing')
+
+    const company = await symbolResearch('AAPL', { prismaClient: mockPrisma })
+    expect(company.publications).toHaveLength(1)
+    expect(company.perspectives[0].author.handle).toBe('maya')
 
     // Restart-safe: second run skips already-persisted accession with 0 LLM calls
     clearOriginalSourceCaches()
@@ -599,10 +651,12 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     const runRows = []
     const entryRows = []
     const mockPrisma = {
+      $transaction: async fn => fn(mockPrisma),
       researchLedgerEvidence: {
         findMany: async () => evidenceRows.map(e => ({ sourceRef: e.sourceRef, provenance: e.provenance })),
-        upsert: async ({ create }) => {
-          const row = { id: `ev_${evidenceRows.length + 1}`, ...create }
+        findFirst: async ({ where }) => evidenceRows.find(e => e.ownerKind === where.ownerKind && e.ownerId === where.ownerId && e.contentHash === where.contentHash) || null,
+        create: async ({ data }) => {
+          const row = { id: `ev_${evidenceRows.length + 1}`, ...data }
           evidenceRows.push(row)
           return row
         }
@@ -684,5 +738,74 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     })
     expect(second.runs[0].status).toBe('skipped_no_new_evidence')
     expect(llmCalls).toBe(1)
+  })
+
+  it('audits and idempotently repairs incompatible pre-CR1 original-source records', async () => {
+    const legacyEvidence = [{
+      id: 'ev_old_1',
+      ownerKind: 'agent',
+      ownerId: 'maya',
+      sourceKind: 'sec_filing',
+      sourceRef: '0000320193-26-000010',
+      summary: null,
+      provenance: { evidenceSnapshot: 'Apple issued $6.5B in notes.', accession: '0000320193-26-000010' }
+    }]
+    const legacyEntries = [{
+      id: 'ent_old_1',
+      ownerKind: 'agent',
+      ownerId: 'maya',
+      origin: 'original_source',
+      title: 'AAPL 8-K Debt Issuance',
+      symbol: 'AAPL',
+      currentRevision: 1
+    }]
+    const legacyRevs = [{
+      id: 'rev_old_1',
+      entryId: 'ent_old_1',
+      revision: 1,
+      actor: 'agent',
+      body: { discipline: 'corporate_events', summary: 'Apple issued $6.5B in senior notes.', factualContext: ['$1B due 2028'], limitations: ['8-K only'] }
+    }]
+    const legacyLinks = [{ id: 'lnk_old_1', ownerKind: 'agent', evidenceId: 'ev_old_1', relation: 'cites' }]
+    const legacyRuns = [{ id: 'run_old_1', ownerKind: 'agent', ownerId: 'maya', session: '2026-12-06' }]
+
+    const mockPrisma = {
+      researchLedgerEvidence: {
+        findMany: async () => legacyEvidence.filter(e => e.ownerKind === 'agent' || e.sourceKind === 'sec_filing'),
+        update: async ({ where, data }) => { Object.assign(legacyEvidence.find(e => e.id === where.id), data) }
+      },
+      researchLedgerEntry: {
+        findMany: async () => legacyEntries.filter(e => e.ownerKind === 'agent' || e.origin === 'original_source'),
+        update: async ({ where, data }) => { Object.assign(legacyEntries.find(e => e.id === where.id), data) }
+      },
+      researchLedgerRevision: {
+        findFirst: async ({ where }) => legacyRevs.find(r => r.entryId === where.entryId && r.revision === where.revision) || null,
+        update: async ({ where, data }) => { Object.assign(legacyRevs.find(r => r.id === where.id), data) }
+      },
+      researchLedgerLink: {
+        findMany: async () => legacyLinks.filter(l => l.ownerKind === 'agent'),
+        update: async ({ where, data }) => { Object.assign(legacyLinks.find(l => l.id === where.id), data) }
+      },
+      researchRun: {
+        findMany: async () => legacyRuns.filter(r => r.ownerKind === 'agent'),
+        update: async ({ where, data }) => { Object.assign(legacyRuns.find(r => r.id === where.id), data) }
+      }
+    }
+
+    const r1 = await repairIncompatibleOriginalSourceRecords({ prismaClient: mockPrisma })
+    expect(r1.repaired).toEqual({ entries: 1, revisions: 1, evidence: 1, links: 1, runs: 1 })
+    expect(legacyEvidence[0].ownerKind).toBe('platform_agent')
+    expect(legacyEvidence[0].sourceKind).toBe('filing')
+    expect(legacyEvidence[0].summary).toContain('Apple issued $6.5B')
+    expect(legacyEntries[0].ownerKind).toBe('platform_agent')
+    expect(legacyEntries[0].origin).toBe('model')
+    expect(legacyRevs[0].actor).toBe('model')
+    expect(legacyRevs[0].body.claim).toContain('$6.5B')
+    expect(legacyLinks[0].relation).toBe('supports')
+    expect(legacyRuns[0].ownerKind).toBe('platform_agent')
+
+    // Idempotent second pass
+    const r2 = await repairIncompatibleOriginalSourceRecords({ prismaClient: mockPrisma })
+    expect(r2.repaired).toEqual({ entries: 0, revisions: 0, evidence: 0, links: 0, runs: 0 })
   })
 })

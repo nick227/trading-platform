@@ -1,29 +1,109 @@
 /**
- * Production integration for AI1–AI8 original-source research workflows.
+ * Production integration for AI1–AI8 original-source research workflows (CR1-aligned).
  *
- * Connects Eleanor (10-K/10-Q fundamentals) and Maya (8-K corporate events)
- * with deterministic validation + Marcus (GPT-4o) independent verification,
- * persisting immutable evidence snapshots and verified findings to ResearchLedger.
- *
+ * - Uses canonical ResearchLedger operations (createEntry, recordEvidence, linkEntries)
+ *   with ownerKind = 'platform_agent' and canonical finding body schema.
  * - Eleanor & Maya default to GPT-4o-mini (RESEARCH_ANALYST_MODEL).
  * - Marcus defaults to GPT-4o (RESEARCH_VERIFIER_MODEL), independently configurable.
  * - Alpaca/Benzinga news remains disabled unless ENABLE_ORIGINAL_SOURCE_NEWS=true.
  */
 import prisma from '../../loaders/prisma.js'
+import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledger.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { runEleanorFundamentals, runMayaCorporateEvents } from './eventDrivenAnalysts.js'
 import { executeResearchLifecycle, marcusVerifierModel } from './researchVerifier.js'
 import { sha256Hex } from './sourceSecurity.js'
 
 const DEFAULT_ANALYST_MODEL = 'gpt-4o-mini'
+export const PLATFORM_AGENT_OWNER_KIND = 'platform_agent'
 
 export function analystResearchModel(env = process.env) {
   return String(env?.RESEARCH_ANALYST_MODEL || DEFAULT_ANALYST_MODEL).trim()
 }
 
+function buildCompactProvenance(prov = {}, result = {}) {
+  const excerpt = String(prov.evidenceSnapshot ?? prov.evidenceExcerpt ?? '').slice(0, 3500)
+  return {
+    sourceKind: prov.sourceKind || 'sec_filing',
+    sourceRef: prov.sourceRef || prov.accession || null,
+    url: prov.url || null,
+    ...(prov.accession ? { accession: prov.accession } : {}),
+    ...(prov.section ? { section: String(prov.section).slice(0, 120) } : {}),
+    acceptanceAt: prov.acceptanceAt ?? null,
+    retrievedAt: prov.retrievedAt ?? null,
+    parserVersion: prov.parserVersion ?? null,
+    extractionCompleteness: prov.extractionCompleteness ?? 'complete',
+    contentSha256: prov.contentSha256 ?? null,
+    injectionSignalsDetected: prov.injectionSignalsDetected ?? 0,
+    outcome: result.status ?? null,
+    analystModel: result.analystModel ?? null,
+    marcusModel: result.marcusReview?.model ?? null,
+    evidenceExcerpt: excerpt
+  }
+}
+
+export function buildCanonicalFindingBody({ draft, evidenceItems = [], result = {} }) {
+  const claim = String(draft.summary || draft.title || 'Original-source filing update').trim().slice(0, 800)
+  const basisParts = [
+    ...(Array.isArray(draft.financialChanges) ? draft.financialChanges : []),
+    ...(Array.isArray(draft.factualContext) ? draft.factualContext : []),
+    ...(Array.isArray(draft.managementExplanations) ? draft.managementExplanations : []),
+    ...(Array.isArray(draft.sourceComparisons) ? draft.sourceComparisons : [])
+  ].map(s => String(s).trim()).filter(Boolean)
+  const basis = (basisParts.length > 0 ? basisParts.join('; ') : claim).slice(0, 1500)
+
+  const implications = (Array.isArray(draft.emergingRisks) ? draft.emergingRisks : [])
+    .map(s => String(s).trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 5)
+
+  const limitations = (Array.isArray(draft.limitations) && draft.limitations.length > 0
+    ? draft.limitations
+    : ['Based on extracted SEC filing sections.'])
+    .map(s => String(s).trim().slice(0, 300))
+    .filter(Boolean)
+    .slice(0, 5)
+
+  const evidenceRefs = (Array.isArray(draft.citations) && draft.citations.length > 0
+    ? draft.citations.map(c => {
+        const ref = typeof c === 'string' ? c : c?.ref
+        const item = evidenceItems.find(e => e.ref === ref)
+        const acc = item?.accession || ref || 'filing'
+        const sup = typeof c === 'object' && c?.support ? `: ${String(c.support).trim()}` : ''
+        return `${acc}${sup}`.slice(0, 300)
+      })
+    : evidenceItems.map(e => `${e.accession || e.ref}`).slice(0, 8))
+    .filter(Boolean)
+    .slice(0, 8)
+
+  if (evidenceRefs.length === 0) {
+    evidenceRefs.push(String(draft.accession || draft.symbol || 'sec-filing').slice(0, 300))
+  }
+
+  return {
+    claim,
+    basis,
+    implications,
+    limitations: limitations.length > 0 ? limitations : ['Based on extracted SEC filing sections.'],
+    evidenceRefs,
+    workflow: draft.discipline === 'corporate_events' ? 'original_source_events' : 'original_source_fundamentals',
+    verification: {
+      analystModel: result.analystModel ?? null,
+      marcusModel: result.marcusReview?.model ?? null,
+      marcusDecision: result.marcusReview?.decision ?? null,
+      claimChecksCount: result.marcusReview?.claimChecks?.length ?? 0,
+      revisionsUsed: result.revisionsUsed ?? 0
+    }
+  }
+}
+
 async function loadProcessedAccessions(handle, prismaClient) {
   const rows = await prismaClient?.researchLedgerEvidence?.findMany?.({
-    where: { ownerKind: 'agent', ownerId: handle, sourceKind: 'sec_filing' },
+    where: {
+      ownerKind: { in: [PLATFORM_AGENT_OWNER_KIND, 'agent'] },
+      ownerId: handle,
+      sourceKind: { in: ['filing', 'sec_filing'] }
+    },
     select: { sourceRef: true, provenance: true },
     take: 500,
     orderBy: { createdAt: 'desc' }
@@ -39,7 +119,12 @@ async function loadProcessedAccessions(handle, prismaClient) {
 
 async function loadRecentPublishedFindings(handle, prismaClient) {
   const rows = await prismaClient?.researchLedgerEntry?.findMany?.({
-    where: { ownerKind: 'agent', ownerId: handle, kind: 'finding', status: 'published' },
+    where: {
+      ownerKind: { in: [PLATFORM_AGENT_OWNER_KIND, 'agent'] },
+      ownerId: handle,
+      kind: 'finding',
+      status: 'published'
+    },
     select: { id: true, naturalKey: true, symbol: true, title: true },
     take: 50,
     orderBy: { createdAt: 'desc' }
@@ -57,37 +142,27 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
   const evidenceIds = []
   for (const item of result.evidenceItems ?? []) {
     const prov = item.provenance ?? {}
-    const contentHash = prov.contentSha256 || sha256Hex(prov.evidenceSnapshot || item.framedText || item.accession || item.ref)
-    const evRow = await prismaClient?.researchLedgerEvidence?.upsert?.({
-      where: {
-        ownerKind_ownerId_contentHash: {
-          ownerKind: 'agent',
-          ownerId: handle,
-          contentHash
-        }
-      },
-      update: {},
-      create: {
-        ownerKind: 'agent',
-        ownerId: handle,
-        sourceKind: 'sec_filing',
-        sourceRef: item.accession || prov.sourceRef || item.ref,
-        session,
-        observedAt: prov.acceptanceAt ? new Date(prov.acceptanceAt) : null,
-        title: `${symbol} ${item.form || 'SEC'} (${item.filingDate || session})`.slice(0, 300),
-        summary: (prov.evidenceSnapshot || '').slice(0, 500),
-        url: prov.url ? String(prov.url).slice(0, 500) : null,
-        contentHash,
-        evidenceClass,
-        provenance: {
-          ...prov,
-          outcome: result.status,
-          analystModel: result.analystModel ?? null,
-          marcusModel: result.marcusReview?.model ?? null
-        }
-      }
-    }).catch(() => null)
-    if (evRow?.id) evidenceIds.push(evRow.id)
+    const sourceKind = item.kind === 'news_article' ? 'news' : 'filing'
+    const sourceRef = String(item.accession || prov.sourceRef || item.ref).trim()
+    const title = `${symbol} ${item.form || 'SEC'} (${item.filingDate || session})`.slice(0, 300)
+    const summary = String(prov.evidenceSnapshot ?? '').slice(0, 4000) || null
+    const url = prov.url && /^https:\/\//.test(String(prov.url)) ? String(prov.url).slice(0, 500) : null
+    const provenance = buildCompactProvenance(prov, result)
+
+    const { evidence } = await recordEvidence({
+      ownerKind: PLATFORM_AGENT_OWNER_KIND,
+      ownerId: handle,
+      sourceKind,
+      sourceRef,
+      session,
+      title,
+      summary,
+      url,
+      observedAt: prov.acceptanceAt ?? null,
+      evidenceClass,
+      provenance
+    }, { prismaClient })
+    if (evidence?.id) evidenceIds.push(evidence.id)
   }
   return evidenceIds
 }
@@ -95,11 +170,6 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
 async function persistPublishedFinding({ handle, session, symbol, result, prismaClient }) {
   const draft = result.draft
   const naturalKey = `orig:${handle}:${symbol}:${draft.accession || sha256Hex(draft.title).slice(0, 16)}`
-  const existing = await prismaClient?.researchLedgerEntry?.findUnique?.({
-    where: { naturalKey }
-  }).catch(() => null)
-  if (existing) return { entryId: existing.id, deduplicated: true }
-
   const evidenceIds = await persistEvidenceItems({
     handle,
     session,
@@ -109,70 +179,170 @@ async function persistPublishedFinding({ handle, session, symbol, result, prisma
     prismaClient
   })
 
-  const entry = await prismaClient?.researchLedgerEntry?.create?.({
-    data: {
-      naturalKey,
-      ownerKind: 'agent',
-      ownerId: handle,
-      kind: 'finding',
-      status: 'published',
-      title: String(draft.title || `${symbol} ${handle} research`).slice(0, 300),
-      symbol,
-      origin: 'original_source',
-      currentRevision: 1,
-      openedSession: session
-    }
-  }).catch(() => null)
+  const body = buildCanonicalFindingBody({
+    draft,
+    evidenceItems: result.evidenceItems ?? [],
+    result
+  })
 
-  if (!entry?.id) return { entryId: null, deduplicated: false }
+  const { entry, created } = await createEntry({
+    ownerKind: PLATFORM_AGENT_OWNER_KIND,
+    ownerId: handle,
+    kind: 'finding',
+    status: 'published',
+    session,
+    actor: 'model',
+    title: String(draft.title || `${symbol} ${handle} research`).slice(0, 300),
+    symbol,
+    naturalKey,
+    body
+  }, { prismaClient })
 
-  await prismaClient?.researchLedgerRevision?.create?.({
-    data: {
-      entryId: entry.id,
-      revision: 1,
-      session,
-      status: 'published',
-      actor: 'agent',
-      body: {
-        discipline: draft.discipline,
-        summary: draft.summary,
-        financialChanges: draft.financialChanges ?? [],
-        managementExplanations: draft.managementExplanations ?? [],
-        emergingRisks: draft.emergingRisks ?? [],
-        factualContext: draft.factualContext ?? [],
-        sourceComparisons: draft.sourceComparisons ?? [],
-        citations: draft.citations ?? [],
-        limitations: draft.limitations ?? [],
-        verification: {
-          analystModel: result.analystModel,
-          marcusModel: result.marcusReview?.model ?? null,
-          marcusDecision: result.marcusReview?.decision ?? null,
-          claimChecksCount: result.marcusReview?.claimChecks?.length ?? 0,
-          revisionsUsed: result.revisionsUsed ?? 0
-        }
-      }
-    }
-  }).catch(() => null)
-
-  for (const evidenceId of evidenceIds) {
-    await prismaClient?.researchLedgerLink?.create?.({
-      data: {
-        ownerKind: 'agent',
-        ownerId: handle,
+  if (created && entry?.id) {
+    for (const evidenceId of evidenceIds) {
+      await linkEntries({
         fromEntryId: entry.id,
         evidenceId,
-        relation: 'cites',
-        session
-      }
-    }).catch(() => null)
+        relation: 'supports',
+        session,
+        note: `Original-source evidence (${draft.accession || symbol})`
+      }, { prismaClient })
+    }
   }
 
-  return { entryId: entry.id, evidenceIds, deduplicated: false }
+  return { entryId: entry?.id ?? null, evidenceIds, deduplicated: !created }
+}
+
+/**
+ * Audits and safely repairs any incompatible pre-CR1 original-source records
+ * (ownerKind='agent', sourceKind='sec_filing', relation='cites' on evidence, or non-canonical finding bodies).
+ * Preserves existing evidence snapshots, timestamps, historical attribution, and idempotency.
+ */
+export async function repairIncompatibleOriginalSourceRecords({ prismaClient = prisma, dryRun = false } = {}) {
+  const report = {
+    audited: { entries: 0, evidence: 0, links: 0, runs: 0 },
+    repaired: { entries: 0, revisions: 0, evidence: 0, links: 0, runs: 0 },
+    dryRun
+  }
+
+  const badEvidence = await prismaClient?.researchLedgerEvidence?.findMany?.({
+    where: { OR: [{ ownerKind: 'agent' }, { sourceKind: 'sec_filing' }] }
+  }).catch(() => []) ?? []
+  report.audited.evidence = badEvidence.length
+
+  for (const ev of badEvidence) {
+    if (!dryRun) {
+      const nextSourceKind = ev.sourceKind === 'sec_filing' ? 'filing' : ev.sourceKind
+      const nextProv = buildCompactProvenance(ev.provenance || {}, { status: ev.provenance?.outcome ?? null })
+      const summary = ev.summary || String(ev.provenance?.evidenceSnapshot ?? '').slice(0, 4000) || null
+      await prismaClient.researchLedgerEvidence.update({
+        where: { id: ev.id },
+        data: {
+          ownerKind: PLATFORM_AGENT_OWNER_KIND,
+          sourceKind: nextSourceKind,
+          summary,
+          provenance: nextProv
+        }
+      }).catch(() => null)
+    }
+    report.repaired.evidence += 1
+  }
+
+  const badEntries = await prismaClient?.researchLedgerEntry?.findMany?.({
+    where: { OR: [{ ownerKind: 'agent' }, { origin: 'original_source' }] }
+  }).catch(() => []) ?? []
+  report.audited.entries = badEntries.length
+
+  for (const entry of badEntries) {
+    if (!dryRun) {
+      await prismaClient.researchLedgerEntry.update({
+        where: { id: entry.id },
+        data: {
+          ownerKind: PLATFORM_AGENT_OWNER_KIND,
+          origin: entry.origin === 'original_source' ? 'model' : entry.origin
+        }
+      }).catch(() => null)
+
+      const rev = await prismaClient.researchLedgerRevision?.findFirst?.({
+        where: { entryId: entry.id, revision: entry.currentRevision }
+      }).catch(() => null)
+      if (rev && rev.body && !rev.body.claim) {
+        const canonical = buildCanonicalFindingBody({
+          draft: {
+            title: entry.title,
+            symbol: entry.symbol,
+            summary: rev.body.summary,
+            financialChanges: rev.body.financialChanges,
+            managementExplanations: rev.body.managementExplanations,
+            emergingRisks: rev.body.emergingRisks,
+            factualContext: rev.body.factualContext,
+            sourceComparisons: rev.body.sourceComparisons,
+            citations: rev.body.citations,
+            limitations: rev.body.limitations,
+            discipline: rev.body.discipline
+          },
+          result: {
+            analystModel: rev.body.verification?.analystModel ?? null,
+            marcusReview: {
+              model: rev.body.verification?.marcusModel ?? null,
+              decision: rev.body.verification?.marcusDecision ?? null,
+              claimChecks: Array.from({ length: rev.body.verification?.claimChecksCount ?? 0 })
+            },
+            revisionsUsed: rev.body.verification?.revisionsUsed ?? 0
+          }
+        })
+        await prismaClient.researchLedgerRevision.update({
+          where: { id: rev.id },
+          data: {
+            actor: rev.actor === 'agent' ? 'model' : rev.actor,
+            body: canonical
+          }
+        }).catch(() => null)
+        report.repaired.revisions += 1
+      }
+    }
+    report.repaired.entries += 1
+  }
+
+  const badLinks = await prismaClient?.researchLedgerLink?.findMany?.({
+    where: { ownerKind: 'agent' }
+  }).catch(() => []) ?? []
+  report.audited.links = badLinks.length
+
+  for (const lnk of badLinks) {
+    if (!dryRun) {
+      await prismaClient.researchLedgerLink.update({
+        where: { id: lnk.id },
+        data: {
+          ownerKind: PLATFORM_AGENT_OWNER_KIND,
+          relation: lnk.evidenceId && lnk.relation === 'cites' ? 'supports' : lnk.relation
+        }
+      }).catch(() => null)
+    }
+    report.repaired.links += 1
+  }
+
+  const badRuns = await prismaClient?.researchRun?.findMany?.({
+    where: { ownerKind: 'agent' }
+  }).catch(() => []) ?? []
+  report.audited.runs = badRuns.length
+
+  for (const run of badRuns) {
+    if (!dryRun) {
+      await prismaClient.researchRun.update({
+        where: { id: run.id },
+        data: { ownerKind: PLATFORM_AGENT_OWNER_KIND }
+      }).catch(() => null)
+    }
+    report.repaired.runs += 1
+  }
+
+  return report
 }
 
 /**
  * Executes event-driven original-source research workflows for Eleanor & Maya
- * with Marcus (GPT-4o) independent verification and persistent ledger storage.
+ * with Marcus (GPT-4o) independent verification and canonical ResearchLedger storage.
  */
 export async function runOriginalSourceWorkflows({
   session,
@@ -296,7 +466,7 @@ export async function runOriginalSourceWorkflows({
     }
 
     await prismaClient?.researchRun?.upsert?.({
-      where: { ownerKind_ownerId_session: { ownerKind: 'agent', ownerId: handle, session } },
+      where: { ownerKind_ownerId_session: { ownerKind: PLATFORM_AGENT_OWNER_KIND, ownerId: handle, session } },
       update: {
         status: 'completed',
         model: `${analystModel}+${verifierModel}`,
@@ -307,7 +477,7 @@ export async function runOriginalSourceWorkflows({
         rejected: rejectedLog
       },
       create: {
-        ownerKind: 'agent',
+        ownerKind: PLATFORM_AGENT_OWNER_KIND,
         ownerId: handle,
         session,
         workflow: handle === 'maya' ? 'original_source_events' : 'original_source_fundamentals',
