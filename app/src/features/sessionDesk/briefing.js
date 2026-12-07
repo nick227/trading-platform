@@ -1,32 +1,27 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
 
-/** Setup idea + trigger condition. Exact levels stay in the metric strip. */
-const PLAN = {
-  failed_auction_reversal: {
-    idea: 'A breakout already stalled, so the bias is a turn back into the prior range rather than chasing the break.',
-    wait: 'Act only when a 5-minute candle tests the entry zone with enough volume and reverses. If the stop breaks, stand down.'
-  },
-  value_reclaim_mean_reversion: {
-    idea: 'Price poked outside the prior range and is trying to come back in. We trade the reclaim, not the poke.',
-    wait: 'Act only when a 5-minute candle reclaims the entry zone with enough volume. If the stop breaks, stand down.'
-  },
-  range_breakout_squeeze: {
-    idea: 'Price is trying to leave the prior range and hold outside it. We want continuation, not a fake-out.',
-    wait: 'Act only when a 5-minute candle holds through the entry zone with enough volume. If price slips back through the stop, stand down.'
-  },
-  liquidity_sweep_fade: {
-    idea: 'This is a bounce setup, not a trend chase: look for a dip that finds buyers and turns back toward the middle of yesterday’s range.',
-    wait: 'Wait for a 5-minute candle to dip into the entry zone, print enough volume, and close higher. If the stop breaks, stand down for the session.'
-  }
-}
-
 function zoneOf(chart) {
   return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
 }
 
-function rangeOf(chart) {
-  return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
+/** One imperative action line per playbook — exact levels in the sentence and strip. */
+function actionLine(snapshot) {
+  const zone = zoneOf(snapshot.chart)
+  const stop = price(snapshot.chart.hardInvalidation)
+  const mid = price(snapshot.chart.valueArea.poc)
+  const vol = price(snapshot.guardrails.minFiveMinVolume)
+  const playbook = snapshot.context.activePlaybookId
+  if (playbook === 'failed_auction_reversal') {
+    return `Wait for a 5m test of ${zone} with ≥${vol} volume and a reversal close; take profit near ${mid}; exit immediately below ${stop}.`
+  }
+  if (playbook === 'value_reclaim_mean_reversion') {
+    return `Wait for a 5m reclaim of ${zone} with ≥${vol} volume; take profit near ${mid}; exit immediately below ${stop}.`
+  }
+  if (playbook === 'range_breakout_squeeze') {
+    return `Wait for a 5m hold through ${zone} with ≥${vol} volume; take profit near ${mid}; exit immediately below ${stop}.`
+  }
+  return `Wait for a 5m dip into ${zone} with ≥${vol} volume and a higher close; take profit near ${mid}; exit immediately below ${stop}.`
 }
 
 export function strategyTitle(playbookId) {
@@ -66,14 +61,10 @@ function planRules(snapshot) {
 }
 
 function morningBody(snapshot) {
-  const name = snapshot.symbol ?? 'this market'
-  const plan = PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
   const habit = snapshot.guardrails.isMicroHabitMode
     ? ' Size is cut so this session practices the rules.'
     : ''
-  return [
-    `Today’s focus is ${name}. Yesterday mostly traded between ${rangeOf(snapshot.chart)}, with the midpoint near ${price(snapshot.chart.valueArea.poc)}. ${plan.idea} ${plan.wait}${habit}`
-  ]
+  return [`${actionLine(snapshot)}${habit}`]
 }
 
 function statusBody(snapshot) {
@@ -83,7 +74,7 @@ function statusBody(snapshot) {
   if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the bounce stalls or the target is hit.'
   if (fourGates.qualified) return 'This 5-minute candle meets the plan. You may log the trade in R.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
-  return (PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade).wait
+  return actionLine(snapshot)
 }
 
 /** Identity lines for the page header. No strategy prescription here. */

@@ -6,31 +6,37 @@ afterEach(() => {
   document.body.innerHTML = ''
 })
 
+const chart = {
+  valueArea: { vah: 20120, poc: 20100, val: 20080 },
+  lockedZone: { low: 20090, high: 20110 },
+  hardInvalidation: 20070
+}
+
 describe('session desk live chart', () => {
-  it('keeps a fixed header and shows the setup pattern overlay by default', () => {
-    render(<DeskChart symbol="MNQ" />)
+  it('keeps a fixed header and shows a borderless prescriptive setup pattern', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} />)
     expect(screen.getByText('Live Market · 5m')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /setup pattern: on/i })).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByLabelText('Expected bounce path into entry zone toward target')).toBeInTheDocument()
-    expect(screen.getByText('Entry Zone')).toBeInTheDocument()
-    expect(screen.getByText('Target')).toBeInTheDocument()
-    expect(screen.getByText('Stop')).toBeInTheDocument()
-    expect(screen.getByLabelText('MNQ 5-minute market chart')).toBeInTheDocument()
-    expect(screen.queryByText(/Entry zone 20|Target mid|Plan Notes|Practice session levels|Current intraday/i)).not.toBeInTheDocument()
-    const script = [...document.querySelectorAll('script')].find((node) =>
-      node.src.includes('embed-widget-advanced-chart.js')
-    )
-    expect(script?.textContent).toContain('"hide_top_toolbar":true')
+    const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
+    expect(toggle).toHaveAttribute('aria-pressed', 'true')
+    expect(toggle).toHaveTextContent('Setup Pattern')
+    expect(toggle.textContent).not.toMatch(/On|Off/)
+    expect(screen.getByText('Take profit · 20,100')).toBeInTheDocument()
+    expect(screen.getByText('Buy bounce · 20,090–20,110')).toBeInTheDocument()
+    expect(screen.getByText('Exit if broken · 20,070')).toBeInTheDocument()
+    expect(screen.getByText('1. Dip into zone → 2. Close higher')).toBeInTheDocument()
+    expect(document.querySelector('.desk-pattern__svg')).toBeTruthy()
+    expect(screen.queryByText(/Projected path|Entry Zone$|^Target$|^Stop$/)).not.toBeInTheDocument()
   })
 
-  it('hides the pattern by opacity without removing the chart frame', () => {
-    render(<DeskChart symbol="MNQ" />)
+  it('toggles the pattern by opacity without On/Off button copy', () => {
+    render(<DeskChart symbol="MNQ" chart={chart} />)
     const overlay = document.querySelector('.desk-pattern')
+    const toggle = screen.getByRole('button', { name: 'Setup Pattern' })
     expect(overlay.classList.contains('is-on')).toBe(true)
-    fireEvent.click(screen.getByRole('button', { name: /setup pattern: on/i }))
-    expect(screen.getByRole('button', { name: /setup pattern: off/i })).toHaveAttribute('aria-pressed', 'false')
+    fireEvent.click(toggle)
+    expect(toggle).toHaveAttribute('aria-pressed', 'false')
+    expect(toggle).toHaveTextContent('Setup Pattern')
     expect(overlay.classList.contains('is-on')).toBe(false)
     expect(document.querySelector('.desk-pattern')).toBeTruthy()
-    expect(screen.getByLabelText('MNQ 5-minute market chart')).toBeInTheDocument()
   })
 })

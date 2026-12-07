@@ -30,15 +30,13 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('keeps one narrative paragraph and puts action levels in the metric strip', () => {
+  it('uses one imperative action line with exact levels plus the metric strip', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
     expect(note.paragraphs).toHaveLength(1)
-    expect(note.paragraphs[0]).toMatch(/Today’s focus is MNQ/)
-    expect(note.paragraphs[0]).toMatch(/20,080–20,120/)
-    expect(note.paragraphs[0]).toMatch(/bounce setup/)
-    expect(note.paragraphs[0]).toMatch(/entry zone/)
-    expect(note.paragraphs[0]).not.toMatch(/20,090–20,110|20,070|20,000/)
+    expect(note.paragraphs[0]).toBe(
+      'Wait for a 5m dip into 20,090–20,110 with ≥20,000 volume and a higher close; take profit near 20,100; exit immediately below 20,070.'
+    )
     expect(note.rules).toEqual([
       { label: 'Entry zone', value: '20,090–20,110' },
       { label: 'Stop', value: '20,070' },

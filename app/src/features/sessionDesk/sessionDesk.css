@@ -122,9 +122,10 @@
 .desk-pattern {
   position: absolute;
   top: 28px;
+  /* Clear TradingView's right price spine (~56px) by another ~16px. */
   right: 72px;
   bottom: 48px;
-  width: min(38%, 240px);
+  width: min(48%, 300px);
   z-index: 3;
   pointer-events: none;
   opacity: 0;
@@ -135,8 +136,8 @@
   width: 100%;
   height: 100%;
   display: block;
-  background: linear-gradient(90deg, rgba(255, 255, 255, 0), rgba(255, 255, 255, 0.72) 18%, rgba(248, 250, 252, 0.88));
-  border-radius: 8px;
+  overflow: visible;
+  background: transparent;
 }
 .desk-pattern__zone {
   fill: rgba(18, 128, 74, 0.16);
@@ -163,23 +164,23 @@
 .desk-pattern__arrow { fill: #0f172a; }
 .desk-pattern__label {
   font-size: 11px;
-  font-weight: 650;
+  font-weight: 700;
   font-family: Inter Variable, Inter, system-ui, sans-serif;
 }
-.desk-pattern__label--zone { fill: #12804a; }
+.desk-pattern__label--zone { fill: #0f6b3c; }
 .desk-pattern__label--target { fill: #b45309; }
 .desk-pattern__label--stop { fill: #dc2626; }
 .desk-pattern__caption {
-  fill: #64748b;
-  font-size: 10px;
-  font-weight: 600;
+  fill: #334155;
+  font-size: 11px;
+  font-weight: 700;
   font-family: Inter Variable, Inter, system-ui, sans-serif;
 }
 @media (max-width: 720px) {
   .desk-tv-stage { height: 400px; }
   .desk-pattern {
-    right: 18px;
-    width: min(46%, 200px);
+    right: 64px;
+    width: min(56%, 260px);
   }
 }
 

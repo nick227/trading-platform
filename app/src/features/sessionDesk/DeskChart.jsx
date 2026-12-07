@@ -1,7 +1,7 @@
 import { useState } from 'react'
 import RealMarketChart from './RealMarketChart'
 
-export default function DeskChart({ symbol }) {
+export default function DeskChart({ symbol, chart = null }) {
   const [patternOn, setPatternOn] = useState(true)
 
   return (
@@ -12,12 +12,13 @@ export default function DeskChart({ symbol }) {
           type="button"
           className={`desk-chart__pattern-toggle${patternOn ? ' is-on' : ''}`}
           aria-pressed={patternOn}
+          aria-label="Setup Pattern"
           onClick={() => setPatternOn((v) => !v)}
         >
-          Setup Pattern: {patternOn ? 'On' : 'Off'}
+          Setup Pattern
         </button>
       </div>
-      <RealMarketChart symbol={symbol} interval="5" patternOn={patternOn} />
+      <RealMarketChart symbol={symbol} interval="5" patternOn={patternOn} chart={chart} />
     </section>
   )
 }

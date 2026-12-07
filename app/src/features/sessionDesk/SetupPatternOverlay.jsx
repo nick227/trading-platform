@@ -1,46 +1,62 @@
-/** Bounce / range-reversal schematic floated over the live chart. */
-export default function SetupPatternOverlay({ active }) {
+import { price } from './copy.js'
+
+function labelsFrom(chart) {
+  if (!chart?.lockedZone || !chart?.valueArea || chart.hardInvalidation == null) {
+    return {
+      takeProfit: 'Take profit',
+      buy: 'Buy bounce',
+      exit: 'Exit if broken'
+    }
+  }
+  return {
+    takeProfit: `Take profit · ${price(chart.valueArea.poc)}`,
+    buy: `Buy bounce · ${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`,
+    exit: `Exit if broken · ${price(chart.hardInvalidation)}`
+  }
+}
+
+/** Bounce schematic floated over the live chart — no card chrome. */
+export default function SetupPatternOverlay({ active, chart = null }) {
+  const labels = labelsFrom(chart)
+
   return (
     <div
       className={`desk-pattern${active ? ' is-on' : ''}`}
       aria-hidden={!active}
-      aria-label={active ? 'Expected setup pattern' : undefined}
     >
       <svg
         className="desk-pattern__svg"
-        viewBox="0 0 220 320"
+        viewBox="0 0 280 320"
         role="img"
-        aria-label="Expected bounce path into entry zone toward target"
+        aria-label="Buy the bounce into the entry zone, take profit at mid, exit if stop breaks"
       >
-        <title>Expected bounce path</title>
-        {/* Target mid */}
-        <line x1="18" y1="72" x2="202" y2="72" className="desk-pattern__target" />
-        <text x="202" y="68" textAnchor="end" className="desk-pattern__label desk-pattern__label--target">
-          Target
+        <title>Buy the bounce setup pattern</title>
+        {/* Drawing stops near x=200; empty right pad clears TradingView's price spine. */}
+        <text x="12" y="58" className="desk-pattern__caption">
+          1. Dip into zone → 2. Close higher
         </text>
 
-        {/* Entry zone band */}
-        <rect x="18" y="148" width="184" height="52" rx="4" className="desk-pattern__zone" />
-        <text x="202" y="178" textAnchor="end" className="desk-pattern__label desk-pattern__label--zone">
-          Entry Zone
+        <line x1="12" y1="88" x2="200" y2="88" className="desk-pattern__target" />
+        <text x="12" y="82" className="desk-pattern__label desk-pattern__label--target">
+          {labels.takeProfit}
         </text>
 
-        {/* Stop */}
-        <line x1="18" y1="248" x2="202" y2="248" className="desk-pattern__stop" />
-        <text x="202" y="244" textAnchor="end" className="desk-pattern__label desk-pattern__label--stop">
-          Stop
+        <rect x="12" y="148" width="188" height="52" rx="3" className="desk-pattern__zone" />
+        <text x="12" y="142" className="desk-pattern__label desk-pattern__label--zone">
+          {labels.buy}
         </text>
 
-        {/* Projected bounce path: dip into zone, reject higher */}
+        <line x1="12" y1="248" x2="200" y2="248" className="desk-pattern__stop" />
+        <text x="12" y="242" className="desk-pattern__label desk-pattern__label--stop">
+          {labels.exit}
+        </text>
+
         <path
-          d="M28 96 C58 108, 78 132, 96 168 C108 192, 118 198, 132 178 C148 154, 162 118, 188 88"
+          d="M28 108 C58 120, 78 144, 96 176 C108 198, 118 204, 132 184 C148 160, 168 124, 192 98"
           className="desk-pattern__path"
           fill="none"
         />
-        <polygon points="188,88 176,96 182,104" className="desk-pattern__arrow" />
-        <text x="28" y="88" className="desk-pattern__caption">
-          Projected path
-        </text>
+        <polygon points="192,98 180,106 186,114" className="desk-pattern__arrow" />
       </svg>
     </div>
   )

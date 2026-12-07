@@ -90,7 +90,7 @@ export default function DeskPage() {
       </header>
       {snapshot && (
         <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
-          <DeskChart symbol={symbol} />
+          <DeskChart symbol={symbol} chart={snapshot.chart} />
         </section>
       )}
       {snapshot && (

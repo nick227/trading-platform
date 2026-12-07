@@ -5,7 +5,7 @@ import SetupPatternOverlay from './SetupPatternOverlay'
 const SCRIPT = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'
 
 /** Quiet TradingView advanced chart — no top toolbar, no symbol picker. */
-export default function RealMarketChart({ symbol, interval = '5', patternOn = true }) {
+export default function RealMarketChart({ symbol, interval = '5', patternOn = true, chart = null }) {
   const host = useRef(null)
   const tvSymbol = tradingViewSymbol(symbol)
 
@@ -45,7 +45,7 @@ export default function RealMarketChart({ symbol, interval = '5', patternOn = tr
     <div className="desk-tv" aria-label={`${symbol} 5-minute market chart`}>
       <div className="desk-tv-stage">
         <div className="tradingview-widget-container desk-tv-host" ref={host} />
-        <SetupPatternOverlay active={patternOn} />
+        <SetupPatternOverlay active={patternOn} chart={chart} />
       </div>
     </div>
   )
