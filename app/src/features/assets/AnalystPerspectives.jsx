@@ -2,6 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { sessionDate, ratioPct } from '../../ui/format'
 import { AnalystMark, RangeBand, SectionHead, Teaser, profilePath } from '../../ui/research/kit'
+import { ManagementStatementsList, ReportedMetricsList } from '../research/CompanyResearchPanels'
 import { getSymbolResearch } from '../research/researchApi'
 
 /**
@@ -17,6 +18,7 @@ const sentence = v => {
 
 function Perspective({ p, symbol }) {
   const t = p.thesis
+  const dossier = t?.dossier ?? null
   return (
     <article className="rk-persp" data-analyst={p.author.handle} data-testid="analyst-perspective">
       <header className="rk-persp__who">
@@ -29,15 +31,26 @@ function Perspective({ p, symbol }) {
 
       {t ? (
         <div className="rk-persp__thesis">
-          <p className="rk-label">{t.status === 'forming' || t.status === 'investigating' ? 'Working thesis' : 'Thesis'}</p>
+          <p className="rk-label">{dossier ? 'Factual company record' : (t.status === 'forming' || t.status === 'investigating' ? 'Working thesis' : 'Thesis')}</p>
           <p className="rk-persp__statement">{t.statement ?? t.title}</p>
-          <p className="rk-meta">
-            {[t.conviction != null && `Conviction ${pct(t.conviction)}${t.convictionBasis === 'uncalibrated' ? ', not yet calibrated' : ''}`,
-              t.since && `since ${sessionDate(t.since)}`, t.reviewBy && `review by ${sessionDate(t.reviewBy, { year: true })}`].filter(Boolean).join(' · ')}
-          </p>
-          {t.wrongIf?.length ? <p className="rk-meta"><strong>Would be wrong if</strong> {t.wrongIf.join('; ')}</p> : null}
+          {dossier ? (
+            <p className="rk-meta">
+              {[dossier.lastFilingDate && `Latest filing ${sessionDate(dossier.lastFilingDate)}`, dossier.lastAccession].filter(Boolean).join(' · ')}
+            </p>
+          ) : (
+            <>
+              <p className="rk-meta">
+                {[t.conviction != null && `Conviction ${pct(t.conviction)}${t.convictionBasis === 'uncalibrated' ? ', not yet calibrated' : ''}`,
+                  t.since && `since ${sessionDate(t.since)}`, t.reviewBy && `review by ${sessionDate(t.reviewBy, { year: true })}`].filter(Boolean).join(' · ')}
+              </p>
+              {t.wrongIf?.length ? <p className="rk-meta"><strong>Would be wrong if</strong> {t.wrongIf.join('; ')}</p> : null}
+            </>
+          )}
         </div>
       ) : null}
+
+      {dossier ? <ReportedMetricsList metrics={dossier.reportedMetrics} /> : null}
+      {dossier ? <ManagementStatementsList statements={dossier.managementStatements} /> : null}
 
       {p.events.map(e => (
         <div key={e.id} className="rk-persp__event">
@@ -70,12 +83,12 @@ export default function AnalystPerspectives({ symbol }) {
     return () => { live = false }
   }, [symbol])
 
-  if (state.status === 'error') return null
   const d = state.data
   return (
     <section className="rk-section rk-persps" aria-labelledby="persp-head" data-testid="analyst-perspectives">
       <SectionHead id="persp-head" title={`Analyst observations on ${symbol}`} />
       {state.status === 'loading' ? <p className="rk-meta" role="status">Loading…</p> : null}
+      {state.status === 'error' ? <p className="rk-meta" role="status">Analyst observations could not be loaded.</p> : null}
       {d?.backdrop ? (
         <p className="rk-persps__backdrop">
           <span className="rk-label">Market backdrop</span>

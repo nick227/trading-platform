@@ -40,7 +40,15 @@ export async function symbolResearch(symbol, { prismaClient = prisma, today = nu
     perspectives.push({
       author: author(h),
       thesis: thesisRow ? { id: thesisRow.id, title: thesisRow.title, status: thesisRow.status, statement: tb.statement ?? null, conviction: typeof tb.conviction === 'number' ? tb.conviction : null,
-        convictionBasis: tb.convictionBasis ?? null, reviewBy: thesisRow.dueSession, wrongIf: tb.invalidationConditions ?? [], since: thesisRow.openedSession } : null,
+        convictionBasis: tb.convictionBasis ?? null, reviewBy: thesisRow.dueSession, wrongIf: tb.invalidationConditions ?? [], since: thesisRow.openedSession,
+        dossier: tb.dossier?.recordKind === 'factual_company_dossier' ? {
+          recordKind: 'factual_company_dossier',
+          lastAccession: tb.dossier.lastAccession ?? null,
+          lastFilingDate: tb.dossier.lastFilingDate ?? null,
+          verifiedFacts: Array.isArray(tb.dossier.verifiedFacts) ? tb.dossier.verifiedFacts : [],
+          reportedMetrics: Array.isArray(tb.dossier.reportedMetrics) ? tb.dossier.reportedMetrics : [],
+          managementStatements: Array.isArray(tb.dossier.managementStatements) ? tb.dossier.managementStatements : []
+        } : null } : null,
       publication: pubs[0] ?? null, publications: pubs.length, events, questions
     })
   }

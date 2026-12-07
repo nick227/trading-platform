@@ -639,6 +639,13 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
     const company = await symbolResearch('AAPL', { prismaClient: mockPrisma })
     expect(company.publications).toHaveLength(1)
     expect(company.perspectives[0].author.handle).toBe('maya')
+    expect(company.perspectives[0].thesis.dossier.recordKind).toBe('factual_company_dossier')
+    // Public serialization must exclude private research runs, costs, and rejected drafts
+    expect(JSON.stringify(company)).not.toContain('costUsd')
+    expect(JSON.stringify(company)).not.toContain('costCents')
+    expect(JSON.stringify(detail)).not.toContain('costUsd')
+    expect(detail.verification.marcusReviewed).toBe(true)
+    expect(detail.citations[0].accession).toBe('0000320193-26-000077')
 
     // Restart-safe: second run skips already-persisted accession with 0 LLM calls
     clearOriginalSourceCaches()

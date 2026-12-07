@@ -31,13 +31,46 @@ describe('AnalystPerspectives', () => {
     expect(screen.getByRole('link', { name: 'Maya' }).getAttribute('href')).toBe('/u/maya')
   })
 
-  it('says when no analyst covers the symbol, and stays out of the way if research fails', async () => {
+  it('distinguishes absent research from failed requests and renders factual company dossiers', async () => {
     vi.spyOn(api, 'getSymbolResearch').mockResolvedValueOnce({ ...DATA, perspectives: [], backdrop: null })
     const { unmount } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)
     expect(await screen.findByText(/No analyst observations recorded for AAPL yet/)).toBeTruthy()
     unmount()
+
     vi.spyOn(api, 'getSymbolResearch').mockRejectedValueOnce(new Error('down'))
-    const { container } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)
-    await vi.waitFor(() => expect(container.innerHTML).toBe(''))
+    const { unmount: unmountErr } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)
+    expect(await screen.findByText(/Analyst observations could not be loaded/)).toBeTruthy()
+    unmountErr()
+
+    vi.spyOn(api, 'getSymbolResearch').mockResolvedValueOnce({
+      symbol: 'MSFT',
+      backdrop: null,
+      publications: [],
+      perspectives: [{
+        author: { handle: 'eleanor', name: 'Eleanor', methodology: 'Corporate fundamentals' },
+        publications: 1,
+        publication: null,
+        events: [],
+        questions: [],
+        thesis: {
+          id: 't2',
+          title: 'MSFT Factual Company Dossier',
+          status: 'investigating',
+          statement: 'Commercial RPO rose 73% to $677B.',
+          dossier: {
+            recordKind: 'factual_company_dossier',
+            lastAccession: '0001193125-26-323660',
+            lastFilingDate: '2026-10-28',
+            reportedMetrics: [{ metricKey: 'commercial_rpo', label: 'Commercial RPO', fiscalPeriod: 'Q1 2027', accountingBasis: 'operational', value: 677, unit: 'USD_B' }],
+            managementStatements: [{ statementId: 's1', text: 'Azure capex remains elevated.', status: 'open', targetPeriod: 'FY2027' }]
+          }
+        }
+      }]
+    })
+    render(<MemoryRouter><AnalystPerspectives symbol="MSFT" /></MemoryRouter>)
+    expect(await screen.findByText('Factual company record')).toBeTruthy()
+    expect(screen.getByText('Commercial RPO')).toBeTruthy()
+    expect(screen.getByText('$677B')).toBeTruthy()
+    expect(screen.getByText('Azure capex remains elevated.')).toBeTruthy()
   })
 })

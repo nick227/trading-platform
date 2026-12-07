@@ -274,7 +274,16 @@ const KINDS = {
       evidenceRefs: list(b.evidenceRefs, 8, 300, 'evidenceRefs', { required: true }),
       workflow: text(b.workflow, 80, 'workflow'),
       retraction: text(b.retraction, 800, 'retraction', { required: status === 'retracted' }),
-      corrections: corrections(b.corrections)
+      corrections: corrections(b.corrections),
+      ...(b.verification && typeof b.verification === 'object' && !Array.isArray(b.verification) ? {
+        verification: {
+          analystModel: text(b.verification.analystModel, 80, 'verification.analystModel'),
+          marcusModel: text(b.verification.marcusModel, 80, 'verification.marcusModel'),
+          marcusDecision: text(b.verification.marcusDecision, 24, 'verification.marcusDecision'),
+          claimChecksCount: Number.isFinite(Number(b.verification.claimChecksCount)) ? Number(b.verification.claimChecksCount) : 0,
+          revisionsUsed: Number.isFinite(Number(b.verification.revisionsUsed)) ? Number(b.verification.revisionsUsed) : 0
+        }
+      } : {})
     })
   },
   // A commissioned Alpha Engine laboratory experiment (parent: the question it serves).

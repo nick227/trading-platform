@@ -5,6 +5,7 @@ import pageTitleService from '../../services/pageTitleService'
 import { sessionDate } from '../../ui/format'
 import { Byline, Citations, CorrectionNote, SectionHead, Teaser, Thread, AnalystMark, profilePath, publicationPath } from '../../ui/research/kit'
 import { EvidenceChart, PriceSince, hasEvidenceChart } from '../../ui/research/charts'
+import { SourceProvenanceDetails } from './CompanyResearchPanels'
 import { getPublication, getPublicationPrices } from './researchApi'
 
 /**
@@ -136,6 +137,7 @@ export default function PublicationPage() {
 
           <section className="rk-article__block" aria-labelledby="pub-evidence">
             <h2 id="pub-evidence">Evidence</h2>
+            <SourceProvenanceDetails verification={p.verification} citations={p.citations} />
             <Citations items={p.citations} />
           </section>
 
