@@ -21,6 +21,20 @@ function hypotheticalR(bars, fromTimestamp, invalidation) {
   return null
 }
 
+/** Replay visible through the cursor. Later bars stay out, so a skip's hypothetical R appears only after the path is reached. */
+export function reviewThrough(pack, journal, budget, planLockedAt, cursorTimestamp) {
+  return runPack({
+    pack: {
+      ...pack,
+      bars: pack.bars.filter(bar => bar.timestamp <= cursorTimestamp),
+      footprints: pack.footprints.filter(window => window.barTimestamp <= cursorTimestamp)
+    },
+    journal: journal.filter(trade => trade.exitedAt && trade.exitedAt <= cursorTimestamp),
+    budget,
+    planLockedAt
+  })
+}
+
 /** Run one pack from its canonical replay. Journal exits are inputs. Gates and stand-down are outputs. */
 export function runPack({ pack, journal, budget, planLockedAt }) {
   const canonical = canonicalFromPack(pack)

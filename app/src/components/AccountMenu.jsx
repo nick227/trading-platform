@@ -9,10 +9,11 @@ const ACCOUNT_LINKS = Object.freeze([
   { path: '/research-partners', label: 'Research Partner', match: p => p.startsWith('/research-partners') || p.startsWith('/agents') || p.startsWith('/schedule') },
   { path: '/profile/bots', label: 'Bots', match: p => p.startsWith('/profile/bots') || p.startsWith('/bots') },
   { path: '/profile/lists', label: 'Lists', match: p => p.startsWith('/profile/lists') || p.startsWith('/buy-lists') },
+  { path: '/session-desk', label: 'Session desk', match: p => p.startsWith('/session-desk') },
   { path: '/profile', label: 'Account settings', match: p => p === '/profile' },
 ])
 
-const ACCOUNT_PREFIXES = ['/profile', '/bots', '/research-partners', '/buy-lists', '/agents', '/schedule']
+const ACCOUNT_PREFIXES = ['/profile', '/bots', '/research-partners', '/buy-lists', '/agents', '/schedule', '/session-desk']
 
 function initials(user) {
   const name = String(user?.fullName ?? user?.name ?? user?.email ?? '').trim()

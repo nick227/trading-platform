@@ -19,6 +19,7 @@ const AssetsIndex = lazy(() => import('../features/AssetsIndex'))
 const TransactionPage = lazy(() => import('../features/trade/TransactionPage'))
 const BotDashboard = lazy(() => import('../features/bots/detail/BotDashboard'))
 const AccountPage = lazy(() => import('../features/account/AccountPage'))
+const DeskPage = lazy(() => import('../features/sessionDesk/DeskPage'))
 const ProgramsPage = lazy(() => import('../features/account/ProgramsPage'))
 const ListsPage = lazy(() => import('../features/account/ListsPage'))
 const Auth = lazy(() => import('../features/Auth'))
@@ -273,6 +274,7 @@ export function AppShell() {
         <Route path="/history" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/orders/confirm" element={<Navigate to="/portfolio#activity" replace />} />
         <Route path="/profile" element={<Protected><AccountPage /></Protected>} />
+        <Route path="/session-desk" element={<Protected><Suspense fallback={<PageSkeleton />}><DeskPage /></Suspense></Protected>} />
         <Route path="/profile/bots" element={<Protected><ProgramsPage /></Protected>} />
         <Route path="/profile/programs" element={<Navigate to="/profile/bots" replace />} />
         <Route path="/profile/lists" element={<Protected><ListsPage /></Protected>} />

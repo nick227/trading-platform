@@ -1743,6 +1743,7 @@ model SessionDeskSession {
   gexCalculationType String    @db.VarChar(16) // naive
   consecutiveLosses  Int       @default(0)
   planLockedAt       DateTime?
+  cursorTimestamp    DateTime?
   gateEvaluations    GateEvaluation[]
   journalTrades      JournalTrade[]
   skippedSetups      SkippedSetup[]
@@ -1778,7 +1779,7 @@ model JournalTrade {
   targetPrice     Decimal   @db.Decimal(12, 4)
   exitPrice       Decimal?  @db.Decimal(12, 4)
   realizedR       Decimal?  @db.Decimal(8, 4)
-  outcomeCategory String    @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION
+  outcomeCategory String?   @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION
   violationTag    String?   @db.VarChar(24) // EARLY_ANTICIPATION | LOW_VOLUME | POST_CUTOFF | MOVED_STOP | OVERSIZED
   enteredAt       DateTime
   exitedAt        DateTime?

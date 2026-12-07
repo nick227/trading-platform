@@ -19,7 +19,7 @@ The source of truth for information architecture, vocabulary, routes, cross-feat
 | Guest | Research · Stocks · Analysts · Community · Alpha Engine · Sign in |
 | Member | **Portfolio** · Research · Stocks · Analysts · Community · Alpha Engine · account menu |
 
-- The **account menu** (avatar) holds Your profile, Research Partner, Bots, Lists, Account settings, Admin (staff) and Sign out.
+- The **account menu** (avatar) holds Your profile, Research Partner, Bots, Lists, Session desk, Account settings, Admin (staff) and Sign out. Session desk is not a bar destination.
 - **Research Partner stays in the account menu while partner AI is off.** It moves to the bar only when it is enabled.
 - **Below 900px** the bar shows the logo, Sign in or the avatar, and one menu button. The menu lists the destinations.
 - The **logo** always goes to `/`, the home page, for guests and members alike.
@@ -39,6 +39,7 @@ The six member destinations are accepted provisionally. Analysts and Community j
 | Community | `/profiles` | Who else is here, and what are people sharing? | Tabs: Research network · Analysts · Members (incl. published Research Partners) · Strategies · Lists. Members can publish a list from the header; empty tabs say how to contribute. |
 | Alpha Engine | `/alpha-engine` | What evidence supports the conclusions? | Scientific records, methodology, statistical validation, full company research files (each links back to its stock page). |
 | Research Partner | `/research-partners` | What am I investigating? | The member's private questions and findings. |
+| Session desk | `/session-desk` | What is this session's plan, and is new risk still open? | Morning Brief, Live Desk, and Post-Session Audit. Playbooks, value area (VAH, POC, VAL), journal trades in R, skipped setups, and stand-down. It does not write the portfolio, a bot, or research. |
 
 **Analysts vs Community.** Analysts is the *editorial* view: who the eight AI personalities are and how they think. Community is the *participation* view: people, what they publish and how participants connect. An analyst appears in both, as subject (Analysts) and as participant (Community), and their profile `/u/:handle` is the shared home.
 
@@ -59,6 +60,9 @@ The six member destinations are accepted provisionally. Analysts and Community j
 | Statistical validation | AE methodology evaluation | |
 | Upcoming research | Scheduled publications | research calendar |
 | Lab experiment | AE experiment | commissioned |
+| Session desk | The intraday plan, journal, and stand-down for one session | charting terminal, bot, portfolio |
+| Playbook | One desk setup rule locked for the session | strategy, bot |
+| Value area | VAH, POC, and VAL for the locked session | fair value, undervalued, recommendation |
 
 `app/src/test/unit/productVocabulary.test.js` fails the build when *commissioned, beta initialization, model budget, grade queue* or *program(s)* appear in user-facing strings. Only admin screens are excluded (they keep raw diagnostics). `alphaEnginePublic/*` is covered too but owned by the Alpha Engine maintainer: raise copy changes there with them rather than editing it.
 
