@@ -89,7 +89,7 @@ export default function DeskPage() {
         <p className="desk-session-line">{sessionLine}</p>
       </header>
       <section className="tl-card-shell desk-chart-card" aria-label="Live market chart">
-        <RealMarketChart symbol={symbol} interval="5" />
+        <RealMarketChart symbol={symbol} interval="5" chart={snapshot?.chart ?? null} />
       </section>
       {snapshot && (
         <section className="desk-log-panel" aria-label="Session messages">

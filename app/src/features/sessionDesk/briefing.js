@@ -1,20 +1,32 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, STAND_DOWN_LABEL, price } from './copy.js'
 import { instrumentLabel } from './instruments.js'
 
-/** One plain-English condition per playbook. Numbers live in the metric strip. */
+/** Setup idea + trigger condition. Exact levels stay in the metric strip. */
 const PLAN = {
-  failed_auction_reversal:
-    'Looking for a failed breakout to reverse back into the prior range. Act only when a 5-minute candle tests the entry zone with enough volume and turns; if the stop breaks, stand down.',
-  value_reclaim_mean_reversion:
-    'Looking for a reclaim after price poked outside the prior range. Act only when a 5-minute candle reclaims the entry zone with enough volume; if the stop breaks, stand down.',
-  range_breakout_squeeze:
-    'Looking for continuation after price leaves the prior range. Act only when a 5-minute candle holds through the entry zone with enough volume; if price slips back through the stop, stand down.',
-  liquidity_sweep_fade:
-    'Looking for a bounce, not a chase. Wait for a 5-minute dip into the entry zone with enough volume and a close higher toward yesterday’s midpoint; if the stop breaks, stand down for the session.'
+  failed_auction_reversal: {
+    idea: 'A breakout already stalled, so the bias is a turn back into the prior range rather than chasing the break.',
+    wait: 'Act only when a 5-minute candle tests the entry zone with enough volume and reverses. If the stop breaks, stand down.'
+  },
+  value_reclaim_mean_reversion: {
+    idea: 'Price poked outside the prior range and is trying to come back in. We trade the reclaim, not the poke.',
+    wait: 'Act only when a 5-minute candle reclaims the entry zone with enough volume. If the stop breaks, stand down.'
+  },
+  range_breakout_squeeze: {
+    idea: 'Price is trying to leave the prior range and hold outside it. We want continuation, not a fake-out.',
+    wait: 'Act only when a 5-minute candle holds through the entry zone with enough volume. If price slips back through the stop, stand down.'
+  },
+  liquidity_sweep_fade: {
+    idea: 'This is a bounce setup, not a trend chase: look for a dip that finds buyers and turns back toward the middle of yesterday’s range.',
+    wait: 'Wait for a 5-minute candle to dip into the entry zone, print enough volume, and close higher. If the stop breaks, stand down for the session.'
+  }
 }
 
 function zoneOf(chart) {
   return `${price(chart.lockedZone.low)}–${price(chart.lockedZone.high)}`
+}
+
+function rangeOf(chart) {
+  return `${price(chart.valueArea.val)}–${price(chart.valueArea.vah)}`
 }
 
 export function strategyTitle(playbookId) {
@@ -59,7 +71,10 @@ function morningBody(snapshot) {
   const habit = snapshot.guardrails.isMicroHabitMode
     ? ' Size is cut so this session practices the rules.'
     : ''
-  return [`Today’s plan on ${name}: ${plan}${habit}`]
+  return [
+    `Today’s focus is ${name}. Yesterday mostly traded between ${rangeOf(snapshot.chart)}, with the midpoint near ${price(snapshot.chart.valueArea.poc)}. ${plan.idea}`,
+    `${plan.wait}${habit}`
+  ]
 }
 
 function statusBody(snapshot) {
@@ -69,7 +84,7 @@ function statusBody(snapshot) {
   if (lifecycleState === 'ACTIVE_TRADE') return 'A trade is open. Close it in R when the bounce stalls or the target is hit.'
   if (fourGates.qualified) return 'This 5-minute candle meets the plan. You may log the trade in R.'
   if (fourGates.blockedByGate) return BLOCK_COPY[fourGates.blockedByGate]
-  return PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade
+  return (PLAN[snapshot.context.activePlaybookId] ?? PLAN.liquidity_sweep_fade).wait
 }
 
 /** Identity lines for the page header. No strategy prescription here. */

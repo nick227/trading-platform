@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
 import { buildMessageLog } from '../messageLog.js'
+import { planOverlayLevels } from '../planOverlay.js'
 
 const snapshot = {
   symbol: 'MNQ',
@@ -31,14 +32,15 @@ describe('page identity', () => {
 })
 
 describe('morning note', () => {
-  it('keeps one plain paragraph and puts numbers only in the metric strip', () => {
+  it('uses two clear paragraphs and keeps action levels in the metric strip', () => {
     const note = morningNote(snapshot)
     expect(note.title).toBe('Buy the bounce in the green zone')
-    expect(note.paragraphs).toHaveLength(1)
-    expect(note.paragraphs[0]).toMatch(/Today’s plan on MNQ/)
-    expect(note.paragraphs[0]).toMatch(/bounce/)
-    expect(note.paragraphs[0]).not.toMatch(/20,090|20,070|20,100|20,000/)
-    expect(note.sources).toBeUndefined()
+    expect(note.paragraphs).toHaveLength(2)
+    expect(note.paragraphs[0]).toMatch(/Today’s focus is MNQ/)
+    expect(note.paragraphs[0]).toMatch(/20,080–20,120/)
+    expect(note.paragraphs[0]).toMatch(/bounce setup/)
+    expect(note.paragraphs[1]).toMatch(/entry zone/)
+    expect(note.paragraphs[1]).not.toMatch(/20,090|20,070|20,000/)
     expect(note.rules).toEqual([
       { label: 'Entry zone', value: '20,090–20,110' },
       { label: 'Stop', value: '20,070' },
@@ -46,6 +48,16 @@ describe('morning note', () => {
       { label: 'Min volume', value: '20,000' },
       { label: 'Watch window', value: '90m' },
       { label: 'Max losses', value: '2' }
+    ])
+  })
+})
+
+describe('plan overlay', () => {
+  it('exposes entry, mid, and stop proposals for the live chart', () => {
+    expect(planOverlayLevels(snapshot.chart).map(item => item.label)).toEqual([
+      'Entry zone',
+      'Target mid',
+      'Stop'
     ])
   })
 })
@@ -60,9 +72,8 @@ describe('message log', () => {
     )
     expect(cards[0].kind).toBe('Session Update')
     expect(cards.at(-1).kind).toBe('Morning Plan')
-    expect(cards.at(-1).paragraphs).toHaveLength(1)
+    expect(cards.at(-1).paragraphs).toHaveLength(2)
     expect(cards.at(-1).rules).toHaveLength(6)
-    expect(cards.at(-1).sources).toBeUndefined()
   })
 })
 

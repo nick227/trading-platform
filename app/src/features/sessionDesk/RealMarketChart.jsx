@@ -1,14 +1,16 @@
 import { useEffect, useRef } from 'react'
 import { instrumentOf, tradingViewContract, tradingViewSymbol } from './instruments.js'
+import { planOverlayLevels } from './planOverlay.js'
 
 const SCRIPT = 'https://s3.tradingview.com/external-embedding/embed-widget-advanced-chart.js'
 
-/** Lightweight TradingView advanced chart for live/historical candles. */
-export default function RealMarketChart({ symbol, interval = '5' }) {
+/** Lightweight TradingView advanced chart with an HTML plan-proposal overlay. */
+export default function RealMarketChart({ symbol, interval = '5', chart = null }) {
   const host = useRef(null)
   const instrument = instrumentOf(symbol)
   const tvSymbol = tradingViewSymbol(symbol)
   const contract = tradingViewContract(symbol)
+  const proposals = planOverlayLevels(chart)
 
   useEffect(() => {
     const root = host.current
@@ -44,7 +46,26 @@ export default function RealMarketChart({ symbol, interval = '5' }) {
 
   return (
     <div className="desk-tv" aria-label={`${symbol} 5-minute market chart`}>
-      <div className="tradingview-widget-container desk-tv-host" ref={host} />
+      <div className="desk-tv-stage">
+        <div className="tradingview-widget-container desk-tv-host" ref={host} />
+      </div>
+      {proposals.length > 0 && (
+        <aside className="desk-tv-overlay" aria-label="Plan proposals">
+          <p className="desk-tv-overlay-kicker">Plan proposals</p>
+          <ul className="desk-tv-proposals">
+            {proposals.map(item => (
+              <li key={item.id} className={`desk-tv-proposal desk-tv-proposal--${item.tone}`}>
+                <span className="desk-tv-proposal-swatch" aria-hidden="true" />
+                <span className="desk-tv-proposal-copy">
+                  <span className="desk-tv-proposal-label">{item.label}</span>
+                  <span className="desk-tv-proposal-value">{item.value}</span>
+                  <span className="desk-tv-proposal-hint">{item.hint}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+        </aside>
+      )}
       <p className="desk-tv-note">
         {instrument?.chartNote ?? 'Live market'} · verify price action against the plan ·{' '}
         <a href={`https://www.tradingview.com/chart/?symbol=${encodeURIComponent(contract)}`} target="_blank" rel="noreferrer">

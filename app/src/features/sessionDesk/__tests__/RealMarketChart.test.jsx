@@ -15,9 +15,19 @@ describe('TradingView chart mapping', () => {
     expect(tradingViewContract('MES')).toBe('CME_MINI:MES1!')
   })
 
-  it('mounts the TradingView embed host for the active symbol', () => {
-    render(<RealMarketChart symbol="MNQ" interval="5" />)
+  it('mounts the TradingView embed host and plan proposal overlay', () => {
+    const chart = {
+      valueArea: { vah: 20120, poc: 20100, val: 20080 },
+      lockedZone: { low: 20090, high: 20110 },
+      hardInvalidation: 20070
+    }
+    render(<RealMarketChart symbol="MNQ" interval="5" chart={chart} />)
     expect(screen.getByLabelText('MNQ 5-minute market chart')).toBeInTheDocument()
+    expect(screen.getByLabelText('Plan proposals')).toBeInTheDocument()
+    expect(screen.getByText('Entry zone')).toBeInTheDocument()
+    expect(screen.getByText('20,090–20,110')).toBeInTheDocument()
+    expect(screen.getByText('Target mid')).toBeInTheDocument()
+    expect(screen.getByText('Stop')).toBeInTheDocument()
     const script = [...document.querySelectorAll('script')].find(node =>
       node.src.includes('embed-widget-advanced-chart.js')
     )
