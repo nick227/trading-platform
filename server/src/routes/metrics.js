@@ -45,7 +45,7 @@ export default async function metricsRoutes(app, opts) {
         metrics: {
           annualReturn: metrics.annualReturn,
           winRate: metrics.winRate,
-          sharpeRatio: metrics.sharpeRatio,
+          sharpeRatio: null, // not computed: trade-level returns cannot give a Sharpe ratio (P7)
           maxDrawdown: metrics.maxDrawdown,
           activeUsers: metrics.activeUsers,
           totalTrades: metrics.totalTrades,

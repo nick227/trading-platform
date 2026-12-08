@@ -21,12 +21,43 @@ import {
 export const replayFeedConfig = { tickMs: Number(process.env.REPLAY_TICK_MS ?? 30_000) }
 let timer = null
 
+/**
+ * Session-close cache for the price feed (P7). A tick asks for every bot ticker's close every 30 s, about 1,100
+ * Alpha Engine reads an hour, for a value that changes once per session. Correctness rules:
+ *   - keyed by ticker AND the exact session asked for; only an answer for that same session with a positive close
+ *     is stored, so a fallback to an earlier session, a 404 or an error is never cached (no negative caching, no
+ *     cross-session reuse);
+ *   - entries expire after `ttlMs` (default 10 min), so a corrected bar reaches the feed within that bound;
+ *   - session freshness is unchanged: `resolveSession` still runs on every tick, uncached here;
+ *   - only the default reader is cached; an injected `sessionClose` is called as before.
+ * `REPLAY_CLOSE_CACHE_MS=0` turns the cache off.
+ */
+export const replayCloseCacheConfig = { ttlMs: Number(process.env.REPLAY_CLOSE_CACHE_MS ?? 10 * 60_000), maxEntries: 5_000 }
+const closeCache = new Map() // `${TICKER}|${session}` -> { at, px }
+export function resetReplayCloseCache() { closeCache.clear() }
+
+async function cachedSessionClose(ticker, session) {
+  const { ttlMs, maxEntries } = replayCloseCacheConfig
+  if (!(ttlMs > 0) || !session) return engineClient.getSessionClose(ticker, session)
+  const key = `${String(ticker).toUpperCase()}|${session}`
+  const nowMs = Date.now()
+  const hit = closeCache.get(key)
+  if (hit && nowMs >= hit.at && nowMs - hit.at < ttlMs) return { ...hit.px }
+  closeCache.delete(key)
+  const px = await engineClient.getSessionClose(ticker, session)
+  if (px && px.session === session && Number(px.close) > 0) {
+    if (closeCache.size >= maxEntries) closeCache.delete(closeCache.keys().next().value)
+    closeCache.set(key, { at: nowMs, px: { ...px } })
+  }
+  return px
+}
+
 export async function replayTick({
   session: fixed,
   resolveSession,
   onTick,
   prismaClient = prisma,
-  sessionClose = (t, s) => engineClient.getSessionClose(t, s),
+  sessionClose = cachedSessionClose,
   now = new Date()
 }) {
   let session = fixed
