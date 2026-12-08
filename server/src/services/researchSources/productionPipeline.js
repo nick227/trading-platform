@@ -187,7 +187,7 @@ export async function loadProcessedAccessions(handle, prismaClient, {
     where: {
       ownerKind: { in: [PLATFORM_AGENT_OWNER_KIND, 'agent'] },
       ownerId: handle,
-      sourceKind: { in: ['filing', 'sec_filing'] }
+      sourceKind: { in: ['filing', 'sec_filing', 'engine'] }
     },
     select: { sourceRef: true, evidenceClass: true, provenance: true },
     take: 500,
@@ -239,7 +239,9 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
   const evidenceIds = []
   for (const item of result.evidenceItems ?? []) {
     const prov = item.provenance ?? {}
-    const sourceKind = item.kind === 'news_article' ? 'news' : 'filing'
+    const sourceKind = item.kind === 'news_article'
+      ? 'news'
+      : (String(item.sourceKind || prov.sourceKind || '').startsWith('alpha_engine') ? 'engine' : 'filing')
     const baseAcc = String(item.accession || prov.sourceRef || item.ref).trim()
     const sourceRef = item.kind === 'sec_exhibit' && item.exhibitName ? `${baseAcc}:${item.exhibitName}` : baseAcc
     const title = `${symbol} ${item.form || 'SEC'}${item.exhibitName ? ` ${item.exhibitName}` : ''} (${item.filingDate || session})`.slice(0, 300)
@@ -559,7 +561,7 @@ export async function runOriginalSourceWorkflows({
             if (handle === 'victor') {
               return runVictorMacroeconomics({
                 asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, engine, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
+                companyContext, engine, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback, executionMode
               })
             }
             if (handle === 'claire') {
