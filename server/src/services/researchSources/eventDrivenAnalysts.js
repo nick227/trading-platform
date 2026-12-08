@@ -96,6 +96,19 @@ function estimateCostUsd(usage, model = 'gpt-4o-mini') {
   return Number((((inTokens * rates.in) + (outTokens * rates.out)) / 1_000_000).toFixed(6))
 }
 
+function detectUnitScaleHint(evidenceItems = []) {
+  const combined = evidenceItems.map(e => String(e.provenance?.evidenceSnapshot ?? e.framedText ?? '')).join('\n')
+  const hasMillions = /\b(?:in|amounts?\s+in)\s+millions\b|\(\$?\s*in\s+millions\)/i.test(combined)
+  const hasBillions = /\b(?:in|amounts?\s+in)\s+billions\b|\(\$?\s*in\s+billions\)/i.test(combined)
+  if (hasMillions && !hasBillions) {
+    return '[UNIT_SCALE_HINT: Source financial tables declare amounts IN MILLIONS (e.g., $390 means $390 million, NOT $390 billion). Preserve exact units.]'
+  }
+  if (hasBillions && !hasMillions) {
+    return '[UNIT_SCALE_HINT: Source tables declare amounts IN BILLIONS. Preserve exact units.]'
+  }
+  return null
+}
+
 /**
  * AI5: Eleanor — Corporate Fundamentals (triggered by new 10-K or 10-Q).
  */
@@ -166,6 +179,7 @@ export async function runEleanorFundamentals({
     `Session: ${asOfSession}`,
     companyContext?.contextText ? `Prior Company Research Context (bounded):\n${companyContext.contextText}` : null,
     deltaText || null,
+    detectUnitScaleHint(evidenceItems),
     revisionFeedback ? `Reviewer revision feedback: ${JSON.stringify(revisionFeedback)}` : null,
     'Evidence:',
     evidenceItems.map(i => i.framedText).join('\n\n')
@@ -291,6 +305,7 @@ export async function runMayaCorporateEvents({
     `Session: ${asOfSession}`,
     companyContext?.contextText ? `Prior Company Research Context (bounded):\n${companyContext.contextText}` : null,
     deltaText || null,
+    detectUnitScaleHint(evidenceItems),
     revisionFeedback ? `Reviewer revision feedback: ${JSON.stringify(revisionFeedback)}` : null,
     'Evidence:',
     evidenceItems.map(i => i.framedText).join('\n\n')
@@ -404,6 +419,7 @@ export async function runAdrianCorporateRisk({
     `Session: ${asOfSession}`,
     companyContext?.contextText ? `Prior Company Risk & Research Context (bounded):\n${companyContext.contextText}` : null,
     deltaText || null,
+    detectUnitScaleHint(evidenceItems),
     revisionFeedback ? `Reviewer revision feedback: ${JSON.stringify(revisionFeedback)}` : null,
     'Evidence:',
     evidenceItems.map(i => i.framedText).join('\n\n')
@@ -466,6 +482,7 @@ export async function runVictorMacroeconomics({
   modelClient,
   model = 'gpt-4o-mini',
   env = process.env,
+  executionMode = 'contemporaneous',
   revisionFeedback = null
 }) {
   const macro = await acquireMacroReleases({
@@ -475,6 +492,7 @@ export async function runVictorMacroeconomics({
     priorObservations: companyContext?.dossier?.macroObservations ?? [],
     engine,
     env,
+    executionMode,
     fetchImpl
   })
   const releases = macro.releases ?? []
