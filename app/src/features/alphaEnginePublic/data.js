@@ -14,7 +14,6 @@ export const loadEvidence = () => get('/alpha-engine/public/evidence')
 export const loadMethods = () => get('/alpha-engine/public/methods')
 
 export const loadOverview = () => get('/alpha-engine/public/overview')
-export const loadPipeline = () => get('/alpha-engine/public/pipeline')
 export const loadEvaluation = () => get('/alpha-engine/public/evaluation')
 export const loadRefreshStatus = () => get('/alpha-engine/public/refresh-status')
 export const loadSyntheses = () => get('/alpha-engine/public/syntheses')
@@ -91,14 +90,6 @@ export const loadMacro = (params = {}) => {
   return get(`/alpha-engine/public/macro${s ? `?${s}` : ''}`)
 }
 
-export const loadGraph = (params = {}) => {
-  const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
-  }
-  const s = qs.toString()
-  return get(`/alpha-engine/public/graph${s ? `?${s}` : ''}`)
-}
 
 /** Canonical public status vocabulary used consistently across Alpha Engine tabs & dossiers. */
 export const STATUS_LABELS = {

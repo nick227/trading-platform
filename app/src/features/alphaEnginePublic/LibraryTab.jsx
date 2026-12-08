@@ -2,7 +2,8 @@ import { useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { cleanScientificCopy, formatHorizonPlain, loadLibrary, statusLabel } from './data'
+import { cleanScientificCopy, formatHorizonPlain, loadEvidence, loadLibrary, statusLabel } from './data'
+import { shortDate } from './parts'
 
 const STATUS_FILTERS = [
   ['all', 'All'],
@@ -22,10 +23,69 @@ const CATEGORY_FILTERS = [
   ['macro_study', 'Macro regimes'],
   ['multi_horizon_study', 'Time horizons'],
   ['connected_investigation', 'Investigations'],
+  ['price_range', 'Price ranges'],
+  ['forward_strategy', 'Forward strategy checks'],
+  ['base_rates', 'Base rates'],
   ['lab_experiment', 'Lab runs'],
   ['closed_path', 'Closed paths'],
   ['unresolved_question', 'Open questions'],
 ]
+
+const num = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? x.toFixed(d) : '—')
+
+/**
+ * How the lab works, from the evidence payload (moved from the retired Evidence page, P8): the holdout lock, spent
+ * holdout periods, the pre-registered directional tests side by side, data quality and stated limitations.
+ */
+function LabRules() {
+  const res = useSection(loadEvidence, [])
+  const d = res.data
+  if (!d) return null
+  const h = d.holdoutGovernance
+  const q = d.dataQuality
+  const hyps = (d.findings ?? []).filter((f) => f.category === 'directional_hypothesis')
+  return (
+    <details className="aep-ed-details">
+      <summary>Lab rules, directional tests and data quality</summary>
+      <ul className="aep-ed-bullets">
+        {h ? <li className="rk-meta">Unseen-data lock from {h.lock_from}: {String(h.policy).replace(/_/g, ' ')}; analysts' access: {h.agent_holdout_access}.</li> : null}
+        {h?.spent_periods?.length ? <li className="rk-meta">Locked periods already used: {h.spent_periods.map((p) => `${p.period} (${p.scenario_id})`).join(', ')}</li> : null}
+        {q ? <li className="rk-meta">Data: {q.source}; {q.sessions} sessions ({q.first} – {q.last}); {q.missing_sessions_vs_independent_calendar} missing against an independent calendar; {q.delisted_in_window} delisted stocks kept.</li> : null}
+        {d.session ? <li className="rk-meta">Evidence through {shortDate(d.session)} · {d.contract}</li> : null}
+        {(d.limitations ?? []).map((line) => <li key={line} className="rk-meta">{line}</li>)}
+      </ul>
+      {hyps.length ? (
+        <div className="aep-scroll">
+          <table className="tl-table">
+            <caption className="aep-h4">Pre-registered directional tests (Holm-adjusted)</caption>
+            <thead>
+              <tr>
+                <th scope="col">Test</th>
+                <th scope="col" className="r">Horizon</th>
+                <th scope="col" className="r">Periods</th>
+                <th scope="col" className="r">Rank IC</th>
+                <th scope="col" className="r">Smallest detectable</th>
+                <th scope="col" className="r">p (Holm)</th>
+              </tr>
+            </thead>
+            <tbody>
+              {hyps.map((x) => (
+                <tr key={x.id}>
+                  <td><Link to={`/alpha-engine/records/${encodeURIComponent(x.id)}`}>{x.title}</Link></td>
+                  <td className="r rk-num">{x.horizon_sessions}d</td>
+                  <td className="r rk-num">{x.sample?.nonoverlapping_dates ?? '—'}</td>
+                  <td className="r rk-num">{num(x.metrics?.rank_ic)}</td>
+                  <td className="r rk-num">{num(x.metrics?.min_detectable_ic_80pct_power)}</td>
+                  <td className="r rk-num">{num(x.metrics?.p_holm, 2)}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+        </div>
+      ) : null}
+    </details>
+  )
+}
 
 function recordHref(item) {
   if (item.category === 'research_synthesis' && String(item.id).startsWith('synthesis:')) {
@@ -65,22 +125,14 @@ export default function LibraryTab() {
   return (
     <div className="aep-ed" data-testid="alpha-engine-library">
       <header className="aep-ed-lead">
-        <h2 className="rk-display-l">Research Library</h2>
+        <h2 className="rk-display-l">Research</h2>
         <p className="rk-dek">
-          Every tested hypothesis, synthesis, disagreement, and ruled-out idea ({data?.universe_total ?? items.length} records, including {facets.negative_or_inconclusive ?? 0} negative or inconclusive outcomes).
+          Every test, experiment, disagreement, open question and ruled-out idea: {data?.universe_total ?? items.length} records, {facets.negative_or_inconclusive ?? 0} of them negative or inconclusive.
         </p>
       </header>
 
       <section className="aep-ed-section" aria-labelledby="library-head">
-        <SectionHead
-          id="library-head"
-          title="Published records"
-          action={
-            <span>
-              <Link to="/alpha-engine/graph">Knowledge graph</Link> · <Link to="/alpha-engine/experiments">Pipeline →</Link>
-            </span>
-          }
-        />
+        <SectionHead id="library-head" title="Records" />
 
         <div className="aep-lib-toolbar">
           <label className="aep-lib-search">
@@ -102,7 +154,10 @@ export default function LibraryTab() {
               value={category}
               onChange={(e) => updateFilter({ category: e.target.value })}
             >
-              {CATEGORY_FILTERS.map(([val, lbl]) => <option key={val} value={val}>{lbl}</option>)}
+              {CATEGORY_FILTERS.map(([val, lbl]) => {
+                const n = facets.by_category?.[val]
+                return <option key={val} value={val}>{n != null ? `${lbl} (${n})` : lbl}</option>
+              })}
             </select>
           </label>
         </div>
@@ -183,6 +238,10 @@ export default function LibraryTab() {
           </ul>
         ) : null}
       </section>
+
+      <footer className="aep-ed-foot">
+        <LabRules />
+      </footer>
     </div>
   )
 }

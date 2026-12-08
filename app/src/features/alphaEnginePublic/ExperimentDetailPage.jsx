@@ -43,8 +43,7 @@ export default function ExperimentDetailPage() {
       <section className="aep-ed-empty" id="record-not-found">
         <h2 className="rk-display-m">Research record not found</h2>
         <p className="rk-prose">
-          <Link to="/alpha-engine/library">← Back to Library</Link> ·{' '}
-          <Link to="/alpha-engine/experiments">Pipeline</Link>
+          <Link to="/alpha-engine/library">← Research</Link>
         </p>
       </section>
     )
@@ -64,9 +63,7 @@ export default function ExperimentDetailPage() {
   return (
     <article className="rk-page--narrow aep-ed" data-testid="alpha-engine-record-detail">
       <nav className="aep-breadcrumb" aria-label="Record breadcrumb">
-        <Link to="/alpha-engine/library">← Research Library</Link>
-        <span>·</span>
-        <Link to="/alpha-engine/experiments">Pipeline</Link>
+        <Link to="/alpha-engine/library">← Research</Link>
       </nav>
 
       <header className="aep-ed-lead">
@@ -75,7 +72,7 @@ export default function ExperimentDetailPage() {
           {r.horizon_sessions ? ` · ${formatHorizonPlain(r.horizon_sessions)}` : ''}
         </p>
         <h2 className="rk-display-l">{tidyNumbers(cleanScientificCopy(r.title))}</h2>
-        {r.hypothesis ? <p className="rk-dek">{tidyNumbers(cleanScientificCopy(r.hypothesis))}</p> : null}
+        {r.hypothesis && r.hypothesis !== r.title ? <p className="rk-dek">{tidyNumbers(cleanScientificCopy(r.hypothesis))}</p> : null}
       </header>
 
       {pairs.length ? (
@@ -95,11 +92,7 @@ export default function ExperimentDetailPage() {
       ) : null}
 
       <section className="aep-ed-section" aria-labelledby="dossier-graph-head">
-        <SectionHead
-          id="dossier-graph-head"
-          title="Connected research"
-          action={<Link to="/alpha-engine/graph">Open Knowledge Graph →</Link>}
-        />
+        <SectionHead id="dossier-graph-head" title="Connected research" />
         {neighbors.length ? (
           <ul className="aep-ed-list">
             {incoming.map((e, i) => (
@@ -128,10 +121,11 @@ export default function ExperimentDetailPage() {
 
       <Details label="Statistical table, methodology &amp; provenance">
         <div className="aep-ed-meta-grid">
-          <div><span className="rk-meta">Dataset</span><strong>{r.dataset || 'pit_v4'}</strong></div>
+          <div><span className="rk-meta">Dataset</span><strong>{r.dataset || '—'}</strong></div>
+          {r.study_period ? <div><span className="rk-meta">Study period</span><strong>{Array.isArray(r.study_period) ? r.study_period.join(' – ') : String(r.study_period)}</strong></div> : null}
           <div><span className="rk-meta">Sample / Folds</span><strong>{String(sample.folds ?? sample.independent_episodes ?? sample.n ?? sample.dates ?? '—')}</strong></div>
           <div><span className="rk-meta">Requested by</span><strong>{humanizeRecordId(r.requested_by_agent) || 'Alpha Engine Lab'}</strong></div>
-          <div><span className="rk-meta">Holdout lock</span><strong>{gov.holdout_lock_from ?? '2026-05-28'} (Untouched)</strong></div>
+          {gov.holdout_lock_from ? <div><span className="rk-meta">Unseen-data lock from</span><strong>{gov.holdout_lock_from}</strong></div> : null}
         </div>
         {r.methodology ? <p className="rk-prose">{cleanScientificCopy(r.methodology)}</p> : null}
         {r.preregistration_hash ? <p className="rk-meta">Pre-registration SHA-256: <code>{r.preregistration_hash}</code></p> : null}

@@ -37,18 +37,15 @@ const AdminDashboard = lazy(() => import('../features/admin/AdminDashboard'))
 const AlphaEngineLayout = lazy(() => import('../features/alphaEnginePublic/AlphaEngineLayout'))
 const AlphaEngineOverview = lazy(() => import('../features/alphaEnginePublic/OverviewTab'))
 const AlphaEngineLibrary = lazy(() => import('../features/alphaEnginePublic/LibraryTab'))
-const AlphaEngineExperiments = lazy(() => import('../features/alphaEnginePublic/ExperimentsPipelineTab'))
 const AlphaEngineRecordDetail = lazy(() => import('../features/alphaEnginePublic/ExperimentDetailPage'))
 const AlphaEngineSynthesis = lazy(() => import('../features/alphaEnginePublic/SynthesisPage'))
 const AlphaEngineStockDossier = lazy(() => import('../features/alphaEnginePublic/StockDossierPage'))
-const AlphaEngineGraph = lazy(() => import('../features/alphaEnginePublic/KnowledgeGraphTab'))
 const AlphaEngineAnalogs = lazy(() => import('../features/alphaEnginePublic/AnalogsTab'))
 const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/HorizonsTab'))
 const AlphaEngineMarkets = lazy(() => import('../features/alphaEnginePublic/MarketsTab'))
 const AlphaEngineFundamentals = lazy(() => import('../features/alphaEnginePublic/FundamentalsTab'))
 const AlphaEngineMacro = lazy(() => import('../features/alphaEnginePublic/MacroTab'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
-const AlphaEngineEvidence = lazy(() => import('../features/alphaEnginePublic/EvidenceTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
@@ -197,12 +194,12 @@ export function AppShell() {
           <Route index element={<Suspense fallback={null}><AlphaEngineOverview /></Suspense>} />
           <Route path="overview" element={<Navigate to="/alpha-engine" replace />} />
           <Route path="library" element={<Suspense fallback={null}><AlphaEngineLibrary /></Suspense>} />
-          <Route path="experiments" element={<Suspense fallback={null}><AlphaEngineExperiments /></Suspense>} />
+          <Route path="experiments" element={<Navigate to="/alpha-engine/library?category=unresolved_question" replace />} />
           <Route path="experiments/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
           <Route path="records/:id" element={<Suspense fallback={null}><AlphaEngineRecordDetail /></Suspense>} />
           <Route path="syntheses/:id" element={<Suspense fallback={null}><AlphaEngineSynthesis /></Suspense>} />
           <Route path="stocks/:ticker" element={<Suspense fallback={null}><AlphaEngineStockDossier /></Suspense>} />
-          <Route path="graph" element={<Suspense fallback={null}><AlphaEngineGraph /></Suspense>} />
+          <Route path="graph" element={<Navigate to="/alpha-engine/library" replace />} />
           <Route path="analogs" element={<Suspense fallback={null}><AlphaEngineAnalogs /></Suspense>} />
           <Route path="horizons" element={<Suspense fallback={null}><AlphaEngineHorizons /></Suspense>} />
           <Route path="markets" element={<Suspense fallback={null}><AlphaEngineMarkets /></Suspense>} />
@@ -214,7 +211,7 @@ export function AppShell() {
           <Route path="findings" element={<Navigate to="/admin/alpha-engine#forward-picks" replace />} />
           <Route path="potions" element={<Navigate to="/alpha-engine/accuracy#methods" replace />} />
           <Route path="accuracy" element={<Suspense fallback={null}><AlphaEngineAccuracy /></Suspense>} />
-          <Route path="evidence" element={<Suspense fallback={null}><AlphaEngineEvidence /></Suspense>} />
+          <Route path="evidence" element={<Navigate to="/alpha-engine/library" replace />} />
           <Route path="research" element={<Navigate to="/alpha-engine/accuracy#methods" replace />} />
           <Route path="admin" element={<Navigate to="/admin/alpha-engine" replace />} />
           <Route path="lookup" element={<Navigate to="/assets" replace />} />

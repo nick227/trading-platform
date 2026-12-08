@@ -25,6 +25,13 @@ const getMock = vi.fn(async (path) => {
       items,
     }
   }
+  if (p === '/alpha-engine/public/evidence') {
+    return {
+      contract: 'alpha-engine-evidence/v1', session: '2026-12-07', limitations: ['Six months of stock data are locked.'],
+      holdoutGovernance: { lock_from: '2026-05-28', policy: 'rolling_monthly_single_use', agent_holdout_access: 'forbidden', spent_periods: [] },
+      findings: [{ id: 'pit:H01', category: 'directional_hypothesis', title: 'H01 short-term reversal', horizon_sessions: 5, sample: { nonoverlapping_dates: 88 }, metrics: { rank_ic: 0.018, min_detectable_ic_80pct_power: 0.054, p_holm: 1 } }],
+    }
+  }
   return {}
 })
 
@@ -43,7 +50,14 @@ describe('LibraryTab', () => {
         </Routes>
       </MemoryRouter>,
     )
-    expect(await screen.findByText('Research Library')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Research' })).toBeInTheDocument()
+    // topic counts come from the facets; no links to the retired graph or pipeline pages
+    expect(screen.getByRole('option', { name: 'Directional tests (1)' })).toBeInTheDocument()
+    expect(container.querySelector('a[href="/alpha-engine/graph"], a[href="/alpha-engine/experiments"]')).toBeNull()
+    // lab rules and the directional-test table moved here from Evidence
+    expect(await screen.findByText('Lab rules, directional tests and data quality')).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'H01 short-term reversal' })).toHaveAttribute('href', '/alpha-engine/records/pit%3AH01')
+    expect(screen.getByText(/Unseen-data lock from 2026-05-28/)).toBeInTheDocument()
     expect(screen.getByText('H01: short-term reversal (5d)')).toBeInTheDocument()
     expect(screen.getByText('High VIX sessions precede wider 5-session moves.')).toBeInTheDocument()
 

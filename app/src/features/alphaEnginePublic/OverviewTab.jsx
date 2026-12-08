@@ -32,7 +32,6 @@ export default function OverviewTab() {
 
   const disc = d.discoveriesSummary ?? {}
   const know = d.knowledgeSummary ?? {}
-  const graph = d.graphSummary ?? {}
   const fund = d.fundamentalsSummary ?? {}
   const gov = d.governance ?? {}
   const br = d.baseRates ?? {}
@@ -148,7 +147,7 @@ export default function OverviewTab() {
           <SectionHead
             id="ov-open-head"
             title="Open questions"
-            action={<Link to="/alpha-engine/experiments">Research pipeline →</Link>}
+            action={<Link to="/alpha-engine/library?category=unresolved_question">All open questions →</Link>}
           />
           <ul className="aep-ed-list">
             {questions.map((q) => (
@@ -171,18 +170,16 @@ export default function OverviewTab() {
         <p className="rk-meta">
           {d.session ? <>Market data through {shortDate(d.session)} · </> : null}
           {fund.companies_covered ? <>{fund.companies_covered} companies covered · </> : null}
-          <Link to="/alpha-engine/graph">Knowledge graph ({graph.total_nodes ?? 0} topics)</Link>
-          {' · '}
-          <Link to="/alpha-engine/experiments">Experiments pipeline</Link>
+          <Link to="/alpha-engine/library">All research records</Link>
         </p>
 
         <Details label="Methodology, baseline statistics &amp; governance">
           <div className="aep-ed-meta-grid">
-            <div><span className="rk-meta">Weekly 80% range hit rate</span><strong>{sim5?.coverage80 != null ? pct(sim5.coverage80, 1) : '79.1%'}</strong></div>
-            <div><span className="rk-meta">Directional tests passed</span><strong>{know.directional_hypotheses_supported ?? 0} / {know.directional_hypotheses_tested ?? 16}</strong></div>
-            <div><span className="rk-meta">Market state cells tested</span><strong>{br.cells ?? 404} ({br.cells_std_spread_differs ?? 41} dispersion)</strong></div>
+            <div><span className="rk-meta">Weekly 80% range hit rate</span><strong>{sim5?.coverage80 != null ? pct(sim5.coverage80, 1) : '—'}</strong></div>
+            <div><span className="rk-meta">Directional tests passed</span><strong>{know.directional_hypotheses_tested != null ? `${know.directional_hypotheses_supported ?? 0} / ${know.directional_hypotheses_tested}` : '—'}</strong></div>
+            <div><span className="rk-meta">Market state cells tested</span><strong>{br.cells != null ? `${br.cells} (${br.cells_std_spread_differs ?? 0} dispersion)` : '—'}</strong></div>
             <div><span className="rk-meta">SEC filings indexed</span><strong>{fund.total_filings_stored ?? '—'}</strong></div>
-            <div><span className="rk-meta">Holdout lock (stocks / macro)</span><strong>{gov.pit_lock_from ?? '2026-05-28'} / {gov.sandbox_holdout_start ?? '2023-12-01'}</strong></div>
+            <div><span className="rk-meta">Holdout lock (stocks / macro)</span><strong>{gov.pit_lock_from ?? '—'} / {gov.sandbox_holdout_start ?? '—'}</strong></div>
           </div>
           {Array.isArray(d.limitations) && d.limitations.length ? (
             <ul>

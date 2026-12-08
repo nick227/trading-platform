@@ -29,6 +29,10 @@ const getMock = vi.fn(async (path) => {
       analogs: [],
     }
   }
+  if (p === '/alpha-engine/public/evidence') {
+    return { baseRates: { cells: 404, dataset: 'pit_v4', table_as_of: '2026-05-27', cells_with_enough_episodes: 80, cells_differ_from_normal: 0, cells_std_spread_differs: 41,
+      notable_dispersion_cells: [{ view: 'market', cell: 'vix_high', horizon: 5, episodes: 120, std_spread_ratio: 1.6, std_spread_label: 'wider' }] } }
+  }
   return {}
 })
 
@@ -52,5 +56,10 @@ describe('MarketsTab', () => {
     expect(await screen.findByText('Returns across economic regimes')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('tab', { name: 'Historical Analogs' }))
     expect(await screen.findByText('Outcome spread across matched periods')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('tab', { name: 'Base Rates' }))
+    expect(await screen.findByText('Historical base rates')).toBeInTheDocument()
+    expect(screen.getByText(/table built/)).toBeInTheDocument()
+    expect(screen.getByText('80 / 404')).toBeInTheDocument()
+    expect(screen.getByText('vix_high')).toBeInTheDocument()
   })
 })

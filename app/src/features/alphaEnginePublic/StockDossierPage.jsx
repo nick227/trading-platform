@@ -325,8 +325,8 @@ export default function StockDossierPage() {
             </ul>
           ) : null}
           <p className="rk-meta">
-            Point-in-time key: <code>{gov.point_in_time_key ?? 'sec_filed_date'}</code> · Holdout lock:{' '}
-            <code>{gov.holdout_lock_from ?? '2026-05-28'}</code> (untouched)
+            Point-in-time key: <code>{gov.point_in_time_key ?? '—'}</code>
+            {gov.holdout_lock_from ? <> · Unseen-data lock from <code>{gov.holdout_lock_from}</code></> : null}
           </p>
         </details>
       </footer>
