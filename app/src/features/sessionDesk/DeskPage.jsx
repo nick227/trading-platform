@@ -10,7 +10,6 @@ import PlaybookSwitcher from './PlaybookSwitcher'
 import { formatSessionDay } from './briefing.js'
 import { INSTRUMENTS, instrumentLabel } from './instruments.js'
 import { DEFAULT_PLAYBOOK } from './playbooks.js'
-import { readRiskBudgetUsd, writeRiskBudgetUsd } from './riskBudget.js'
 import './sessionDesk.css'
 
 export default function DeskPage() {
@@ -22,7 +21,6 @@ export default function DeskPage() {
   const [error, setError] = useState('')
   const [busy, setBusy] = useState(false)
   const [playbookId, setPlaybookId] = useState(DEFAULT_PLAYBOOK)
-  const [riskBudgetUsd, setRiskBudgetUsd] = useState(() => readRiskBudgetUsd())
 
   useEffect(() => {
     let cancel = false
@@ -114,14 +112,11 @@ export default function DeskPage() {
             gates={audit?.gates}
             skipped={audit?.skipped}
             playbookId={playbookId}
-            riskBudgetUsd={riskBudgetUsd}
-            onRiskBudgetChange={value => setRiskBudgetUsd(writeRiskBudgetUsd(value))}
             busy={busy}
             onStep={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/step-bar`, {}))}
             onStandDown={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'manual' }))}
             onReview={() => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/stand-down`, { action: 'audit' }))}
             onTrade={postTrade}
-            onAdherence={status => run(() => post(`/session-desk/sessions/${snapshot.sessionId}/adherence`, { status }))}
           />
         </section>
       )}

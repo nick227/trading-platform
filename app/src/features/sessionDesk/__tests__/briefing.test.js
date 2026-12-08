@@ -1,9 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { morningNote, pageIdentity } from '../briefing.js'
 import { dayHelperLines } from '../dayHelper.js'
-import {
-  ledgerLine, money, realizedUsd, riskPerContract, suggestedContracts, targetPerContract
-} from '../dollarRisk.js'
+import { ledgerLine, money, realizedUsd, riskPerContract, targetPerContract } from '../dollarRisk.js'
 import { buildMessageLog } from '../messageLog.js'
 import { nextActionLine, standDownWhyNow } from '../nextAction.js'
 
@@ -13,7 +11,6 @@ const snapshot = {
   timeframe: '5m',
   lifecycleState: 'PRE_MARKET_LOCK',
   standDownReason: null,
-  adherenceStatus: null,
   provenance: { isReplay: true, isProxy: false },
   context: { structureState: 'balanced', volatilityState: 'neutral', activePlaybookId: 'liquidity_sweep_fade', hourlyDriftNote: null },
   fourGates: { barTimestamp: null, qualified: false, blockedByGate: null },
@@ -42,8 +39,6 @@ describe('dollar risk', () => {
       ...snapshot.chart,
       valueArea: { ...snapshot.chart.valueArea, poc: 20130 }
     })).toBe(60)
-    expect(suggestedContracts(150, 60)).toBe(2)
-    expect(suggestedContracts(null, 60)).toBeNull()
     expect(money(60)).toBe('$60')
     expect(realizedUsd('MNQ', 'LONG', 20100, 20130, 2)).toBe(120)
     expect(realizedUsd('MNQ', 'SHORT', 20100, 20070, 1)).toBe(60)
@@ -65,11 +60,6 @@ describe('morning note', () => {
       'Entry zone', 'Stop', 'Target mid', 'Risk $/ct', 'Target $/ct', 'Min volume', 'Watch window', 'Max losses'
     ])
     expect(note.rules.find(rule => rule.label === 'Risk $/ct').value).toBe('$60')
-  })
-
-  it('adds a sizing chip when a risk budget can fund at least one contract', () => {
-    const note = morningNote(snapshot, snapshot.context.activePlaybookId, 150)
-    expect(note.rules.at(-1)).toEqual({ label: 'Size', value: '2 ct · $120 @ 2 ct' })
   })
 
   it('retargets context when another playbook is selected', () => {

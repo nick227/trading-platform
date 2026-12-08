@@ -25,22 +25,6 @@ export function money(value) {
   return `$${Math.round(value).toLocaleString('en-US')}`
 }
 
-/** Suggested contracts from optional risk budget; null when unset or unsizable. */
-export function suggestedContracts(riskBudgetUsd, riskPerCt) {
-  if (riskBudgetUsd == null || riskBudgetUsd <= 0 || !riskPerCt || riskPerCt <= 0) return null
-  const contracts = Math.floor(riskBudgetUsd / riskPerCt)
-  return contracts >= 1 ? contracts : null
-}
-
-export function sizingChip(riskBudgetUsd, riskPerCt) {
-  const contracts = suggestedContracts(riskBudgetUsd, riskPerCt)
-  if (!contracts) return null
-  return {
-    label: 'Size',
-    value: `${contracts} ct · ${money(contracts * riskPerCt)} @ ${contracts} ct`
-  }
-}
-
 /** Signed dollar P&L; display-only — never posts to Portfolio cash. */
 export function realizedUsd(symbol, direction, entryPrice, exitPrice, contracts = 1) {
   const pointValue = instrumentOf(symbol)?.pointValue

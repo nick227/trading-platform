@@ -1,17 +1,13 @@
 import { useState } from 'react'
 import { VIOLATION_LABEL } from './copy.js'
-import { ledgerLine, realizedUsd, riskPerContract, suggestedContracts } from './dollarRisk.js'
+import { ledgerLine, realizedUsd } from './dollarRisk.js'
 
-export default function JournalForm({ snapshot, busy, onSubmit, riskBudgetUsd = null }) {
-  const defaultSize = suggestedContracts(
-    riskBudgetUsd,
-    riskPerContract(snapshot.symbol, snapshot.chart)
-  ) ?? 1
+export default function JournalForm({ snapshot, busy, onSubmit }) {
   const [direction, setDirection] = useState('LONG')
   const [entryPrice, setEntry] = useState('')
   const [stopPrice, setStop] = useState('')
   const [targetPrice, setTarget] = useState('')
-  const [contractSize, setSize] = useState(String(defaultSize))
+  const [contractSize, setSize] = useState('1')
   const [exitPrice, setExit] = useState('')
   const [realizedR, setR] = useState('')
   const [outcomeCategory, setOutcome] = useState('PROCESS_LOSS')
@@ -42,7 +38,7 @@ export default function JournalForm({ snapshot, busy, onSubmit, riskBudgetUsd = 
       </form>
     )
   }
-  const size = open.contractSize ?? Number(contractSize) || 1
+  const size = open.contractSize ?? 1
   const usd = realizedUsd(snapshot.symbol, open.direction, open.entryPrice, exitPrice, size)
   const preview = ledgerLine(usd, realizedR)
   return (

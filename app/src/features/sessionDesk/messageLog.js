@@ -7,9 +7,9 @@ export function buildMessageLog(
   snapshot,
   gates,
   playbookId = snapshot.context.activePlaybookId,
-  { riskBudgetUsd = null, skipped = [] } = {}
+  { skipped = [] } = {}
 ) {
-  const note = morningNote(snapshot, playbookId, riskBudgetUsd)
+  const note = morningNote(snapshot, playbookId)
   const helpers = dayHelperLines(snapshot, gates, skipped)
   const cards = [
     {

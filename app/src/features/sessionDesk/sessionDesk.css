@@ -284,27 +284,6 @@
   font-weight: 500;
   line-height: 1.45;
 }
-.desk-risk-budget {
-  display: inline-flex;
-  align-items: center;
-  gap: 8px;
-  margin: 12px 0 0;
-  color: var(--tl-muted);
-  font-size: 12px;
-  font-weight: 600;
-}
-.desk-risk-budget input {
-  width: 96px;
-  margin: 0;
-  padding: 4px 8px;
-  border: 1px solid var(--tl-hairline);
-  border-radius: 4px;
-  background: var(--tl-inset);
-  color: var(--tl-ink);
-  font-family: var(--tl-num-font);
-  font-size: 13px;
-  font-variant-numeric: tabular-nums;
-}
 .desk-rule-strip {
   display: grid;
   grid-template-columns: repeat(4, minmax(0, 1fr));
@@ -312,32 +291,6 @@
   margin: 14px 0 0;
   padding: 12px 0 0;
   border-top: 1px solid var(--tl-hairline);
-}
-.desk-adherence {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin: 4px 0 0;
-}
-.desk-adherence-btn {
-  margin: 0;
-  padding: 6px 10px;
-  border: 1px solid var(--tl-hairline);
-  border-radius: 4px;
-  background: transparent;
-  color: var(--tl-muted);
-  font-size: 12px;
-  font-weight: 600;
-  cursor: pointer;
-}
-.desk-adherence-btn.is-active {
-  border-color: var(--tl-ink);
-  color: var(--tl-ink);
-  background: var(--tl-inset);
-}
-.desk-adherence-btn:disabled {
-  cursor: not-allowed;
-  opacity: 0.55;
 }
 .desk-rule { margin: 0; min-width: 0; }
 .desk-rule dt {
@@ -369,38 +322,6 @@
   font-size: 14px;
   font-weight: 600;
   font-variant-numeric: tabular-nums;
-}
-.desk-scorecard {
-  margin: 16px 0 0;
-  padding: 14px 0 0;
-  border-top: 1px solid var(--tl-hairline);
-}
-.desk-scorecard-grid {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 12px 16px;
-  margin: 0;
-}
-.desk-scorecard-grid > div { margin: 0; }
-.desk-scorecard-grid dt {
-  margin: 0 0 3px;
-  color: var(--tl-muted);
-  font-size: 11px;
-  font-weight: 600;
-}
-.desk-scorecard-grid dd {
-  margin: 0;
-  color: var(--tl-ink);
-  font-family: var(--tl-num-font);
-  font-size: 18px;
-  font-weight: 650;
-  font-variant-numeric: tabular-nums;
-}
-.desk-scorecard-note {
-  margin: 10px 0 0;
-  color: var(--tl-muted);
-  font-size: 12px;
-  line-height: 1.4;
 }
 .desk-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 4px; }
 .desk-divider { margin: 32px 0 0; border: 0; border-top: 1px solid var(--tl-hairline); }

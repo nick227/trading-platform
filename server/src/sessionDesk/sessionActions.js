@@ -86,7 +86,6 @@ export async function readAudit(prisma, userId, sessionId) {
     sessionId: session.id,
     lifecycleState: session.lifecycleState,
     standDownReason: session.standDownReason,
-    adherenceStatus: session.adherenceStatus ?? null,
     guardrails: view.guardrails,
     gates: [...session.gateEvaluations].sort((a, b) => a.barTimestamp - b.barTimestamp).map(gate => ({
       barTimestamp: gate.barTimestamp.toISOString(),
@@ -113,54 +112,10 @@ export async function readAudit(prisma, userId, sessionId) {
       blockedByGate: skip.blockedByGate,
       hypotheticalR: skip.hypotheticalR == null ? null : Number(skip.hypotheticalR),
       hypothetical: true
-    })),
-    adherenceScorecard: await adherenceScorecard(prisma, userId)
-  }
-}
-
-async function adherenceScorecard(prisma, userId) {
-  const rows = await prisma.sessionDeskSession.findMany({
-    where: {
-      budgetProfile: { userId },
-      adherenceStatus: { not: null },
-      lifecycleState: { in: ['STAND_DOWN', 'AUDITED'] }
-    },
-    select: { adherenceStatus: true }
-  })
-  const sampleSize = rows.length
-  if (!sampleSize) {
-    return { sampleSize: 0, followedPct: null, skippedCount: 0, overrideCount: 0 }
-  }
-  let followed = 0
-  let skippedCount = 0
-  let overrideCount = 0
-  for (const row of rows) {
-    if (row.adherenceStatus === 'FOLLOWED_PLAN') followed += 1
-    else if (row.adherenceStatus === 'SKIPPED_GATE') skippedCount += 1
-    else if (row.adherenceStatus === 'RULE_OVERRIDE') overrideCount += 1
-  }
-  return {
-    sampleSize,
-    followedPct: Math.round((followed / sampleSize) * 100),
-    skippedCount,
-    overrideCount
+    }))
   }
 }
 
 export async function readSnapshot(prisma, userId, sessionId) {
   return toSnapshot(await ownedSession(prisma, userId, sessionId))
-}
-
-const ADHERENCE = new Set(['FOLLOWED_PLAN', 'SKIPPED_GATE', 'RULE_OVERRIDE'])
-
-export async function setAdherence(prisma, userId, sessionId, status) {
-  const session = await ownedSession(prisma, userId, sessionId)
-  if (session.lifecycleState === 'AUDITED') throw new DeskError(409, 'Session is already audited')
-  if (status != null && !ADHERENCE.has(status)) throw new DeskError(400, 'Unknown adherence status')
-  const updated = await prisma.sessionDeskSession.update({
-    where: { id: session.id },
-    data: { adherenceStatus: status ?? null },
-    include: sessionInclude
-  })
-  return toSnapshot(updated)
 }

@@ -1,5 +1,5 @@
 import { BLOCK_COPY, PLAYBOOK_LABEL, PLAYBOOK_NAME, price } from './copy.js'
-import { money, riskPerContract, sizingChip, targetPerContract } from './dollarRisk.js'
+import { money, riskPerContract, targetPerContract } from './dollarRisk.js'
 import { instrumentLabel } from './instruments.js'
 import { standDownWhyNow } from './nextAction.js'
 
@@ -99,11 +99,11 @@ export function formatCardWhen(isoStamp, sessionDate) {
   return `${day} · ${time}`
 }
 
-function planRules(snapshot, riskBudgetUsd = null) {
+function planRules(snapshot) {
   const { chart, guardrails, symbol } = snapshot
   const riskCt = riskPerContract(symbol, chart)
   const targetCt = targetPerContract(symbol, chart)
-  const rules = [
+  return [
     { label: 'Entry zone', value: zoneOf(chart) },
     { label: 'Stop', value: price(chart.hardInvalidation) },
     { label: 'Target mid', value: price(chart.valueArea.poc) },
@@ -113,9 +113,6 @@ function planRules(snapshot, riskBudgetUsd = null) {
     { label: 'Watch window', value: `${guardrails.sessionWindowMinutes}m` },
     { label: 'Max losses', value: String(guardrails.maxConsecutiveLosses) }
   ]
-  const size = sizingChip(riskBudgetUsd, riskCt)
-  if (size) rules.push(size)
-  return rules
 }
 
 function statusBody(snapshot) {
@@ -137,7 +134,7 @@ export function pageIdentity(snapshot) {
 }
 
 /** Morning plan fields; optional playbookId overrides the session lock for desk previews. */
-export function morningNote(snapshot, playbookId = snapshot.context.activePlaybookId, riskBudgetUsd = null) {
+export function morningNote(snapshot, playbookId = snapshot.context.activePlaybookId) {
   const frozen = {
     ...snapshot,
     lifecycleState: 'PRE_MARKET_LOCK',
@@ -152,7 +149,7 @@ export function morningNote(snapshot, playbookId = snapshot.context.activePlaybo
     title: strategyTitle(playbookId),
     playbook: strategyName(playbookId),
     paragraphs: morningBody(frozen),
-    rules: planRules(frozen, riskBudgetUsd)
+    rules: planRules(frozen)
   }
 }
 
