@@ -3,9 +3,9 @@
  *
  *   jobs         declared dependencies (jobs/jobGraph.js) with each job's recent executions (ScheduledJobRun)
  *   readiness    for the expected exchange session, which declared Alpha Engine requirements are available
- *   freshness    Alpha Engine's latest session vs the exchange calendar; the risk gate's regime snapshot as-of;
+ *   freshness    Alpha Engine's latest session vs the exchange calendar; the regime snapshot's as-of (read by the trend_filter rule);
  *                original-source research's last run (its sources are fetched at run time)
- *   regimeTiming the observational comparison of the regime the risk gate used and the after-engine regime
+ *   regimeTiming the observational comparison of the snapshot regime the trend_filter rule read and the after-engine regime
  */
 import { JOB_GRAPH } from '../../jobs/jobGraph.js'
 import { readinessFor } from '../../jobs/jobRuns.js'
@@ -53,7 +53,7 @@ export async function scheduleReport({ prisma, engine, now = () => new Date(), r
         sources: 'SEC filings fetched at run time' } : null
     },
     regimeTiming: {
-      note: 'observational: the risk gate keeps using the 4:15 PM ET snapshot; nothing here changes it',
+      note: 'observational: the trend_filter rule keeps reading the 4:15 PM ET snapshot; nothing here changes it',
       sessions: shadow.length, differentRegime: shadow.filter(s => s.sameRegime === false).length, comparisons: shadow
     }
   }

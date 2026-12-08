@@ -1,7 +1,8 @@
 /**
  * Regime timing comparison, observational only (P4).
  *
- * The risk gate reads the latest MarketRegime row, written by the 4:15 PM ET snapshot. That snapshot runs before Alpha
+ * The trend_filter rule reads the latest MarketRegime row for its symbol (the risk gate receives no regime while
+ * BROKER_MODE=simulated; see worker/src/engine/botEngine.js marketDataFor), written by the 4:15 PM ET snapshot. That snapshot runs before Alpha
  * Engine ingests the day, so during session S's close pass the gate sees the regime as of S-1. This job runs after
  * Alpha Engine reports session S ready and records what an after-engine snapshot would have read, beside what the
  * gate used. It writes no MarketRegime row and changes no decision; the result is in ScheduledJobRun.details.
@@ -29,6 +30,6 @@ export async function compareRegimeTiming({ prismaClient, session, symbol = 'SPY
     afterEngine: after,
     sameAsOf: Boolean(used && used.asOf === after.asOf),
     sameRegime: Boolean(used && used.regime === after.regime),
-    note: 'observational: the risk gate kept using clockSnapshot'
+    note: 'observational: the trend_filter rule kept reading clockSnapshot'
   }
 }
