@@ -69,4 +69,24 @@ describe('research publications', () => {
     expect(screen.getByRole('link', { name: 'LLY' }).getAttribute('href')).toBe('/assets/LLY')
     expect(screen.getByRole('button', { name: 'All stocks' })).toBeTruthy()
   })
+
+  it('does not link non-equity symbols to /assets and labels macro citations accurately', async () => {
+    vi.spyOn(api, 'getPublication').mockResolvedValue({
+      ...PUB,
+      id: 'm1',
+      slug: 'macro-releases',
+      title: 'Recent US Macroeconomic Releases',
+      symbol: 'MACRO',
+      corrections: [],
+      verification: { marcusReviewed: true, analystModel: 'gpt-4o-mini', marcusModel: 'gpt-4o', claimChecksCount: 6 },
+      citations: [{ relation: 'supports', title: 'MACRO fred_alfred (2026-12-04)', summary: 'DGS10: 5.01%', sourceKind: 'macro', evidenceClass: 'measured', sourceRef: 'fred:DGS10:2026-12-04:5.01', note: 'Original-source evidence (fred:DGS10:2026-12-04:5.01)', session: '2026-12-07' }],
+    })
+    at('/research/m1/macro-releases')
+    expect(await screen.findByRole('heading', { level: 1, name: 'Recent US Macroeconomic Releases' })).toBeTruthy()
+    expect(screen.queryByRole('link', { name: 'MACRO' })).toBeNull()
+    expect(screen.getByText('MACRO')).toBeTruthy()
+    expect(screen.getByTestId('rk-citations').textContent).toMatch(/Macro release, measurement/)
+    expect(screen.getByTestId('source-provenance-details').textContent).toMatch(/6 claims checked against cited sources/)
+    expect(screen.getByTestId('source-provenance-details').textContent).toMatch(/Source ref fred:DGS10:2026-12-04:5\.01/)
+  })
 })

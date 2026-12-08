@@ -3,7 +3,7 @@ import { Link, useNavigate, useParams } from 'react-router-dom'
 import { useTimeout } from '../../hooks/useTimeout'
 import pageTitleService from '../../services/pageTitleService'
 import { sessionDate } from '../../ui/format'
-import { Byline, Citations, CorrectionNote, SectionHead, Teaser, Thread, AnalystMark, profilePath, publicationPath } from '../../ui/research/kit'
+import { Byline, Citations, CorrectionNote, SectionHead, Teaser, Thread, AnalystMark, isEquitySymbol, profilePath, publicationPath } from '../../ui/research/kit'
 import { EvidenceChart, PriceSince, hasEvidenceChart } from '../../ui/research/charts'
 import { SourceProvenanceDetails } from './CompanyResearchPanels'
 import { getPublication, getPublicationPrices } from './researchApi'
@@ -94,7 +94,7 @@ export default function PublicationPage() {
         <article>
           <header className="rk-article__head">
             <p className="rk-kicker">
-              {p.symbol ? <Link to={`/assets/${encodeURIComponent(p.symbol)}`}>{p.symbol}</Link> : null}
+              {p.symbol ? (isEquitySymbol(p.symbol) ? <Link to={`/assets/${encodeURIComponent(p.symbol)}`}>{p.symbol}</Link> : <span>{p.symbol}</span>) : null}
               {p.symbol && p.author.methodology ? ' · ' : ''}{p.author.methodology}
             </p>
             <h1 className="rk-display-l">{p.title}</h1>

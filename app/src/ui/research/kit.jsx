@@ -85,7 +85,9 @@ export function CorrectionNote({ corrections, showCorrectedText = true }) {
 
 const REL = Object.freeze({ supports: 'Supports', contradicts: 'Contradicts', informs: 'Context' })
 const CLASS = Object.freeze({ validated: 'validated result', supported: 'supported result', rejected: 'rejected idea', experimental: 'experimental', measured: 'measurement', descriptive: 'description', absent: 'no data' })
-const SOURCE = Object.freeze({ engine: 'Alpha Engine', filing: 'SEC filing', news: 'News', peer: 'Another analyst', market: 'Market data' })
+const SOURCE = Object.freeze({ engine: 'Alpha Engine', filing: 'SEC filing', macro: 'Macro release', news: 'News', peer: 'Another analyst', market: 'Market data' })
+const NON_EQUITY_SYMBOLS = new Set(['MACRO', 'QUANT'])
+export const isEquitySymbol = symbol => Boolean(symbol) && !NON_EQUITY_SYMBOLS.has(String(symbol).toUpperCase().trim())
 
 /** Numbered citations: what each piece of evidence is, what it says, and how it bears on the claim. */
 export function Citations({ items }) {

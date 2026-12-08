@@ -73,4 +73,38 @@ describe('AnalystPerspectives', () => {
     expect(screen.getByText('$677B')).toBeTruthy()
     expect(screen.getByText('Azure capex remains elevated.')).toBeTruthy()
   })
+
+  it('renders Not disclosed for missing values, preserves legitimate zero %, and formats per-share metrics', async () => {
+    vi.spyOn(api, 'getSymbolResearch').mockResolvedValueOnce({
+      symbol: 'COST',
+      backdrop: null,
+      publications: [],
+      perspectives: [{
+        author: { handle: 'maya', name: 'Maya', methodology: 'Tech catalyst calendar' },
+        publications: 1,
+        publication: null,
+        events: [],
+        questions: [],
+        thesis: {
+          id: 't3',
+          title: 'COST Factual Company Dossier',
+          status: 'investigating',
+          statement: 'Special dividend declared.',
+          dossier: {
+            recordKind: 'factual_company_dossier',
+            reportedMetrics: [
+              { metricKey: 'net_sales', label: 'Net Sales', fiscalPeriod: '2026', accountingBasis: 'gaap', value: null, valueStatus: 'not_disclosed', unit: 'USD_M' },
+              { metricKey: 'comp_growth', label: 'Comp Growth', fiscalPeriod: '2026', accountingBasis: 'gaap', value: 0, unit: 'PCT' },
+              { metricKey: 'special_dividend_per_share', label: 'Special Cash Dividend per Share', fiscalPeriod: '2026-12-04', accountingBasis: 'gaap', value: 30, unit: 'PER_SHARE' },
+            ],
+            managementStatements: []
+          }
+        }
+      }]
+    })
+    render(<MemoryRouter><AnalystPerspectives symbol="COST" /></MemoryRouter>)
+    expect(await screen.findByText('$30.00/sh')).toBeTruthy()
+    expect(screen.getByText('0%')).toBeTruthy()
+    expect(screen.getByText('Not disclosed')).toBeTruthy()
+  })
 })

@@ -34,6 +34,33 @@ export async function visibleHandles(prismaClient = prisma) {
 const bodyOf = async (prismaClient, e) =>
   (await prismaClient.researchLedgerRevision.findFirst({ where: { entryId: e.id, revision: e.currentRevision } }))?.body ?? {}
 
+const NON_SEC_SOURCE_RE = /^(fred|bls|treasury|fomc|ae_contra|ae_disc|ae_):/i
+
+export function citationSourceKind(e) {
+  const ref = String(e?.sourceRef ?? e?.provenance?.sourceRef ?? e?.provenance?.accession ?? '')
+  const url = String(e?.url ?? '')
+  const title = String(e?.title ?? '')
+  if (/^(fred|bls|treasury|fomc):/i.test(ref)
+    || /(fred\.stlouisfed\.org|bls\.gov|fiscaldata\.treasury\.gov|federalreserve\.gov)/i.test(url)
+    || /\b(fred_alfred|bls_public|treasury_fiscaldata|fed_fomc)\b/i.test(title)) {
+    return 'macro'
+  }
+  if (/^(ae_contra|ae_disc|ae_):/i.test(ref)
+    || /\bQUANT\s+(contradiction|discovery)\b/i.test(title)
+    || e?.sourceKind === 'engine') {
+    return 'engine'
+  }
+  return e?.sourceKind
+}
+
+export function citationNote(linkNote, e) {
+  const ref = e?.sourceRef ?? e?.provenance?.sourceRef ?? e?.provenance?.accession ?? null
+  if (linkNote && /^Original-source evidence \(/.test(linkNote) && ref) {
+    return `Original-source evidence (${ref})`
+  }
+  return linkNote ?? null
+}
+
 /** A short card for lists and related research. */
 async function card(prismaClient, e) {
   const b = await bodyOf(prismaClient, e)
@@ -86,13 +113,16 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
   const evidenceRows = evidenceIds.length ? await prismaClient.researchLedgerEvidence.findMany({ where: { id: { in: evidenceIds } } }) : []
   const citations = outLinks.filter(l => l.evidenceId).flatMap(l => {
     const e = evidenceRows.find(r => r.id === l.evidenceId)
-    return e ? [{ relation: l.relation, note: l.note ?? null, title: e.title, summary: e.summary ?? null, sourceKind: e.sourceKind,
+    if (!e) return []
+    const sourceKind = citationSourceKind(e)
+    const rawRef = e.sourceRef ?? e.provenance?.sourceRef ?? e.provenance?.accession ?? null
+    return [{ relation: l.relation, note: citationNote(l.note, e), title: e.title, summary: e.summary ?? null, sourceKind,
       evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
       accession: e.provenance?.accession ?? e.sourceRef ?? null,
-      sourceRef: e.sourceRef ?? e.provenance?.sourceRef ?? e.provenance?.accession ?? null,
+      sourceRef: rawRef,
       extractionCompleteness: e.provenance?.extractionCompleteness ?? null,
       parserVersion: e.provenance?.parserVersion ?? null,
-      chart: e.provenance?.chart ?? null, link: e.provenance?.link ?? null }] : []
+      chart: e.provenance?.chart ?? null, link: e.provenance?.link ?? null }]
   })
 
   // What the finding answers or supports, as written in the ledger.
