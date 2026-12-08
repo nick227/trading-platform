@@ -131,11 +131,21 @@ function checkUnitConsistency(draft, evidenceItems) {
     .join('\n')
   if (!evidenceText) return flags
 
+  const riskTexts = (Array.isArray(draft.disclosedRisks) ? draft.disclosedRisks : [])
+    .flatMap(r => [r?.title, r?.quantifiedExposure])
+    .filter(Boolean)
+    .map(String)
   const draftTexts = [
+    String(draft.title ?? ''),
     String(draft.summary ?? ''),
     ...(Array.isArray(draft.factualContext) ? draft.factualContext.map(String) : []),
-    ...(Array.isArray(draft.financialChanges) ? draft.financialChanges.map(String) : [])
+    ...(Array.isArray(draft.financialChanges) ? draft.financialChanges.map(String) : []),
+    ...(Array.isArray(draft.verifiedFacts) ? draft.verifiedFacts.map(String) : []),
+    ...riskTexts
   ].join('\n')
+
+  const tableInMillions = /\b(?:in|amounts?\s+in)\s+millions\b|\(\$?\s*in\s+millions\)/i.test(evidenceText) &&
+    !/\b(?:in|amounts?\s+in)\s+billions\b/i.test(evidenceText)
 
   const seen = new Set()
   for (const amt of extractCurrencyAmounts(draftTexts)) {
@@ -157,6 +167,8 @@ function checkUnitConsistency(draft, evidenceItems) {
     if (sameUnitPattern && oppositeUnitPattern) {
       if (oppositeUnitPattern.test(evidenceText) && !sameUnitPattern.test(evidenceText)) {
         flags.push(`unit_scale_mismatch:${amt.raw}`)
+      } else if (amt.unit.startsWith('b') && tableInMillions && !sameUnitPattern.test(evidenceText) && new RegExp(`\\$?\\s*${escapedNum}\\b`).test(evidenceText)) {
+        flags.push(`unit_scale_mismatch:${amt.raw} (table_in_millions)`)
       }
     }
   }
@@ -275,6 +287,14 @@ export function validateDraftDeterministically({ draft, evidenceItems = [], rece
   flags.push(...checkArithmeticConsistency(draft))
   flags.push(...checkUnitConsistency(draft, evidenceItems))
   flags.push(...checkReportingPeriods(draft, evidenceItems))
+  if (draft.discipline === 'competitive_intelligence') {
+    const prose = `${draft.summary || ''} ${(draft.factualContext || []).join(' ')}`.toLowerCase()
+    const mixesSegmentAndTotal = /\bcloud\s+revenue\b/.test(prose) && /\btotal\s+revenues?\b/.test(prose) &&
+      !/segment\s+vs\.?\s+consolidated|not\s+directly\s+comparable|scope\s+difference/i.test(`${prose} ${(draft.limitations || []).join(' ')}`)
+    if (mixesSegmentAndTotal) {
+      flags.push('metric_scope_mismatch:cloud_segment_vs_total_revenue')
+    }
+  }
 
   // CR3: Deterministic validation of persistent dossier additions (reportedMetrics & managementStatementUpdates)
   if (Array.isArray(draft.reportedMetrics)) {

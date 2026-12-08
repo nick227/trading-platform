@@ -175,20 +175,27 @@ export async function loadCohortPeerEvidence({
       take: 40
     }).catch(() => []) ?? []
 
+    const latestMetricAcc = metrics.at(-1)?.accession || null
+    const latestAcc = dossier?.lastAccession || latestMetricAcc || null
     const peerEv = rawEv
       .filter(e => String(e.title ?? '').toUpperCase().startsWith(`${sym} `) && (!asOfSession || e.session <= asOfSession))
+      .sort((a, b) => {
+        const aMatch = (latestAcc && (a.sourceRef === latestAcc || a.provenance?.accession === latestAcc)) ? 1 : 0
+        const bMatch = (latestAcc && (b.sourceRef === latestAcc || b.provenance?.accession === latestAcc)) ? 1 : 0
+        return bMatch - aMatch
+      })
       .slice(0, 3)
 
     const hasRealContent = metrics.length > 0 || peerEv.length > 0 || (dossier?.verifiedFacts?.length ?? 0) > 0
     if (!hasRealContent) continue
 
-    const latestAcc = dossier?.lastAccession || peerEv[0]?.sourceRef || null
+    const resolvedAcc = latestAcc || peerEv[0]?.sourceRef || null
     const latestDate = dossier?.lastFilingDate || peerEv[0]?.session || null
 
     peerSnapshots.push({
       symbol: sym,
       businessModel: PEER_BUSINESS_MODELS[sym] || 'general',
-      accession: latestAcc,
+      accession: resolvedAcc,
       filingDate: latestDate,
       metrics,
       evidence: peerEv,

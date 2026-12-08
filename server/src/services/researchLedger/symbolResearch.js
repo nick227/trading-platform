@@ -47,7 +47,11 @@ export async function symbolResearch(symbol, { prismaClient = prisma, today = nu
           lastFilingDate: tb.dossier.lastFilingDate ?? null,
           verifiedFacts: Array.isArray(tb.dossier.verifiedFacts) ? tb.dossier.verifiedFacts : [],
           reportedMetrics: Array.isArray(tb.dossier.reportedMetrics) ? tb.dossier.reportedMetrics : [],
-          managementStatements: Array.isArray(tb.dossier.managementStatements) ? tb.dossier.managementStatements : []
+          managementStatements: Array.isArray(tb.dossier.managementStatements) ? tb.dossier.managementStatements : [],
+          disclosedRisks: Array.isArray(tb.dossier.disclosedRisks) ? tb.dossier.disclosedRisks : [],
+          macroObservations: Array.isArray(tb.dossier.macroObservations) ? tb.dossier.macroObservations : [],
+          industryComparisons: Array.isArray(tb.dossier.industryComparisons) ? tb.dossier.industryComparisons : [],
+          quantFindings: Array.isArray(tb.dossier.quantFindings) ? tb.dossier.quantFindings : []
         } : null } : null,
       publication: pubs[0] ?? null, publications: pubs.length, events, questions
     })
