@@ -575,7 +575,7 @@ model TemplateMetricCurrent {
   totalPnl            Decimal  @default(0) @db.Decimal(12, 2)
   annualReturn        Decimal  @default(0) @db.Decimal(8, 4) // Based on allocated capital
   winRate             Decimal  @default(0) @db.Decimal(5, 2)
-  sharpeRatio         Decimal  @default(0) @db.Decimal(5, 2) // From daily equity returns
+  sharpeRatio         Decimal  @default(0) @db.Decimal(5, 2) // Not computed (P7): no equity-return series here; kept for history
   maxDrawdown         Decimal  @default(0) @db.Decimal(5, 2)
   activeUsers         Int      @default(0)
   last30dReturn       Decimal  @default(0) @db.Decimal(8, 4)
