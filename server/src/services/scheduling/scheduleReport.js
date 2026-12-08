@@ -40,7 +40,10 @@ export async function scheduleReport({ prisma, engine, now = () => new Date(), r
 
   return {
     contract: SCHEDULE_CONTRACT, generatedAt: now().toISOString(), expectedSession: expected,
-    jobs: Object.fromEntries(Object.entries(JOB_GRAPH).map(([id, j]) => [id, { ...j, recentRuns: byJob[id] ?? [] }])),
+    // An opt-in job whose flag is off is never scheduled: reported as disabled, not as missing runs.
+    jobs: Object.fromEntries(Object.entries(JOB_GRAPH).map(([id, j]) => [id, {
+      ...j, enabled: j.optIn ? process.env[j.optIn] === 'true' : true, recentRuns: byJob[id] ?? []
+    }])),
     readiness,
     freshness: {
       alphaEngine: { latestSession: aeSession, expectedSession: expected, current: Boolean(aeSession && aeSession >= expected) },

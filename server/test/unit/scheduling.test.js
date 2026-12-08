@@ -244,3 +244,41 @@ describe('research outcome classification (P4)', () => {
     expect(rows.find(r => r.jobId === 'original_source_research').details.outcomes.totals).toEqual({ no_new_evidence: 1 })
   })
 })
+
+describe('night-1 findings (P4)', () => {
+  it('counts a 404 from Alpha Engine as not_found, apart from errors', async () => {
+    const { meterClient, pendingEngineReads, resetEngineReadMeter, readOutcomeOf } = await import('../../src/clients/engineReadMeter.js')
+    resetEngineReadMeter()
+    const client = meterClient({
+      async getDailyBars() { const e = new Error('Alpha Engine 404'); e.statusCode = 404; throw e },
+      async getQuote() { const e = new Error('Alpha Engine unreachable'); e.statusCode = 502; throw e }
+    })
+    await client.getDailyBars().catch(() => {})
+    await client.getQuote().catch(() => {})
+    const rows = pendingEngineReads()
+    expect(rows.find(r => r.method === 'getDailyBars').outcome).toBe('not_found')
+    expect(rows.find(r => r.method === 'getQuote').outcome).toBe('error')
+    expect(readOutcomeOf({ statusCode: 404 })).toBe('not_found')
+    resetEngineReadMeter()
+  })
+
+  it('reports not_found reads apart from errors in observed usage', async () => {
+    const { observedReads } = await import('../../src/services/evidence/evidenceUsage.js')
+    const prisma = { engineReadDay: { findMany: async () => [
+      { day: '2026-12-07', process: 'api', method: 'getDailyBars', outcome: 'ok', count: 5 },
+      { day: '2026-12-07', process: 'api', method: 'getDailyBars', outcome: 'not_found', count: 7 },
+      { day: '2026-12-07', process: 'api', method: 'getDailyBars', outcome: 'error', count: 1 }
+    ] } }
+    const { days: [d] } = await observedReads(prisma)
+    expect(d).toMatchObject({ reads: 5, notFound: 7, errors: 1 })
+    expect(d.byMethod.getDailyBars).toEqual({ reads: 5, notFound: 7, errors: 1 })
+  })
+
+  it('records the regime snapshot session and each as-of', async () => {
+    const { regimeSnapshotSummary } = await import('../../src/jobs/scheduler.js')
+    const out = regimeSnapshotSummary([{ symbol: 'SPY', asOf: new Date('2026-12-04T00:00:00Z'), regime: 'risk_off', upserted: true }], new Date('2026-12-07T21:15:00Z'))
+    // 4:15 PM ET is before the calendar's 4:30 PM settlement cutoff, so the snapshot's session is the prior one:
+    // by construction the clock snapshot can never capture the day it runs on.
+    expect(out).toEqual({ status: 'ran', session: '2026-12-04', snapshots: { SPY: { asOf: '2026-12-04', regime: 'risk_off', upserted: true } } })
+  })
+})

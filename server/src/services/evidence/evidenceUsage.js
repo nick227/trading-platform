@@ -127,17 +127,19 @@ export async function observedReads(prisma, { from = null } = {}) {
   if (!rows) return { recordedSince: 'P4', days: [], unavailable: true }
   const days = {}
   for (const r of rows) {
-    const d = days[r.day] ??= { day: r.day, reads: 0, errors: 0, byProcess: {}, byMethod: {}, byOutput: {}, unmapped: {} }
+    const d = days[r.day] ??= { day: r.day, reads: 0, notFound: 0, errors: 0, byProcess: {}, byMethod: {}, byOutput: {}, unmapped: {} }
     const ok = r.outcome === 'ok'
-    d[ok ? 'reads' : 'errors'] += r.count
+    // not_found (404: not covered by Alpha Engine) is reported apart from real errors.
+    const field = ok ? 'reads' : (r.outcome === 'not_found' ? 'notFound' : 'errors')
+    d[field] += r.count
     bump(d.byProcess, r.process, r.count)
-    const m = d.byMethod[r.method] ??= { reads: 0, errors: 0 }
-    m[ok ? 'reads' : 'errors'] += r.count
+    const m = d.byMethod[r.method] ??= { reads: 0, notFound: 0, errors: 0 }
+    m[field] += r.count
     const map = ENGINE_METHOD_OUTPUTS[r.method] ?? DIRECT_READS[r.method]
     if (!map || !map.outputs?.length) { bump(d.unmapped, r.method, r.count); continue }
     for (const id of map.outputs) {
-      const o = d.byOutput[id] ??= { reads: 0, errors: 0, byUse: {} }
-      o[ok ? 'reads' : 'errors'] += r.count
+      const o = d.byOutput[id] ??= { reads: 0, notFound: 0, errors: 0, byUse: {} }
+      o[field] += r.count
       if (ok) bump(o.byUse, map.use, r.count)
     }
   }
