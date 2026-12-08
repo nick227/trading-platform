@@ -7,7 +7,7 @@
  *  - Otherwise fetches and caches SEC's official https://www.sec.gov/files/company_tickers.json
  */
 import { COMMON_CIKS } from '../ai/evidence/secFilingsEvidenceFetcher.js'
-import { assertSafeSourceUrl } from './sourceSecurity.js'
+import { allowDirectExternalAcquisition, assertSafeSourceUrl } from './sourceSecurity.js'
 
 const SEC_TICKERS_URL = 'https://www.sec.gov/files/company_tickers.json'
 const DEFAULT_TTL_MS = 24 * 60 * 60 * 1000
@@ -62,6 +62,10 @@ export async function loadSecCikDirectory({
   const now = nowMs()
   if (memoryCache.bySymbol && now - memoryCache.loadedAtMs < ttlMs) {
     return memoryCache.bySymbol
+  }
+
+  if (!allowDirectExternalAcquisition(env)) {
+    return memoryCache.bySymbol ?? new Map()
   }
 
   const safeUrl = assertSafeSourceUrl(SEC_TICKERS_URL)

@@ -62,10 +62,17 @@ The server will be available at `http://localhost:3000` with API docs at `http:/
 
 ```bash
 DATABASE_URL="mysql://root:password@localhost:3306/trading_platform"
-ENGINE_URL="http://localhost:8090"
-OLD_ENGINE_URL="http://localhost:8000"
+ENGINE_URL="https://alpha-engine-staging.up.railway.app"
+INTERNAL_READ_KEY="<matching Alpha Engine read key>"
+ENABLE_AI_PAID_CALLS=false
+ENABLE_RESEARCH_WORKFLOWS=false
+ENABLE_MARKET_DATA_SCHEDULER=false
 PORT=3000
 ```
+
+Local TradeLoom should consume Railway Alpha Engine by default and must not perform direct SEC/FRED/news
+acquisition unless `ALLOW_DIRECT_EXTERNAL_ACQUISITION=true`. Railway preserves its own research/AI settings.
+See `docs/architecture/DATA_ACQUISITION_POLICY.md`.
 
 ## Architecture
 

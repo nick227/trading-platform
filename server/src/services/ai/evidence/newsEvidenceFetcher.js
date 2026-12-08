@@ -2,6 +2,7 @@
  * Licensed financial news evidence fetcher (Alpaca / Benzinga News API).
  * Strictly enforces point-in-time session bounds and strips untrusted HTML.
  */
+import { allowDirectExternalAcquisition } from '../../researchSources/sourceSecurity.js'
 
 const MAX_ROWS = 25
 const MAX_TEXT_LEN = 1200
@@ -91,6 +92,10 @@ export async function fetchNewsEvidence({
 
   // If no API key configured, fail open with empty list (non-catastrophic)
   if (!apiKey || !apiSecret) {
+    return []
+  }
+
+  if (!allowDirectExternalAcquisition(env)) {
     return []
   }
 

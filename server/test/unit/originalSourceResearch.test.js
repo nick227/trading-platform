@@ -12,6 +12,8 @@ import { applyQuestionResolutions, isDuplicateQuestion, isGenericQuestion, persi
 import { getPublication, listPublications } from '../../src/services/researchLedger/publications.js'
 import { symbolResearch } from '../../src/services/researchLedger/symbolResearch.js'
 
+const ALLOW_EXT = { ALLOW_DIRECT_EXTERNAL_ACQUISITION: 'true' }
+
 beforeEach(() => {
   clearCikDirectoryCache()
   clearOriginalSourceCaches()
@@ -29,6 +31,7 @@ describe('AI4: source security and prompt-injection defense', () => {
 
   it('blocks HTTP redirects from allowlisted hosts to non-allowlisted or private targets', async () => {
     await expect(safeFetchExternal('https://www.sec.gov/Archives/edgar/data/320193/doc.htm', {
+      env: ALLOW_EXT,
       fetchImpl: async () => ({
         status: 302,
         headers: { get: (k) => (k.toLowerCase() === 'location' ? 'http://169.254.169.254/latest/meta-data/' : null) }
@@ -36,6 +39,7 @@ describe('AI4: source security and prompt-injection defense', () => {
     })).rejects.toThrow(/Unsafe protocol|Blocked private/)
 
     await expect(safeFetchExternal('https://www.sec.gov/Archives/edgar/data/320193/doc.htm', {
+      env: ALLOW_EXT,
       fetchImpl: async () => ({
         status: 301,
         headers: { get: (k) => (k.toLowerCase() === 'location' ? 'https://evil.example.com/steal' : null) }
@@ -78,6 +82,7 @@ describe('AI1: dynamic P2-aligned SEC CIK resolution', () => {
 
     const secHit = await resolveSymbolCik('PLTR', {
       allowStaticFallback: false,
+      env: ALLOW_EXT,
       fetchImpl: async () => ({
         ok: true,
         json: async () => ({ '0': { cik_str: 1321655, ticker: 'PLTR', title: 'Palantir Technologies Inc.' } })
@@ -125,6 +130,7 @@ describe('AI2: table-preserving SEC filing extraction and completeness', () => {
       formType: '10-Q',
       accession: '0001-26-000001',
       maxSectionChars: 350,
+      env: ALLOW_EXT,
       fetchImpl: async () => ({ ok: true, text: async () => html })
     })
     expect(res.parserVersion).toBe(SEC_PARSER_VERSION)
@@ -168,6 +174,7 @@ describe('AI1 & AI3: incremental acquisition, caching, news dedup, and provenanc
       asOfSession: '2026-12-04',
       retrievedCutoff: '2026-12-04T23:59:59Z',
       sinceAccession: '0000320193-26-000005',
+      env: ALLOW_EXT,
       fetchImpl
     })
     expect(first.filings).toHaveLength(1)
@@ -186,6 +193,7 @@ describe('AI1 & AI3: incremental acquisition, caching, news dedup, and provenanc
       asOfSession: '2026-12-04',
       retrievedCutoff: '2026-12-04T23:59:59Z',
       sinceAccession: '0000320193-26-000005',
+      env: ALLOW_EXT,
       fetchImpl
     })
     expect(second.filings).toHaveLength(1)
@@ -248,6 +256,7 @@ describe('AI1 & AI3: incremental acquisition, caching, news dedup, and provenanc
       asOfSession: '2026-12-04',
       retrievedCutoff: '2026-12-04T23:59:59Z',
       processedAccessions: processed,
+      env: ALLOW_EXT,
       fetchImpl
     })
     expect(res.filings).toHaveLength(0)
@@ -305,6 +314,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       asOfSession: '2026-12-04',
       retrievedCutoff: '2026-12-04T23:59:59Z',
       processedAccessions: new Set(['0001193125-26-436133']),
+      env: ALLOW_EXT,
       fetchImpl: secFetch,
       modelClient: { completeStructured: async () => { llmCalls += 1; return {} } }
     })
@@ -319,7 +329,8 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
         symbol: 'COST',
         asOfSession: '2026-12-04',
         retrievedCutoff: '2026-12-04T23:59:59Z',
-        fetchImpl: secFetch,
+        env: ALLOW_EXT,
+      fetchImpl: secFetch,
         modelClient: {
           completeStructured: async () => ({
             usage: { prompt_tokens: 450, completion_tokens: 180 },
@@ -354,7 +365,8 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
         symbol: 'MSFT',
         asOfSession: '2026-12-04',
         retrievedCutoff: '2026-12-04T23:59:59Z',
-        fetchImpl: secFetch,
+        env: ALLOW_EXT,
+      fetchImpl: secFetch,
         modelClient: {
           completeStructured: async () => {
             attempts += 1
@@ -609,7 +621,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       prismaClient: mockPrisma,
       engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
       fetchImpl: secFetch,
-      env: {}
+      env: ALLOW_EXT
     })
 
     expect(run1.analystModel).toBe('gpt-4o-mini')
@@ -657,7 +669,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       prismaClient: mockPrisma,
       engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
       fetchImpl: secFetch,
-      env: {}
+      env: ALLOW_EXT
     })
     expect(run2.runs[0].status).toBe('skipped_no_new_evidence')
     expect(modelsCalled).toHaveLength(2)
@@ -732,7 +744,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       prismaClient: mockPrisma,
       engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
       fetchImpl: secFetch,
-      env: {}
+      env: ALLOW_EXT
     })
     expect(first.runs[0].status).toBe('insufficient_evidence')
     expect(entryRows).toHaveLength(0)
@@ -751,7 +763,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       prismaClient: mockPrisma,
       engine: { getSecurity: async () => ({ cik: '0000320193', name: 'Apple Inc.' }) },
       fetchImpl: secFetch,
-      env: {}
+      env: ALLOW_EXT
     })
     expect(second.runs[0].status).toBe('skipped_no_new_evidence')
     expect(llmCalls).toBe(1)
@@ -1276,6 +1288,7 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       filingUrl: 'https://www.sec.gov/Archives/edgar/data/320193/000032019326000024/aapl-20261102.htm',
       primaryDocName: 'aapl-20261102.htm',
       accession: '0000320193-26-000024',
+      env: ALLOW_EXT,
       fetchImpl: async (url) => {
         if (url.endsWith('/index.json')) {
           return {
@@ -1385,9 +1398,11 @@ describe('AI5–AI7: event-driven Eleanor, Maya, and Marcus verification lifecyc
       })
     }
 
-    await runEleanorFundamentals({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', fetchImpl: secFetch, modelClient: mockModel })
+    await runEleanorFundamentals({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', env: ALLOW_EXT,
+      fetchImpl: secFetch, modelClient: mockModel })
     expect(docFetches).toBe(1)
-    const adrianRes = await runAdrianCorporateRisk({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', fetchImpl: secFetch, modelClient: mockModel })
+    const adrianRes = await runAdrianCorporateRisk({ symbol: 'NVDA', asOfSession: '2026-12-06', retrievedCutoff: '2026-12-06T23:59:59Z', env: ALLOW_EXT,
+      fetchImpl: secFetch, modelClient: mockModel })
     expect(adrianRes.triggered).toBe(true)
     expect(adrianRes.draft.discipline).toBe('corporate_risk')
     expect(docFetches).toBe(1) // Reused filingCache!
