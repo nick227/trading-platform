@@ -15,10 +15,12 @@ permissions:
   contents: read
 
 jobs:
-  frontend:
-    name: Frontend verification
+  # Standalone required merge check: catches Vite/esbuild syntax failures (e.g. mixed ??/||)
+  # before they can reach staging/Railway and block unrelated work.
+  frontend-build:
+    name: Frontend production build
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
@@ -29,6 +31,20 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Production frontend build
         run: npm run build --workspace=app
+
+  frontend:
+    name: Frontend verification
+    needs: [frontend-build]
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - name: Install locked workspace dependencies
+        run: npm ci --no-audit --no-fund
       - name: Frontend unit tests
         run: npm test --workspace=app
       - name: Install Chromium
@@ -103,7 +119,7 @@ jobs:
 
   promote:
     name: Fast-forward main to staging
-    needs: [frontend, backend]
+    needs: [frontend-build, frontend, backend]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
