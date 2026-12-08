@@ -222,7 +222,7 @@ describe('MR 3 — Exchange-Calendar Copilot Proposals & Deterministic Lifecycle
         filledQuantity: 2,
         filledPrice: 805,
         filledAt: new Date('2026-11-30T21:00:00.000Z'),
-        brokerOrderId: 'simdaily_2026-11-30_lly'
+        brokerOrderId: `simdaily_2026-11-30_lly_${reloadedAuto.executionId}`
       }
     })
 

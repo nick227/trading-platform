@@ -50,7 +50,7 @@ describe('RQO3 Research Quality & Integrity Hardening', () => {
       const s = String(url)
       if (s.includes('api.fiscaldata.treasury.gov')) {
         return new Response(JSON.stringify({
-          data: [{ record_date: '2026-05-31', security_desc: 'Total Marketable', avg_interest_rate_amt: '3.550' }]
+          data: [{ record_date: '2026-04-30', security_desc: 'Total Marketable', avg_interest_rate_amt: '3.550' }]
         }), { status: 200 })
       }
       if (s.includes('federalreserve.gov')) {

@@ -8,6 +8,8 @@
  * - Alpaca/Benzinga news remains disabled unless ENABLE_ORIGINAL_SOURCE_NEWS=true.
  */
 import prisma from '../../loaders/prisma.js'
+import { createAiUsageGovernor } from '../ai/aiUsageGovernor.js'
+import { researchBudgets } from '../researchWorkflows/budgets.js'
 import { createEntry, linkEntries, recordEvidence } from '../researchLedger/ledger.js'
 import { getMethodology } from '../researchLedger/methodologies.js'
 import { loadCompanyResearchContext, loadFullMetricHistory, upsertCompanyDossier } from './companyDossier.js'
@@ -79,6 +81,33 @@ export function createProspectiveBudgetProvider({
       callsExecuted += 1
       spentUsd += estimateCallUsdFromUsage(res?.usage, res?.model || m)
       return res
+    }
+  }
+}
+
+export function createGovernedOriginalSourceProvider({ provider, governor, handle, session }) {
+  if (!governor || typeof governor.reserve !== 'function') return provider
+  let seq = 0
+  return {
+    ...(typeof provider?.getBudgetState === 'function' ? { getBudgetState: () => provider.getBudgetState() } : {}),
+    async completeStructured(params = {}) {
+      const model = String(params.model || 'gpt-4o-mini')
+      const jobKey = `orig:${handle}:${session}:${Date.now()}:${++seq}`
+      const reservation = await governor.reserve({
+        botId: handle,
+        jobKey,
+        model,
+        userId: handle,
+        cycleId: session
+      })
+      try {
+        const res = await provider.completeStructured(params)
+        await governor.settle(reservation, { usage: res?.usage ?? null, uncertain: !res?.usage })
+        return res
+      } catch (err) {
+        await governor.release(reservation, { failure: err?.message ?? 'failed' }).catch(() => null)
+        throw err
+      }
     }
   }
 }
@@ -246,7 +275,8 @@ async function persistEvidenceItems({ handle, session, symbol, result, evidenceC
     const sourceRef = item.kind === 'sec_exhibit' && item.exhibitName ? `${baseAcc}:${item.exhibitName}` : baseAcc
     const title = `${symbol} ${item.form || 'SEC'}${item.exhibitName ? ` ${item.exhibitName}` : ''} (${item.filingDate || session})`.slice(0, 300)
     const summary = String(prov.evidenceSnapshot ?? '').slice(0, 4000) || null
-    const url = prov.url && /^https:\/\//.test(String(prov.url)) ? String(prov.url).slice(0, 500) : null
+    const rawUrl = String(prov.url ?? '')
+    const url = (/^https:\/\//.test(rawUrl) || /^alpha-engine:\/\//.test(rawUrl)) ? rawUrl.slice(0, 500) : null
     const provenance = buildCompactProvenance(prov, result)
 
     const { evidence, created } = await recordEvidence({
@@ -480,6 +510,7 @@ export async function runOriginalSourceWorkflows({
   reprocessAbsentUnderNewParser = true,
   executionMode = 'contemporaneous',
   maxCumulativeCostUsd = null,
+  governorFor = null,
   fetchImpl = globalThis.fetch,
   log = console
 }) {
@@ -510,9 +541,35 @@ export async function runOriginalSourceWorkflows({
       }
     : null
 
+  const budgets = (() => {
+    try { return researchBudgets(targetHandles, env) } catch { return null }
+  })()
+  const canAutoGovern = Boolean(
+    budgets &&
+    typeof prismaClient?.aiUsageBucket?.findUnique === 'function' &&
+    env.ENABLE_AI_PAID_CALLS === 'true' &&
+    env.ENABLE_RESEARCH_WORKFLOWS === 'true'
+  )
+
   const runs = []
 
   for (const handle of targetHandles) {
+    const handleGovernor = governorFor
+      ? governorFor(handle, budgets?.perAgent?.[handle] ?? 25)
+      : (canAutoGovern
+          ? createAiUsageGovernor({
+              audience: 'research',
+              researchBudgetCents: budgets.perAgent[handle],
+              prismaClient,
+              env
+            })
+          : null)
+    const governedProvider = createGovernedOriginalSourceProvider({
+      provider: activeProvider,
+      governor: handleGovernor,
+      handle,
+      session
+    })
     const persona = getMethodology(handle)
     const universe = handle === 'victor'
       ? ['MACRO']
@@ -549,40 +606,40 @@ export async function runOriginalSourceWorkflows({
             if (handle === 'maya') {
               return runMayaCorporateEvents({
                 symbol, asOfSession: session, retrievedCutoff, processedAccessions, includeNews,
-                companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: governedProvider, model: analystModel, env, revisionFeedback
               })
             }
             if (handle === 'adrian') {
               return runAdrianCorporateRisk({
                 symbol, asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
+                companyContext, p2DirectoryLookup, fetchImpl, modelClient: governedProvider, model: analystModel, env, revisionFeedback
               })
             }
             if (handle === 'victor') {
               return runVictorMacroeconomics({
                 asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, engine, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback, executionMode
+                companyContext, engine, fetchImpl, modelClient: governedProvider, model: analystModel, env, revisionFeedback, executionMode
               })
             }
             if (handle === 'claire') {
               return runClaireCompetitiveIntelligence({
                 symbol, asOfSession: session, processedAccessions,
-                companyContext, prismaClient, modelClient: activeProvider, model: analystModel, revisionFeedback
+                companyContext, prismaClient, modelClient: governedProvider, model: analystModel, revisionFeedback
               })
             }
             if (handle === 'julian') {
               return runJulianQuantitativeScience({
                 asOfSession: session, retrievedCutoff, processedAccessions,
-                companyContext, engine, modelClient: activeProvider, model: analystModel, revisionFeedback
+                companyContext, engine, modelClient: governedProvider, model: analystModel, revisionFeedback
               })
             }
             return runEleanorFundamentals({
               symbol, asOfSession: session, retrievedCutoff, processedAccessions,
-              companyContext, p2DirectoryLookup, fetchImpl, modelClient: activeProvider, model: analystModel, env, revisionFeedback
+              companyContext, p2DirectoryLookup, fetchImpl, modelClient: governedProvider, model: analystModel, env, revisionFeedback
             })
           },
           recentRecords,
-          marcusModelClient: activeProvider,
+          marcusModelClient: governedProvider,
           marcusModel: verifierModel,
           maxRevisions: 1
         })

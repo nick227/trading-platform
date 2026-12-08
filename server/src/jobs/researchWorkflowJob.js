@@ -68,6 +68,7 @@ export async function runResearchWorkflows({
     provider: llm,
     prismaClient,
     engine,
+    governorFor: governorFor ? (h) => governorFor(h, budgets.perAgent[h]) : null,
     env,
     log
   }).catch(error => ({ status: 'error', reason: error?.message ?? String(error), runs: [] }))

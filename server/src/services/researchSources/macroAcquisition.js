@@ -172,7 +172,11 @@ export async function acquireAlphaEngineMacroContext({ engine, asOfSession }) {
           fetchedAt: r.fetched_at || null,
           source: r.source || 'alpha_engine_macro_series'
         }))
-        .filter(r => /^\d{4}-\d{2}-\d{2}$/.test(r.observationDate) && Number.isFinite(r.value) && (!asOfSession || r.observationDate <= asOfSession))
+        .filter(r =>
+          /^\d{4}-\d{2}-\d{2}$/.test(r.observationDate) &&
+          Number.isFinite(r.value) &&
+          (!asOfSession || (r.observationDate <= asOfSession && (!r.fetchedAt || String(r.fetchedAt).slice(0, 10) <= asOfSession)))
+        )
         .sort((a, b) => a.observationDate.localeCompare(b.observationDate))
       if (filtered.length > 0) engineSeries[seriesId] = filtered
     }
@@ -209,6 +213,32 @@ export async function acquireMacroReleases({
   const allowOfficial = allowDirectExternalAcquisition(env)
   if (!allowOfficial) {
     errors.push('Official macro fallbacks disabled outside Railway; using Alpha Engine only.')
+  }
+
+  if (ae.regimeSummary) {
+    const regDate = asOfSession || retrievedAt.slice(0, 10)
+    const regSnap = `Alpha Engine Macroeconomic Regime Intelligence (${ae.regimeSummary.contract}): ${JSON.stringify(ae.regimeSummary.latestRegime ?? ae.regimeSummary.summary ?? {})}`.slice(0, 1200)
+    candidates.push({
+      releaseKey: `ae:macro:${regDate}:${sha256Hex(regSnap).slice(0, 8)}`,
+      seriesId: 'AE_MACRO_REGIME',
+      title: `Alpha Engine Macro Regime (${regDate})`,
+      sourceKind: 'alpha_engine_macro',
+      url: 'alpha-engine://api/research/macro',
+      observationDate: regDate,
+      releaseDate: regDate,
+      vintageDate: regDate,
+      revisionStatus: 'initial',
+      priorVintageValue: null,
+      value: null,
+      priorValue: null,
+      deltaAbs: null,
+      deltaPct: null,
+      bpsChange: null,
+      unit: 'REGIME',
+      evidenceSnapshot: regSnap,
+      contentSha256: sha256Hex(regSnap),
+      retrievedAt
+    })
   }
 
   const priorByObsKey = new Map()
@@ -357,7 +387,15 @@ export async function acquireMacroReleases({
       if (res.ok) {
         const payload = await res.json()
         const rows = (Array.isArray(payload?.data) ? payload.data : [])
-          .filter(r => r.security_desc === 'Total Marketable' && (!asOfSession || r.record_date <= asOfSession))
+          .filter(r => {
+            if (r.security_desc !== 'Total Marketable') return false
+            if (!asOfSession) return true
+            if (!r.record_date || r.record_date > asOfSession) return false
+            if (!isHistorical) return true
+            const pubCutoff = new Date(`${r.record_date}T00:00:00Z`)
+            pubCutoff.setUTCDate(pubCutoff.getUTCDate() + 10)
+            return pubCutoff.toISOString().slice(0, 10) <= asOfSession
+          })
           .sort((a, b) => String(a.record_date).localeCompare(String(b.record_date)))
         if (rows.length > 0) {
           const latest = rows[rows.length - 1]
