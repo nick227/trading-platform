@@ -59,6 +59,8 @@ export default function ExperimentDetailPage() {
   const outgoing = ctx.outgoing_edges ?? []
   const neighbors = ctx.neighbors ?? []
   const sample = r.sample ?? {}
+  // alpha-engine-research-record/v1 study_period {first, last, source}; null when the artifact records no range.
+  const period = r.study_period?.first && r.study_period?.last ? `${r.study_period.first} – ${r.study_period.last}` : null
 
   return (
     <article className="rk-page--narrow aep-ed" data-testid="alpha-engine-record-detail">
@@ -73,6 +75,7 @@ export default function ExperimentDetailPage() {
         </p>
         <h2 className="rk-display-l">{tidyNumbers(cleanScientificCopy(r.title))}</h2>
         {r.hypothesis && r.hypothesis !== r.title ? <p className="rk-dek">{tidyNumbers(cleanScientificCopy(r.hypothesis))}</p> : null}
+        {period ? <p className="rk-meta">Studied over {period}</p> : null}
       </header>
 
       {pairs.length ? (
@@ -122,7 +125,7 @@ export default function ExperimentDetailPage() {
       <Details label="Statistical table, methodology &amp; provenance">
         <div className="aep-ed-meta-grid">
           <div><span className="rk-meta">Dataset</span><strong>{r.dataset || '—'}</strong></div>
-          {r.study_period ? <div><span className="rk-meta">Study period</span><strong>{Array.isArray(r.study_period) ? r.study_period.join(' – ') : String(r.study_period)}</strong></div> : null}
+          {period ? <div><span className="rk-meta">Study period</span><strong>{period}</strong></div> : null}
           <div><span className="rk-meta">Sample / Folds</span><strong>{String(sample.folds ?? sample.independent_episodes ?? sample.n ?? sample.dates ?? '—')}</strong></div>
           <div><span className="rk-meta">Requested by</span><strong>{humanizeRecordId(r.requested_by_agent) || 'Alpha Engine Lab'}</strong></div>
           {gov.holdout_lock_from ? <div><span className="rk-meta">Unseen-data lock from</span><strong>{gov.holdout_lock_from}</strong></div> : null}

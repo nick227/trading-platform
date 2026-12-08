@@ -4,6 +4,7 @@ import { MemoryRouter, Route, Routes } from 'react-router-dom'
 
 vi.mock('react-router-dom', async () => vi.importActual('react-router-dom'))
 
+let period = null
 const getMock = vi.fn(async (path) => {
   if (String(path || '').startsWith('/alpha-engine/public/records/')) {
     return {
@@ -29,6 +30,7 @@ const getMock = vi.fn(async (path) => {
         vs_baseline: { diff: 0.0023, t: 2.11, better: false },
         limitations: ['Underperforms price_range_v2 on survivorship-free stock panel (+2.2% worse).'],
         source_ref: 'alpha-engine:lab-run:run_001',
+        study_period: period,
       },
       graph_context: {
         incoming_edges: [{ edge_type: 'tested_by', source: 'hypothesis:knn', node_label: 'kNN stock hypothesis', record_id: 'pit:H01' }],
@@ -45,7 +47,7 @@ vi.mock('../../../api/client', () => ({ get: (...args) => getMock(...args) }))
 const { default: ExperimentDetailPage } = await import('../ExperimentDetailPage')
 
 describe('ExperimentDetailPage', () => {
-  beforeEach(() => getMock.mockClear())
+  beforeEach(() => { getMock.mockClear(); period = null })
 
   it('renders full dossier with benchmark comparison chart, limitations, and graph links', async () => {
     const { container } = render(
@@ -61,5 +63,24 @@ describe('ExperimentDetailPage', () => {
     expect(screen.getByText('Connected research')).toBeInTheDocument()
     expect(screen.getByText('kNN stock hypothesis')).toBeInTheDocument()
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
+  })
+
+  const renderIt = () => render(
+    <MemoryRouter initialEntries={['/alpha-engine/records/pit%3AH01']}>
+      <Routes><Route path="/alpha-engine/records/:id" element={<ExperimentDetailPage />} /></Routes>
+    </MemoryRouter>,
+  )
+
+  it('shows the study period when the record carries one (P8.0)', async () => {
+    period = { first: '2025-02-27', last: '2026-11-27', source: 'pit_findings.json panel' }
+    const { container } = renderIt()
+    expect(await screen.findByText('Studied over 2025-02-27 – 2026-11-27')).toBeInTheDocument()
+    expect(container.textContent).not.toMatch(/\[object Object\]/)
+  })
+
+  it('shows no study period when the record has none, rather than a guess', async () => {
+    const { container } = renderIt()
+    await screen.findByText('knn_conformal_v1 (range_5s, full)')
+    expect(container.textContent).not.toMatch(/Studied over|Study period/)
   })
 })
