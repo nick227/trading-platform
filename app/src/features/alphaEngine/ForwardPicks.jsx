@@ -1,9 +1,10 @@
-import { useConsoleSection } from '../alphaEngine/useConsoleSection'
-import { pct } from './rules'
-import { Chip, Details, Section, Stats, TabIntro, shortDate } from './parts'
+import { useConsoleSection } from './useConsoleSection'
+import { pct } from '../alphaEnginePublic/rules'
+import { Details, Section, Stats, shortDate } from '../alphaEnginePublic/parts'
 
 /**
- * Findings (admins): has the engine found anything reliable? Live console summary. Layout: CONTENT.md.
+ * Admin Alpha Engine, Forward picks: the picks TradeLoom receives scored on unseen data, results closest to proven,
+ * and what can't be measured yet. Unevaluated, so admin-only. The pre-registered tests are public research records.
  * Nothing is presented as proven unless the engine marks it verified; unproven results carry the engine's reason.
  */
 const num = (x, d = 3) => (typeof x === 'number' ? x.toFixed(d) : '—')
@@ -16,24 +17,6 @@ function why(validation) {
   if (/hit_rate_not_above_baseline/.test(v)) return 'Not better than always guessing "up"'
   return v.replace(/_/g, ' ')
 }
-/** Plain names for the pre-registered tests (engine names stay in Technical details). */
-const IDEA = {
-  'short-term reversal (5d)': "Last week's losers bounce back",
-  '1-day reversal': "Yesterday's losers bounce back",
-  '1-month reversal': "Last month's losers bounce back",
-  '12-1 momentum': "Last year's winners keep winning",
-  '6-month momentum': "Last 6 months' winners keep winning",
-  'low volatility': 'Steadier stocks do better',
-  'low idiosyncratic volatility': 'Stocks that move less on their own do better',
-  'lottery (MAX) effect': 'Stocks with one huge recent day do worse',
-  'low beta': 'Stocks that move less with the market do better',
-  'RSI(14) mean reversion': 'Oversold stocks bounce back',
-  'proximity to 126-day high': 'Stocks near a 6-month high keep rising',
-  'defensive + reversal composite': 'Steady stocks plus bounce-backs, combined',
-  'ridge on within-date ranks': 'A simple model combining all of the above',
-  'gradient boosting on within-date ranks': 'A machine-learning model combining all of the above',
-}
-const ahead = (n) => (n <= 5 ? '1 week ahead' : n <= 21 ? '1 month ahead' : `${n} trading days ahead`)
 /** "discovery:balance_sheet_survivor 1s" → "Stock screen: balance sheet survivor, 1 day" */
 function plainName(label) {
   let s = String(label).replace(/^discovery:/, 'Stock screen: ').replace(/_/g, ' ').replace(/-v\d+/g, '').replace(/^technical-/, 'Technical signal: ').replace(/^ml-/, 'Machine learning: ')
@@ -47,38 +30,6 @@ const NOT_YET = {
   ml_out_of_sample_validation: ['Machine-learning checks', 'These run in the research lab, not on the live engine.'],
   legacy_prediction_excess_vs_spy: ['Old picks vs the market', 'Old picks never stored how they did against the market.'],
   consensus_and_recommendation_performance: ['Combined recommendations', 'There are no proven strategies to combine yet.'],
-}
-
-function Answer({ s }) {
-  const verified = (s.headline?.items ?? []).length
-  const tests = s.research_lab?.tests ?? (s.research_lab?.hypotheses ?? []).length
-  return (
-    <TabIntro question="Has the engine found anything reliable?" value={String(verified)}
-              answer={`proven ways to pick winning stocks. ${tests} ideas tested so far.`}>
-      <span>The engine's price ranges are tested separately; see Statistical validation.</span>
-    </TabIntro>
-  )
-}
-
-function Ideas({ s }) {
-  const rows = s.research_lab?.hypotheses ?? []
-  if (!rows.length) return null
-  const sorted = [...rows].sort((a, b) => (a.p_holm ?? 1) - (b.p_holm ?? 1))
-  return (
-    <Section id="ideas" title="Ideas tested" lede={`Each idea was written down before testing, then checked on ${s.research_lab?.panel?.dates ?? 'past'} trading days.`}>
-      {() => (
-        <ul className="aep-plainlist">
-          {sorted.map((h) => (
-            <li key={h.id}>
-              <span className="aep-plainlist__name">{IDEA[h.name] ?? h.name}</span>
-              <span><Chip tone={h.supported ? 'pos' : 'muted'}>{h.supported ? 'Works' : 'No edge'}</Chip></span>
-              <span className="aep-plainlist__why">Checked {ahead(h.horizon_sessions)}.</span>
-            </li>
-          ))}
-        </ul>
-      )}
-    </Section>
-  )
 }
 
 function Feed({ s }) {
@@ -173,15 +124,13 @@ function Technical({ s }) {
   )
 }
 
-export default function FindingsTab() {
+export default function ForwardPicks() {
   const summary = useConsoleSection('summary', {})
   if (summary.loading && !summary.data) return <div className="aep-skeleton" aria-hidden="true" />
   if (!summary.data) return null
   const s = summary.data
   return (
     <>
-      <Answer s={s} />
-      <Ideas s={s} />
       <Feed s={s} />
       <Closest s={s} />
       <NotYet s={s} />

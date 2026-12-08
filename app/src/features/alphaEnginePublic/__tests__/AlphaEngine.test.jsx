@@ -31,7 +31,6 @@ function respond(path) {
 
 const { default: Layout } = await import('../AlphaEngineLayout')
 const { default: PotionsTab } = await import('../PotionsTab')
-const { default: FindingsTab } = await import('../FindingsTab')
 const { default: AccuracyTab } = await import('../AccuracyTab')
 
 function renderAt(path) {
@@ -41,7 +40,6 @@ function renderAt(path) {
         <Route path="/alpha-engine" element={<Layout />}>
           <Route index element={<PotionsTab />} />
           <Route path="potions" element={<PotionsTab />} />
-          <Route path="findings" element={<FindingsTab />} />
           <Route path="accuracy" element={<AccuracyTab />} />
         </Route>
       </Routes>
@@ -53,15 +51,15 @@ const tabs = () => within(screen.getByRole('navigation', { name: 'Alpha Engine' 
 beforeEach(() => { auth = { user: null }; api.fail = new Set() })
 
 describe('/alpha-engine tabs', () => {
-  it('everyone: Research, Library, Companies, Markets, and Statistical validation', () => {
+  it('the same five tabs for everyone, including admins', () => {
     renderAt('/alpha-engine')
-    expect(tabs()).toEqual(['Research', 'Library', 'Companies', 'Markets', 'Statistical validation'])
+    expect(tabs()).toEqual(['Overview', 'Research', 'Validation', 'Companies', 'Markets'])
   })
 
-  it('admins: Jobs, Findings, and Research first', () => {
+  it('admins see no operations tabs (they live in Admin)', () => {
     auth = { user: { id: 'a', role: 'admin' } }
     renderAt('/alpha-engine/accuracy')
-    expect(tabs()).toEqual(['Jobs', 'Findings', 'Research', 'Library', 'Companies', 'Markets', 'Statistical validation'])
+    expect(tabs()).toEqual(['Overview', 'Research', 'Validation', 'Companies', 'Markets'])
   })
 })
 
@@ -83,27 +81,6 @@ describe('Potions', () => {
     renderAt('/alpha-engine/potions')
     expect((await screen.findAllByText('Next')).length).toBeGreaterThan(0)
     expect(screen.getByText(/Due about March 2027/)).toBeInTheDocument()
-  })
-})
-
-describe('Findings', () => {
-  it('leads with verified results and shows every test, the publication and unvalidated results with reasons', async () => {
-    auth = { user: { id: 'a', role: 'admin' } }
-    renderAt('/alpha-engine/findings')
-    expect(await screen.findByText('Has the engine found anything reliable?')).toBeInTheDocument()
-    expect(screen.getByText(/proven ways to pick winning stocks/)).toBeInTheDocument()
-    expect(screen.getAllByText('short-term reversal (5d)').length).toBeGreaterThan(0)
-    expect(screen.getByText('No edge', { selector: 'dd' })).toBeInTheDocument()
-    expect(screen.getByText(/Needs 15 test periods, has 1/)).toBeInTheDocument()
-    expect(screen.getByText("Nothing has passed the engine's checks yet.")).toBeInTheDocument()
-  })
-
-  it('renders nothing when the engine is down', async () => {
-    auth = { user: { id: 'a', role: 'admin' } }
-    api.fail.add('/alpha-engine/console/summary')
-    const { container } = renderAt('/alpha-engine/findings')
-    await screen.findByText('Prices up to Dec 1')
-    expect(container.querySelector('#ideas')).toBeNull()
   })
 })
 

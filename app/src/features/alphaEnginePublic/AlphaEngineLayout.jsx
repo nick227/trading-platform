@@ -1,5 +1,4 @@
 import { NavLink, Outlet } from 'react-router-dom'
-import { useAuth } from '../../app/AuthProvider'
 import { useSection } from './useSection'
 import { loadAccuracy } from './data'
 import { shortDate } from './parts'
@@ -8,26 +7,19 @@ import './alphaEnginePublic.css'
 
 export const isEngineAdmin = (user) => user?.role === 'admin' || user?.role === 'operator'
 
-/** Consolidated 5-destination navigation; admins also see Jobs and Findings first. */
-export function tabsFor(user) {
-  const admin = isEngineAdmin(user)
-  return [
-    ...(admin
-      ? [
-          { to: '/alpha-engine', label: 'Jobs', end: true },
-          { to: '/alpha-engine/findings', label: 'Findings' },
-          { to: '/alpha-engine/overview', label: 'Research' },
-        ]
-      : [{ to: '/alpha-engine', label: 'Research', end: true }]),
-    { to: '/alpha-engine/library', label: 'Library' },
-    { to: '/alpha-engine/fundamentals', label: 'Companies' },
-    { to: '/alpha-engine/markets', label: 'Markets' },
-    { to: '/alpha-engine/accuracy', label: 'Statistical validation' },
-  ]
-}
+/**
+ * The same five destinations for everyone (P8). Engine operations (sessions, jobs, forward picks) live in
+ * Admin → Alpha Engine, not here.
+ */
+export const ALPHA_ENGINE_TABS = [
+  { to: '/alpha-engine', label: 'Overview', end: true },
+  { to: '/alpha-engine/library', label: 'Research' },
+  { to: '/alpha-engine/accuracy', label: 'Validation' },
+  { to: '/alpha-engine/fundamentals', label: 'Companies' },
+  { to: '/alpha-engine/markets', label: 'Markets' },
+]
 
 export default function AlphaEngineLayout() {
-  const { user } = useAuth() ?? {}
   const acc = useSection(loadAccuracy, [])
   return (
     <main className="tl-page rk-page aep-page" data-testid="alpha-engine-page">
@@ -41,7 +33,7 @@ export default function AlphaEngineLayout() {
         </p>
       </header>
       <nav className="aep-tabs" aria-label="Alpha Engine">
-        {tabsFor(user).map((t) => (
+        {ALPHA_ENGINE_TABS.map((t) => (
           <NavLink key={t.to} to={t.to} end={t.end} className="aep-tabs__link">{t.label}</NavLink>
         ))}
       </nav>

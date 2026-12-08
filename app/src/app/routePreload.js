@@ -9,7 +9,7 @@ const PRELOAD = Object.freeze({
   '/profiles': () => import('../features/community/ProfilesDirectoryPage'),
   '/alpha-engine': () => Promise.all([
     import('../features/alphaEnginePublic/AlphaEngineLayout'),
-    import('../features/alphaEnginePublic/IndexTab')
+    import('../features/alphaEnginePublic/OverviewTab')
   ])
 })
 
