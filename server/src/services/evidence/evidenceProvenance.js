@@ -156,22 +156,25 @@ export function offeredRecord(pack, { citedRefs = [] } = {}) {
 /**
  * The Alpha Engine outputs a scheduled evaluation reads, as the code declares them (clients/engineOutputs.js), with
  * the as-of actually in force: the evaluated session for bars and closes, and the regime snapshot's own as-of for
- * the risk gate (it can lag the session; see P1). Declared, not traced per read: `basis: 'declared'`.
+ * the regime snapshot (it can lag the session; see P1). Declared, not traced per read: `basis: 'declared'`.
+ *
+ * Regime (P7 correction): the MarketRegime snapshot is read only by a bot's `trend_filter` rule. The risk gate gets no
+ * regime while BROKER_MODE=simulated, and AI evaluations call Alpha Engine's regime read in their research context
+ * instead of the snapshot.
  */
 const DECISION_INPUTS = Object.freeze({
   scheduled_rule: [
     { id: 'daily_bars', via: 'getDailyBars (rule lookbacks)' },
     { id: 'session_close', via: 'getSessionClose (volume, fill price)' },
-    { id: 'market_regime', via: 'MarketRegime snapshot (risk gate)', snapshot: true }
+    { id: 'market_regime', via: 'MarketRegime snapshot (trend_filter rule only)', snapshot: true }
   ],
   scheduled_ai_close: [
     { id: 'daily_bars', via: 'getDailyBars (research context)' },
     { id: 'session_close', via: 'getSessionClose (fill price)' },
-    { id: 'market_regime', via: 'MarketRegime snapshot (risk gate)', snapshot: true }
+    { id: 'market_regime', via: 'getRegime (AI research context; used only when it matches the session)' }
   ],
   scheduled_ai_open: [
-    { id: 'session_close', via: 'getSessionClose (fill price)' },
-    { id: 'market_regime', via: 'MarketRegime snapshot (risk gate)', snapshot: true }
+    { id: 'session_close', via: 'getSessionClose (fill price)' }
   ]
 })
 
@@ -189,7 +192,7 @@ export function decisionInputs(evaluationKind, { session = null, regimeAsOf = nu
 }
 
 let regimeCache = null
-/** The risk gate's regime as-of (same read as worker/src/risk/regimeAwareRisk.js), cached for a minute. */
+/** The SPY regime snapshot's as-of (the snapshot job captures every symbol together), cached for a minute. */
 export async function regimeSnapshotAsOf(prismaClient, { now = () => Date.now() } = {}) {
   if (regimeCache && now() - regimeCache.at < 60_000) return regimeCache.value
   let value = null

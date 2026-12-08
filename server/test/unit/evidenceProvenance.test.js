@@ -87,6 +87,18 @@ describe('bot evaluation inputs', () => {
     expect(decisionInputs('manual_override')).toBeNull()
   })
 
+  it('names the real regime reader: the trend_filter rule, not the risk gate (P7)', () => {
+    const rule = decisionInputs('scheduled_rule', { session: '2026-12-04', regimeAsOf: '2026-12-03' })
+    expect(rule.inputs.find(i => i.output === 'market_regime').via).toMatch(/trend_filter/)
+    const all = ['scheduled_rule', 'scheduled_ai_close', 'scheduled_ai_open']
+      .flatMap(k => decisionInputs(k, { session: '2026-12-04', regimeAsOf: '2026-12-03' }).inputs)
+    expect(all.some(i => /risk gate/i.test(i.via))).toBe(false)
+    // AI evaluations read Alpha Engine's regime in their research context at the session, not the snapshot.
+    const aiClose = decisionInputs('scheduled_ai_close', { session: '2026-12-04', regimeAsOf: '2026-12-03' })
+    expect(aiClose.inputs.find(i => i.output === 'market_regime')).toMatchObject({ asOf: '2026-12-04' })
+    expect(decisionInputs('scheduled_ai_open').inputs.some(i => i.output === 'market_regime')).toBe(false)
+  })
+
   it('records inputs beside the caller details without changing them', async () => {
     db.marketRegime = { findFirst: async () => ({ asOf: new Date('2026-12-03T00:00:00Z') }) }
     await recordBotEvaluation({ prismaClient: db, botId: 'b1', portfolioId: 'p1', session: '2026-12-04', evaluationKind: 'scheduled_rule',
