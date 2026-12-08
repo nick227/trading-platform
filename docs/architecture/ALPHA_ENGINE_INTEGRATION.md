@@ -246,6 +246,25 @@ Original-source research (Eleanor, Maya, Adrian, Victor, Claire, Julian) reads S
 Its Alpha Engine reads (security metadata, Victor's `macro_series` table and macro regime studies, Claire's industry benchmarks, Julian's completed experiments, contradictions and discoveries) are optional
 reference data and never gate it.
 
+### Original-source evidence telemetry (P3)
+Original-source analysts write their evidence to `ResearchLedgerEvidence` through their own pipeline, not through
+`ResearchRun.evidence`. `/usage` counts their Alpha Engine use from those rows. The contract with that pipeline is
+`provenance.url = alpha-engine://<path>` on any item derived from an Alpha Engine read:
+
+| Path | Output | Writer today |
+|---|---|---|
+| `api/research/experiments` | `commissioned_experiments` | Julian |
+| `api/research/contradictions` | `contradictions` | Julian |
+| `api/research/discoveries` | `discoveries` | Julian |
+| `api/research/data/macro_series` | `macro_series` | Victor (when he uses Alpha Engine's rows) |
+| `api/research/macro` | `macro_regime_studies` | not yet marked |
+| `api/research/industries` | `industry_benchmarks` | not yet marked (Claire reads it) |
+
+- **Counting:** each analyst, session and output counts as offered once. An item counts as cited when it was kept,
+  and as withheld when its class is `rejected` or `absent`.
+- **Open gap:** Claire's and Victor's regime-study reads leave no marker, so their use shows only in the observed
+  reads, not as citations.
+
 ### Regime timing (observational)
 - **What the risk gate reads:** the 4:15 PM ET snapshot, before Alpha Engine ingests the day, so on session S it sees
   the regime as of S-1.
