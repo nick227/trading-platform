@@ -86,48 +86,6 @@ export class RiskManager {
     return await this.refactored.getRiskReport(portfolioId)
   }
 
-  // Risk dashboard (delegates to RiskDashboard)
-  async getRiskDashboard(portfolioId) {
-    return await this.refactored.getRiskDashboard(portfolioId)
-  }
-
-  // Regime-aware risk (delegates to RegimeAwareRisk)
-  async getRegimeAdjustedRiskSettings(portfolioId, symbols) {
-    return await this.refactored.getRegimeAdjustedRiskSettings(portfolioId, symbols)
-  }
-
-  // Capital allocation (delegates to CapitalAllocator)
-  async getOptimalAllocation(portfolioId) {
-    return await this.refactored.getOptimalAllocation(portfolioId)
-  }
-
-  // Bot leaderboard (delegates to BotLeaderboard)
-  async getLeaderboard(portfolioId, timeframe) {
-    return await this.refactored.getLeaderboard(portfolioId, timeframe)
-  }
-
-  async compareBots(portfolioId, botId1, botId2, timeframe) {
-    return await this.refactored.compareBots(portfolioId, botId1, botId2, timeframe)
-  }
-
-  // Bot degradation detection (delegates to BotDegradationDetector)
-  async startDegradationMonitoring() {
-    return await this.refactored.startDegradationMonitoring()
-  }
-
-  async getDegradationReport(portfolioId) {
-    return await this.refactored.getDegradationReport(portfolioId)
-  }
-
-  // Risk outcome analysis (delegates to RiskOutcomeAnalyzer)
-  async analyzeRiskOutcomes(portfolioId, timeframe) {
-    return await this.refactored.analyzeRiskOutcomes(portfolioId, timeframe)
-  }
-
-  async exportTrainingData(portfolioId, timeframe) {
-    return await this.refactored.exportTrainingData(portfolioId, timeframe)
-  }
-
   // Service health and management
   async getServiceHealth() {
     return await this.refactored.getServiceHealth()
