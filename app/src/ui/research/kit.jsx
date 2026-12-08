@@ -94,23 +94,34 @@ export function Citations({ items }) {
   if (!items?.length) return <p className="rk-empty">This publication cites no evidence.</p>
   return (
     <ol className="rk-citations" data-testid="rk-citations">
-      {items.map((c, i) => (
-        <li key={i}>
-          <div>
-            <p className="rk-cite__title">
-              {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
-                : c.link?.startsWith('/alpha-engine/') ? <Link to={c.link}>{c.title}</Link> : c.title}
-            </p>
-            {c.summary ? <p className="rk-cite__summary">{tidyNumbers(c.summary)}</p> : null}
-            <p className="rk-meta">
-              <span className={`rk-rel rk-rel--${c.relation}`}>{REL[c.relation] ?? c.relation}</span>
-              {' · '}{SOURCE[c.sourceKind] ?? c.sourceKind}{c.evidenceClass && CLASS[c.evidenceClass] ? `, ${CLASS[c.evidenceClass]}` : ''}
-              {c.session ? ` · ${sessionDate(c.session, { year: true })}` : ''}
-              {c.note ? ` · ${c.note}` : ''}
-            </p>
-          </div>
-        </li>
-      ))}
+      {items.map((c, i) => {
+        const cleanSummary = c.summary ? tidyNumbers(c.summary).replace(/\s+/g, ' ').trim() : ''
+        const isLong = cleanSummary.length > 320
+        const preview = isLong ? `${cleanSummary.slice(0, 320).replace(/\s+\S*$/, '')}…` : cleanSummary
+        return (
+          <li key={i}>
+            <div>
+              <p className="rk-cite__title">
+                {c.url ? <a href={c.url} target="_blank" rel="noreferrer">{c.title}</a>
+                  : c.link?.startsWith('/alpha-engine/') ? <Link to={c.link}>{c.title}</Link> : c.title}
+              </p>
+              {preview ? <p className="rk-cite__summary">{preview}</p> : null}
+              {isLong ? (
+                <details className="rk-cite__more">
+                  <summary className="rk-meta">Read full excerpt</summary>
+                  <p className="rk-cite__summary">{cleanSummary}</p>
+                </details>
+              ) : null}
+              <p className="rk-meta">
+                <span className={`rk-rel rk-rel--${c.relation}`}>{REL[c.relation] ?? c.relation}</span>
+                {' · '}{SOURCE[c.sourceKind] ?? c.sourceKind}{c.evidenceClass && CLASS[c.evidenceClass] ? `, ${CLASS[c.evidenceClass]}` : ''}
+                {c.session ? ` · ${sessionDate(c.session, { year: true })}` : ''}
+                {c.note ? ` · ${c.note}` : ''}
+              </p>
+            </div>
+          </li>
+        )
+      })}
     </ol>
   )
 }

@@ -89,4 +89,21 @@ describe('research publications', () => {
     expect(screen.getByTestId('source-provenance-details').textContent).toMatch(/6 claims checked against cited sources/)
     expect(screen.getByTestId('source-provenance-details').textContent).toMatch(/Source ref fred:DGS10:2026-12-04:5\.01/)
   })
+
+  it('splits semicolon-delimited basis into bullet points and clamps long excerpts', async () => {
+    const longExcerpt = 'Item 7 MD&A overview. '.repeat(25).trim()
+    vi.spyOn(api, 'getPublication').mockResolvedValue({
+      ...PUB,
+      id: 'b1',
+      slug: 'basis-bullets',
+      symbol: 'COST',
+      basis: 'Net sales grew 11%.; Membership fee income remained resilient.',
+      corrections: [],
+      citations: [{ relation: 'supports', title: 'COST 10-K', summary: longExcerpt, sourceKind: 'filing', evidenceClass: 'measured', session: '2026-12-07' }],
+    })
+    at('/research/b1/basis-bullets')
+    const basis = await screen.findByTestId('publication-basis')
+    expect(basis.querySelectorAll('li').length).toBe(2)
+    expect(screen.getByText('Read full excerpt')).toBeTruthy()
+  })
 })
