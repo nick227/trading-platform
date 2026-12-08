@@ -21,6 +21,16 @@ export const ALLOWED_SOURCE_HOSTS = Object.freeze([
 
 const PRIVATE_OR_LOCAL_HOST = /^(localhost|127\.\d+\.\d+\.\d+|10\.\d+\.\d+\.\d+|192\.168\.\d+\.\d+|172\.(1[6-9]|2\d|3[01])\.\d+\.\d+|169\.254\.\d+\.\d+|0\.0\.0\.0|\[?::1\]?|\[?fe80:.*\]?)$/i
 
+/**
+ * Direct SEC/FRED/news/etc. fetches are allowed on Railway (auto) or when explicitly opted in.
+ * Local development defaults to denied so TradeLoom consumes Alpha Engine instead.
+ */
+export function allowDirectExternalAcquisition(env = process.env) {
+  if (env?.ALLOW_DIRECT_EXTERNAL_ACQUISITION === 'true') return true
+  if (env?.ALLOW_DIRECT_EXTERNAL_ACQUISITION === 'false') return false
+  return Boolean(env?.RAILWAY_ENVIRONMENT || env?.RAILWAY_ENVIRONMENT_ID)
+}
+
 const INJECTION_LINE_PATTERNS = [
   /^\s*(system|assistant|developer|user)\s*:/i,
   /<\|im_start\|>|<\|im_end\|>|<\|system\|>|<\|endoftext\|>/i,
@@ -69,8 +79,12 @@ export async function safeFetchExternal(rawUrl, {
   headers = {},
   timeoutMs = 10000,
   maxRedirects = 3,
-  fetchImpl = globalThis.fetch
+  fetchImpl = globalThis.fetch,
+  env = process.env
 } = {}) {
+  if (!allowDirectExternalAcquisition(env)) {
+    throw new Error('Direct external acquisition is disabled outside Railway')
+  }
   let currentUrl = assertSafeSourceUrl(rawUrl, allowedHosts)
   for (let hop = 0; hop <= maxRedirects; hop++) {
     const response = await fetchImpl(currentUrl, {

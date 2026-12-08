@@ -3,6 +3,7 @@
  * Retrieves verified regulatory filings (10-K, 10-Q, 8-K) from SEC EDGAR.
  * All URLs are strictly on sec.gov and point-in-time filtered against session boundaries.
  */
+import { allowDirectExternalAcquisition } from '../../researchSources/sourceSecurity.js'
 
 const MAX_ROWS = 25
 const MAX_TEXT_LEN = 1200
@@ -227,6 +228,10 @@ export async function fetchSecFilingsEvidence({
       console.warn('[secFilingsEvidenceFetcher] injected client failed:', err?.message ?? err)
       return []
     }
+  }
+
+  if (!allowDirectExternalAcquisition(env)) {
+    return []
   }
 
   const userAgent = env.SEC_EDGAR_USER_AGENT || 'TradeLoom-Research/2.0 (compliance@tradeloom.internal)'

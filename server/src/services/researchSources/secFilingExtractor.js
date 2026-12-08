@@ -253,7 +253,8 @@ export async function fetchAndExtractSecFiling({
     allowedHosts: ['www.sec.gov', 'data.sec.gov'],
     headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml,text/plain' },
     timeoutMs: 12000,
-    fetchImpl
+    fetchImpl,
+    env
   })
   if (!response.ok) {
     throw new Error(`SEC filing fetch failed (${response.status}) for ${accession}`)
@@ -301,7 +302,8 @@ export async function fetchSec8KExhibits({
     allowedHosts: ['www.sec.gov'],
     headers: { 'User-Agent': userAgent, Accept: 'application/json' },
     timeoutMs: 8000,
-    fetchImpl
+    fetchImpl,
+    env
   }).catch(() => null)
   if (!idxRes?.ok) return []
 
@@ -322,7 +324,8 @@ export async function fetchSec8KExhibits({
       allowedHosts: ['www.sec.gov'],
       headers: { 'User-Agent': userAgent, Accept: 'text/html,application/xhtml+xml,text/plain' },
       timeoutMs: 10000,
-      fetchImpl
+      fetchImpl,
+      env
     }).catch(() => null)
     if (!res?.ok) continue
     const rawHtml = await res.text()

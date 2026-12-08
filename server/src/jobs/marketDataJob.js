@@ -93,7 +93,12 @@ export async function runMarketDataJob({ db = prisma, engine = engineClient, now
   }
 }
 export function startMarketDataJob() {
-  if (timer || process.env.ENABLE_MARKET_DATA_SCHEDULER === 'false') return
+  if (timer) return
+  const env = process.env
+  const onRailway = Boolean(env.RAILWAY_ENVIRONMENT || env.RAILWAY_ENVIRONMENT_ID)
+  const enabled = env.ENABLE_MARKET_DATA_SCHEDULER === 'true'
+    || (onRailway && env.ENABLE_MARKET_DATA_SCHEDULER !== 'false')
+  if (!enabled) return
   const tick = () => runMarketDataJob().catch(error => console.error('[marketDataJob]', error.message))
   timer = setInterval(tick, 60_000)
   timer.unref?.()

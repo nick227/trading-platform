@@ -189,8 +189,15 @@ promotion record. Lab code and data stay out of the production lifecycle until t
 | **P7** | Duplicate calculation **audit** | Claude | Ownership documented; discrepancies measured (regime, SMA, stock scoring, portfolio risk); **no replacement** | Unchanged |
 | **P8** | AE interface redesign (Sessions, Models, Validation, Laboratory) | Claude | Built on P1–P3 (+P6 manifest); calculation vs finding visible at a glance | Unchanged |
 
+**Simplified acquisition fix (2026-12-07):**
+[Data acquisition policy](DATA_ACQUISITION_POLICY.md) is one small MR, separate from P6 science:
+local TradeLoom points `ENGINE_URL` at Railway Alpha Engine, denies direct SEC/FRED/news locally, keeps
+local paid AI and research workflows off, and leaves Railway’s research/AI/acquisition settings unchanged.
+Also fixes live-bars partial-refresh retries. Original P6 exit criterion (`build_id`, `study_period`,
+`data_through`) remains independent.
+
 **Ordering and parallel work:**
-- **Sequence:** P0 → P1 → P2 → P3, then P4–P7 in parallel where owners differ.
+- **Sequence:** P0 → P1 → P2 → P3, then P4/P5 and independent P7 work. This acquisition fix is not gated on P3–P5 acceptance.
 - **Before P1:** the removal of the stock page's discarded recommendation fetch can ship (it passes §7 trivially).
 - **Alongside P3:** the TP simulation methodology evaluation (§5.1, item 4) is read-only and can run in parallel. It
   overlaps P3's "reproducible from recorded inputs".

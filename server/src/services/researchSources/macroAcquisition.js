@@ -11,7 +11,7 @@
  *    BLS Public API v2, US Treasury Fiscal Data, Federal Reserve FOMC RSS) with
  *    deterministic period-over-period and revision calculations.
  */
-import { safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
+import { allowDirectExternalAcquisition, safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
 
 const FRED_SERIES_META = Object.freeze({
   FEDFUNDS: { title: 'Effective Federal Funds Rate', unit: 'PCT', frequency: 'monthly' },
@@ -203,6 +203,10 @@ export async function acquireMacroReleases({
   const ae = await acquireAlphaEngineMacroContext({ engine, asOfSession })
   const candidates = []
   const errors = []
+  const allowOfficial = allowDirectExternalAcquisition(env)
+  if (!allowOfficial) {
+    errors.push('Official macro fallbacks disabled outside Railway; using Alpha Engine only.')
+  }
 
   const priorByObsKey = new Map()
   for (const obs of priorObservations) {
@@ -211,7 +215,7 @@ export async function acquireMacroReleases({
     }
   }
 
-  // 1. FRED / ALFRED series (reuse AE macro_series if FRED_API_KEY unset and AE has observations; otherwise fetch official FRED/ALFRED)
+  // 1. Prefer AE macro_series; official FRED/ALFRED only when direct acquisition is allowed.
   const fredKey = String(env?.FRED_API_KEY || '').trim()
   const fredTargets = ['UNRATE', 'FEDFUNDS', 'DGS10', 'T10Y2Y']
   for (const seriesId of fredTargets) {
@@ -220,20 +224,7 @@ export async function acquireMacroReleases({
     let url = `https://fred.stlouisfed.org/graph/fredgraph.csv?id=${seriesId}&cosd=2024-01-01`
     let sourceKind = 'fred_alfred'
 
-    if (fredKey) {
-      const apiUrl = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${encodeURIComponent(fredKey)}&file_type=json&sort_order=desc&limit=15`
-      try {
-        const res = await safeFetchExternal(apiUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' } })
-        if (res.ok) {
-          rows = parseFredApiPayload(await res.json(), seriesId)
-          url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}`
-        }
-      } catch (err) {
-        errors.push(`FRED API ${seriesId}: ${redactApiKey(err?.message ?? err)}`)
-      }
-    }
-
-    if (rows.length === 0 && Array.isArray(ae.engineSeries[seriesId]) && ae.engineSeries[seriesId].length > 0) {
+    if (Array.isArray(ae.engineSeries[seriesId]) && ae.engineSeries[seriesId].length > 0) {
       rows = ae.engineSeries[seriesId].map(r => ({
         ...r,
         realtimeStart: r.fetchedAt ? String(r.fetchedAt).slice(0, 10) : null,
@@ -243,9 +234,23 @@ export async function acquireMacroReleases({
       url = 'alpha-engine://api/research/data/macro_series'
     }
 
-    if (rows.length === 0) {
+    if (rows.length === 0 && allowOfficial && fredKey) {
+      const apiUrl = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}&api_key=${encodeURIComponent(fredKey)}&file_type=json&sort_order=desc&limit=15`
       try {
-        const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' } })
+        const res = await safeFetchExternal(apiUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
+        if (res.ok) {
+          rows = parseFredApiPayload(await res.json(), seriesId)
+          url = `https://api.stlouisfed.org/fred/series/observations?series_id=${seriesId}`
+          sourceKind = 'fred_alfred'
+        }
+      } catch (err) {
+        errors.push(`FRED API ${seriesId}: ${redactApiKey(err?.message ?? err)}`)
+      }
+    }
+
+    if (rows.length === 0 && allowOfficial) {
+      try {
+        const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
         if (res.ok) rows = parseFredCsvText(await res.text(), seriesId)
       } catch (err) {
         errors.push(`FRED CSV ${seriesId}: ${redactApiKey(err?.message ?? err)}`)
@@ -288,11 +293,11 @@ export async function acquireMacroReleases({
   }
 
   // 2. BLS Public Data API v2 (CPI-U & Nonfarm Payrolls)
-  for (const seriesId of ['CUSR0000SA0', 'CES0000000001']) {
+  for (const seriesId of (allowOfficial ? ['CUSR0000SA0', 'CES0000000001'] : [])) {
     const meta = BLS_SERIES_META[seriesId]
     const url = `https://api.bls.gov/publicAPI/v2/timeseries/data/${seriesId}`
     try {
-      const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' } })
+      const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
       if (res.ok) {
         const parsed = parseBlsApiPayload(await res.json(), seriesId)
           .filter(r => !asOfSession || r.observationDate <= asOfSession)
@@ -335,86 +340,90 @@ export async function acquireMacroReleases({
   }
 
   // 3. US Treasury Fiscal Data (Average Interest Rates on Treasury Securities)
-  const treasuryUrl = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=25'
-  try {
-    const res = await safeFetchExternal(treasuryUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' } })
-    if (res.ok) {
-      const payload = await res.json()
-      const rows = (Array.isArray(payload?.data) ? payload.data : [])
-        .filter(r => r.security_desc === 'Total Marketable' && (!asOfSession || r.record_date <= asOfSession))
-        .sort((a, b) => String(a.record_date).localeCompare(String(b.record_date)))
-      if (rows.length > 0) {
-        const latest = rows[rows.length - 1]
-        const prev = rows.length >= 2 ? rows[rows.length - 2] : null
-        const val = Number(latest.avg_interest_rate_amt)
-        const prevVal = prev ? Number(prev.avg_interest_rate_amt) : null
-        if (Number.isFinite(val)) {
-          const seriesId = 'TREASURY_AVG_RATE_MKT'
-          const deltas = computeDeterministicDelta({ currentValue: val, priorValue: prevVal, unit: 'PCT' })
-          const prevKnown = priorByObsKey.get(`${seriesId}:${latest.record_date}`)
-          const revisionStatus = prevKnown == null ? 'initial' : (Math.abs(prevKnown - val) > 1e-6 ? 'revised' : 'unchanged')
-          const summary = `US Treasury Average Interest Rate on Total Marketable Debt: ${val}% as of ${latest.record_date} (${revisionStatus}${deltas.deltaAbs != null ? `; prior ${prevVal}%, change ${deltas.bpsChange > 0 ? '+' : ''}${deltas.bpsChange} bps` : ''}).`
+  if (allowOfficial) {
+    const treasuryUrl = 'https://api.fiscaldata.treasury.gov/services/api/fiscal_service/v2/accounting/od/avg_interest_rates?sort=-record_date&page[size]=25'
+    try {
+      const res = await safeFetchExternal(treasuryUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
+      if (res.ok) {
+        const payload = await res.json()
+        const rows = (Array.isArray(payload?.data) ? payload.data : [])
+          .filter(r => r.security_desc === 'Total Marketable' && (!asOfSession || r.record_date <= asOfSession))
+          .sort((a, b) => String(a.record_date).localeCompare(String(b.record_date)))
+        if (rows.length > 0) {
+          const latest = rows[rows.length - 1]
+          const prev = rows.length >= 2 ? rows[rows.length - 2] : null
+          const val = Number(latest.avg_interest_rate_amt)
+          const prevVal = prev ? Number(prev.avg_interest_rate_amt) : null
+          if (Number.isFinite(val)) {
+            const seriesId = 'TREASURY_AVG_RATE_MKT'
+            const deltas = computeDeterministicDelta({ currentValue: val, priorValue: prevVal, unit: 'PCT' })
+            const prevKnown = priorByObsKey.get(`${seriesId}:${latest.record_date}`)
+            const revisionStatus = prevKnown == null ? 'initial' : (Math.abs(prevKnown - val) > 1e-6 ? 'revised' : 'unchanged')
+            const summary = `US Treasury Average Interest Rate on Total Marketable Debt: ${val}% as of ${latest.record_date} (${revisionStatus}${deltas.deltaAbs != null ? `; prior ${prevVal}%, change ${deltas.bpsChange > 0 ? '+' : ''}${deltas.bpsChange} bps` : ''}).`
+            candidates.push({
+              releaseKey: `treasury:avg_interest_rates:${latest.record_date}:${val}`,
+              seriesId,
+              title: `US Treasury Avg Interest Rate (${latest.record_date})`,
+              sourceKind: 'treasury_fiscaldata',
+              url: treasuryUrl,
+              observationDate: latest.record_date,
+              releaseDate: latest.record_date,
+              vintageDate: retrievedAt.slice(0, 10),
+              revisionStatus,
+              priorVintageValue: revisionStatus === 'revised' ? prevKnown : null,
+              value: val,
+              priorValue: prevVal,
+              ...deltas,
+              unit: 'PCT',
+              evidenceSnapshot: summary,
+              contentSha256: sha256Hex(summary),
+              retrievedAt
+            })
+          }
+        }
+      }
+    } catch (err) {
+      errors.push(`Treasury Fiscal Data: ${err?.message ?? err}`)
+    }
+  }
+
+  // 4. Federal Reserve FOMC Monetary Policy Press Releases RSS
+  if (allowOfficial) {
+    const fomcUrl = 'https://www.federalreserve.gov/feeds/press_monetary.xml'
+    try {
+      const res = await safeFetchExternal(fomcUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
+      if (res.ok) {
+        const items = parseFomcRssXml(await res.text())
+          .filter(it => !asOfSession || it.releaseDate <= asOfSession)
+        if (items.length > 0) {
+          const latest = items[0]
+          const summary = `Federal Reserve Monetary Policy Release (${latest.releaseDate}): ${latest.title}. ${latest.description}`.trim()
           candidates.push({
-            releaseKey: `treasury:avg_interest_rates:${latest.record_date}:${val}`,
-            seriesId,
-            title: `US Treasury Avg Interest Rate (${latest.record_date})`,
-            sourceKind: 'treasury_fiscaldata',
-            url: treasuryUrl,
-            observationDate: latest.record_date,
-            releaseDate: latest.record_date,
-            vintageDate: retrievedAt.slice(0, 10),
-            revisionStatus,
-            priorVintageValue: revisionStatus === 'revised' ? prevKnown : null,
-            value: val,
-            priorValue: prevVal,
-            ...deltas,
-            unit: 'PCT',
+            releaseKey: `fomc:${latest.releaseDate}:${sha256Hex(latest.title).slice(0, 8)}`,
+            seriesId: 'FED_FOMC_RELEASE',
+            title: `FOMC Release (${latest.releaseDate}): ${latest.title}`.slice(0, 180),
+            sourceKind: 'fed_fomc',
+            url: latest.link || fomcUrl,
+            observationDate: latest.releaseDate,
+            releaseDate: latest.releaseDate,
+            vintageDate: latest.releaseDate,
+            revisionStatus: 'initial',
+            priorVintageValue: null,
+            value: null,
+            priorValue: null,
+            deltaAbs: null,
+            deltaPct: null,
+            bpsChange: null,
+            unit: 'TEXT',
             evidenceSnapshot: summary,
             contentSha256: sha256Hex(summary),
             retrievedAt
           })
         }
       }
+    } catch (err) {
+      errors.push(`FOMC RSS: ${err?.message ?? err}`)
     }
-  } catch (err) {
-    errors.push(`Treasury Fiscal Data: ${err?.message ?? err}`)
-  }
-
-  // 4. Federal Reserve FOMC Monetary Policy Press Releases RSS
-  const fomcUrl = 'https://www.federalreserve.gov/feeds/press_monetary.xml'
-  try {
-    const res = await safeFetchExternal(fomcUrl, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' } })
-    if (res.ok) {
-      const items = parseFomcRssXml(await res.text())
-        .filter(it => !asOfSession || it.releaseDate <= asOfSession)
-      if (items.length > 0) {
-        const latest = items[0]
-        const summary = `Federal Reserve Monetary Policy Release (${latest.releaseDate}): ${latest.title}. ${latest.description}`.trim()
-        candidates.push({
-          releaseKey: `fomc:${latest.releaseDate}:${sha256Hex(latest.title).slice(0, 8)}`,
-          seriesId: 'FED_FOMC_RELEASE',
-          title: `FOMC Release (${latest.releaseDate}): ${latest.title}`.slice(0, 180),
-          sourceKind: 'fed_fomc',
-          url: latest.link || fomcUrl,
-          observationDate: latest.releaseDate,
-          releaseDate: latest.releaseDate,
-          vintageDate: latest.releaseDate,
-          revisionStatus: 'initial',
-          priorVintageValue: null,
-          value: null,
-          priorValue: null,
-          deltaAbs: null,
-          deltaPct: null,
-          bpsChange: null,
-          unit: 'TEXT',
-          evidenceSnapshot: summary,
-          contentSha256: sha256Hex(summary),
-          retrievedAt
-        })
-      }
-    }
-  } catch (err) {
-    errors.push(`FOMC RSS: ${err?.message ?? err}`)
   }
 
   const pitCandidates = candidates.filter(c => !asOfSession || (c.observationDate <= asOfSession && c.releaseDate <= asOfSession && c.vintageDate <= asOfSession))

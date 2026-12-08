@@ -11,7 +11,7 @@
 import { fetchNewsEvidence } from '../ai/evidence/newsEvidenceFetcher.js'
 import { resolveSymbolCik } from './cikDirectory.js'
 import { fetchAndExtractSecFiling, fetchSec8KExhibits, SEC_PARSER_VERSION } from './secFilingExtractor.js'
-import { assertSafeSourceUrl, frameUntrustedEvidence, safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
+import { allowDirectExternalAcquisition, assertSafeSourceUrl, frameUntrustedEvidence, safeFetchExternal, sanitizeUntrustedText, sha256Hex } from './sourceSecurity.js'
 
 export const NEWS_PARSER_VERSION = 'alpaca-news-v1.0.0'
 export const NEWS_CACHE_TTL_MS = 30 * 24 * 60 * 60 * 1000
@@ -109,6 +109,10 @@ export async function acquireSecFilingSections({
   fetchImpl = globalThis.fetch,
   env = process.env
 }) {
+  if (!allowDirectExternalAcquisition(env)) {
+    return { symbol, resolved: null, filings: [], skippedReason: 'external_acquisition_disabled' }
+  }
+
   const resolved = await resolveSymbolCik(symbol, { p2DirectoryLookup, fetchImpl, env })
   if (!resolved) return { symbol, resolved: null, filings: [], skippedReason: 'cik_not_found' }
 
@@ -119,7 +123,8 @@ export async function acquireSecFilingSections({
     allowedHosts: ['data.sec.gov'],
     headers: { 'User-Agent': userAgent, Accept: 'application/json' },
     timeoutMs: 8000,
-    fetchImpl
+    fetchImpl,
+    env
   })
   if (!res.ok) return { symbol, resolved, filings: [], skippedReason: `sec_submissions_${res.status}` }
 

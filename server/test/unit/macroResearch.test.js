@@ -141,7 +141,7 @@ describe('AD3 Victor Macroeconomics & Release-Driven Acquisition', () => {
       engine,
       fetchImpl,
       modelClient,
-      env: {}
+      env: { ALLOW_DIRECT_EXTERNAL_ACQUISITION: 'true' }
     })
 
     expect(run1.triggered).toBe(true)
@@ -163,7 +163,7 @@ describe('AD3 Victor Macroeconomics & Release-Driven Acquisition', () => {
       processedAccessions: seen,
       engine,
       fetchImpl,
-      env: {}
+      env: { ALLOW_DIRECT_EXTERNAL_ACQUISITION: 'true' }
     })
     expect(run2.releases).toHaveLength(0)
   })
