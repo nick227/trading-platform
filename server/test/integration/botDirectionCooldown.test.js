@@ -58,7 +58,7 @@ const { clearSimulatedBrokers, SimulatedBroker } = await import('../../../worker
 const engine = await import('../../../worker/src/engine/botEngine.js')
 const worker = await import('../../../worker/src/queues/orderWorker.js')
 const { eligibilityConfig } = await import('../../../worker/src/risk/orderEligibility.js')
-const { replayTick } = await import('../../../worker/src/market/replayFeed.js')
+const { replayTick, resetReplayCloseCache } = await import('../../../worker/src/market/replayFeed.js')
 const { evaluateCooldown, resetCooldownCache } = await import('../../../worker/src/engine/rules/cooldown.js')
 const { getMarketHours, setMarketOpenState } = await import('../../../worker/src/market/calendar.js')
 const { simulationConfig } = await import('../../src/services/simulationService.js')
@@ -75,6 +75,7 @@ beforeAll(async () => {
 afterAll(async () => { vi.useRealTimers(); await app.close(); await new Promise((r) => server.close(r)) })
 
 beforeEach(async () => {
+  resetReplayCloseCache() // fixtures rewrite a session's bar between tests
   h.db.reset()
   h.alpacaConstructed = 0
   h.broker = new FakeBroker('direction')

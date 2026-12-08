@@ -46,7 +46,7 @@ const { clearSimulatedBrokers } = await import('../../../worker/src/broker/simul
 const engine = await import('../../../worker/src/engine/botEngine.js')
 const worker = await import('../../../worker/src/queues/orderWorker.js')
 const { eligibilityConfig } = await import('../../../worker/src/risk/orderEligibility.js')
-const { replayTick } = await import('../../../worker/src/market/replayFeed.js')
+const { replayTick, resetReplayCloseCache } = await import('../../../worker/src/market/replayFeed.js')
 const { setMarketOpenState } = await import('../../../worker/src/market/calendar.js')
 const { simulationConfig, currentSimSession, resetSimSessionCache, simulatedAccount } = await import('../../src/services/simulationService.js')
 const { waitForSchema } = await import('../../../worker/src/db/schemaGate.js')
@@ -71,6 +71,7 @@ function setSession(session, close, { at } = {}) {
 }
 
 beforeEach(async () => {
+  resetReplayCloseCache() // fixtures rewrite a session's bar between tests
   h.db.reset()
   clearSimulatedBrokers()
   engine.stopBotEngine()
