@@ -86,11 +86,7 @@ export default function SynthesisPage() {
 
       {(supList.length || negList.length || contraList.length) ? (
         <section className="aep-ed-section" aria-labelledby="syn-evidence-head">
-          <SectionHead
-            id="syn-evidence-head"
-            title="Studies behind this conclusion"
-            action={<Link to="/alpha-engine/graph">Explore in Knowledge Graph →</Link>}
-          />
+          <SectionHead id="syn-evidence-head" title="Studies behind this conclusion" />
           {supList.length ? (
             <div className="aep-ed-group">
               <p className="rk-label">Supporting evidence</p>

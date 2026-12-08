@@ -4,16 +4,18 @@ import { useSearchParams } from 'react-router-dom'
 const HorizonsTab = lazy(() => import('./HorizonsTab'))
 const MacroTab = lazy(() => import('./MacroTab'))
 const AnalogsTab = lazy(() => import('./AnalogsTab'))
+const BaseRatesView = lazy(() => import('./BaseRatesView'))
 
 const VIEWS = [
   { key: 'horizons', label: 'Time Horizons' },
   { key: 'macro', label: 'Economic Cycles' },
   { key: 'analogs', label: 'Historical Analogs' },
+  { key: 'base-rates', label: 'Base Rates' },
 ]
 
 /**
  * Unified Markets Research Surface (/alpha-engine/markets).
- * Lets readers switch cleanly between time horizons, economic cycles, and historical analogs.
+ * Lets readers switch cleanly between time horizons, economic cycles, historical analogs and base rates.
  */
 export default function MarketsTab({ initialView = 'horizons' }) {
   const [searchParams, setSearchParams] = useSearchParams()
@@ -43,7 +45,7 @@ export default function MarketsTab({ initialView = 'horizons' }) {
         ))}
       </div>
       <Suspense fallback={<div className="aep-skeleton" aria-hidden="true" />}>
-        {view === 'macro' ? <MacroTab /> : view === 'analogs' ? <AnalogsTab /> : <HorizonsTab />}
+        {view === 'macro' ? <MacroTab /> : view === 'analogs' ? <AnalogsTab /> : view === 'base-rates' ? <BaseRatesView /> : <HorizonsTab />}
       </Suspense>
     </div>
   )
