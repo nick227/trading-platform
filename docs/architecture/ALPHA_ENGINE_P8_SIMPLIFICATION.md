@@ -1,7 +1,8 @@
 # P8: Alpha Engine simplification proposal and capability inventory
 
-Status: **proposal for owner decision.** This replaces the four-section console proposal, which is withdrawn.
-Nothing is implemented. Facts are from `main` and production on 2026-12-08.
+Status: **approved 2026-12-08 and delivered as P8.1–P8.5** (§6). This replaces the four-section console proposal,
+which is withdrawn. The inventory below is the plan as approved; §6 records what shipped and §7 the decisions.
+The public tab called "Records" in this plan shipped as **Research**.
 
 ## 1. Goal
 
@@ -140,24 +141,32 @@ duplicate parts dropped) · **R** = remove (no destination needed: stated reason
 | Places showing validation | 3 (Accuracy, Evaluation, Potions) | 1 (Validation) |
 | Page components | 23 | 15 |
 
-## 6. Delivery (small PRs; behaviour-neutral until each step lands)
+## 6. Delivery
 
-| Step | Scope |
-|---|---|
-| P8.1 | Admin: one Alpha Engine page (Sessions, Schedule, Usage, Jobs, Findings ops); the public index stops switching to Jobs |
-| P8.2 | Validation: merge Evaluation and the method list into Accuracy; redirects |
-| P8.3 | Records: absorb Evidence, Pipeline and Graph filters; record page gains connected research, contradictions, study period and citations; redirects |
-| P8.4 | Markets gains Base rates; the header uses `sessions/latest` |
-| P8.5 | Removals in §4.3 (code and tests); the two unused endpoints through the P5 checks |
+| Step | PR | Shipped |
+|---|---|---|
+| P8.1 | #361 | Admin → Alpha Engine: Sessions, Schedule, Evidence usage, Jobs, Forward picks. Public tabs Overview · Research · Validation · Companies · Markets for everyone. `/overview`, `/jobs`, `/findings`, `/admin` redirect |
+| P8.2 | #362 | Validation: live methods (`GET /api/alpha-engine/public/methods`, from Alpha Engine's output inventory), ranges, horizons, baseline benchmarks, approaches tested (linked to Research), grading rubric once. Evaluation, Potions and `potions.json` removed; `/evaluation`, `/potions`, `/research` redirect |
+| P8.3 | #363 | Research: added topic filters (price ranges, forward strategy checks, base rates) with counts; lab rules and the directional-test table from Evidence. Evidence, Pipeline and Graph pages removed; `/evidence`, `/graph`, `/experiments` redirect. Base rates moved to Markets → Base Rates. Hard-coded fallback figures replaced by a dash; mobile title overflow fixed |
+| P8.4 | #364 | `/horizons`, `/macro`, `/analogs` redirect to Markets views, keeping the query. The header date comes from the session record |
+| P8.5 | (next PR) | Unused loaders, charts, CSS and `researchLedger.json` removed. `/stock/:ticker` and `/my-stocks` send `Deprecation` and log each call (P5 observation window); removal follows if nothing calls them |
 
-**Alpha Engine dependency:** the study period per finding (derived from its dataset's range). This is a small
-packaging change in Alpha Engine (P8.0); until it lands, records show the dataset range.
+**Not delivered, and why:**
+- **Per-record study period (P8.0):** needs an Alpha Engine packaging change. Record pages show the study period
+  when a record carries one, and the dataset otherwise.
+- **Per-record citations:** the P3/P4 usage report counts use per output, not per research record, so a record
+  can't yet say where TradeLoom cited it. That needs record ids in the evidence provenance.
+- **Contradictions on records:** already present, as "Contradicts" links in each record's connected research. No
+  separate section was added.
 
-## 7. Decisions for the owner
+## 7. Decisions (owner, 2026-12-08)
 
-1. **Tabs:** keep the five, renamed Overview, Records, Validation, Companies and Markets?
-2. **Admin findings:** should the research feed, closest to proven and not measured yet stay admin-only, or
-   become a public section of Validation?
-3. **Knowledge graph:** is it acceptable to remove it as a standalone page and keep it as connected research on
-   each record?
-4. **Methods list:** should Validation's method list replace the Potions page and its static JSON?
+1. **Tabs:** Overview, Research, Validation, Companies, Markets.
+2. **Companies:** kept, after checking what it adds beyond Stocks. Stocks (`/assets`) is a market-quote directory
+   (last, change, bid/ask, volume, watch), and its stock page links to the full research file. Companies is
+   fundamentals research: sector medians and spreads, cross-sector studies, and a 120-company peer table. They
+   share only search and identity.
+3. **Unevaluated forward picks:** admin-only.
+4. **Potions:** replaced by live methods and validation records.
+5. **Knowledge graph:** standalone page removed; relationships stay on each record as connected research.
+6. **Operations:** consolidated into the existing Admin interface.
