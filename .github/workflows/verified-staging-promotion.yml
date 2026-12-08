@@ -117,9 +117,22 @@ jobs:
       - name: Worker entrypoint syntax
         run: node --check worker/src/worker.js
 
+  # Marks a SHA as verified on main. The staging ruleset requires this check, so only commits that passed
+  # verification as a push to main can reach staging: a direct push of any other commit is rejected.
+  main-gate:
+    name: Verified main commit
+    needs: [frontend-build, frontend, backend]
+    if: >-
+      github.ref == 'refs/heads/main' &&
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - run: echo "Verified ${GITHUB_SHA} on main"
+
   promote:
     name: Fast-forward main to staging
-    needs: [frontend-build, frontend, backend]
+    needs: [frontend-build, frontend, backend, main-gate]
     if: >-
       github.ref == 'refs/heads/main' &&
       (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
