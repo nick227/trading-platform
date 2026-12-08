@@ -7,21 +7,41 @@ import { profilePath } from '../community/paths'
 import { ANALYSTS } from '../../ui/research/analysts'
 
 
-/** Every published finding, newest first, filterable by analyst. */
+const PAGE_SIZE = 24
+
+/** Every published finding, newest first, filterable by analyst with bounded pagination. */
 export default function ResearchIndexPage() {
   const [params, setParams] = useSearchParams()
   const handle = params.get('analyst') || null
   const symbol = (params.get('symbol') || '').trim().toUpperCase() || null
-  const [state, setState] = useState({ status: 'loading', items: [] })
+  const [state, setState] = useState({ status: 'loading', items: [], hasMore: false, loadingMore: false })
   useEffect(() => { pageTitleService.setTitle('Research') }, [])
   useEffect(() => {
     let live = true
-    setState(s => ({ ...s, status: 'loading' }))
-    Promise.resolve().then(() => listPublications({ ...(handle ? { handle } : {}), ...(symbol ? { symbol } : {}) }))
-      .then(items => { if (live) setState({ status: 'ready', items: Array.isArray(items) ? items : [] }) })
-      .catch(() => { if (live) setState({ status: 'error', items: [] }) })
+    setState(s => ({ ...s, status: 'loading', hasMore: false }))
+    Promise.resolve().then(() => listPublications({ limit: PAGE_SIZE, offset: 0, ...(handle ? { handle } : {}), ...(symbol ? { symbol } : {}) }))
+      .then(items => {
+        if (!live) return
+        const list = Array.isArray(items) ? items : []
+        setState({ status: 'ready', items: list, hasMore: list.length === PAGE_SIZE, loadingMore: false })
+      })
+      .catch(() => { if (live) setState({ status: 'error', items: [], hasMore: false, loadingMore: false }) })
     return () => { live = false }
   }, [handle, symbol])
+  const loadMore = () => {
+    if (state.loadingMore || !state.hasMore) return
+    setState(s => ({ ...s, loadingMore: true }))
+    Promise.resolve().then(() => listPublications({ limit: PAGE_SIZE, offset: state.items.length, ...(handle ? { handle } : {}), ...(symbol ? { symbol } : {}) }))
+      .then(items => {
+        const next = Array.isArray(items) ? items : []
+        setState(s => {
+          const seen = new Set(s.items.map(x => x.id))
+          const merged = [...s.items, ...next.filter(x => !seen.has(x.id))]
+          return { status: 'ready', items: merged, hasMore: next.length === PAGE_SIZE, loadingMore: false }
+        })
+      })
+      .catch(() => setState(s => ({ ...s, loadingMore: false })))
+  }
   const [lead, ...rest] = state.items
   const pick = h => setParams(current => {
     const next = new URLSearchParams(current)
@@ -62,6 +82,13 @@ export default function ResearchIndexPage() {
         <>
           <div className="rk-index__lead"><Teaser item={lead} variant="lead" /></div>
           {rest.length > 0 && <div className="rk-grid rk-index__rest">{rest.map(item => <Teaser key={item.id} item={item} variant="standard" />)}</div>}
+          {state.hasMore ? (
+            <p className="rk-meta" style={{ marginTop: '24px' }}>
+              <button type="button" className="rk-btn" disabled={state.loadingMore} onClick={loadMore}>
+                {state.loadingMore ? 'Loading…' : 'Load older publications'}
+              </button>
+            </p>
+          ) : null}
         </>
       ) : null}
     </main>

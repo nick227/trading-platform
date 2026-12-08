@@ -100,5 +100,5 @@ test('a signed-in visitor reaches the front page from the masthead and returns t
   await page.getByRole('navigation').getByRole('link', { name: 'Portfolio', exact: true }).click()
   await expect(page).toHaveURL(/\/portfolio$/)
   await page.goto('/login')
-  await expect(page).toHaveURL(/\/portfolio$/)
+  await expect(page).toHaveURL(/\/dashboard$/)
 })

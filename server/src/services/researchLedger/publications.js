@@ -72,17 +72,19 @@ async function card(prismaClient, e) {
   }
 }
 
-/** Published findings, newest first. Filter by author handle or symbol. */
-export async function listPublications({ handle = null, symbol = null, limit = null, before = null } = {}, { prismaClient = prisma } = {}) {
+/** Published findings, newest first. Filter by author handle or symbol with bounded pagination. */
+export async function listPublications({ handle = null, symbol = null, limit = 20, offset = 0, before = null } = {}, { prismaClient = prisma } = {}) {
   const visible = await visibleHandles(prismaClient)
   const owners = handle ? (visible.has(handle) ? [handle] : []) : [...visible]
   if (!owners.length) return []
-  const take = limit != null && Number.isFinite(Number(limit)) && Number(limit) > 0 ? Math.floor(Number(limit)) : undefined
+  const take = Math.min(Math.max(Number(limit) || 20, 1), 50)
+  const skip = Math.max(Math.floor(Number(offset) || 0), 0)
   const rows = await prismaClient.researchLedgerEntry.findMany({
     where: { ownerKind: AGENT, ownerId: { in: owners }, kind: 'finding', status: 'published',
       ...(symbol ? { symbol: String(symbol).toUpperCase() } : {}), ...(before ? { openedSession: { lt: before } } : {}) },
     orderBy: [{ openedSession: 'desc' }, { createdAt: 'desc' }],
-    ...(take ? { take } : {})
+    take,
+    ...(skip > 0 ? { skip } : {})
   })
   return Promise.all(rows.map(r => card(prismaClient, r)))
 }

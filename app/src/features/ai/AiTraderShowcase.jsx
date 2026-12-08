@@ -17,7 +17,7 @@ export const AI_ANALYSTS = [
   { handle: 'marcus', name: 'Marcus', focus: 'Critical review' },
 ]
 
-export function AiAnalystRoster({ selectedHandle, onSelect, publications = [], perspectives = [], debates = [] }) {
+export function AiAnalystRoster({ selectedHandle, onSelect, publications = [], perspectives = [], debates = [], counts = {} }) {
   const selected = AI_ANALYSTS.find((a) => a.handle === selectedHandle) || AI_ANALYSTS[0]
   const latestByAuthor = new Map()
   const countByAuthor = new Map()
@@ -41,7 +41,7 @@ export function AiAnalystRoster({ selectedHandle, onSelect, publications = [], p
         {AI_ANALYSTS.map((analyst) => {
           const isSelected = analyst.handle === selected.handle
           const latest = latestByAuthor.get(analyst.handle)
-          const pubCount = countByAuthor.get(analyst.handle) || 0
+          const pubCount = counts[analyst.handle]?.findings ?? countByAuthor.get(analyst.handle) ?? 0
           const persp = perspectiveByHandle.get(analyst.handle)
           let statusLine
           if (analyst.handle === 'marcus') {
@@ -101,10 +101,10 @@ export function AiAnalystRoster({ selectedHandle, onSelect, publications = [], p
                 </li>
               ))}
             </ul>
-            {allSelectedPubs.length > 3 && (
+            {((counts[selected.handle]?.findings ?? allSelectedPubs.length) > 3) && (
               <p className="rk-meta">
                 <Link className="rk-link" to={`/research?analyst=${encodeURIComponent(selected.handle)}`}>
-                  All {allSelectedPubs.length} publications by {selected.name} →
+                  All {counts[selected.handle]?.findings ?? allSelectedPubs.length} publications by {selected.name} →
                 </Link>
               </p>
             )}
