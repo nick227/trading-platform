@@ -116,12 +116,9 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     if (!e) return []
     const sourceKind = citationSourceKind(e)
     const rawRef = e.sourceRef ?? e.provenance?.sourceRef ?? e.provenance?.accession ?? null
-    const secAccession = e.provenance?.accession && !NON_SEC_SOURCE_RE.test(e.provenance.accession)
-      ? e.provenance.accession
-      : (sourceKind === 'filing' && rawRef && !NON_SEC_SOURCE_RE.test(rawRef) ? rawRef : null)
     return [{ relation: l.relation, note: citationNote(l.note, e), title: e.title, summary: e.summary ?? null, sourceKind,
       evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
-      accession: secAccession,
+      accession: e.provenance?.accession ?? e.sourceRef ?? null,
       sourceRef: rawRef,
       extractionCompleteness: e.provenance?.extractionCompleteness ?? null,
       parserVersion: e.provenance?.parserVersion ?? null,

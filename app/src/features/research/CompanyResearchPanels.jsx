@@ -105,8 +105,9 @@ export function CorporateDevelopmentsList({ publications = [], maxItems = 5 }) {
  */
 export function SourceProvenanceDetails({ verification = null, citations = [] }) {
   const list = Array.isArray(citations) ? citations : []
+  const isSecRef = ref => Boolean(ref) && !/^(fred|bls|treasury|fomc|ae_contra|ae_disc|ae_):/i.test(String(ref))
   const sourceCitations = list.filter(c => c.accession || c.sourceRef || c.extractionCompleteness || c.parserVersion)
-  const hasSecFiling = list.some(c => c.sourceKind === 'filing' || c.accession)
+  const hasSecFiling = list.some(c => c.sourceKind === 'filing' || isSecRef(c.accession))
   if (!verification?.marcusReviewed && sourceCitations.length === 0) return null
   return (
     <div className="rk-source-meta" data-testid="source-provenance-details">
@@ -121,11 +122,15 @@ export function SourceProvenanceDetails({ verification = null, citations = [] })
         <ul className="rk-meta">
           {verification?.analystModel ? <li>Analyst model: {verification.analystModel}</li> : null}
           {verification?.marcusModel ? <li>Reviewer model: {verification.marcusModel}</li> : null}
-          {sourceCitations.map((c, i) => (
-            <li key={i}>
-              {[c.title, c.accession ? `Accession ${c.accession}` : (c.sourceRef ? `Source ref ${c.sourceRef}` : null), c.extractionCompleteness ? `Extract: ${c.extractionCompleteness}` : null, c.parserVersion ? `Parser: ${c.parserVersion}` : null].filter(Boolean).join(' · ')}
-            </li>
-          ))}
+          {sourceCitations.map((c, i) => {
+            const secAcc = c.sourceKind === 'filing' || isSecRef(c.accession) ? c.accession : null
+            const ref = c.sourceRef || c.accession
+            return (
+              <li key={i}>
+                {[c.title, secAcc ? `Accession ${secAcc}` : (ref ? `Source ref ${ref}` : null), c.extractionCompleteness ? `Extract: ${c.extractionCompleteness}` : null, c.parserVersion ? `Parser: ${c.parserVersion}` : null].filter(Boolean).join(' · ')}
+              </li>
+            )
+          })}
         </ul>
       </details>
     </div>
