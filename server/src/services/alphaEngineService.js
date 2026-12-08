@@ -3,12 +3,6 @@ import { engineClient } from '../clients/engine.js'
 // Thin wrapper so bot routes don't import engineClient directly.
 // All Alpha Engine access goes through here.
 export default {
-  // Returns ranked tickers as a flat array: [{ symbol, confidence, score, ... }]
-  async getRankings({ limit = 20 } = {}) {
-    const data = await engineClient.getTopRankings(limit)
-    return data?.rankings ?? []
-  },
-
   // Market data endpoints for Orders bootstrap
   async getTickers(search = '') {
     try {
@@ -60,15 +54,6 @@ export default {
       return await engineClient.getTickerExplainability(symbol)
     } catch (error) {
       console.error(`Failed to get explainability for ${symbol}:`, error)
-      return null
-    }
-  },
-
-  async getTickerRecommendation(symbol, mode = 'balanced') {
-    try {
-      return await engineClient.getTickerRecommendation(symbol, mode)
-    } catch (error) {
-      console.error(`Failed to get recommendation for ${symbol}:`, error)
       return null
     }
   }

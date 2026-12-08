@@ -53,20 +53,9 @@ export default async function predictionsRoutes(app, opts) {
     }
 
     const ticker = String(prediction.ticker ?? '').toUpperCase().trim()
-    let rankScore = null
-    let rankingContext = null
-
-    try {
-      const rankings = await engineClient.getTopRankings(50)
-      const match = (rankings?.rankings || []).find(r => (r.symbol || r.ticker || '').toUpperCase() === ticker)
-      if (match) {
-        rankScore = match.score ?? null
-        const rc = match.rankContext ?? match.rank_context
-        if (rc) {
-          rankingContext = [...(rc.basis || []), ...(rc.timing || []), ...(rc.risks || [])]
-        }
-      }
-    } catch { /* best effort */ }
+    // P5: Alpha Engine rankings are retired (not refreshed since 2026-11-19); the fallback context carries none.
+    const rankScore = null
+    const rankingContext = null
 
     const coreTimestamp = prediction.predictedAt ? new Date(prediction.predictedAt).toISOString() : null
     const corePrediction = prediction.direction === 'buy' ? 'UP' : prediction.direction === 'sell' ? 'DOWN' : prediction.direction

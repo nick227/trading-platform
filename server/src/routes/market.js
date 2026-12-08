@@ -104,11 +104,10 @@ export default async function marketRoutes(app) {
         where: { ticker: normalizeSecurity(ticker) ?? '' }
       })
       
-      const [stats, company, history, recommendation] = await Promise.allSettled([
+      const [stats, company, history] = await Promise.allSettled([
         alphaEngineService.getStats(ticker),
         alphaEngineService.getCompany(ticker),
-        alphaEngineService.getHistory(ticker, range, interval),
-        alphaEngineService.getTickerRecommendation(ticker).catch(() => null)
+        alphaEngineService.getHistory(ticker, range, interval)
       ])
 
       const bootstrapData = {
@@ -118,7 +117,8 @@ export default async function marketRoutes(app) {
         company: company.status === 'fulfilled' ? company.value : null,
         history: history.status === 'fulfilled' ? history.value : null,
         alpha: null,
-        recommendation: recommendation.status === 'fulfilled' ? recommendation.value : null,
+        // P5: Alpha Engine house recommendations are retired (not refreshed since 2026-11-19); kept null for shape.
+        recommendation: null,
         timestamp: new Date().toISOString(),
         dataCoverage: {
           quote: !!liveQuote,

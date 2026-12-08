@@ -135,26 +135,13 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getTickerAccuracy: m('display', ['technical_predictions'], ['prediction_views']),
   getTickerAttribution: m('display', ['technical_predictions'], ['prediction_views']),
   getPredictionContext: m('display', ['technical_predictions'], ['prediction_views']),
-  getTopRankings: m('display', ['rankings'], [], { pendingRetirement: true }),
-  getRankingMovers: m('display', ['rankings'], [], { pendingRetirement: true }),
-  getDashboardData: m('display', ['rankings', 'legacy_strategy_performance'], [], { pendingRetirement: true }),
-  getTickerPerformance: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
-  getAdmissionChanges: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
-  getCalendarEvents: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true }),
-  getConsensusSignals: m('display', ['consensus'], [], { pendingRetirement: true }),
-  getActiveSignals: m('display', ['consensus'], [], { pendingRetirement: true }),
-  getBestRecommendation: m('display', ['recommendations'], [], { pendingRetirement: true }),
-  getTickerRecommendation: m('display', ['recommendations'], [], { pendingRetirement: true }),
-  getBatchRecommendations: m('display', ['recommendations'], [], { pendingRetirement: true }),
-  getRecommendationsUnder: m('display', ['recommendations'], [], { pendingRetirement: true }),
+  // Kept: the analysts' historical-behaviour tool (ai/agentAnalyticalContext.js) still reads it (P5 audit).
+  getTickerPerformance: m('display', ['legacy_strategy_performance'], [], { pendingRetirement: true, note: 'analyst historical-behaviour tool' }),
 
   // Admin
   getResearchConsole: m('admin', ['strategy_forward_evaluation', 'range_forward_coverage'], ['console_summary', 'research_console']),
   getPredictionTrace: m('admin', ['technical_predictions', 'research_publication'], ['prediction_views']),
   getResearchPublication: m('admin', ['research_publication']),
-  getPredictionsScoreboard: m('admin', [], ['prediction_views'], { pendingRetirement: true, note: 'no caller' }),
-  getResearchDataCatalog: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
-  getResearchDataFreshness: m('admin', [], ['session_health'], { pendingRetirement: true, note: 'no caller' }),
   // AD3 (Victor, original-source macro) reads macro_series rows as a reference dataset; no longer a retirement candidate.
   getResearchDataTable: m('research', ['macro_series'], [], { note: 'Victor macro workflow: macro_series table only' }),
 
