@@ -177,21 +177,6 @@ describe('Integration Contract & Safety Suite (Phase 1)', () => {
 
     vi.spyOn(engineClient, 'getRecommendationsLatest').mockResolvedValue(mockRecs)
 
-    const signals = await engineClient.getActiveSignals({ minConfidence: 0.75 })
-    expect(signals).toHaveLength(2)
-    expect(signals[0]).toMatchObject({
-      symbol: 'NVDA',
-      direction: 'buy',
-      confidence: 0.88,
-      score: 85
-    })
-    expect(signals[1]).toMatchObject({
-      symbol: 'TSLA',
-      direction: 'sell',
-      confidence: 0.79,
-      score: -60
-    })
-
     // Test execution intent generation through botService
     const executionResult = await botService.executeNextSignal({
       userId: 'usr_alice',
@@ -251,10 +236,6 @@ describe('Integration Contract & Safety Suite (Phase 1)', () => {
 
     vi.spyOn(engineClient, 'getRecommendationsLatest').mockResolvedValue(degradedPayload)
 
-    // engineClient fails closed
-    const signals = await engineClient.getActiveSignals()
-    expect(signals).toEqual([])
-
     // botService rejects execution and preserves diagnostics
     const result = await botService.executeNextSignal({ userId: 'usr_alice' })
     expect(result.executed).toBe(false)
@@ -278,17 +259,13 @@ describe('Integration Contract & Safety Suite (Phase 1)', () => {
 
     vi.spyOn(engineClient, 'getRecommendationsLatest').mockResolvedValue(ambiguousRecs)
 
-    // 1. engineClient.getActiveSignals filters out null and HOLD
-    const signals = await engineClient.getActiveSignals({ minConfidence: 0.5 })
-    expect(signals).toHaveLength(0)
-
-    // 2. botService.executeNextSignal rejects non-BUY/SELL
+    // botService.executeNextSignal rejects non-BUY/SELL
     const result = await botService.executeNextSignal({ userId: 'usr_alice', minConfidence: 0.5 })
     expect(result.executed).toBe(false)
     expect(result.rejectedReason).toBe('INVALID_TRADING_DIRECTION')
     expect(result.diagnostics.message).toContain('explicit BUY or SELL action')
 
-    // 3. botService.executeSignal throws directly if direction is missing or invalid
+    // botService.executeSignal throws directly if direction is missing or invalid
     await expect(
       botService.executeSignal({ symbol: 'AMZN', direction: null }, { userId: 'usr_alice' })
     ).rejects.toThrow(/Invalid trading direction/)
@@ -409,46 +386,6 @@ describe('Integration Contract & Safety Suite (Phase 1)', () => {
     } finally {
       global.fetch = originalFetch
     }
-  })
-
-  // ─── Scenario 8: Consensus signals with null sentiment values ────────────────
-  it('8. Consensus signals endpoint gracefully handles null sentiment values', async () => {
-    // Verify that client parses signal payload containing null sentiment values
-    const mockConsensusPayload = {
-      tenant_id: 'default',
-      count: 2,
-      signals: [
-        {
-          ticker: 'OMI',
-          regime: 'DISCOVERY',
-          sentimentStrategyId: null,
-          quantStrategyId: 'realness_repricer_v1',
-          sentimentScore: null,
-          quantScore: 0.72,
-          conviction: 0.65,
-          timestamp: '2026-11-20T17:00:00Z'
-        },
-        {
-          ticker: 'AAPL',
-          regime: 'ACTIVE',
-          sentimentStrategyId: 'finbert_v1',
-          quantStrategyId: 'trend_v1',
-          sentimentScore: 0.85,
-          quantScore: 0.90,
-          conviction: 0.88,
-          timestamp: '2026-11-20T17:00:00Z'
-        }
-      ]
-    }
-
-    vi.spyOn(engineClient, 'getConsensusSignals').mockResolvedValue(mockConsensusPayload)
-
-    const result = await engineClient.getConsensusSignals()
-    expect(result.signals).toHaveLength(2)
-    expect(result.signals[0].sentimentScore).toBeNull()
-    expect(result.signals[0].sentimentStrategyId).toBeNull()
-    expect(result.signals[0].quantScore).toBe(0.72)
-    expect(result.signals[1].sentimentScore).toBe(0.85)
   })
 
   // ─── Scenario 9: Frontend routes matching actual Fastify endpoints ───────────

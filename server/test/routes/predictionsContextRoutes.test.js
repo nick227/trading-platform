@@ -10,7 +10,6 @@ vi.mock('../../src/services/predictionsService.js', () => ({
 
 vi.mock('../../src/clients/engine.js', () => ({
   engineClient: {
-    getTopRankings: vi.fn()
   }
 }))
 
@@ -46,21 +45,15 @@ describe('predictionsRoutes context proxy', () => {
       regime: 'trend',
       reasoning: 'test'
     })
-    engineClient.getTopRankings.mockResolvedValue({
-      rankings: [{
-        symbol: 'AAPL',
-        score: 1.23,
-        rankContext: { basis: ['momentum'], timing: ['stable'], risks: ['fragility low'] }
-      }]
-    })
 
     const res = await app.inject({ method: 'GET', url: '/pred_123/context' })
     expect(res.statusCode).toBe(200)
     const body = res.json()
     expect(body.data.ticker).toBe('AAPL')
     expect(body.data.predictionId).toBe('pred_123')
-    expect(body.data.rankScore).toBe(1.23)
-    expect(body.data.rankingContext).toEqual(['momentum', 'stable', 'fragility low'])
+    // P5: rankings are retired; the fallback context no longer carries a rank.
+    expect(body.data.rankScore).toBeNull()
+    expect(body.data.rankingContext).toBeNull()
   })
 
   it('returns 404 when prediction does not exist', async () => {

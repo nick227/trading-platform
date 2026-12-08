@@ -284,6 +284,52 @@ Original-source analysts write their evidence to `ResearchLedgerEvidence` throug
   - **How it is reported:** `/usage` reports `observed` beside `declared`, attributing reads to outputs through the
     method map. Methods that read only views are listed as `unmapped`.
 
+## Legacy retirement (P5)
+
+A legacy reader is retired only after all seven checks below. Zero traffic supports a retirement but never decides
+it on its own. "Archive" means data is kept in place and can be restored. Nothing historical is deleted.
+
+1. **Code callers:** none in `server/src`, `worker/src` or `app/src`.
+2. **Scheduled jobs:** none.
+3. **Database readers:** none.
+4. **External consumers:** none in Alpha Engine's access logs.
+5. **Zero requests:** zero on the TP web and API services, as supporting evidence only.
+6. **Deprecation step:** the reader is marked deprecated before it is removed.
+7. **Archive:** the data can be restored.
+
+Evidence for the 2026-12-08 audit:
+- **TP routes:** HTTP request metrics on `tradeloom-web` and `tradeloom-api` for 7 days.
+- **Alpha Engine:** uvicorn access logs, 2026-12-01 to 2026-12-08, including private-network callers.
+- **TP reads:** the P4 read meter (`EngineReadDay`).
+
+| Legacy reader (TP) | Code callers found | Traffic | Decision |
+|---|---|---|---|
+| `getTopRankings`, `getRankingMovers`; `/api/engine/rankings/*`; the `/api/predictions/:id/context` rank fallback; `alphaEngineService.getRankings`; `rankingEnrichmentService` | Only the startup `warmCache`; no frontend caller | AE: one `/ranking/top` and one `/ranking/movers` per TP API start (132 each, all from `warmCache`). TP routes: 0 | **Retired** in TP. The fallback context keeps `rankScore: null` |
+| `getTickerRecommendation`, `/api/market/bootstrap` recommendation | Stock page removed in #328 | AE: 86 `/api/recommendations/{sym}`, the last at 2026-12-07 12:37 UTC, before #328 deployed; none after | **Retired**. `recommendation: null` keeps the response shape |
+| `getBestRecommendation`, `getBatchRecommendations`, `getRecommendationsUnder`, `getActiveSignals`; `/api/engine/recommendations/*`, `/signals/active` | Routes only | 0 | **Retired** |
+| `getRecommendationsLatest` (live-broker `botService`, `/api/bot/current-signal`) | `botService` (application use) | 0; no active broker accounts | **Kept**. It is a live-trading path, and removing it needs a separate decision. Its fail-closed tests are kept |
+| `getConsensusSignals`; `/api/engine/api/consensus/signals` | Route only | 0 (AE: one hit from an in-container audit probe) | **Retired** in TP |
+| `getDashboardData`; `/api/engine/dashboard`, `/dashboard/bootstrap` | Routes only | 0 | **Retired** |
+| `getAdmissionChanges`, `getCalendarEvents`; `/admission/changes`, `/calendar` | Routes only | 0 (AE: one `calendar` hit from an audit probe) | **Retired** |
+| `/api/engine/ticker/:symbol/performance` route | Route only | 0 | **Route retired** |
+| `getTickerPerformance` (client) | The analysts' historical-behaviour tool | 0 while those analysts are paused | **Kept**. It is an active research code path |
+| `getPredictionsScoreboard`, `getResearchDataCatalog`, `getResearchDataFreshness` | None | 0 | **Retired** |
+| `getResearchDataTable` | Victor (AD3) reads `macro_series` | Active | **Not legacy**. Removed from the list |
+
+### Alpha Engine side (next step)
+Trading Platform no longer reads rankings, recommendations (apart from the live-broker path), consensus, legacy
+strategy performance or the admin catalog. The checks for Alpha Engine's legacy outputs are:
+
+| AE output | Storage | Remaining consumers | Next |
+|---|---|---|---|
+| `rankings` | `ranking_snapshots` | None after this release | Deprecate the endpoints, then archive the table |
+| `recommendations` | `house_recommendations` | TP live-broker path only | Deprecation headers; keep until the live-broker decision |
+| `consensus` | `consensus_signals`, `signals` | None after this release; still **produced** by the evaluation stage | Stop producing only after confirming nothing else in the stage reads it |
+| `ml_models`, `prediction_runs` | `ml_models`, `prediction_runs` | AE's own `generate_data_health_prod_report.py` (nightly step 11) reads `/api/predictions/runs/latest` and `/api/system/data-health` | Update the report first, then deprecate |
+| `candidate_queue`, `experiments` (meta-ranker), `legacy_strategy_performance` | Several tables | None. Only probes from inside the container | Deprecate the endpoints, then archive |
+
+Archiving keeps every table in place, read-only, together with an export, so no history is lost.
+
 ## Shared-schema integration notes
 
 Other initiatives change `server/prisma/schema.prisma` in parallel with this roadmap. This section records the

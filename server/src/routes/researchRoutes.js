@@ -66,13 +66,4 @@ export default async function researchRoutes(fastify, opts) {
     return { success: true, data }
   }))
 
-  fastify.get('/api/consensus/signals', route(async (request, reply) => {
-    const { ticker } = request.query
-    if (!ticker) {
-      reply.code(400)
-      return { success: false, error: 'ticker query param is required' }
-    }
-    const data = await engineClient.getConsensusSignals(String(ticker))
-    return { success: true, data }
-  }))
 }
