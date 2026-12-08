@@ -1,6 +1,6 @@
 # Data acquisition: use Alpha Engine, stop local duplicates
 
-Status: approved small MR, 2026-12-07. P6 scientific research objectives remain separate.
+Status: complete, 2026-12-07. Merged TradeLoom #340 and Alpha Engine #121. Initiative closed; no further acquisition infrastructure. P6 scientific research objectives remain separate.
 
 ## Decision
 
