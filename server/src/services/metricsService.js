@@ -246,12 +246,9 @@ class MetricsService {
       const avgDailyReturn = last365Days.reduce((sum, f) => sum + Number(f.returnPct), 0) / last365Days.length
       const annualReturn = avgDailyReturn * 252
 
-      // Calculate Sharpe ratio (simplified)
-      const returns = last365Days.map(f => Number(f.returnPct))
-      const meanReturn = returns.reduce((sum, r) => sum + r, 0) / returns.length
-      const variance = returns.reduce((sum, r) => sum + Math.pow(r - meanReturn, 2), 0) / returns.length
-      const stdDev = Math.sqrt(variance)
-      const sharpeRatio = stdDev > 0 ? (meanReturn * 252) / (stdDev * Math.sqrt(252)) : 0
+      // No Sharpe ratio here (P7): these are per-trade returns, not daily equity returns, so annualising them with
+      // sqrt(252) does not produce a Sharpe ratio. Equity-curve Sharpe lives in aiBotEvaluationLab (see
+      // docs/architecture/CALCULATION_OWNERSHIP.md).
 
       // Determine data quality
       const dataQuality = this.assessDataQuality(last365Days)
@@ -265,7 +262,6 @@ class MetricsService {
           totalPnl,
           annualReturn,
           winRate,
-          sharpeRatio,
           dataQuality,
           lastUpdated: new Date()
         },
@@ -276,7 +272,6 @@ class MetricsService {
           totalPnl,
           annualReturn,
           winRate,
-          sharpeRatio,
           dataQuality,
           lastUpdated: new Date()
         }
