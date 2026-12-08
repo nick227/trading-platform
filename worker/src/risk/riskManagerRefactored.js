@@ -5,12 +5,6 @@ import { riskGateService } from './services/RiskGateService.js'
 import { drawdownProtectionService } from './services/DrawdownProtectionService.js'
 import { portfolioRiskService } from './services/PortfolioRiskService.js'
 import { riskNotificationService } from './services/RiskNotificationService.js'
-import { regimeAwareRisk } from './regimeAwareRisk.js'
-import { capitalAllocator } from './capitalAllocator.js'
-import { botLeaderboard } from './botLeaderboard.js'
-import { botDegradationDetector } from './botDegradationDetector.js'
-import { riskOutcomeAnalyzer } from './riskOutcomeAnalyzer.js'
-import { riskDashboard } from './riskDashboard.js'
 
 export class RiskManagerRefactored {
   constructor() {
@@ -26,7 +20,6 @@ export class RiskManagerRefactored {
   async evaluateExecutionRisk(executionRequest) {
     return await this.services.gate.evaluateExecutionRisk(executionRequest)
   }
-
 
   // Portfolio state management (delegates to PortfolioRiskService)
   async getPortfolioState(portfolioId) {
@@ -82,7 +75,6 @@ export class RiskManagerRefactored {
     return await this.services.portfolio.getPortfolioRiskSummary(portfolioId)
   }
 
-
   // Risk report (combines multiple services)
   async getRiskReport(portfolioId) {
     try {
@@ -116,48 +108,6 @@ export class RiskManagerRefactored {
       console.error('Failed to get risk report:', error)
       throw error
     }
-  }
-
-  // Comprehensive risk dashboard (delegates to RiskDashboard)
-  async getRiskDashboard(portfolioId) {
-    return await riskDashboard.getRiskDashboard(portfolioId)
-  }
-
-  // Regime-aware risk (delegates to RegimeAwareRisk)
-  async getRegimeAdjustedRiskSettings(portfolioId, symbols) {
-    return await regimeAwareRisk.getRegimeAdjustedRiskSettings(portfolioId, symbols)
-  }
-
-  // Capital allocation (delegates to CapitalAllocator)
-  async getOptimalAllocation(portfolioId) {
-    return await capitalAllocator.getOptimalAllocation(portfolioId)
-  }
-
-  // Bot leaderboard (delegates to BotLeaderboard)
-  async getLeaderboard(portfolioId, timeframe) {
-    return await botLeaderboard.getLeaderboard(portfolioId, timeframe)
-  }
-
-  async compareBots(portfolioId, botId1, botId2, timeframe) {
-    return await botLeaderboard.compareBots(portfolioId, botId1, botId2, timeframe)
-  }
-
-  // Bot degradation detection (delegates to BotDegradationDetector)
-  async startDegradationMonitoring() {
-    return await botDegradationDetector.startMonitoring()
-  }
-
-  async getDegradationReport(portfolioId) {
-    return await botDegradationDetector.getDegradationReport(portfolioId)
-  }
-
-  // Risk outcome analysis (delegates to RiskOutcomeAnalyzer)
-  async analyzeRiskOutcomes(portfolioId, timeframe) {
-    return await riskOutcomeAnalyzer.analyzeRiskOutcomes(portfolioId, timeframe)
-  }
-
-  async exportTrainingData(portfolioId, timeframe) {
-    return await riskOutcomeAnalyzer.exportTrainingData(portfolioId, timeframe)
   }
 
   // Service health checks
