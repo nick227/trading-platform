@@ -3,7 +3,6 @@
  * Never returns placeholder numbers; failed sections hide cleanly or surface unavailability.
  */
 import { get } from '../../api/client'
-import potions from './potions.json'
 
 export const VERDICT = { shipped: 'Shipped', passed: 'Passed', did_not_help: "Didn't help", testing: 'Still testing' }
 /** The public page's three chips. */
@@ -11,7 +10,8 @@ export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed
 
 export const loadAccuracy = () => get('/alpha-engine/public/accuracy')
 export const loadEvidence = () => get('/alpha-engine/public/evidence')
-export const loadPotions = () => Promise.resolve(potions)
+/** Live methods from Alpha Engine's output inventory (Validation; replaces the static potions list). */
+export const loadMethods = () => get('/alpha-engine/public/methods')
 
 export const loadOverview = () => get('/alpha-engine/public/overview')
 export const loadPipeline = () => get('/alpha-engine/public/pipeline')

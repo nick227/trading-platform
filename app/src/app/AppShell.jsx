@@ -47,10 +47,8 @@ const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/Hor
 const AlphaEngineMarkets = lazy(() => import('../features/alphaEnginePublic/MarketsTab'))
 const AlphaEngineFundamentals = lazy(() => import('../features/alphaEnginePublic/FundamentalsTab'))
 const AlphaEngineMacro = lazy(() => import('../features/alphaEnginePublic/MacroTab'))
-const AlphaEngineEvaluation = lazy(() => import('../features/alphaEnginePublic/EvaluationTab'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
 const AlphaEngineEvidence = lazy(() => import('../features/alphaEnginePublic/EvidenceTab'))
-const AlphaEnginePotions = lazy(() => import('../features/alphaEnginePublic/PotionsTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
 const ProfileStudioPage = lazy(() => import('../features/community/ProfileStudioPage'))
@@ -210,14 +208,14 @@ export function AppShell() {
           <Route path="markets" element={<Suspense fallback={null}><AlphaEngineMarkets /></Suspense>} />
           <Route path="fundamentals" element={<Suspense fallback={null}><AlphaEngineFundamentals /></Suspense>} />
           <Route path="macro" element={<Suspense fallback={null}><AlphaEngineMacro /></Suspense>} />
-          <Route path="evaluation" element={<Suspense fallback={null}><AlphaEngineEvaluation /></Suspense>} />
+          <Route path="evaluation" element={<Navigate to="/alpha-engine/accuracy#benchmarks" replace />} />
           <Route path="laboratory" element={<Navigate to="/alpha-engine" replace />} />
           <Route path="jobs" element={<Navigate to="/admin/alpha-engine#engine-jobs" replace />} />
           <Route path="findings" element={<Navigate to="/admin/alpha-engine#forward-picks" replace />} />
-          <Route path="potions" element={<Suspense fallback={null}><AlphaEnginePotions /></Suspense>} />
+          <Route path="potions" element={<Navigate to="/alpha-engine/accuracy#methods" replace />} />
           <Route path="accuracy" element={<Suspense fallback={null}><AlphaEngineAccuracy /></Suspense>} />
           <Route path="evidence" element={<Suspense fallback={null}><AlphaEngineEvidence /></Suspense>} />
-          <Route path="research" element={<Navigate to="/alpha-engine/potions" replace />} />
+          <Route path="research" element={<Navigate to="/alpha-engine/accuracy#methods" replace />} />
           <Route path="admin" element={<Navigate to="/admin/alpha-engine" replace />} />
           <Route path="lookup" element={<Navigate to="/assets" replace />} />
           <Route path="my-stocks" element={<Navigate to="/portfolio" replace />} />

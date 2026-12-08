@@ -5,7 +5,7 @@ Every public surface under `/alpha-engine` (plus `/` Homepage and `/ai-stock-tra
 ## 1. Visual & Structural Principles
 
 - **Mobile-first, single-subject focus:** Lead each view or tab with one clear question or headline conclusion and one primary visualization or table — never dense boxed card walls, gradients, or decorative blobs/illustrations.
-- **5-tab primary navigation (`AlphaEngineLayout.jsx`):** `Research`, `Library`, `Companies`, `Markets` (`Horizons` + `Macro` + `Analogs`), and `Statistical validation`. Deep views (`Syntheses`, `Stock Dossiers`, `Record Detail`, `Pipeline`, `Graph`) are linked naturally from content rather than expanding the top navigation.
+- **5-tab primary navigation (`AlphaEngineLayout.jsx`, P8):** `Overview`, `Research`, `Validation`, `Companies`, `Markets`, the same for every visitor. Engine operations (sessions, schedule, evidence usage, jobs, unevaluated forward picks) live in Admin → Alpha Engine. Validation (`AccuracyTab.jsx`) holds the live methods list (from Alpha Engine's output inventory), range accuracy, benchmarks against baselines, the approaches tested and the grading rubric; it replaced the separate Evaluation and Potions pages, whose URLs redirect to its sections. Deep views (`Syntheses`, `Stock Dossiers`, `Record Detail`) are linked from content.
 - **Plain conclusions first, technical IDs collapsed:** Every finding, synthesis, and dossier opens with plain English and concrete numbers (with units). Raw IDs, test statistics (`p_holm`, Newey-West lags, `n_independent`), method names, and holdout boundaries live inside collapsed `<details>` blocks (`Details` in `parts.jsx`).
 - **Editorial hairlines & responsive charts:** All `SciCharts.jsx` and `TrackRecordCharts.jsx` SVGs measure container width cleanly via `useWidth()` and provide an accessible `<details>` data-table fallback (`320px`–`1440px`, zero horizontal overflow).
 
@@ -37,4 +37,4 @@ Use exported helpers from `data.js` rather than ad-hoc strings:
 | `quiet`, `higher`, `high-volatility` | `calm`, `elevated`, `stressed`, `strong`, `weak` |
 
 - Keep headings crisp (2–5 words), sentences complete and sparing, and numbers paired with units (`120 companies`, `80%`, `252 days`).
-- Legacy compatibility tabs (`EvidenceTab.jsx`, `PotionsTab.jsx`) preserve their `TabIntro` + `Section` + `Details` structure from `parts.jsx` while inheriting the shared `STATUS_LABELS` and copy standards above.
+- The legacy compatibility tab `EvidenceTab.jsx` preserves its `TabIntro` + `Section` + `Details` structure from `parts.jsx` while inheriting the shared `STATUS_LABELS` and copy standards above.
