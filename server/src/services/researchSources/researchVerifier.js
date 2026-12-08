@@ -165,11 +165,56 @@ function checkUnitConsistency(draft, evidenceItems) {
         : null
 
     if (sameUnitPattern && oppositeUnitPattern) {
-      if (oppositeUnitPattern.test(evidenceText) && !sameUnitPattern.test(evidenceText)) {
+      // Allow exact M<->B numerical conversion when evidence expresses the converted value (e.g. $63.9B <-> $63,900M)
+      const convNum = amt.unit.startsWith('b') ? amt.num * 1000 : (amt.unit.startsWith('m') ? amt.num / 1000 : null)
+      const convPlain = convNum != null ? String(Math.round(convNum * 100) / 100).replace('.', '\\.') : null
+      const convComma = convNum != null ? Math.round(convNum).toLocaleString('en-US').replace(/,/g, ',') : null
+      const convPattern = convPlain
+        ? new RegExp(`(?:\\$|\\b)(?:${convPlain}|${convComma})\\b`, 'i')
+        : null
+      const hasConvertedEquivalent = convPattern
+        ? convPattern.test(evidenceText) && (amt.unit.startsWith('m') || tableInMillions || oppositeUnitPattern.test(evidenceText))
+        : false
+
+      if (oppositeUnitPattern.test(evidenceText) && !sameUnitPattern.test(evidenceText) && !hasConvertedEquivalent) {
         flags.push(`unit_scale_mismatch:${amt.raw}`)
-      } else if (amt.unit.startsWith('b') && tableInMillions && !sameUnitPattern.test(evidenceText) && new RegExp(`\\$?\\s*${escapedNum}\\b`).test(evidenceText)) {
+      } else if (amt.unit.startsWith('b') && tableInMillions && !sameUnitPattern.test(evidenceText) && !hasConvertedEquivalent && new RegExp(`\\$?\\s*${escapedNum}\\b`).test(evidenceText)) {
         flags.push(`unit_scale_mismatch:${amt.raw} (table_in_millions)`)
       }
+    }
+  }
+  return flags
+}
+
+function checkCitationToMetricCorrespondence(draft, evidenceItems) {
+  const flags = []
+  const citations = Array.isArray(draft.citations) ? draft.citations : []
+  if (citations.length === 0 || evidenceItems.length === 0) return flags
+  const citedRefs = new Set(citations.map(c => (typeof c === 'string' ? c : c?.ref)).filter(Boolean))
+  const citedText = evidenceItems
+    .filter(e => citedRefs.has(e.ref))
+    .map(e => String(e.provenance?.evidenceSnapshot ?? e.framedText ?? ''))
+    .join('\n')
+  if (!citedText) return flags
+
+  const allEvidenceText = evidenceItems
+    .map(e => String(e.provenance?.evidenceSnapshot ?? e.framedText ?? ''))
+    .join('\n')
+
+  const claimTexts = [
+    String(draft.summary ?? ''),
+    ...(Array.isArray(draft.financialChanges) ? draft.financialChanges.map(String) : [])
+  ].join('\n')
+
+  for (const amt of extractCurrencyAmounts(claimTexts)) {
+    const rawBare = amt.rawNum
+    const inMillions = amt.num * (amt.unit.startsWith('b') ? 1000 : 1)
+    const asB = String(Math.round((inMillions / 1000) * 10) / 10)
+    const asM = Math.round(inMillions).toLocaleString('en-US')
+    const presentInCited = citedText.includes(rawBare) || citedText.includes(asB) || citedText.includes(asM) || citedText.includes(String(Math.round(inMillions)))
+    const presentElsewhere = allEvidenceText.includes(rawBare) || allEvidenceText.includes(asB) || allEvidenceText.includes(asM)
+    if (!presentInCited && presentElsewhere) {
+      flags.push(`citation_metric_mismatch:${amt.raw}`)
     }
   }
   return flags
@@ -286,6 +331,7 @@ export function validateDraftDeterministically({ draft, evidenceItems = [], rece
 
   flags.push(...checkArithmeticConsistency(draft))
   flags.push(...checkUnitConsistency(draft, evidenceItems))
+  flags.push(...checkCitationToMetricCorrespondence(draft, evidenceItems))
   flags.push(...checkReportingPeriods(draft, evidenceItems))
   if (draft.discipline === 'competitive_intelligence') {
     const prose = `${draft.summary || ''} ${(draft.factualContext || []).join(' ')}`.toLowerCase()

@@ -390,6 +390,40 @@ export function buildCohortEvidenceItems({ cohort, peerSnapshots, comparison }) 
 
   // Always include deterministic peer matrix / cohort trigger summary block as final evidence item
   const triggerKey = buildCohortTriggerKey(cohort.industryKey, peerSnapshots)
+  if (cohort.aeContract || cohort.aeClassificationCount > 0) {
+    const ref = `E${items.length + 1}`
+    const aeText = `Alpha Engine Industry Classification (${cohort.aeContract || 'alpha-engine-industry-research/v1'}): ${cohort.aeClassificationCount || 0} peer(s) in ${cohort.industryKey} (${cohort.label}).`
+    const framed = frameUntrustedEvidence({
+      ref,
+      title: `${cohort.industryKey} Alpha Engine Industry Classification`,
+      sourceUrl: 'alpha-engine://api/research/industries',
+      acceptanceAt: new Date().toISOString(),
+      text: aeText
+    })
+    items.push({
+      ref,
+      kind: 'alpha_engine_industry',
+      symbol: cohort.symbol,
+      form: 'AE_INDUSTRY',
+      filingDate: peerSnapshots[0]?.filingDate || null,
+      accession: `${triggerKey}:ae_industries`,
+      sourceKind: 'alpha_engine_industry',
+      framedText: framed.framedText,
+      provenance: {
+        sourceKind: 'alpha_engine_industry',
+        sourceRef: `${triggerKey}:ae_industries`,
+        url: 'alpha-engine://api/research/industries',
+        contract: cohort.aeContract || 'alpha-engine-industry-research/v1',
+        section: `${cohort.industryKey}:ae_industries`,
+        acceptanceAt: new Date().toISOString(),
+        retrievedAt: new Date().toISOString(),
+        extractionCompleteness: 'complete',
+        contentSha256: sha256Hex(aeText),
+        injectionSignalsDetected: 0,
+        evidenceSnapshot: aeText
+      }
+    })
+  }
   {
     const ref = `E${items.length + 1}`
     const compLines = comparison.comparableMetrics.map(m =>
