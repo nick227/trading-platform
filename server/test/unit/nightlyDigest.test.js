@@ -2,18 +2,17 @@ import { describe, expect, it } from 'vitest'
 import { shapeDigest } from '../../src/dashboard/nightlyDigest.js'
 
 describe('nightly digest', () => {
-  it('keeps voices with a claim, places the quant row before risk, and drops an empty thread', () => {
+  it('keeps research voices with a claim and drops Alpha Engine regime and empty threads', () => {
     const digest = shapeDigest({
       findings: [
         { id: 'm1', handle: 'marcus', title: 'Balance sheet', claim: 'Net cash covers the next two quarters.' },
         { id: 'y1', handle: 'maya', title: 'AVGO guidance', claim: 'Lead times extended through Q3.' },
         { id: 'e1', handle: 'eleanor', title: '', claim: 'A thesis with no title is not a row.' }
       ],
-      regime: { id: 'r1', symbol: 'SPY', regime: 'risk_on', score: 0.42, priceClose: 510.5 },
       publication: { headline: 'Quiet', summary: '', handle: 'ada' }
     })
-    expect(digest.voices.map(voice => voice.name)).toEqual(['Maya', 'Alpha Engine', 'Marcus'])
-    expect(digest.voices[1]).toMatchObject({ tag: 'Quant', href: '/alpha-engine', action: 'Inspect run', lead: 'SPY is risk on' })
+    expect(digest.voices.map(voice => voice.name)).toEqual(['Maya', 'Marcus'])
+    expect(digest.voices.every(voice => voice.href.startsWith('/research/'))).toBe(true)
     expect(digest.movers).toEqual([])
     expect(digest.thread).toBeNull()
   })
