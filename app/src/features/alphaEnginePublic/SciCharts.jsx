@@ -1,31 +1,7 @@
 import { useMemo, useState } from 'react'
-import { useWidth } from './TrackRecordCharts'
+import { useWidth } from './useWidth'
 
 const defaultNum = (x, d = 3) => (typeof x === 'number' && Number.isFinite(x) ? x.toFixed(d) : '—')
-
-/**
- * Interactive 4-stage pipeline summary (Questions -> Queued/Running -> Completed -> Published).
- */
-export function PipelineFlowChart({ stages, activeStage, onSelectStage }) {
-  return (
-    <div className="aep-pipeline-flow" role="tablist" aria-label="Laboratory pipeline stages">
-      {stages.map((st, idx) => (
-        <button
-          key={st.id}
-          type="button"
-          role="tab"
-          aria-selected={activeStage === st.id}
-          className={`aep-pipeline-node${activeStage === st.id ? ' is-active' : ''}`}
-          onClick={() => onSelectStage(st.id)}
-        >
-          <span className="aep-pipeline-node__step">{idx + 1}. {st.label}</span>
-          <strong className="aep-pipeline-node__count tl-num">{st.count}</strong>
-          <span className="aep-pipeline-node__sub">{st.sub}</span>
-        </button>
-      ))}
-    </div>
-  )
-}
 
 /**
  * Paired horizontal bar comparison between a candidate experiment/model and its benchmark baseline.
