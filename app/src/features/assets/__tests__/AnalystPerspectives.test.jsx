@@ -39,7 +39,7 @@ describe('AnalystPerspectives', () => {
 
     vi.spyOn(api, 'getSymbolResearch').mockRejectedValueOnce(new Error('down'))
     const { unmount: unmountErr } = render(<MemoryRouter><AnalystPerspectives symbol="AAPL" /></MemoryRouter>)
-    expect(await screen.findByText(/Analyst observations could not be loaded/)).toBeTruthy()
+    expect(await screen.findByText(/Research for AAPL could not be loaded/)).toBeTruthy()
     unmountErr()
 
     vi.spyOn(api, 'getSymbolResearch').mockResolvedValueOnce({
@@ -62,15 +62,22 @@ describe('AnalystPerspectives', () => {
             lastAccession: '0001193125-26-323660',
             lastFilingDate: '2026-10-28',
             reportedMetrics: [{ metricKey: 'commercial_rpo', label: 'Commercial RPO', fiscalPeriod: 'Q1 2027', accountingBasis: 'operational', value: 677, unit: 'USD_B' }],
+            verifiedFacts: [
+              { text: 'Commercial RPO rose 73% to $677B (E1).', period: '2026-10-28' },
+              { text: 'Commercial RPO rose 73% to $677B.', period: '2026-10-28' },
+            ],
+            disclosedRisks: [{ riskId: 'r1', title: 'New Debt Issuance', category: 'Debt Covenants', status: 'new', quantifiedExposure: '$15.25B', period: '2026-11-05' }],
             managementStatements: [{ statementId: 's1', text: 'Azure capex remains elevated.', status: 'open', targetPeriod: 'FY2027' }]
           }
         }
       }]
     })
     render(<MemoryRouter><AnalystPerspectives symbol="MSFT" /></MemoryRouter>)
-    expect(await screen.findByText('Factual company record')).toBeTruthy()
+    expect(await screen.findByTestId('company-research-dossier')).toBeTruthy()
     expect(screen.getByText('Commercial RPO')).toBeTruthy()
     expect(screen.getByText('$677B')).toBeTruthy()
+    expect(screen.getAllByText('Commercial RPO rose 73% to $677B.').length).toBe(1)
+    expect(screen.getByText('New Debt Issuance')).toBeTruthy()
     expect(screen.getByText('Azure capex remains elevated.')).toBeTruthy()
   })
 

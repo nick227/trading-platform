@@ -15,13 +15,65 @@ export function formatMetricValue(value, unit) {
   return num.toLocaleString('en-US', { maximumFractionDigits: 2 })
 }
 
+export function dedupeReportedMetrics(metrics = []) {
+  const seen = new Map()
+  for (const m of Array.isArray(metrics) ? metrics : []) {
+    if (!m || typeof m !== 'object') continue
+    const key = `${String(m.metricKey ?? m.label ?? '').toLowerCase()}|${String(m.fiscalPeriod ?? '')}`
+    const prev = seen.get(key)
+    const isDisclosed = m.value !== null && m.value !== undefined && m.value !== '' && m.valueStatus !== 'not_disclosed'
+    const prevDisclosed = prev && prev.value !== null && prev.value !== undefined && prev.value !== '' && prev.valueStatus !== 'not_disclosed'
+    if (!prev || (isDisclosed && !prevDisclosed)) seen.set(key, m)
+  }
+  return [...seen.values()]
+}
+
+export function dedupeVerifiedFacts(facts = []) {
+  const seen = new Map()
+  for (const f of Array.isArray(facts) ? facts : []) {
+    const raw = String(f?.text ?? '').trim()
+    if (!raw) continue
+    const norm = raw.replace(/\s*\([A-Z]\d+(?:,\s*[A-Z]\d+)*\)\.?$/i, '').replace(/\.$/, '').toLowerCase()
+    const prev = seen.get(norm)
+    if (!prev || (!/\([A-Z]\d+\)/.test(raw) && /\([A-Z]\d+\)/.test(prev.text))) {
+      seen.set(norm, { ...f, text: raw.replace(/\s*\([A-Z]\d+(?:,\s*[A-Z]\d+)*\)(\.?)$/, '$1') })
+    }
+  }
+  return [...seen.values()]
+}
+
+export function dedupeManagementStatements(statements = []) {
+  const seen = new Set()
+  const out = []
+  for (const s of Array.isArray(statements) ? statements : []) {
+    const key = String(s?.text ?? '').trim().toLowerCase()
+    if (!key || seen.has(key)) continue
+    seen.add(key)
+    out.push(s)
+  }
+  return out
+}
+
+export function dedupeDisclosedRisks(risks = []) {
+  const seen = new Set()
+  const out = []
+  for (const r of Array.isArray(risks) ? risks : []) {
+    const key = `${String(r?.riskId ?? '').toLowerCase()}|${String(r?.title ?? '').trim().toLowerCase()}|${String(r?.period ?? '')}`
+    if (!r?.title || seen.has(key)) continue
+    seen.add(key)
+    out.push(r)
+  }
+  return out
+}
+
 /**
  * Reusable company-specific reported financial metrics list.
  * Renders null when empty; avoids duplicating Alpha Engine's standard margin/YoY cards.
  */
-export function ReportedMetricsList({ metrics = [], maxItems = 8 }) {
-  if (!Array.isArray(metrics) || metrics.length === 0) return null
-  const reversed = [...metrics].reverse()
+export function ReportedMetricsList({ metrics = [], maxItems = 10 }) {
+  const deduped = dedupeReportedMetrics(metrics)
+  if (deduped.length === 0) return null
+  const reversed = [...deduped].reverse()
   const disclosed = reversed.filter(m => m?.value !== null && m?.value !== undefined && m?.value !== '' && m?.valueStatus !== 'not_disclosed')
   const undisclosed = reversed.filter(m => m?.value === null || m?.value === undefined || m?.value === '' || m?.valueStatus === 'not_disclosed')
   const items = [...disclosed, ...undisclosed].slice(0, maxItems)
@@ -49,12 +101,61 @@ export function ReportedMetricsList({ metrics = [], maxItems = 8 }) {
 }
 
 /**
+ * Deduplicated filing-backed facts for a company.
+ */
+export function VerifiedFactsList({ facts = [], maxItems = 10 }) {
+  const items = dedupeVerifiedFacts(facts).slice(0, maxItems)
+  if (items.length === 0) return null
+  return (
+    <div className="rk-facts" data-testid="verified-facts-list">
+      <p className="rk-label">Verified filing facts</p>
+      <ul className="rk-facts__list">
+        {items.map((f, i) => (
+          <li key={i} className="rk-facts__item">
+            <p>{f.text}</p>
+            {(f.period || f.accession) ? (
+              <p className="rk-meta">{[f.period, f.accession].filter(Boolean).join(' · ')}</p>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
+ * Deduplicated risk disclosures from SEC filings.
+ */
+export function DisclosedRisksList({ risks = [], maxItems = 6 }) {
+  const items = dedupeDisclosedRisks(risks).slice(0, maxItems)
+  if (items.length === 0) return null
+  return (
+    <div className="rk-risks" data-testid="disclosed-risks-list">
+      <p className="rk-label">Disclosed risks</p>
+      <ul className="rk-stmts__list">
+        {items.map((r, i) => (
+          <li key={r.riskId || i} className="rk-stmts__item">
+            {r.status ? <span className={`rk-stmt-status rk-stmt-status--${r.status}`}>{r.status}</span> : null}
+            <div>
+              <p><strong>{r.title}</strong></p>
+              <p className="rk-meta">
+                {[r.category, r.quantifiedExposure ? `Exposure: ${r.quantifiedExposure}` : null, r.period, r.accession].filter(Boolean).join(' · ')}
+              </p>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
+}
+
+/**
  * Reusable management statements & guidance tracker.
  * Renders null when empty.
  */
 export function ManagementStatementsList({ statements = [], maxItems = 6 }) {
-  if (!Array.isArray(statements) || statements.length === 0) return null
-  const items = statements.slice(0, maxItems)
+  const items = dedupeManagementStatements(statements).slice(0, maxItems)
+  if (items.length === 0) return null
   return (
     <div className="rk-stmts" data-testid="management-statements-list">
       <p className="rk-label">Management statements</p>
@@ -82,17 +183,17 @@ export function ManagementStatementsList({ statements = [], maxItems = 6 }) {
  * Reusable feed of published corporate research developments for a symbol or analyst.
  * Renders null when empty.
  */
-export function CorporateDevelopmentsList({ publications = [], maxItems = 5 }) {
+export function CorporateDevelopmentsList({ publications = [], maxItems = 20 }) {
   if (!Array.isArray(publications) || publications.length === 0) return null
   return (
     <div className="rk-corps" data-testid="corporate-developments-list">
-      <p className="rk-label">Published developments</p>
+      <p className="rk-label">Published research</p>
       <ul className="rk-list">
         {publications.slice(0, maxItems).map(pub => (
           <li key={pub.id}>
             <Link to={publicationPath(pub)} className="rk-link">{pub.title}</Link>
-            <p className="rk-meta">{[pub.author?.name, pub.session ? sessionDate(pub.session) : null].filter(Boolean).join(' · ')}</p>
-            {pub.claim ? <p>{pub.claim}</p> : null}
+            <p className="rk-meta">{[pub.author?.name, pub.session ? sessionDate(pub.session, { year: true }) : null].filter(Boolean).join(' · ')}</p>
+            {pub.claim ? <p className="rk-corps__claim">{pub.claim}</p> : null}
           </li>
         ))}
       </ul>

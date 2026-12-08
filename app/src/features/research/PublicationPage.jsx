@@ -86,7 +86,13 @@ export default function PublicationPage() {
 
   const corrected = p.corrections.length > 0
   const latest = corrected ? p.corrections.at(-1) : null
-  const related = [...p.related.sameSymbol, ...p.related.sameAuthor, ...(p.related.latest ?? [])]
+  const seenRelated = new Set()
+  const related = [...p.related.sameSymbol, ...p.related.sameAuthor, ...(p.related.latest ?? [])].filter(item => {
+    if (!item?.id || seenRelated.has(item.id)) return false
+    seenRelated.add(item.id)
+    return true
+  })
+  const basisParts = String(p.basis ?? '').split(/\s*;\s+/).map(s => s.trim()).filter(Boolean)
   return (
     <main className="rk-page" data-testid="publication-page">
       <Link className="rk-back" to="/analysts">← Analysts</Link>
@@ -118,7 +124,13 @@ export default function PublicationPage() {
           {/* Conclusion first; what was corrected follows directly (the byline already flags it). */}
           <CorrectionNote corrections={p.corrections} showCorrectedText={false} />
 
-          {p.basis ? <div className="rk-prose"><p>{p.basis}</p></div> : null}
+          {basisParts.length > 1 ? (
+            <div className="rk-prose" data-testid="publication-basis">
+              <ul>{basisParts.map((part, i) => <li key={i}>{part}</li>)}</ul>
+            </div>
+          ) : basisParts.length === 1 ? (
+            <div className="rk-prose" data-testid="publication-basis"><p>{basisParts[0]}</p></div>
+          ) : null}
 
           <Figures p={p} />
 
