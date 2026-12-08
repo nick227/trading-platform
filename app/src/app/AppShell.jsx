@@ -40,11 +40,8 @@ const AlphaEngineLibrary = lazy(() => import('../features/alphaEnginePublic/Libr
 const AlphaEngineRecordDetail = lazy(() => import('../features/alphaEnginePublic/ExperimentDetailPage'))
 const AlphaEngineSynthesis = lazy(() => import('../features/alphaEnginePublic/SynthesisPage'))
 const AlphaEngineStockDossier = lazy(() => import('../features/alphaEnginePublic/StockDossierPage'))
-const AlphaEngineAnalogs = lazy(() => import('../features/alphaEnginePublic/AnalogsTab'))
-const AlphaEngineHorizons = lazy(() => import('../features/alphaEnginePublic/HorizonsTab'))
 const AlphaEngineMarkets = lazy(() => import('../features/alphaEnginePublic/MarketsTab'))
 const AlphaEngineFundamentals = lazy(() => import('../features/alphaEnginePublic/FundamentalsTab'))
-const AlphaEngineMacro = lazy(() => import('../features/alphaEnginePublic/MacroTab'))
 const AlphaEngineAccuracy = lazy(() => import('../features/alphaEnginePublic/AccuracyTab'))
 const ProfilesDirectoryPage = lazy(() => import('../features/community/ProfilesDirectoryPage'))
 const PublicProfilePage = lazy(() => import('../features/community/PublicProfilePage'))
@@ -176,6 +173,14 @@ function AppLayout() {
 }
 
 /** The engine console moved under /admin; old deep links keep working for admins. */
+/** The former standalone market pages are Markets views (P8); keeps the query, e.g. ?symbol= for analogs. */
+function MarketsViewRedirect({ view }) {
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
+  params.set('view', view)
+  return <Navigate to={`/alpha-engine/markets?${params.toString()}`} replace />
+}
+
 function LegacyEngineConsoleRedirect() {
   const location = useLocation()
   return <Navigate to={`/admin${location.pathname}${location.search}`} replace />
@@ -200,11 +205,11 @@ export function AppShell() {
           <Route path="syntheses/:id" element={<Suspense fallback={null}><AlphaEngineSynthesis /></Suspense>} />
           <Route path="stocks/:ticker" element={<Suspense fallback={null}><AlphaEngineStockDossier /></Suspense>} />
           <Route path="graph" element={<Navigate to="/alpha-engine/library" replace />} />
-          <Route path="analogs" element={<Suspense fallback={null}><AlphaEngineAnalogs /></Suspense>} />
-          <Route path="horizons" element={<Suspense fallback={null}><AlphaEngineHorizons /></Suspense>} />
+          <Route path="analogs" element={<MarketsViewRedirect view="analogs" />} />
+          <Route path="horizons" element={<MarketsViewRedirect view="horizons" />} />
           <Route path="markets" element={<Suspense fallback={null}><AlphaEngineMarkets /></Suspense>} />
           <Route path="fundamentals" element={<Suspense fallback={null}><AlphaEngineFundamentals /></Suspense>} />
-          <Route path="macro" element={<Suspense fallback={null}><AlphaEngineMacro /></Suspense>} />
+          <Route path="macro" element={<MarketsViewRedirect view="macro" />} />
           <Route path="evaluation" element={<Navigate to="/alpha-engine/accuracy#benchmarks" replace />} />
           <Route path="laboratory" element={<Navigate to="/alpha-engine" replace />} />
           <Route path="jobs" element={<Navigate to="/admin/alpha-engine#engine-jobs" replace />} />

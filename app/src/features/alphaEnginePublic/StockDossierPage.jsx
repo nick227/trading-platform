@@ -256,7 +256,7 @@ export default function StockDossierPage() {
           <SectionHead
             id="dossier-analogs-head"
             title="Comparable historical periods"
-            action={<Link to={`/alpha-engine/analogs?symbol=${encodeURIComponent(id.ticker)}`}>Explore analogs →</Link>}
+            action={<Link to={`/alpha-engine/markets?view=analogs&symbol=${encodeURIComponent(id.ticker)}`}>Explore analogs →</Link>}
           />
           <p className="rk-prose">
             Across <strong className="rk-num">{dist.sample_size}</strong> comparable past market setups,

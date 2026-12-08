@@ -10,10 +10,12 @@ import { scheduleReport } from '../services/scheduling/scheduleReport.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
- *   GET /stock/:ticker   public   research-context v1.2 for the latest engine session
+ *   GET /stock/:ticker   public   research-context v1.2 for the latest engine session (deprecated, P8: no caller;
+ *                                 the stock research file uses /stocks/:ticker/dossier)
  *   GET /accuracy        public   measured coverage of the weekly / monthly price ranges
  *   GET /evidence        public   research knowledge registry, base rates, regimes & lab governance
  *   GET /my-stocks       signed in  the user's holdings, each one's research-context, and portfolio risk
+ *                                   (deprecated, P8: the page it served redirects to /portfolio)
  *   GET /sessions        public   recorded engine sessions (alpha-engine-session/v1), newest first
  *   GET /sessions/latest public   the newest session record, with the simulation's regime lag
  *   GET /sessions/:date  public   one session record
@@ -39,6 +41,24 @@ export function cache(ttl = TTL_MS, now = () => Date.now(), maxSize = MAX_CACHE_
     const value = await load()
     store.set(key, value, ttl)
     return value
+  }
+}
+
+/**
+ * P8 retirement, step one of the P5 checks: no code calls these routes. They keep answering, mark themselves
+ * deprecated and log each request, so the observation window can show whether anything outside the code still
+ * calls them before they are removed.
+ */
+export const DEPRECATED_ROUTES = Object.freeze({
+  '/stock/:ticker': '/api/alpha-engine/public/stocks/:ticker/dossier',
+  '/my-stocks': '/api/portfolios',
+})
+
+function deprecated(route) {
+  return async (request, reply) => {
+    reply.header('Deprecation', 'true')
+    reply.header('Link', `<${DEPRECATED_ROUTES[route]}>; rel="successor-version"`)
+    request.log?.warn?.({ deprecatedRoute: `/api/alpha-engine/public${route}` }, 'deprecated Alpha Engine route called')
   }
 }
 
@@ -196,7 +216,7 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }
   })
 
-  app.get('/stock/:ticker', async (request, reply) => {
+  app.get('/stock/:ticker', { onRequest: [deprecated('/stock/:ticker')] }, async (request, reply) => {
     const ticker = String(request.params.ticker ?? '').trim().toUpperCase()
     if (!TICKER.test(ticker)) return reply.code(400).send({ error: 'invalid_ticker' })
     try {
@@ -681,7 +701,7 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }
   })
 
-  app.get('/my-stocks', { preHandler: [authenticate] }, async (request, reply) => {
+  app.get('/my-stocks', { onRequest: [deprecated('/my-stocks')], preHandler: [authenticate] }, async (request, reply) => {
     let holdings
     try {
       const v = await value(request.user.id, {})
