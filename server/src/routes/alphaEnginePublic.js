@@ -60,7 +60,7 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
   const rememberSession = opts.sessionCache ?? cache(60 * 1000)
   const SESSION = /^\d{4}-\d{2}-\d{2}$/
   const engineDown = (reply, err) => reply.code(503).send({ error: 'alpha_engine_unavailable', engine: engineAvailability(err) })
-  // Reporting only: the regime the simulation's risk gate reads, against Alpha Engine's newest session.
+  // Reporting only: the regime snapshot the trend_filter rule reads, against Alpha Engine's newest session.
   const simulationRegime = async (recordedSessions, latestMarketSession) => {
     try {
       const snapshot = await latestRegimeSnapshot(db)

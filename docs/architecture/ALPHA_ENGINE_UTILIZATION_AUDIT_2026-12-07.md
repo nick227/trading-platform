@@ -1,5 +1,7 @@
 # Alpha Engine ↔ Trading Platform: integration and utilization audit
 
+> **Correction (2026-12-08, P7):** where this audit says the SPY regime feeds the risk gate, read *the `trend_filter` rule*. In simulation the risk gate receives no regime. See ALPHA_ENGINE_INTEGRATION.md, "Correction (P7)".
+
 **Date:** 2026-12-07 (Monday, before the open). **Scope:** read-only. No code, configuration, data or simulation behaviour
 was changed.
 **Code:** `alpha-engine@0a9bb7a` and `trading-platform@5323506c`, both equal to `origin/main`.

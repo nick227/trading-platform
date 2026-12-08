@@ -4,7 +4,7 @@
  * Two things Trading Platform adds, because only it knows them:
  *   - engine availability: Alpha Engine answers 503 "initializing" while it verifies its database after a
  *     deploy, which is not a failure; a refused connection means it is down or restarting;
- *   - regime lag: the SPY regime the simulation's risk gate reads (MarketRegime, captured by
+ *   - regime lag: the SPY regime snapshot (MarketRegime; the trend_filter rule reads these rows) (MarketRegime, captured by
  *     regimeSnapshotJob) against the newest session Alpha Engine has completed.
  *
  * Reporting only: nothing here changes which regime the simulation uses.
@@ -57,7 +57,7 @@ export function regimeLag({ snapshot, recordedSessions = [], latestMarketSession
   }
 }
 
-/** Latest stored SPY regime (what the simulation's risk gate reads). */
+/** Latest stored SPY regime snapshot (MarketRegime, as read by the trend_filter rule). */
 export async function latestRegimeSnapshot(prisma, symbol = 'SPY') {
   return prisma.marketRegime.findFirst({
     where: { symbol },
