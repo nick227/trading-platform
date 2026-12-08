@@ -56,7 +56,7 @@ Object.assign(process.env, {
 })
 
 const engine = await import('../../../worker/src/engine/botEngine.js')
-const { replayTick } = await import('../../../worker/src/market/replayFeed.js')
+const { replayTick, resetReplayCloseCache } = await import('../../../worker/src/market/replayFeed.js')
 const { setMarketOpenState } = await import('../../../worker/src/market/calendar.js')
 const { resetSimSessionCache, currentSimSession, simulationConfig } = await import('../../src/services/simulationService.js')
 const { resetCooldownCache } = await import('../../../worker/src/engine/rules/cooldown.js')
@@ -76,6 +76,7 @@ afterAll(async () => {
 })
 
 beforeEach(() => {
+  resetReplayCloseCache() // fixtures rewrite a session's bar between tests
   h.db.reset()
   resetSimSessionCache()
   resetCooldownCache()
