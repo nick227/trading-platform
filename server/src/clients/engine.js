@@ -177,6 +177,15 @@ export const engineClient = {
     return engineFetch('/api/sessions' + (qs ? `?${qs}` : ''))
   },
 
+  /** Alpha Engine's output inventory (alpha-engine-outputs/v1): every output with its family, class, status and method. */
+  async getOutputs({ family, status } = {}) {
+    const params = new URLSearchParams()
+    if (family) params.set('family', family)
+    if (status) params.set('status', status)
+    const qs = params.toString()
+    return engineFetch('/api/outputs' + (qs ? `?${qs}` : ''))
+  },
+
   /** The newest recorded session's full record. */
   async getLatestSession() {
     return engineFetch('/api/sessions/latest')

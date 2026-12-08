@@ -121,6 +121,32 @@ export default async function alphaEnginePublicRoutes(app, opts = {}) {
     }
   })
 
+  /**
+   * Methods (P8 Validation): Alpha Engine's live calculation methods from its output inventory, replacing the
+   * static "potions" list. Production, shadow and experimental session calculations and forward evaluations only;
+   * reference datasets and findings live under Markets, Companies and Research. "usedFor" is Trading Platform's
+   * declared use from the inventory's consumer list (observed use is Admin → Alpha Engine → Evidence usage).
+   */
+  app.get('/methods', async (_request, reply) => {
+    try {
+      const inv = await remember('methods', () => engine.getOutputs({ family: 'calculation' }))
+      const STATUS = new Set(['production', 'shadow', 'experimental'])
+      const CLASSES = new Set(['session_calculation', 'forward_evaluation'])
+      // Market data feeds, not methods to validate; they are in the session record (Admin → Alpha Engine).
+      const DATA = new Set(['daily_bars', 'live_bars', 'session_close', 'simulation_observation'])
+      const methods = (inv?.outputs ?? [])
+        .filter((o) => STATUS.has(o.status) && CLASSES.has(o.class) && !DATA.has(o.output_id))
+        .map((o) => ({
+          id: o.output_id, title: o.title, status: o.status, class: o.class, method: o.method ?? null,
+          produces: o.produces ?? null, schedule: o.schedule ?? null, evidenceKind: o.evidence_kind ?? null,
+          usedFor: [...new Set((o.consumers ?? []).map((c) => c.use).filter(Boolean))]
+        }))
+      return { data: { contract: inv?.contract ?? 'alpha-engine-outputs/v1', methods } }
+    } catch (err) {
+      return engineDown(reply, err)
+    }
+  })
+
   app.get('/securities', async (request, reply) => {
     const query = request.query ?? {}
     const scope = query.scope === 'observed' ? 'observed' : 'registry'

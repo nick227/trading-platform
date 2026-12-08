@@ -121,6 +121,9 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getResearchEvaluation: m('display', ['range_calibration_backtest', 'lab_experiments']),
   getResearchStocks: m('display', [], ['stock_directory']),
   getResearchRefreshStatus: m('display', [], ['research_build_status']),
+  // The inventory itself (AE lists /api/outputs as an operational endpoint): names and statuses only, no output's
+  // values. Shown on Validation as "Methods".
+  getOutputs: m('operational', [], [], { note: 'Validation methods list' }),
   getSessions: m('display', [], ['session_record']),
   getLatestSession: m('display', [], ['session_record']),
   getSession: m('display', [], ['session_record']),

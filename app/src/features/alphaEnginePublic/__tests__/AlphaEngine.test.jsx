@@ -30,7 +30,6 @@ function respond(path) {
 }
 
 const { default: Layout } = await import('../AlphaEngineLayout')
-const { default: PotionsTab } = await import('../PotionsTab')
 const { default: AccuracyTab } = await import('../AccuracyTab')
 
 function renderAt(path) {
@@ -38,8 +37,7 @@ function renderAt(path) {
     <MemoryRouter initialEntries={[path]}>
       <Routes>
         <Route path="/alpha-engine" element={<Layout />}>
-          <Route index element={<PotionsTab />} />
-          <Route path="potions" element={<PotionsTab />} />
+          <Route index element={<p>overview</p>} />
           <Route path="accuracy" element={<AccuracyTab />} />
         </Route>
       </Routes>
@@ -63,27 +61,6 @@ describe('/alpha-engine tabs', () => {
   })
 })
 
-describe('Potions', () => {
-  it('shelves potions by status with ingredients and results', async () => {
-    renderAt('/alpha-engine')
-    expect(await screen.findByText('Which recipes does the engine use?')).toBeInTheDocument()
-    expect(screen.getByText('2 in use')).toBeInTheDocument()
-    expect(screen.getByText('In use', { selector: 'h2' })).toBeInTheDocument()
-    expect(screen.getByText('Rejected', { selector: 'h2' })).toBeInTheDocument()
-    expect(screen.getAllByText('Wikipedia attention').length).toBeGreaterThan(0)
-    expect(screen.getByText('Wider after big moves', { selector: 'h3' })).toBeInTheDocument()
-    expect(screen.getByText("How big today's move was")).toBeInTheDocument()
-    expect(screen.queryByText('Next')).toBeNull()
-  })
-
-  it('admins also see the next step and when it is due', async () => {
-    auth = { user: { id: 'a', role: 'admin' } }
-    renderAt('/alpha-engine/potions')
-    expect((await screen.findAllByText('Next')).length).toBeGreaterThan(0)
-    expect(screen.getByText(/Due about March 2027/)).toBeInTheDocument()
-  })
-})
-
 describe('Accuracy', () => {
   it('accuracy: weekly leads with test dates; live backlog; by move size', async () => {
     renderAt('/alpha-engine/accuracy')
@@ -102,8 +79,8 @@ describe('Accuracy', () => {
 
 
   it('no sample data and no judgement labels', async () => {
-    const { container } = renderAt('/alpha-engine')
-    await screen.findByText('2 in use')
+    const { container } = renderAt('/alpha-engine/accuracy')
+    await screen.findByText('How often are the ranges right?')
     expect(container.textContent).not.toMatch(/sample data|\b(calm|quiet day|elevated|stressed)\b/i)
   })
 })
