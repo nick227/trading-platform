@@ -441,6 +441,6 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
       expectation: b.expectation ?? null, check: b.check })
   }
 
-  const publications = await listPublications({ limit: 7 }, { prismaClient })
+  const publications = await listPublications({ limit: null }, { prismaClient })
   return { asOfSession: today, agents: handles.length, totals, counts, findings, publications, perspectives, checks, debates, requests, resolved, longView, lab, answered, investigations, wrong: wrong.slice(0, 6), upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }
