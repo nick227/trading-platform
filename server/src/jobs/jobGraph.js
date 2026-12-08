@@ -27,7 +27,7 @@ export const JOB_GRAPH = Object.freeze({
     requires: { alphaEngine: ['session_close'], sources: [] }
   },
   regime_snapshot: {
-    title: 'Regime snapshot for the risk gate (MarketRegime)',
+    title: 'Regime snapshot (MarketRegime), read by the trend_filter rule',
     cron: '15 16 * * 1-5', timezone: NY, gate: 'clock', decides: 'simulation',
     requires: { alphaEngine: ['market_regime'], sources: [] },
     note: 'Runs before Alpha Engine ingests the day, so it captures the previous session; compared in shadow by regime_timing_shadow.'
@@ -70,7 +70,7 @@ export const JOB_GRAPH = Object.freeze({
     title: 'Regime timing comparison (observational)',
     cron: null, trigger: 'after research_workflows readiness', timezone: NY, gate: 'readiness', decides: null,
     requires: { alphaEngine: ['market_regime'], sources: [] },
-    note: 'Reads the regime Alpha Engine reports after the session and compares it with the snapshot the risk gate used. Writes no MarketRegime row.'
+    note: 'Reads the regime Alpha Engine reports after the session and compares it with the snapshot the trend_filter rule reads. Writes no MarketRegime row.'
   },
   research_partner_monitor: {
     title: 'Research Partner monitor (read-only evidence checks)',

@@ -95,7 +95,7 @@ Calculation statuses:
   | `unreachable` | Connection refused or timed out |
 
 - **Regime lag** is reported next to the latest session:
-  - It compares the SPY `MarketRegime` row that the simulation's risk gate reads with Alpha Engine's newest session.
+  - It compares the SPY `MarketRegime` row (the snapshot the `trend_filter` rule reads) with Alpha Engine's newest session.
   - The snapshot job runs at 21:15 UTC, before Alpha Engine ingests the session at 22:00 UTC, so it is normally one
     session behind.
   - This is reporting only. Comparing timing is P4's shadow work; the simulation's regime source is unchanged.
@@ -157,7 +157,7 @@ range as of the session plus the base-rate table with its vintage. Views (the co
 
 Evaluation inputs are **declared** per evaluation kind (`basis: 'declared'`), with the as-of actually in force:
 - the evaluated session, for bars and closes;
-- the regime snapshot's own `asOf`, for the risk gate (it can lag the session; see P1).
+- the regime snapshot's own `asOf`, for rule bots (read only by the `trend_filter` rule; it can lag the session; see P1).
 
 They are not traced per read.
 
@@ -203,7 +203,7 @@ Trading Platform decides what each job requires.
 | Job | Gate | Requires from Alpha Engine | Decides |
 |---|---|---|---|
 | `ai_fleet_open` (9:50 AM ET) | clock | `session_close` | simulation |
-| `regime_snapshot` (4:15 PM ET) | clock | `market_regime` | simulation (risk gate) |
+| `regime_snapshot` (4:15 PM ET) | clock | `market_regime` | simulation (`trend_filter` rule) |
 | `ai_fleet_close` (6:30 PM ET, repeat 8:30 PM ET) | clock | `daily_bars`, `session_close`, `market_regime` | simulation |
 | `research_workflows` (7:30 PM ET) | **readiness**, 5 attempts 30 min apart | `daily_bars`, `market_regime`, `price_range`, `strategy_forward_evaluation`, `expectation_grades`, `base_rate_table`, `directional_hypotheses` | — |
 | `original_source_research` (7:30 PM ET) | clock | none; SEC filings fetched at run time (optional issuer lookup) | — |
@@ -266,7 +266,7 @@ Original-source analysts write their evidence to `ResearchLedgerEvidence` throug
   reads, not as citations.
 
 ### Regime timing (observational)
-- **What the risk gate reads:** the 4:15 PM ET snapshot, before Alpha Engine ingests the day, so on session S it sees
+- **What the `trend_filter` rule reads:** the 4:15 PM ET snapshot, before Alpha Engine ingests the day, so on session S it sees
   the regime as of S-1.
 - **The comparison:** once Alpha Engine is ready, `regime_timing_shadow` records the regime an after-engine snapshot
   would read beside the one the gate used. It writes no `MarketRegime` row.
@@ -329,6 +329,19 @@ strategy performance or the admin catalog. The checks for Alpha Engine's legacy 
 | `candidate_queue`, `experiments` (meta-ranker), `legacy_strategy_performance` | Several tables | None. Only probes from inside the container | Deprecate the endpoints, then archive |
 
 Archiving keeps every table in place, read-only, together with an export, so no history is lost.
+
+## Correction (P7, 2026-12-08): who reads the regime snapshot
+
+Earlier P1–P4 text said the simulation's risk gate reads the `MarketRegime` snapshot. In production that is wrong:
+- **The risk gate gets no regime.** `BROKER_MODE=simulated`, and `marketDataFor` in `worker/src/engine/botEngine.js` only fetches
+  a regime outside simulation, so the gate's regime-fit score is always the "unknown" default.
+- **The only reader is the `trend_filter` rule**, which reads the latest snapshot for the bot's symbol. On
+  2026-12-08 one enabled bot used it.
+- **AI evaluations don't read the snapshot.** They call Alpha Engine's regime read for their research context.
+
+The labels in the code, the schedule report and bot-evaluation `inputs` now say this. The regime timing comparison
+is unchanged and still valid for the `trend_filter` rule. Enabling a regime for the risk gate in simulation was
+deferred (owner decision, 2026-12-08).
 
 ## Shared-schema integration notes
 

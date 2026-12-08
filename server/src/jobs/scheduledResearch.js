@@ -5,7 +5,7 @@
  *   2. research_workflows (the Alpha Engine analysts) waits for its declared Alpha Engine requirements with bounded
  *      retries, then runs once for the session Alpha Engine reports, or gives up with the outputs still missing.
  *   3. regime_timing_shadow, once Alpha Engine is ready: records the regime an after-engine snapshot would read beside
- *      the snapshot the risk gate used. Observational only.
+ *      the snapshot the trend_filter rule reads. Observational only.
  * Every attempt is recorded in ScheduledJobRun, with each analyst's outcome classified (jobs/researchOutcomes.js):
  * executed, abstained, no new evidence, paused, not scheduled, blocked or failed. Analyst behaviour, budgets and
  * idempotency are unchanged.
