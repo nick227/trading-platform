@@ -10,7 +10,7 @@ import { PERSONALITY_METHODOLOGIES } from './methodologies.js'
 const AGENT = 'platform_agent'
 const BACKDROP = 'victor'
 
-const MISSING_ZERO_METRIC_KEY_RE = /^(net_sales|total_net_sales|net_revenue|total_revenues|operating_income|gross_profit|net_income|.*_revenue)$/i
+const MISSING_ZERO_METRIC_KEY_RE = /^(net_sales|total_net_sales|net_revenue|total_revenues|operating_income)$/i
 
 export function normalizeReportedMetric(m) {
   if (!m || typeof m !== 'object') return m

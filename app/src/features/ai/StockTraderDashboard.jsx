@@ -288,6 +288,7 @@ export default function StockTraderDashboard() {
   const publications = pulse?.publications ?? []
   const perspectives = pulse?.perspectives ?? []
   const debates = pulse?.debates ?? []
+  const counts = pulse?.counts ?? {}
 
   return (
     <main className="rk-page rk-ai-page" data-testid="analysts-page">
@@ -306,6 +307,7 @@ export default function StockTraderDashboard() {
         publications={publications}
         perspectives={perspectives}
         debates={debates}
+        counts={counts}
       />
 
       <section className="rk-section" aria-labelledby="ai-paper-head" data-testid="analysts-paper-trading">

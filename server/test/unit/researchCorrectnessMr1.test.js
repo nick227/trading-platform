@@ -38,6 +38,20 @@ describe('MR 1 research correctness', () => {
       value: 0,
       unit: 'USD_M',
     })).toMatchObject({ value: 0, unit: 'USD_M' })
+
+    expect(normalizeReportedMetric({
+      metricKey: 'net_income',
+      label: 'Net Income',
+      value: 0,
+      unit: 'USD_M',
+    })).toMatchObject({ value: 0, unit: 'USD_M' })
+
+    expect(normalizeReportedMetric({
+      metricKey: 'gross_profit',
+      label: 'Gross Profit',
+      value: 0,
+      unit: 'USD_M',
+    })).toMatchObject({ value: 0, unit: 'USD_M' })
   })
 
   it('classifies macro and engine evidence accurately instead of SEC filing', () => {

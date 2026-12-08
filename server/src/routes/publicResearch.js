@@ -10,7 +10,7 @@ export default async function publicResearchRoutes(app) {
   app.get('/findings', async (request, reply) => {
     const q = request.query ?? {}
     const data = await listPublications({ handle: q.handle ? String(q.handle).toLowerCase() : null, symbol: q.symbol ?? null,
-      limit: q.limit, before: /^\d{4}-\d{2}-\d{2}$/.test(q.before ?? '') ? q.before : null })
+      limit: q.limit, offset: q.offset, before: /^\d{4}-\d{2}-\d{2}$/.test(q.before ?? '') ? q.before : null })
     reply.header('Cache-Control', 'public, max-age=60')
     return { data }
   })

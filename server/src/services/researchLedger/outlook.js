@@ -441,6 +441,21 @@ export async function getResearchPulse({ prismaClient = prisma, now = new Date()
       expectation: b.expectation ?? null, check: b.check })
   }
 
-  const publications = await listPublications({ limit: null }, { prismaClient })
+  const recentPubs = await listPublications({ limit: 24 }, { prismaClient })
+  const seenPubIds = new Set(recentPubs.map(p => p.id))
+  const perAuthorCounts = new Map()
+  for (const p of recentPubs) perAuthorCounts.set(p.author.handle, (perAuthorCounts.get(p.author.handle) || 0) + 1)
+  const missingHandles = handles.filter(h => (perAuthorCounts.get(h) || 0) < 3)
+  const backfillBatches = await Promise.all(missingHandles.map(h => listPublications({ handle: h, limit: 3 }, { prismaClient })))
+  const publications = [...recentPubs]
+  for (const batch of backfillBatches) {
+    for (const p of batch) {
+      if (!seenPubIds.has(p.id)) {
+        seenPubIds.add(p.id)
+        publications.push(p)
+      }
+    }
+  }
+  publications.sort((a, b) => String(b.session ?? '').localeCompare(String(a.session ?? '')))
   return { asOfSession: today, agents: handles.length, totals, counts, findings, publications, perspectives, checks, debates, requests, resolved, longView, lab, answered, investigations, wrong: wrong.slice(0, 6), upcoming: events, lastResearchSession: lastRun?.session ?? null }
 }
