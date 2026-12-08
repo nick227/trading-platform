@@ -8,6 +8,7 @@
  *
  * Strictly read-only: never places orders or mutates portfolio state.
  */
+import { liveBarsUniverse } from '../securities/liveBarsUniverse.js'
 import prisma from '../../loaders/prisma.js'
 import { engineClient } from '../../clients/engine.js'
 import { getExpectedCompletedExchangeSession } from '../../utils/marketCalendar.js'
@@ -30,10 +31,15 @@ export function resetStockDiscoveryCache() {
  * Bridges the narrow live-trading getDailyBars endpoint with Alpha Engine's
  * 150+ symbol daily candles feed while enforcing strict [start..end] session bounds.
  */
-export function createBroadBarsEngine(engine) {
+export function createBroadBarsEngine(engine, { liveUniverse = () => liveBarsUniverse({ engine }) } = {}) {
   return {
     async getDailyBars(symbol, start, end) {
-      if (typeof engine?.getDailyBars === 'function') {
+      // Alpha Engine serves daily bars only for its live-bars universe and answers 404 for any other symbol, after
+      // which this adapter falls back to research candles anyway. Skip that certain 404 when the registry says the
+      // symbol is not covered; when the registry is unavailable, ask as before. Same bars either way.
+      const live = typeof engine?.getSecurities === 'function' ? await liveUniverse().catch(() => null) : null
+      const skipDirect = live ? !live.has(String(symbol).toUpperCase()) : false
+      if (!skipDirect && typeof engine?.getDailyBars === 'function') {
         try {
           const direct = await engine.getDailyBars(symbol, start, end)
           if (Array.isArray(direct?.bars) && direct.bars.length > 0) return direct
