@@ -88,7 +88,8 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     const e = evidenceRows.find(r => r.id === l.evidenceId)
     return e ? [{ relation: l.relation, note: l.note ?? null, title: e.title, summary: e.summary ?? null, sourceKind: e.sourceKind,
       evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
-      accession: e.provenance?.accession ?? null,
+      accession: e.provenance?.accession ?? e.sourceRef ?? null,
+      sourceRef: e.sourceRef ?? e.provenance?.sourceRef ?? e.provenance?.accession ?? null,
       extractionCompleteness: e.provenance?.extractionCompleteness ?? null,
       parserVersion: e.provenance?.parserVersion ?? null,
       chart: e.provenance?.chart ?? null, link: e.provenance?.link ?? null }] : []

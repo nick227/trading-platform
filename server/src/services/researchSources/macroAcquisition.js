@@ -197,9 +197,12 @@ export async function acquireMacroReleases({
   priorObservations = [],
   engine = null,
   env = process.env,
+  executionMode = 'contemporaneous',
   fetchImpl = globalThis.fetch
 } = {}) {
   const retrievedAt = retrievedCutoff || new Date().toISOString()
+  const todayIso = new Date().toISOString().slice(0, 10)
+  const isHistorical = executionMode === 'historical_backfill' || (Boolean(asOfSession) && asOfSession < todayIso)
   const ae = await acquireAlphaEngineMacroContext({ engine, asOfSession })
   const candidates = []
   const errors = []
@@ -249,11 +252,15 @@ export async function acquireMacroReleases({
     }
 
     if (rows.length === 0 && allowOfficial) {
-      try {
-        const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
-        if (res.ok) rows = parseFredCsvText(await res.text(), seriesId)
-      } catch (err) {
-        errors.push(`FRED CSV ${seriesId}: ${redactApiKey(err?.message ?? err)}`)
+      if (isHistorical) {
+        ae.gaps.push(`Excluded keyless FRED CSV for ${seriesId} (${asOfSession}): lacks verifiable historical ALFRED realtime_start/realtime_end vintages.`)
+      } else {
+        try {
+          const res = await safeFetchExternal(url, { fetchImpl, headers: { 'User-Agent': 'TradeLoomResearch/1.0' }, env })
+          if (res.ok) rows = parseFredCsvText(await res.text(), seriesId)
+        } catch (err) {
+          errors.push(`FRED CSV ${seriesId}: ${redactApiKey(err?.message ?? err)}`)
+        }
       }
     }
 
@@ -292,8 +299,11 @@ export async function acquireMacroReleases({
     }
   }
 
-  // 2. BLS Public Data API v2 (CPI-U & Nonfarm Payrolls)
-  for (const seriesId of (allowOfficial ? ['CUSR0000SA0', 'CES0000000001'] : [])) {
+  // 2. BLS Public Data API v2 (CPI-U & Nonfarm Payrolls — excluded in historical mode without verifiable PIT vintage)
+  if (allowOfficial && isHistorical) {
+    ae.gaps.push(`Excluded keyless BLS Public API (CUSR0000SA0, CES0000000001) for ${asOfSession}: lacks historical point-in-time vintage history.`)
+  }
+  for (const seriesId of (allowOfficial && !isHistorical ? ['CUSR0000SA0', 'CES0000000001'] : [])) {
     const meta = BLS_SERIES_META[seriesId]
     const url = `https://api.bls.gov/publicAPI/v2/timeseries/data/${seriesId}`
     try {
