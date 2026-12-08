@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
-import { AnalystMark, Teaser } from '../../ui/research/kit'
+import { AnalystMark, Teaser, isEquitySymbol } from '../../ui/research/kit'
 import { listPublications } from './researchApi'
 import { profilePath } from '../community/paths'
 import { ANALYSTS } from '../../ui/research/analysts'
@@ -51,7 +51,7 @@ export default function ResearchIndexPage() {
         ))}
       </div>
       {symbol ? <p className="rk-meta rk-index__scope">
-        About <Link className="rk-link" to={`/assets/${encodeURIComponent(symbol)}`}>{symbol}</Link>
+        About {isEquitySymbol(symbol) ? <Link className="rk-link" to={`/assets/${encodeURIComponent(symbol)}`}>{symbol}</Link> : <span>{symbol}</span>}
         {' · '}<button type="button" className="rk-link" onClick={clearSymbol}>All stocks</button>
       </p> : null}
       {analystName ? <p className="rk-meta"><Link className="rk-link" to={profilePath(handle)}>{analystName}’s profile, outlook and track record →</Link></p> : null}

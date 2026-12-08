@@ -3,8 +3,9 @@ import { sessionDate } from '../../ui/format'
 import { publicationPath } from '../../ui/research/kit'
 
 export function formatMetricValue(value, unit) {
+  if (value === null || value === undefined || value === '') return 'Not disclosed'
   const num = Number(value)
-  if (!Number.isFinite(num)) return '—'
+  if (!Number.isFinite(num)) return 'Not disclosed'
   if (unit === 'USD_B') return `$${num.toLocaleString('en-US', { maximumFractionDigits: 2 })}B`
   if (unit === 'USD_M') return `$${num.toLocaleString('en-US', { maximumFractionDigits: 2 })}M`
   if (unit === 'USD_K') return `$${num.toLocaleString('en-US', { maximumFractionDigits: 2 })}K`
@@ -20,22 +21,28 @@ export function formatMetricValue(value, unit) {
  */
 export function ReportedMetricsList({ metrics = [], maxItems = 8 }) {
   if (!Array.isArray(metrics) || metrics.length === 0) return null
-  const items = metrics.slice(-maxItems).reverse()
+  const reversed = [...metrics].reverse()
+  const disclosed = reversed.filter(m => m?.value !== null && m?.value !== undefined && m?.value !== '' && m?.valueStatus !== 'not_disclosed')
+  const undisclosed = reversed.filter(m => m?.value === null || m?.value === undefined || m?.value === '' || m?.valueStatus === 'not_disclosed')
+  const items = [...disclosed, ...undisclosed].slice(0, maxItems)
   return (
     <div className="rk-metrics" data-testid="reported-metrics-list">
       <p className="rk-label">Reported company metrics</p>
       <dl className="rk-metrics__list">
-        {items.map((m, i) => (
-          <div key={`${m.metricKey}-${m.fiscalPeriod}-${i}`} className="rk-metrics__row">
-            <dt>
-              <span>{m.label || m.metricKey}</span>
-              <span className="rk-meta">
-                {[m.fiscalPeriod, m.accountingBasis ? String(m.accountingBasis).toUpperCase() : null, m.isRestated ? 'Restated' : null].filter(Boolean).join(' · ')}
-              </span>
-            </dt>
-            <dd className="rk-num">{formatMetricValue(m.value, m.unit)}</dd>
-          </div>
-        ))}
+        {items.map((m, i) => {
+          const isUndisclosed = m?.value === null || m?.value === undefined || m?.value === '' || m?.valueStatus === 'not_disclosed'
+          return (
+            <div key={`${m.metricKey}-${m.fiscalPeriod}-${i}`} className="rk-metrics__row">
+              <dt>
+                <span>{m.label || m.metricKey}</span>
+                <span className="rk-meta">
+                  {[m.fiscalPeriod, m.accountingBasis ? String(m.accountingBasis).toUpperCase() : null, m.isRestated ? 'Restated' : null].filter(Boolean).join(' · ')}
+                </span>
+              </dt>
+              <dd className={isUndisclosed ? 'rk-meta' : 'rk-num'}>{formatMetricValue(m.value, m.unit)}</dd>
+            </div>
+          )
+        })}
       </dl>
     </div>
   )
@@ -97,14 +104,16 @@ export function CorporateDevelopmentsList({ publications = [], maxItems = 5 }) {
  * Compact review badge ("Reviewed by Marcus") and expandable technical source/model details.
  */
 export function SourceProvenanceDetails({ verification = null, citations = [] }) {
-  const secCitations = (Array.isArray(citations) ? citations : []).filter(c => c.accession || c.extractionCompleteness || c.parserVersion)
-  if (!verification?.marcusReviewed && secCitations.length === 0) return null
+  const list = Array.isArray(citations) ? citations : []
+  const sourceCitations = list.filter(c => c.accession || c.sourceRef || c.extractionCompleteness || c.parserVersion)
+  const hasSecFiling = list.some(c => c.sourceKind === 'filing' || c.accession)
+  if (!verification?.marcusReviewed && sourceCitations.length === 0) return null
   return (
     <div className="rk-source-meta" data-testid="source-provenance-details">
       {verification?.marcusReviewed ? (
         <p className="rk-meta">
           <strong>Reviewed by Marcus</strong>
-          {verification.claimChecksCount > 0 ? ` · ${verification.claimChecksCount} claims checked against cited filings` : ''}
+          {verification.claimChecksCount > 0 ? ` · ${verification.claimChecksCount} claims checked against ${hasSecFiling ? 'cited filings' : 'cited sources'}` : ''}
         </p>
       ) : null}
       <details className="rk-source-details">
@@ -112,9 +121,9 @@ export function SourceProvenanceDetails({ verification = null, citations = [] })
         <ul className="rk-meta">
           {verification?.analystModel ? <li>Analyst model: {verification.analystModel}</li> : null}
           {verification?.marcusModel ? <li>Reviewer model: {verification.marcusModel}</li> : null}
-          {secCitations.map((c, i) => (
+          {sourceCitations.map((c, i) => (
             <li key={i}>
-              {[c.title, c.accession ? `Accession ${c.accession}` : null, c.extractionCompleteness ? `Extract: ${c.extractionCompleteness}` : null, c.parserVersion ? `Parser: ${c.parserVersion}` : null].filter(Boolean).join(' · ')}
+              {[c.title, c.accession ? `Accession ${c.accession}` : (c.sourceRef ? `Source ref ${c.sourceRef}` : null), c.extractionCompleteness ? `Extract: ${c.extractionCompleteness}` : null, c.parserVersion ? `Parser: ${c.parserVersion}` : null].filter(Boolean).join(' · ')}
             </li>
           ))}
         </ul>

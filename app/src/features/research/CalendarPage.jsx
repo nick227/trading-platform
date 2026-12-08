@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import pageTitleService from '../../services/pageTitleService'
-import { AnalystMark, RangeBand, profilePath } from '../../ui/research/kit'
+import { AnalystMark, RangeBand, isEquitySymbol, profilePath } from '../../ui/research/kit'
 import { getCalendar } from './researchApi'
 
 /**
@@ -68,7 +68,7 @@ function Item({ item, brief = false }) {
     <li className="rk-cal__item" data-type={item.type}>
       <p className="rk-cal__type">{SINGULAR[item.type] ?? item.type}{item.dateBasis === 'estimated' ? <span className="rk-meta"> · date estimated</span> : null}</p>
       <p className="rk-cal__title">
-        {item.symbol ? <><Link className="rk-cal__symbol" to={`/assets/${encodeURIComponent(item.symbol)}`}>{item.symbol}</Link>{' '}</> : null}
+        {item.symbol ? <>{isEquitySymbol(item.symbol) ? <Link className="rk-cal__symbol" to={`/assets/${encodeURIComponent(item.symbol)}`}>{item.symbol}</Link> : <span className="rk-cal__symbol">{item.symbol}</span>}{' '}</> : null}
         <Link to={anchorFor(item)}>{item.title}</Link>
       </p>
       {item.text ? <p className="rk-meta rk-cal__text">{item.text}</p> : null}

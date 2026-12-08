@@ -10,6 +10,29 @@ import { PERSONALITY_METHODOLOGIES } from './methodologies.js'
 const AGENT = 'platform_agent'
 const BACKDROP = 'victor'
 
+const MISSING_ZERO_METRIC_KEY_RE = /^(net_sales|total_net_sales|net_revenue|total_revenues|operating_income|gross_profit|net_income|.*_revenue)$/i
+
+export function normalizeReportedMetric(m) {
+  if (!m || typeof m !== 'object') return m
+  const key = String(m.metricKey ?? '')
+  const label = String(m.label ?? '')
+  let unit = m.unit
+  if (unit !== 'PER_SHARE' && (/per[_\s-]?share/i.test(key) || /\bper\s+share\b/i.test(label))) {
+    unit = 'PER_SHARE'
+  }
+  const num = Number(m.value)
+  const isMissingPlaceholder = Number.isFinite(num) && num === 0 && (
+    (unit === 'OTHER' && /revenue|sales|income|margin|ebitda|eps/i.test(`${key} ${label}`)) ||
+    MISSING_ZERO_METRIC_KEY_RE.test(key)
+  )
+  return {
+    ...m,
+    unit,
+    value: isMissingPlaceholder ? null : m.value,
+    ...(isMissingPlaceholder ? { valueStatus: 'not_disclosed' } : {}),
+  }
+}
+
 export async function symbolResearch(symbol, { prismaClient = prisma, today = null } = {}) {
   const sym = String(symbol ?? '').toUpperCase().trim()
   if (!/^[A-Z][A-Z0-9.-]{0,9}$/.test(sym)) return null
@@ -46,7 +69,7 @@ export async function symbolResearch(symbol, { prismaClient = prisma, today = nu
           lastAccession: tb.dossier.lastAccession ?? null,
           lastFilingDate: tb.dossier.lastFilingDate ?? null,
           verifiedFacts: Array.isArray(tb.dossier.verifiedFacts) ? tb.dossier.verifiedFacts : [],
-          reportedMetrics: Array.isArray(tb.dossier.reportedMetrics) ? tb.dossier.reportedMetrics : [],
+          reportedMetrics: Array.isArray(tb.dossier.reportedMetrics) ? tb.dossier.reportedMetrics.map(normalizeReportedMetric) : [],
           managementStatements: Array.isArray(tb.dossier.managementStatements) ? tb.dossier.managementStatements : [],
           disclosedRisks: Array.isArray(tb.dossier.disclosedRisks) ? tb.dossier.disclosedRisks : [],
           macroObservations: Array.isArray(tb.dossier.macroObservations) ? tb.dossier.macroObservations : [],
