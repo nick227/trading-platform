@@ -17,14 +17,21 @@ export const AI_ANALYSTS = [
   { handle: 'marcus', name: 'Marcus', focus: 'Critical review' },
 ]
 
-export function AiAnalystRoster({ selectedHandle, onSelect, publications = [] }) {
+export function AiAnalystRoster({ selectedHandle, onSelect, publications = [], perspectives = [], debates = [] }) {
   const selected = AI_ANALYSTS.find((a) => a.handle === selectedHandle) || AI_ANALYSTS[0]
   const latestByAuthor = new Map()
+  const countByAuthor = new Map()
   for (const pub of publications || []) {
     const h = pub.author?.handle
-    if (h && !latestByAuthor.has(h)) latestByAuthor.set(h, pub)
+    if (!h) continue
+    if (!latestByAuthor.has(h)) latestByAuthor.set(h, pub)
+    countByAuthor.set(h, (countByAuthor.get(h) || 0) + 1)
   }
-  const selectedPubs = (publications || []).filter((pub) => pub.author?.handle === selected.handle).slice(0, 3)
+  const perspectiveByHandle = new Map((perspectives || []).map((p) => [p.handle, p]))
+  const marcusDebates = (debates || []).filter((d) => d.challenger === 'marcus')
+  const allSelectedPubs = (publications || []).filter((pub) => pub.author?.handle === selected.handle)
+  const selectedPubs = allSelectedPubs.slice(0, 3)
+  const selectedPerspective = perspectiveByHandle.get(selected.handle) ?? null
 
   return (
     <section className="rk-section" aria-labelledby="ai-analysts-title" data-testid="ai-analyst-roster">
@@ -34,6 +41,20 @@ export function AiAnalystRoster({ selectedHandle, onSelect, publications = [] })
         {AI_ANALYSTS.map((analyst) => {
           const isSelected = analyst.handle === selected.handle
           const latest = latestByAuthor.get(analyst.handle)
+          const pubCount = countByAuthor.get(analyst.handle) || 0
+          const persp = perspectiveByHandle.get(analyst.handle)
+          let statusLine
+          if (analyst.handle === 'marcus') {
+            statusLine = marcusDebates.length > 0
+              ? `Critical review · ${marcusDebates.length} active ${marcusDebates.length === 1 ? 'debate' : 'debates'}`
+              : 'Critical review · Verifies published findings'
+          } else if (latest) {
+            statusLine = `Latest publication ${sessionDate(latest.session)}${pubCount > 1 ? ` · ${pubCount} published` : ''}`
+          } else if (persp?.stance) {
+            statusLine = `Research in progress${persp.session ? ` · ${sessionDate(persp.session)}` : ''}`
+          } else {
+            statusLine = 'No publications yet'
+          }
           return (
             <li key={analyst.handle}>
               <button
@@ -51,9 +72,7 @@ export function AiAnalystRoster({ selectedHandle, onSelect, publications = [] })
                     <span className="rk-meta">AI analyst · {analyst.focus}</span>
                   </span>
                 </span>
-                <p className="rk-meta">
-                  Latest publication {latest ? `${sessionDate(latest.session)}` : '—'}
-                </p>
+                <p className="rk-meta">{statusLine}</p>
               </button>
             </li>
           )
@@ -74,14 +93,51 @@ export function AiAnalystRoster({ selectedHandle, onSelect, publications = [] })
           </Link>
         </div>
         {selectedPubs.length > 0 ? (
-          <ul className="rk-list">
-            {selectedPubs.map((pub) => (
-              <li key={pub.id}>
-                <Teaser item={pub} variant="compact" showAuthor={false} />
-              </li>
-            ))}
-          </ul>
-        ) : null}
+          <>
+            <ul className="rk-list">
+              {selectedPubs.map((pub) => (
+                <li key={pub.id}>
+                  <Teaser item={pub} variant="compact" showAuthor={false} />
+                </li>
+              ))}
+            </ul>
+            {allSelectedPubs.length > 3 && (
+              <p className="rk-meta">
+                <Link className="rk-link" to={`/research?analyst=${encodeURIComponent(selected.handle)}`}>
+                  All {allSelectedPubs.length} publications by {selected.name} →
+                </Link>
+              </p>
+            )}
+          </>
+        ) : selected.handle === 'marcus' ? (
+          <div className="rk-prose">
+            <p className="rk-meta">
+              Marcus reviews other analysts’ findings for factual accuracy and challenges unverified claims rather than publishing standalone stock notes.
+            </p>
+            {marcusDebates.length > 0 && (
+              <ul className="rk-list">
+                {marcusDebates.slice(0, 3).map((d) => (
+                  <li key={d.challengeId}>
+                    <p className="rk-meta">
+                      <strong>Challenge to {d.targetName}:</strong> {d.target?.title}
+                    </p>
+                  </li>
+                ))}
+              </ul>
+            )}
+            <p className="rk-meta">
+              <Link className="rk-link" to="/research">Browse reviewed publications →</Link>
+            </p>
+          </div>
+        ) : (
+          <div className="rk-prose">
+            <p className="rk-meta">
+              {selectedPerspective?.stance
+                ? `${selected.name} has not published a standalone finding yet. Current focus: ${selectedPerspective.stance}`
+                : `${selected.name} has no published findings yet. Open ${selected.name}'s profile to view active theses and observations.`}
+            </p>
+          </div>
+        )}
       </div>
     </section>
   )

@@ -17,7 +17,7 @@ export default function ResearchIndexPage() {
   useEffect(() => {
     let live = true
     setState(s => ({ ...s, status: 'loading' }))
-    Promise.resolve().then(() => listPublications({ limit: 40, ...(handle ? { handle } : {}), ...(symbol ? { symbol } : {}) }))
+    Promise.resolve().then(() => listPublications({ ...(handle ? { handle } : {}), ...(symbol ? { symbol } : {}) }))
       .then(items => { if (live) setState({ status: 'ready', items: Array.isArray(items) ? items : [] }) })
       .catch(() => { if (live) setState({ status: 'error', items: [] }) })
     return () => { live = false }

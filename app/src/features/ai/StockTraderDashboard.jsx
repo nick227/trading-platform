@@ -286,18 +286,26 @@ export default function StockTraderDashboard() {
     }
   }
   const publications = pulse?.publications ?? []
+  const perspectives = pulse?.perspectives ?? []
+  const debates = pulse?.debates ?? []
 
   return (
     <main className="rk-page rk-ai-page" data-testid="analysts-page">
       <header className="rk-front__masthead">
         <h1 className="rk-display-l">Analysts</h1>
-        <p className="rk-meta"><Link className="rk-link" to="/research/accuracy">Analyst track record →</Link></p>
+        <p className="rk-meta">
+          <Link className="rk-link" to="/research">All publications →</Link>
+          {' · '}
+          <Link className="rk-link" to="/research/accuracy">Analyst track record →</Link>
+        </p>
       </header>
 
       <AiAnalystRoster
         selectedHandle={selectedHandle}
         onSelect={selectAnalyst}
         publications={publications}
+        perspectives={perspectives}
+        debates={debates}
       />
 
       <section className="rk-section" aria-labelledby="ai-paper-head" data-testid="analysts-paper-trading">
