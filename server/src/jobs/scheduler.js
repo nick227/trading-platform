@@ -9,6 +9,7 @@ import { runResearchPartnerMonitorJob } from './researchPartnerMonitorJob.js'
 import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 import prisma from '../loaders/prisma.js'
 import { trackJob } from './jobRuns.js'
+import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
 
 // P4: record every scheduled execution (ScheduledJobRun); the job itself, its result and its errors are unchanged.
 const tracked = (jobId, run) => () => trackJob(prisma, { jobId }, run)
@@ -128,7 +129,7 @@ async function startCronSchedulers() {
   }), { timezone: AI_FLEET_CLOCK.timezone })
 
   // Once daily at 4:15 PM ET, Mon–Fri.
-  cron.schedule(REGIME_SNAPSHOT_CRON, () => tracked('regime_snapshot', () => runRegimeSnapshot(DEFAULT_SYMBOLS))().catch(err => {
+  cron.schedule(REGIME_SNAPSHOT_CRON, () => tracked('regime_snapshot', () => runRegimeSnapshot(DEFAULT_SYMBOLS).then(regimeSnapshotSummary))().catch(err => {
     console.error('[scheduler] regime snapshot error:', err?.message ?? err)
   }), {
     timezone: 'America/New_York'
@@ -253,4 +254,13 @@ function startFallbackResearchPartnerMonitorScheduler() {
     }, msUntilNextEasternWeekdayTime(17,20))
   }
   scheduleNext()
+}
+
+/** History summary for a regime snapshot: the session it ran for and each symbol's as-of (shows any lag). */
+export function regimeSnapshotSummary(results = [], now = new Date()) {
+  const day = v => (v instanceof Date ? v.toISOString() : String(v ?? '')).slice(0, 10) || null
+  return {
+    status: 'ran', session: getExpectedCompletedExchangeSession(now),
+    snapshots: Object.fromEntries((results ?? []).filter(r => r?.symbol).map(r => [r.symbol, { asOf: day(r.asOf), regime: r.regime ?? null, upserted: !!r.upserted }]))
+  }
 }

@@ -15,9 +15,13 @@ let flushTimer = null
 let processName = 'api'
 
 const utcDay = (d = new Date()) => d.toISOString().slice(0, 10)
+// ok; not_found: Alpha Engine answered 404 (e.g. a symbol it does not cover), which is coverage, not a failure;
+// error: anything else (unreachable, 5xx, auth, bad request).
+const OUTCOMES = new Set(['ok', 'not_found', 'error'])
+export const readOutcomeOf = error => (error?.statusCode === 404 ? 'not_found' : 'error')
 
 export function recordEngineRead(method, outcome, at = new Date()) {
-  const key = `${utcDay(at)}|${method}|${outcome === 'ok' ? 'ok' : 'error'}`
+  const key = `${utcDay(at)}|${method}|${OUTCOMES.has(outcome) ? outcome : 'error'}`
   const hit = counts.get(key)
   if (hit) { hit.n += 1; hit.lastAt = at; return }
   if (counts.size >= MAX_KEYS) return
@@ -36,7 +40,7 @@ export function meterClient(client) {
           recordEngineRead(name, 'ok')
           return out
         } catch (error) {
-          recordEngineRead(name, 'error')
+          recordEngineRead(name, readOutcomeOf(error))
           throw error
         }
       })
