@@ -99,11 +99,34 @@ export function describeEvidence(cite) {
 export function citationOutputs(row) {
   const p = row?.provenance && typeof row.provenance === 'object' ? row.provenance : {}
   if (Array.isArray(p.outputs)) return { outputs: p.outputs, inferred: false }
+  const original = originalSourceOutputs(p)
+  if (original) return { outputs: original, inferred: false, basis: 'original_source' }
   if (row?.sourceKind !== 'engine') return { outputs: [], inferred: false }
   const record = p.category
     ? { category: p.category, status: p.status }
     : { recordType: recordTypeFromRef(row.sourceRef), asOfSession: p.asOfSession ?? row.session }
   return { outputs: describeEvidence(record).outputs, inferred: true }
+}
+
+/**
+ * Original-source research (researchSources/*) stores the Alpha Engine read an evidence item came from as
+ * provenance.url `alpha-engine://<path>` (Julian's experiments, contradictions and discoveries; Victor's macro_series
+ * rows). This is the telemetry contract with that pipeline: keep the URL, and these are counted as Alpha Engine use.
+ */
+export const ORIGINAL_SOURCE_AE_PATHS = Object.freeze({
+  'api/research/experiments': 'commissioned_experiments',
+  'api/research/contradictions': 'contradictions',
+  'api/research/discoveries': 'discoveries',
+  'api/research/data/macro_series': 'macro_series',
+  'api/research/macro': 'macro_regime_studies',
+  'api/research/industries': 'industry_benchmarks'
+})
+function originalSourceOutputs(p) {
+  const m = /^alpha-engine:\/\/([a-z0-9_/.-]+?)\/?(?:[?#].*)?$/i.exec(String(p.url ?? ''))
+  const id = m ? ORIGINAL_SOURCE_AE_PATHS[m[1].toLowerCase()] : null
+  if (!id) return null
+  const meta = AE_OUTPUTS[id] ?? {}
+  return [{ id, class: meta.class ?? null, status: meta.status ?? null, anchor: null }]
 }
 
 /** Gateway source_ref prefix (alpha-engine:<kind>:...) → record type, for citations stored before P3. */

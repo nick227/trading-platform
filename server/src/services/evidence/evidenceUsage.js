@@ -2,7 +2,8 @@
  * Observed use of Alpha Engine outputs by Trading Platform (tradeloom-evidence-usage/v1), per session and per output.
  *
  * Declared and observed use are kept apart:
- *   offered   research runs whose evidence pack contained the output (ResearchRun.evidence, recorded since P3)
+ *   offered   research runs whose evidence pack contained the output (ResearchRun.evidence, recorded since P3); for
+ *             original-source analysts, one per analyst and session whose ledger evidence came from the output
  *   cited     evidence items an analyst cited (ResearchLedgerEvidence, first citation per owner; class from
  *             provenance.outputs since P3, inferred from the recorded source_ref before)
  *   declared  scheduled bot evaluations whose declared inputs include the output (BotEvaluation.details.inputs,
@@ -43,7 +44,7 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
   const where = { session: { in: sessions } }
   const [runs, citations, evaluations] = await Promise.all([
     prisma.researchRun.findMany({ where, select: { session: true, status: true, evidence: true } }),
-    prisma.researchLedgerEvidence.findMany({ where, select: { session: true, sourceKind: true, sourceRef: true, provenance: true } }),
+    prisma.researchLedgerEvidence.findMany({ where, select: { session: true, ownerId: true, sourceKind: true, sourceRef: true, evidenceClass: true, provenance: true } }),
     prisma.botEvaluation.findMany({ where, select: { session: true, evaluationKind: true, details: true } })
   ])
 
@@ -52,7 +53,7 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
     researchRuns: { total: 0, byStatus: {}, withEvidenceRecord: 0 },
     evaluations: { total: 0, byKind: {}, withInputs: 0 },
     offered: {}, cited: {}, declared: {},
-    citations: { total: 0, alphaEngine: 0, inferred: 0, other: 0 }
+    citations: { total: 0, alphaEngine: 0, inferred: 0, originalSource: 0, withheld: 0, other: 0 }
   }]))
   const outputs = {}
   const touch = (id, use, session) => {
@@ -75,13 +76,24 @@ export async function evidenceUsage(prisma, { sessions: limit = 10 } = {}) {
     for (const id of Object.keys(ev.byOutput ?? {})) { bump(s.offered, id); touch(id, 'offered', r.session) }
   }
 
+  const originalOffered = new Set()
   for (const c of citations) {
     const s = bySession[c.session]; if (!s) continue
     s.citations.total += 1
-    const { outputs: outs, inferred } = citationOutputs(c)
+    const { outputs: outs, inferred, basis } = citationOutputs(c)
     if (!outs.length) { s.citations.other += 1; continue }
     s.citations.alphaEngine += 1
     if (inferred) s.citations.inferred += 1
+    if (basis === 'original_source') {
+      // Original-source analysts record every Alpha Engine item they considered: offered once per analyst, session
+      // and output; cited only when the item was kept (withheld = rejected or absent, considered but not cited).
+      s.citations.originalSource += 1
+      for (const o of outs) {
+        const key = `${c.session}|${c.ownerId}|${o.id}`
+        if (!originalOffered.has(key)) { originalOffered.add(key); bump(s.offered, o.id); touch(o.id, 'offered', c.session) }
+      }
+      if (c.evidenceClass === 'rejected' || c.evidenceClass === 'absent') { s.citations.withheld += 1; continue }
+    }
     for (const o of outs) { bump(s.cited, o.id); touch(o.id, 'cited', c.session) }
   }
 

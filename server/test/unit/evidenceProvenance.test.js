@@ -129,7 +129,7 @@ describe('evidenceUsage', () => {
     expect(d4.offered).toEqual({ price_range: 1, base_rate_table: 1 })
     expect(d4.declared).toMatchObject({ daily_bars: 1, session_close: 1, market_regime: 1 })
     expect(d3.researchRuns.withEvidenceRecord).toBe(0)
-    expect(d3.citations).toEqual({ total: 1, alphaEngine: 1, inferred: 1, other: 0 })
+    expect(d3.citations).toEqual({ total: 1, alphaEngine: 1, inferred: 1, originalSource: 0, withheld: 0, other: 0 })
     expect(u.outputs.market_regime).toMatchObject({ cited: 1, declared: 1, lastCited: '2026-12-03', lastDeclared: '2026-12-04' })
     // Observed reads (EngineReadDay) are kept apart from declared inputs and attributed through the method map.
     expect(u.outputs.market_regime).toMatchObject({ observed: 3, observedErrors: 1, lastObserved: '2026-12-04' })
@@ -147,5 +147,35 @@ describe('evidenceUsage', () => {
     const res = await app.inject({ method: 'GET', url: '/usage?sessions=5' })
     expect(res.statusCode).toBe(200)
     expect(res.json().data).toMatchObject({ contract: 'tradeloom-evidence-usage/v1', sessions: [] })
+  })
+})
+
+describe('original-source Alpha Engine citations (P3 gap)', () => {
+  it('maps alpha-engine:// provenance URLs to outputs and counts offered vs cited per analyst', async () => {
+    const { citationOutputs } = await import('../../src/services/evidence/evidenceProvenance.js')
+    const { evidenceUsage } = await import('../../src/services/evidence/evidenceUsage.js')
+    const julian = (ref, url, evidenceClass = 'measured') => ({ session: '2026-12-07', ownerId: 'julian', sourceKind: 'filing', sourceRef: ref, evidenceClass,
+      provenance: { url, sourceKind: 'alpha_engine_quant' } })
+    expect(citationOutputs(julian('ae_contra:x', 'alpha-engine://api/research/contradictions')).outputs.map(o => o.id)).toEqual(['contradictions'])
+    expect(citationOutputs({ sourceKind: 'filing', provenance: { url: 'https://www.sec.gov/x' } }).outputs).toEqual([])
+    const rows = [
+      julian('ae_contra:a', 'alpha-engine://api/research/contradictions'),
+      julian('ae_contra:b', 'alpha-engine://api/research/contradictions'),
+      julian('ae_disc:c', 'alpha-engine://api/research/discoveries', 'rejected'),
+      { session: '2026-12-07', ownerId: 'victor', sourceKind: 'filing', sourceRef: 'fred:x', evidenceClass: 'measured', provenance: { url: 'alpha-engine://api/research/data/macro_series' } },
+      { session: '2026-12-07', ownerId: 'eleanor', sourceKind: 'filing', sourceRef: '0000320193-26-000026', evidenceClass: 'measured', provenance: { url: 'https://www.sec.gov/a' } }
+    ]
+    const prisma = {
+      botEvaluation: { groupBy: async () => [], findMany: async () => [] },
+      researchRun: { groupBy: async () => [{ session: '2026-12-07' }], findMany: async () => [] },
+      researchLedgerEvidence: { findMany: async () => rows },
+      engineReadDay: { findMany: async () => [] }
+    }
+    const out = await evidenceUsage(prisma, { sessions: 1 })
+    const s = out.sessions[0]
+    expect(s.citations).toMatchObject({ total: 5, alphaEngine: 4, originalSource: 4, withheld: 1, other: 1 })
+    expect(s.offered).toEqual({ contradictions: 1, discoveries: 1, macro_series: 1 })
+    expect(s.cited).toEqual({ contradictions: 2, macro_series: 1 })
+    expect(out.outputs.discoveries).toMatchObject({ offered: 1, cited: 0 })
   })
 })
