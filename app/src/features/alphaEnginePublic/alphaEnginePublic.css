@@ -360,18 +360,6 @@
 .aep-dot--s2 { fill: var(--tl-pos); }
 .aep-dot--s3 { fill: var(--tl-warn); }
 
-.aep-pipeline-flow { display: grid; grid-template-columns: repeat(auto-fit, minmax(150px, 1fr)); gap: 10px; margin-bottom: 18px; }
-.aep-pipeline-node {
-  display: flex; flex-direction: column; align-items: flex-start; gap: 3px;
-  padding: 12px 14px; text-align: left; cursor: pointer;
-  border: 1px solid var(--tl-line); border-radius: var(--tl-card-radius, 12px); background: var(--tl-surface);
-}
-.aep-pipeline-node:hover { border-color: var(--tl-line-strong); }
-.aep-pipeline-node.is-active { background: var(--tl-accent-soft); border-color: var(--tl-accent); }
-.aep-pipeline-node__step { font-size: 12px; font-weight: 600; color: var(--tl-muted); }
-.aep-pipeline-node__count { font-size: 24px; color: var(--tl-ink); }
-.aep-pipeline-node__sub { font-size: 11.5px; color: var(--tl-muted); }
-.aep-pipe-block { margin-top: 20px; }
 .aep-row-link { color: var(--tl-ink); font-weight: 560; text-decoration: none; }
 .aep-row-link:hover { color: var(--tl-accent-ink); text-decoration: underline; }
 

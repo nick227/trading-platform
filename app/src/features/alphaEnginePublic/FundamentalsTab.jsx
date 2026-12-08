@@ -2,7 +2,7 @@ import { useMemo, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { SectionHead, tidyNumbers } from '../../ui/research/kit'
 import { useSection } from './useSection'
-import { useWidth } from './TrackRecordCharts'
+import { useWidth } from './useWidth'
 import { cleanScientificCopy, loadIndustries, loadStocks } from './data'
 
 const SECTOR_METRICS = [

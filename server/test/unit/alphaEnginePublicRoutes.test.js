@@ -51,6 +51,9 @@ describe('/api/alpha-engine/public', () => {
   it('stock: research-context for the engine session; 404 without data; 400 for bad tickers', async () => {
     const { app } = build({ missing: ['ZZZZ'] })
     const ok = await app.inject({ url: '/stock/aapl' })
+    // P8: kept answering, marked deprecated with its successor
+    expect(ok.headers.deprecation).toBe('true')
+    expect(ok.headers.link).toBe('</api/alpha-engine/public/stocks/:ticker/dossier>; rel="successor-version"')
     expect(ok.statusCode).toBe(200)
     expect(ok.json().data.symbol).toBe('AAPL')
     expect(ok.json().data.unusualMove).toMatchObject({ flag: false, band80: [-0.02, 0.02] })
@@ -77,7 +80,9 @@ describe('/api/alpha-engine/public', () => {
       positions: [{ symbol: 'AAPL', quantity: 10, price: 351, marketValue: 3510 }, { symbol: 'ZZZZ', quantity: 2 }, { symbol: 'MSFT', quantity: 0 }],
       missing: ['ZZZZ'],
     })
-    expect((await app.inject({ url: '/my-stocks' })).statusCode).toBe(401)
+    const anon = await app.inject({ url: '/my-stocks' })
+    expect(anon.statusCode).toBe(401)
+    expect(anon.headers.deprecation).toBe('true') // marked before auth, so even refused calls say so
     const r = (await app.inject({ url: '/my-stocks', headers: { 'x-test-user': 'u1' } })).json().data
     expect(r.holdings.map((h) => h.ticker)).toEqual(['AAPL', 'ZZZZ'])
     expect(Object.keys(r.contexts)).toEqual(['AAPL'])

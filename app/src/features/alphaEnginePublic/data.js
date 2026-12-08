@@ -17,8 +17,6 @@ export const loadMethods = () => get('/alpha-engine/public/methods')
 
 export const loadOverview = () => get('/alpha-engine/public/overview')
 export const loadEvaluation = () => get('/alpha-engine/public/evaluation')
-export const loadRefreshStatus = () => get('/alpha-engine/public/refresh-status')
-export const loadSyntheses = () => get('/alpha-engine/public/syntheses')
 export const loadSynthesis = (id) => get(`/alpha-engine/public/syntheses/${encodeURIComponent(String(id))}`)
 export const loadStocks = () => get('/alpha-engine/public/stocks')
 export const loadStockDossier = (ticker) => get(`/alpha-engine/public/stocks/${encodeURIComponent(String(ticker).toUpperCase())}/dossier`)
@@ -30,15 +28,6 @@ export const loadIndustries = (params = {}) => {
   }
   const s = qs.toString()
   return get(`/alpha-engine/public/industries${s ? `?${s}` : ''}`)
-}
-
-export const loadContradictions = (params = {}) => {
-  const qs = new URLSearchParams()
-  for (const [k, v] of Object.entries(params)) {
-    if (v !== undefined && v !== null && v !== '' && v !== 'all') qs.set(k, String(v))
-  }
-  const s = qs.toString()
-  return get(`/alpha-engine/public/contradictions${s ? `?${s}` : ''}`)
 }
 
 const HORIZON_PLAIN = {
@@ -79,9 +68,6 @@ export const loadHorizons = (params = {}) => {
   const s = qs.toString()
   return get(`/alpha-engine/public/horizons${s ? `?${s}` : ''}`)
 }
-
-export const loadFundamentals = (ticker = null) =>
-  get(`/alpha-engine/public/fundamentals${ticker ? `?ticker=${encodeURIComponent(String(ticker).toUpperCase())}` : ''}`)
 
 export const loadMacro = (params = {}) => {
   const qs = new URLSearchParams()
