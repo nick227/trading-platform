@@ -9,6 +9,8 @@ export const VERDICT = { shipped: 'Shipped', passed: 'Passed', did_not_help: "Di
 export const CHIP = { shipped: 'passed', passed: 'passed', did_not_help: 'failed', testing: 'testing' }
 
 export const loadAccuracy = () => get('/alpha-engine/public/accuracy')
+/** Newest recorded session only (the page header's "Prices up to"). */
+export const loadLatestSessionDate = () => get('/alpha-engine/public/sessions?limit=1')
 export const loadEvidence = () => get('/alpha-engine/public/evidence')
 /** Live methods from Alpha Engine's output inventory (Validation; replaces the static potions list). */
 export const loadMethods = () => get('/alpha-engine/public/methods')

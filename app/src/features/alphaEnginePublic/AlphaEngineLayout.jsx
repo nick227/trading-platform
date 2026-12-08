@@ -1,6 +1,6 @@
 import { NavLink, Outlet } from 'react-router-dom'
 import { useSection } from './useSection'
-import { loadAccuracy } from './data'
+import { loadLatestSessionDate } from './data'
 import { shortDate } from './parts'
 import '../../styles/research.css'
 import './alphaEnginePublic.css'
@@ -20,13 +20,13 @@ export const ALPHA_ENGINE_TABS = [
 ]
 
 export default function AlphaEngineLayout() {
-  const acc = useSection(loadAccuracy, [])
+  const latest = useSection(loadLatestSessionDate, [])
   return (
     <main className="tl-page rk-page aep-page" data-testid="alpha-engine-page">
       <header className="aep-intro">
         <div className="aep-intro__top">
           <h1 className="rk-display-l">Alpha Engine</h1>
-          {acc.data?.session ? <span className="aep-updated rk-num">Prices up to {shortDate(acc.data.session)}</span> : null}
+          {latest.data?.latest_session ? <span className="aep-updated rk-num">Prices up to {shortDate(latest.data.latest_session)}</span> : null}
         </div>
         <p className="rk-dek aep-intro__line">
           Tested market research, company fundamentals, and statistical validation.

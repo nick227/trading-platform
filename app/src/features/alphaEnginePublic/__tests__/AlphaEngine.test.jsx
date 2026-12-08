@@ -25,6 +25,7 @@ function respond(path) {
   const key = path.split('?')[0]
   if (api.fail.has(key)) return Promise.reject(Object.assign(new Error('HTTP 503'), { status: 503 }))
   if (key === '/alpha-engine/public/accuracy') return Promise.resolve(ACC)
+  if (key === '/alpha-engine/public/sessions') return Promise.resolve({ latest_session: '2026-12-07', sessions: [] })
   if (key === '/alpha-engine/console/summary') return Promise.resolve(SUMMARY)
   return Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 }))
 }
@@ -47,6 +48,13 @@ function renderAt(path) {
 const tabs = () => within(screen.getByRole('navigation', { name: 'Alpha Engine' })).getAllByRole('link').map((t) => t.textContent)
 
 beforeEach(() => { auth = { user: null }; api.fail = new Set() })
+
+describe('header', () => {
+  it('dates prices from the session record, not the accuracy payload', async () => {
+    renderAt('/alpha-engine')
+    expect(await screen.findByText('Prices up to Dec 7')).toBeInTheDocument()
+  })
+})
 
 describe('/alpha-engine tabs', () => {
   it('the same five tabs for everyone, including admins', () => {
