@@ -33,24 +33,22 @@ vi.mock('../../../api/client', () => ({
   }),
 }))
 
-const { default: JobsTab } = await import('../JobsTab')
+const { default: EngineJobs } = await import('../EngineJobs')
 
-describe('Jobs tab', () => {
-  it('reports the engine cycle status, a Prices session behind, disk room, and groups old jobs', async () => {
-    render(<MemoryRouter><JobsTab /></MemoryRouter>)
-    expect(await screen.findByText('Did last night\'s run work?')).toBeInTheDocument()
-    expect(await screen.findByText('Partly')).toBeInTheDocument()
-    expect(await screen.findByText(/Prices downloaded were for Nov 30/)).toBeInTheDocument()
-    expect(screen.getByText(/one trading day behind/)).toBeInTheDocument()
-    expect(screen.getByText('390 MB')).toBeInTheDocument()
+describe('Admin Alpha Engine: jobs', () => {
+  it('reports engine health and disk room and groups old jobs, without repeating the session record', async () => {
+    render(<MemoryRouter><EngineJobs /></MemoryRouter>)
+    expect(await screen.findByText('390 MB')).toBeInTheDocument()
+    expect(screen.queryByText("Did last night's run work?")).toBeNull()
+    expect(screen.queryByText("Last night's steps")).toBeNull()
     expect(await screen.findByText(/Old jobs TradeLoom no longer uses \(1\), 1 still switched on/)).toBeInTheDocument()
     expect(screen.queryByText(/5 of 5/)).toBeNull()
   })
 })
 
-describe('Jobs tab: job detail', () => {
+describe('Admin Alpha Engine: job detail', () => {
   it('opening a job loads its run history and status file', async () => {
-    const { container } = render(<MemoryRouter><JobsTab /></MemoryRouter>)
+    const { container } = render(<MemoryRouter><EngineJobs /></MemoryRouter>)
     await screen.findByText(/Old jobs TradeLoom no longer uses/)
     const card = container.querySelector('.aep-job')
     card.open = true

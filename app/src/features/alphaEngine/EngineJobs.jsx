@@ -1,13 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link } from 'react-router-dom'
 import { get } from '../../api/client'
-import { useConsoleSection } from '../alphaEngine/useConsoleSection'
-import { pct } from './rules'
-import { Chip, Details, Section, Stats, TabIntro, shortDate } from './parts'
+import { useConsoleSection } from './useConsoleSection'
+import { pct } from '../alphaEnginePublic/rules'
+import { Chip, Details, Section, Stats, shortDate } from '../alphaEnginePublic/parts'
 
 /**
- * Jobs (admins): did last night's run work? Live console data only (GET /api/alpha-engine/console/*).
- * Status comes from the engine's own run record, never a count made up here. Layout: CONTENT.md.
+ * Admin Alpha Engine, Jobs section: engine health and every job with its run history. Live console data only
+ * (GET /api/alpha-engine/console/*). Whether last night's run worked is the Sessions section (the session record).
  */
 
 const STEPS = [
@@ -59,69 +59,7 @@ function useStepRuns(limit = 1) {
   return runs
 }
 
-/* ── 1. Question and answer ──────────────────────────────────────────── */
-function Answer({ summary, runs }) {
-  const life = summary.data?.lifecycle
-  if (!life) return null
-  const prices = runs?.market_data?.row
-  const behind = prices?.market_session && prices.market_session !== life.market_session
-  const states = STEPS.filter((s) => s.id !== 'live_bars').map((st) =>
-    runs?.[st.id]?.file?.state ?? runs?.[st.id]?.row?.state ?? life.stages?.[st.id]?.last_state ?? null)
-  const done = states.filter(good).length
-  return (
-    <TabIntro question="Did last night's run work?"
-              value={life.complete ? 'Yes' : 'Partly'} tone={life.complete ? 'pos' : 'warn'}
-              answer={`${done} of ${states.length} steps done for ${shortDate(life.market_session)}.`}>
-      {behind ? <span>Prices downloaded were for {shortDate(prices.market_session)}. {shortDate(life.market_session)} prices came from step "Fill in latest prices".</span> : null}
-      {runs?.market_data?.file?.state === 'partial' ? <span>Some symbols had no price (see step 1).</span> : null}
-    </TabIntro>
-  )
-}
-
-/* ── 2. Sections ─────────────────────────────────────────────────────── */
-function Steps({ runs, summary }) {
-  const tasks = useConsoleSection('tasks', {})
-  const listed = Object.fromEntries((tasks.data?.tasks ?? []).map((t) => [t.id, t]))
-  const life = summary.data?.lifecycle
-  if (!runs && !life) return null
-  let n = 0
-  return (
-    <Section id="steps" title="Last night's steps" lede="The engine runs these in order after the US market closes.">
-      {() => (
-        <ol className="aep-flow">
-          {STEPS.map((st) => {
-            const r = runs?.[st.id]?.row
-            const task = runs?.[st.id]?.task ?? listed[st.id]
-            const state = runs?.[st.id]?.file?.state ?? r?.state ?? task?.last_result ?? life?.stages?.[st.id]?.last_state ?? null
-            const late = r?.market_session && life?.market_session && r.market_session !== life.market_session
-            const errors = Array.isArray(runs?.[st.id]?.file?.errors) ? runs[st.id].file.errors.length : 0
-            const t = tone(state)
-            if (st.id !== 'live_bars') n += 1
-            return (
-              <li key={st.id} className={`aep-flow__step${t === 'neg' ? ' is-bad' : ''}`}>
-                <span className="aep-flow__n">{st.id === 'live_bars' ? '+' : n}</span>
-                <div className="aep-flow__body">
-                  <div className="aep-flow__head">
-                    <strong>{st.name}</strong>
-                    <Chip tone={t}>{word(state)}</Chip>
-                    <span className="aep-flow__time tl-num">
-                      {r ? `${hhmm(r.started_at)}–${hhmm(r.finished_at)} UTC · ${took(r.started_at, r.finished_at)}` : task?.last_run ? `${hhmm(task.last_run)} UTC` : ''}
-                    </span>
-                  </div>
-                  <p className="aep-flow__does">{st.does}</p>
-                  {late ? <p className="aep-flow__note aep-warn">Prices were for {shortDate(r.market_session)}, one trading day behind.</p> : null}
-                  {errors ? <p className="aep-flow__note">{errors} problems reported. Open the job below for the list.</p> : null}
-                  {r?.reason ? <p className="aep-flow__err">{r.reason}</p> : null}
-                </div>
-              </li>
-            )
-          })}
-        </ol>
-      )}
-    </Section>
-  )
-}
-
+/* ── Sections ─────────────────────────────────────────────────────── */
 function Health({ market, foundation, forecasts, runs }) {
   const md = runs?.market_data?.row?.summary
   const budget = md?.budget
@@ -271,12 +209,12 @@ function Technical({ reads, runs, summary }) {
           </table>
         </div>
       ) : null}
-      <p className="tl-section-note">Full engine console: <Link to="/admin/alpha-engine">open</Link> · Job controls: <Link to="/admin/tasks">open</Link></p>
+      <p className="tl-section-note">Job controls: <Link to="/admin/tasks">open</Link></p>
     </Details>
   )
 }
 
-export default function JobsTab() {
+export default function EngineJobs() {
   const reads = {}
   /* eslint-disable react-hooks/rules-of-hooks */
   for (const s of SECTIONS) reads[s] = useConsoleSection(s, { limit: 1 })
@@ -285,8 +223,6 @@ export default function JobsTab() {
   const runs = useStepRuns()
   return (
     <>
-      <Answer summary={summary} runs={runs} />
-      <Steps runs={runs} summary={summary} />
       <Health market={reads.market} foundation={reads.foundation} forecasts={reads.forecasts} runs={runs} />
       <Jobs />
       <Technical reads={reads} runs={runs} summary={summary} />
