@@ -10,6 +10,7 @@ import prisma from '../../loaders/prisma.js'
 import { getPersonalityByHandle } from '../community/personalityRoster.js'
 import { PERSONALITY_METHODOLOGIES } from './methodologies.js'
 import { challengeThreads } from './threads.js'
+import { publicEvidenceUrl } from './ledger.js'
 
 const AGENT = 'platform_agent'
 const LISTED = ['published', 'retracted']
@@ -121,7 +122,7 @@ export async function getPublication(id, { prismaClient = prisma } = {}) {
     const sourceKind = citationSourceKind(e)
     const rawRef = e.sourceRef ?? e.provenance?.sourceRef ?? e.provenance?.accession ?? null
     return [{ relation: l.relation, note: citationNote(l.note, e), title: e.title, summary: e.summary ?? null, sourceKind,
-      evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session, observedAt: e.observedAt ?? null,
+      evidenceClass: e.evidenceClass ?? null, url: publicEvidenceUrl(e.url), session: e.session, observedAt: e.observedAt ?? null,
       accession: e.provenance?.accession ?? e.sourceRef ?? null,
       sourceRef: rawRef,
       extractionCompleteness: e.provenance?.extractionCompleteness ?? null,
