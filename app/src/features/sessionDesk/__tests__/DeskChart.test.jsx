@@ -1,36 +1,34 @@
 import { fireEvent, render, screen } from '@testing-library/react'
-import { afterEach, describe, expect, it } from 'vitest'
+import { afterEach, describe, expect, it, vi } from 'vitest'
 import DeskChart from '../DeskChart'
+
+vi.mock('../../../api/client', () => ({
+  get: vi.fn().mockResolvedValue([])
+}))
 
 afterEach(() => {
   document.body.innerHTML = ''
 })
 
-const chart = {
-  valueArea: { vah: 20120, poc: 20100, val: 20080 },
-  lockedZone: { low: 20090, high: 20110 },
-  hardInvalidation: 20070
-}
+describe('session desk integrated chart & educational overlay', () => {
+  it('renders delayed TradingView chart with toggleable pattern overlay', () => {
+    render(<DeskChart symbol="SPY" isToday playbookId="liquidity_sweep_fade" />)
+    expect(screen.getByText('SPY · 5-minute chart (15-minute delay)')).toBeInTheDocument()
+    expect(screen.getByText('Educational example')).toBeInTheDocument()
+    expect(screen.getByText('Not real prices, not a forecast')).toBeInTheDocument()
+    expect(screen.getByText(/learning only/)).toBeInTheDocument()
+    expect(document.querySelector('iframe')).toBeTruthy()
 
-describe('session desk live chart', () => {
-  it('shows bounce pattern labels by default', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} isReplay playbookId="liquidity_sweep_fade" />)
-    expect(screen.getByText('Live Market · 5m')).toBeInTheDocument()
-    expect(screen.getByText('Target · 20,100')).toBeInTheDocument()
-    expect(screen.getByText('Buy · 20,090–20,110')).toBeInTheDocument()
-    expect(screen.getByText('Stop · 20,070')).toBeInTheDocument()
-  })
-
-  it('switches failed-break overlay to Fade labels', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} playbookId="failed_auction_reversal" />)
-    expect(screen.getByText('Fade · 20,090–20,110')).toBeInTheDocument()
-    expect(screen.queryByText(/^Buy ·/)).not.toBeInTheDocument()
-  })
-
-  it('toggles the pattern by opacity', () => {
-    render(<DeskChart symbol="MNQ" chart={chart} />)
     const overlay = document.querySelector('.desk-pattern')
-    fireEvent.click(screen.getByRole('button', { name: 'Setup Pattern' }))
+    expect(overlay.classList.contains('is-on')).toBe(true)
+    fireEvent.click(screen.getByRole('button', { name: 'Hide example drawing' }))
     expect(overlay.classList.contains('is-on')).toBe(false)
+    expect(screen.getByRole('button', { name: 'Show example drawing' })).toBeInTheDocument()
+  })
+
+  it('never shows live TradingView chart for historical dates', () => {
+    render(<DeskChart symbol="SPY" selectedDate="2026-12-04" isToday={false} />)
+    expect(screen.getByText('SPY · Daily closing prices')).toBeInTheDocument()
+    expect(document.querySelector('iframe')).toBeNull()
   })
 })

@@ -1,5 +1,6 @@
 import SetupPatternOverlay from './SetupPatternOverlay'
 import { tradingViewSymbol } from './instruments.js'
+import { DEFAULT_PLAYBOOK } from './playbooks.js'
 
 function widgetSrc(symbol, interval) {
   const config = {
@@ -24,13 +25,12 @@ function widgetSrc(symbol, interval) {
   return `https://www.tradingview-widget.com/embed-widget/advanced-chart/?locale=en#${encodeURIComponent(JSON.stringify(config))}`
 }
 
-/** Quiet TradingView advanced chart via direct iframe (survives HMR remounts). */
+/** TradingView advanced chart with optional educational pattern overlay. */
 export default function RealMarketChart({
   symbol,
   interval = '5',
   patternOn = true,
-  chart = null,
-  playbookId
+  playbookId = DEFAULT_PLAYBOOK
 }) {
   return (
     <div className="desk-tv" aria-label={`${symbol} 5-minute market chart`}>
@@ -45,7 +45,7 @@ export default function RealMarketChart({
             allowTransparency="true"
           />
         </div>
-        <SetupPatternOverlay active={patternOn} chart={chart} playbookId={playbookId} />
+        <SetupPatternOverlay active={patternOn} playbookId={playbookId} />
       </div>
     </div>
   )

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { shapeDigest } from '../../src/dashboard/nightlyDigest.js'
+import { digestWindow, shapeDigest } from '../../src/dashboard/nightlyDigest.js'
 
 describe('nightly digest', () => {
   it('keeps research voices with a claim and drops Alpha Engine regime and empty threads', () => {
@@ -28,5 +28,11 @@ describe('nightly digest', () => {
       href: '/u/ada',
       replies: 4
     })
+  })
+
+  it('scopes historical digest queries to actual publication timestamps up to the selected date', () => {
+    const win = digestWindow({ date: '2026-01-06' })
+    expect(win.until.toISOString()).toBe('2026-01-06T23:59:59.999Z')
+    expect(win.since.toISOString()).toBe('2026-01-05T23:59:59.999Z')
   })
 })

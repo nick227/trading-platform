@@ -45,8 +45,8 @@ export default function DeskBrief({
         </article>
       ))}
       <div className="desk-actions">
-        {locked && !reviewed && <button type="button" className="tl-btn" disabled={busy} onClick={onStep}>Step bar</button>}
-        {locked && !stoodDown && !reviewed && <button type="button" className="tl-btn tl-btn--quiet" disabled={busy} onClick={onStandDown}>Stand down</button>}
+        {locked && !reviewed && <button type="button" className="tl-btn" disabled={busy} onClick={onStep}>Advance replay</button>}
+        {locked && !stoodDown && !reviewed && <button type="button" className="tl-btn tl-btn--quiet" disabled={busy} onClick={onStandDown}>End practice session</button>}
         {locked && !reviewed && <button type="button" className="tl-btn tl-btn--secondary" disabled={busy} onClick={onReview}>Mark session reviewed</button>}
       </div>
       <JournalForm snapshot={snapshot} busy={busy} onSubmit={onTrade} />

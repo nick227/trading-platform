@@ -31,7 +31,7 @@ export function dayHelperLines(snapshot, gates, skipped = []) {
       lines.push({
         id: `pass-${gate.barTimestamp}`,
         at: gate.barTimestamp,
-        text: 'Confirmation · all four gates passed'
+        text: 'Confirmation · all setup evaluation criteria passed'
       })
     }
     if (gate.cadence === 'HOURLY' && gate.blockReason === 'REGIME' && snapshot.context.hourlyDriftNote) {

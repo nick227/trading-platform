@@ -50,7 +50,7 @@ describe('dollar risk', () => {
 describe('morning note', () => {
   it('keeps context and risk prose without repeating wait instructions or strip numbers', () => {
     const note = morningNote(snapshot)
-    expect(note.title).toBe('Buy the bounce in the green zone')
+    expect(note.title).toBe('Bounce setup')
     expect(note.paragraphs).toHaveLength(2)
     expect(note.paragraphs[0]).toMatch(/Yesterday MNQ mostly traded between 20,080–20,120/)
     expect(note.paragraphs[1]).toMatch(/stand down for the rest of the watch window/i)
@@ -64,7 +64,7 @@ describe('morning note', () => {
 
   it('retargets context when another playbook is selected', () => {
     const note = morningNote(snapshot, 'range_breakout_squeeze')
-    expect(note.title).toBe('Hold the breakout')
+    expect(note.title).toBe('Breakout setup')
     expect(note.paragraphs[0]).toMatch(/leaving that balance and holding outside/i)
   })
 })
@@ -84,7 +84,7 @@ describe('status line', () => {
       fourGates: { ...snapshot.fourGates, barTimestamp: '2026-01-08T15:10:00.000Z' },
       guardrails: { ...snapshot.guardrails, consecutiveLosses: 2 }
     }
-    expect(standDownWhyNow(stood)).toMatch(/^STAND DOWN · Max losses 2\/2/)
+    expect(standDownWhyNow(stood)).toMatch(/^Session ended · Max losses 2\/2/)
     expect(nextActionLine(stood)).toBe(standDownWhyNow(stood))
   })
 })
@@ -105,10 +105,10 @@ describe('message log', () => {
       ],
       'failed_auction_reversal'
     )
-    expect(cards[0].title).toBe('Fade a failed breakout')
+    expect(cards[0].title).toBe('Rejection setup')
     expect(cards[0].kind).toBeUndefined()
     expect(cards[0].playbook).toBeUndefined()
-    expect(cards[0].status).toMatch(/^STAND DOWN · Max losses 2\/2/)
+    expect(cards[0].status).toMatch(/^Session ended · Max losses 2\/2/)
     expect(cards[0].rules).toHaveLength(8)
     expect(cards[1].when).toMatch(/2026/)
     expect(cards.map(card => card.paragraphs[0]).join(' ')).toMatch(/Volume fail/)

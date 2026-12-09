@@ -18,8 +18,8 @@ export default function DeskSummary({ snapshot, audit }) {
   if (quiet && snapshot.lifecycleState !== 'AUDITED') return null
   return (
     <section className="tl-section" aria-labelledby="desk-summary-title">
-      <div className="tl-section-head"><h2 className="tl-section-title" id="desk-summary-title">Evening wrap</h2></div>
-      <p className="tl-section-note">Locked setup: {PLAYBOOK_LABEL[snapshot.context.activePlaybookId]}. Dollar drawdown is not applied.</p>
+      <div className="tl-section-head"><h2 className="tl-section-title" id="desk-summary-title">Session review</h2></div>
+      <p className="tl-section-note">Session setup: {PLAYBOOK_LABEL[snapshot.context.activePlaybookId]}. Dollar drawdown is not applied.</p>
       {snapshot.context.hourlyDriftNote && <p>{snapshot.context.hourlyDriftNote}</p>}
       <div className="tl-card-shell">
         <h3 className="tl-section-title">Process outcomes</h3>
@@ -58,13 +58,13 @@ export default function DeskSummary({ snapshot, audit }) {
       </div>
       {audit.gates.length > 0 && (
         <details className="tl-evidence">
-          <summary>Check history</summary>
+          <summary>Evaluation history</summary>
           <div className="tl-evidence-body">
             <dl>
               {audit.gates.map(gate => (
                 <Fragment key={gate.barTimestamp}>
                   <dt>{clock(gate.barTimestamp)}</dt>
-                  <dd>{gate.overallStatus === 'PASS' ? 'All four checks passed' : BLOCK_COPY[gate.blockReason]}</dd>
+                  <dd>{gate.overallStatus === 'PASS' ? 'All setup evaluation criteria passed' : BLOCK_COPY[gate.blockReason]}</dd>
                 </Fragment>
               ))}
             </dl>

@@ -1,3 +1,9 @@
+export const MARKET_BENCHMARKS = [
+  { symbol: 'SPY', label: 'S&P 500 ETF', tvSymbol: 'AMEX:SPY' },
+  { symbol: 'QQQ', label: 'Nasdaq-100 ETF', tvSymbol: 'NASDAQ:QQQ' },
+  { symbol: 'IWM', label: 'Russell 2000 ETF', tvSymbol: 'AMEX:IWM' }
+]
+
 export const INSTRUMENTS = [
   {
     symbol: 'MNQ',
@@ -16,7 +22,9 @@ export const INSTRUMENTS = [
 ]
 
 export function instrumentOf(symbol) {
-  return INSTRUMENTS.find(item => item.symbol === symbol) ?? null
+  return INSTRUMENTS.find(item => item.symbol === symbol)
+    ?? MARKET_BENCHMARKS.find(item => item.symbol === symbol)
+    ?? null
 }
 
 export function instrumentLabel(symbol) {
@@ -24,5 +32,5 @@ export function instrumentLabel(symbol) {
 }
 
 export function tradingViewSymbol(symbol) {
-  return instrumentOf(symbol)?.tvSymbol ?? `FOREXCOM:${symbol}`
+  return instrumentOf(symbol)?.tvSymbol ?? `AMEX:${symbol}`
 }

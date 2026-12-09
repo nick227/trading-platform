@@ -33,7 +33,7 @@ export function standDownWhyNow(snapshot) {
   } else if (standDownReason === 'MANUAL') {
     trigger = 'Manual stand-down'
   }
-  const parts = ['STAND DOWN', trigger]
+  const parts = ['Session ended', trigger]
   const gate = lastGateTag(snapshot)
   if (gate) parts.push(gate)
   if (time) parts.push(`${time} ET`)

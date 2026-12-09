@@ -1,9 +1,9 @@
-/** Action-oriented title shown on the Morning Plan card. */
+/** Plain-English title shown on the Session preparation card and setup cards. */
 export const PLAYBOOK_LABEL = {
-  failed_auction_reversal: 'Fade a failed breakout',
-  value_reclaim_mean_reversion: 'Buy the reclaim back inside',
-  range_breakout_squeeze: 'Hold the breakout',
-  liquidity_sweep_fade: 'Buy the bounce in the green zone'
+  failed_auction_reversal: 'Rejection setup',
+  value_reclaim_mean_reversion: 'Reclaim setup',
+  range_breakout_squeeze: 'Breakout setup',
+  liquidity_sweep_fade: 'Bounce setup'
 }
 
 /** Formal playbook names — one of four desk-routed strategies locked at plan time. */

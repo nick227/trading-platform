@@ -42,12 +42,24 @@ async function claimsFor(prismaClient, rows) {
   return new Map(revisions.map(rev => [rev.entryId, rev?.body?.claim ?? '']))
 }
 
-export async function readNightlyDigest({ prismaClient = prisma, now = new Date() } = {}) {
-  const since = new Date(now.getTime() - DAY_MS)
+export function digestWindow({ now = new Date(), date = null } = {}) {
+  if (date && /^\d{4}-\d{2}-\d{2}$/.test(date)) {
+    const end = new Date(`${date}T23:59:59.999Z`)
+    return { since: new Date(end.getTime() - DAY_MS), until: end }
+  }
+  return { since: new Date(now.getTime() - DAY_MS), until: now }
+}
+
+export async function readNightlyDigest({ prismaClient = prisma, now = new Date(), date = null } = {}) {
+  const { since, until } = digestWindow({ now, date })
   const handles = VOICES.map(voice => voice.handle)
   const published = await prismaClient.researchLedgerEntry.findMany({
     where: {
-      ownerKind: 'platform_agent', ownerId: { in: handles }, kind: 'finding', status: 'published', createdAt: { gte: since }
+      ownerKind: 'platform_agent',
+      ownerId: { in: handles },
+      kind: 'finding',
+      status: 'published',
+      createdAt: { gte: since, lte: until }
     },
     orderBy: { createdAt: 'desc' },
     take: 20
@@ -56,7 +68,7 @@ export async function readNightlyDigest({ prismaClient = prisma, now = new Date(
   const claims = await claimsFor(prismaClient, newest)
   const publication = await prismaClient.publicResearchPublication.findFirst({
     where: {
-      publishedAt: { gte: since },
+      publishedAt: { gte: since, lte: until },
       profile: { visibility: 'public', status: 'active', profileKind: { not: 'platform_personality' } }
     },
     orderBy: { publishedAt: 'desc' },
