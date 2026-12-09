@@ -8,7 +8,7 @@ import { voiceOf } from './voices.js'
 import { listPublications } from './publications.js'
 import { HORIZONS, OUTLOOK_FOCUS } from '../researchWorkflows/horizons.js'
 import prisma from '../../loaders/prisma.js'
-import { createEntry, easternSession } from './ledger.js'
+import { createEntry, easternSession, publicEvidenceUrl } from './ledger.js'
 import { PERSONALITY_METHODOLOGIES, methodologyView } from './methodologies.js'
 import { assertOwner } from './lifecycle.js'
 import { getPersonalityByHandle } from '../community/personalityRoster.js'
@@ -141,7 +141,7 @@ export async function getResearchOutlook({ ownerKind, ownerId, asOfSession = nul
       citations: citeLinks.filter(l => l.fromEntryId === f.id).flatMap(l => {
         const e = evidenceById.get(l.evidenceId)
         return e ? [{ relation: l.relation, title: e.title, sourceKind: e.sourceKind, sourceRef: e.sourceRef,
-          evidenceClass: e.evidenceClass ?? null, url: e.url ?? null, session: e.session }] : []
+          evidenceClass: e.evidenceClass ?? null, url: publicEvidenceUrl(e.url), session: e.session }] : []
       })
     }
   })

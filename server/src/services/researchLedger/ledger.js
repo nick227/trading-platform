@@ -156,6 +156,16 @@ export async function reviseEntry({
   })
 }
 
+/**
+ * Evidence urls: public web sources must be https. Alpha Engine evidence is addressed internally as
+ * `alpha-engine://api/<path>` (P3 provenance, #344/#348) so usage reporting can count it; that exact form is accepted
+ * too. Nothing else is.
+ */
+const ALPHA_ENGINE_EVIDENCE_URL = /^alpha-engine:\/\/api\/[A-Za-z0-9_\-/.]+$/
+export const isAcceptedEvidenceUrl = (url) => /^https:\/\//.test(String(url)) || ALPHA_ENGINE_EVIDENCE_URL.test(String(url))
+/** The url a reader can open: https only. Internal Alpha Engine addresses are kept in the ledger but not served as links. */
+export const publicEvidenceUrl = (url) => (url != null && /^https:\/\//.test(String(url)) ? url : null)
+
 /** Evidence is identified by its source, so the same filing or headline is stored once per owner. */
 export async function recordEvidence({
   ownerKind, ownerId, sourceKind, sourceRef, session, title, summary = null, url = null, observedAt = null,
@@ -167,7 +177,7 @@ export async function recordEvidence({
   const ref = String(sourceRef ?? '').trim().slice(0, 300)
   const name = String(title ?? '').trim().slice(0, 300)
   if (!ref || !name) throw new LedgerValidationError('Evidence needs a source reference and a title', 'sourceRef')
-  if (url != null && !/^https:\/\//.test(String(url))) throw new LedgerValidationError('Evidence url must be https', 'url')
+  if (url != null && !isAcceptedEvidenceUrl(url)) throw new LedgerValidationError('Evidence url must be https or an Alpha Engine address', 'url')
   if (evidenceClass != null && !EVIDENCE_CLASSES.includes(evidenceClass)) throw new LedgerValidationError('Unknown evidence class', 'evidenceClass')
   if (provenance != null && (typeof provenance !== 'object' || Array.isArray(provenance) || JSON.stringify(provenance).length > 8000)) {
     throw new LedgerValidationError('Provenance must be an object under 8 KB', 'provenance')
