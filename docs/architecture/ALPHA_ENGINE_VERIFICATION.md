@@ -66,8 +66,10 @@ for x in json.load(sys.stdin)['data']['observed']['days'][-4:]:
 ```
 
 **Pass:**
-- The first full day after the deploy (2026-12-09 or later) shows a few hundred `getSessionClose` reads, not
-  about 7,000–8,000.
+- A full day after the deploy (2026-12-09 or later) shows about 1,500–2,000 `getSessionClose` reads, against
+  7,000–8,000 before. Measured on 2026-12-09: about 80 an hour (863 by 11:23 UTC), against about 1,100 an hour
+  before, a cut of about 88%. Each symbol's close is still re-read once per 10-minute cache window, so the
+  count doesn't fall to one read per symbol per session.
 - `errors` stays near zero.
 - Simulated fills keep happening. They are on the Admin → Fleet page and in each bot's orders.
 
