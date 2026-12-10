@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { buildSetupResearchMap, evaluateSessionsDailySetups } from '../../src/dashboard/setupResearch.js'
+import { buildSetupResearchMap, declusterIndices, evaluateSessionsDailySetups } from '../../src/dashboard/setupResearch.js'
 
 function makeDailyBars(count = 100) {
   const bars = []
@@ -66,8 +66,31 @@ describe('buildSetupResearchMap', () => {
       expect(s.avg5dReturn).toBeNull()
       expect(s.positive5dRate).toBeNull()
       expect(s.baselinePositive5dRate).toBeNull()
-      if (s.sampleSize > 0) expect(map[id].historicalSummary).toMatch(/size, not direction/)
+      if (s.sampleSize > 0) expect(map[id].sampleNote).toMatch(/size of the move, not its direction/)
     }
+  })
+
+  it('keeps a comparable movement-size baseline for size-only studies', () => {
+    const bars = makeDailyBars(100)
+    const map = buildSetupResearchMap(bars, bars.at(-1)[0])
+    expect(map.range_breakout_squeeze.stats.baselineAvgAbs5dMove).toBeTypeOf('number')
+    expect(map.volatility_compression_coil.stats.baselineAvgAbs5dMove).toBeTypeOf('number')
+  })
+
+  it('declusters overlapping five-day windows', () => {
+    expect(declusterIndices([10, 11, 12, 16, 30])).toEqual([10, 16, 30])
+  })
+
+  it('computes Reclaim exactly on a hand-built series', () => {
+    const closes = [...Array(20).fill(100), 90, 105, 105, 105, 105, 105, 110.25]
+    const bars = closes.map((c, i) => [`2026-01-${String(i + 1).padStart(2, '0')}`, c, c + 1, c - 1, c, 1000])
+    const r = buildSetupResearchMap(bars, bars.at(-1)[0]).value_reclaim_mean_reversion
+    // Only index 21 closes back above the 20-day average after closing below it.
+    expect(r.stats.sampleSize).toBe(1)
+    expect(r.stats.avg5dReturn).toBeCloseTo(0.05, 10)
+    expect(r.stats.positive5dRate).toBe(1)
+    // Baseline = every eligible session from index 20 with five later closes (20, 21).
+    expect(r.stats.baselineAvg5dReturn).toBeCloseTo((105 / 90 - 1 + 0.05) / 2, 10)
   })
 
   it('never uses data after the requested date', () => {

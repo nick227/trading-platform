@@ -85,9 +85,7 @@ export default function DeskChart({
       )}
       <p className="desk-chart__note">
         {isToday ? 'The chart shows 5-minute prices. ' : ''}
-        {setup.measured
-          ? 'The historical study below uses daily closing prices, so the two are not directly comparable.'
-          : 'This setup is not measured on daily prices; the example drawing is for learning only.'}
+        {setup.measured ? 'The historical study below uses daily closing prices.' : ''}
       </p>
     </section>
   )

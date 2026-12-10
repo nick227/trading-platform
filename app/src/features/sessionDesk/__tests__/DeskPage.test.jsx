@@ -89,8 +89,8 @@ const populatedDesk = {
       statusHeadline: 'Pattern not observed on December 8',
       todaySummary: 'SPY closed below its average price over the previous 20 trading days ($724.36 vs. $728.10 average).',
       dailyNote: 'SPY closed below its 20-day average on December 8, so there was no reclaim.',
-      historicalSummary: 'Prices rose more often after a Reclaim than usual: 64% of the time, versus 58% in ordinary SPY sessions.',
-      sampleNote: 'Only 14 examples, so treat this as a loose pattern rather than a rule.',
+      historicalSummary: 'Prices rose more often after a Reclaim than during ordinary SPY sessions.',
+      sampleNote: 'Measured after five trading days. Limited historical sample.',
       caveat: 'Past patterns do not guarantee future results.',
       stats: {
         sampleSize: 14,
@@ -155,22 +155,22 @@ describe('DeskPage Daily Research', () => {
     expect(screen.getByText('SPY closed below its 20-day average on December 8, so there was no reclaim.')).toBeInTheDocument()
     // Statistics are not repeated inside daily messages
     expect(screen.queryByText(/similar past examples/i)).not.toBeInTheDocument()
-    expect(screen.getAllByText('Based on December 8 close').length).toBeGreaterThan(0)
+    expect(screen.getAllByText('December 8 · After market close').length).toBeGreaterThan(0)
     expect(screen.getByRole('heading', { name: 'Previous Results' })).toBeInTheDocument()
 
     // Latest observation, then Reclaim vs. Overall market comparison table
     expect(screen.getByText('Pattern not observed on December 8')).toBeInTheDocument()
     expect(screen.getByRole('heading', { name: 'Historical Results' })).toBeInTheDocument()
-    expect(screen.getByText(/Prices rose more often after a Reclaim than usual/)).toBeInTheDocument()
+    expect(screen.getByText(/Prices rose more often after a Reclaim than during ordinary SPY sessions/)).toBeInTheDocument()
     expect(screen.getByText(/14 examples · November 2025 – December 2026/)).toBeInTheDocument()
-    expect(screen.getByRole('columnheader', { name: 'All SPY sessions' })).toBeInTheDocument()
+    expect(screen.getByRole('columnheader', { name: 'All sessions' })).toBeInTheDocument()
     expect(screen.getByRole('columnheader', { name: 'Reclaim' })).toBeInTheDocument()
     expect(screen.getByRole('rowheader', { name: 'Price increased' })).toBeInTheDocument()
     expect(screen.getByText('64%')).toBeInTheDocument()
     expect(screen.getByText('58%')).toBeInTheDocument()
     expect(screen.getByRole('rowheader', { name: 'Average price change' })).toBeInTheDocument()
-    expect(screen.getByText(/Only 14 examples/)).toBeInTheDocument()
-    expect(screen.getByText('No setups observed · Expectation: Supported')).toBeInTheDocument()
+    expect(screen.getByText(/Limited historical sample/)).toBeInTheDocument()
+    expect(screen.getByText('None of the 3 daily setups observed · Expectation: Supported')).toBeInTheDocument()
     expect(screen.queryByRole('button', { name: /Browse all/i })).not.toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: /Bounce/i }))
     expect(screen.getByRole('heading', { name: 'Bounce', level: 3 })).toBeInTheDocument()

@@ -14,9 +14,8 @@ describe('session desk integrated chart & educational overlay', () => {
   it('renders delayed TradingView chart with toggleable pattern overlay', () => {
     render(<DeskChart symbol="SPY" isToday playbookId="liquidity_sweep_fade" />)
     expect(screen.getByText('SPY · 5-minute chart (15-minute delay)')).toBeInTheDocument()
-    expect(screen.getByText('Educational example')).toBeInTheDocument()
-    expect(screen.getByText('Not real prices, not a forecast')).toBeInTheDocument()
-    expect(screen.getByText(/learning only/)).toBeInTheDocument()
+    expect(screen.getByText('Example drawing · not real prices')).toBeInTheDocument()
+    expect(screen.getByText(/5-minute prices/)).toBeInTheDocument()
     expect(document.querySelector('iframe')).toBeTruthy()
 
     const overlay = document.querySelector('.desk-pattern')

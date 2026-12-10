@@ -262,8 +262,12 @@ export async function readDailyDesk({
   })
 
   const rawBars = dailyBarsRes?.bars ?? dailyBarsRes
-  const setupResearch = buildSetupResearchMap(rawBars, targetDate)
-  const sessionSetups = evaluateSessionsDailySetups(rawBars, aeSessions.map(s => s.session))
+  // Alpha Engine daily bars carry no ingestion timestamp, so completeness is decided by the
+  // exchange calendar: a session's bar is only used once that session has closed.
+  const lastCompleted = getExpectedCompletedExchangeSession(now)
+  const dataDate = lastCompleted && lastCompleted < targetDate ? lastCompleted : targetDate
+  const setupResearch = buildSetupResearchMap(rawBars, dataDate)
+  const sessionSetups = evaluateSessionsDailySetups(rawBars, aeSessions.map(s => s.session), dataDate)
 
   const history = aeSessions.map((s, idx) => {
     const ctx = contextBySession.get(s.session) ?? null

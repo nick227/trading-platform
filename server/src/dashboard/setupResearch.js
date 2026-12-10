@@ -115,28 +115,36 @@ function formatStudyPeriod(bars) {
   return `${start} – ${end}`
 }
 
-function wholePct(frac) {
-  return `${Math.round(frac * 100)}%`
+const HORIZON = 5
+
+/**
+ * Keeps only examples whose 5-day outcome windows do not overlap, so consecutive
+ * qualifying days are not counted as independent evidence.
+ */
+export function declusterIndices(indices, gap = HORIZON) {
+  const kept = []
+  for (const idx of indices) {
+    if (kept.length === 0 || idx - kept.at(-1) >= gap) kept.push(idx)
+  }
+  return kept
 }
 
-function sizePct(frac) {
-  return `${(Math.abs(frac) * 100).toFixed(1)}%`
-}
-
-function sampleNoteFor(n, extra = '') {
-  const base = n < 30
-    ? `Only ${n} examples, so treat this as a loose pattern rather than a rule.`
-    : `Based on ${n} examples.`
-  return extra ? `${extra} ${base}` : base
+function footnoteFor({ sampleSize, sizeOnly = false }) {
+  return [
+    'Measured after five trading days.',
+    sizeOnly ? 'Shows the size of the move, not its direction.' : null,
+    'Examples are at least five sessions apart.',
+    sampleSize < 30 ? 'Limited historical sample.' : null
+  ].filter(Boolean).join(' ')
 }
 
 /** Size-only comparison: direction is deliberately not reported. */
 function sizeVerdict(label, stats, baseline) {
   if (!(stats.sampleSize > 0) || stats.avgAbs5dMove == null || baseline.avgAbs5dMove == null) return null
   const ratio = stats.avgAbs5dMove / baseline.avgAbs5dMove
-  const nums = `${sizePct(stats.avgAbs5dMove)} over five days, versus ${sizePct(baseline.avgAbs5dMove)} in ordinary sessions`
-  const how = ratio >= 1.15 ? 'larger than usual' : ratio <= 0.87 ? 'smaller than usual' : 'about the usual size'
-  return `Price moves after ${label} were ${how}: ${nums}. This shows size, not direction.`
+  if (ratio >= 1.15) return `Price moves after ${label} were larger than during ordinary SPY sessions.`
+  if (ratio <= 0.87) return `Price moves after ${label} were smaller than during ordinary SPY sessions.`
+  return `Price moves after ${label} were about the same size as during ordinary SPY sessions.`
 }
 
 function stripDirection(stats) {
@@ -163,7 +171,7 @@ function analyzeReclaim(bars) {
   const lastBar = bars[lastIdx]
   const lastSma20 = sma(bars, lastIdx, 20)
   const triggeredToday = matches.includes(lastIdx)
-  const stats = summarizeForward5d(bars, matches.filter(i => i + 5 < bars.length))
+  const stats = summarizeForward5d(bars, declusterIndices(matches.filter(i => i + 5 < bars.length)))
   const baseline = summarizeAll5d(bars, 20)
   const dateLabel = lastBar ? formatHumanDate(lastBar.date) : 'the latest session'
 
@@ -181,15 +189,17 @@ function analyzeReclaim(bars) {
   let sampleNote = null
   if (stats.sampleSize > 0 && baseline.positive5dRate != null) {
     const diff = stats.positive5dRate - baseline.positive5dRate
-    const rates = `${wholePct(stats.positive5dRate)} of the time, versus ${wholePct(baseline.positive5dRate)} in ordinary SPY sessions`
-    if (diff <= -0.05) {
-      historicalSummary = `Prices rose less often after a Reclaim than usual: ${rates}.`
-    } else if (diff >= 0.05) {
-      historicalSummary = `Prices rose more often after a Reclaim than usual: ${rates}.`
+    // Only call it different when the gap exceeds both 5 points and one standard error of the sample rate.
+    const se = Math.sqrt(baseline.positive5dRate * (1 - baseline.positive5dRate) / stats.sampleSize)
+    const margin = Math.max(0.05, se)
+    if (diff <= -margin) {
+      historicalSummary = 'Prices rose less often after a Reclaim than during ordinary SPY sessions.'
+    } else if (diff >= margin) {
+      historicalSummary = 'Prices rose more often after a Reclaim than during ordinary SPY sessions.'
     } else {
-      historicalSummary = `Prices rose about as often after a Reclaim as usual: ${rates}.`
+      historicalSummary = 'Prices rose about as often after a Reclaim as during ordinary SPY sessions.'
     }
-    sampleNote = sampleNoteFor(stats.sampleSize)
+    sampleNote = footnoteFor({ sampleSize: stats.sampleSize })
   }
   const prevBelow = lastIdx > 0 && lastSma20 != null && bars[lastIdx - 1].close < (sma(bars, lastIdx - 1, 20) ?? -Infinity)
   const dailyNote = lastBar && lastSma20 != null
@@ -256,7 +266,7 @@ function analyzeBreakout(bars) {
   const triggeredToday = triggeredUp || triggeredDown
 
   const allMatches = [...upMatches, ...downMatches].sort((a, b) => a - b)
-  const stats = summarizeForward5d(bars, allMatches.filter(i => i + 5 < bars.length))
+  const stats = summarizeForward5d(bars, declusterIndices(allMatches.filter(i => i + 5 < bars.length)))
   const baseline = summarizeAll5d(bars, 20)
 
   const dateLabel = lastBar ? formatHumanDate(lastBar.date) : 'the latest session'
@@ -274,7 +284,7 @@ function analyzeBreakout(bars) {
   const verdict = sizeVerdict('a breakout', stats, baseline)
   const historicalSummary = verdict ?? 'No qualifying 20-day breakouts occurred in this historical window.'
   const sampleNote = verdict
-    ? sampleNoteFor(stats.sampleSize, `${upMatches.length} closed above the range and ${downMatches.length} closed below it.`)
+    ? footnoteFor({ sampleSize: stats.sampleSize, sizeOnly: true })
     : null
   const dailyNote = lastBar
     ? (triggeredUp
@@ -332,7 +342,7 @@ function analyzeVolatilityCompression(bars) {
   const lastIdx = bars.length - 1
   const lastBar = bars[lastIdx]
   const triggeredToday = matches.includes(lastIdx)
-  const stats = summarizeForward5d(bars, matches.filter(i => i + 5 < bars.length))
+  const stats = summarizeForward5d(bars, declusterIndices(matches.filter(i => i + 5 < bars.length)))
   const baseline = summarizeForward5d(bars, bars.map((_, idx) => idx).filter(i => i >= 64 && i + 5 < bars.length))
 
   const statusHeadline = lastBar && lastPctRank != null
@@ -347,7 +357,7 @@ function analyzeVolatilityCompression(bars) {
 
   const verdict = sizeVerdict('a quiet stretch', stats, baseline)
   const historicalSummary = verdict ?? 'Not enough completed 5-day periods are available in this sample.'
-  const sampleNote = verdict ? sampleNoteFor(stats.sampleSize) : null
+  const sampleNote = verdict ? footnoteFor({ sampleSize: stats.sampleSize, sizeOnly: true }) : null
   const dailyNote = lastBar && lastPctRank != null
     ? (triggeredToday
         ? `Price swings narrowed into the quietest fifth of the past 60 sessions on ${formatHumanDate(lastBar.date)}.`
@@ -442,8 +452,8 @@ export function buildSetupResearchMap(rawBars, targetDate = null) {
 /**
  * Deterministically evaluates which daily-bar setups were observed on each historical session date.
  */
-export function evaluateSessionsDailySetups(rawBars, sessionDates = []) {
-  const bars = normalizeBars(rawBars)
+export function evaluateSessionsDailySetups(rawBars, sessionDates = [], throughDate = null) {
+  const bars = normalizeBars(rawBars, throughDate)
   const out = new Map()
   if (bars.length < 25 || !Array.isArray(sessionDates)) return out
 

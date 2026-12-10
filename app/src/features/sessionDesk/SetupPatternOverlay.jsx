@@ -22,10 +22,7 @@ export default function SetupPatternOverlay({
       className={`desk-pattern${active ? ' is-on' : ''}`}
       aria-hidden={!active}
     >
-      <div className="desk-pattern__banner">
-        <strong>Educational example</strong>
-        <span>Not real prices, not a forecast</span>
-      </div>
+      <span className="desk-pattern__banner">Example drawing · not real prices</span>
       <svg
         className="desk-pattern__svg"
         viewBox="0 0 320 280"

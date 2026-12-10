@@ -48,7 +48,10 @@ function buildFeedItems(morning, dateQuery, setupResearch = null, asOfLabel = nu
   if (!morning) return []
   const items = []
   const sessionStamp = morning.activeOutlook?.publishedAt ?? `${dateQuery}T12:00:00.000Z`
-  const basis = asOfLabel ? `Based on ${asOfLabel} close` : 'Based on latest close'
+  const basis = (dataDate) => {
+    const label = dataDate ? asOfDateLabel(`${dataDate}T00:00:00.000Z`) : asOfLabel
+    return label ? `${label} · After market close` : 'After market close'
+  }
 
   // Generic posture/direction lines are intentionally not published as updates.
   for (const msg of morning.messages ?? []) {
@@ -60,7 +63,7 @@ function buildFeedItems(morning, dateQuery, setupResearch = null, asOfLabel = nu
         : 'Alpha Engine',
       when: msg.id === 'active-outlook' && morning.activeOutlook?.publishedAt
         ? formatLocalTime(morning.activeOutlook.publishedAt)
-        : basis,
+        : basis(null),
       sortAt: sessionStamp,
       headline: msg.headline,
       body: msg.body,
@@ -81,7 +84,7 @@ function buildFeedItems(morning, dateQuery, setupResearch = null, asOfLabel = nu
     items.push({
       id: `setup-${id}`,
       author: 'Alpha Engine',
-      when: basis,
+      when: basis(r.dataThrough),
       sortAt: `${dateQuery}T13:00:00.000Z`,
       headline: label,
       observed: Boolean(r.triggeredToday),
@@ -123,9 +126,10 @@ function historyFacts(item) {
   const checks = item.setupChecks
   const parts = []
   if (checks && !checks.insufficientHistory) {
+    const checked = checks.observed.length + checks.notObserved.length
     parts.push(checks.observed.length > 0
-      ? `${checks.observed.join(' and ')} observed`
-      : 'No setups observed')
+      ? `${checks.observed.join(' and ')} observed (${checked} daily setups checked)`
+      : `None of the ${checked} daily setups observed`)
   }
   const exp = item.expectations?.[0]
   if (exp) parts.push(`Expectation: ${ASSESSMENT_LABEL[exp.assessment?.status] ?? 'Pending evaluation'}`)
@@ -309,21 +313,18 @@ export default function DeskPage() {
                 <p className="desk-setup-verdict">{setupResearch.historicalSummary}</p>
               )}
               <table className="desk-compare-table">
-                <caption className="desk-compare-caption">
-                  {stats.sampleSize} examples{setupResearch.studyPeriod ? ` · ${setupResearch.studyPeriod}` : ''} · measured after five trading days
-                </caption>
                 <thead>
                   <tr>
-                    <th scope="col"><span className="tl-visually-hidden">Measure</span></th>
-                    <th scope="col" className="is-setup">{activeSetup.title}</th>
-                    <th scope="col">All SPY sessions</th>
+                    <th scope="col">{stats.sampleSize} examples{setupResearch.studyPeriod ? ` · ${setupResearch.studyPeriod}` : ''}</th>
+                    <th scope="col">{activeSetup.title}</th>
+                    <th scope="col">All sessions</th>
                   </tr>
                 </thead>
                 <tbody>
                   {stats.positive5dRate != null && (
                     <tr>
                       <th scope="row">Price increased</th>
-                      <td className="tl-num is-setup">{Math.round(stats.positive5dRate * 100)}%</td>
+                      <td className="tl-num">{Math.round(stats.positive5dRate * 100)}%</td>
                       <td className="tl-num">
                         {stats.baselinePositive5dRate != null ? `${Math.round(stats.baselinePositive5dRate * 100)}%` : '—'}
                       </td>
@@ -332,7 +333,7 @@ export default function DeskPage() {
                   {stats.avg5dReturn != null ? (
                     <tr>
                       <th scope="row">Average price change</th>
-                      <td className="tl-num is-setup">{formatStatPct(stats.avg5dReturn)}</td>
+                      <td className="tl-num">{formatStatPct(stats.avg5dReturn)}</td>
                       <td className="tl-num">
                         {stats.baselineAvg5dReturn != null ? formatStatPct(stats.baselineAvg5dReturn) : '—'}
                       </td>
@@ -340,7 +341,7 @@ export default function DeskPage() {
                   ) : stats.avgAbs5dMove != null ? (
                     <tr>
                       <th scope="row">Average size of move</th>
-                      <td className="tl-num is-setup">{formatStatPct(stats.avgAbs5dMove, false)}</td>
+                      <td className="tl-num">{formatStatPct(stats.avgAbs5dMove, false)}</td>
                       <td className="tl-num">
                         {stats.baselineAvgAbs5dMove != null ? formatStatPct(stats.baselineAvgAbs5dMove, false) : '—'}
                       </td>
@@ -349,7 +350,7 @@ export default function DeskPage() {
                 </tbody>
               </table>
               <p className="desk-setup-research-caveat">
-                {[setupResearch.sampleNote, 'Past results do not predict future ones.'].filter(Boolean).join(' ')}
+                {setupResearch.sampleNote ?? 'Measured after five trading days.'}
               </p>
             </div>
           ) : (
