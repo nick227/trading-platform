@@ -47,6 +47,12 @@ function GamePlanRow({ row, day, onSelect, actions }) {
         <strong>{row.copy.line1}</strong>
         <span className="muted small">{row.copy.line2}</span>
         <span className="muted tiny">{row.name}</span>
+        {(() => {
+          const flags = (row.cautions ?? []).filter((c) => c.level !== 'note')
+          return flags.length > 0 && (
+            <span className={`caution-line caution-${flags[0].level}`}>⚑ {flags[0].text}{flags.length > 1 ? ` · +${flags.length - 1} more` : ''}</span>
+          )
+        })()}
       </div>
       <span className={`badge pill-${row.copy.pill.tone}`}>{row.copy.pill.label}</span>
       <div className="plan-actions">
