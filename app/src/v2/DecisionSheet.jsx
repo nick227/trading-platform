@@ -5,6 +5,7 @@ import { usePolling } from './api.js'
 import { CandleChart } from './CandleChart.jsx'
 import { checklist, explainBlock, headsUp, whyLines, money, price as px } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
+import { caseAgainst, originOf } from '../../../server/src/v2/brief.js'
 import { evidenceSentence, sizeLong } from './sizing.js'
 import { ctTime } from './format.js'
 import { stepBackText } from './TopBar.jsx'
@@ -37,6 +38,28 @@ export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice }) {
       </div>
       <div className="rr-mid muted small" style={{ paddingLeft: `calc(${at(e)} - 30px)` }}>Buy at {px(e)} · {s.qty} shares</div>
     </div>
+  )
+}
+
+const SOURCE_LABEL = { measured: 'Measured', earnings: 'Earnings date', budget: 'Your limits', journal: 'Your record', record: 'Track record' }
+
+function NewsSection({ symbol, news }) {
+  const items = news.data?.items ?? []
+  return (
+    <Section id="news" title={`${symbol} headlines · last 48 hours`}>
+      {news.loading && !news.data ? <p className="muted">Checking headlines…</p>
+        : news.error && !news.data ? <p className="muted">Couldn’t check headlines just now.</p>
+          : items.length === 0 ? <p className="muted">No {symbol} headlines in the last 48 hours.</p>
+            : (
+              <ul className="news-list">{items.slice(0, 5).map((n) => (
+                <li key={n.id}>
+                  <span className="muted tiny">{ctTime(n.publishedAt)} CT{n.source ? ` · ${n.source}` : ''}</span>
+                  {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener">{n.headline}</a> : <span>{n.headline}</span>}
+                </li>
+              ))}</ul>
+            )}
+      <p className="muted tiny">From Alpaca’s news feed. Listed, not judged — TradeLoom doesn’t read headlines for you.</p>
+    </Section>
   )
 }
 
@@ -75,7 +98,12 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const copy = explainBlock(input)
   const rows = checklist(input)
   const why = whyLines(input)
-  const notes = headsUp(input)
+  // The setup's record has its own Track record section here; the desk brief keeps it in the list for Ask AI.
+  const cautions = caseAgainst(day, { prediction: p, event, levels }).filter((c) => c.source !== 'record')
+  // The Case against measures a tight stop against the typical day; the Heads-up % note is the fallback for own plans.
+  const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The get-out price is very close')))
+  const origin = originOf(day, { prediction: p, event })
+  const news = usePolling(symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
   const dirty = event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
   const defaultPath = !event || event.state === 'planned'
   const showPath = pathOverride && pathOverride.forDefault === defaultPath ? pathOverride.value : defaultPath
@@ -176,6 +204,29 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             </dl>
           </Section>
         )}
+
+        <Section id="case" title="Case against this trade" className="case-against">
+          {cautions.length ? (
+            <ul>{cautions.map((c) => (
+              <li key={c.key} className={`caution caution-${c.level}`}>
+                <span className="caution-source">{SOURCE_LABEL[c.source] ?? c.source}</span>
+                <span>{c.text}</span>
+              </li>
+            ))}</ul>
+          ) : <p className="muted">Nothing measured stands against it today.</p>}
+          <p className="muted tiny">Fixed checks against measured prices, dates and your own record. They flag what deserves a second look; none has been tested as a reason to skip.</p>
+        </Section>
+
+        <Section id="origin" title="Where this comes from">
+          <p>{origin.text}</p>
+          {origin.rule && (
+            <details className="exact-rule"><summary>The exact rule</summary>
+              <ol>{origin.rule.map((t) => <li key={t}>{t}</li>)}</ol>
+            </details>
+          )}
+        </Section>
+
+        {symbol && <NewsSection symbol={symbol} news={news} />}
 
         {p && (
           <Section id="evidence" title="Track record">

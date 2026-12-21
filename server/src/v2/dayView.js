@@ -5,6 +5,8 @@ import { classifyFeed, overallFeedState, UNIVERSE } from './feedState.js'
 import { RISK_DEFAULTS } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { previousSession } from './chart.js'
+import { universeEarnings } from './marketContext.js'
+import { tradesFromFills } from './fills.js'
 
 export { RISK_DEFAULTS }
 
@@ -38,7 +40,7 @@ export function riskBudget(profile, day) {
   }
 }
 
-export async function loadDay(prisma, { userId, session, now = new Date() }) {
+export async function loadDay(prisma, { userId, session, now = new Date(), loadEarnings = universeEarnings }) {
   const cal = simulationSession(session)
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
@@ -66,6 +68,11 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
   const fills = events.length
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
     : []
+  const [earnings, journal, opens] = await Promise.all([
+    loadEarnings({ now }),
+    loadJournal(prisma, { userId, now }),
+    cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
+  ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   const symbols = (instruments.length ? instruments.map((i) => i.symbol) : [...UNIVERSE]).map((symbol) => {
     const row = bySymbol.get(symbol) ?? null
@@ -79,6 +86,7 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
     marketOpen,
     feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
     plan: { published: predictions.length > 0, predictions },
+    earnings, journal, opens,
     events: events.map(({ versions, ...e }) => ({
       ...e, current: versions[0] ?? null,
       alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
@@ -114,4 +122,31 @@ export async function loadMonth(prisma, { userId, month, now = new Date() }) {
     })
   }
   return { month, today, days: out }
+}
+
+const JOURNAL_DAYS = 45
+
+/** Your closed trades over the last 45 days, oldest first: what the Case against reads as "your record". */
+export async function loadJournal(prisma, { userId, now = new Date() }) {
+  const fills = await prisma.tradeFill.findMany({ where: { userId, filledAt: { gte: new Date(now.getTime() - JOURNAL_DAYS * 86_400_000) } }, orderBy: { filledAt: 'asc' } })
+  if (!fills.length) return []
+  const { closed } = tradesFromFills(fills)
+  const ids = [...new Set(closed.map((c) => c.eventId))]
+  const events = await prisma.calendarEvent.findMany({ where: { id: { in: ids } } })
+  const predIds = events.map((e) => e.predictionId).filter(Boolean)
+  const preds = predIds.length ? await prisma.setupPrediction.findMany({ where: { id: { in: predIds } } }) : []
+  const evById = new Map(events.map((e) => [e.id, e]))
+  const setupOf = new Map(preds.map((p) => [p.id, p.setupId]))
+  return closed.map((c) => {
+    const e = evById.get(c.eventId)
+    return { session: e?.session ?? null, symbol: e?.symbol ?? null, setupId: e?.predictionId ? setupOf.get(e.predictionId) ?? null : null,
+      pnlCents: c.pnlCents, checkIn: e?.checkIn ?? null, soldAt: c.soldAt }
+  })
+}
+
+/** Today's opening price per stock, from the first IEX minute bar. */
+async function loadOpens(prisma, { session, openAt }) {
+  const t0 = new Date(openAt)
+  const bars = await prisma.intradayBar.findMany({ where: { feed: 'iex', session, ts: { gte: t0, lt: new Date(t0.getTime() + 60_000) } } })
+  return Object.fromEntries(bars.map((b) => [b.symbol, Number(b.open)]))
 }

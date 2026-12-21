@@ -163,6 +163,9 @@ export async function fetchDayplan(session) {
     throw err
   }
 }
+export async function fetchEarnings(symbols) {
+  return engineFetch(`/api/daytrade/earnings?symbols=${encodeURIComponent(symbols.join(','))}`)
+}
 export async function fetchSetupOutcomes(session) {
   return engineFetch(`/api/daytrade/outcomes?session=${encodeURIComponent(session)}`)
 }

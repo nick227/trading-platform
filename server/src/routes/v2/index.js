@@ -5,6 +5,8 @@ import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.j
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn } from '../../v2/fills.js'
 import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
+import { deskBriefFromDay } from '../../v2/brief.js'
+import { newsFor, NewsError } from '../../v2/marketContext.js'
 
 const fetchBars = alpacaBarsFetcher()
 
@@ -67,6 +69,23 @@ export default async function v2Routes(fastify) {
     try { return { data: await checkIn(prisma, { userId: userId(request), eventId: request.params.id, answer: request.body?.answer }) } } catch (err) { return fail(reply, err) }
   })
   // Candles + levels for the Details chart: ?symbol=NVDA&session=YYYY-MM-DD
+  // The desk brief: the same read the calendar renders, for anything that reads the day whole (Ask AI later).
+  fastify.get('/brief', async (request, reply) => {
+    try {
+      const session = parseSession(request.query?.session)
+      return { data: deskBriefFromDay(await loadDay(prisma, { userId: userId(request), session })) }
+    } catch (err) { return fail(reply, err) }
+  })
+
+  fastify.get('/news', async (request, reply) => {
+    try {
+      return { data: await newsFor(String(request.query?.symbol ?? '').toUpperCase()) }
+    } catch (err) {
+      if (err instanceof NewsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
+      return fail(reply, err)
+    }
+  })
+
   fastify.get('/chart', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
