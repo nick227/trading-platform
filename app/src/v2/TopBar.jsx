@@ -8,8 +8,17 @@ export function budgetText(risk) {
   if (risk.locked) {
     return risk.lockReason === 'consecutive_losses' ? `Done for today — ${risk.maxConsecutiveLosses} losses in a row` : 'Done for today — loss budget used'
   }
+  if (risk.tradesLeft === 0) return 'Done for today — that was your last trade'
   const trades = `${risk.tradesLeft} trade${risk.tradesLeft === 1 ? '' : 's'} left`
   return `Budget left: ${dollars(risk.lossBudgetLeftCents)} · ${trades}`
+}
+
+/** "Step back until 9:02" after a losing exit, or null. */
+export function stepBackText(risk, now) {
+  if (!risk?.cooldownUntil || risk.locked) return null
+  const until = Date.parse(risk.cooldownUntil)
+  if (!(until > Date.parse(now ?? Date.now()))) return null
+  return `Step back · new watching at ${new Date(until).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })}`
 }
 
 export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }) {
@@ -35,6 +44,7 @@ export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }
       <div className="spacer" />
       <div className="today-pnl">Today: <strong className={pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}>{pnl == null ? '—' : dollars(pnl, { signed: true })}</strong></div>
       <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
+      {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
       {today && !today.marketOpen && !error ? (
         <div className="feed-pill feed-CLOSED" title="Live prices stream 7 AM – 4 PM CT on trading days"><span className="dot" />Market closed</div>
       ) : (

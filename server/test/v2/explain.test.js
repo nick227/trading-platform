@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { explainBlock, checklist, whyLines, headsUp, explainCloseOut, previousDayName, money } from '../../src/v2/explain.js'
+import { explainBlock, checklist, whyLines, headsUp, explainCloseOut, previousDayName, money, orderTicket, dayVerdict } from '../../src/v2/explain.js'
 
 // Monday 2026-12-21; NVDA morning breakout 8:35–9:30 AM CT (14:35–15:30Z).
 const BASE = { symbol: 'NVDA', setupId: 'orb', kind: 'idea', state: 'idea', session: '2026-12-21', previousSession: '2026-12-18',
@@ -106,5 +106,33 @@ describe('heads-up and helpers', () => {
     expect(previousDayName('2026-12-21', '2026-12-18')).toBe('Friday’s')
     expect(previousDayName('2026-12-22', '2026-12-21', { capital: true })).toBe('Yesterday’s')
     expect([money(9944), money(10000), money(-9944, { signed: true }), money(1250000)]).toEqual(['$99.44', '$100', '−$99.44', '$12,500'])
+  })
+})
+
+describe('the user’s own trade (B3)', () => {
+  const T = { symbol: 'NVDA', setupId: 'orb', kind: 'trade', session: '2026-12-21', previousSession: '2026-12-18',
+    entry: 141.87, stop: 140.74, goal: 144.13, windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', now: '2026-12-21T14:50:00Z', riskCents: 10000 }
+  const buy = { side: 'buy', price: 142.05, qty: 88, filledAt: '2026-12-21T14:41:00Z' }
+  it('holds with live P&L, then says sell now at the get-out or close-out', () => {
+    const held = explainBlock({ ...T, state: 'in_trade', fills: [buy], live: { state: 'LIVE', price: 142.5 } })
+    expect(held).toMatchObject({ line1: 'In NVDA: 88 shares at $142.05', line2: 'Sell at $140.74 if it drops · goal $144.13 · now +$39.60', pill: { label: 'In trade' } })
+    expect(explainBlock({ ...T, state: 'in_trade', fills: [buy], alerts: [{ kind: 'stop', price: 140.7 }] }).line2).toBe('Hit your get-out, $140.74 — sell now')
+    expect(explainBlock({ ...T, state: 'in_trade', fills: [buy], alerts: [{ kind: 'close_out' }] }).pill.label).toBe('Sell now')
+  })
+  it('a closed trade shows real dollars and R, not "would have"', () => {
+    const done = explainBlock({ ...T, state: 'done', fills: [buy, { side: 'sell', price: 140.7, qty: 88, filledAt: '2026-12-21T14:52:00Z' }] })
+    expect(done).toMatchObject({ line1: 'NVDA: bought $142.05, sold $140.70', line2: 'lost −$118.80 (−1.2R)', pill: { label: 'Lost', tone: 'down' } })
+  })
+  it('order ticket: limit a hair above, bracket, only when the level is known', () => {
+    expect(orderTicket({ ...T, state: 'watching' }).text).toBe('BUY 88 NVDA LIMIT $141.94\nSTOP $140.74 · TARGET $144.13 (bracket / OCO)\nRisk $99.44 if filled at $141.87')
+    expect(orderTicket({ ...T, kind: 'idea', entry: null, now: '2026-12-21T14:00:00Z' })).toBeNull()
+    expect(orderTicket({ ...T, setupId: 'vwap_reclaim' })).toBeNull()
+  })
+  it('praises following the plan, not inactivity', () => {
+    expect(dayVerdict({ events: [], sessionOver: true }).text).toBe('0 trades — nothing met its rules, so you kept all $250 of today’s loss budget. That’s following the plan.')
+    expect(dayVerdict({ events: [{ symbol: 'NVDA', alerts: [{ kind: 'trigger' }], fills: [] }], sessionOver: true }).text).toMatch(/^No trades\. NVDA gave a buy signal/)
+    const lost = { symbol: 'NVDA', checkIn: 'followed', fills: [buy, { side: 'sell', price: 140.7, qty: 88 }] }
+    expect(dayVerdict({ events: [lost], sessionOver: true }).text).toBe('1 trade · −$118.80. Every trade followed the plan — losses inside the rules are part of the job.')
+    expect(dayVerdict({ events: [{ ...lost, checkIn: 'late' }] }).text).toBe('1 trade · −$118.80. 1 didn’t follow the plan — worth a look before tomorrow.')
   })
 })

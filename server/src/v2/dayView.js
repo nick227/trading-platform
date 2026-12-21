@@ -32,6 +32,7 @@ export function riskBudget(profile, day) {
     realizedPnlCents: realized, lossBudgetLeftCents: Math.max(0, p.dailyLossLimitCents - lossUsed),
     tradesTaken, tradesLeft: Math.max(0, p.maxTradesPerDay - tradesTaken),
     consecutiveLosses: day?.consecutiveLosses ?? 0, locked: Boolean(day?.lockedAt), lockReason: day?.lockReason ?? null,
+    cooldownUntil: day?.cooldownUntil ?? null,
     usingDefaults: !profile,
   }
 }
@@ -52,6 +53,9 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
     ? await prisma.alertFire.findMany({ where: { eventId: { in: events.map((e) => e.id) }, feed: { not: 'user' } },
       select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
     : []
+  const fills = events.length
+    ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
+    : []
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   const symbols = (instruments.length ? instruments.map((i) => i.symbol) : [...UNIVERSE]).map((symbol) => {
     const row = bySymbol.get(symbol) ?? null
@@ -68,6 +72,7 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
     events: events.map(({ versions, ...e }) => ({
       ...e, current: versions[0] ?? null,
       alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
+      fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })),
     })),
     risk: riskBudget(profile, day),
   }

@@ -2,6 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { createAlertLoop } from '../../../worker/src/v2/alertLoop.js'
 import { planFromIdea, setState } from '../../src/v2/events.js'
 import { memoryPrisma } from './support/memoryPrisma.js'
+import { recordFill } from '../../src/v2/fills.js'
 
 const NVDA = { id: 'p_nvda', session: '2026-12-21', symbol: 'NVDA', setupId: 'orb', windowStartAt: new Date('2026-12-21T14:35:00Z'),
   windowEndAt: new Date('2026-12-21T15:30:00Z'), rules: { entry: 138.4, stop: 136.9, goal: 141.4 } }
@@ -67,5 +68,18 @@ describe('worker alert loop', () => {
     setClock('2026-12-21T15:30:05Z')
     loop._tick(); await loop._drain()
     expect(kinds(db)).toEqual(['window_open', 'window_close'])
+  })
+
+  it('keeps watching a trade the user reports holding: get-out alert, then one close-out reminder', async () => {
+    const { db, event, loop, trade, setClock } = await setup()
+    await recordFill(db, { userId: 'u1', eventId: event.id, side: 'buy', price: 138.3, now: new Date('2026-12-21T14:37:00Z') })
+    await loop._reload()
+    expect(loop.health().watching).toBe(1)
+    await trade('2026-12-21T15:40:00Z', 136.8) // no cross seen by us; the user's buy makes it triggered
+    expect(kinds(db)).toContain('stop')
+    expect(db.calendarEvent.rows.find((e) => e.id === event.id).state).toBe('in_trade') // the user still has to sell
+    setClock('2026-12-21T20:55:00Z'); loop._tick(); await loop._drain()
+    setClock('2026-12-21T20:56:00Z'); loop._tick(); await loop._drain()
+    expect(db.alertFire.rows.filter((a) => a.kind === 'close_out')).toHaveLength(1)
   })
 })

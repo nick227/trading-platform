@@ -4,6 +4,7 @@ import { budgetText } from './TopBar.jsx'
 import { gamePlanRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { DecisionSheet } from './DecisionSheet.jsx'
+import { dayVerdict, positionOf } from '../../../server/src/v2/explain.js'
 
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
 
@@ -67,6 +68,7 @@ function GamePlan({ day, today, onSelect, actions }) {
   const ideas = rows.filter((r) => !r.event).length
   const planned = rows.length - ideas
   const risk = d.risk
+  const verdict = d.calendar ? dayVerdict({ events: d.events ?? [], risk, sessionOver: sessionOver(d) }) : null
   return (
     <>
       <div className="panel-head stacked">
@@ -74,6 +76,7 @@ function GamePlan({ day, today, onSelect, actions }) {
         <span className="muted small">{rows.length ? `${ideas} idea${ideas === 1 ? '' : 's'} · ${planned} planned` : 'Nothing proposed'}</span>
       </div>
       <div className="details-body">
+        {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
         {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
           : rows.length === 0 ? <div className="card"><p>No ideas published for this day yet.</p></div>
             : <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={d} onSelect={onSelect} actions={actions} />)}</ul>}
@@ -94,6 +97,15 @@ function GamePlan({ day, today, onSelect, actions }) {
   )
 }
 
+// The day is over for planning once the last window has closed (or the market has closed).
+function sessionOver(d) {
+  if (!d?.calendar) return false
+  if (d.session < d.today) return true
+  const now = Date.parse(d.now)
+  const lastWindow = Math.max(0, ...(d.plan?.predictions ?? []).map((p) => Date.parse(p.windowEndAt)))
+  return now >= Date.parse(d.calendar.closeAt) || (lastWindow > 0 && now >= lastWindow && !(d.events ?? []).some((e) => ['watching', 'in_trade'].includes(e.state)))
+}
+
 function RuleDetails({ block }) {
   return (
     <>
@@ -109,22 +121,44 @@ function RuleDetails({ block }) {
   )
 }
 
+const CHECK_IN_LABEL = { followed: 'Followed the plan', late: 'Entered late', moved_stop: 'Moved the stop', other: 'Other' }
+
 function ReportDetails({ block, day }) {
   const ideas = day?.plan.predictions.length ?? 0
-  const trades = day?.events.filter((e) => e.kind === 'trade').length ?? 0
   const isIdeas = block.id === 'report:ideas'
+  const trades = (day?.events ?? []).filter((e) => e.fills?.some((f) => f.side === 'buy'))
+  const verdict = day?.calendar ? dayVerdict({ events: day.events ?? [], risk: day.risk, sessionOver: sessionOver(day) }) : null
   return (
     <>
       <div className="panel-head"><h2>{isIdeas ? 'How Ideas Did' : 'My Day Summary'}</h2></div>
       <div className="details-body">
-        <div className="card">
-          <p>{isIdeas
-            ? (ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} published for this day.` : 'No ideas were published for this day.')
-            : (trades ? `${trades} trade${trades === 1 ? '' : 's'} planned for this day.` : 'No trades for this day.')}</p>
-          <p className="muted small">{isIdeas
-            ? 'Results get a Quick check at 3:00 PM CT on live prices, then an Official check about 3:20 PM CT on full-market data.'
-            : 'After the close this shows each trade’s result, money risked, and whether the plan was followed.'}</p>
-        </div>
+        {isIdeas ? (
+          <div className="card">
+            <p>{ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} published for this day.` : 'No ideas were published for this day.'}</p>
+            <p className="muted small">Results get a Quick check at 3:00 PM CT on live prices, then an Official check about 3:20 PM CT on full-market data.</p>
+          </div>
+        ) : (
+          <>
+            {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
+            <div className="card">
+              {trades.length === 0 ? <p>No trades recorded for this day.</p> : (
+                <ul className="summary-trades">
+                  {trades.map((e) => {
+                    const pos = positionOf(e.fills, Number(e.current?.entryPrice), Number(e.current?.stopPrice))
+                    return (
+                      <li key={e.id}>
+                        <strong>{e.symbol}</strong> · bought {price(pos.buy)}{pos.sell != null ? `, sold ${price(pos.sell)}` : ' · still open'}
+                        {pos.pnlCents != null && <> · <span className={pos.pnlCents >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents, { signed: true })}</span></>}
+                        {e.checkIn && <span className="muted"> · {CHECK_IN_LABEL[e.checkIn]}</span>}
+                      </li>
+                    )
+                  })}
+                </ul>
+              )}
+              <p className="muted small">From the fills you recorded. TradeLoom doesn’t see your broker.</p>
+            </div>
+          </>
+        )}
       </div>
     </>
   )

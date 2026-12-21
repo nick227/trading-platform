@@ -14,6 +14,14 @@ const ACTIVE = ['watching', 'in_trade']
 // watching them would fire at a stale level; refused until a moving trigger exists (needs the full-market VWAP).
 export const MOVING_LEVEL_SETUPS = new Set(['vwap_reclaim'])
 const n = (v) => (v == null || v === '' ? null : Number(v))
+const ctClock = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+const LIMIT_TEXT = {
+  max_concurrent: () => 'Already watching the maximum number of trades',
+  cooldown: (r) => `Step back after a loss — new watching opens at ${ctClock(r.until)} CT`,
+  daily_loss: () => 'Done for today — you reached your daily loss limit',
+  consecutive_losses: () => 'Done for today — two losses in a row',
+  max_trades: () => 'Done for today — that was your last trade',
+}
 
 async function riskContext(prisma, userId, session) {
   const [profile, day] = await Promise.all([
@@ -121,8 +129,8 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
     }
     const { profile, day } = await riskContext(prisma, userId, event.session)
     const activeCount = await prisma.calendarEvent.count({ where: { userId, session: event.session, state: { in: ACTIVE } } })
-    const ok = canEnter({ day, profile, activeCount })
-    if (!ok.ok) throw new EventError(ok.reason === 'max_concurrent' ? 'Already watching the maximum number of trades' : 'Done for today — no new trades', ok.reason.toUpperCase(), 409)
+    const ok = canEnter({ day, profile, activeCount, now })
+    if (!ok.ok) throw new EventError(LIMIT_TEXT[ok.reason]?.(ok) ?? 'Done for today — no new trades', ok.reason.toUpperCase(), 409)
   } else if (state === 'planned') {
     if (from !== 'watching') throw new EventError('Only a watching block can be paused', 'BAD_TRANSITION', 409)
   } else if (state === 'skipped') {

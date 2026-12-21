@@ -138,8 +138,47 @@ describe('v2 calendar shell', () => {
     expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('checkbox', { name: 'Show expected path' })).not.toBeChecked()
     expect(calls).toContain('POST /api/v2/events/e1/state')
-    alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price' }]
+    alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price',
+      ticket: 'BUY 100 SPY LIMIT $600.30' }]
     await vi.advanceTimersByTimeAsync(2_100)
     expect(await screen.findByText('SPY hit $600.05 — your buy price')).toBeInTheDocument()
+    expect(screen.getAllByRole('button', { name: 'Copy order' }).length).toBeGreaterThan(0)
+  })
+
+  it('records the buy and the sale from the broker, then asks if the plan was followed', async () => {
+    const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
+      windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
+      rules: { entry: 600, stop: 599, goal: 602 }, evidence: { n: 14, validated: false } }
+    const version = { id: 'v1', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: '600', stopPrice: '599', goalPrice: '602',
+      windowStartAt: IDEA.windowStartAt, windowEndAt: IDEA.windowEndAt, sizedQty: 100 }
+    let event = { id: 'e1', kind: 'trade', symbol: 'SPY', state: 'watching', predictionId: 'p1', current: version, alerts: [], fills: [] }
+    const bodies = []
+    mockApi({
+      routes: {
+        'GET /api/v2/day': () => [{ data: dayPayload('2026-12-21', { plan: { published: true, predictions: [IDEA] }, events: [event] }) }],
+        'POST /api/v2/events/e1/fills': (body) => {
+          bodies.push(body)
+          const fill = { id: `f${bodies.length}`, side: body.side, price: body.price, qty: body.qty, filledAt: '2026-12-21T15:25:00Z' }
+          event = { ...event, state: body.side === 'buy' ? 'in_trade' : 'done', fills: [...event.fills, fill] }
+          return [{ data: { state: event.state } }]
+        },
+        'POST /api/v2/events/e1/check-in': (body) => { event = { ...event, checkIn: body.answer }; return [{ data: event }] },
+        'GET /api/v2/alerts': () => [{ data: { alerts: [], now: '2026-12-21T15:21:00.000Z' } }],
+      },
+    })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /Watching SPY/ }))
+    const trade = await within(screen.getByRole('region', { name: 'Details' })).findByRole('region', { name: 'Your trade' })
+    expect(trade).toHaveTextContent('BUY 100 SPY LIMIT $600.30')
+    fireEvent.change(within(trade).getByRole('textbox', { name: 'I got in at' }), { target: { value: '600.10' } })
+    fireEvent.click(within(trade).getByRole('button', { name: 'Record buy' }))
+    expect((await screen.findAllByText('In SPY: 100 shares at $600.10')).length).toBe(2) // card + sheet
+    const held = within(screen.getByRole('region', { name: 'Details' })).getByRole('region', { name: 'Your trade' })
+    fireEvent.change(within(held).getByRole('textbox', { name: 'I got out at' }), { target: { value: '599' } })
+    fireEvent.click(within(held).getByRole('button', { name: 'Record sale' }))
+    expect((await screen.findAllByText('SPY: bought $600.10, sold $599.00')).length).toBe(2)
+    expect(bodies).toEqual([{ side: 'buy', price: 600.1, qty: 100 }, { side: 'sell', price: 599, qty: 100 }])
+    fireEvent.click(within(screen.getByRole('group', { name: 'Was the plan followed?' })).getByRole('button', { name: 'Yes' }))
+    expect(await screen.findByText('Check-in: followed the plan')).toBeInTheDocument()
   })
 })

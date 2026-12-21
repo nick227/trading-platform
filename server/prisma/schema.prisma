@@ -1902,6 +1902,7 @@ model RiskDayState {
   consecutiveLosses Int       @default(0)
   lockedAt          DateTime? @db.DateTime(3)
   lockReason        String?   @db.VarChar(32) // daily_loss | consecutive_losses | max_trades | manual
+  cooldownUntil     DateTime? @db.DateTime(3) // 10-minute step-back after a losing exit
   updatedAt         DateTime  @updatedAt @db.DateTime(3)
 
   @@id([userId, session])
@@ -1956,6 +1957,8 @@ model CalendarEvent {
   predictionId     String?  @db.VarChar(191)
   currentVersionId String?  @db.VarChar(191)
   skipReason       String?  @db.VarChar(120)
+  checkIn          String?  @db.VarChar(16) // after the exit: followed | late | moved_stop | other
+  checkInAt        DateTime? @db.DateTime(3)
   createdAt        DateTime @default(now()) @db.DateTime(3)
   updatedAt        DateTime @updatedAt @db.DateTime(3)
 
@@ -2061,6 +2064,23 @@ model IntradayBar {
 
   @@id([symbol, feed, ts])
   @@index([session, symbol])
+}
+
+/// A fill the user reports from their own broker ("I got in at…" / "I got out at…"). Risk day state is rebuilt from these.
+model TradeFill {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  eventId   String   @db.VarChar(191)
+  session   String   @db.VarChar(10)
+  side      String   @db.VarChar(4) // buy | sell
+  price     Decimal  @db.Decimal(14, 4)
+  qty       Int
+  filledAt  DateTime @db.DateTime(3)
+  source    String   @default("manual") @db.VarChar(16) // manual | paper (Auto-buy, later)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([userId, session])
+  @@index([eventId])
 }
 
 /// Latest live observation per symbol, written by the worker; the API derives LIVE/DELAYED/STALE/NO_FEED from it.

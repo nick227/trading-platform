@@ -21,7 +21,7 @@ export function engineInput(day, { prediction = null, event = null, measured = {
     windowStartAt: (v ?? p).windowStartAt, windowEndAt: (v ?? p).windowEndAt, now: day?.now,
     riskCents: day?.risk?.riskPerTradeCents ?? 10_000,
     live: liveToday && feed ? { state: feed.state, price: feed.lastPrice } : null,
-    alerts: event?.alerts ?? [], skipReason: event?.skipReason ?? null,
+    alerts: event?.alerts ?? [], skipReason: event?.skipReason ?? null, fills: event?.fills ?? [], checkIn: event?.checkIn ?? null,
     measured: { previousHigh: p?.staticLevels?.prevHigh ?? null, ...measured },
     openAt: day?.calendar?.openAt, closeAt: day?.calendar?.closeAt, earlyClose: day?.calendar?.earlyClose, marketOpen: liveToday && day?.marketOpen,
   }

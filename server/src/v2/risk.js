@@ -38,9 +38,10 @@ export function sizeLong({ entry, stop, goal = null, riskCents, buyingPowerCents
 }
 
 /** May a new trade start watching? Planning is always allowed; watching respects the day's lock. */
-export function canEnter({ day, profile, activeCount = 0 }) {
+export function canEnter({ day, profile, activeCount = 0, now = new Date() }) {
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
   if (day?.lockedAt) return { ok: false, reason: day.lockReason ?? 'locked' }
+  if (day?.cooldownUntil && new Date(now) < new Date(day.cooldownUntil)) return { ok: false, reason: 'cooldown', until: new Date(day.cooldownUntil) }
   if ((day?.tradesTaken ?? 0) >= p.maxTradesPerDay) return { ok: false, reason: 'max_trades' }
   if (activeCount >= p.maxConcurrentPositions) return { ok: false, reason: 'max_concurrent' }
   return { ok: true, reason: null }

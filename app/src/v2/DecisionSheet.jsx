@@ -7,12 +7,14 @@ import { checklist, explainBlock, headsUp, whyLines, money, price as px } from '
 import { engineInput } from './gamePlan.js'
 import { evidenceSentence, sizeLong } from './sizing.js'
 import { ctTime } from './format.js'
+import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
+import { TradeSection } from './TradeSection.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Buy if it hits'], ['stopPrice', 'stop', 'Get out if it drops to'], ['goalPrice', 'goal', 'Goal']]
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
-const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist' }
+const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist', trade: 'trade' }
 const ROW_STATE = { waiting: 'Waiting', met: 'Done', broken: 'Broken', unknown: 'No record' }
 
 /** −$99 at the get-out ──●── +$199 at the goal. The dot is the live price when it is between them. */
@@ -57,6 +59,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const [highlight, setHighlight] = useState(null)
   const [flash, setFlash] = useState(null)
   const [pathOverride, setPathOverride] = useState(null)
+  const [minutes, setMinutes] = useState(null)
   const [skipping, setSkipping] = useState(false)
   const { busy, error, run } = useAction()
   const bodyRef = useRef(null)
@@ -80,17 +83,19 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const livePrice = live && feed?.state === 'LIVE' ? feed.lastPrice : null
   const moving = p?.setupId === 'vwap_reclaim'
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(input.windowEndAt)
+  const stepBack = stepBackText(day?.risk, day?.now)
 
   // Arriving from a card: scroll to the section that matches what was clicked and flash it.
   useEffect(() => {
-    const target = FOCUS_SECTION[focus]
+    const held = (event?.fills ?? []).some((f) => f.side === 'buy')
+    const target = held && (focus === 'status' || focus === 'money') ? 'trade' : FOCUS_SECTION[focus]
     if (!target) return undefined
     const el = bodyRef.current?.querySelector(`#sheet-${target}`)
     el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
     const t1 = setTimeout(() => { setFlash(target); if (target === 'why') setHighlight('entry') }, 0)
     const t2 = setTimeout(() => { setFlash(null); setHighlight(null) }, 1600)
     return () => { clearTimeout(t1); clearTimeout(t2) }
-  }, [focus])
+  }, [focus]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <>
@@ -100,11 +105,18 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
       </div>
       <div className="details-body" ref={bodyRef}>
         <Section id="chart" className="chart-card">
-          <label className="path-toggle">
-            <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
-            Show expected path
-          </label>
-          <CandleChart chart={chart.data} showPath={showPath} highlight={highlight} nowMs={live ? Date.parse(day.now) : null}
+          <div className="chart-controls">
+            <label className="path-toggle">
+              <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
+              Show expected path
+            </label>
+            <div className="seg small" role="group" aria-label="Candle size">
+              {[[null, 'Auto'], [1, '1m'], [5, '5m']].map(([v, label]) => (
+                <button key={label} type="button" aria-pressed={minutes === v} className={minutes === v ? 'on' : ''} onClick={() => setMinutes(v)}>{label}</button>
+              ))}
+            </div>
+          </div>
+          <CandleChart chart={chart.data} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
             loading={chart.loading} error={chart.error}
             plan={{ setupId: p?.setupId, ...levels, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }} />
           <div className="chart-legend">
@@ -138,7 +150,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {event?.state === 'watching' && <p className="muted small">Pause watching to change the prices.</p>}
         </Section>
 
-        <Section id="checklist" title="Wait for this before you buy" flash={flash}>
+        <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} />
+
+        {!(event?.fills ?? []).length && <Section id="checklist" title="Wait for this before you buy" flash={flash}>
           <ul className="checklist">
             {rows.map((r) => (
               <li key={r.id} className={`check-${r.state} row-${r.id}`}>
@@ -148,7 +162,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               </li>
             ))}
           </ul>
-        </Section>
+        </Section>}
 
         {why.length > 0 && (
           <Section id="why" title="Why these numbers" flash={flash}>
@@ -207,7 +221,10 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && moving && (
               <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
             )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && (
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && stepBack && (
+              <p className="muted small">{stepBack}</p>
+            )}
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
               <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
                 onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
             )}

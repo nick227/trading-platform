@@ -46,6 +46,18 @@ export function CalendarApp() {
       await reloadAll()
       if (state === 'skipped') setSelected(null)
     },
+    async fill(eventId, body) {
+      await postV2(`/v2/events/${eventId}/fills`, body)
+      await reloadAll()
+    },
+    async undoFill(eventId) {
+      await postV2(`/v2/events/${eventId}/fills/undo`, {})
+      await reloadAll()
+    },
+    async checkIn(eventId, answer) {
+      await postV2(`/v2/events/${eventId}/check-in`, { answer })
+      await reloadAll()
+    },
   }
 
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])

@@ -37,6 +37,12 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
     async update({ where, data }) { const r = rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
     async updateMany({ where, data }) { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
     async count({ where }) { return rows.filter((r) => matches(r, where)).length },
+    async delete({ where }) { const i = rows.findIndex((r) => r.id === where.id); return rows.splice(i, 1)[0] },
+    async upsert({ where, create, update }) {
+      const found = await t.findUnique({ where })
+      if (found) { Object.assign(found, update); return found }
+      return t.create({ data: create })
+    },
   }
   return t
 }
@@ -68,5 +74,6 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [] } 
     alertFire: table([], 'alert', { defaults: { price: null } }),
     riskProfile: table(profiles, 'rp', { key: ['userId'] }),
     riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
+    tradeFill: table([], 'fill'),
   }
 }
