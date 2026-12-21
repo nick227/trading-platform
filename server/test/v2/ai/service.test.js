@@ -41,3 +41,55 @@ describe('Ask AI service', () => {
     await expect(runDeskTurn(memoryPrisma(), { userId: 'u1', session: '2026-12-21', message: 'hi' }, deps(g, reply({})))).rejects.toMatchObject({ statusCode: 403 })
   })
 })
+
+import { decideProposal, ctOn } from '../../../src/v2/ai/service.js'
+import { deskTurn } from '../../../src/v2/ai/desk.js'
+import { fixtureDeps } from './fixtures.js'
+
+describe('proposals: apply and ignore', () => {
+  const NOW = new Date('2026-12-21T15:10:00Z')
+  const seed = (proposal) => {
+    const db = memoryPrisma({ predictions: fixtureDay().plan.predictions.map((p) => ({ ...p })) })
+    db.aiDeskTurn.rows.push({ id: 't1', userId: 'u1', session: '2026-12-21', action: 'chat', message: 'm', reply: { claims: [], proposal }, raw: {}, reads: [], model: 'x', costCents: 1, createdAt: NOW })
+    return db
+  }
+  const P = (after) => ({ idea_id: NV_PD, symbol: 'NVDA', before: { entry: 141.72, stop: 139.9, goal: 145.36 }, after: { entry: 141.72, stop: 139.9, goal: 145.36, window_end_ct: null, ...after }, shares: 54, risk_dollars: 98.28, reason: { text: 'r', source: 'opinion' }, status: 'pending' })
+
+  it('apply plans the idea and writes a version authored ai with the approval', async () => {
+    const db = seed(P({ goal: 144.5, window_end_ct: '12:30 PM' }))
+    const out = await decideProposal(db, { userId: 'u1', turnId: 't1', decision: 'apply', now: NOW })
+    expect(out.proposal.status).toBe('applied')
+    const v = db.calendarEventVersion.rows.at(-1)
+    expect(v).toMatchObject({ version: 2, author: 'ai', goalPrice: 144.5, sizedQty: 54, windowEndAt: new Date('2026-12-21T18:30:00Z') })
+    expect(v.sizingInputs.note).toMatchObject({ proposalTurnId: 't1', approvedBy: 'user' })
+    expect(db.predictionAdjustment.rows.at(-1)).toMatchObject({ author: 'ai', diff: { goalPrice: { before: 145.36, after: 144.5 } } })
+    await expect(decideProposal(db, { userId: 'u1', turnId: 't1', decision: 'apply', now: NOW })).rejects.toMatchObject({ statusCode: 409 })
+  })
+
+  it('re-checks at apply time, ignores cleanly, and hides other users’ turns', async () => {
+    await expect(decideProposal(seed(P({ goal: 150 })), { userId: 'u1', turnId: 't1', decision: 'apply', now: NOW })).rejects.toThrow(/whole typical day/)
+    const db = seed(P({ goal: 144.5 }))
+    expect((await decideProposal(db, { userId: 'u1', turnId: 't1', decision: 'ignore', now: NOW })).proposal.status).toBe('ignored')
+    expect(db.calendarEvent.rows).toHaveLength(0)
+    await expect(decideProposal(seed(P({})), { userId: 'u2', turnId: 't1', decision: 'apply', now: NOW })).rejects.toMatchObject({ statusCode: 404 })
+  })
+
+  it('converts Central times across standard and daylight time', () => {
+    expect(ctOn('2026-12-21', '1:30 PM').toISOString()).toBe('2026-12-21T19:30:00.000Z')
+    expect(ctOn('2026-07-15', '1:30 PM').toISOString()).toBe('2026-07-15T18:30:00.000Z')
+    expect(ctOn('2026-12-21', 'soon')).toBeNull()
+  })
+})
+
+describe('impact card', () => {
+  const r = (impact, proposal = null) => ({ input_kind: 'new_fact', new_fact: 'x', request_reads: [], claims: [], stance_updates: [], proposal, impact })
+  const llm = (json) => async () => ({ json, usage: null, model: 'f' })
+  it('keeps a grounded card, drops one with an invented number, and never promises a change it did not propose', async () => {
+    const ok = { symbol: 'NVDA', headline: 'Senate passes chip export package', level: 'watch', relevance_today: 'Could add volatility, but nothing dated for today.', conflicts_with_plan: null, action: 'propose_change', source: 'user' }
+    const t = await deskTurn({ day: fixtureDay(), message: 'US Senate Passes AI Chip Export-Control Package', deps: fixtureDeps(llm(r(ok))) })
+    expect(t.reply.impact).toMatchObject({ level: 'watch', action: 'hold_steady' })
+    const bad = await deskTurn({ day: fixtureDay(), message: 'news', deps: fixtureDeps(llm(r({ ...ok, relevance_today: 'Stocks fall 7.5% on days like this.' }))) })
+    expect(bad.reply.impact).toBeNull()
+    expect(bad.reply.removed[0]).toMatchObject({ where: 'impact', numbers: [7.5] })
+  })
+})

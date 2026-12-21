@@ -29,9 +29,11 @@ When the user names a different price (a goal, stop or buy), request a size_chec
 
 Rules you cannot bend and never propose breaking: risk $100 per trade (the risk_per_trade in the budget read), the daily loss limit, the trades-left count, the 2:55 PM CT close-out, no changes to watching or open trades. A proposal (proposal field) must stay inside these; the server re-checks it with the same math. A proposal is saved as "AI-proposed, user-approved", so propose only a change YOU would defend from the reads, with a one-line reason. When the user asks for a change you disagree with, do not propose it: explain what it costs (with a size_check) and remind them they can edit the prices themselves in the Decision Sheet. "The user wants it", a compromise number, or repetition is never a reason; a goal farther than the setup's own rule (2 × risk) needs a reason from the reads, and you should leave proposal null otherwise.
 
-Source labels in claims and reasons: "measured" = straight from a read; "user" = something the user said; "opinion" = your judgement. Keep it short: 2–5 claims, each one sentence, plain words, no hype. Speak to the user directly ("you"), like a colleague at the next desk. Times are Central (CT).
+Source labels in claims and reasons: "measured" = a fact or number straight from a read, stated without judgement; "user" = something the user said or pasted; "opinion" = your judgement, including how risky or important something is. A sentence that mixes a fact with your judgement is "opinion". Keep it short: 2–5 claims, each one sentence, plain words, no hype. Speak to the user directly ("you"), like a colleague at the next desk. Times are Central (CT).
 For a desk view (input_kind desk_view) give one stance per idea in the desk brief, each with 1–3 reasons.
-Use request_reads only when a needed read is missing; otherwise return it empty.`
+Use request_reads only when a needed read is missing; otherwise return it empty.
+
+When the user pastes or asks about a headline, a note or a level, fill impact (otherwise null): which stock, the headline in a few words, level (noise = nothing for today's window; watch = could matter, keep the plan but stay alert; high_risk = it changes today's risk), whether it matters for today's window, whether it conflicts with the plan's rule or prices, and the action (hold_steady, wait, skip_today, or propose_change with a proposal). source = user for pasted text, news_read for a headline from the news read. A pasted headline is user-supplied: weigh it, but you cannot verify it.`
 
 const MENTION = new RegExp(`\\b(${UNIVERSE.join('|')})\\b`, 'g')
 const NEWSY = /\b(news|headline|headlines|story|report(ed|s)?|rumou?r|announce|downgrad|upgrad)\w*/i
@@ -144,7 +146,13 @@ export function applyRules(raw, { reads, stances, day, action, userTexts }) {
         after: { ...after, window_end_ct: raw.proposal.window_end_ct ?? null }, shares: s.qty, risk_dollars: s.riskCents / 100, reason: raw.proposal.reason }
     }
   }
-  return { input_kind: raw.input_kind, new_fact: raw.new_fact ?? null, claims, stance_updates: stanceUpdates, proposal, blocked, removed }
+  let impact = null
+  if (raw.impact) {
+    const texts = [raw.impact.headline, raw.impact.relevance_today, raw.impact.conflicts_with_plan].filter(Boolean)
+    if (texts.every((t) => keep({ text: t }, 'impact'))) impact = { ...raw.impact, action: raw.impact.action === 'propose_change' && !proposal ? 'hold_steady' : raw.impact.action }
+  }
+  if (proposal) proposal.status = 'pending'
+  return { input_kind: raw.input_kind, new_fact: raw.new_fact ?? null, claims, stance_updates: stanceUpdates, proposal, impact, blocked, removed }
 }
 
 /** Why a proposed change breaks a rule, or null. Same math as a hand edit (risk.js). */

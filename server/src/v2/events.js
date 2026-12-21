@@ -85,7 +85,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
 }
 
 /** Edit levels/trigger/timing: a new version. A Watching block must be paused first. */
-export async function editBlock(prisma, { userId, eventId, changes }) {
+export async function editBlock(prisma, { userId, eventId, changes, author = 'user', note = null }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (ACTIVE.includes(event.state)) throw new EventError('Pause watching before changing this block', 'ACTIVE_BLOCK', 409)
   if (['done', 'cancelled'].includes(event.state)) throw new EventError('This block is finished', 'FINISHED', 409)
@@ -95,17 +95,24 @@ export async function editBlock(prisma, { userId, eventId, changes }) {
   if ('triggerMode' in data && !['cross', 'bar_close'].includes(data.triggerMode)) throw new EventError('Unknown trigger', 'BAD_TRIGGER')
   if ('startBufferAt' in data) data.startBufferAt = data.startBufferAt ? new Date(data.startBufferAt) : null
   if ('holdThroughClose' in data) data.holdThroughClose = Boolean(data.holdThroughClose)
+  if (changes && 'windowEndAt' in changes && changes.windowEndAt != null) {
+    const end = new Date(changes.windowEndAt)
+    const closeOut = simulationSession(event.session) ? Date.parse(simulationSession(event.session).closeAt) - 5 * 60_000 : null
+    if (!(end > new Date(current.windowStartAt))) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
+    if (closeOut != null && end.getTime() > closeOut) throw new EventError('The window can’t run past the close-out', 'BAD_WINDOW')
+    data.windowEndAt = end
+  }
   const levels = { entryPrice: n(current?.entryPrice), stopPrice: n(current?.stopPrice), goalPrice: n(current?.goalPrice), ...pick(data, LEVEL_KEYS) }
   const { riskCents } = await riskContext(prisma, userId, event.session)
   const { qty, sizing } = sizeFor(levels, riskCents)
   if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   const next = await prisma.calendarEventVersion.create({
     data: {
-      eventId, version: (current?.version ?? 0) + 1, author: 'user',
+      eventId, version: (current?.version ?? 0) + 1, author,
       mode: current?.mode ?? 'watching', side: 'long', triggerMode: current?.triggerMode ?? 'cross',
       entryRule: current?.entryRule ?? undefined, windowStartAt: current.windowStartAt, windowEndAt: current.windowEndAt,
       startBufferAt: current?.startBufferAt ?? null, holdThroughClose: current?.holdThroughClose ?? false,
-      ...data, ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined,
+      ...data, ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons, ...(note ? { note } : {}) } : undefined,
     },
   })
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id } })
@@ -113,7 +120,7 @@ export async function editBlock(prisma, { userId, eventId, changes }) {
     const diff = {}
     for (const k of LEVEL_KEYS) if (n(current?.[k]) !== levels[k]) diff[k] = { before: n(current?.[k]), after: levels[k] }
     if (Object.keys(diff).length) {
-      await prisma.predictionAdjustment.create({ data: { predictionId: event.predictionId, eventVersionId: next.id, author: 'user', diff } })
+      await prisma.predictionAdjustment.create({ data: { predictionId: event.predictionId, eventVersionId: next.id, author, diff } })
     }
   }
   return { event: { ...event, currentVersionId: next.id }, current: next }

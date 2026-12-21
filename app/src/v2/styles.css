@@ -322,3 +322,58 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .news-list li { display: grid; gap: 2px; }
 .news-list a { color: inherit; }
+
+/* C2 — Ask AI desk partner (dark theme tokens) */
+.panel.ai { display: flex; flex-direction: column; min-height: 0; }
+.ai-title { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.ai-title .expand { white-space: nowrap; }
+.ai .guardrail { display: block; margin-top: 2px; }
+.ai-body { flex: 1; min-height: 0; overflow-y: auto; padding: 10px 14px; display: flex; flex-direction: column; gap: 10px; }
+.ai-thread { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 16px; }
+.ai-user { background: var(--indigo-bg); border: 1px solid rgba(143, 150, 232, 0.25); color: var(--text); border-radius: 10px 10px 2px 10px; padding: 6px 10px; font-size: 13px; max-width: 90%; margin-left: auto; width: fit-content; }
+.ai-user.pending { opacity: .6; }
+.ai-reply { display: flex; flex-direction: column; gap: 8px; margin-top: 8px; }
+.ai-claims { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; line-height: 1.45; }
+.ai-claims li { display: flex; flex-wrap: wrap; gap: 3px 8px; align-items: baseline; }
+.ai-claims li > span:last-child { flex: 1 1 170px; min-width: 0; }
+.src { font-size: 10px; font-weight: 600; text-transform: uppercase; letter-spacing: .03em; padding: 1px 6px; border-radius: 999px; white-space: nowrap; border: 1px solid currentColor; }
+.src-measured { color: var(--emerald); background: var(--emerald-bg); }
+.src-user { color: var(--indigo); background: var(--indigo-bg); }
+.src-opinion { color: var(--amber); background: rgba(233, 180, 76, 0.1); }
+.ai-card { border: 1px solid var(--line); border-radius: var(--radius); padding: 10px 12px; background: var(--panel-2); display: flex; flex-direction: column; gap: 6px; }
+.ai-card-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; font-size: 13px; }
+.stance-take { border-left: 3px solid var(--emerald); }
+.stance-wait { border-left: 3px solid var(--amber); }
+.stance-skip { border-left: 3px solid var(--coral); }
+.stance-move { font-size: 12px; color: var(--muted); }
+.stance-move b { color: var(--text); }
+.proposal { border-color: rgba(143, 150, 232, 0.45); }
+.diff { width: 100%; border-collapse: collapse; font-size: 13px; font-variant-numeric: tabular-nums; }
+.diff th { text-align: left; font-weight: 500; color: var(--muted); font-size: 11px; }
+.diff td, .diff th { padding: 3px 4px; border-bottom: 1px solid var(--line-soft); }
+.diff tr.changed td:last-child { font-weight: 700; color: var(--indigo); }
+.diff tr.changed td:nth-child(2) { text-decoration: line-through; color: var(--muted); }
+.ai-actions { display: flex; gap: 6px; flex-wrap: wrap; }
+.ai-actions .btn.on { background: var(--indigo-bg); border-color: var(--indigo); color: var(--text); }
+.impact-noise { border-left: 3px solid var(--muted); }
+.impact-watch { border-left: 3px solid var(--amber); }
+.impact-high_risk { border-left: 3px solid var(--coral); }
+.impact .ticker { font-weight: 700; font-size: 12px; background: var(--tint); border: 1px solid var(--line); border-radius: 4px; padding: 1px 6px; }
+.meter { display: grid; grid-template-columns: repeat(3, 1fr); gap: 3px; font-size: 11px; text-align: center; }
+.meter span { background: var(--tint); color: var(--muted); border-radius: 4px; padding: 2px 0; opacity: .6; }
+.meter span.on { opacity: 1; font-weight: 600; }
+.impact-noise .meter span.on { background: rgba(161, 170, 184, 0.2); color: var(--text); }
+.impact-watch .meter span.on { background: rgba(233, 180, 76, 0.18); color: var(--amber); }
+.impact-high_risk .meter span.on { background: var(--coral-bg); color: var(--text); }
+.tiny { font-size: 11px; }
+.starter.strong { font-weight: 600; }
+.ai-input { display: flex; gap: 6px; padding: 10px 14px; border-top: 1px solid var(--line-soft); }
+.ai-input input { flex: 1; min-width: 0; }
+.ai-context { display: flex; flex-wrap: wrap; gap: 6px 14px; padding: 8px 14px; font-size: 12px; color: var(--text); background: var(--panel-2); border-bottom: 1px solid var(--line); }
+.ai-preview { position: absolute; z-index: 4; left: 2px; right: 2px; display: flex; align-items: center; gap: 10px; padding: 8px 12px; border: 2px dashed var(--indigo); border-radius: var(--radius); background: rgba(21, 26, 33, 0.96); color: var(--text); font-size: 12px; pointer-events: none; box-shadow: 0 6px 20px rgba(0, 0, 0, 0.4); }
+.ai-preview .btext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
+.ai-preview small { color: var(--muted); white-space: normal; }
+/* Expanded: Ask AI takes the left rail wide; the month mini-calendar steps aside, the grid stays visible. */
+.app.ai-wide .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr) 340px; }
+.app.ai-wide .left .month { display: none; }
+.app.ai-wide .panel.ai { height: calc(100vh - 120px); }
