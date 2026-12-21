@@ -66,7 +66,34 @@ function normalize(b) {
   const setupId = b.setupId ?? null
   const levelKnown = entry != null && !(setupId === 'orb' && b.kind === 'idea' && now < start)
   return { ...b, entry, stop, goal, now, start, end, riskCents, sizing, setupId, levelKnown,
-    moving: MOVING_LEVEL.has(setupId), outcome: outcomeOf(b.alerts), live: b.live ?? null, measured: b.measured ?? {} }
+    moving: MOVING_LEVEL.has(setupId), outcome: outcomeOf(b.alerts), live: b.live ?? null, measured: b.measured ?? {},
+    position: positionOf(b.fills, entry, stop) }
+}
+
+/** The user's own trade from the fills they reported: held, or closed with real dollars and R. */
+export function positionOf(fills = [], entry = null, stop = null) {
+  const buy = fills?.find((f) => f.side === 'buy')
+  if (!buy) return null
+  const sell = fills.find((f) => f.side === 'sell')
+  const qty = buy.qty
+  const per = entry != null && stop != null ? entry - stop : null
+  const pnlCents = sell ? Math.round((Number(sell.price) - Number(buy.price)) * qty * 100) : null
+  return { qty, buy: Number(buy.price), sell: sell ? Number(sell.price) : null, boughtAt: buy.filledAt, soldAt: sell?.filledAt ?? null,
+    pnlCents, r: sell && per > 0 ? (Number(sell.price) - Number(buy.price)) / per : null }
+}
+
+const rText = (r) => (r == null ? '' : ` (${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}R)`)
+
+/** Copy-ready order for the user's broker: limit a hair above the buy price, with a bracket. */
+export function orderTicket(input) {
+  const n = normalize(input)
+  if (!n.levelKnown || n.moving || !n.sizing.ok) return null
+  const buffer = Math.max(0.05, Math.round(n.entry * 0.0005 * 100) / 100)
+  const limit = n.entry + buffer
+  return {
+    text: `BUY ${n.sizing.qty} ${n.symbol} LIMIT ${price(limit)}\nSTOP ${price(n.stop)} · TARGET ${price(n.goal)} (bracket / OCO)\nRisk ${money(n.sizing.riskCents)} if filled at ${price(n.entry)}`,
+    qty: n.sizing.qty, limit: Math.round(limit * 100) / 100, stop: n.stop, goal: n.goal,
+  }
 }
 
 /** What to watch for, said three ways: full (ideas), short (plans), and as the checklist's trigger row. */
@@ -116,7 +143,27 @@ export function explainBlock(input) {
   let parts = [win, cash]
   let pill
 
-  if (n.state === 'skipped') {
+  const pos = n.position
+  if (pos?.sell != null) {
+    line1 = `${sym}: bought ${price(pos.buy)}, sold ${price(pos.sell)}`
+    parts = [{ key: 'money', text: `${pos.pnlCents >= 0 ? 'made' : 'lost'} ${money(pos.pnlCents, { signed: true })}${rText(pos.r)}`, tone: pos.pnlCents >= 0 ? 'up' : 'down' }]
+    pill = pos.pnlCents >= 0 ? { label: 'Won', tone: 'up' } : { label: 'Lost', tone: 'down' }
+  } else if (pos) {
+    line1 = `In ${sym}: ${pos.qty} shares at ${price(pos.buy)}`
+    const lp = n.live?.state === 'LIVE' ? n.live.price : null
+    const kinds = (n.alerts ?? []).map((a) => a.kind)
+    if (kinds.includes('close_out')) {
+      parts = [{ key: 'status', text: 'Close-out time — sell now', tone: 'warn' }]
+      pill = { label: 'Sell now', tone: 'warn' }
+    } else if (kinds.includes('stop') || (lp != null && n.stop != null && lp <= n.stop)) {
+      parts = [{ key: 'status', text: `Hit your get-out, ${price(n.stop)} — sell now`, tone: 'down' }]
+      pill = { label: 'Sell now', tone: 'down' }
+    } else {
+      const open = lp != null ? { key: 'money', text: `now ${money(Math.round((lp - pos.buy) * pos.qty * 100), { signed: true })}`, tone: lp >= pos.buy ? 'up' : 'down' } : null
+      parts = [{ key: 'status', text: `Sell at ${price(n.stop)} if it drops · goal ${price(n.goal)}` }, open]
+      pill = kinds.includes('goal') ? { label: 'At goal', tone: 'up' } : { label: 'In trade', tone: 'live' }
+    }
+  } else if (n.state === 'skipped') {
     line1 = `${sym} · Skipped${n.skipReason ? ` (${SKIP_LABEL[n.skipReason] ?? n.skipReason})` : ''}`
     parts = [win]
     pill = { label: 'Skipped', tone: 'muted' }
@@ -157,7 +204,7 @@ export function explainBlock(input) {
 }
 
 function sheetStatus(n, parts) {
-  if (n.outcome || n.state === 'skipped' || n.state === 'done') return parts.map((p) => p.text).join(' · ')
+  if (n.position || n.outcome || n.state === 'skipped' || n.state === 'done') return parts.map((p) => p.text).join(' · ')
   if (n.state === 'watching') return liveStatus(n).text
   if (n.now < n.start) {
     const mins = Math.round((n.start - n.now) / 60_000)
@@ -170,13 +217,13 @@ function sheetStatus(n, parts) {
 /** "Wait for this before you buy": two checks and one walk-away rule, each waiting / met / broken. */
 export function checklist(input) {
   const n = normalize(input)
-  const triggered = Boolean(n.outcome && n.outcome.kind !== 'window_close')
+  const triggered = Boolean((n.outcome && n.outcome.kind !== 'window_close') || n.position)
   const closed = n.now >= n.end
   const inWindow = n.now >= n.start && !closed
   const lp = n.live?.state === 'LIVE' ? n.live.price : null
   const brokeFirst = !triggered && inWindow && lp != null && n.stop != null && lp <= n.stop
   // Finished or skipped with no alert record: nothing was watching, so say so instead of guessing.
-  const unknown = !n.outcome && (n.state === 'done' || n.state === 'skipped' || n.state === 'cancelled')
+  const unknown = !n.outcome && !n.position && (n.state === 'done' || n.state === 'skipped' || n.state === 'cancelled')
   if (unknown) {
     return [
       { id: 'window', text: `Inside the window (${windowText(n.start, n.end)})`, state: 'unknown' },
@@ -273,6 +320,33 @@ export function alertSentence(kind, { symbol, price: px, entry, stop, goal }) {
     case 'armed': return `Started watching ${symbol}`
     case 'paused': return `Paused watching ${symbol}`
     case 'skipped': return `Skipped ${symbol}`
+    case 'close_out': return `Close-out time — sell your ${symbol} shares`
+    case 'filled_buy': return `Recorded: bought ${symbol} at ${price(px)}`
+    case 'filled_sell': return `Recorded: sold ${symbol} at ${price(px)}`
     default: return `${symbol}: ${kind}`
   }
+}
+
+/** End-of-day line for the Game Plan and My Day Summary. Praises following the plan, not inactivity. */
+export function dayVerdict({ events = [], risk = null, sessionOver = false }) {
+  const trades = events.filter((e) => e.fills?.some((f) => f.side === 'buy'))
+  const closed = trades.map((e) => positionOf(e.fills)).filter((p) => p?.sell != null)
+  const missedSignals = events.filter((e) => !e.fills?.length && (e.alerts ?? []).some((a) => a.kind === 'trigger'))
+  const notFollowed = events.filter((e) => e.checkIn && e.checkIn !== 'followed')
+  const pnl = closed.reduce((a, p) => a + p.pnlCents, 0)
+  const limit = risk?.dailyLossLimitCents ?? 25_000
+  if (!trades.length) {
+    if (!sessionOver) return null
+    if (missedSignals.length) {
+      const s = missedSignals.map((e) => e.symbol).join(', ')
+      return { tone: 'muted', text: `No trades. ${s} gave a buy signal and no buy was recorded — if you passed on purpose, that’s fine; if you missed it, turn on notifications.` }
+    }
+    return { tone: 'up', text: `0 trades — nothing met its rules, so you kept all ${money(limit)} of today’s loss budget. That’s following the plan.` }
+  }
+  const head = `${trades.length} trade${trades.length > 1 ? 's' : ''} · ${money(pnl, { signed: true })}`
+  if (notFollowed.length) return { tone: 'warn', text: `${head}. ${notFollowed.length} didn’t follow the plan — worth a look before tomorrow.` }
+  if (closed.length === trades.length && closed.every((_, i) => trades[i].checkIn === 'followed')) {
+    return { tone: pnl >= 0 ? 'up' : 'plain', text: `${head}. Every trade followed the plan${pnl < 0 ? ' — losses inside the rules are part of the job' : ''}.` }
+  }
+  return { tone: 'plain', text: `${head}.` }
 }

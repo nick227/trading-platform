@@ -74,9 +74,19 @@ export function AlertToasts({ toasts, onDismiss }) {
       {toasts.map((a) => (
         <div key={a.id} className={`toast toast-${a.kind}`}>
           <span>{a.sentence}</span>
+          {a.ticket && <CopyButton text={a.ticket} label="Copy order" />}
           <button type="button" className="close" aria-label="Dismiss" onClick={() => onDismiss(a.id)}>×</button>
         </div>
       ))}
     </div>
   )
+}
+
+/** Copies text (an order ticket) and says so for two seconds. */
+export function CopyButton({ text, label = 'Copy', className = 'btn outline small' }) {
+  const [done, setDone] = useState(false)
+  const copy = async () => {
+    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 2000) } catch { setDone(false) }
+  }
+  return <button type="button" className={className} onClick={copy}>{done ? 'Copied ✓' : label}</button>
 }

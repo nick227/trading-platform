@@ -21,7 +21,7 @@ function spreadLabels(items) {
   return sorted
 }
 
-function chartModel({ chart, plan, showPath, nowMs }) {
+function chartModel({ chart, plan, showPath, nowMs, minutes = null }) {
   const cal = chart?.calendar
   if (!chart || !cal) return null
   const open = Date.parse(cal.openAt)
@@ -32,7 +32,7 @@ function chartModel({ chart, plan, showPath, nowMs }) {
   const winEnd = plan ? Date.parse(plan.windowEndAt) : null
   const tEnd = Math.min(close, Math.max(open + 60 * 60_000, (winEnd ?? 0) + 10 * 60_000, lastBar ? Date.parse(lastBar.t) + 5 * 60_000 : 0))
   const span = tEnd - open
-  const todayCandles = aggregate(bars, span <= 150 * 60_000 ? 1 : 5)
+  const todayCandles = aggregate(bars, minutes ?? (span <= 150 * 60_000 ? 1 : 5))
   const priorCandles = aggregate(chart.prior ?? [], 10)
 
   const startAt = lastBar ? Date.parse(lastBar.t) + 60_000 : Math.max(nowMs ?? 0, open)
@@ -60,6 +60,10 @@ function chartModel({ chart, plan, showPath, nowMs }) {
     today: todayCandles.map((c) => ({ ...c, cx: x(Date.parse(c.t)) + todayStep / 2, w: Math.max(1, todayStep * 0.6) })),
     path,
     lines: LINES.filter(([k]) => plan?.[k] != null).map(([k, label, color]) => ({ k, label, color, value: Number(plan[k]), y: y(Number(plan[k])) })),
+    // Yesterday's high and low: faint context, never louder than the plan's three lines.
+    refs: [['previousHigh', 'Yest. high'], ['previousLow', 'Yest. low']]
+      .filter(([k]) => chart.levels?.[k] != null && chart.levels[k] >= lo && chart.levels[k] <= hi)
+      .map(([k, label]) => ({ k, label, value: chart.levels[k], y: y(chart.levels[k]) })),
     now: nowMs != null && nowMs > open && nowMs < tEnd ? x(nowMs) : null,
   }
 }
@@ -76,8 +80,8 @@ function Candle({ c, y }) {
   )
 }
 
-export function CandleChart({ chart, plan, showPath, nowMs, loading, error, highlight = null }) {
-  const m = chartModel({ chart, plan, showPath, nowMs })
+export function CandleChart({ chart, plan, showPath, nowMs, loading, error, highlight = null, minutes = null }) {
+  const m = chartModel({ chart, plan, showPath, nowMs, minutes })
   if (!m) {
     return (
       <div className="chart-empty">
@@ -110,6 +114,12 @@ export function CandleChart({ chart, plan, showPath, nowMs, loading, error, high
         )
       })()}
 
+      {m.refs.map((r) => (
+        <g key={r.k} className="ref-line">
+          <line x1={PAD.left} x2={W - PAD.right + 4} y1={r.y} y2={r.y} />
+          <text x={m.todayX0 + 2} y={r.y - 3}>{r.label} {price(r.value)}</text>
+        </g>
+      ))}
       {m.prior.map((c) => <Candle key={`p${c.t}`} c={c} y={m.y} />)}
       {m.today.map((c) => <Candle key={`t${c.t}`} c={c} y={m.y} />)}
 

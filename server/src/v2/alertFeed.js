@@ -1,5 +1,6 @@
 // Read side of alerts: the user's AlertFire rows since a time, with a plain sentence each.
 import { alertSentence } from './alerts.js'
+import { orderTicket } from './explain.js'
 
 export async function listAlerts(prisma, { userId, since, limit = 50 }) {
   const sinceAt = since ? new Date(since) : new Date(Date.now() - 12 * 3600_000)
@@ -21,6 +22,8 @@ export async function listAlerts(prisma, { userId, since, limit = 50 }) {
       return {
         id: r.id, eventId: r.eventId, kind: r.kind, price, firedAt: r.firedAt, feed: r.feed,
         sentence: alertSentence(r.kind, { symbol: bySymbol.get(r.eventId), price, entry: v?.entryPrice, stop: v?.stopPrice, goal: v?.goalPrice }),
+        ticket: r.kind === 'trigger' && v ? orderTicket({ symbol: bySymbol.get(r.eventId), kind: 'trade', entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice,
+          riskCents: v.sizingInputs?.riskCents ?? 10_000, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt })?.text ?? null : null,
       }
     }),
   }
