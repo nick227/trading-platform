@@ -1,7 +1,10 @@
-import { useEffect, useState } from 'react'
-import { ctMinutes, ctTime, dollars, FEED_SENTENCE, FEED_LABEL, minutesLabel, price, setupName } from './format.js'
+import { useState } from 'react'
+import { usePolling } from './api.js'
+import { CandleChart, LEVEL_LINES } from './CandleChart.jsx'
+import { ctMinutes, ctTime, dollars, FEED_SENTENCE, FEED_LABEL, longDate, minutesLabel, price, setupName } from './format.js'
 import { budgetText } from './TopBar.jsx'
 import { evidenceSentence, sizeLong } from './sizing.js'
+import { gamePlanRows, STATE_LABEL } from './gamePlan.js'
 
 const SKIP_REASONS = [['news', 'News'], ['chop', 'Choppy'], ['late', 'Too late'], ['other', 'Other']]
 const AUTO_BUY_LATER = 'Auto-buy (practice fills) arrives in the next build.'
@@ -29,6 +32,37 @@ function SkipPicker({ busy, onSkip, onCancel }) {
   )
 }
 
+/** Chart with the "Show expected path" toggle. Polls every 5 s while today's market is open. */
+function ChartSection({ symbol, day, plan, defaultShowPath }) {
+  // The user's choice holds until the default changes (e.g. the block starts watching), then the default wins.
+  const [override, setOverride] = useState(null)
+  const showPath = override && override.forDefault === defaultShowPath ? override.value : defaultShowPath
+  const setShowPath = (value) => setOverride({ forDefault: defaultShowPath, value })
+  const live = day?.marketOpen && day?.session === day?.today
+  const chart = usePolling(symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
+  return (
+    <div className="card chart-card">
+      <label className="path-toggle">
+        <input type="checkbox" checked={showPath} onChange={(e) => setShowPath(e.target.checked)} />
+        Show expected path
+      </label>
+      <CandleChart chart={chart.data} plan={plan} showPath={showPath} nowMs={live ? Date.parse(day.now) : null}
+        loading={chart.loading} error={chart.error} />
+      <ul className="level-key">
+        {LEVEL_LINES.filter(([k]) => plan?.[k] != null && plan[k] !== '').map(([k, label, color]) => (
+          <li key={k}><i className="sw" style={{ borderTopColor: color }} />{label}<strong style={{ color }}>{price(plan[k])}</strong></li>
+        ))}
+      </ul>
+      <div className="chart-legend">
+        <span><i className="sw candle-sw" /> Recorded price</span>
+        {showPath && <span><i className="sw path-sw" /> Expected path</span>}
+        {showPath && <span><i className="sw fail-sw" /> If it fails</span>}
+      </div>
+      {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}
+    </div>
+  )
+}
+
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
 
 function ageText(ms) {
@@ -38,39 +72,79 @@ function ageText(ms) {
   return `${Math.round(ms / 3_600_000)} h ago`
 }
 
-function TodaySummary({ today }) {
-  if (!today) return <div className="panel-empty">Loading…</div>
-  const now = Date.parse(today.now)
-  const next = today.plan.predictions.find((p) => Date.parse(p.windowStartAt) > now)
-  const risk = today.risk
+function PriceList({ today }) {
+  return (
+    <details className="card">
+      <summary>Live prices · {today.marketOpen ? FEED_LABEL[today.feed.overall] : 'Market closed'}</summary>
+      <p className="muted small">{today.marketOpen ? FEED_SENTENCE[today.feed.overall] : 'Live prices stream 7 AM – 4 PM CT on trading days.'}</p>
+      <ul className="feed-list">
+        {today.feed.symbols.map((s) => (
+          <li key={s.symbol}>
+            <span className="sym">{s.symbol}</span>
+            <span className="px">{price(s.lastPrice)}</span>
+            <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}</span>
+            <span className="age muted small">{ageText(s.ageMs)}</span>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
+}
+
+function GamePlanRow({ row, day, onSelect, actions }) {
+  const [skipping, setSkipping] = useState(false)
+  const { busy, error, run } = useAction()
+  const open = !isPastDay(day) && Date.parse(day.now) < Date.parse(row.end)
+  const review = () => onSelect(row.event
+    ? { id: `event:${row.event.id}`, kind: row.event.state }
+    : { id: `idea:${row.prediction.id}`, kind: 'idea', symbol: row.symbol, prediction: row.prediction })
+  return (
+    <li className={`plan-row status-${row.event?.state ?? 'idea'}`}>
+      <div className="plan-main">
+        <strong>{row.symbol} — {row.name}</strong>
+        <span className="muted small">{minutesLabel(ctMinutes(row.start))} – {minutesLabel(ctMinutes(row.end))}{row.sizing?.ok ? ` · ${row.sizing.sentence}` : ''}</span>
+      </div>
+      <span className={`badge state-${row.event?.state ?? 'idea'}`}>{row.status}</span>
+      <div className="plan-actions">
+        <button type="button" className="btn outline small" onClick={review}>Review</button>
+        {!row.event && open && <button type="button" className="btn ghost small" disabled={busy} onClick={() => setSkipping((v) => !v)}>Skip</button>}
+      </div>
+      {skipping && <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(async () => { await actions.skipIdea(row.prediction.id, reason); setSkipping(false) })} />}
+      {error && <p className="error small" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+/** Morning planning view: the day's proposed setups in one queue, then budget, prices and reports. */
+function GamePlan({ day, today, onSelect, actions }) {
+  const d = day ?? today
+  if (!d) return <div className="panel-empty">Loading…</div>
+  const viewingToday = d.session === d.today
+  const rows = gamePlanRows(d)
+  const ideas = rows.filter((r) => !r.event).length
+  const planned = rows.length - ideas
+  const risk = d.risk
   return (
     <>
-      <div className="panel-head"><h2>Today’s Summary</h2></div>
+      <div className="panel-head stacked">
+        <h2>{viewingToday ? 'Today’s Game Plan' : `Game Plan · ${longDate(d.session)}`}</h2>
+        <span className="muted small">{rows.length ? `${ideas} idea${ideas === 1 ? '' : 's'} · ${planned} planned` : 'Nothing proposed'}</span>
+      </div>
       <div className="details-body">
-        <div className="card">
-          <h3>Result</h3>
-          <p className={risk.realizedPnlCents > 0 ? 'up' : risk.realizedPnlCents < 0 ? 'down' : ''}>
-            {risk.tradesTaken === 0 ? 'No trades yet today' : `${dollars(risk.realizedPnlCents, { signed: true })} from ${risk.tradesTaken} trade${risk.tradesTaken === 1 ? '' : 's'}`}
-          </p>
-        </div>
-        <div className="card"><h3>Budget</h3><p>{budgetText(risk)}</p>
-          <p className="muted small">Risk {dollars(risk.riskPerTradeCents)} per trade · stop after {dollars(risk.dailyLossLimitCents)} lost or {risk.maxConsecutiveLosses} losses in a row{risk.usingDefaults ? ' (default settings)' : ''}</p>
-        </div>
-        <div className="card"><h3>Next idea window</h3>
-          <p>{next ? `${next.symbol} — ${setupName(next.setupId)} at ${ctTime(next.windowStartAt)}` : today.plan.published ? 'No more idea windows today' : 'No ideas published yet'}</p>
-        </div>
-        <div className="card"><h3>Live prices</h3>
-          <p className="muted small">{today.marketOpen ? FEED_SENTENCE[today.feed.overall] : 'Market closed. Live prices stream 7 AM – 4 PM CT on trading days.'}</p>
-          <ul className="feed-list">
-            {today.feed.symbols.map((s) => (
-              <li key={s.symbol}>
-                <span className="sym">{s.symbol}</span>
-                <span className="px">{price(s.lastPrice)}</span>
-                <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}</span>
-                <span className="age muted small">{ageText(s.ageMs)}</span>
-              </li>
-            ))}
-          </ul>
+        {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
+          : rows.length === 0 ? <div className="card"><p>No ideas published for this day yet.</p></div>
+            : <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={d} onSelect={onSelect} actions={actions} />)}</ul>}
+        {viewingToday && today && (
+          <div className="card">
+            <h3>Budget</h3>
+            <p>{budgetText(risk)}{risk.tradesTaken > 0 && <> · <span className={risk.realizedPnlCents >= 0 ? 'up' : 'down'}>{dollars(risk.realizedPnlCents, { signed: true })} today</span></>}</p>
+            <p className="muted small">Risk {dollars(risk.riskPerTradeCents)} per trade · stop after {dollars(risk.dailyLossLimitCents)} lost or {risk.maxConsecutiveLosses} losses in a row{risk.usingDefaults ? ' (default settings)' : ''}</p>
+          </div>
+        )}
+        {viewingToday && today && <PriceList today={today} />}
+        <div className="report-links">
+          <button type="button" className="btn outline" onClick={() => onSelect({ id: 'report:summary', kind: 'report' })}>My Day Summary</button>
+          <button type="button" className="btn outline" onClick={() => onSelect({ id: 'report:ideas', kind: 'report' })}>How Ideas Did</button>
         </div>
       </div>
     </>
@@ -85,7 +159,8 @@ function IdeaDetails({ block, day, actions }) {
     <>
       <div className="panel-head"><h2>{p.symbol} · {setupName(p.setupId)}</h2><span className="badge muted-badge">Idea</span></div>
       <div className="details-body">
-        <div className="chart-empty">The chart shows 1-minute candles with Goal, Buy if it hits and Get out lines once live bars are recorded.</div>
+        <ChartSection symbol={p.symbol} day={day} defaultShowPath
+          plan={{ setupId: p.setupId, entry: rules.entry, stop: rules.stop, goal: rules.goal, windowStartAt: p.windowStartAt, windowEndAt: p.windowEndAt }} />
         <div className="card"><h3>Window</h3><p>{minutesLabel(ctMinutes(p.windowStartAt))} – {minutesLabel(ctMinutes(p.windowEndAt))}</p></div>
         <div className="card"><h3>Sizing</h3><p>{sizing ? sizing.sentence : 'Levels are set when the window opens'}</p></div>
         <div className="card"><h3>Evidence</h3><p>{evidenceSentence(p.evidence)}</p></div>
@@ -124,7 +199,6 @@ function IdeaActions({ p, day, actions }) {
 }
 
 const LEVEL_FIELDS = [['entryPrice', 'Buy if it hits'], ['stopPrice', 'Get out if it drops to'], ['goalPrice', 'Goal']]
-const STATE_LABEL = { planned: 'Planned', watching: 'Watching', in_trade: 'In trade', done: 'Done', skipped: 'Skipped', cancelled: 'Cancelled' }
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
 
 function TradeDetails({ event, day, actions }) {
@@ -132,19 +206,20 @@ function TradeDetails({ event, day, actions }) {
   const [form, setForm] = useState(() => Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])])))
   const [skipping, setSkipping] = useState(false)
   const { busy, error, run } = useAction()
-  useEffect(() => { setForm(Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])]))) }, [v?.id]) // eslint-disable-line react-hooks/exhaustive-deps
   const riskCents = day?.risk?.riskPerTradeCents ?? 10_000
   const preview = sizeLong({ entry: form.entryPrice, stop: form.stopPrice, goal: form.goalPrice, riskCents })
   const editable = event.state === 'planned' && !isPastDay(day)
   const dirty = LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(v.windowEndAt)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === event.symbol)
-  const movingLevel = day?.plan?.predictions?.find((x) => x.id === event.predictionId)?.setupId === 'vwap_reclaim'
+  const prediction = day?.plan?.predictions?.find((x) => x.id === event.predictionId)
+  const movingLevel = prediction?.setupId === 'vwap_reclaim'
   return (
     <>
       <div className="panel-head"><h2>{event.symbol} · Plan</h2><span className={`badge state-${event.state}`}>{STATE_LABEL[event.state] ?? event.state}</span></div>
       <div className="details-body">
-        <div className="chart-empty">The chart shows 1-minute candles with Goal, Buy if it hits and Get out lines once live bars are recorded.</div>
+        <ChartSection symbol={event.symbol} day={day} defaultShowPath={event.state === 'planned'}
+          plan={{ setupId: prediction?.setupId, entry: form.entryPrice, stop: form.stopPrice, goal: form.goalPrice, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt }} />
         <div className="card"><h3>Window</h3><p>{minutesLabel(ctMinutes(v.windowStartAt))} – {minutesLabel(ctMinutes(v.windowEndAt))}</p>
           {event.state === 'watching' && <p className="muted small">{feed?.state === 'LIVE' ? `Watching ${event.symbol} on live prices — you’ll get a sound and a notification.` : `Prices aren’t live right now, so nothing will fire until they are.`}</p>}
           {event.state === 'skipped' && event.skipReason && <p className="muted small">Skipped: {SKIP_REASONS.find(([k]) => k === event.skipReason)?.[1] ?? event.skipReason}</p>}
@@ -234,18 +309,18 @@ function ReportDetails({ block, day }) {
   )
 }
 
-export function DetailsPanel({ selected, day, today, onClose, actions }) {
+export function DetailsPanel({ selected, day, today, onClose, onSelect, actions }) {
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
-  if (!selected) body = <TodaySummary today={today} />
-  else if (event?.current) body = <TradeDetails key={event.id} event={event} day={day} actions={actions} />
+  if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} />
+  else if (event?.current) body = <TradeDetails key={`${event.id}:${event.current.id}`} event={event} day={day} actions={actions} />
   else if (selected.kind === 'idea') body = <IdeaDetails key={selected.id} block={selected} day={day} actions={actions} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
   else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>
   return (
     <section className="panel details" aria-label="Details">
-      {selected && <button type="button" className="close" aria-label="Back to Today’s Summary" onClick={onClose}>×</button>}
+      {selected && <button type="button" className="close" aria-label="Back to the Game Plan" onClick={onClose}>×</button>}
       {body}
     </section>
   )

@@ -72,7 +72,7 @@ export function CalendarApp() {
             onShift={(d) => pickDay(d)} />
         </main>
         <aside className="right">
-          <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} actions={actions} />
+          <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} onSelect={setSelected} actions={actions} />
         </aside>
       </div>
       <AlertToasts toasts={toasts} onDismiss={dismiss} />

@@ -120,10 +120,6 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
           )}
         </div>
       </div>
-      <div className="day-foot">
-        <button type="button" className={`btn outline${selectedId === 'report:summary' ? ' on' : ''}`} onClick={() => onSelect({ id: 'report:summary', kind: 'report' })}>My Day Summary</button>
-        <button type="button" className={`btn outline${selectedId === 'report:ideas' ? ' on' : ''}`} onClick={() => onSelect({ id: 'report:ideas', kind: 'report' })}>How Ideas Did · Quick check → Official check</button>
-      </div>
     </section>
   )
 }

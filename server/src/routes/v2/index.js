@@ -3,6 +3,9 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
 import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.js'
 import { listAlerts } from '../../v2/alertFeed.js'
+import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
+
+const fetchBars = alpacaBarsFetcher()
 
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
@@ -46,6 +49,14 @@ export default async function v2Routes(fastify) {
     try {
       const { state, reason = null } = request.body ?? {}
       return { data: await setState(prisma, { userId: userId(request), eventId: request.params.id, state, reason }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  // Candles + levels for the Details chart: ?symbol=NVDA&session=YYYY-MM-DD
+  fastify.get('/chart', async (request, reply) => {
+    try {
+      const session = parseSession(request.query?.session)
+      const symbol = String(request.query?.symbol ?? '').toUpperCase()
+      return { data: await loadChart(prisma, { symbol, session, fetchBars }) }
     } catch (err) { return fail(reply, err) }
   })
   // Alerts for the bell / browser notifications: ?since=<iso>
