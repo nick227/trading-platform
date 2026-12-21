@@ -31,7 +31,7 @@ describe('format', () => {
 })
 
 const DAY = {
-  session: '2026-12-21', today: '2026-12-21',
+  session: '2026-12-21', today: '2026-12-21', previousSession: '2026-12-18', now: '2026-12-21T13:00:00.000Z',
   calendar: { openAt: '2026-12-21T14:30:00.000Z', closeAt: '2026-12-21T21:00:00.000Z', earlyClose: false },
   risk: { autoFlattenAtCt: '14:55' },
   plan: { published: true, predictions: [
@@ -47,12 +47,13 @@ describe('blocks', () => {
   it('writes blocks as plain sentences', () => {
     const { blocks, rule } = buildBlocks(DAY)
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
-    expect(by['idea:p1']).toMatchObject({ kind: 'idea', title: 'NVDA — Morning Breakout', action: '+ Plan this trade', start: 8 * 60 + 35,
-      windowEnd: 9 * 60 + 30, subtitle: 'Idea window 8:35 AM – 9:30 AM', detail: 'Levels are set when the window opens' })
-    expect(by['idea:p2'].title).toBe("SPY — Back Above Today's Avg Price")
+    expect(by['idea:p1']).toMatchObject({ kind: 'idea', badge: 'Idea', start: 8 * 60 + 35, windowEnd: 9 * 60 + 30,
+      title: 'NVDA · Morning breakout: buy a push above the first 5-minute high', subtitle: '8:35 – 9:30 AM · Risk $100 · level set at 8:35 AM' })
+    expect(by['idea:p2']).toMatchObject({ title: 'SPY · Watch for a move back above today’s average price', subtitle: '9 AM – 1:30 PM' })
     expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Watching',
-      title: 'AMD — Buy 66 shares if it hits $164.20', subtitle: '10 AM – 11 AM · Get out at $162.70 · Goal $167.20' })
-    expect(rule).toMatchObject({ title: 'Close all open trades at 2:55 PM', start: 14 * 60 + 55 })
+      title: 'Watching AMD for a push above $164.20', subtitle: '10 – 11 AM · Starts 10 AM · Risk $99 to make $198' })
+    expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window', 'status', 'money'])
+    expect(rule).toMatchObject({ title: '2:55 PM · Close-out time', subtitle: 'Sell anything you bought for today’s ideas — we don’t hold overnight', start: 14 * 60 + 55 })
   })
   it('shows an idea once when a trade was planned from it, and lays cards out by their visual height', () => {
     const planned = { ...DAY, events: [{ ...DAY.events[0], predictionId: 'p1' }] }
@@ -61,10 +62,11 @@ describe('blocks', () => {
     expect(blocks.every((b) => b.lanes === 1)).toBe(true) // 8:35, 9:00, 10:00 do not collide at 20 min tall
   })
 
-  it('previews sizing on idea cards from the shared rule', () => {
-    const day = { ...DAY, risk: { ...DAY.risk, riskPerTradeCents: 10000 },
+  it('shows the level and the money once a breakout level exists', () => {
+    const day = { ...DAY, now: '2026-12-21T14:40:00.000Z', risk: { ...DAY.risk, riskPerTradeCents: 10000 },
       plan: { published: true, predictions: [{ ...DAY.plan.predictions[0], rules: { entry: 138.4, stop: 136.9, goal: 141.4 } }] } }
-    expect(buildBlocks(day).blocks.find((b) => b.id === 'idea:p1').detail).toBe('Risk $99 to make $198 · 66 shares')
+    expect(buildBlocks(day).blocks.find((b) => b.id === 'idea:p1')).toMatchObject({
+      title: 'NVDA · Watch for a push above the first 5-minute high, $138.40', subtitle: '8:35 – 9:30 AM · Risk $99 to make $198' })
   })
 
   it('filters by stock and keeps the rule', () => {
@@ -74,7 +76,7 @@ describe('blocks', () => {
   })
   it('moves the close-all rule before a half-day close and drops it on closed days', () => {
     const half = { ...DAY, calendar: { openAt: '2026-11-27T14:30:00.000Z', closeAt: '2026-11-27T18:00:00.000Z', earlyClose: true } }
-    expect(flattenRule(half).title).toBe('Close all open trades at 11:55 AM')
+    expect(flattenRule(half).title).toBe('11:55 AM · Close-out time')
     expect(flattenRule({ ...DAY, calendar: null })).toBeNull()
     expect(flattenRule({ ...DAY, risk: { autoFlattenAtCt: null } })).toBeNull()
   })

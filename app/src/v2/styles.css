@@ -214,7 +214,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .candle-chart .candle.down line, .candle-chart .candle.down rect { stroke: var(--coral); fill: var(--coral); }
 .candle-chart .axis-label { font-size: 11px; fill: var(--muted); }
 .candle-chart .divider { stroke: var(--line); stroke-dasharray: 2 3; }
-.candle-chart .window rect { fill: var(--indigo-bg); stroke: none; }
+.candle-chart .window-col { fill: rgba(255,255,255,0.025); stroke: none; }
+.candle-chart .trade-box { fill: rgba(143,150,232,0.13); stroke: rgba(143,150,232,0.55); stroke-dasharray: 3 3; stroke-width: 1; }
 .candle-chart .level-line { stroke-width: 1.2; opacity: 0.9; }
 .candle-chart .level-label { font-size: 11px; font-weight: 700; }
 .candle-chart .expected-path .halo { fill: none; stroke: var(--indigo); stroke-width: 9; opacity: 0.10; stroke-linecap: round; }
@@ -241,3 +242,48 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .level-key { list-style: none; margin: 6px 0 2px; padding: 0; display: grid; gap: 3px; font-size: 13px; }
 .level-key li { display: grid; grid-template-columns: 18px 1fr auto; align-items: center; }
 .plan-row > .badge { align-self: start; justify-self: end; }
+
+.candle-chart .level-line.hl { stroke-width: 2.6; opacity: 1; }
+.candle-chart .level-label.hl { font-size: 12px; }
+.box-sw { width: 12px; height: 9px; border: 1px dashed rgba(143,150,232,0.8); background: rgba(143,150,232,0.18); }
+.sheet-head h2 { font-size: 17px; line-height: 1.3; }
+.status-line { margin-top: 2px; }
+.tone-live { color: var(--emerald); }
+.tone-warn { color: var(--amber); }
+.tone-up { color: var(--emerald); }
+.tone-down { color: var(--coral); }
+.tiny { font-size: 11px; }
+.card.flash { box-shadow: 0 0 0 2px var(--indigo); transition: box-shadow .3s; }
+.rr { display: grid; gap: 6px; }
+.rr-labels { display: flex; justify-content: space-between; font-size: 13px; font-weight: 600; }
+.rr-bar { position: relative; height: 10px; border-radius: 5px; background: var(--line); overflow: visible; }
+.rr-loss { position: absolute; left: 0; top: 0; bottom: 0; background: rgba(240,106,95,0.55); border-radius: 5px 0 0 5px; }
+.rr-gain { position: absolute; right: 0; top: 0; bottom: 0; background: rgba(52,195,143,0.55); border-radius: 0 5px 5px 0; }
+.rr-entry { position: absolute; top: -4px; width: 2px; height: 18px; background: var(--indigo); transform: translateX(-1px); }
+.rr-live { position: absolute; top: -3px; width: 16px; height: 16px; border-radius: 50%; background: var(--text); border: 2px solid var(--bg); transform: translateX(-8px); }
+.rr-mid { white-space: nowrap; }
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.checklist li { display: grid; grid-template-columns: 18px 1fr auto; gap: 8px; align-items: start; font-size: 14px; }
+.checklist .mark { font-weight: 700; text-align: center; }
+.checklist .check-state { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .03em; padding: 2px 6px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.check-met .mark, .check-met .check-state { color: var(--emerald); border-color: rgba(52,195,143,.5); }
+.check-broken .mark, .check-broken .check-state { color: var(--coral); border-color: rgba(240,106,95,.5); }
+.why { margin: 0; display: grid; gap: 8px; }
+.why-row { padding: 6px 8px; border-radius: 8px; margin: 0 -8px; cursor: default; }
+.why-row.hl { background: var(--indigo-bg); }
+.why dt { font-weight: 700; display: flex; justify-content: space-between; gap: 8px; }
+.why dd { margin: 2px 0 0; color: var(--text); opacity: .9; font-size: 14px; }
+.why-source { font-size: 11px; font-weight: 600; color: var(--muted); text-transform: uppercase; letter-spacing: .03em; }
+.headsup { border-color: rgba(233,180,76,.45); }
+.headsup ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; }
+.block .part { cursor: pointer; }
+.block .part:hover { text-decoration: underline; }
+.pill-live { color: var(--emerald); border-color: currentColor; }
+.pill-warn { color: var(--amber); border-color: currentColor; }
+.pill-idea { color: var(--indigo); border-color: currentColor; }
+.pill-up { color: var(--emerald); border-color: currentColor; }
+.pill-down { color: var(--coral); border-color: currentColor; }
+.pill-muted { color: var(--muted); }
+.card dl.why { display: grid; grid-template-columns: 1fr; gap: 6px; }
+.card dl.why .why-row { display: block; }
+.card dl.why dt, .card dl.why dd { grid-column: auto; }

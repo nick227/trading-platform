@@ -3,6 +3,7 @@
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 import { classifyFeed, overallFeedState, UNIVERSE } from './feedState.js'
 import { RISK_DEFAULTS } from './risk.js'
+import { previousSession } from './chart.js'
 
 export { RISK_DEFAULTS }
 
@@ -47,6 +48,10 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
     prisma.riskProfile.findUnique({ where: { userId } }),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
+  const fired = events.length
+    ? await prisma.alertFire.findMany({ where: { eventId: { in: events.map((e) => e.id) }, feed: { not: 'user' } },
+      select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
+    : []
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   const symbols = (instruments.length ? instruments.map((i) => i.symbol) : [...UNIVERSE]).map((symbol) => {
     const row = bySymbol.get(symbol) ?? null
@@ -55,12 +60,15 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
       lastObservedAt: row?.lastObservedAt ?? null }
   })
   return {
-    session, now: now.toISOString(), today: todaySession(now),
+    session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
     marketOpen,
     feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
     plan: { published: predictions.length > 0, predictions },
-    events: events.map(({ versions, ...e }) => ({ ...e, current: versions[0] ?? null })),
+    events: events.map(({ versions, ...e }) => ({
+      ...e, current: versions[0] ?? null,
+      alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
+    })),
     risk: riskBudget(profile, day),
   }
 }

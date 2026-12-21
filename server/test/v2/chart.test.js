@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { previousSession, sessionLevels, loadChart } from '../../src/v2/chart.js'
+import { previousSession, sessionLevels, loadChart, typicalDailyRange } from '../../src/v2/chart.js'
 
 function barsPrisma(rows = []) {
   return {
@@ -31,20 +31,20 @@ describe('chart data', () => {
 
   it('fetches a finished previous session once, caches it as SIP, and keeps regular hours only', async () => {
     const db = barsPrisma()
-    const fetchBars = vi.fn(async ({ start }) => [
+    const fetchBars = vi.fn(async ({ start, timeframe }) => timeframe === '1Day' ? [] : [
       { ...minute('2026-12-18', '14:29', 1, 1, 1, 1), t: '2026-12-18T14:29:00Z' }, // pre-open: dropped
       minute('2026-12-18', '14:30', 100, 102, 99, 101),
       minute('2026-12-18', '20:59', 101, 105, 100, 104),
     ].map((b) => ({ ...b, start })))
     const now = new Date('2026-12-21T12:00:00Z')
     const a = await loadChart(db, { symbol: 'NVDA', session: '2026-12-21', now, fetchBars })
-    expect(fetchBars).toHaveBeenCalledTimes(1) // today has not happened yet: only the previous session is fetched
+    expect(fetchBars.mock.calls.filter(([a]) => (a.timeframe ?? '1Min') === '1Min')).toHaveLength(1) // today has not happened yet: only the previous session is fetched
     expect(a.prior.map((b) => b.t)).toEqual(['2026-12-18T14:30:00.000Z', '2026-12-18T20:59:00.000Z'])
     expect(a.levels).toMatchObject({ previousHigh: 105, previousLow: 99, previousClose: 104 })
     expect(a.bars).toEqual([])
     expect(db.rows.every((r) => r.feed === 'sip')).toBe(true)
     await loadChart(db, { symbol: 'NVDA', session: '2026-12-21', now, fetchBars })
-    expect(fetchBars).toHaveBeenCalledTimes(1)
+    expect(fetchBars.mock.calls.filter(([a]) => (a.timeframe ?? '1Min') === '1Min')).toHaveLength(1)
   })
 
   it('uses live IEX bars for today and never fetches an unfinished session', async () => {
@@ -57,7 +57,16 @@ describe('chart data', () => {
     expect(c.feed).toBe('iex')
     expect(c.bars).toHaveLength(1)
     expect(c.levels.openingRange).toEqual({ high: 2, low: 1 })
-    expect(fetchBars).not.toHaveBeenCalled()
+    expect(fetchBars.mock.calls.filter(([a]) => (a.timeframe ?? '1Min') === '1Min')).toHaveLength(0)
+  })
+
+  it('measures the typical daily move from the 20 sessions before the day, once', async () => {
+    const days = Array.from({ length: 25 }, (_, i) => ({ t: new Date(Date.UTC(2026, 10, 10 + i)).toISOString(), h: 100 + (i % 2), l: 96, c: 98 }))
+    const fetchBars = vi.fn(async ({ timeframe }) => (timeframe === '1Day' ? days : []))
+    const r = await typicalDailyRange({ symbol: 'AMD', session: '2026-12-21', fetchBars })
+    expect(r).toEqual({ typicalRange: 4.5, typicalSessions: 20 })
+    await typicalDailyRange({ symbol: 'AMD', session: '2026-12-21', fetchBars })
+    expect(fetchBars).toHaveBeenCalledTimes(1)
   })
 
   it('rejects unknown stocks', async () => {

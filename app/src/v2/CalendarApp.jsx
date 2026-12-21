@@ -63,12 +63,12 @@ export function CalendarApp() {
         <aside className="left">
           <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
             error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
-          <AskAiPanel day={today.data} />
+          <AskAiPanel selected={selected} />
         </aside>
         <main className="center">
           <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
             error={viewingToday ? today.error : day.error} zoom={zoom} symbol={symbol}
-            selectedId={selected?.id ?? null} onSelect={setSelected}
+            selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
             onShift={(d) => pickDay(d)} />
         </main>
         <aside className="right">
