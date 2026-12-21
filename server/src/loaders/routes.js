@@ -33,6 +33,7 @@ import adminSecurityRoutes from '../routes/adminSecurities.js'
 import stocksRoutes from '../routes/stocks.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import alphaEnginePublicRoutes from '../routes/alphaEnginePublic.js'
+import v2Routes from '../routes/v2/index.js'
 import { authenticate, attachUser } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
@@ -72,6 +73,7 @@ export default async function registerRoutes(app) {
     await secured.register(communityRoutes, { prefix: '/api/community' })
     await secured.register(sessionDeskRoutes, { prefix: '/api/session-desk' })
     await secured.register(dashboardRoutes, { prefix: '/api/dashboard' })
+    await secured.register(v2Routes, { prefix: '/api/v2' })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })

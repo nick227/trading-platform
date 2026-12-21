@@ -147,7 +147,7 @@ export default defineConfig({
         'src/**/*.spec.{js,jsx}'
       ]
     },
-    setupFiles: ['./src/test/setup.ts']
+    setupFiles: ['./src/test/setup.js']
   },
   
   // CSS optimization

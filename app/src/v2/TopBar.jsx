@@ -1,0 +1,48 @@
+import { dollars, FEED_LABEL, FEED_SENTENCE } from './format.js'
+import { useAuth } from './auth.jsx'
+
+const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
+
+export function budgetText(risk) {
+  if (!risk) return '—'
+  if (risk.locked) {
+    return risk.lockReason === 'consecutive_losses' ? `Done for today — ${risk.maxConsecutiveLosses} losses in a row` : 'Done for today — loss budget used'
+  }
+  const trades = `${risk.tradesLeft} trade${risk.tradesLeft === 1 ? '' : 's'} left`
+  return `Budget left: ${dollars(risk.lossBudgetLeftCents)} · ${trades}`
+}
+
+export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }) {
+  const { user, logout } = useAuth()
+  const risk = today?.risk
+  const feed = today?.feed.overall ?? 'NO_FEED'
+  const pnl = risk?.realizedPnlCents ?? null
+  return (
+    <header className="topbar">
+      <div className="brand">TradeLoom</div>
+      <div className="segmented" role="group" aria-label="Zoom">
+        {ZOOMS.map(([k, label]) => (
+          <button key={k} type="button" className={zoom === k ? 'on' : ''} aria-pressed={zoom === k} onClick={() => onZoom(k)}>{label}</button>
+        ))}
+      </div>
+      <label className="select">
+        <span className="sr-only">Stock</span>
+        <select value={symbol} onChange={(e) => onSymbol(e.target.value)} aria-label="Stock">
+          <option value="ALL">All Stocks</option>
+          {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+        </select>
+      </label>
+      <div className="spacer" />
+      <div className="today-pnl">Today: <strong className={pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}>{pnl == null ? '—' : dollars(pnl, { signed: true })}</strong></div>
+      <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
+      {today && !today.marketOpen && !error ? (
+        <div className="feed-pill feed-CLOSED" title="Live prices stream 7 AM – 4 PM CT on trading days"><span className="dot" />Market closed</div>
+      ) : (
+        <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
+          <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
+        </div>
+      )}
+      <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>
+    </header>
+  )
+}

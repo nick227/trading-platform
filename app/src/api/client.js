@@ -1,4 +1,3 @@
-import { plainProse, PROSE_PATHS } from '../ui/plainText'
 function buildUrl(path, params = {}) {
   const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001'
   const envUrl = typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
@@ -46,7 +45,7 @@ export async function get(path, params = {}, { signal } = {}) {
       signal
     })
     const data = await handleResponse(response)
-    return PROSE_PATHS.test(path) ? plainProse(data) : data
+    return data
   } catch (error) {
     if (!aborted(error)) console.warn(`API GET failed: ${path}`, error)
     throw error

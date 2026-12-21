@@ -1,11 +1,6 @@
-// React auto-imported via JSX transform
 import ReactDOM from 'react-dom/client'
-import { BrowserRouter } from 'react-router-dom'
 import App from './App.jsx'
-import './styles/main.css'
+import '@fontsource-variable/inter'
+import './v2/styles.css'
 
-ReactDOM.createRoot(document.getElementById('root')).render(
-  <BrowserRouter>
-    <App />
-  </BrowserRouter>
-)
+ReactDOM.createRoot(document.getElementById('root')).render(<App />)

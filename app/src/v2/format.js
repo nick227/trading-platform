@@ -1,0 +1,103 @@
+// Display rules (blueprint §4.6): times in CT with AM/PM, money in dollars, plain-English names.
+export const GRID_START_MIN = 7 * 60   // 7:00 AM CT
+export const GRID_END_MIN = 16 * 60    // 4:00 PM CT
+export const SESSION_START_MIN = 8 * 60 + 30
+export const SESSION_END_MIN = 15 * 60
+
+const CT = 'America/Chicago'
+const ctParts = new Intl.DateTimeFormat('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
+const ctClock = new Intl.DateTimeFormat('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit' })
+
+/** Minutes after midnight CT for an instant. */
+export function ctMinutes(at) {
+  const parts = Object.fromEntries(ctParts.formatToParts(new Date(at)).map((p) => [p.type, p.value]))
+  return Number(parts.hour) * 60 + Number(parts.minute)
+}
+
+export const ctTime = (at) => ctClock.format(new Date(at))
+
+export function minutesLabel(min) {
+  const h = Math.floor(min / 60)
+  const m = min % 60
+  const suffix = h >= 12 ? 'PM' : 'AM'
+  const h12 = h % 12 === 0 ? 12 : h % 12
+  return m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, '0')} ${suffix}`
+}
+
+/** "14:55" → minutes after midnight. */
+export function hhmmToMinutes(hhmm) {
+  if (!hhmm || !/^\d{2}:\d{2}$/.test(hhmm)) return null
+  const [h, m] = hhmm.split(':').map(Number)
+  return h * 60 + m
+}
+
+export function dollars(cents, { signed = false } = {}) {
+  if (cents == null) return '—'
+  const v = Math.abs(cents) / 100
+  const s = v.toLocaleString('en-US', { style: 'currency', currency: 'USD', minimumFractionDigits: v % 1 ? 2 : 0, maximumFractionDigits: 2 })
+  if (!signed) return cents < 0 ? `−${s}` : s
+  return cents > 0 ? `+${s}` : cents < 0 ? `−${s}` : s
+}
+
+export const price = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
+
+export const SETUP_NAMES = Object.freeze({
+  orb: 'Morning Breakout',
+  pd_reclaim: "Back Above Yesterday's High",
+  pd_reclaim_low: "Back Above Yesterday's Low",
+  vwap_reclaim: "Back Above Today's Avg Price",
+})
+export const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'
+
+export const FEED_LABEL = Object.freeze({ LIVE: 'LIVE', DELAYED: 'DELAYED', STALE: 'STALE', NO_FEED: 'NO FEED' })
+export const FEED_SENTENCE = Object.freeze({
+  LIVE: 'Live prices',
+  DELAYED: 'Prices are a few seconds behind',
+  STALE: 'Prices are delayed — not watching',
+  NO_FEED: 'No live prices — not watching',
+})
+
+export function longDate(session) {
+  const d = new Date(`${session}T12:00:00Z`)
+  return d.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
+}
+
+export function monthTitle(month) {
+  const d = new Date(`${month}-15T12:00:00Z`)
+  return d.toLocaleDateString('en-US', { month: 'long', year: 'numeric', timeZone: 'UTC' })
+}
+
+export function shiftMonth(month, delta) {
+  const [y, m] = month.split('-').map(Number)
+  const d = new Date(Date.UTC(y, m - 1 + delta, 1))
+  return `${d.getUTCFullYear()}-${String(d.getUTCMonth() + 1).padStart(2, '0')}`
+}
+
+export function shiftDay(session, delta) {
+  return new Date(Date.parse(`${session}T12:00:00Z`) + delta * 86_400_000).toISOString().slice(0, 10)
+}
+
+/** Assign overlapping [start, end) items to side-by-side lanes. Returns items with lane and lanes. */
+export function layoutLanes(items) {
+  const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end)
+  const out = []
+  let group = []
+  let groupEnd = -Infinity
+  const flush = () => {
+    const lanes = []
+    for (const it of group) {
+      let lane = lanes.findIndex((end) => end <= it.start)
+      if (lane === -1) { lane = lanes.length; lanes.push(it.end) } else lanes[lane] = it.end
+      it.lane = lane
+    }
+    for (const it of group) out.push({ ...it, lanes: lanes.length })
+    group = []
+  }
+  for (const it of sorted) {
+    if (it.start >= groupEnd && group.length) { flush(); groupEnd = -Infinity }
+    group.push({ ...it })
+    groupEnd = Math.max(groupEnd, it.end)
+  }
+  if (group.length) flush()
+  return out
+}
