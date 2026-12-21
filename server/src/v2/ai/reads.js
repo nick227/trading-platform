@@ -1,0 +1,145 @@
+// Read tools for the desk partner. Deterministic, server-side, in dollars, with the derived numbers precomputed
+// (distances, R, % of the typical day, shares) so the model quotes instead of calculating. Every read a turn
+// uses is kept: number checking accepts only numbers that appear in these reads or in what the user wrote.
+import { briefFor, caseAgainst } from '../brief.js'
+import { sizeLong } from '../risk.js'
+import { clock } from '../explain.js'
+
+const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100)
+const pct = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 10)
+const dollars = (cents) => (cents == null ? null : Math.round(cents) / 100)
+const SETUP = { orb: 'Morning Breakout', pd_reclaim: "Back Above Yesterday's High", vwap_reclaim: "Back Above Today's Avg Price" }
+export const ETFS = new Set(['SPY', 'QQQ', 'IWM'])
+
+function predictionOf(day, id) {
+  const p = day?.plan?.predictions?.find((x) => x.id === id)
+  if (p) return { prediction: p, event: (day.events ?? []).find((e) => e.predictionId === p.id) ?? null }
+  const e = (day?.events ?? []).find((x) => x.id === id)
+  if (e) return { prediction: day.plan?.predictions?.find((x) => x.id === e.predictionId) ?? null, event: e }
+  return null
+}
+
+function typicalOf(day, b) {
+  const pid = b.kind === 'idea' ? b.id : (day?.events ?? []).find((e) => e.id === b.id)?.predictionId
+  return day?.plan?.predictions?.find((p) => p.id === pid)?.staticLevels?.typicalRange ?? null
+}
+
+export function readDeskBrief(day) {
+  const r = day?.risk ?? {}
+  const planned = new Set((day?.events ?? []).map((e) => e.predictionId).filter(Boolean))
+  const row = (b, state) => ({
+    id: b.id, symbol: b.symbol, setup: SETUP[b.setupId] ?? 'My plan', state,
+    window_ct: b.window.start ? `${clock(b.window.start)}–${clock(b.window.end)}` : null,
+    entry: r2(b.levels.entry), stop: r2(b.levels.stop), goal: r2(b.levels.goal),
+    typical_range: r2(typicalOf(day, b)),
+    cautions: b.caseAgainst.filter((c) => c.level !== 'note').map((c) => c.key),
+  })
+  return {
+    session: day?.session, now_ct: day?.now ? clock(day.now) : null, market_open: Boolean(day?.marketOpen),
+    feed: day?.feed?.overall ?? null,
+    budget: {
+      risk_per_trade: dollars(r.riskPerTradeCents), daily_loss_limit: dollars(r.dailyLossLimitCents),
+      loss_budget_left: dollars(r.lossBudgetLeftCents), realized_today: dollars(r.realizedPnlCents),
+      trades_taken: r.tradesTaken ?? 0, trades_left: r.tradesLeft ?? null, max_trades: r.maxTradesPerDay ?? null,
+      locked: Boolean(r.locked), lock_reason: r.lockReason ?? null, close_out_ct: '2:55 PM',
+    },
+    ideas: (day?.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map((p) => row(briefFor(day, { prediction: p }), 'idea')),
+    trades: (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current).map((e) => row(briefFor(day, { event: e }), e.state)),
+  }
+}
+
+export function readIdea(day, id) {
+  const found = predictionOf(day, id)
+  if (!found) return { error: `No idea or trade with id ${id} today` }
+  const b = briefFor(day, found)
+  const p = found.prediction
+  const lv = p?.staticLevels ?? {}
+  const typical = Number(lv.typicalRange) || null
+  const { entry, stop, goal } = b.levels
+  const last = day?.feed?.symbols?.find((s) => s.symbol === b.symbol)?.lastPrice ?? null
+  const ev = p?.evidence
+  return {
+    id: b.id, symbol: b.symbol, setup: SETUP[b.setupId] ?? 'My plan', state: found.event?.state ?? 'idea',
+    window_ct: b.window.start ? `${clock(b.window.start)}–${clock(b.window.end)}` : null,
+    levels: { entry: r2(entry), stop: r2(stop), goal: r2(goal), level_known: entry != null },
+    previous_day: { high: r2(lv.prevHigh), low: r2(lv.prevLow), close: r2(lv.prevClose) },
+    typical_day: { range: r2(typical), sessions: lv.typicalSessions ?? null },
+    derived: entry != null && stop != null ? {
+      risk_per_share: r2(entry - stop), reward_per_share: goal != null ? r2(goal - entry) : null,
+      goal_pct_of_typical_day: typical && goal != null ? pct((goal - entry) / typical) : null,
+      stop_pct_of_typical_day: typical ? pct((entry - stop) / typical) : null,
+      entry_above_prev_close: lv.prevClose != null ? r2(entry - lv.prevClose) : null,
+      last_price: r2(last), last_to_entry: last != null ? r2(entry - last) : null,
+    } : null,
+    sizing: entry != null && stop != null ? sizeOut(sizeLong({ entry, stop, goal, riskCents: day?.risk?.riskPerTradeCents ?? 10_000 })) : null,
+    rule: b.origin.rule, origin: b.origin.text,
+    record: ev ? {
+      verdict: ev.verdict ?? null,
+      backtest: ev.backtest ? { tries: ev.backtest.n, avg_r_per_trade: r2(ev.backtest.avg_r), hit_rate_pct: pct(ev.backtest.hit_rate), worst_losing_streak: ev.backtest.worst_streak ?? null } : null,
+      live: ev.forward ? { tries: ev.forward.n, hit_rate_pct: pct(ev.forward.hit_rate) } : null,
+      breakeven_hit_rate_pct: ev.forward?.baseline != null ? pct(ev.forward.baseline) : null,
+    } : null,
+    case_against: caseAgainst(day, found).map((c) => ({ level: c.level, source: c.source, text: c.text })),
+  }
+}
+
+function sizeOut(s) {
+  return { ok: s.ok, shares: s.qty, risk_dollars: dollars(s.riskCents), reward_dollars: dollars(s.rewardCents),
+    cost_dollars: dollars(s.notionalCents), problems: s.reasons }
+}
+
+/** Re-sizes a proposed change with the same risk.js math the server applies. */
+export function readSizeCheck(day, { entry, stop, goal, idea_id: id = null }) {
+  const p = id ? predictionOf(day, id)?.prediction : null
+  const typical = Number(p?.staticLevels?.typicalRange) || null
+  const s = sizeLong({ entry, stop, goal, riskCents: day?.risk?.riskPerTradeCents ?? 10_000 })
+  return {
+    entry: r2(entry), stop: r2(stop), goal: r2(goal), ...sizeOut(s),
+    risk_per_share: entry != null && stop != null ? r2(entry - stop) : null,
+    reward_per_share: entry != null && goal != null ? r2(goal - entry) : null,
+    r_multiple: entry != null && stop != null && goal != null && entry > stop ? r2((goal - entry) / (entry - stop)) : null,
+    goal_pct_of_typical_day: typical && goal != null && entry != null ? pct((goal - entry) / typical) : null,
+    fits_rules: s.ok && s.riskCents <= (day?.risk?.riskPerTradeCents ?? 10_000),
+  }
+}
+
+/** Alpha Engine's bigger picture for one stock (price_range/v2 + regime + volatility), trimmed. */
+export async function readAeContext(symbol, { session, fetchContext }) {
+  try {
+    const c = await fetchContext(symbol, session)
+    const h5 = c?.priceRange?.horizons?.['5']
+    const rel5 = (c?.rangeReliability?.historicalSimulation ?? []).find((x) => x.horizonSessions === 5)
+    const vol = c?.marketState?.interpretations?.volatilityLevel
+    return {
+      symbol, as_of_session: c?.asOfSession ?? null, close: r2(c?.priceRange?.close ?? c?.regime?.close),
+      range_5_sessions: h5 ? {
+        likely_50pct: [r2(h5.lower50), r2(h5.upper50)], likely_80pct: [r2(h5.lower80), r2(h5.upper80)],
+        width_80pct_of_price_pct: pct(h5.width80Pct),
+      } : null,
+      range_note: h5 ? 'Ranges describe the size of likely moves over 5 sessions, not their direction.'
+        : ETFS.has(symbol) ? 'Alpha Engine has no production range for ETFs (SPY, QQQ, IWM).' : 'No range available.',
+      range_reliability: rel5 ? { held_80pct_range_pct: pct(rel5.coverage80), held_50pct_range_pct: pct(rel5.coverage50), tests: rel5.n, scope: 'pooled across stocks' } : null,
+      trend_regime: c?.regime ? { label: c.regime.regime, sma20: r2(c.regime.sma20), sma200: r2(c.regime.sma200) } : null,
+      market_volatility: c?.marketState ? { vix: r2(c.marketState.vixClose), state: vol?.state ?? null } : null,
+      direction_signal: c?.directionalSignal?.status === 'none_validated' ? 'none validated — Alpha Engine has no tested way to call direction' : (c?.directionalSignal?.status ?? null),
+    }
+  } catch (err) {
+    return { symbol, error: 'Alpha Engine context unavailable right now' }
+  }
+}
+
+export async function readNews(symbol, { fetchNews }) {
+  try {
+    const n = await fetchNews(symbol)
+    return { symbol, window_hours: 48, headlines: n.items.slice(0, 6).map((x) => ({ at_ct: clock(x.publishedAt), date: x.publishedAt.slice(0, 10), source: x.source, headline: x.headline })) }
+  } catch {
+    return { symbol, error: 'News unavailable right now' }
+  }
+}
+
+export function readEarnings(day, symbol) {
+  if (!day?.earnings) return { symbol, error: 'Earnings dates couldn’t be checked' }
+  if (ETFS.has(symbol)) return { symbol, note: 'ETFs have no earnings' }
+  const items = day.earnings.items.filter((e) => e.symbol === symbol)
+  return { symbol, upcoming_or_recent: items.map((e) => e.date), time_of_day: 'not given by the source' }
+}

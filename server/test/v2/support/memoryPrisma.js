@@ -78,5 +78,9 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     tradeFill: table([], 'fill'),
     intradayBar: table(bars, 'bar'),
     setupOutcome: table([], 'out', { key: ['predictionId', 'basis'] }),
+    instrument: table([], 'ins'),
+    marketFeedState: table([], 'mfs'),
+    aiDeskTurn: table([], 'turn'),
+    aiStance: table([], 'stance'),
   }
 }
