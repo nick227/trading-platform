@@ -27,7 +27,7 @@ export function isEnabled(env = process.env) {
  * @param {{info: Function, warn: Function, error: Function}} [deps.log]
  */
 export function createIexStream({ prisma, credentials, WebSocketImpl = globalThis.WebSocket, log = console,
-  symbols = UNIVERSE, url = STREAM_URL, now = () => new Date(), setTimer = setTimeout, clearTimer = clearTimeout }) {
+  symbols = UNIVERSE, url = STREAM_URL, now = () => new Date(), setTimer = setTimeout, clearTimer = clearTimeout, onObservation = null }) {
   if (!WebSocketImpl) throw new Error('v2 live feed needs a global WebSocket (Node 22+)')
   const health = { connected: false, authenticated: false, lastMessageAt: null, lastError: null, reconnects: 0,
     trades: 0, bars: 0, writeErrors: 0 }
@@ -74,9 +74,15 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
     }, STATE_WRITE_MS)
   }
 
+  function observe(obs) {
+    if (!onObservation) return
+    try { onObservation(obs) } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_observation_handler_failed') }
+  }
+
   async function onTrade(m) {
     health.trades += 1
     pending.set(m.S, { price: m.p, at: new Date(m.t) })
+    observe({ symbol: m.S, kind: 'trade', price: m.p, at: new Date(m.t) })
     const last = lastWrite.get(m.S) ?? 0
     if (now().getTime() - last >= STATE_WRITE_MS) await flushTrade(m.S)
     else scheduleFlush()
@@ -85,6 +91,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   async function onBar(m) {
     health.bars += 1
     const ts = new Date(m.t)
+    if (m.T === 'b') observe({ symbol: m.S, kind: 'bar', close: m.c, at: new Date(ts.getTime() + 60_000) })
     const row = { session: sessionOf(ts), open: m.o, high: m.h, low: m.l, close: m.c, volume: BigInt(Math.round(m.v ?? 0)),
       vwap: m.vw ?? null, tradeCount: m.n ?? null, receivedAt: now() }
     try {

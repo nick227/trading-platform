@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react'
-import { usePolling } from './api.js'
+import { usePolling, postV2 } from './api.js'
+import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
 import { MonthCalendar } from './MonthCalendar.jsx'
 import { AskAiPanel } from './AskAiPanel.jsx'
@@ -23,6 +24,29 @@ export function CalendarApp() {
   const [zoom, setZoom] = useState('hour')
   const [symbol, setSymbol] = useState('ALL')
   const [selected, setSelected] = useState(null)
+
+  const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload()])
+  const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() } })
+  const actions = {
+    async plan(predictionId) {
+      const r = await postV2('/v2/events', { predictionId })
+      await reloadAll(); setSelected({ id: `event:${r.event.id}`, kind: 'planned' })
+    },
+    async skipIdea(predictionId, skip) {
+      await postV2('/v2/events', { predictionId, skip })
+      await reloadAll(); setSelected(null)
+    },
+    async edit(eventId, changes) {
+      await postV2(`/v2/events/${eventId}/versions`, changes)
+      await reloadAll()
+    },
+    async setState(eventId, state, reason) {
+      if (state === 'watching') askNotificationPermission()
+      await postV2(`/v2/events/${eventId}/state`, { state, reason })
+      await reloadAll()
+      if (state === 'skipped') setSelected(null)
+    },
+  }
 
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
 
@@ -48,9 +72,10 @@ export function CalendarApp() {
             onShift={(d) => pickDay(d)} />
         </main>
         <aside className="right">
-          <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} />
+          <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} actions={actions} />
         </aside>
       </div>
+      <AlertToasts toasts={toasts} onDismiss={dismiss} />
     </div>
   )
 }

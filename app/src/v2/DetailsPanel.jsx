@@ -1,8 +1,35 @@
+import { useEffect, useState } from 'react'
 import { ctMinutes, ctTime, dollars, FEED_SENTENCE, FEED_LABEL, minutesLabel, price, setupName } from './format.js'
 import { budgetText } from './TopBar.jsx'
 import { evidenceSentence, sizeLong } from './sizing.js'
 
-const NEXT_PHASE = 'Planning, watching and auto-buy arrive in the next build phase.'
+const SKIP_REASONS = [['news', 'News'], ['chop', 'Choppy'], ['late', 'Too late'], ['other', 'Other']]
+const AUTO_BUY_LATER = 'Auto-buy (practice fills) arrives in the next build.'
+
+/** Shared busy/error handling for the panel's buttons. */
+function useAction() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const run = async (fn) => {
+    setBusy(true); setError(null)
+    try { await fn() } catch (err) { setError(err.message) } finally { setBusy(false) }
+  }
+  return { busy, error, run }
+}
+
+function SkipPicker({ busy, onSkip, onCancel }) {
+  return (
+    <div className="skip-picker" role="group" aria-label="Why skip?">
+      <span className="muted small">Why skip?</span>
+      {SKIP_REASONS.map(([k, label]) => (
+        <button key={k} type="button" className="btn outline small" disabled={busy} onClick={() => onSkip(k)}>{label}</button>
+      ))}
+      <button type="button" className="btn ghost small" onClick={onCancel}>Cancel</button>
+    </div>
+  )
+}
+
+const isPastDay = (day) => day?.session && day?.today && day.session < day.today
 
 function ageText(ms) {
   if (ms == null) return 'never'
@@ -50,7 +77,7 @@ function TodaySummary({ today }) {
   )
 }
 
-function IdeaDetails({ block, day }) {
+function IdeaDetails({ block, day, actions }) {
   const p = block.prediction
   const rules = p.rules ?? {}
   const sizing = sizeLong({ entry: rules.entry, stop: rules.stop, goal: rules.goal, riskCents: day?.risk?.riskPerTradeCents ?? 10_000 })
@@ -71,11 +98,104 @@ function IdeaDetails({ block, day }) {
           </dl>
         </details>
       </div>
-      <div className="details-actions">
-        <button type="button" className="btn outline" disabled title={NEXT_PHASE}>Skip this idea</button>
-        <button type="button" className="btn primary" disabled title={NEXT_PHASE}>+ Plan this trade</button>
+      <IdeaActions p={p} day={day} actions={actions} />
+    </>
+  )
+}
+
+function IdeaActions({ p, day, actions }) {
+  const { busy, error, run } = useAction()
+  const [skipping, setSkipping] = useState(false)
+  const closed = isPastDay(day) || Date.parse(day?.now ?? Date.now()) >= Date.parse(p.windowEndAt)
+  if (closed) return <p className="muted small pad">This idea’s window has closed.</p>
+  return (
+    <>
+      {skipping
+        ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.skipIdea(p.id, reason))} />
+        : (
+          <div className="details-actions">
+            <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip this idea</button>
+            <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => actions.plan(p.id))}>+ Plan this trade</button>
+          </div>
+        )}
+      {error && <p className="error small pad" role="alert">{error}</p>}
+    </>
+  )
+}
+
+const LEVEL_FIELDS = [['entryPrice', 'Buy if it hits'], ['stopPrice', 'Get out if it drops to'], ['goalPrice', 'Goal']]
+const STATE_LABEL = { planned: 'Planned', watching: 'Watching', in_trade: 'In trade', done: 'Done', skipped: 'Skipped', cancelled: 'Cancelled' }
+const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
+
+function TradeDetails({ event, day, actions }) {
+  const v = event.current
+  const [form, setForm] = useState(() => Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])])))
+  const [skipping, setSkipping] = useState(false)
+  const { busy, error, run } = useAction()
+  useEffect(() => { setForm(Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])]))) }, [v?.id]) // eslint-disable-line react-hooks/exhaustive-deps
+  const riskCents = day?.risk?.riskPerTradeCents ?? 10_000
+  const preview = sizeLong({ entry: form.entryPrice, stop: form.stopPrice, goal: form.goalPrice, riskCents })
+  const editable = event.state === 'planned' && !isPastDay(day)
+  const dirty = LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
+  const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(v.windowEndAt)
+  const feed = day?.feed?.symbols?.find((s) => s.symbol === event.symbol)
+  const movingLevel = day?.plan?.predictions?.find((x) => x.id === event.predictionId)?.setupId === 'vwap_reclaim'
+  return (
+    <>
+      <div className="panel-head"><h2>{event.symbol} · Plan</h2><span className={`badge state-${event.state}`}>{STATE_LABEL[event.state] ?? event.state}</span></div>
+      <div className="details-body">
+        <div className="chart-empty">The chart shows 1-minute candles with Goal, Buy if it hits and Get out lines once live bars are recorded.</div>
+        <div className="card"><h3>Window</h3><p>{minutesLabel(ctMinutes(v.windowStartAt))} – {minutesLabel(ctMinutes(v.windowEndAt))}</p>
+          {event.state === 'watching' && <p className="muted small">{feed?.state === 'LIVE' ? `Watching ${event.symbol} on live prices — you’ll get a sound and a notification.` : `Prices aren’t live right now, so nothing will fire until they are.`}</p>}
+          {event.state === 'skipped' && event.skipReason && <p className="muted small">Skipped: {SKIP_REASONS.find(([k]) => k === event.skipReason)?.[1] ?? event.skipReason}</p>}
+        </div>
+        <div className="card levels">
+          <h3>Levels</h3>
+          {LEVEL_FIELDS.map(([k, label]) => (
+            <label key={k} className="level">
+              <span>{label}</span>
+              {editable
+                ? <input inputMode="decimal" value={form[k]} aria-label={label} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') }))} />
+                : <strong>{price(v[k])}</strong>}
+            </label>
+          ))}
+          <p className={preview && !preview.ok ? 'error small' : 'small'}>{preview ? preview.sentence : 'Set Buy if it hits and Get out prices to size this trade'}</p>
+          {editable && dirty && (
+            <div className="details-actions inline">
+              <button type="button" className="btn ghost small" disabled={busy} onClick={() => setForm(Object.fromEntries(LEVEL_FIELDS.map(([f]) => [f, num(v?.[f])])))}>Undo</button>
+              <button type="button" className="btn outline small" disabled={busy || !preview?.ok} onClick={() => run(() => actions.edit(event.id, form))}>Save changes</button>
+            </div>
+          )}
+          {event.state === 'watching' && <p className="muted small">Pause watching to change levels.</p>}
+        </div>
+        <details className="card"><summary>Details</summary>
+          <dl>
+            <dt>Version</dt><dd>{v.version} · by {v.author}</dd>
+            <dt>Trigger</dt><dd>{v.triggerMode === 'bar_close' ? 'A 1-minute candle closes above the buy price' : 'Price crosses up through the buy price'}</dd>
+            <dt>Mode</dt><dd>Alert only · {AUTO_BUY_LATER}</dd>
+          </dl>
+        </details>
       </div>
-      <p className="muted small pad">{NEXT_PHASE}</p>
+      {skipping
+        ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.setState(event.id, 'skipped', reason))} />
+        : (
+          <div className="details-actions">
+            {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
+              <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
+            )}
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && movingLevel && (
+              <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
+            )}
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !movingLevel && (
+              <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
+                onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
+            )}
+            {event.state === 'watching' && (
+              <button type="button" className="btn outline" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause watching</button>
+            )}
+          </div>
+        )}
+      {error && <p className="error small pad" role="alert">{error}</p>}
     </>
   )
 }
@@ -114,10 +234,12 @@ function ReportDetails({ block, day }) {
   )
 }
 
-export function DetailsPanel({ selected, day, today, onClose }) {
+export function DetailsPanel({ selected, day, today, onClose, actions }) {
   let body
+  const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
   if (!selected) body = <TodaySummary today={today} />
-  else if (selected.kind === 'idea') body = <IdeaDetails block={selected} day={day} />
+  else if (event?.current) body = <TradeDetails key={event.id} event={event} day={day} actions={actions} />
+  else if (selected.kind === 'idea') body = <IdeaDetails key={selected.id} block={selected} day={day} actions={actions} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
   else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>

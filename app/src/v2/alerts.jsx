@@ -1,0 +1,82 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { get } from '../api/client.js'
+
+const POLL_MS = 2_000
+const LOUD = new Set(['trigger', 'stop', 'goal'])
+
+/** Short two-tone chime with Web Audio (no asset). Louder kinds get the higher tone. */
+export function chime(kind) {
+  try {
+    const Ctx = window.AudioContext || window.webkitAudioContext
+    if (!Ctx) return
+    const ctx = chime.ctx ?? (chime.ctx = new Ctx())
+    const tones = LOUD.has(kind) ? [880, 1320] : [660]
+    tones.forEach((hz, i) => {
+      const o = ctx.createOscillator(); const g = ctx.createGain()
+      o.frequency.value = hz; o.connect(g); g.connect(ctx.destination)
+      const t = ctx.currentTime + i * 0.16
+      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
+      o.start(t); o.stop(t + 0.15)
+    })
+  } catch { /* sound is best-effort */ }
+}
+
+/** Ask once, from a click (browsers require a user gesture). */
+export function askNotificationPermission() {
+  if (!window.Notification || window.Notification.permission !== 'default') return
+  window.Notification.requestPermission().catch(() => {})
+}
+
+function notify(alert) {
+  if (!window.Notification || window.Notification.permission !== 'granted') return
+  try { new window.Notification('TradeLoom', { body: alert.sentence, tag: alert.id }) } catch { /* ignore */ }
+}
+
+/**
+ * Polls /v2/alerts. Worker alerts (not the user's own start/pause/skip log) become toasts, a chime and a
+ * browser notification. `onAlert` lets the app refresh the day when something fires.
+ */
+export function useAlerts({ enabled = true, onAlert } = {}) {
+  const [toasts, setToasts] = useState([])
+  const since = useRef(null)
+  const onAlertRef = useRef(onAlert)
+  onAlertRef.current = onAlert
+
+  useEffect(() => {
+    if (!enabled) return undefined
+    let stop = false
+    const tick = async () => {
+      try {
+        const res = await get('/v2/alerts', since.current ? { since: since.current } : { since: new Date(Date.now() - 10_000).toISOString() })
+        if (stop) return
+        const fresh = (res.alerts ?? []).filter((a) => a.feed !== 'user')
+        since.current = res.alerts?.length ? res.alerts[res.alerts.length - 1].firedAt : (since.current ?? res.now)
+        if (fresh.length) {
+          setToasts((t) => [...t, ...fresh].slice(-4))
+          fresh.forEach((a) => { chime(a.kind); notify(a) })
+          onAlertRef.current?.(fresh)
+        }
+      } catch { /* the feed pill already reports connection trouble */ }
+    }
+    tick()
+    const t = setInterval(tick, POLL_MS)
+    return () => { stop = true; clearInterval(t) }
+  }, [enabled])
+
+  const dismiss = useCallback((id) => setToasts((t) => t.filter((a) => a.id !== id)), [])
+  return { toasts, dismiss }
+}
+
+export function AlertToasts({ toasts, onDismiss }) {
+  if (!toasts.length) return null
+  return (
+    <div className="toasts" role="status" aria-live="assertive">
+      {toasts.map((a) => (
+        <div key={a.id} className={`toast toast-${a.kind}`}>
+          <span>{a.sentence}</span>
+          <button type="button" className="close" aria-label="Dismiss" onClick={() => onDismiss(a.id)}>×</button>
+        </div>
+      ))}
+    </div>
+  )
+}

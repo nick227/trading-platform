@@ -1,22 +1,57 @@
-// v2 Daily Trading Calendar API (read side, Phase 1). Mounted at /api/v2 behind authenticate.
+// v2 Daily Trading Calendar API. Mounted at /api/v2 behind authenticate.
 import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
+import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.js'
+import { listAlerts } from '../../v2/alertFeed.js'
 
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
+    if (err instanceof EventError) {
+      return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
+    }
     if (err?.statusCode === 400) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: err.message } })
     throw err
   }
+  const userId = (request) => request.user.id
+
   fastify.get('/day', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
-      return { data: await loadDay(prisma, { userId: request.user.id, session }) }
+      return { data: await loadDay(prisma, { userId: userId(request), session }) }
     } catch (err) { return fail(reply, err) }
   })
   fastify.get('/month', async (request, reply) => {
     try {
       const month = request.query?.month || todaySession().slice(0, 7)
-      return { data: await loadMonth(prisma, { userId: request.user.id, month }) }
+      return { data: await loadMonth(prisma, { userId: userId(request), month }) }
+    } catch (err) { return fail(reply, err) }
+  })
+
+  // "+ Plan this trade" / "Skip this idea" from an idea: { predictionId, skip? }
+  fastify.post('/events', async (request, reply) => {
+    try {
+      const { predictionId, skip = null } = request.body ?? {}
+      if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
+      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  // Edit levels / trigger / timing: a new version.
+  fastify.post('/events/:id/versions', async (request, reply) => {
+    try {
+      return { data: await editBlock(prisma, { userId: userId(request), eventId: request.params.id, changes: request.body ?? {} }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  // { state: 'watching' | 'planned' | 'skipped', reason? }
+  fastify.post('/events/:id/state', async (request, reply) => {
+    try {
+      const { state, reason = null } = request.body ?? {}
+      return { data: await setState(prisma, { userId: userId(request), eventId: request.params.id, state, reason }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  // Alerts for the bell / browser notifications: ?since=<iso>
+  fastify.get('/alerts', async (request, reply) => {
+    try {
+      return { data: await listAlerts(prisma, { userId: userId(request), since: request.query?.since }) }
     } catch (err) { return fail(reply, err) }
   })
 }

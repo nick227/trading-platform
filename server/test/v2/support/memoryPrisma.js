@@ -1,0 +1,72 @@
+// Minimal in-memory stand-in for the v2 Prisma models used by the Slice A services.
+let seq = 0
+const id = (p) => `${p}_${++seq}`
+
+function matches(row, where = {}) {
+  return Object.entries(where).every(([k, cond]) => {
+    const v = row[k]
+    if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
+      if ('in' in cond) return cond.in.includes(v)
+      if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
+      if ('not' in cond) return v !== cond.not
+      if ('gt' in cond) return v > cond.gt
+      if ('gte' in cond) return v >= cond.gte
+      return false
+    }
+    return v === cond
+  })
+}
+
+function table(rows, prefix, { defaults = {}, key = null } = {}) {
+  const t = {
+    rows,
+    async findUnique({ where }) {
+      if (key) { const k = Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
+      return rows.find((r) => r.id === where.id) ?? null
+    },
+    async findFirst({ where }) { return rows.find((r) => matches(r, where)) ?? null },
+    async findMany({ where, orderBy, take } = {}) {
+      let out = rows.filter((r) => matches(r, where))
+      if (orderBy) { const [[f, dir]] = Object.entries(orderBy); out = [...out].sort((a, b) => (a[f] > b[f] ? 1 : -1) * (dir === 'desc' ? -1 : 1)) }
+      return take ? out.slice(0, take) : out
+    },
+    async create({ data }) {
+      const row = { id: id(prefix), createdAt: new Date(), updatedAt: new Date(), ...defaults, ...data }
+      rows.push(row); return row
+    },
+    async update({ where, data }) { const r = rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
+    async updateMany({ where, data }) { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
+    async count({ where }) { return rows.filter((r) => matches(r, where)).length },
+  }
+  return t
+}
+
+export function memoryPrisma({ predictions = [], riskDays = [], profiles = [] } = {}) {
+  const versions = table([], 'ver', { defaults: { mode: 'watching', side: 'long', triggerMode: 'cross', holdThroughClose: false, startBufferAt: null } })
+  const events = table([], 'evt')
+  const withVersions = (e, inc) => {
+    if (!inc?.versions) return e
+    const vs = versions.rows.filter((v) => v.eventId === e.id).sort((a, b) => b.version - a.version)
+    return { ...e, versions: inc.versions.take ? vs.slice(0, inc.versions.take) : vs }
+  }
+  const calendarEvent = {
+    ...events,
+    async create({ data, include }) {
+      const { versions: nested, ...rest } = data
+      const e = await events.create({ data: rest })
+      for (const v of nested?.create ?? []) await versions.create({ data: { ...v, eventId: e.id } })
+      return withVersions(e, include)
+    },
+    async findUnique(args) { const e = await events.findUnique(args); return e && withVersions(e, args.include) },
+    async findMany(args = {}) { return (await events.findMany(args)).map((e) => withVersions(e, args.include)) },
+  }
+  return {
+    setupPrediction: table(predictions, 'pred'),
+    calendarEvent,
+    calendarEventVersion: versions,
+    predictionAdjustment: table([], 'adj'),
+    alertFire: table([], 'alert', { defaults: { price: null } }),
+    riskProfile: table(profiles, 'rp', { key: ['userId'] }),
+    riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
+  }
+}

@@ -17,6 +17,7 @@ import { waitForSchema } from './db/schemaGate.js'
 import { decrypt } from './utils/encryption.js'
 import { startBacktestLoop, stopBacktestLoop } from './backtest/backtestLoop.js'
 import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/strategyEvidenceLoop.js'
+import { createAlertLoop } from './v2/alertLoop.js'
 import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
 
 const WORKER_ID    = `${os.hostname()}-${process.pid}`
@@ -26,6 +27,7 @@ let heartbeatTimer = null
 let orderWorkerPromise = null
 let streamClient = null
 let v2Feed = null
+let v2Alerts = null
 const healthState = {
   orderWorker: 'starting',
   alpacaRest: 'unknown',
@@ -207,7 +209,9 @@ function startV2LiveFeed({ legacyStream }) {
   }
   const credentials = getMarketDataCredentials()
   if (!credentials) { healthState.v2LiveFeed = 'missing_credentials'; log.error('v2_live_feed_missing_credentials'); return }
-  v2Feed = createIexStream({ prisma, credentials, log })
+  v2Alerts = createAlertLoop({ prisma, log })
+  v2Alerts.start().catch((err) => log.error({ err: String(err?.message ?? err) }, 'v2_alert_loop_start_failed'))
+  v2Feed = createIexStream({ prisma, credentials, log, onObservation: v2Alerts.onObservation })
   v2Feed.start()
   healthState.v2LiveFeed = 'started'
   log.info('v2_live_feed_started')
@@ -219,7 +223,7 @@ function startHeartbeat() {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
-      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -261,6 +265,7 @@ async function shutdown(signal) {
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   stopBacktestLoop()
   stopStrategyEvidenceLoop()
+  v2Alerts?.stop()
   if (v2Feed) await Promise.race([v2Feed.stop(), sleep(2_000)])
   if (orderWorkerPromise) await Promise.race([orderWorkerPromise, sleep(2_000)])
   await prisma.$disconnect()

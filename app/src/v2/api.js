@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { get } from '../api/client.js'
+import { get, post } from '../api/client.js'
 
 /** Polls a GET endpoint (path null = idle); keeps the last good data on a failed refresh and reports the error. */
 export function usePolling(path, params, intervalMs) {
@@ -28,5 +28,15 @@ export function usePolling(path, params, intervalMs) {
     return () => { ctrl.abort(); if (t) clearInterval(t) }
   }, [load, intervalMs, path])
 
-  return state
+  const reload = useCallback(() => (path ? load() : Promise.resolve()), [load, path])
+  return { ...state, reload }
+}
+
+/** POST to the v2 API; resolves to `data`, rejects with the server's plain message. */
+export async function postV2(path, body) {
+  try {
+    return await post(path, body)
+  } catch (err) {
+    throw Object.assign(new Error(err?.serverMessage ?? 'Something went wrong — try again'), { code: err?.code ?? null })
+  }
 }
