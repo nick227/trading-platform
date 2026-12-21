@@ -51,6 +51,16 @@ describe('worker alert loop', () => {
     expect(kinds(db)).toEqual(['window_open', 'trigger'])
   })
 
+  it('never checks a moving-level block, even if one is already watching', async () => {
+    const db = memoryPrisma({ predictions: [{ ...NVDA, id: 'p_spy', symbol: 'SPY', setupId: 'vwap_reclaim' }] })
+    const { event, current } = await planFromIdea(db, { userId: 'u1', predictionId: 'p_spy', now: new Date('2026-12-21T14:00:00Z') })
+    await db.calendarEvent.update({ where: { id: event.id }, data: { state: 'watching' } })
+    const loop = createAlertLoop({ prisma: db, log: quiet, now: () => new Date('2026-12-21T14:40:00Z'), setTimer: () => 0, clearTimer: () => {} })
+    await loop.start()
+    expect(loop.health().watching).toBe(0)
+    expect(current.entryPrice).toBe(138.4)
+  })
+
   it('closes the window on the timer when nothing happened', async () => {
     const { db, loop, trade, setClock } = await setup()
     await trade('2026-12-21T14:36:00Z', 138.0)

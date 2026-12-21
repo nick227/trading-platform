@@ -1,6 +1,7 @@
 // Runs the price-cross checker (server/src/v2/alerts.js) over live IEX observations for every Watching block.
 // Writes AlertFire rows. Alert-only in Slice A: no orders. Restart-safe: phase is rebuilt from AlertFire history.
 import { step, stateFromHistory } from '../../../server/src/v2/alerts.js'
+import { MOVING_LEVEL_SETUPS } from '../../../server/src/v2/events.js'
 
 const LIVE_MAX_AGE_MS = 5_000
 const STALE_AFTER_MS = 60_000
@@ -22,10 +23,15 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
       where: { state: 'watching', kind: 'trade' },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
     })
+    const predictionIds = events.map((e) => e.predictionId).filter(Boolean)
+    const setups = predictionIds.length
+      ? new Map((await prisma.setupPrediction.findMany({ where: { id: { in: predictionIds } }, select: { id: true, setupId: true } })).map((p) => [p.id, p.setupId]))
+      : new Map()
     const next = new Map()
     for (const e of events) {
       const v = e.versions[0]
       if (!v || v.entryPrice == null) continue
+      if (MOVING_LEVEL_SETUPS.has(setups.get(e.predictionId))) continue // a fixed price would be stale
       next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, entry: n(v.entryPrice), stop: n(v.stopPrice), goal: n(v.goalPrice),
         triggerMode: v.triggerMode, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, startBufferAt: v.startBufferAt })
     }

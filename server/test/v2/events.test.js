@@ -56,6 +56,14 @@ describe('Slice A block writes', () => {
     await expect(setState(late, { userId: U, eventId: c.event.id, state: 'watching', now: new Date('2026-12-21T15:31:00Z') })).rejects.toMatchObject({ code: 'WINDOW_CLOSED' })
   })
 
+  it('refuses watching on a moving-level setup (today\u2019s average price) but still allows planning', async () => {
+    const SPY = { ...NVDA, id: 'p_spy', symbol: 'SPY', setupId: 'vwap_reclaim', rules: { entry: 600, stop: 599, goal: 602 } }
+    const db = memoryPrisma({ predictions: [SPY] })
+    const { event } = await planFromIdea(db, { userId: U, predictionId: 'p_spy', now: BEFORE })
+    expect(event.state).toBe('planned')
+    await expect(setState(db, { userId: U, eventId: event.id, state: 'watching', now: BEFORE })).rejects.toMatchObject({ code: 'MOVING_LEVEL', statusCode: 409 })
+  })
+
   it('skips an idea directly, and hides other users\u2019 blocks', async () => {
     const db = memoryPrisma({ predictions: [NVDA] })
     const { event } = await planFromIdea(db, { userId: U, predictionId: 'p_nvda', skip: 'news', now: BEFORE })

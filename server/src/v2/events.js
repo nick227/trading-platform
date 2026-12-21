@@ -10,6 +10,9 @@ const LEVEL_KEYS = ['entryPrice', 'stopPrice', 'goalPrice']
 const EDITABLE = [...LEVEL_KEYS, 'triggerMode', 'startBufferAt', 'holdThroughClose']
 const SKIP_REASONS = new Set(['news', 'chop', 'late', 'other'])
 const ACTIVE = ['watching', 'in_trade']
+// Setups whose trigger level moves during the day. The alert checker compares against a fixed price, so
+// watching them would fire at a stale level; refused until a moving trigger exists (needs the full-market VWAP).
+export const MOVING_LEVEL_SETUPS = new Set(['vwap_reclaim'])
 const n = (v) => (v == null || v === '' ? null : Number(v))
 
 async function riskContext(prisma, userId, session) {
@@ -112,6 +115,10 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
     if (!['planned'].includes(from)) throw new EventError('Only a planned block can start watching', 'BAD_TRANSITION', 409)
     if (current.sizedQty == null) throw new EventError('Set Buy if it hits and Get out prices first', 'NO_LEVELS', 409)
     if (now >= new Date(current.windowEndAt)) throw new EventError('This window has already closed', 'WINDOW_CLOSED', 409)
+    const setupId = event.predictionId ? (await prisma.setupPrediction.findUnique({ where: { id: event.predictionId } }))?.setupId : null
+    if (MOVING_LEVEL_SETUPS.has(setupId)) {
+      throw new EventError('Today’s average price moves all day, so watching for it isn’t available yet — keep this plan and check it by hand', 'MOVING_LEVEL', 409)
+    }
     const { profile, day } = await riskContext(prisma, userId, event.session)
     const activeCount = await prisma.calendarEvent.count({ where: { userId, session: event.session, state: { in: ACTIVE } } })
     const ok = canEnter({ day, profile, activeCount })

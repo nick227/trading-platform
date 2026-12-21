@@ -7,6 +7,7 @@ function matches(row, where = {}) {
     const v = row[k]
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       if ('in' in cond) return cond.in.includes(v)
+      if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
       if ('not' in cond) return v !== cond.not
       if ('gt' in cond) return v > cond.gt
       if ('gte' in cond) return v >= cond.gte

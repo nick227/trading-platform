@@ -139,6 +139,7 @@ function TradeDetails({ event, day, actions }) {
   const dirty = LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(v.windowEndAt)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === event.symbol)
+  const movingLevel = day?.plan?.predictions?.find((x) => x.id === event.predictionId)?.setupId === 'vwap_reclaim'
   return (
     <>
       <div className="panel-head"><h2>{event.symbol} · Plan</h2><span className={`badge state-${event.state}`}>{STATE_LABEL[event.state] ?? event.state}</span></div>
@@ -182,7 +183,10 @@ function TradeDetails({ event, day, actions }) {
             {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
               <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
             )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && (
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && movingLevel && (
+              <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
+            )}
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !movingLevel && (
               <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
                 onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
             )}
