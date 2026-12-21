@@ -7,7 +7,7 @@ export default defineConfig({
   test: {
     globals: true,
     environment: 'jsdom',
-    setupFiles: ['./src/test/setup.ts'],
+    setupFiles: ['./src/test/setup.js'],
     css: true,
     exclude: [...configDefaults.exclude, 'e2e/**', 'src/test/e2e/**'],
     coverage: {

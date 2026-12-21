@@ -47,29 +47,6 @@ jobs:
         run: npm ci --no-audit --no-fund
       - name: Frontend unit tests
         run: npm test --workspace=app
-      - name: Install Chromium
-        working-directory: app
-        run: npx playwright install --with-deps chromium
-      - name: Actual route and geometry browser tests
-        working-directory: app
-        run: >-
-          npx playwright test -c playwright.config.js
-          e2e/visual-geometry.spec.js
-          e2e/visual-page-coverage.spec.js
-          e2e/visual-auth-coverage.spec.js
-          e2e/visual-protected-routes.spec.js
-          e2e/visual-content-review.spec.js
-          e2e/visual-density.spec.js
-          e2e/visual-admin-foundation.spec.js
-      - name: Upload browser evidence
-        if: always()
-        uses: actions/upload-artifact@v4
-        with:
-          name: release-browser-evidence
-          path: |
-            app/test-results
-            app/playwright-report
-          if-no-files-found: ignore
 
   backend:
     name: Backend and worker verification

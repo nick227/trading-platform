@@ -68,26 +68,26 @@ model Strategy {
   createdAt   DateTime @default(now())
 
   predictions Prediction[]
-  bots       Bot[]
-  executions Execution[]
+  bots        Bot[]
+  executions  Execution[]
 
   @@index([type])
 }
 
 model Prediction {
-  id           String    @id @db.VarChar(191)
-  strategyId   String    @db.VarChar(191)
-  ticker       String
-  direction    Direction
-  confidence   Float
-  entryPrice   Float
-  stopPrice    Float
-  targetPrice  Float
-  createdAt    DateTime  @default(now())
-  regime       String
-  reasoning    String
+  id          String    @id @db.VarChar(191)
+  strategyId  String    @db.VarChar(191)
+  ticker      String
+  direction   Direction
+  confidence  Float
+  entryPrice  Float
+  stopPrice   Float
+  targetPrice Float
+  createdAt   DateTime  @default(now())
+  regime      String
+  reasoning   String
 
-  strategy   Strategy   @relation(fields: [strategyId], references: [id])
+  strategy   Strategy    @relation(fields: [strategyId], references: [id])
   executions Execution[]
 
   @@index([ticker, createdAt])
@@ -95,17 +95,17 @@ model Prediction {
 }
 
 model Portfolio {
-  id                 String      @id @db.VarChar(191)
-  userId             String      // Owner userId
+  id                 String   @id @db.VarChar(191)
+  userId             String // Owner userId
   name               String
-  accountKind        String      @default("custom") @db.VarChar(32)
-  environment        String      @default("internal_sim") @db.VarChar(32) // internal_sim | alpaca_paper | alpaca_live
-  brokerConnectionId String?     @db.VarChar(191)
-  status             String      @default("active") @db.VarChar(32) // active | halted_credentials | quarantined_drift | archived
-  cashBalance        Decimal     @default(0) @db.Decimal(12, 2)
-  totalValue         Decimal     @default(0) @db.Decimal(12, 2)
-  createdAt          DateTime    @default(now())
-  updatedAt          DateTime    @updatedAt
+  accountKind        String   @default("custom") @db.VarChar(32)
+  environment        String   @default("internal_sim") @db.VarChar(32) // internal_sim | alpaca_paper | alpaca_live
+  brokerConnectionId String?  @db.VarChar(191)
+  status             String   @default("active") @db.VarChar(32) // active | halted_credentials | quarantined_drift | archived
+  cashBalance        Decimal  @default(0) @db.Decimal(12, 2)
+  totalValue         Decimal  @default(0) @db.Decimal(12, 2)
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   executions       Execution[]
   bots             Bot[]
@@ -142,49 +142,49 @@ model BrokerConnection {
 }
 
 model DefaultPaperPortfolio {
-  userId      String    @id @db.VarChar(191)
-  portfolioId String    @unique @db.VarChar(191)
-  createdAt   DateTime  @default(now())
+  userId      String   @id @db.VarChar(191)
+  portfolioId String   @unique @db.VarChar(191)
+  createdAt   DateTime @default(now())
 
   user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
   portfolio Portfolio @relation(fields: [portfolioId], references: [id], onDelete: Restrict)
 }
 
 model BotTemplate {
-  id          String   @id @db.VarChar(191)  // stable slug, e.g. "tmpl_momentum_buy"
+  id          String   @id @db.VarChar(191) // stable slug, e.g. "tmpl_momentum_buy"
   name        String
   description String
-  botType     String   // "rule_based" | "strategy_based"
-  config      Json     // default { tickers, quantity, direction }
-  rules       Json     // array of { name, type, config } — copied to BotRule on instantiation
-  tags        Json?    // e.g. ["momentum", "long"]
+  botType     String // "rule_based" | "strategy_based"
+  config      Json // default { tickers, quantity, direction }
+  rules       Json // array of { name, type, config } — copied to BotRule on instantiation
+  tags        Json? // e.g. ["momentum", "long"]
   createdAt   DateTime @default(now())
   updatedAt   DateTime @updatedAt
 
-  bots        Bot[]
+  bots Bot[]
 
   @@index([botType])
 }
 
 model Bot {
-  id           String     @id @db.VarChar(191)
-  userId       String
-  portfolioId  String     @db.VarChar(191)
-  strategyId   String?    @db.VarChar(191)   // null for rule_based bots
-  templateId   String?    @db.VarChar(191)   // which BotTemplate created this bot (null if created manually)
-  botType      String     @default("rule_based") // "rule_based" | "strategy_based"
-  name         String
-  enabled      Boolean    @default(true)
-  config       Json       // { tickers, quantity, direction }
-  createdAt    DateTime   @default(now())
-  updatedAt    DateTime   @updatedAt
-  deletedAt    DateTime?  // Soft delete
+  id          String    @id @db.VarChar(191)
+  userId      String
+  portfolioId String    @db.VarChar(191)
+  strategyId  String?   @db.VarChar(191) // null for rule_based bots
+  templateId  String?   @db.VarChar(191) // which BotTemplate created this bot (null if created manually)
+  botType     String    @default("rule_based") // "rule_based" | "strategy_based"
+  name        String
+  enabled     Boolean   @default(true)
+  config      Json // { tickers, quantity, direction }
+  createdAt   DateTime  @default(now())
+  updatedAt   DateTime  @updatedAt
+  deletedAt   DateTime? // Soft delete
 
-  portfolio Portfolio    @relation(fields: [portfolioId], references: [id])
-  strategy  Strategy?    @relation(fields: [strategyId], references: [id])
-  template  BotTemplate? @relation(fields: [templateId], references: [id])
-  rules     BotRule[]
-  events    BotEvent[]
+  portfolio  Portfolio    @relation(fields: [portfolioId], references: [id])
+  strategy   Strategy?    @relation(fields: [strategyId], references: [id])
+  template   BotTemplate? @relation(fields: [templateId], references: [id])
+  rules      BotRule[]
+  events     BotEvent[]
   executions Execution[]
 
   @@index([portfolioId])
@@ -198,7 +198,7 @@ model BotRule {
   botId     String      @db.VarChar(191)
   name      String
   type      BotRuleType
-  config    Json        // Typed config based on type
+  config    Json // Typed config based on type
   enabled   Boolean     @default(true)
   createdAt DateTime    @default(now())
   updatedAt DateTime    @updatedAt
@@ -211,12 +211,12 @@ model BotRule {
 model BotEvent {
   id          String       @id @db.VarChar(191)
   botId       String       @db.VarChar(191)
-  portfolioId String       @db.VarChar(191)  // Denormalized for performance
+  portfolioId String       @db.VarChar(191) // Denormalized for performance
   ruleId      String?      @db.VarChar(191)
   executionId String?      @db.VarChar(191)
   type        BotEventType
   detail      String
-  metadata    Json?        // Structured context
+  metadata    Json? // Structured context
   createdAt   DateTime     @default(now())
 
   bot       Bot        @relation(fields: [botId], references: [id])
@@ -229,89 +229,89 @@ model BotEvent {
 }
 
 model Execution {
-  id            String    @id @db.VarChar(191)
-  userId        String    // required — maps to BrokerAccount.userId for credential lookup
-  portfolioId   String    @db.VarChar(191)
-  strategyId    String?   @db.VarChar(191)  // null for rule_based bot executions
-  predictionId  String?   @db.VarChar(191)
-  botId         String?   @db.VarChar(191)
-  botRunId      Int?      // MVP: link to BotRun
-  ticker        String
-  direction     Direction
-  quantity      Float
-  price         Float     // intent price (what was seen at order time)
-  origin        String    @default("manual") // 'manual' | 'bot'
+  id                        String    @id @db.VarChar(191)
+  userId                    String // required — maps to BrokerAccount.userId for credential lookup
+  portfolioId               String    @db.VarChar(191)
+  strategyId                String?   @db.VarChar(191) // null for rule_based bot executions
+  predictionId              String?   @db.VarChar(191)
+  botId                     String?   @db.VarChar(191)
+  botRunId                  Int? // MVP: link to BotRun
+  ticker                    String
+  direction                 Direction
+  quantity                  Float
+  price                     Float // intent price (what was seen at order time)
+  origin                    String    @default("manual") // 'manual' | 'bot'
   // Queue fields
-  status        String    @default("queued") // queued | processing | submitted | partially_filled | needs_reconciliation | filled | cancelled | failed | refused
-  scheduledFor  DateTime? // when this order should execute (UTC)
-  lockedAt      DateTime? // = processingStartedAt: when worker claimed this row
-  lockedBy      String?   // worker instance ID
-  attempts      Int       @default(0)
-  version       Int       @default(0) // Monotonic optimistic concurrency version (P5)
-  clientOrderId String?   @unique
-  activeIntentKey String? @unique
+  status                    String    @default("queued") // queued | processing | submitted | partially_filled | needs_reconciliation | filled | cancelled | failed | refused
+  scheduledFor              DateTime? // when this order should execute (UTC)
+  lockedAt                  DateTime? // = processingStartedAt: when worker claimed this row
+  lockedBy                  String? // worker instance ID
+  attempts                  Int       @default(0)
+  version                   Int       @default(0) // Monotonic optimistic concurrency version (P5)
+  clientOrderId             String?   @unique
+  activeIntentKey           String?   @unique
   // Broker fields
-  brokerOrderId  String?   @unique
-  brokerConnectionId String? @db.VarChar(191)
-  brokerStatus   String?
-  submittedAt    DateTime?
+  brokerOrderId             String?   @unique
+  brokerConnectionId        String?   @db.VarChar(191)
+  brokerStatus              String?
+  submittedAt               DateTime?
   // Set before every broker submit. If a submit's outcome is unknown (lost response),
   // the row is reconciled by clientOrderId and never counted as a fresh submission.
-  submitAttemptedAt DateTime?
-  lastBrokerSyncAt DateTime?
-  filledAt       DateTime?
-  filledPrice    Float?   // truth: actual fill price from Alpaca
-  filledQuantity Float?
-  cancelReason   String?
+  submitAttemptedAt         DateTime?
+  lastBrokerSyncAt          DateTime?
+  filledAt                  DateTime?
+  filledPrice               Float? // truth: actual fill price from Alpaca
+  filledQuantity            Float?
+  cancelReason              String?
   // Set with status 'refused': the pre-submission check that stopped the order (never sent).
-  refusalReason  String?
+  refusalReason             String?
   // Simulator: the daily session (YYYY-MM-DD) this order was decided on and fills at.
-  simSession     String?
+  simSession                String?
   // v1.2 simulation contract. NULL means legacy/unversioned, NOT the current model.
   // Additive only: historical instructions/times must never be inferred or backfilled.
   simulationContractVersion Int?
-  simulationModelVersion String? @db.VarChar(48)
-  simulationClockMode String? @db.VarChar(16)
-  simulationOrderType String? @db.VarChar(16)
-  simulationTimeInForce String? @db.VarChar(16)
-  simulationLimitPrice Decimal? @db.Decimal(20, 6)
-  simulationStopPrice Decimal? @db.Decimal(20, 6)
-  simulationDecisionAt DateTime? @db.DateTime(3)
-  simulationAcceptedAt DateTime? @db.DateTime(3)
-  simulationEligibleAt DateTime? @db.DateTime(3)
-  simulationEligibleSession String? @db.VarChar(10)
-  simulationExpiresAt DateTime? @db.DateTime(3)
-  simulationTriggeredAt DateTime? @db.DateTime(3)
+  simulationModelVersion    String?   @db.VarChar(48)
+  simulationClockMode       String?   @db.VarChar(16)
+  simulationOrderType       String?   @db.VarChar(16)
+  simulationTimeInForce     String?   @db.VarChar(16)
+  simulationLimitPrice      Decimal?  @db.Decimal(20, 6)
+  simulationStopPrice       Decimal?  @db.Decimal(20, 6)
+  simulationDecisionAt      DateTime? @db.DateTime(3)
+  simulationAcceptedAt      DateTime? @db.DateTime(3)
+  simulationEligibleAt      DateTime? @db.DateTime(3)
+  simulationEligibleSession String?   @db.VarChar(10)
+  simulationExpiresAt       DateTime? @db.DateTime(3)
+  simulationTriggeredAt     DateTime? @db.DateTime(3)
   // Market event, provider observation, availability and recording are distinct times.
-  simulationEventAt DateTime? @db.DateTime(3)
-  simulationObservedAt DateTime? @db.DateTime(3)
-  simulationAvailableAt DateTime? @db.DateTime(3)
-  simulationProcessedAt DateTime? @db.DateTime(3)
-  simulationObservationId String? @db.VarChar(191)
-  simulationObservation Json?
-  simulationPendingReason String? @db.VarChar(48)
+  simulationEventAt         DateTime? @db.DateTime(3)
+  simulationObservedAt      DateTime? @db.DateTime(3)
+  simulationAvailableAt     DateTime? @db.DateTime(3)
+  simulationProcessedAt     DateTime? @db.DateTime(3)
+  simulationObservationId   String?   @db.VarChar(191)
+  simulationObservation     Json?
+  simulationPendingReason   String?   @db.VarChar(48)
   simulationLastEvaluatedAt DateTime? @db.DateTime(3)
   // Cancellation intent (user requested cancel). Worker attempts broker cancel when applicable.
-  cancelRequestedAt DateTime?
-  cancelRequestedBy String?
-  cancelRequestReason String?
+  cancelRequestedAt         DateTime?
+  cancelRequestedBy         String?
+  cancelRequestReason       String?
   // Cost fields
-  commission    Float
-  fees          Float
+  commission                Float
+  fees                      Float
   // MVP fields
-  signalScore   Decimal? @db.Decimal(3, 2)
-  pnl           Decimal  @default(0) @db.Decimal(10, 2)
+  signalScore               Decimal?  @db.Decimal(3, 2)
+  pnl                       Decimal   @default(0) @db.Decimal(10, 2)
   // Attribution fields for metrics pipeline
-  sourceType    String   @default("UNKNOWN") // 'MANUAL' | 'TEMPLATE' | 'CUSTOM_RULE' | 'ML_SIGNAL' | 'REBALANCE' | 'UNKNOWN'
-  sourceId      String?  // templateId, botId, strategyId, userActionId
-  isManual      Boolean  @default(false) // Legacy flag for backward compatibility
-  createdAt     DateTime  @default(now())
+  sourceType                String    @default("UNKNOWN") // 'MANUAL' | 'TEMPLATE' | 'CUSTOM_RULE' | 'ML_SIGNAL' | 'REBALANCE' | 'UNKNOWN'
+  sourceId                  String? // templateId, botId, strategyId, userActionId
+  isManual                  Boolean   @default(false) // Legacy flag for backward compatibility
+  createdAt                 DateTime  @default(now())
 
-  portfolio  Portfolio   @relation(fields: [portfolioId], references: [id])
-  strategy   Strategy?   @relation(fields: [strategyId], references: [id])
-  prediction Prediction? @relation(fields: [predictionId], references: [id])
-  bot        Bot?        @relation(fields: [botId], references: [id])
-  botRun     BotRun?     @relation(fields: [botRunId], references: [id])
+  portfolio  Portfolio        @relation(fields: [portfolioId], references: [id])
+  strategy   Strategy?        @relation(fields: [strategyId], references: [id])
+  prediction Prediction?      @relation(fields: [predictionId], references: [id])
+  bot        Bot?             @relation(fields: [botId], references: [id])
+  botRun     BotRun?          @relation(fields: [botRunId], references: [id])
   events     BotEvent[]
   audits     ExecutionAudit[]
 
@@ -319,11 +319,11 @@ model Execution {
   @@index([ticker, createdAt])
   @@index([strategyId])
   @@index([botId, createdAt])
-  @@index([status, lockedAt])          // worker claim query
-  @@index([botId, status])             // platform aggregation: filled executions per bot
-  @@index([botId, ticker, status])     // bot engine inflight check (DB fallback)
-  @@index([status, filledAt])          // daily loss rule: today's fills
-  @@index([createdAt, id])             // cursor pagination
+  @@index([status, lockedAt]) // worker claim query
+  @@index([botId, status]) // platform aggregation: filled executions per bot
+  @@index([botId, ticker, status]) // bot engine inflight check (DB fallback)
+  @@index([status, filledAt]) // daily loss rule: today's fills
+  @@index([createdAt, id]) // cursor pagination
   @@index([userId])
   @@index([brokerConnectionId])
   @@index([simulationContractVersion, status, simulationEligibleAt], map: "Execution_simulation_due_idx")
@@ -347,16 +347,16 @@ model ExecutionAudit {
 }
 
 model BrokerAccount {
-  id        String   @id @db.VarChar(191)
-  userId    String   @unique
-  broker    String   @default("alpaca")
-  apiKey    String
-  apiSecret String
-  paper     Boolean  @default(true)
-  status    String   @default("active") // active | error | disabled
+  id             String    @id @db.VarChar(191)
+  userId         String    @unique
+  broker         String    @default("alpaca")
+  apiKey         String
+  apiSecret      String
+  paper          Boolean   @default(true)
+  status         String    @default("active") // active | error | disabled
   lastVerifiedAt DateTime?
-  createdAt DateTime @default(now())
-  updatedAt DateTime @updatedAt
+  createdAt      DateTime  @default(now())
+  updatedAt      DateTime  @updatedAt
 
   @@index([userId])
   @@index([status])
@@ -391,7 +391,7 @@ model User {
   fullName              String
   role                  String                 @default("user") // user | operator | admin
   status                String                 @default("active") // active | suspended
-  riskSettings          Json?                  // User-specific risk limits and preferences
+  riskSettings          Json? // User-specific risk limits and preferences
   passwordResetHash     String?                @db.VarChar(64)
   passwordResetExpires  DateTime?
   createdAt             DateTime               @default(now())
@@ -427,29 +427,29 @@ model Subscription {
 }
 
 model WorkerStatus {
-  id         String   @id @db.VarChar(191)  // hostname-pid
-  lastSeen   DateTime
-  startedAt  DateTime @default(now())
-  queueLagMs Int?
-  lastRestOkAt DateTime?
-  lastWsOkAt DateTime?
+  id                    String    @id @db.VarChar(191) // hostname-pid
+  lastSeen              DateTime
+  startedAt             DateTime  @default(now())
+  queueLagMs            Int?
+  lastRestOkAt          DateTime?
+  lastWsOkAt            DateTime?
   lastCalendarRefreshAt DateTime?
-  health     Json?
+  health                Json?
 }
 
 // Daily market regime snapshots used by trend/regime bots.
 // Written by the API server (Alpha Engine integration) and read by the worker.
 model MarketRegime {
-  id        String   @id @default(cuid()) @db.VarChar(191)
-  symbol    String
-  asOf      DateTime // market day this snapshot represents (daily bar date)
-  regime    String   // "risk_on" | "risk_off"
-  score     Float?
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  symbol     String
+  asOf       DateTime // market day this snapshot represents (daily bar date)
+  regime     String // "risk_on" | "risk_off"
+  score      Float?
   priceClose Float?
-  sma20     Float?
-  sma200    Float?
+  sma20      Float?
+  sma200     Float?
   inputsJson Json?
-  createdAt DateTime @default(now())
+  createdAt  DateTime @default(now())
 
   @@unique([symbol, asOf])
   @@index([symbol, asOf(sort: Desc)])
@@ -458,17 +458,17 @@ model MarketRegime {
 // MVP Tables for Single User Operator Mode
 
 model BotRun {
-  id           Int      @id @default(autoincrement())
-  userId       String
-  startedAt    DateTime @default(now())
-  endedAt      DateTime?
-  status       String   @default("running") // running | completed | failed
-  signalCount  Int      @default(0)
-  executionCount Int    @default(0)
-  totalPnl     Decimal  @default(0) @db.Decimal(10, 2)
-  notes        String?
-  executions   Execution[]
-  createdAt    DateTime @default(now())
+  id             Int         @id @default(autoincrement())
+  userId         String
+  startedAt      DateTime    @default(now())
+  endedAt        DateTime?
+  status         String      @default("running") // running | completed | failed
+  signalCount    Int         @default(0)
+  executionCount Int         @default(0)
+  totalPnl       Decimal     @default(0) @db.Decimal(10, 2)
+  notes          String?
+  executions     Execution[]
+  createdAt      DateTime    @default(now())
 
   @@index([userId])
   @@index([status])
@@ -476,46 +476,46 @@ model BotRun {
 }
 
 model DailySnapshot {
-  id            Int      @id @default(autoincrement())
-  snapshotDate  DateTime @unique @db.Date
-  equity        Decimal  @db.Decimal(12, 2)
-  cash          Decimal  @db.Decimal(12, 2)
-  positionsValue Decimal @db.Decimal(12, 2)
-  dayPnl        Decimal  @default(0) @db.Decimal(10, 2)
-  totalTrades   Int      @default(0)
-  winningTrades Int      @default(0)
-  capturedAt    DateTime @default(now())
+  id             Int      @id @default(autoincrement())
+  snapshotDate   DateTime @unique @db.Date
+  equity         Decimal  @db.Decimal(12, 2)
+  cash           Decimal  @db.Decimal(12, 2)
+  positionsValue Decimal  @db.Decimal(12, 2)
+  dayPnl         Decimal  @default(0) @db.Decimal(10, 2)
+  totalTrades    Int      @default(0)
+  winningTrades  Int      @default(0)
+  capturedAt     DateTime @default(now())
 
   @@index([snapshotDate])
 }
 
 // Metrics Pipeline Tables
 model TradeMetricFact {
-  id                  String   @id @default(cuid()) @db.VarChar(191)
-  date                DateTime @db.Date
-  userId              String
-  botId               String?  @db.VarChar(191)
-  templateId          String?  @db.VarChar(191)
-  sourceExecutionId   String   @db.VarChar(191)  // Links to original execution
-  eventType           String   // 'fill' | 'deposit' | 'withdrawal' | 'transfer'
-  sourceType          String   // 'MANUAL' | 'TEMPLATE' | 'CUSTOM_RULE' | 'ML_SIGNAL' | 'REBALANCE' | 'UNKNOWN'
-  sourceId            String?  // templateId, botId, strategyId, userActionId
-  pnl                 Decimal  @db.Decimal(12, 2)
-  returnPct           Decimal  @db.Decimal(8, 4)
-  isWin               Boolean  @default(false)
-  capitalUsed         Decimal  @db.Decimal(12, 2)
-  holdingMinutes      Int
-  direction           String   // 'buy' | 'sell'
-  ticker              String
-  quantity            Float
-  entryPrice          Decimal  @db.Decimal(10, 4)
-  exitPrice           Decimal  @db.Decimal(10, 4)
-  dailyEquityReturn   Decimal  @db.Decimal(8, 6) // For proper Sharpe calculation
-  allocatedCapital    Decimal  @db.Decimal(12, 2) // Return denominator
-  cashFlowAmount      Decimal? @db.Decimal(12, 2) // For deposits/withdrawals
-  portfolioValue      Decimal? @db.Decimal(12, 2) // Portfolio value after event
-  processed           Boolean  @default(false) // Watermark replacement
-  createdAt           DateTime @default(now())
+  id                String   @id @default(cuid()) @db.VarChar(191)
+  date              DateTime @db.Date
+  userId            String
+  botId             String?  @db.VarChar(191)
+  templateId        String?  @db.VarChar(191)
+  sourceExecutionId String   @db.VarChar(191) // Links to original execution
+  eventType         String // 'fill' | 'deposit' | 'withdrawal' | 'transfer'
+  sourceType        String // 'MANUAL' | 'TEMPLATE' | 'CUSTOM_RULE' | 'ML_SIGNAL' | 'REBALANCE' | 'UNKNOWN'
+  sourceId          String? // templateId, botId, strategyId, userActionId
+  pnl               Decimal  @db.Decimal(12, 2)
+  returnPct         Decimal  @db.Decimal(8, 4)
+  isWin             Boolean  @default(false)
+  capitalUsed       Decimal  @db.Decimal(12, 2)
+  holdingMinutes    Int
+  direction         String // 'buy' | 'sell'
+  ticker            String
+  quantity          Float
+  entryPrice        Decimal  @db.Decimal(10, 4)
+  exitPrice         Decimal  @db.Decimal(10, 4)
+  dailyEquityReturn Decimal  @db.Decimal(8, 6) // For proper Sharpe calculation
+  allocatedCapital  Decimal  @db.Decimal(12, 2) // Return denominator
+  cashFlowAmount    Decimal? @db.Decimal(12, 2) // For deposits/withdrawals
+  portfolioValue    Decimal? @db.Decimal(12, 2) // Portfolio value after event
+  processed         Boolean  @default(false) // Watermark replacement
+  createdAt         DateTime @default(now())
 
   @@unique([sourceExecutionId])
   @@index([processed, createdAt])
@@ -526,95 +526,95 @@ model TradeMetricFact {
 }
 
 model TemplateMetricDay {
-  id                    String   @id @default(cuid()) @db.VarChar(191)
-  date                  DateTime @db.Date
-  templateId            String   @db.VarChar(191)
-  activeUsers           Int      @default(0)
-  activeBots            Int      @default(0)
-  totalTrades           Int      @default(0)
-  winningTrades         Int      @default(0)
-  totalPnl              Decimal  @default(0) @db.Decimal(12, 2)
-  totalReturn           Decimal  @default(0) @db.Decimal(8, 4)
-  avgWinRate            Decimal  @default(0) @db.Decimal(5, 2)
-  dailyEquityReturn     Decimal  @default(0) @db.Decimal(8, 6) // For Sharpe
-  maxDrawdown           Decimal  @default(0) @db.Decimal(5, 2)
-  startingEquity        Decimal  @default(0) @db.Decimal(12, 2) // Return denominator
-  avgDeployedCapital    Decimal  @default(0) @db.Decimal(12, 2)
-  dataQuality           String   @default("sufficient") // Data quality flag
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                 String   @id @default(cuid()) @db.VarChar(191)
+  date               DateTime @db.Date
+  templateId         String   @db.VarChar(191)
+  activeUsers        Int      @default(0)
+  activeBots         Int      @default(0)
+  totalTrades        Int      @default(0)
+  winningTrades      Int      @default(0)
+  totalPnl           Decimal  @default(0) @db.Decimal(12, 2)
+  totalReturn        Decimal  @default(0) @db.Decimal(8, 4)
+  avgWinRate         Decimal  @default(0) @db.Decimal(5, 2)
+  dailyEquityReturn  Decimal  @default(0) @db.Decimal(8, 6) // For Sharpe
+  maxDrawdown        Decimal  @default(0) @db.Decimal(5, 2)
+  startingEquity     Decimal  @default(0) @db.Decimal(12, 2) // Return denominator
+  avgDeployedCapital Decimal  @default(0) @db.Decimal(12, 2)
+  dataQuality        String   @default("sufficient") // Data quality flag
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
 
   @@unique([date, templateId])
   @@index([templateId, date])
 }
 
 model SiteMetricDay {
-  id                  String   @id @default(cuid()) @db.VarChar(191)
-  date                DateTime @db.Date @unique
-  usersActive         Int      @default(0)
-  templatesActive     Int      @default(0)
-  botsActive          Int      @default(0)
-  totalTrades         Int      @default(0)
-  grossPnl            Decimal  @default(0) @db.Decimal(12, 2)
-  totalVolume         Decimal  @default(0) @db.Decimal(15, 2)
-  newUsers            Int      @default(0)
-  churnedUsers        Int      @default(0)
-  systemDailyReturn   Decimal  @default(0) @db.Decimal(8, 6)
-  systemSharpe        Decimal  @default(0) @db.Decimal(5, 2)
-  totalDeployedCapital Decimal @default(0) @db.Decimal(15, 2)
+  id                   String   @id @default(cuid()) @db.VarChar(191)
+  date                 DateTime @unique @db.Date
+  usersActive          Int      @default(0)
+  templatesActive      Int      @default(0)
+  botsActive           Int      @default(0)
+  totalTrades          Int      @default(0)
+  grossPnl             Decimal  @default(0) @db.Decimal(12, 2)
+  totalVolume          Decimal  @default(0) @db.Decimal(15, 2)
+  newUsers             Int      @default(0)
+  churnedUsers         Int      @default(0)
+  systemDailyReturn    Decimal  @default(0) @db.Decimal(8, 6)
+  systemSharpe         Decimal  @default(0) @db.Decimal(5, 2)
+  totalDeployedCapital Decimal  @default(0) @db.Decimal(15, 2)
 
   @@index([date])
 }
 
 // Worker-refreshed current metrics table (MySQL-friendly)
 model TemplateMetricCurrent {
-  id                  String   @id @default(cuid()) @db.VarChar(191)
-  templateId          String   @unique @db.VarChar(191)
-  totalTrades         Int      @default(0)
-  winningTrades       Int      @default(0)
-  totalPnl            Decimal  @default(0) @db.Decimal(12, 2)
-  annualReturn        Decimal  @default(0) @db.Decimal(8, 4) // Based on allocated capital
-  winRate             Decimal  @default(0) @db.Decimal(5, 2)
-  sharpeRatio         Decimal  @default(0) @db.Decimal(5, 2) // Not computed (P7): no equity-return series here; kept for history
-  maxDrawdown         Decimal  @default(0) @db.Decimal(5, 2)
-  activeUsers         Int      @default(0)
-  last30dReturn       Decimal  @default(0) @db.Decimal(8, 4)
-  avgDeployedCapital  Decimal  @default(0) @db.Decimal(12, 2)
-  dataQuality         String   @default("insufficient_data") // Truth label
-  lastUpdated         DateTime @default(now())
+  id                 String   @id @default(cuid()) @db.VarChar(191)
+  templateId         String   @unique @db.VarChar(191)
+  totalTrades        Int      @default(0)
+  winningTrades      Int      @default(0)
+  totalPnl           Decimal  @default(0) @db.Decimal(12, 2)
+  annualReturn       Decimal  @default(0) @db.Decimal(8, 4) // Based on allocated capital
+  winRate            Decimal  @default(0) @db.Decimal(5, 2)
+  sharpeRatio        Decimal  @default(0) @db.Decimal(5, 2) // Not computed (P7): no equity-return series here; kept for history
+  maxDrawdown        Decimal  @default(0) @db.Decimal(5, 2)
+  activeUsers        Int      @default(0)
+  last30dReturn      Decimal  @default(0) @db.Decimal(8, 4)
+  avgDeployedCapital Decimal  @default(0) @db.Decimal(12, 2)
+  dataQuality        String   @default("insufficient_data") // Truth label
+  lastUpdated        DateTime @default(now())
 
   @@index([templateId])
 }
 
 // Worker watermark tracking
 model MetricWatermark {
-  id                  String   @id @default(cuid()) @db.VarChar(191)
-  metricType          String   // 'template', 'site', 'user'
-  lastProcessedAt     DateTime @default(now())
-  lastProcessedId     String?  @db.VarChar(191)
-  isDirty             Boolean  @default(false) // For nightly recalculation
-  createdAt           DateTime @default(now())
-  updatedAt           DateTime @updatedAt
+  id              String   @id @default(cuid()) @db.VarChar(191)
+  metricType      String // 'template', 'site', 'user'
+  lastProcessedAt DateTime @default(now())
+  lastProcessedId String?  @db.VarChar(191)
+  isDirty         Boolean  @default(false) // For nightly recalculation
+  createdAt       DateTime @default(now())
+  updatedAt       DateTime @updatedAt
 
   @@unique([metricType])
 }
 
 // Live quote cache from worker - enables server to access real-time prices
 model LiveQuote {
-  ticker      String   @id @db.VarChar(191)
+  ticker      String    @id @db.VarChar(191)
   bid         Float?
   ask         Float?
   last        Float
   changePct   Float?
   volume      Float?
-  updatedAt   DateTime @default(now())
-  source      String   @default("worker") // worker | alpha-engine | manual
-  feed        String   @default("alpaca")  // alpaca | yahoo | polygon
+  updatedAt   DateTime  @default(now())
+  source      String    @default("worker") // worker | alpha-engine | manual
+  feed        String    @default("alpaca") // alpaca | yahoo | polygon
   observedAt  DateTime? // Provider observation; null means legacy timestamp is unverified
   receivedAt  DateTime?
   persistedAt DateTime?
-  priceKind   String?  @db.VarChar(32)
-  ageMs       Int      @default(0)       // Age from source in milliseconds
+  priceKind   String?   @db.VarChar(32)
+  ageMs       Int       @default(0) // Age from source in milliseconds
 
   @@index([updatedAt])
   @@index([source])
@@ -666,11 +666,11 @@ model CoreSecurity {
 
 // Execution reservations for atomic risk management
 model ExecutionReservation {
-  id          String   @id @db.VarChar(191)
-  portfolioId String   @db.VarChar(191)
-  status      String   @default("active") // active | released | expired
+  id          String    @id @db.VarChar(191)
+  portfolioId String    @db.VarChar(191)
+  status      String    @default("active") // active | released | expired
   expiresAt   DateTime
-  createdAt   DateTime @default(now())
+  createdAt   DateTime  @default(now())
   releasedAt  DateTime?
 
   @@index([portfolioId, status])
@@ -696,15 +696,15 @@ model EquityPeak {
 
 // Cached correlation matrix for performance
 model CorrelationCache {
-  id             String   @id @default(cuid()) @db.VarChar(191)
-  ticker1        String
-  ticker2        String
-  correlation    Decimal  @db.Decimal(10, 6)
-  calculatedAt   DateTime
-  dataPoints     Int
-  periodDays     Int      @default(30)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id           String   @id @default(cuid()) @db.VarChar(191)
+  ticker1      String
+  ticker2      String
+  correlation  Decimal  @db.Decimal(10, 6)
+  calculatedAt DateTime
+  dataPoints   Int
+  periodDays   Int      @default(30)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
 
   @@unique([ticker1, ticker2, periodDays])
   @@index([ticker1])
@@ -715,13 +715,13 @@ model CorrelationCache {
 
 // Sector exposure limits
 model SectorExposureLimit {
-  id                    String   @id @default(cuid()) @db.VarChar(191)
-  portfolioId           String   @db.VarChar(191)
-  sector                String
-  maxExposurePercent    Decimal  @db.Decimal(5, 2)
-  currentExposurePercent Decimal  @db.Decimal(5, 2) @default(0)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default(cuid()) @db.VarChar(191)
+  portfolioId            String   @db.VarChar(191)
+  sector                 String
+  maxExposurePercent     Decimal  @db.Decimal(5, 2)
+  currentExposurePercent Decimal  @default(0) @db.Decimal(5, 2)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@unique([portfolioId, sector])
   @@index([portfolioId])
@@ -730,13 +730,13 @@ model SectorExposureLimit {
 
 // Ticker concentration limits
 model TickerConcentrationLimit {
-  id                    String   @id @default(cuid()) @db.VarChar(191)
-  portfolioId           String   @db.VarChar(191)
-  ticker                String
-  maxExposurePercent    Decimal  @db.Decimal(5, 2)
-  currentExposurePercent Decimal  @db.Decimal(5, 2) @default(0)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
+  id                     String   @id @default(cuid()) @db.VarChar(191)
+  portfolioId            String   @db.VarChar(191)
+  ticker                 String
+  maxExposurePercent     Decimal  @db.Decimal(5, 2)
+  currentExposurePercent Decimal  @default(0) @db.Decimal(5, 2)
+  createdAt              DateTime @default(now())
+  updatedAt              DateTime @updatedAt
 
   @@unique([portfolioId, ticker])
   @@index([portfolioId])
@@ -750,15 +750,15 @@ model BacktestRun {
   id                String    @id @db.VarChar(191)
   userId            String    @db.VarChar(191)
   botId             String?   @db.VarChar(191)
-  status            String    @db.VarChar(32)    // queued | running | succeeded | failed
+  status            String    @db.VarChar(32) // queued | running | succeeded | failed
   activeKey         String?   @unique @db.VarChar(191)
   name              String?   @db.VarChar(191)
   symbols           Json
   startDate         String    @db.VarChar(10)
   endDate           String    @db.VarChar(10)
-  executionModel    String    @db.VarChar(32)    // next_open | same_close
+  executionModel    String    @db.VarChar(32) // next_open | same_close
   riskPolicyVersion String    @db.VarChar(64)
-  configSnapshot    Json                         // immutable: bot config, enabled rules, owner risk settings, restrict mode
+  configSnapshot    Json // immutable: bot config, enabled rules, owner risk settings, restrict mode
   configHash        String    @db.VarChar(64)
   dataFingerprint   String?   @db.VarChar(64)
   dataIssues        Json?
@@ -776,13 +776,13 @@ model BacktestRun {
 // A platform strategy as tested: the template's rules and config plus the standardized test
 // parameters, content-addressed. Results never move to a different version.
 model StrategyVersion {
-  id               String   @id @db.VarChar(64)   // sv_<sha256 prefix> of the definition
-  templateId       String   @db.VarChar(191)
-  definition       Json                           // { config, rules, parameters, standard }
-  backtestable     Boolean
-  reason           String?  @db.VarChar(300)      // why not, when not backtestable
-  firstSession     String   @db.VarChar(10)       // last completed session when first published
-  createdAt        DateTime @default(now())
+  id           String   @id @db.VarChar(64) // sv_<sha256 prefix> of the definition
+  templateId   String   @db.VarChar(191)
+  definition   Json // { config, rules, parameters, standard }
+  backtestable Boolean
+  reason       String?  @db.VarChar(300) // why not, when not backtestable
+  firstSession String   @db.VarChar(10) // last completed session when first published
+  createdAt    DateTime @default(now())
 
   @@index([templateId, createdAt])
 }
@@ -793,16 +793,16 @@ model StrategyEvidence {
   strategyVersionId String   @db.VarChar(64)
   templateId        String   @db.VarChar(191)
   symbol            String   @db.VarChar(16)
-  window            String   @db.VarChar(16)      // 5Y | 1Y | forward
+  window            String   @db.VarChar(16) // 5Y | 1Y | forward
   startDate         String?  @db.VarChar(10)
   endDate           String   @db.VarChar(10)
-  status            String   @db.VarChar(32)      // ok | not_backtestable | no_data | awaiting_sessions
+  status            String   @db.VarChar(32) // ok | not_backtestable | no_data | awaiting_sessions
   reason            String?  @db.VarChar(300)
   executionModel    String   @db.VarChar(32)
   riskPolicyVersion String   @db.VarChar(64)
   dataFingerprint   String?  @db.VarChar(64)
-  parameters        Json?                          // resolved standardized parameters (e.g. trigger price)
-  results           Json?                          // metrics, buyAndHold, curve (downsampled), skips, issues
+  parameters        Json? // resolved standardized parameters (e.g. trigger price)
+  results           Json? // metrics, buyAndHold, curve (downsampled), skips, issues
   createdAt         DateTime @default(now())
 
   @@unique([strategyVersionId, symbol, window, endDate])
@@ -812,33 +812,33 @@ model StrategyEvidence {
 // Atomic monthly AI spend reservations; deliberately independent of billing.
 // Budget scopes are platform, bot, and personal user.
 model AiUsageBucket {
-  id             String   @id @db.VarChar(191)
-  period         String   @db.VarChar(7)
-  budgetCents    Int
-  reservedCents  Int      @default(0)
-  spentCents     Int      @default(0)
-  createdAt      DateTime @default(now())
-  updatedAt      DateTime @updatedAt
+  id            String   @id @db.VarChar(191)
+  period        String   @db.VarChar(7)
+  budgetCents   Int
+  reservedCents Int      @default(0)
+  spentCents    Int      @default(0)
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
 
   @@index([period])
 }
 
 model AiUsageCall {
-  id             String   @id @db.VarChar(191)
-  botId          String   @db.VarChar(191)
-  userId         String?  @db.VarChar(191)
-  cycleId        String?  @db.VarChar(191)
-  period         String   @db.VarChar(7)
-  jobKey         String   @db.VarChar(191)
-  model          String   @db.VarChar(80)
-  status         String   @db.VarChar(30)
-  reservedCents  Int
-  actualCents    Int?
-  promptTokens   Int?
-  outputTokens   Int?
-  failure        String?  @db.VarChar(191)
-  createdAt      DateTime @default(now())
-  completedAt    DateTime?
+  id            String    @id @db.VarChar(191)
+  botId         String    @db.VarChar(191)
+  userId        String?   @db.VarChar(191)
+  cycleId       String?   @db.VarChar(191)
+  period        String    @db.VarChar(7)
+  jobKey        String    @db.VarChar(191)
+  model         String    @db.VarChar(80)
+  status        String    @db.VarChar(30)
+  reservedCents Int
+  actualCents   Int?
+  promptTokens  Int?
+  outputTokens  Int?
+  failure       String?   @db.VarChar(191)
+  createdAt     DateTime  @default(now())
+  completedAt   DateTime?
 
   @@index([botId, period])
   @@index([userId, period])
@@ -849,52 +849,55 @@ model AiUsageCall {
 // RP-01: user-owned research-only partner (no trading authority).
 
 model ResearchPartner {
-  id                    String   @id @default(cuid()) @db.VarChar(191)
-  userId                String   @db.VarChar(191)
-  name                  String   @db.VarChar(120)
-  status                String   @default("draft") @db.VarChar(16)
-  currentMandateVersion Int      @default(1)
-  currentConfigurationVersionId String? @db.VarChar(191)
-  createdAt             DateTime @default(now())
-  updatedAt             DateTime @updatedAt
-  archivedAt            DateTime?
-  mandates              ResearchMandateVersion[]
-  configurations        AgentConfigurationVersion[]
-  sessions              ResearchSession[]
-  dialogues             ResearchMandateDialogue[]
-  conversationDrafts    ResearchConversationDraft[]
-  theses                ResearchThesis[]
-  paperStrategies        ResearchPaperStrategy[]
-  monitors               ResearchMonitor[]
+  id                            String                      @id @default(cuid()) @db.VarChar(191)
+  userId                        String                      @db.VarChar(191)
+  name                          String                      @db.VarChar(120)
+  status                        String                      @default("draft") @db.VarChar(16)
+  currentMandateVersion         Int                         @default(1)
+  currentConfigurationVersionId String?                     @db.VarChar(191)
+  createdAt                     DateTime                    @default(now())
+  updatedAt                     DateTime                    @updatedAt
+  archivedAt                    DateTime?
+  mandates                      ResearchMandateVersion[]
+  configurations                AgentConfigurationVersion[]
+  sessions                      ResearchSession[]
+  dialogues                     ResearchMandateDialogue[]
+  conversationDrafts            ResearchConversationDraft[]
+  theses                        ResearchThesis[]
+  paperStrategies               ResearchPaperStrategy[]
+  monitors                      ResearchMonitor[]
+
   @@index([userId, status, createdAt])
 }
 
 /// Bounded interpretation state; no trade, approval, or execution authority.
 model ResearchConversationDraft {
-  id          String   @id @default(cuid()) @db.VarChar(191)
-  partnerId   String   @db.VarChar(191)
-  sessionId   String?  @db.VarChar(191)
+  id             String          @id @default(cuid()) @db.VarChar(191)
+  partnerId      String          @db.VarChar(191)
+  sessionId      String?         @db.VarChar(191)
   mandateVersion Int
-  revision    Int      @default(1)
-  requestText String   @db.Text
-  answerText  String?  @db.Text
-  proposal    Json
-  status      String   @default("pending") @db.VarChar(24)
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  partner     ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  revision       Int             @default(1)
+  requestText    String          @db.Text
+  answerText     String?         @db.Text
+  proposal       Json
+  status         String          @default("pending") @db.VarChar(24)
+  createdAt      DateTime        @default(now())
+  updatedAt      DateTime        @updatedAt
+  partner        ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
   @@index([partnerId, updatedAt])
   @@index([partnerId, status, updatedAt])
 }
 
 model ResearchMandateVersion {
-  id        String   @id @default(cuid()) @db.VarChar(191)
-  partnerId String   @db.VarChar(191)
+  id        String          @id @default(cuid()) @db.VarChar(191)
+  partnerId String          @db.VarChar(191)
   version   Int
   content   Json
-  createdBy String   @db.VarChar(191)
-  createdAt DateTime @default(now())
+  createdBy String          @db.VarChar(191)
+  createdAt DateTime        @default(now())
   partner   ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
   @@unique([partnerId, version])
   @@index([partnerId, createdAt])
 }
@@ -902,14 +905,14 @@ model ResearchMandateVersion {
 /// Immutable intelligence configuration, separate from ResearchMandateVersion.
 /// Content selects sources, tools, personality, and methodology.
 model AgentConfigurationVersion {
-  id                         String   @id @default(cuid()) @db.VarChar(191)
-  partnerId                  String   @db.VarChar(191)
+  id                         String            @id @default(cuid()) @db.VarChar(191)
+  partnerId                  String            @db.VarChar(191)
   version                    Int
-  baseConfigurationVersionId String?  @db.VarChar(191)
+  baseConfigurationVersionId String?           @db.VarChar(191)
   content                    Json
-  createdBy                  String   @db.VarChar(191)
-  createdAt                  DateTime @default(now())
-  partner                    ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  createdBy                  String            @db.VarChar(191)
+  createdAt                  DateTime          @default(now())
+  partner                    ResearchPartner   @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   sessions                   ResearchSession[]
 
   @@unique([partnerId, version])
@@ -917,23 +920,24 @@ model AgentConfigurationVersion {
 }
 
 model ResearchSession {
-  id             String    @id @default(cuid()) @db.VarChar(191)
-  partnerId      String    @db.VarChar(191)
-  parentSessionId String?  @db.VarChar(191)
-  mandateVersion Int
-  configurationVersionId String? @db.VarChar(191)
-  viewerUserId   String?   @db.VarChar(191)
-  admissionKey   String?   @unique @db.VarChar(191)
-  question       String    @db.Text
-  status         String    @default("queued") @db.VarChar(20)
-  report         Json?
-  error          String?   @db.VarChar(500)
-  createdAt      DateTime  @default(now())
-  completedAt    DateTime?
-  partner        ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  configuration  AgentConfigurationVersion? @relation(fields: [configurationVersionId], references: [id], onDelete: Restrict)
-  messages       ResearchMessage[]
-  thesisAssessments ResearchThesisAssessment[]
+  id                     String                     @id @default(cuid()) @db.VarChar(191)
+  partnerId              String                     @db.VarChar(191)
+  parentSessionId        String?                    @db.VarChar(191)
+  mandateVersion         Int
+  configurationVersionId String?                    @db.VarChar(191)
+  viewerUserId           String?                    @db.VarChar(191)
+  admissionKey           String?                    @unique @db.VarChar(191)
+  question               String                     @db.Text
+  status                 String                     @default("queued") @db.VarChar(20)
+  report                 Json?
+  error                  String?                    @db.VarChar(500)
+  createdAt              DateTime                   @default(now())
+  completedAt            DateTime?
+  partner                ResearchPartner            @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  configuration          AgentConfigurationVersion? @relation(fields: [configurationVersionId], references: [id], onDelete: Restrict)
+  messages               ResearchMessage[]
+  thesisAssessments      ResearchThesisAssessment[]
+
   @@index([partnerId, createdAt])
   @@index([partnerId, viewerUserId, createdAt])
   @@index([parentSessionId])
@@ -942,13 +946,14 @@ model ResearchSession {
 }
 
 model ResearchMessage {
-  id        String   @id @default(cuid()) @db.VarChar(191)
-  sessionId String   @db.VarChar(191)
-  role      String   @db.VarChar(16)
-  content   String   @db.Text
+  id        String          @id @default(cuid()) @db.VarChar(191)
+  sessionId String          @db.VarChar(191)
+  role      String          @db.VarChar(16)
+  content   String          @db.Text
   sources   Json?
-  createdAt DateTime @default(now())
+  createdAt DateTime        @default(now())
   session   ResearchSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
   @@index([sessionId, createdAt])
 }
 
@@ -964,31 +969,34 @@ model ResearchMandateDialogue {
   updatedAt   DateTime @updatedAt
 
   partner ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+
   @@index([partnerId, updatedAt])
 }
 
 model ResearchThesis {
   id        String   @id @default(cuid()) @db.VarChar(191)
   partnerId String   @db.VarChar(191)
-  statement String  @db.VarChar(600)
+  statement String   @db.VarChar(600)
   createdAt DateTime @default(now())
 
-  partner ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  partner     ResearchPartner            @relation(fields: [partnerId], references: [id], onDelete: Restrict)
   assessments ResearchThesisAssessment[]
+
   @@index([partnerId, createdAt])
 }
 
 model ResearchThesisAssessment {
-  id         String   @id @default(cuid()) @db.VarChar(191)
-  thesisId   String   @db.VarChar(191)
-  sessionId  String   @db.VarChar(191)
-  claim      String   @db.VarChar(500)
-  assessment String   @db.VarChar(24)
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  thesisId    String   @db.VarChar(191)
+  sessionId   String   @db.VarChar(191)
+  claim       String   @db.VarChar(500)
+  assessment  String   @db.VarChar(24)
   evidenceIds Json
-  recordedAt DateTime @default(now())
+  recordedAt  DateTime @default(now())
 
-  thesis ResearchThesis @relation(fields: [thesisId], references: [id], onDelete: Restrict)
+  thesis  ResearchThesis  @relation(fields: [thesisId], references: [id], onDelete: Restrict)
   session ResearchSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
+
   @@unique([thesisId, sessionId])
   @@index([sessionId])
   @@index([thesisId, recordedAt])
@@ -1003,44 +1011,49 @@ model ResearchPaperStrategy {
   createdAt      DateTime @default(now())
   updatedAt      DateTime @updatedAt
 
-  partner ResearchPartner @relation(fields: [partnerId], references: [id], onDelete: Restrict)
-  versions ResearchPaperStrategyVersion[]
-  backtests ResearchPaperBacktest[]
+  partner         ResearchPartner                @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  versions        ResearchPaperStrategyVersion[]
+  backtests       ResearchPaperBacktest[]
   paperActivation ResearchPaperActivation?
+
   @@index([partnerId, createdAt])
 }
+
 model ResearchPaperStrategyVersion {
-  id          String   @id @default(cuid()) @db.VarChar(191)
-  strategyId  String   @db.VarChar(191)
-  version     Int
-  definition  Json
-  provenance  Json?
-  createdAt   DateTime @default(now())
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  strategyId String   @db.VarChar(191)
+  version    Int
+  definition Json
+  provenance Json?
+  createdAt  DateTime @default(now())
 
   strategy ResearchPaperStrategy @relation(fields: [strategyId], references: [id], onDelete: Restrict)
+
   @@unique([strategyId, version])
 }
 
 model ResearchMonitor {
-  id              String   @id @default(cuid()) @db.VarChar(191)
-  partnerId       String   @db.VarChar(191)
-  name            String   @db.VarChar(120)
-  status          String   @default("active") @db.VarChar(16)
-  cadence         String   @default("daily") @db.VarChar(16)
+  id              String    @id @default(cuid()) @db.VarChar(191)
+  partnerId       String    @db.VarChar(191)
+  name            String    @db.VarChar(120)
+  status          String    @default("active") @db.VarChar(16)
+  cadence         String    @default("daily") @db.VarChar(16)
   symbols         Json
   seenHashes      Json
-  lastFingerprint String?  @db.VarChar(191)
+  lastFingerprint String?   @db.VarChar(191)
   nextCheckAt     DateTime
   lastCheckedAt   DateTime?
-  lastError       String?  @db.VarChar(500)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  lastError       String?   @db.VarChar(500)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
 
-  partner ResearchPartner @relation(fields:[partnerId], references:[id], onDelete:Restrict)
-  events ResearchMonitorEvent[]
+  partner ResearchPartner        @relation(fields: [partnerId], references: [id], onDelete: Restrict)
+  events  ResearchMonitorEvent[]
+
   @@index([partnerId, createdAt])
   @@index([status, nextCheckAt])
 }
+
 model ResearchMonitorEvent {
   id        String   @id @default(cuid()) @db.VarChar(191)
   monitorId String   @db.VarChar(191)
@@ -1048,45 +1061,48 @@ model ResearchMonitorEvent {
   payload   Json
   createdAt DateTime @default(now())
 
-  monitor ResearchMonitor @relation(fields:[monitorId], references:[id], onDelete:Restrict)
+  monitor ResearchMonitor @relation(fields: [monitorId], references: [id], onDelete: Restrict)
+
   @@index([monitorId, createdAt])
 }
 
 model ResearchPaperBacktest {
-  id            String @id @default(cuid()) @db.VarChar(191)
-  strategyId    String @db.VarChar(191)
-  version       Int
-  startSession  String @db.VarChar(10)
-  endSession    String @db.VarChar(10)
-  result        Json
-  createdAt     DateTime @default(now())
-  strategy      ResearchPaperStrategy @relation(fields: [strategyId], references: [id], onDelete: Restrict)
+  id           String                @id @default(cuid()) @db.VarChar(191)
+  strategyId   String                @db.VarChar(191)
+  version      Int
+  startSession String                @db.VarChar(10)
+  endSession   String                @db.VarChar(10)
+  result       Json
+  createdAt    DateTime              @default(now())
+  strategy     ResearchPaperStrategy @relation(fields: [strategyId], references: [id], onDelete: Restrict)
+
   @@index([strategyId, createdAt])
 }
 
 model ResearchPaperActivation {
-  id          String @id @default(cuid()) @db.VarChar(191)
-  strategyId  String @unique @db.VarChar(191)
-  version     Int
-  status      String @default("active") @db.VarChar(16)
-  revision    Int @default(0)
-  lastSession String? @db.VarChar(10)
-  initialSession String @db.VarChar(10)
-  state       Json
-  createdAt   DateTime @default(now())
-  updatedAt   DateTime @updatedAt
-  strategy    ResearchPaperStrategy @relation(fields:[strategyId],references:[id],onDelete:Restrict)
-  cycles      ResearchPaperCycle[]
+  id             String                @id @default(cuid()) @db.VarChar(191)
+  strategyId     String                @unique @db.VarChar(191)
+  version        Int
+  status         String                @default("active") @db.VarChar(16)
+  revision       Int                   @default(0)
+  lastSession    String?               @db.VarChar(10)
+  initialSession String                @db.VarChar(10)
+  state          Json
+  createdAt      DateTime              @default(now())
+  updatedAt      DateTime              @updatedAt
+  strategy       ResearchPaperStrategy @relation(fields: [strategyId], references: [id], onDelete: Restrict)
+  cycles         ResearchPaperCycle[]
 }
 
 model ResearchPaperCycle {
-  id           String @id @default(cuid()) @db.VarChar(191)
-  activationId String @db.VarChar(191)
-  session      String @db.VarChar(10)
+  id           String                  @id @default(cuid()) @db.VarChar(191)
+  activationId String                  @db.VarChar(191)
+  session      String                  @db.VarChar(10)
   result       Json
-  createdAt    DateTime @default(now())
-  activation   ResearchPaperActivation @relation(fields:[activationId],references:[id],onDelete:Restrict)
-  @@unique([activationId,session])
+  createdAt    DateTime                @default(now())
+  activation   ResearchPaperActivation @relation(fields: [activationId], references: [id], onDelete: Restrict)
+
+  @@unique([activationId, session])
 }
 
 model CopilotProposal {
@@ -1219,7 +1235,7 @@ model PortfolioCapitalReservation {
   executionId        String?  @unique @db.VarChar(191)
   ownerType          String   @db.VarChar(32) // bot | manual_platform
   ownerId            String   @db.VarChar(191)
-  side               String   @db.VarChar(8)  // buy | sell
+  side               String   @db.VarChar(8) // buy | sell
   symbol             String   @db.VarChar(24)
   reservedCashMicros BigInt   @default(0)
   reservedQtyMicros  BigInt   @default(0)
@@ -1243,15 +1259,15 @@ model PublicProfile {
   primaryOwnerKey          String?   @unique @db.VarChar(191) // Set to ownerUserId iff profileKind == 'member'
   handle                   String    @unique @db.VarChar(64)
   displayName              String    @db.VarChar(120)
-  profileKind              String    @db.VarChar(32)          // platform_personality | member | agent
+  profileKind              String    @db.VarChar(32) // platform_personality | member | agent
   visibility               String    @default("private") @db.VarChar(16) // private | public
   headline                 String?   @db.VarChar(240)
   philosophy               String?   @db.Text
   methodologyTags          Json
   researchPartnerId        String?   @unique @db.VarChar(191) // Opaque ref to ResearchPartner.id
-  publishedAgentSnapshotId String?   @db.VarChar(64)          // Ref to PublishedAgentSnapshot.id
+  publishedAgentSnapshotId String?   @db.VarChar(64) // Ref to PublishedAgentSnapshot.id
   featuredScheduleId       String?   @db.VarChar(191)
-  featuredPortfolioId      String?   @db.VarChar(191)         // Opaque ref to Portfolio.id
+  featuredPortfolioId      String?   @db.VarChar(191) // Opaque ref to Portfolio.id
   broadcasting             Boolean   @default(false)
   broadcastingSince        DateTime?
   status                   String    @default("active") @db.VarChar(16) // active | archived
@@ -1260,11 +1276,11 @@ model PublicProfile {
   updatedAt                DateTime  @updatedAt
   archivedAt               DateTime?
 
-  follows      ProfileFollow[]
-  schedules    SchedulePackage[]
-  publications PublicResearchPublication[]
+  follows          ProfileFollow[]
+  schedules        SchedulePackage[]
+  publications     PublicResearchPublication[]
   personalitySyncs PersonalitySync[]
-  buyLists     BuyList[]
+  buyLists         BuyList[]
 
   @@index([ownerUserId, status, createdAt])
   @@index([visibility, profileKind, status])
@@ -1338,21 +1354,21 @@ model BuyList {
 }
 
 model BuyListVersion {
-  id               String   @id @db.VarChar(64)
-  buyListId        String   @db.VarChar(191)
+  id               String    @id @db.VarChar(64)
+  buyListId        String    @db.VarChar(191)
   version          Int
-  contentHash      String   @db.VarChar(64)
-  name             String   @db.VarChar(120)
-  description      String   @db.VarChar(600)
-  listKind         String   @default("buy") @db.VarChar(8)
+  contentHash      String    @db.VarChar(64)
+  name             String    @db.VarChar(120)
+  description      String    @db.VarChar(600)
+  listKind         String    @default("buy") @db.VarChar(8)
   lines            Json
   totalValueMicros BigInt
-  sourceKind       String   @db.VarChar(24)
+  sourceKind       String    @db.VarChar(24)
   snapshotAt       DateTime?
-  createdBy        String   @db.VarChar(191)
-  createdAt        DateTime @default(now())
+  createdBy        String    @db.VarChar(191)
+  createdAt        DateTime  @default(now())
 
-  buyList    BuyList  @relation(fields: [buyListId], references: [id], onDelete: Restrict)
+  buyList     BuyList   @relation(fields: [buyListId], references: [id], onDelete: Restrict)
   publishedAs BuyList[] @relation("PublishedBuyList")
 
   @@unique([buyListId, version])
@@ -1375,12 +1391,12 @@ model SavedBuyList {
 // AgentConfigurationVersion + ResearchMandateVersion reference tuple.
 // Exposes sanitized portable config without leaking private ResearchPartner records.
 model PublishedAgentSnapshot {
-  id                           String   @id @db.VarChar(64)        // pas_<sha256 prefix>
+  id                           String   @id @db.VarChar(64) // pas_<sha256 prefix>
   ownerUserId                  String   @db.VarChar(191)
-  sourceResearchPartnerId      String   @db.VarChar(191)           // Opaque provenance: ResearchPartner.id
-  sourceConfigurationVersionId String?  @db.VarChar(191)           // Opaque provenance: AgentConfigurationVersion.id
-  sourceMandateVersionId       String   @db.VarChar(191)           // Opaque provenance: ResearchMandateVersion.id
-  sourceMandateVersion         Int                                 // Legacy integer mandate version compatibility
+  sourceResearchPartnerId      String   @db.VarChar(191) // Opaque provenance: ResearchPartner.id
+  sourceConfigurationVersionId String?  @db.VarChar(191) // Opaque provenance: AgentConfigurationVersion.id
+  sourceMandateVersionId       String   @db.VarChar(191) // Opaque provenance: ResearchMandateVersion.id
+  sourceMandateVersion         Int // Legacy integer mandate version compatibility
   includesMandate              Boolean  @default(false)
   schemaVersion                String   @db.VarChar(16)
   contentHash                  String   @unique @db.VarChar(64)
@@ -1400,8 +1416,8 @@ model PublicResearchPublication {
   scheduleVersionId        String?  @db.VarChar(64)
   slotKey                  String?  @db.VarChar(80)
   publishedAgentSnapshotId String?  @db.VarChar(64)
-  sourceKind               String   @db.VarChar(32)           // research_session | bot_research_bundle
-  sourceRefId              String   @db.VarChar(191)          // Opaque ref to ResearchSession.id or BotEvent.id
+  sourceKind               String   @db.VarChar(32) // research_session | bot_research_bundle
+  sourceRefId              String   @db.VarChar(191) // Opaque ref to ResearchSession.id or BotEvent.id
   sessionDate              String   @db.VarChar(10)
   headline                 String   @db.VarChar(240)
   summary                  String   @db.Text
@@ -1442,7 +1458,7 @@ model SchedulePackage {
 }
 
 model ScheduleVersion {
-  id                   String   @id @db.VarChar(64)           // schv_<sha256 prefix>
+  id                   String   @id @db.VarChar(64) // schv_<sha256 prefix>
   packageId            String   @db.VarChar(191)
   version              Int
   schemaVersion        String   @db.VarChar(16)
@@ -1464,13 +1480,13 @@ model ScheduleVersion {
 model ProgramInstallation {
   id                     String    @id @default(cuid()) @db.VarChar(191)
   userId                 String    @db.VarChar(191)
-  portfolioId            String    @db.VarChar(191)          // Opaque ref to single simulated Portfolio.id
+  portfolioId            String    @db.VarChar(191) // Opaque ref to single simulated Portfolio.id
   packageId              String    @db.VarChar(191)
   pinnedVersionId        String    @db.VarChar(64)
   pinnedVersionNumber    Int
   isCustomized           Boolean   @default(false)
   customization          Json?
-  agentBindings          Json?                                  // slotKey -> { agentId, configurationVersionId, mandateVersionId }
+  agentBindings          Json? // slotKey -> { agentId, configurationVersionId, mandateVersionId }
   approvalMode           String    @default("paper_veto_1s") @db.VarChar(24) // autopilot | paper_veto_1s | require_approval
   allocatedCapitalMicros BigInt
   status                 String    @default("active") @db.VarChar(24) // active | paused | archived
@@ -1490,42 +1506,44 @@ model ProgramInstallation {
 
 // Shared coverage policy; ownership remains in portfolios, bots and account watchlists.
 model MarketDataCoverage {
-  ticker String @id @db.VarChar(191)
-  active Boolean @default(true)
-  core Boolean @default(false)
-  holdings Boolean @default(false)
-  programs Boolean @default(false)
-  watchlists Boolean @default(false)
-  historyRequired Boolean @default(false)
-  researchRequired Boolean @default(false)
-  lastAttemptAt DateTime?
-  lastSuccessAt DateTime?
-  nextAttemptAt DateTime?
-  consecutiveFailures Int @default(0)
-  lastError String? @db.Text
-  historyThrough DateTime?
-  historyBars Int @default(0)
-  researchAvailable Boolean @default(false)
-  providerHealth Json?
+  ticker              String    @id @db.VarChar(191)
+  active              Boolean   @default(true)
+  core                Boolean   @default(false)
+  holdings            Boolean   @default(false)
+  programs            Boolean   @default(false)
+  watchlists          Boolean   @default(false)
+  historyRequired     Boolean   @default(false)
+  researchRequired    Boolean   @default(false)
+  lastAttemptAt       DateTime?
+  lastSuccessAt       DateTime?
+  nextAttemptAt       DateTime?
+  consecutiveFailures Int       @default(0)
+  lastError           String?   @db.Text
+  historyThrough      DateTime?
+  historyBars         Int       @default(0)
+  researchAvailable   Boolean   @default(false)
+  providerHealth      Json?
+
   @@index([active, nextAttemptAt])
 }
 
 model SecurityWatchlist {
-  userId String @db.VarChar(191)
-  ticker String @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  ticker    String   @db.VarChar(191)
   createdAt DateTime @default(now())
+
   @@id([userId, ticker])
   @@index([ticker])
 }
 
 model MarketDataJob {
-  id String @id @db.VarChar(191)
-  leaseOwner String? @db.VarChar(191)
-  engineHealth Json?
-  leaseUntil DateTime?
+  id            String    @id @db.VarChar(191)
+  leaseOwner    String?   @db.VarChar(191)
+  engineHealth  Json?
+  leaseUntil    DateTime?
   lastStartedAt DateTime?
   lastSuccessAt DateTime?
-  lastError String? @db.Text
+  lastError     String?   @db.Text
 }
 
 // Operational receipt barrier shared by ingestion, cancellation and settlement.
@@ -1535,12 +1553,13 @@ model SimulationSymbol {
 
 // First completed daily opening snapshot wins; retries/corrections never update it.
 model SimulationObservation {
-  id String @id @db.VarChar(80)
-  symbol String @db.VarChar(24)
-  session String @db.VarChar(10)
-  modelVersion String @db.VarChar(48)
-  availableAt DateTime @db.DateTime(3)
-  evidence Json
+  id           String   @id @db.VarChar(80)
+  symbol       String   @db.VarChar(24)
+  session      String   @db.VarChar(10)
+  modelVersion String   @db.VarChar(48)
+  availableAt  DateTime @db.DateTime(3)
+  evidence     Json
+
   @@unique([symbol, session, modelVersion])
   @@index([symbol, availableAt])
 }
@@ -1620,22 +1639,22 @@ model ResearchLedgerRevision {
 }
 
 model ResearchLedgerEvidence {
-  id          String    @id @default(cuid()) @db.VarChar(191)
-  ownerKind   String    @db.VarChar(32)
-  ownerId     String    @db.VarChar(191)
-  sourceKind  String    @db.VarChar(24)
-  sourceRef   String    @db.VarChar(300)
-  session     String    @db.VarChar(10)
-  observedAt  DateTime?
-  title       String    @db.VarChar(300)
-  summary     String?   @db.Text
-  url         String?   @db.VarChar(500)
-  contentHash String    @db.VarChar(64)
+  id            String    @id @default(cuid()) @db.VarChar(191)
+  ownerKind     String    @db.VarChar(32)
+  ownerId       String    @db.VarChar(191)
+  sourceKind    String    @db.VarChar(24)
+  sourceRef     String    @db.VarChar(300)
+  session       String    @db.VarChar(10)
+  observedAt    DateTime?
+  title         String    @db.VarChar(300)
+  summary       String?   @db.Text
+  url           String?   @db.VarChar(500)
+  contentHash   String    @db.VarChar(64)
   /// validated | supported | rejected | experimental | measured | descriptive | absent
-  evidenceClass String? @db.VarChar(24)
+  evidenceClass String?   @db.VarChar(24)
   /// Source contract, method, as-of, fingerprint and limitations, as published by the source
-  provenance  Json?
-  createdAt   DateTime  @default(now())
+  provenance    Json?
+  createdAt     DateTime  @default(now())
 
   @@unique([ownerKind, ownerId, contentHash])
   @@index([ownerKind, ownerId, session])
@@ -1686,18 +1705,18 @@ model ResearchRun {
 
 /// Session Desk budget. Not a Portfolio. The only platform relation is User.
 model SessionBudgetProfile {
-  id                     String   @id @default(cuid()) @db.VarChar(191)
-  userId                 String   @db.VarChar(191)
-  user                   User     @relation(fields: [userId], references: [id], onDelete: Restrict)
-  name                   String   @db.VarChar(80)
-  profileKind            String   @db.VarChar(16) // PROP_EVAL | PROP_FUNDED | PERSONAL
-  startingBalance        Decimal  @db.Decimal(12, 2)
-  maxDrawdownLimit       Decimal  @db.Decimal(12, 2)
-  dailyLossLimit         Decimal  @db.Decimal(12, 2)
-  maxConsecutiveLosses   Int      @default(2)
-  sessionDurationMinutes Int      @default(90)
-  minFiveMinVolume       Int      @default(20000)
-  isMicroHabitMode       Boolean  @default(false)
+  id                     String               @id @default(cuid()) @db.VarChar(191)
+  userId                 String               @db.VarChar(191)
+  user                   User                 @relation(fields: [userId], references: [id], onDelete: Restrict)
+  name                   String               @db.VarChar(80)
+  profileKind            String               @db.VarChar(16) // PROP_EVAL | PROP_FUNDED | PERSONAL
+  startingBalance        Decimal              @db.Decimal(12, 2)
+  maxDrawdownLimit       Decimal              @db.Decimal(12, 2)
+  dailyLossLimit         Decimal              @db.Decimal(12, 2)
+  maxConsecutiveLosses   Int                  @default(2)
+  sessionDurationMinutes Int                  @default(90)
+  minFiveMinVolume       Int                  @default(20000)
+  isMicroHabitMode       Boolean              @default(false)
   sessions               SessionDeskSession[]
 
   @@index([userId])
@@ -1705,15 +1724,15 @@ model SessionBudgetProfile {
 
 /// Deterministic replay fixture. Bars, footprints, and naive GEX levels stay on this row.
 model ReplayPack {
-  id              String   @id @db.VarChar(64)
-  slug            String   @unique @db.VarChar(64)
-  title           String   @db.VarChar(120)
-  symbol          String   @db.VarChar(16)
-  structureState  String   @db.VarChar(16) // value_up | value_down | balanced
-  volatilityState String   @db.VarChar(20) // positive_gamma | negative_gamma | neutral
-  calculationType String   @db.VarChar(16) // naive
+  id              String               @id @db.VarChar(64)
+  slug            String               @unique @db.VarChar(64)
+  title           String               @db.VarChar(120)
+  symbol          String               @db.VarChar(16)
+  structureState  String               @db.VarChar(16) // value_up | value_down | balanced
+  volatilityState String               @db.VarChar(20) // positive_gamma | negative_gamma | neutral
+  calculationType String               @db.VarChar(16) // naive
   isProxy         Boolean
-  isReplay        Boolean  @default(true)
+  isReplay        Boolean              @default(true)
   levelsJson      Json
   barsJson        Json
   footprintsJson  Json
@@ -1721,30 +1740,30 @@ model ReplayPack {
 }
 
 model SessionDeskSession {
-  id                 String    @id @default(cuid()) @db.VarChar(191)
-  budgetProfileId    String    @db.VarChar(191)
+  id                 String               @id @default(cuid()) @db.VarChar(191)
+  budgetProfileId    String               @db.VarChar(191)
   budgetProfile      SessionBudgetProfile @relation(fields: [budgetProfileId], references: [id], onDelete: Restrict)
-  replayPackId       String    @db.VarChar(64)
-  replayPack         ReplayPack @relation(fields: [replayPackId], references: [id], onDelete: Restrict)
+  replayPackId       String               @db.VarChar(64)
+  replayPack         ReplayPack           @relation(fields: [replayPackId], references: [id], onDelete: Restrict)
   sessionDate        DateTime
-  lifecycleState     String    @db.VarChar(24) // PRE_MARKET_LOCK | WAITING_FOR_ZONE | IN_ZONE | ACTIVE_TRADE | EVALUATE | STAND_DOWN | AUDITED
-  standDownReason    String?   @db.VarChar(32) // MAX_CONSECUTIVE_LOSSES | SESSION_CUTOFF | RULE_VIOLATION | MANUAL
-  structureState     String    @db.VarChar(16)
-  volatilityState    String    @db.VarChar(20)
-  activePlaybookId   String    @db.VarChar(40)
+  lifecycleState     String               @db.VarChar(24) // PRE_MARKET_LOCK | WAITING_FOR_ZONE | IN_ZONE | ACTIVE_TRADE | EVALUATE | STAND_DOWN | AUDITED
+  standDownReason    String?              @db.VarChar(32) // MAX_CONSECUTIVE_LOSSES | SESSION_CUTOFF | RULE_VIOLATION | MANUAL
+  structureState     String               @db.VarChar(16)
+  volatilityState    String               @db.VarChar(20)
+  activePlaybookId   String               @db.VarChar(40)
   suppressedJson     Json
-  zoneLow            Decimal   @db.Decimal(12, 4)
-  zoneHigh           Decimal   @db.Decimal(12, 4)
-  hardInvalidation   Decimal   @db.Decimal(12, 4)
-  vah                Decimal   @db.Decimal(12, 4)
-  poc                Decimal   @db.Decimal(12, 4)
-  val                Decimal   @db.Decimal(12, 4)
-  gammaFlip          Decimal?  @db.Decimal(12, 4)
-  callWall           Decimal?  @db.Decimal(12, 4)
-  putWall            Decimal?  @db.Decimal(12, 4)
-  gexCalculationType String    @db.VarChar(16) // naive
-  consecutiveLosses  Int       @default(0)
-  adherenceStatus    String?   @db.VarChar(24) // FOLLOWED_PLAN | SKIPPED_GATE | RULE_OVERRIDE
+  zoneLow            Decimal              @db.Decimal(12, 4)
+  zoneHigh           Decimal              @db.Decimal(12, 4)
+  hardInvalidation   Decimal              @db.Decimal(12, 4)
+  vah                Decimal              @db.Decimal(12, 4)
+  poc                Decimal              @db.Decimal(12, 4)
+  val                Decimal              @db.Decimal(12, 4)
+  gammaFlip          Decimal?             @db.Decimal(12, 4)
+  callWall           Decimal?             @db.Decimal(12, 4)
+  putWall            Decimal?             @db.Decimal(12, 4)
+  gexCalculationType String               @db.VarChar(16) // naive
+  consecutiveLosses  Int                  @default(0)
+  adherenceStatus    String?              @db.VarChar(24) // FOLLOWED_PLAN | SKIPPED_GATE | RULE_OVERRIDE
   planLockedAt       DateTime?
   cursorTimestamp    DateTime?
   gateEvaluations    GateEvaluation[]
@@ -1756,35 +1775,35 @@ model SessionDeskSession {
 }
 
 model GateEvaluation {
-  id                  String   @id @default(cuid()) @db.VarChar(191)
-  sessionId           String   @db.VarChar(191)
+  id                  String             @id @default(cuid()) @db.VarChar(191)
+  sessionId           String             @db.VarChar(191)
   session             SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   barTimestamp        DateTime
-  cadence             String   @db.VarChar(16) // MORNING | HOURLY | FIVE_MIN
+  cadence             String             @db.VarChar(16) // MORNING | HOURLY | FIVE_MIN
   regimeAligned       Boolean
   inTargetLocation    Boolean
   participationPassed Boolean
   flowConfirmed       Boolean
-  overallStatus       String   @db.VarChar(8) // PASS | BLOCKED
-  blockReason         String?  @db.VarChar(32)
+  overallStatus       String             @db.VarChar(8) // PASS | BLOCKED
+  blockReason         String?            @db.VarChar(32)
 
   @@index([sessionId])
 }
 
 model JournalTrade {
-  id              String    @id @default(cuid()) @db.VarChar(191)
-  sessionId       String    @db.VarChar(191)
+  id              String             @id @default(cuid()) @db.VarChar(191)
+  sessionId       String             @db.VarChar(191)
   session         SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
-  playbookId      String    @db.VarChar(40)
-  direction       String    @db.VarChar(8) // LONG | SHORT
-  entryPrice      Decimal   @db.Decimal(12, 4)
-  stopPrice       Decimal   @db.Decimal(12, 4)
-  targetPrice     Decimal   @db.Decimal(12, 4)
-  contractSize    Int       @default(1)
-  exitPrice       Decimal?  @db.Decimal(12, 4)
-  realizedR       Decimal?  @db.Decimal(8, 4)
-  outcomeCategory String?   @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION
-  violationTag    String?   @db.VarChar(24) // EARLY_ANTICIPATION | LOW_VOLUME | POST_CUTOFF | MOVED_STOP | OVERSIZED
+  playbookId      String             @db.VarChar(40)
+  direction       String             @db.VarChar(8) // LONG | SHORT
+  entryPrice      Decimal            @db.Decimal(12, 4)
+  stopPrice       Decimal            @db.Decimal(12, 4)
+  targetPrice     Decimal            @db.Decimal(12, 4)
+  contractSize    Int                @default(1)
+  exitPrice       Decimal?           @db.Decimal(12, 4)
+  realizedR       Decimal?           @db.Decimal(8, 4)
+  outcomeCategory String?            @db.VarChar(20) // PROCESS_WIN | PROCESS_LOSS | RULE_VIOLATION
+  violationTag    String?            @db.VarChar(24) // EARLY_ANTICIPATION | LOW_VOLUME | POST_CUTOFF | MOVED_STOP | OVERSIZED
   enteredAt       DateTime
   exitedAt        DateTime?
 
@@ -1792,14 +1811,14 @@ model JournalTrade {
 }
 
 model SkippedSetup {
-  id                String   @id @default(cuid()) @db.VarChar(191)
-  sessionId         String   @db.VarChar(191)
+  id                String             @id @default(cuid()) @db.VarChar(191)
+  sessionId         String             @db.VarChar(191)
   session           SessionDeskSession @relation(fields: [sessionId], references: [id], onDelete: Restrict)
   timestamp         DateTime
-  candidatePlaybook String   @db.VarChar(40)
-  blockedByGate     String   @db.VarChar(16) // REGIME | LOCATION | PARTICIPATION | FLOW | STAND_DOWN
-  referencePrice    Decimal  @db.Decimal(12, 4)
-  hypotheticalR     Decimal? @db.Decimal(8, 4)
+  candidatePlaybook String             @db.VarChar(40)
+  blockedByGate     String             @db.VarChar(16) // REGIME | LOCATION | PARTICIPATION | FLOW | STAND_DOWN
+  referencePrice    Decimal            @db.Decimal(12, 4)
+  hypotheticalR     Decimal?           @db.Decimal(8, 4)
 
   @@index([sessionId])
 }
@@ -1836,4 +1855,246 @@ model EngineReadDay {
 
   @@id([day, process, method, outcome])
   @@index([day])
+}
+
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+// TradeLoom v2 — Daily Trading Calendar (additive; legacy models above are untouched).
+// Blueprint: TRADELOOM_V2_BLUEPRINT_2026-12-20.md §6. Sessions are XNYS dates in America/New_York;
+// display is America/Chicago. Reuses AiUsageCall/AiUsageBucket (spend), PublicProfile/ProfileFollow
+// (social), Portfolio/Execution (paper ledger) instead of duplicating them.
+// ════════════════════════════════════════════════════════════════════════════════════════════════
+
+/// Tradable instrument, asset-class agnostic (equities/ETFs now, futures later).
+model Instrument {
+  id              String   @id @default(cuid()) @db.VarChar(191)
+  symbol          String   @unique @db.VarChar(16)
+  assetClass      String   @db.VarChar(16) // equity | etf | future
+  exchange        String?  @db.VarChar(16)
+  tickSize        Decimal  @default(0.01) @db.Decimal(12, 6)
+  multiplier      Decimal  @default(1) @db.Decimal(12, 4) // 1 for equities; point value for futures
+  sessionCalendar String   @default("XNYS") @db.VarChar(16)
+  active          Boolean  @default(true)
+  displayOrder    Int      @default(0)
+  createdAt       DateTime @default(now()) @db.DateTime(3)
+}
+
+/// Per-user risk settings (one row per user). Money in whole cents.
+model RiskProfile {
+  userId                 String   @id @db.VarChar(191)
+  startingCashCents      Int      @default(2500000) // $25,000 practice money
+  riskPerTradeCents      Int      @default(10000) // $100 = 1R
+  dailyLossLimitCents    Int      @default(25000) // $250
+  maxTradesPerDay        Int      @default(3)
+  maxConsecutiveLosses   Int      @default(2)
+  maxConcurrentPositions Int      @default(3)
+  slippageBps            Int      @default(2)
+  autoFlattenAtCt        String?  @default("14:55") @db.VarChar(5) // null = off
+  createdAt              DateTime @default(now()) @db.DateTime(3)
+  updatedAt              DateTime @updatedAt @db.DateTime(3)
+}
+
+/// Risk state for one user and one XNYS session (resets at the ET session boundary, never UTC midnight).
+model RiskDayState {
+  userId            String    @db.VarChar(191)
+  session           String    @db.VarChar(10)
+  realizedPnlCents  Int       @default(0)
+  tradesTaken       Int       @default(0)
+  consecutiveLosses Int       @default(0)
+  lockedAt          DateTime? @db.DateTime(3)
+  lockReason        String?   @db.VarChar(32) // daily_loss | consecutive_losses | max_trades | manual
+  updatedAt         DateTime  @updatedAt @db.DateTime(3)
+
+  @@id([userId, session])
+}
+
+/// A setup idea published by Alpha Engine (dayplan/v1) before its window opens. Never updated after frozenAt.
+model SetupPrediction {
+  id            String   @id @db.VarChar(191) // Alpha Engine prediction id
+  session       String   @db.VarChar(10)
+  symbol        String   @db.VarChar(16)
+  setupId       String   @db.VarChar(32) // orb | pd_reclaim | vwap_reclaim
+  setupVersion  String   @db.VarChar(16)
+  side          String   @default("long") @db.VarChar(8)
+  windowStartAt DateTime @db.DateTime(3)
+  windowEndAt   DateTime @db.DateTime(3)
+  rules         Json // entry / stop / goal rules
+  staticLevels  Json? // prior-day OHLC, expected move, ...
+  evidence      Json? // n, independent sessions, hit rate, baseline, source, validated
+  source        String   @db.VarChar(16) // backfill | live
+  publishedAt   DateTime @db.DateTime(3)
+  frozenAt      DateTime @db.DateTime(3)
+  payloadHash   String   @db.VarChar(64)
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+
+  @@index([session, symbol])
+  @@index([setupId, session])
+}
+
+/// How a prediction resolved: quick check on live IEX data, official check on full-market data.
+model SetupOutcome {
+  id           String    @id @default(cuid()) @db.VarChar(191)
+  predictionId String    @db.VarChar(191)
+  basis        String    @db.VarChar(16) // iex_quick | sip_official
+  triggeredAt  DateTime? @db.DateTime(3)
+  entryPrice   Decimal?  @db.Decimal(14, 4)
+  exitPrice    Decimal?  @db.Decimal(14, 4)
+  rMultiple    Decimal?  @db.Decimal(8, 3)
+  result       String    @db.VarChar(16) // goal | stopped | expired | not_triggered
+  scoredAt     DateTime  @db.DateTime(3)
+
+  @@unique([predictionId, basis])
+}
+
+/// A block on the user's calendar. Its content lives in immutable CalendarEventVersion rows.
+model CalendarEvent {
+  id               String   @id @default(cuid()) @db.VarChar(191)
+  userId           String   @db.VarChar(191)
+  session          String   @db.VarChar(10)
+  symbol           String?  @db.VarChar(16)
+  kind             String   @db.VarChar(16) // idea | trade | rule | note
+  state            String   @db.VarChar(16) // idea | planned | watching | in_trade | done | skipped | cancelled
+  predictionId     String?  @db.VarChar(191)
+  currentVersionId String?  @db.VarChar(191)
+  skipReason       String?  @db.VarChar(120)
+  createdAt        DateTime @default(now()) @db.DateTime(3)
+  updatedAt        DateTime @updatedAt @db.DateTime(3)
+
+  versions CalendarEventVersion[]
+
+  @@index([userId, session])
+  @@index([predictionId])
+}
+
+/// Immutable content of a calendar block. Every edit (user, AI or system) is a new row.
+model CalendarEventVersion {
+  id               String    @id @default(cuid()) @db.VarChar(191)
+  eventId          String    @db.VarChar(191)
+  version          Int
+  author           String    @db.VarChar(8) // user | ai | system
+  mode             String    @default("watching") @db.VarChar(12) // watching | auto_buy
+  side             String    @default("long") @db.VarChar(8)
+  triggerMode      String    @default("cross") @db.VarChar(12) // cross | bar_close
+  entryPrice       Decimal?  @db.Decimal(14, 4)
+  entryRule        Json?
+  stopPrice        Decimal?  @db.Decimal(14, 4)
+  goalPrice        Decimal?  @db.Decimal(14, 4)
+  windowStartAt    DateTime  @db.DateTime(3)
+  windowEndAt      DateTime  @db.DateTime(3)
+  startBufferAt    DateTime? @db.DateTime(3)
+  holdThroughClose Boolean   @default(false)
+  sizedQty         Int?
+  sizingInputs     Json?
+  createdAt        DateTime  @default(now()) @db.DateTime(3)
+
+  event CalendarEvent @relation(fields: [eventId], references: [id], onDelete: Restrict)
+
+  @@unique([eventId, version])
+}
+
+/// A user or AI change to an idea, scored separately from the frozen prediction ("Who Was Right").
+model PredictionAdjustment {
+  id             String   @id @default(cuid()) @db.VarChar(191)
+  predictionId   String   @db.VarChar(191)
+  eventVersionId String   @db.VarChar(191)
+  author         String   @db.VarChar(8) // user | ai
+  diff           Json
+  reason         String?  @db.VarChar(300)
+  contextNoteId  String?  @db.VarChar(191)
+  aiCallId       String?  @db.VarChar(191) // AiUsageCall.id
+  appliedAt      DateTime @default(now()) @db.DateTime(3)
+
+  @@index([predictionId])
+}
+
+/// News or context the user pasted (optionally attached to one block).
+model ContextNote {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  session   String   @db.VarChar(10)
+  eventId   String?  @db.VarChar(191)
+  text      String   @db.Text
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([userId, session])
+}
+
+/// Every alert the evaluator fired, with the price and quote age it used.
+model AlertFire {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  eventId    String   @db.VarChar(191)
+  versionId  String   @db.VarChar(191)
+  kind       String   @db.VarChar(16) // trigger | stop | goal | window_open | window_close | stale_feed
+  price      Decimal? @db.Decimal(14, 4)
+  quoteAgeMs Int?
+  feed       String   @db.VarChar(8)
+  firedAt    DateTime @default(now()) @db.DateTime(3)
+
+  @@index([eventId, firedAt])
+}
+
+/// End-of-day reports: My Day Summary and How Ideas Did, quick then official.
+model DailyReport {
+  userId    String   @db.VarChar(191)
+  session   String   @db.VarChar(10)
+  basis     String   @db.VarChar(16) // quick | official
+  activity  Json
+  predictor Json
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@id([userId, session, basis])
+}
+
+/// Live 1-minute bars from the worker's IEX stream (the official full-market bars live in Alpha Engine).
+model IntradayBar {
+  symbol     String   @db.VarChar(16)
+  feed       String   @db.VarChar(8) // iex | sip
+  ts         DateTime @db.DateTime(3) // bar start, UTC
+  session    String   @db.VarChar(10)
+  open       Decimal  @db.Decimal(14, 4)
+  high       Decimal  @db.Decimal(14, 4)
+  low        Decimal  @db.Decimal(14, 4)
+  close      Decimal  @db.Decimal(14, 4)
+  volume     BigInt
+  vwap       Decimal? @db.Decimal(14, 4)
+  tradeCount Int?
+  receivedAt DateTime @default(now()) @db.DateTime(3)
+
+  @@id([symbol, feed, ts])
+  @@index([session, symbol])
+}
+
+/// Latest live observation per symbol, written by the worker; the API derives LIVE/DELAYED/STALE/NO_FEED from it.
+model MarketFeedState {
+  symbol          String    @id @db.VarChar(16)
+  feed            String    @db.VarChar(8)
+  lastPrice       Decimal?  @db.Decimal(14, 4)
+  bid             Decimal?  @db.Decimal(14, 4)
+  ask             Decimal?  @db.Decimal(14, 4)
+  lastObservedAt  DateTime? @db.DateTime(3) // provider timestamp of the last trade/quote
+  streamConnected Boolean   @default(false)
+  disconnectedAt  DateTime? @db.DateTime(3)
+  updatedAt       DateTime  @updatedAt @db.DateTime(3)
+}
+
+/// A frozen snapshot of a trader's game plan for followers (UI deferred until after the 30-session run).
+model PublishedPlan {
+  id          String   @id @default(cuid()) @db.VarChar(191)
+  profileId   String   @db.VarChar(191) // PublicProfile.id
+  session     String   @db.VarChar(10)
+  publishedAt DateTime @default(now()) @db.DateTime(3)
+  cards       Json
+
+  @@unique([profileId, session])
+}
+
+/// Materialised journal stats per profile and period (UI deferred).
+model JournalStats {
+  profileId String   @db.VarChar(191)
+  period    String   @db.VarChar(16) // e.g. 30d | 2026-12
+  trades    Int
+  winRate   Decimal? @db.Decimal(6, 4)
+  avgR      Decimal? @db.Decimal(8, 3)
+  updatedAt DateTime @updatedAt @db.DateTime(3)
+
+  @@id([profileId, period])
 }

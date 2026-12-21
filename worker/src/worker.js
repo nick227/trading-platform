@@ -17,6 +17,7 @@ import { waitForSchema } from './db/schemaGate.js'
 import { decrypt } from './utils/encryption.js'
 import { startBacktestLoop, stopBacktestLoop } from './backtest/backtestLoop.js'
 import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/strategyEvidenceLoop.js'
+import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
 
 const WORKER_ID    = `${os.hostname()}-${process.pid}`
 const HEARTBEAT_MS = 5_000
@@ -24,6 +25,7 @@ const HEARTBEAT_MS = 5_000
 let heartbeatTimer = null
 let orderWorkerPromise = null
 let streamClient = null
+let v2Feed = null
 const healthState = {
   orderWorker: 'starting',
   alpacaRest: 'unknown',
@@ -55,6 +57,7 @@ async function main() {
   // or credentials are ever created. Any partial configuration fails closed.
   const sim = simulationConfig()
   const simProcessing = process.env.WORKER_ORDER_PROCESSING === 'simulated'
+  startV2LiveFeed({ legacyStream: !(simProcessing || sim.requested) && process.env.WORKER_ORDER_PROCESSING !== 'disabled' })
   if (simProcessing || sim.requested) {
     await prisma.$queryRaw`SELECT 1`
     log.info('db_connectivity_ok')
@@ -193,13 +196,30 @@ async function handleMarketClose() {
 
 // ─── Heartbeat ───────────────────────────────────────────────────────────────
 
+// v2 calendar live feed (IEX). Never shares priceCache with the legacy bot engine. The free plan allows
+// one stream connection per account, so it stays off while the legacy live stream owns the connection.
+function startV2LiveFeed({ legacyStream }) {
+  if (!v2LiveFeedEnabled()) { healthState.v2LiveFeed = 'disabled'; return }
+  if (legacyStream) {
+    healthState.v2LiveFeed = 'blocked_by_legacy_stream'
+    log.warn('v2_live_feed_skipped: the legacy Alpaca stream owns the single market-data connection')
+    return
+  }
+  const credentials = getMarketDataCredentials()
+  if (!credentials) { healthState.v2LiveFeed = 'missing_credentials'; log.error('v2_live_feed_missing_credentials'); return }
+  v2Feed = createIexStream({ prisma, credentials, log })
+  v2Feed.start()
+  healthState.v2LiveFeed = 'started'
+  log.info('v2_live_feed_started')
+}
+
 function startHeartbeat() {
   const tick = async () => {
     try {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
-      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -241,6 +261,7 @@ async function shutdown(signal) {
   if (heartbeatTimer) clearInterval(heartbeatTimer)
   stopBacktestLoop()
   stopStrategyEvidenceLoop()
+  if (v2Feed) await Promise.race([v2Feed.stop(), sleep(2_000)])
   if (orderWorkerPromise) await Promise.race([orderWorkerPromise, sleep(2_000)])
   await prisma.$disconnect()
   process.exit(0)
