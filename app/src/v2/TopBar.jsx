@@ -35,10 +35,13 @@ export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }
       <div className="spacer" />
       <div className="today-pnl">Today: <strong className={pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}>{pnl == null ? '—' : dollars(pnl, { signed: true })}</strong></div>
       <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
-      <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : `${FEED_SENTENCE[feed]}${today && !today.marketOpen ? ' · market closed' : ''}`}>
-        <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
-      </div>
-      {today && !today.marketOpen && <span className="muted small">Market closed</span>}
+      {today && !today.marketOpen && !error ? (
+        <div className="feed-pill feed-CLOSED" title="Live prices stream 7 AM – 4 PM CT on trading days"><span className="dot" />Market closed</div>
+      ) : (
+        <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
+          <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
+        </div>
+      )}
       <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>
     </header>
   )

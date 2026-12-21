@@ -65,6 +65,16 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByText('No ideas published yet')).toBeInTheDocument()
     expect(await screen.findByText('December 2026')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Summarize my day' })).toBeDisabled()
+    expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
+  })
+
+  it('shows one Market closed chip outside session hours', async () => {
+    mockApi({ day: { marketOpen: false } })
+    render(<App />)
+    const banner = await screen.findByRole('banner')
+    expect(await within(banner).findByText('Market closed')).toBeInTheDocument()
+    expect(within(banner).queryByText('NO FEED')).toBeNull()
   })
 
   it('jumps to a picked day and says when the market is closed', async () => {

@@ -44,6 +44,9 @@ export function MonthCalendar({ month, data, error, selected, onPick, onMonth })
           )
         })}
       </div>
+      <div className="month-legend" aria-label="Legend">
+        <span><i className="dot up" /> Up</span><span><i className="dot down" /> Down</span><span><i className="dot hollow" /> Ideas only</span>
+      </div>
     </section>
   )
 }

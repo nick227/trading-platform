@@ -39,7 +39,7 @@ export function CalendarApp() {
         <aside className="left">
           <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
             error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
-          <AskAiPanel />
+          <AskAiPanel day={today.data} />
         </aside>
         <main className="center">
           <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}

@@ -1,17 +1,23 @@
-// Display-side sizing preview (blueprint §2: $100 = 1R, long-only). The server re-checks on save.
+// Display-side wording over the shared sizing rule (server/src/v2/risk.js). The server re-checks on save.
+import { sizeLong as sizeRule } from '../../../server/src/v2/risk.js'
 import { dollars } from './format.js'
 
-export function sizeLong({ entry, stop, goal, riskCents }) {
-  const e = Number(entry)
-  const s = Number(stop)
-  if (!(e > 0) || !(s > 0) || s >= e || !(riskCents > 0)) return null
-  const perShare = e - s
-  const qty = Math.floor(riskCents / 100 / perShare)
-  if (qty < 1) return { qty: 0, perShare, riskCents: 0, rewardCents: null, sentence: 'Stop is too far away for the $ risk per trade' }
-  const risk = Math.round(qty * perShare * 100)
-  const reward = goal != null && Number(goal) > e ? Math.round(qty * (Number(goal) - e) * 100) : null
-  const sentence = reward != null ? `Risk ${dollars(risk)} to make ${dollars(reward)} · ${qty} shares` : `Risk ${dollars(risk)} · ${qty} shares`
-  return { qty, perShare, riskCents: risk, rewardCents: reward, sentence }
+const REASON_TEXT = {
+  NOT_LONG: 'Get out price must be below the buy price',
+  STOP_TOO_TIGHT: 'Get out price is too close to the buy price',
+  ZERO_QTY: 'Get out price is too far away for the risk per trade',
+  GOAL_NOT_ABOVE_ENTRY: 'Goal must be above the buy price',
+}
+
+export function sizeLong({ entry, stop, goal, riskCents, buyingPowerCents }) {
+  const r = sizeRule({ entry, stop, goal, riskCents, buyingPowerCents })
+  if (r.reasons.includes('MISSING_LEVELS') || r.reasons.includes('NO_RISK_BUDGET')) return null
+  const problem = r.reasons.find((x) => REASON_TEXT[x])
+  if (problem) return { ...r, sentence: REASON_TEXT[problem] }
+  const sentence = r.rewardCents != null
+    ? `Risk ${dollars(r.riskCents)} to make ${dollars(r.rewardCents)} · ${r.qty} shares`
+    : `Risk ${dollars(r.riskCents)} · ${r.qty} shares`
+  return { ...r, sentence }
 }
 
 export function evidenceSentence(evidence) {

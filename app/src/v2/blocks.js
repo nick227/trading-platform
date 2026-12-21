@@ -1,14 +1,18 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
 import { ctMinutes, hhmmToMinutes, minutesLabel, price, setupName, GRID_START_MIN, GRID_END_MIN, layoutLanes } from './format.js'
+import { sizeLong } from './sizing.js'
 
 const MODE_BADGE = { watching: 'Watching', auto_buy: 'Auto-buy' }
 const STATE_BADGE = { planned: null, in_trade: 'In trade', done: 'Done', skipped: 'Skipped', cancelled: 'Cancelled' }
 
-function ideaBlock(p) {
+function ideaBlock(p, riskCents) {
+  const r = p.rules ?? {}
+  const sizing = sizeLong({ entry: r.entry, stop: r.stop, goal: r.goal, riskCents })
   return {
     id: `idea:${p.id}`, kind: 'idea', symbol: p.symbol, start: ctMinutes(p.windowStartAt), end: ctMinutes(p.windowEndAt),
     title: `${p.symbol} — ${setupName(p.setupId)}`,
     subtitle: `Idea window ${minutesLabel(ctMinutes(p.windowStartAt))} – ${minutesLabel(ctMinutes(p.windowEndAt))}`,
+    detail: sizing?.ok ? sizing.sentence : 'Levels are set when the window opens',
     action: '+ Plan this trade', prediction: p,
   }
 }
@@ -51,7 +55,7 @@ export function buildBlocks(day, { symbol = 'ALL', visualMinutes = 30 } = {}) {
   if (!day) return { blocks: [], rule: null }
   const planned = new Set((day.events ?? []).map((e) => e.predictionId).filter(Boolean))
   const items = [
-    ...(day.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map(ideaBlock),
+    ...(day.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map((p) => ideaBlock(p, day.risk?.riskPerTradeCents ?? 10_000)),
     ...(day.events ?? []).map(eventBlock).filter(Boolean),
   ].filter((b) => symbol === 'ALL' || b.symbol === symbol)
     .map((b) => {

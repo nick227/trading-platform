@@ -2,11 +2,10 @@
 // Nothing here invents data: absent rows are reported as absent (empty lists, nulls, explicit flags).
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 import { classifyFeed, overallFeedState, UNIVERSE } from './feedState.js'
+import { RISK_DEFAULTS } from './risk.js'
 
-export const RISK_DEFAULTS = Object.freeze({
-  startingCashCents: 2_500_000, riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3,
-  maxConsecutiveLosses: 2, maxConcurrentPositions: 3, slippageBps: 2, autoFlattenAtCt: '14:55',
-})
+export { RISK_DEFAULTS }
+
 const SESSION_RE = /^\d{4}-\d{2}-\d{2}$/
 const MONTH_RE = /^\d{4}-\d{2}$/
 

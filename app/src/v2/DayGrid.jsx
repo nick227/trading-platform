@@ -3,13 +3,24 @@ import { buildBlocks } from './blocks.js'
 import { ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
-const PPM = { hour: 1.6, min: 5 }
-const CARD_PX = 46
+const PPM = { hour: 1.8, min: 5 }
+const CARD_PX = 50
+const IDEA_PX = 66
+const COMPACT_PX = 32
 
 function useNow(ms = 15_000) {
   const [now, setNow] = useState(() => Date.now())
   useEffect(() => { const t = setInterval(() => setNow(Date.now()), ms); return () => clearInterval(t) }, [ms])
   return now
+}
+
+function ClockIcon() {
+  return (
+    <svg className="rule-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
+      <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
+      <path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
+    </svg>
+  )
 }
 
 export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift }) {
@@ -29,7 +40,9 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
   const ppm = zoom === 'day' ? fit : PPM[zoom]
   const y = (min) => (min - GRID_START_MIN) * ppm
 
-  const { blocks, rule } = buildBlocks(day, { symbol, visualMinutes: Math.ceil((CARD_PX + 4) / ppm) })
+  const compact = zoom === 'day'
+  const cardPx = (b) => (compact ? COMPACT_PX : b.detail ? IDEA_PX : CARD_PX)
+  const { blocks, rule } = buildBlocks(day, { symbol, visualMinutes: Math.ceil(((compact ? COMPACT_PX : IDEA_PX) + 4) / ppm) })
   const isToday = day && day.session === day.today
   const nowMin = isToday ? ctMinutes(now) : null
   const showNow = nowMin != null && nowMin >= GRID_START_MIN && nowMin <= GRID_END_MIN
@@ -71,7 +84,10 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME CT</div>
           {day?.calendar && (
-            <div className="session-tint" style={{ top: y(sessionStart), height: y(sessionEnd) - y(sessionStart) }} aria-hidden />
+            <>
+              <div className="outside-tint" style={{ top: 0, height: y(sessionStart) }} aria-hidden />
+              <div className="outside-tint" style={{ top: y(sessionEnd), height: y(GRID_END_MIN) - y(sessionEnd) }} aria-hidden />
+            </>
           )}
           {hours.map((m) => (
             <div key={m} className="hour" style={{ top: y(m) }}><span>{minutesLabel(m)}</span></div>
@@ -81,12 +97,12 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
           ))}
           <div className="lane-area">
             {blocks.map((b) => (
-              <button key={b.id} type="button" className={`block block-${b.kind}${selectedId === b.id ? ' selected' : ''}`}
-                style={{ top: y(b.start), height: CARD_PX,
+              <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}`}
+                style={{ top: y(b.start), height: cardPx(b),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
                 onClick={() => onSelect(b)}>
                 <span className={`bdot ${b.kind === 'watching' ? 'filled' : ''}`} />
-                <span className="btext"><strong>{b.title}</strong>{b.subtitle && <small>{b.subtitle}</small>}</span>
+                <span className="btext"><strong>{b.title}</strong>{b.subtitle && <small>{b.subtitle}</small>}{b.detail && <small className="bdetail">{b.detail}</small>}</span>
                 {b.badge && <span className="badge">{b.badge}</span>}
                 {b.action && <span className="baction">{b.action}</span>}
               </button>
@@ -95,7 +111,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
               <button type="button" className={`block block-rule${selectedId === rule.id ? ' selected' : ''}`}
                 style={{ top: y(rule.start), height: Math.max(26, (rule.end - rule.start) * ppm), left: 2, width: 'calc(100% - 4px)' }}
                 onClick={() => onSelect(rule)}>
-                <span className="bdot filled" /><span className="btext"><strong>{rule.title}</strong></span>
+                <ClockIcon /><span className="btext"><strong>{rule.title}</strong></span><span className="badge rule-badge">Safety rule</span>
               </button>
             )}
           </div>

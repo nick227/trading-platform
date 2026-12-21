@@ -48,7 +48,7 @@ describe('blocks', () => {
     const { blocks, rule } = buildBlocks(DAY)
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
     expect(by['idea:p1']).toMatchObject({ kind: 'idea', title: 'NVDA — Morning Breakout', action: '+ Plan this trade', start: 8 * 60 + 35,
-      windowEnd: 9 * 60 + 30, subtitle: 'Idea window 8:35 AM – 9:30 AM' })
+      windowEnd: 9 * 60 + 30, subtitle: 'Idea window 8:35 AM – 9:30 AM', detail: 'Levels are set when the window opens' })
     expect(by['idea:p2'].title).toBe("SPY — Back Above Today's Avg Price")
     expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Watching',
       title: 'AMD — Buy 66 shares if it hits $164.20', subtitle: '10 AM – 11 AM · Get out at $162.70 · Goal $167.20' })
@@ -59,6 +59,12 @@ describe('blocks', () => {
     expect(buildBlocks(planned).blocks.map((b) => b.id).sort()).toEqual(['event:e1', 'idea:p2'])
     const { blocks } = buildBlocks(DAY, { visualMinutes: 20 })
     expect(blocks.every((b) => b.lanes === 1)).toBe(true) // 8:35, 9:00, 10:00 do not collide at 20 min tall
+  })
+
+  it('previews sizing on idea cards from the shared rule', () => {
+    const day = { ...DAY, risk: { ...DAY.risk, riskPerTradeCents: 10000 },
+      plan: { published: true, predictions: [{ ...DAY.plan.predictions[0], rules: { entry: 138.4, stop: 136.9, goal: 141.4 } }] } }
+    expect(buildBlocks(day).blocks.find((b) => b.id === 'idea:p1').detail).toBe('Risk $99 to make $198 · 66 shares')
   })
 
   it('filters by stock and keeps the rule', () => {
@@ -77,7 +83,9 @@ describe('blocks', () => {
 describe('sizing and evidence copy', () => {
   it('sizes a long trade to the $ risk', () => {
     expect(sizeLong({ entry: 138.4, stop: 136.9, goal: 141.4, riskCents: 10000 })).toMatchObject({ qty: 66, sentence: 'Risk $99 to make $198 · 66 shares' })
-    expect(sizeLong({ entry: 10, stop: 11, riskCents: 10000 })).toBeNull() // long-only: stop must be below entry
+    expect(sizeLong({ entry: 10, stop: 11, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Get out price must be below the buy price' })
+    expect(sizeLong({ entry: 500, stop: 1, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Get out price is too far away for the risk per trade' })
+    expect(sizeLong({ riskCents: 10000 })).toBeNull()
   })
   it('never shows a win rate without its count and label', () => {
     expect(evidenceSentence({ n: 14, validated: false })).toBe('Practice test · only 14 past examples')
