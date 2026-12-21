@@ -7,7 +7,7 @@ const SYMBOLS = ['SPY', 'QQQ']
 
 function dayPayload(session, overrides = {}) {
   return {
-    session, today: '2026-12-21', now: '2026-12-21T15:15:00.000Z', marketOpen: true,
+    session, today: '2026-12-21', previousSession: '2026-12-18', now: '2026-12-21T15:15:00.000Z', marketOpen: true,
     calendar: session === '2026-12-20' ? null : { openAt: `${session}T14:30:00.000Z`, closeAt: `${session}T21:00:00.000Z`, earlyClose: false },
     feed: { overall: 'NO_FEED', symbols: SYMBOLS.map((symbol) => ({ symbol, state: 'NO_FEED', ageMs: null, lastPrice: null, lastObservedAt: null })) },
     plan: { published: false, predictions: [] }, events: [],
@@ -62,7 +62,7 @@ describe('v2 calendar shell', () => {
     expect(within(screen.getByRole('banner')).getByText('Budget left: $250 · 3 trades left')).toBeInTheDocument()
     expect(within(screen.getByRole('banner')).getByText('NO FEED')).toBeInTheDocument()
     expect(screen.getByRole('status')).toHaveTextContent('No ideas published for this day yet')
-    expect(screen.getByRole('button', { name: /Close all open trades at 2:55 PM/ })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /2:55 PM · Close-out time/ })).toBeInTheDocument()
     expect(screen.getByText('NOW · 9:15 AM')).toBeInTheDocument()
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByText('Today’s Game Plan')).toBeInTheDocument()
@@ -70,7 +70,8 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByRole('button', { name: 'How Ideas Did' })).toBeInTheDocument()
     expect(await screen.findByText('December 2026')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Summarize my day' })).toBeDisabled()
+    expect(screen.getByRole('button', { name: 'Summarize my budget' })).toBeDisabled()
+    expect(screen.getByRole('region', { name: 'Scheduling agent' })).toHaveTextContent('Proposals only · never touches watching or open trades · $0.00 / $25 this month')
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
   })
 
@@ -95,15 +96,16 @@ describe('v2 calendar shell', () => {
       windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
       rules: {}, evidence: { n: 14, validated: false } }] } } })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /SPY — Morning Breakout/ }))
+    fireEvent.click(await screen.findByRole('button', { name: /SPY · Morning breakout/ }))
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Skip this idea' })).toBeEnabled()
     expect(within(details).getByRole('button', { name: '+ Plan this trade' })).toBeEnabled()
+    expect(screen.getByRole('button', { name: 'Check SPY news' })).toBeDisabled()
   })
 
   it('plans an idea, then starts watching, and shows a fired alert', async () => {
-    const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
+    const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
       rules: { entry: 600, stop: 599, goal: 602 }, evidence: { n: 14, validated: false } }
     const version = { id: 'v1', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: '600', stopPrice: '599', goalPrice: '602',
@@ -120,16 +122,18 @@ describe('v2 calendar shell', () => {
     })
     render(<App />)
     const plan = await screen.findByRole('region', { name: 'Details' })
-    expect(await within(plan).findByText('SPY — Morning Breakout')).toBeInTheDocument()
-    expect(within(plan).getByText(/Risk \$100 to make \$200 · 100 shares/)).toBeInTheDocument()
+    expect(await within(plan).findByText('SPY · Watch for buyers to push back above Friday’s high, $600.00')).toBeInTheDocument()
+    expect(within(plan).getByText('9:20 – 10:30 AM · Risk $100 to make $200')).toBeInTheDocument()
     fireEvent.click(within(plan).getByRole('button', { name: 'Review' }))
     const toggle = await within(screen.getByRole('region', { name: 'Details' })).findByRole('checkbox', { name: 'Show expected path' })
     expect(toggle).toBeChecked()
     expect(await screen.findByText('Dashed path is an illustrative shape, not a forecast.')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' }))
     const details = screen.getByRole('region', { name: 'Details' })
-    expect(await within(details).findByText('SPY · Plan')).toBeInTheDocument()
-    expect(within(details).getByText('Risk $100 to make $200 · 100 shares')).toBeInTheDocument()
+    expect(await within(details).findByText('SPY · Ready: buy 100 shares on a push back above Friday’s high, $600.00')).toBeInTheDocument()
+    expect(within(details).getByText('Buy at $600.00 · 100 shares')).toBeInTheDocument()
+    expect(within(details).getByRole('region', { name: 'Wait for this before you buy' })).toHaveTextContent('A trade above $600.00')
+    expect(within(details).getByRole('region', { name: 'Why these numbers' })).toHaveTextContent('Why 100 shares?')
     fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))
     expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('checkbox', { name: 'Show expected path' })).not.toBeChecked()

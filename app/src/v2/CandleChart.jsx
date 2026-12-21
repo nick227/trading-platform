@@ -76,7 +76,7 @@ function Candle({ c, y }) {
   )
 }
 
-export function CandleChart({ chart, plan, showPath, nowMs, loading, error }) {
+export function CandleChart({ chart, plan, showPath, nowMs, loading, error, highlight = null }) {
   const m = chartModel({ chart, plan, showPath, nowMs })
   if (!m) {
     return (
@@ -94,24 +94,30 @@ export function CandleChart({ chart, plan, showPath, nowMs, loading, error }) {
       <text x={m.todayX0} y={12} className="axis-label">Today</text>
       <line x1={m.todayX0 - GAP / 2} x2={m.todayX0 - GAP / 2} y1={PAD.top - 4} y2={H - PAD.bottom} className="divider" />
 
-      {m.winStart != null && (
-        <g className="window">
-          <rect x={m.x(Math.max(m.winStart, m.open))} width={Math.max(2, m.x(Math.min(m.winEnd, m.tEnd)) - m.x(Math.max(m.winStart, m.open)))}
-            y={PAD.top - 4} height={H - PAD.top - PAD.bottom + 4} />
-          <text x={m.x(Math.max(m.winStart, m.open)) + 3} y={H - 8} className="axis-label">
-            {minutesLabel(ctMinutes(new Date(m.winStart)))} – {minutesLabel(ctMinutes(new Date(m.winEnd)))}
-          </text>
-        </g>
-      )}
+      {m.winStart != null && (() => {
+        const x0 = m.x(Math.max(m.winStart, m.open))
+        const w = Math.max(2, m.x(Math.min(m.winEnd, m.tEnd)) - x0)
+        const goal = m.lines.find((l) => l.k === 'goal')
+        const stop = m.lines.find((l) => l.k === 'stop')
+        return (
+          <g className="window">
+            <rect className="window-col" x={x0} width={w} y={PAD.top - 4} height={H - PAD.top - PAD.bottom + 4} />
+            {goal && stop && <rect className="trade-box" x={x0} width={w} y={goal.y} height={Math.max(2, stop.y - goal.y)} rx="2" />}
+            <text x={x0 + 3} y={H - 8} className="axis-label">
+              {minutesLabel(ctMinutes(new Date(m.winStart)))} – {minutesLabel(ctMinutes(new Date(m.winEnd)))}
+            </text>
+          </g>
+        )
+      })()}
 
       {m.prior.map((c) => <Candle key={`p${c.t}`} c={c} y={m.y} />)}
       {m.today.map((c) => <Candle key={`t${c.t}`} c={c} y={m.y} />)}
 
       {m.lines.map((l) => (
-        <line key={l.k} x1={PAD.left} x2={W - PAD.right + 4} y1={l.y} y2={l.y} stroke={l.color} className="level-line" />
+        <line key={l.k} x1={PAD.left} x2={W - PAD.right + 4} y1={l.y} y2={l.y} stroke={l.color} className={`level-line${highlight === l.k ? ' hl' : ''}`} />
       ))}
       {labels.map((l) => (
-        <text key={l.k} x={W - PAD.right + 7} y={l.y + 4} fill={l.color} className="level-label">{price(l.value)}</text>
+        <text key={l.k} x={W - PAD.right + 7} y={l.y + 4} fill={l.color} className={`level-label${highlight === l.k ? ' hl' : ''}`}>{price(l.value)}</text>
       ))}
 
       {m.path && (

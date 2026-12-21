@@ -5,7 +5,6 @@ import { ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_M
 const SPAN = GRID_END_MIN - GRID_START_MIN
 const PPM = { hour: 1.8, min: 5 }
 const CARD_PX = 50
-const IDEA_PX = 66
 const COMPACT_PX = 32
 
 function useNow(ms = 15_000) {
@@ -41,8 +40,8 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
   const y = (min) => (min - GRID_START_MIN) * ppm
 
   const compact = zoom === 'day'
-  const cardPx = (b) => (compact ? COMPACT_PX : b.detail ? IDEA_PX : CARD_PX)
-  const { blocks, rule } = buildBlocks(day, { symbol, visualMinutes: Math.ceil(((compact ? COMPACT_PX : IDEA_PX) + 4) / ppm) })
+  const cardPx = () => (compact ? COMPACT_PX : CARD_PX)
+  const { blocks, rule } = buildBlocks(day, { symbol, visualMinutes: Math.ceil(((compact ? COMPACT_PX : CARD_PX) + 4) / ppm) })
   const isToday = day && day.session === day.today
   const nowMin = isToday ? ctMinutes(now) : null
   const showNow = nowMin != null && nowMin >= GRID_START_MIN && nowMin <= GRID_END_MIN
@@ -100,18 +99,24 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
               <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}`}
                 style={{ top: y(b.start), height: cardPx(b),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
-                onClick={() => onSelect(b)}>
+                onClick={(ev) => onSelect(b, ev.target.closest?.('[data-focus]')?.dataset.focus ?? null)}>
                 <span className={`bdot ${b.kind === 'watching' ? 'filled' : ''}`} />
-                <span className="btext"><strong>{b.title}</strong>{b.subtitle && <small>{b.subtitle}</small>}{b.detail && <small className="bdetail">{b.detail}</small>}</span>
-                {b.badge && <span className="badge">{b.badge}</span>}
-                {b.action && <span className="baction">{b.action}</span>}
+                <span className="btext">
+                  <strong data-focus="why">{b.title}</strong>
+                  {b.parts?.length > 0 && (
+                    <small>{b.parts.map((p, i) => (
+                      <span key={p.key}>{i > 0 && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>
+                    ))}</small>
+                  )}
+                </span>
+                {b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
               </button>
             ))}
             {rule && (
               <button type="button" className={`block block-rule${selectedId === rule.id ? ' selected' : ''}`}
-                style={{ top: y(rule.start), height: Math.max(26, (rule.end - rule.start) * ppm), left: 2, width: 'calc(100% - 4px)' }}
+                style={{ top: y(rule.start), height: compact ? Math.max(26, (rule.end - rule.start) * ppm) : 46, left: 2, width: 'calc(100% - 4px)' }}
                 onClick={() => onSelect(rule)}>
-                <ClockIcon /><span className="btext"><strong>{rule.title}</strong></span><span className="badge rule-badge">Safety rule</span>
+                <ClockIcon /><span className="btext"><strong>{rule.title}</strong>{!compact && rule.subtitle && <small>{rule.subtitle}</small>}</span><span className="badge rule-badge">Safety rule</span>
               </button>
             )}
           </div>

@@ -76,20 +76,4 @@ export function step(block, state, obs) {
   return { state: s, events }
 }
 
-const money = (v) => `$${Number(v).toFixed(2)}`
-
-/** Plain-English line for an alert (§4.6). */
-export function alertSentence(kind, { symbol, price, entry, stop, goal }) {
-  switch (kind) {
-    case 'trigger': return `${symbol} hit ${money(price ?? entry)} — your buy price`
-    case 'stop': return `${symbol} dropped to ${money(price ?? stop)} — time to get out`
-    case 'goal': return `${symbol} reached your goal ${money(price ?? goal)}`
-    case 'window_open': return `${symbol} idea window is open — watching`
-    case 'window_close': return `${symbol} window closed without hitting the buy price`
-    case 'stale_feed': return `${symbol} prices are delayed — not watching`
-    case 'armed': return `Started watching ${symbol}`
-    case 'paused': return `Paused watching ${symbol}`
-    case 'skipped': return `Skipped ${symbol}`
-    default: return `${symbol}: ${kind}`
-  }
-}
+export { alertSentence } from './explain.js'

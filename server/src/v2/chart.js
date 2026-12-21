@@ -68,6 +68,24 @@ async function ensureHistory(prisma, { symbol, session, now, fetchBars }) {
   })
 }
 
+const typicalCache = new Map() // `${symbol}:${session}` -> { typicalRange, typicalSessions } | null
+
+/** Average daily high-to-low over the 20 sessions before `session` (measured, from daily bars). */
+export async function typicalDailyRange({ symbol, session, fetchBars, sessions = 20 }) {
+  const key = `${symbol}:${session}`
+  if (typicalCache.has(key)) return typicalCache.get(key)
+  if (!fetchBars) return null
+  const end = `${session}T00:00:00Z`
+  const start = new Date(Date.parse(end) - 45 * 86_400_000).toISOString()
+  const days = (await fetchBars({ symbol, start, end, timeframe: '1Day' })).filter((b) => b.t < end).slice(-sessions)
+  const value = days.length >= Math.min(10, sessions)
+    ? { typicalRange: Math.round((days.reduce((a, b) => a + (b.h - b.l), 0) / days.length) * 100) / 100, typicalSessions: days.length }
+    : null
+  if (typicalCache.size > 500) typicalCache.clear()
+  typicalCache.set(key, value)
+  return value
+}
+
 export async function loadChart(prisma, { symbol, session, now = new Date(), fetchBars = null }) {
   if (!UNIVERSE.includes(symbol)) { const e = new Error('Unknown stock'); e.statusCode = 400; throw e }
   const prev = previousSession(session)
@@ -79,6 +97,8 @@ export async function loadChart(prisma, { symbol, session, now = new Date(), fet
   let before = prev ? await storedBars(prisma, symbol, prev) : { rows: [], feed: null }
   if (prev && before.feed !== 'sip') { await safe(() => ensureHistory(prisma, { symbol, session: prev, now, fetchBars })); before = await storedBars(prisma, symbol, prev) }
 
+  let typical = null
+  try { typical = await typicalDailyRange({ symbol, session, fetchBars }) } catch (err) { console.warn('v2_typical_range_failed', String(err?.message ?? err)) }
   const bars = regular(today.rows, cal)
   const prior = regular(before.rows, prevCal)
   const todayLevels = sessionLevels(bars)
@@ -89,6 +109,8 @@ export async function loadChart(prisma, { symbol, session, now = new Date(), fet
     levels: {
       previousHigh: priorLevels?.high ?? null, previousLow: priorLevels?.low ?? null, previousClose: priorLevels?.close ?? null,
       openingRange: todayLevels?.openingRange ?? null, vwap: todayLevels?.vwap ?? [],
+      vwapNow: todayLevels?.vwap?.at(-1)?.p ?? null,
+      typicalRange: typical?.typicalRange ?? null, typicalSessions: typical?.typicalSessions ?? null,
     },
     asOf: now.toISOString(),
   }
@@ -101,12 +123,12 @@ export function alpacaBarsFetcher(env = process.env, fetchImpl = globalThis.fetc
   const key = env.ALPACA_MARKET_DATA_KEY || env.APCA_API_KEY_ID || env.ALPACA_API_KEY
   const secret = env.ALPACA_MARKET_DATA_SECRET || env.APCA_API_SECRET_KEY || env.ALPACA_API_SECRET
   if (!key || !secret) return null
-  return async ({ symbol, start, end }) => {
+  return async ({ symbol, start, end, timeframe = '1Min' }) => {
     const out = []
     let token = null
     do {
       const url = new URL(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(symbol)}/bars`)
-      url.search = new URLSearchParams({ timeframe: '1Min', start, end, feed: 'sip', adjustment: 'raw', limit: '10000', ...(token ? { page_token: token } : {}) })
+      url.search = new URLSearchParams({ timeframe, start, end, feed: 'sip', adjustment: 'raw', limit: '10000', ...(token ? { page_token: token } : {}) })
       const res = await fetchImpl(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret } })
       if (!res.ok) throw new Error(`alpaca bars ${res.status}`)
       const body = await res.json()
