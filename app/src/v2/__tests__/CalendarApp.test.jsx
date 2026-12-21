@@ -27,15 +27,18 @@ function monthPayload(month) {
   return { month, today: '2026-12-21', days }
 }
 
-function mockApi({ signedIn = true, day = {} } = {}) {
+function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
   const calls = []
-  globalThis.fetch = vi.fn(async (input) => {
+  globalThis.fetch = vi.fn(async (input, init = {}) => {
     const url = new URL(String(input), 'http://localhost')
-    calls.push(url.pathname + url.search)
+    calls.push(`${init.method && init.method !== 'GET' ? init.method + ' ' : ''}${url.pathname}${url.search}`)
+    const route = routes[`${init.method ?? 'GET'} ${url.pathname}`]
+    if (route) { const [body, status = 200] = route(init.body ? JSON.parse(init.body) : null); return { ok: status < 400, status, statusText: '', json: async () => body } }
     const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
     if (url.pathname === '/api/auth/me') return signedIn ? json(USER) : json({ error: 'unauthorized' }, 401)
     if (url.pathname === '/api/v2/day') return json({ data: dayPayload(url.searchParams.get('session') ?? '2026-12-21', day) })
     if (url.pathname === '/api/v2/month') return json({ data: monthPayload(url.searchParams.get('month')) })
+    if (url.pathname === '/api/v2/alerts') return json({ data: { alerts: [], now: '2026-12-21T15:15:00.000Z' } })
     return json({ error: 'not found' }, 404)
   })
   return calls
@@ -93,6 +96,37 @@ describe('v2 calendar shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: /SPY — Morning Breakout/ }))
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
-    expect(within(details).getByRole('button', { name: 'Skip this idea' })).toBeDisabled()
+    expect(within(details).getByRole('button', { name: 'Skip this idea' })).toBeEnabled()
+    expect(within(details).getByRole('button', { name: '+ Plan this trade' })).toBeEnabled()
+  })
+
+  it('plans an idea, then starts watching, and shows a fired alert', async () => {
+    const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
+      windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
+      rules: { entry: 600, stop: 599, goal: 602 }, evidence: { n: 14, validated: false } }
+    const version = { id: 'v1', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: '600', stopPrice: '599', goalPrice: '602',
+      windowStartAt: IDEA.windowStartAt, windowEndAt: IDEA.windowEndAt, sizedQty: 100 }
+    let event = null
+    let alerts = []
+    const calls = mockApi({
+      routes: {
+        'GET /api/v2/day': () => [{ data: dayPayload('2026-12-21', { plan: { published: true, predictions: [IDEA] }, events: event ? [event] : [] }) }],
+        'POST /api/v2/events': (body) => { event = { id: 'e1', kind: 'trade', symbol: 'SPY', state: 'planned', predictionId: body.predictionId, current: version }; return [{ data: { event, current: version } }] },
+        'POST /api/v2/events/e1/state': (body) => { event = { ...event, state: body.state }; return [{ data: { event, current: version } }] },
+        'GET /api/v2/alerts': () => [{ data: { alerts, now: '2026-12-21T15:21:00.000Z' } }],
+      },
+    })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /SPY — Morning Breakout/ }))
+    fireEvent.click(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' }))
+    const details = screen.getByRole('region', { name: 'Details' })
+    expect(await within(details).findByText('SPY · Plan')).toBeInTheDocument()
+    expect(within(details).getByText('Risk $100 to make $200 · 100 shares')).toBeInTheDocument()
+    fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))
+    expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
+    expect(calls).toContain('POST /api/v2/events/e1/state')
+    alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price' }]
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(await screen.findByText('SPY hit $600.05 — your buy price')).toBeInTheDocument()
   })
 })
