@@ -7,6 +7,8 @@ import { recordFill, undoLastFill, checkIn } from '../../v2/fills.js'
 import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { newsFor, NewsError } from '../../v2/marketContext.js'
+import { deskGovernor } from '../../v2/ai/governor.js'
+import { runDeskTurn, thread, liveDeps } from '../../v2/ai/service.js'
 
 const fetchBars = alpacaBarsFetcher()
 
@@ -84,6 +86,24 @@ export default async function v2Routes(fastify) {
       if (err instanceof NewsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
       return fail(reply, err)
     }
+  })
+
+  // Ask AI (desk partner). Off unless V2_AI_ENABLED=true; every call goes through the $25/month governor.
+  const governor = deskGovernor({ prisma })
+  const aiFail = (reply, err) => (err?.statusCode && err.statusCode < 600
+    ? reply.code(err.statusCode).send({ error: { code: err.code ?? 'AI_ERROR', message: err.message } })
+    : fail(reply, err))
+  fastify.get('/ai/usage', async () => ({ data: { enabled: process.env.V2_AI_ENABLED === 'true', model: governor.model, ...(await governor.usage()) } }))
+  fastify.get('/ai/thread', async (request, reply) => {
+    try {
+      return { data: await thread(prisma, { userId: userId(request), session: parseSession(request.query?.session) }) }
+    } catch (err) { return aiFail(reply, err) }
+  })
+  fastify.post('/ai/turn', async (request, reply) => {
+    try {
+      const b = request.body ?? {}
+      return { data: await runDeskTurn(prisma, { userId: userId(request), session: parseSession(b.session), message: b.message, action: b.action ?? 'chat', selectedId: b.selectedId ?? null }, liveDeps({ governor })) }
+    } catch (err) { return aiFail(reply, err) }
   })
 
   fastify.get('/chart', async (request, reply) => {

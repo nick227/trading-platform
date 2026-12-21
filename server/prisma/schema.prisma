@@ -2118,3 +2118,41 @@ model JournalStats {
 
   @@id([profileId, period])
 }
+
+// v2 desk partner (C1): one row per Ask AI turn, with the raw model output and the reads it used.
+model AiDeskTurn {
+  id         String   @id @default(cuid()) @db.VarChar(191)
+  userId     String   @db.VarChar(191)
+  session    String   @db.VarChar(10)
+  action     String   @db.VarChar(16) // chat | desk_view | news
+  selectedId String?  @db.VarChar(191)
+  message    String   @db.Text
+  reply      Json // what the user saw (after number checking, the stance rule and guardrails)
+  raw        Json // the model's own output (scored by eval/desk)
+  reads      Json
+  model      String   @db.VarChar(80)
+  costCents  Int      @default(0)
+  createdAt  DateTime @default(now()) @db.DateTime(3)
+
+  @@index([userId, session])
+}
+
+// The desk partner's view on an idea; the latest row per (userId, session, ideaId) is current. Append-only, so
+// every change keeps its cause and C3 can score views against SetupOutcome (ideaId = SetupPrediction.id).
+model AiStance {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  session   String   @db.VarChar(10)
+  ideaId    String   @db.VarChar(191)
+  symbol    String   @db.VarChar(16)
+  stance    String   @db.VarChar(8) // take | wait | skip
+  previous  String?  @db.VarChar(8)
+  reasons   Json
+  condition String?  @db.Text
+  cause     String?  @db.Text // desk_view | asked | the new fact that changed it
+  turnId    String   @db.VarChar(191)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([userId, session])
+  @@index([ideaId])
+}
