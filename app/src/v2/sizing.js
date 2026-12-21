@@ -1,3 +1,4 @@
+import { evidenceLine } from '../../../server/src/v2/explain.js'
 // Display-side wording over the shared sizing rule (server/src/v2/risk.js). The server re-checks on save.
 import { sizeLong as sizeRule } from '../../../server/src/v2/risk.js'
 import { dollars } from './format.js'
@@ -21,6 +22,8 @@ export function sizeLong({ entry, stop, goal, riskCents, buyingPowerCents }) {
 }
 
 export function evidenceSentence(evidence) {
+  const line = evidenceLine(evidence)
+  if (line) return line
   if (!evidence || evidence.n == null) return 'No track record yet'
   const n = evidence.n
   if (evidence.validated) {

@@ -10,7 +10,7 @@ export const STATE_LABEL = Object.freeze({ planned: 'Planned', watching: 'Watchi
 export function engineInput(day, { prediction = null, event = null, measured = {}, levels = null } = {}) {
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null) ?? null
   const v = event?.current ?? null
-  const lv = levels ?? (v ? { entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice } : (p?.rules ?? {}))
+  const lv = levels ?? (v && v.entryPrice != null ? { entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice } : (p?.resolved ?? p?.rules ?? {}))
   const symbol = event?.symbol ?? p?.symbol
   const feed = day?.feed?.symbols?.find((s) => s.symbol === symbol)
   const liveToday = day?.session === day?.today
@@ -34,7 +34,7 @@ export function gamePlanRows(day) {
   const riskCents = day.risk?.riskPerTradeCents ?? 10_000
   const rows = (day.plan?.predictions ?? []).map((p) => {
     const event = trades.find((e) => e.predictionId === p.id) ?? null
-    const lv = event ? { entry: event.current.entryPrice, stop: event.current.stopPrice, goal: event.current.goalPrice } : (p.rules ?? {})
+    const lv = event && event.current.entryPrice != null ? { entry: event.current.entryPrice, stop: event.current.stopPrice, goal: event.current.goalPrice } : (p.resolved ?? p.rules ?? {})
     return { key: p.id, symbol: p.symbol, name: setupName(p.setupId), start: p.windowStartAt, end: p.windowEndAt, prediction: p, event,
       sizing: sizeLong({ ...lv, riskCents }), status: event ? (STATE_LABEL[event.state] ?? event.state) : 'Idea',
       copy: explainBlock(engineInput(day, { prediction: p, event })) }

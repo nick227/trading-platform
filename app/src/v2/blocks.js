@@ -1,6 +1,6 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
-import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes } from './format.js'
-import { explainBlock, explainCloseOut } from '../../../server/src/v2/explain.js'
+import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes, setupName } from './format.js'
+import { explainBlock, explainCloseOut, money } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 
 function card(copy) {
@@ -25,6 +25,32 @@ function eventBlock(day, e) {
   }
 }
 
+/**
+ * Ideas that share a setup and a window become one card ("Morning breakout · SPY · QQQ · NVDA"), so a menu of
+ * several stocks stays readable; a lone idea keeps its own card.
+ */
+function groupIdeas(day, ideas) {
+  const groups = new Map()
+  for (const p of ideas) {
+    const key = `${p.setupId}|${p.windowStartAt}|${p.windowEndAt}`
+    groups.set(key, [...(groups.get(key) ?? []), p])
+  }
+  return [...groups.values()].map((members) => {
+    if (members.length === 1) return ideaBlock(day, members[0])
+    const [first] = members
+    const one = explainBlock(engineInput(day, { prediction: first }))
+    const win = one.parts.find((x) => x.key === 'window')
+    return {
+      id: `group:${first.setupId}:${first.windowStartAt}`, kind: 'idea', group: members, symbol: null,
+      start: ctMinutes(first.windowStartAt), end: ctMinutes(first.windowEndAt),
+      title: `${setupName(first.setupId)} · ${members.map((m) => m.symbol).join(' · ')}`,
+      parts: [win, { key: 'money', text: `${members.length} ideas · Risk ${money(day.risk?.riskPerTradeCents ?? 10_000)} each` }].filter(Boolean),
+      subtitle: [win?.text, `${members.length} ideas · Risk ${money(day.risk?.riskPerTradeCents ?? 10_000)} each`].filter(Boolean).join(' · '),
+      badge: `${members.length} ideas`, tone: 'idea',
+    }
+  })
+}
+
 /** Rule: "Close all open trades at 2:55 PM"; on half days it moves to five minutes before the close. */
 export function flattenRule(day) {
   const at = hhmmToMinutes(day?.risk?.autoFlattenAtCt)
@@ -45,10 +71,12 @@ export function flattenRule(day) {
 export function buildBlocks(day, { symbol = 'ALL', visualMinutes = 30 } = {}) {
   if (!day) return { blocks: [], rule: null }
   const planned = new Set((day.events ?? []).map((e) => e.predictionId).filter(Boolean))
+  const ideas = (day.plan?.predictions ?? []).filter((p) => !planned.has(p.id))
+    .filter((p) => symbol === 'ALL' || p.symbol === symbol)
   const items = [
-    ...(day.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map((p) => ideaBlock(day, p)),
+    ...groupIdeas(day, ideas),
     ...(day.events ?? []).map((e) => eventBlock(day, e)).filter(Boolean),
-  ].filter((b) => symbol === 'ALL' || b.symbol === symbol)
+  ].filter((b) => symbol === 'ALL' || b.group || b.symbol === symbol)
     .map((b) => {
       const start = Math.min(Math.max(GRID_START_MIN, b.start), GRID_END_MIN - visualMinutes)
       return { ...b, windowStart: b.start, windowEnd: b.end, start, end: start + visualMinutes }

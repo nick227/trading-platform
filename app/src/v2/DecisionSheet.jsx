@@ -67,7 +67,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const editable = event?.state === 'planned' && !isPastDay(day)
   const levels = event
     ? { entry: form.entryPrice, stop: form.stopPrice, goal: form.goalPrice }
-    : { entry: p?.rules?.entry, stop: p?.rules?.stop, goal: p?.rules?.goal }
+    : { entry: (p?.resolved ?? p?.rules)?.entry, stop: (p?.resolved ?? p?.rules)?.stop, goal: (p?.resolved ?? p?.rules)?.goal }
   const lv = chart.data?.levels ?? {}
   const measured = { openingRange: lv.openingRange, vwapNow: lv.vwapNow, typicalRange: lv.typicalRange, typicalSessions: lv.typicalSessions,
     ...(lv.previousHigh != null ? { previousHigh: lv.previousHigh } : {}) }

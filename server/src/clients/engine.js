@@ -156,6 +156,17 @@ function normalizeRecommendationsPayload(data) {
   return { ...data, recommendations }
 }
 
+/** TradeLoom v2 day plans: null when Alpha Engine has no plan for the session (404 = NO_PLAN). */
+export async function fetchDayplan(session) {
+  try { return await engineFetch(`/api/daytrade/dayplan?session=${encodeURIComponent(session)}`) } catch (err) {
+    if (err.statusCode === 404) return null
+    throw err
+  }
+}
+export async function fetchSetupOutcomes(session) {
+  return engineFetch(`/api/daytrade/outcomes?session=${encodeURIComponent(session)}`)
+}
+
 export const engineClient = {
   // Alpha Engine health check
   async checkHealth() {

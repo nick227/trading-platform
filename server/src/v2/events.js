@@ -1,6 +1,8 @@
 // Calendar block writes (Slice A). Every content change is a new immutable CalendarEventVersion;
 // state changes (watching, paused, skipped) are logged as AlertFire rows (kind armed/paused/skipped, feed 'user').
 import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
+import { resolveOrb } from './orbLevels.js'
+import { simulationSession } from '../execution/simulation/calendar.js'
 
 export class EventError extends Error {
   constructor(message, code, statusCode = 400, reasons = null) { super(message); this.code = code; this.statusCode = statusCode; this.reasons = reasons }
@@ -58,7 +60,12 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
     return loadOwned(prisma, userId, existing.id)
   }
   if (skip && !SKIP_REASONS.has(skip)) throw new EventError('Pick a reason: news, chop, late or other', 'BAD_REASON')
-  const rules = p.rules ?? {}
+  let rules = p.rules ?? {}
+  if (p.setupId === 'orb' && rules.entry == null && now >= new Date(p.windowStartAt)) {
+    const openAt = simulationSession(p.session)?.openAt
+    const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt }) : {}
+    if (lv.entry != null && lv.goal != null) rules = lv
+  }
   const levels = { entryPrice: n(rules.entry), stopPrice: n(rules.stop), goalPrice: n(rules.goal) }
   const { riskCents } = await riskContext(prisma, userId, p.session)
   const { qty, sizing } = sizeFor(levels, riskCents)
@@ -121,9 +128,11 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
   const from = event.state
   if (state === 'watching') {
     if (!['planned'].includes(from)) throw new EventError('Only a planned block can start watching', 'BAD_TRANSITION', 409)
-    if (current.sizedQty == null) throw new EventError('Set Buy if it hits and Get out prices first', 'NO_LEVELS', 409)
     if (now >= new Date(current.windowEndAt)) throw new EventError('This window has already closed', 'WINDOW_CLOSED', 409)
     const setupId = event.predictionId ? (await prisma.setupPrediction.findUnique({ where: { id: event.predictionId } }))?.setupId : null
+    // A Morning Breakout can be armed before 8:35: its levels are filled in when the first 5 minutes close.
+    const awaitingOrb = setupId === 'orb' && current.entryPrice == null && now < new Date(current.windowStartAt)
+    if (current.sizedQty == null && !awaitingOrb) throw new EventError('Set Buy if it hits and Get out prices first', 'NO_LEVELS', 409)
     if (MOVING_LEVEL_SETUPS.has(setupId)) {
       throw new EventError('Today’s average price moves all day, so watching for it isn’t available yet — keep this plan and check it by hand', 'MOVING_LEVEL', 409)
     }

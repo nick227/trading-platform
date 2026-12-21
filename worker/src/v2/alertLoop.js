@@ -3,6 +3,7 @@
 import { step, stateFromHistory } from '../../../server/src/v2/alerts.js'
 import { MOVING_LEVEL_SETUPS } from '../../../server/src/v2/events.js'
 import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
+import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
 
 const CLOSE_OUT_BEFORE_MS = 5 * 60_000
 function closeOutFor(session) {
@@ -27,6 +28,8 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
   const enqueue = (fn) => { queue = queue.then(fn).catch((err) => { health.errors += 1; log.error({ err: String(err?.message ?? err) }, 'v2_alert_loop_failed') }); return queue }
 
   async function reload() {
+    const filled = await fillOrbBlocks(prisma, { now: now(), openAtFor: (s) => simulationSession(s)?.openAt ?? null })
+    if (filled.length) log.info({ filled }, 'v2_orb_levels_filled')
     const events = await prisma.calendarEvent.findMany({
       where: { state: { in: ['watching', 'in_trade'] }, kind: 'trade' },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } },

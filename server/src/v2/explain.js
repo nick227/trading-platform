@@ -350,3 +350,17 @@ export function dayVerdict({ events = [], risk = null, sessionOver = false }) {
   }
   return { tone: 'plain', text: `${head}.` }
 }
+
+/** The idea's record in one honest line (dayplan/v1 evidence: backtest and live kept apart). */
+export function evidenceLine(evidence) {
+  if (!evidence) return 'No track record yet'
+  if (!evidence.backtest) return null // older shape: the caller words it
+  const bt = evidence.backtest
+  const fwd = evidence.forward ?? { n: 0 }
+  if (evidence.verdict === 'passed_forward_rule') {
+    return `Passed the live test · ${fwd.n} live trades · won ${Math.round(fwd.hit_rate * 100)}% (break-even is ${Math.round(fwd.baseline * 100)}%)`
+  }
+  const r = bt.avg_r
+  const past = bt.n ? (Math.abs(r) < 0.05 ? `about break-even (${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(2)}R a trade)` : `${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(2)}R a trade`) : 'no trades'
+  return `Practice · no proven edge · past year: ${past} over ${bt.n} tries · live: ${fwd.n} so far`
+}

@@ -10,7 +10,7 @@ function matches(row, where = {}) {
       if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
       if ('not' in cond) return v !== cond.not
       if ('gt' in cond) return v > cond.gt
-      if ('gte' in cond) return v >= cond.gte
+      if ('gte' in cond || 'lt' in cond) return (!('gte' in cond) || v >= cond.gte) && (!('lt' in cond) || v < cond.lt)
       return false
     }
     return v === cond
@@ -36,6 +36,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
     },
     async update({ where, data }) { const r = rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
     async updateMany({ where, data }) { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
+    async createMany({ data }) { for (const d of data) await t.create({ data: d }); return { count: data.length } },
     async count({ where }) { return rows.filter((r) => matches(r, where)).length },
     async delete({ where }) { const i = rows.findIndex((r) => r.id === where.id); return rows.splice(i, 1)[0] },
     async upsert({ where, create, update }) {
@@ -47,7 +48,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
   return t
 }
 
-export function memoryPrisma({ predictions = [], riskDays = [], profiles = [] } = {}) {
+export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], bars = [] } = {}) {
   const versions = table([], 'ver', { defaults: { mode: 'watching', side: 'long', triggerMode: 'cross', holdThroughClose: false, startBufferAt: null } })
   const events = table([], 'evt')
   const withVersions = (e, inc) => {
@@ -75,5 +76,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [] } 
     riskProfile: table(profiles, 'rp', { key: ['userId'] }),
     riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
     tradeFill: table([], 'fill'),
+    intradayBar: table(bars, 'bar'),
+    setupOutcome: table([], 'out', { key: ['predictionId', 'basis'] }),
   }
 }
