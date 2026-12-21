@@ -3,6 +3,7 @@
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 import { classifyFeed, overallFeedState, UNIVERSE } from './feedState.js'
 import { RISK_DEFAULTS } from './risk.js'
+import { resolveOrb } from './orbLevels.js'
 import { previousSession } from './chart.js'
 
 export { RISK_DEFAULTS }
@@ -53,6 +54,15 @@ export async function loadDay(prisma, { userId, session, now = new Date() }) {
     ? await prisma.alertFire.findMany({ where: { eventId: { in: events.map((e) => e.id) }, feed: { not: 'user' } },
       select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
     : []
+  // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
+  if (cal) {
+    for (const p of predictions) {
+      if (p.setupId === 'orb' && p.rules?.entry == null && now >= new Date(p.windowStartAt)) {
+        const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt: cal.openAt })
+        if (lv.entry != null) p.resolved = lv
+      }
+    }
+  }
   const fills = events.length
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
     : []

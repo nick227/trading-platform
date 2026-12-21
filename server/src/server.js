@@ -15,6 +15,13 @@ async function start() {
   startEngineReadMeter(prisma, { process: 'api' })
   await startSchedulers()
 
+  // TradeLoom v2: Alpha Engine day plans and outcomes (practice menu). Opt-in per environment.
+  if (String(process.env.V2_DAYPLAN_INGEST_ENABLED ?? '').toLowerCase() === 'true') {
+    const [{ startDayplanIngest }, { fetchDayplan, fetchSetupOutcomes }, { isSimulationTradingDay }, { previousSession }] = await Promise.all([
+      import('./v2/dayplanIngest.js'), import('./clients/engine.js'), import('./execution/simulation/calendar.js'), import('./v2/chart.js')])
+    startDayplanIngest({ prisma, fetchPlan: fetchDayplan, fetchOutcomes: fetchSetupOutcomes, isTradingDay: isSimulationTradingDay, previousSession, log: app.log })
+  }
+
   // One-time, append-only correction of AI books whose opening cash absorbed their fills.
   import('./services/ai/openingCashRepair.js')
     .then(({ repairDoubleCountedOpeningCash }) => repairDoubleCountedOpeningCash())

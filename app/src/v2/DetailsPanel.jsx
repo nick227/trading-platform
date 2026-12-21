@@ -106,6 +106,21 @@ function sessionOver(d) {
   return now >= Date.parse(d.calendar.closeAt) || (lastWindow > 0 && now >= lastWindow && !(d.events ?? []).some((e) => ['watching', 'in_trade'].includes(e.state)))
 }
 
+/** A grouped card: the same setup and window on several stocks, one row each. */
+function GroupDetails({ block, day, onSelect, actions }) {
+  const ids = new Set(block.group.map((p) => p.id))
+  const rows = gamePlanRows(day).filter((r) => ids.has(r.key))
+  return (
+    <>
+      <div className="panel-head stacked"><h2>{block.title}</h2><span className="muted small">{block.subtitle}</span></div>
+      <div className="details-body">
+        <p className="muted small pad-x">Same rule, different stocks. Review one to see its chart, prices and record — you have room for {day?.risk?.tradesLeft ?? 3} more trade{day?.risk?.tradesLeft === 1 ? '' : 's'} today.</p>
+        <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={day} onSelect={onSelect} actions={actions} />)}</ul>
+      </div>
+    </>
+  )
+}
+
 function RuleDetails({ block }) {
   return (
     <>
@@ -169,6 +184,7 @@ export function DetailsPanel({ selected, day, today, onClose, onSelect, actions 
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
   if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} />
   else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} />
+  else if (selected.group) body = <GroupDetails key={selected.id} block={selected} day={day ?? today} onSelect={onSelect} actions={actions} />
   else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
