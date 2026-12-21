@@ -1,0 +1,118 @@
+// Chart data for the Details panel (Slice B): today's 1-minute candles plus the previous session,
+// with the reference levels the setups use. Today comes from IntradayBar (IEX, the worker's live stream);
+// a finished session with no stored bars is fetched once from Alpaca SIP history and cached as feed 'sip'.
+import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'
+import { UNIVERSE } from './feedState.js'
+
+const DAY_MS = 86_400_000
+const SIP_DELAY_MS = 16 * 60_000
+const n = (v) => (v == null ? null : Number(v))
+
+export function previousSession(session) {
+  let t = Date.parse(`${session}T12:00:00Z`)
+  for (let i = 0; i < 10; i += 1) {
+    t -= DAY_MS
+    const s = new Date(t).toISOString().slice(0, 10)
+    if (isSimulationTradingDay(s)) return s
+  }
+  return null
+}
+
+/** Regular-hours bars only, oldest first, as plain numbers. */
+function regular(rows, cal) {
+  if (!cal) return []
+  const open = Date.parse(cal.openAt)
+  const close = Date.parse(cal.closeAt)
+  return rows
+    .map((r) => ({ t: new Date(r.ts).toISOString(), o: n(r.open), h: n(r.high), l: n(r.low), c: n(r.close), v: Number(r.volume ?? 0) }))
+    .filter((b) => { const t = Date.parse(b.t); return t >= open && t < close })
+    .sort((a, b) => Date.parse(a.t) - Date.parse(b.t))
+}
+
+/** Session VWAP (typical price × volume), opening range (first 5 minutes), high/low/close. */
+export function sessionLevels(bars) {
+  if (!bars.length) return null
+  let pv = 0
+  let vol = 0
+  const vwap = bars.map((b) => {
+    const typical = (b.h + b.l + b.c) / 3
+    pv += typical * (b.v || 1); vol += b.v || 1
+    return { t: b.t, p: Math.round((pv / vol) * 10_000) / 10_000 }
+  })
+  const first = bars.filter((b) => Date.parse(b.t) < Date.parse(bars[0].t) + 5 * 60_000)
+  return {
+    high: Math.max(...bars.map((b) => b.h)), low: Math.min(...bars.map((b) => b.l)), close: bars.at(-1).c, open: bars[0].o,
+    openingRange: { high: Math.max(...first.map((b) => b.h)), low: Math.min(...first.map((b) => b.l)) },
+    vwap,
+  }
+}
+
+async function storedBars(prisma, symbol, session) {
+  const rows = await prisma.intradayBar.findMany({ where: { symbol, session }, orderBy: { ts: 'asc' } })
+  const iex = rows.filter((r) => r.feed === 'iex')
+  const sip = rows.filter((r) => r.feed === 'sip')
+  return sip.length >= iex.length ? { rows: sip, feed: sip.length ? 'sip' : null } : { rows: iex, feed: 'iex' }
+}
+
+/** Fetch a finished session's SIP minute bars once and cache them. */
+async function ensureHistory(prisma, { symbol, session, now, fetchBars }) {
+  const cal = simulationSession(session)
+  if (!cal || !fetchBars) return
+  if (now.getTime() < Date.parse(cal.closeAt) + SIP_DELAY_MS) return
+  const bars = await fetchBars({ symbol, start: cal.openAt, end: cal.closeAt })
+  if (!bars.length) return
+  await prisma.intradayBar.createMany({
+    skipDuplicates: true,
+    data: bars.map((b) => ({ symbol, feed: 'sip', ts: new Date(b.t), session, open: b.o, high: b.h, low: b.l, close: b.c,
+      volume: BigInt(Math.round(b.v ?? 0)), vwap: b.vw ?? null, tradeCount: b.n ?? null })),
+  })
+}
+
+export async function loadChart(prisma, { symbol, session, now = new Date(), fetchBars = null }) {
+  if (!UNIVERSE.includes(symbol)) { const e = new Error('Unknown stock'); e.statusCode = 400; throw e }
+  const prev = previousSession(session)
+  const cal = simulationSession(session)
+  const prevCal = prev ? simulationSession(prev) : null
+
+  let today = await storedBars(prisma, symbol, session)
+  if (cal && !today.rows.length) { await safe(() => ensureHistory(prisma, { symbol, session, now, fetchBars })); today = await storedBars(prisma, symbol, session) }
+  let before = prev ? await storedBars(prisma, symbol, prev) : { rows: [], feed: null }
+  if (prev && before.feed !== 'sip') { await safe(() => ensureHistory(prisma, { symbol, session: prev, now, fetchBars })); before = await storedBars(prisma, symbol, prev) }
+
+  const bars = regular(today.rows, cal)
+  const prior = regular(before.rows, prevCal)
+  const todayLevels = sessionLevels(bars)
+  const priorLevels = sessionLevels(prior)
+  return {
+    symbol, session, previousSession: prev, calendar: cal, previousCalendar: prevCal,
+    feed: today.feed, bars, prior,
+    levels: {
+      previousHigh: priorLevels?.high ?? null, previousLow: priorLevels?.low ?? null, previousClose: priorLevels?.close ?? null,
+      openingRange: todayLevels?.openingRange ?? null, vwap: todayLevels?.vwap ?? [],
+    },
+    asOf: now.toISOString(),
+  }
+}
+
+async function safe(fn) { try { await fn() } catch (err) { console.warn('v2_chart_history_fetch_failed', String(err?.message ?? err)) } }
+
+/** Alpaca SIP minute bars (historical; at least 15 minutes old). */
+export function alpacaBarsFetcher(env = process.env, fetchImpl = globalThis.fetch) {
+  const key = env.ALPACA_MARKET_DATA_KEY || env.APCA_API_KEY_ID || env.ALPACA_API_KEY
+  const secret = env.ALPACA_MARKET_DATA_SECRET || env.APCA_API_SECRET_KEY || env.ALPACA_API_SECRET
+  if (!key || !secret) return null
+  return async ({ symbol, start, end }) => {
+    const out = []
+    let token = null
+    do {
+      const url = new URL(`https://data.alpaca.markets/v2/stocks/${encodeURIComponent(symbol)}/bars`)
+      url.search = new URLSearchParams({ timeframe: '1Min', start, end, feed: 'sip', adjustment: 'raw', limit: '10000', ...(token ? { page_token: token } : {}) })
+      const res = await fetchImpl(url, { headers: { 'APCA-API-KEY-ID': key, 'APCA-API-SECRET-KEY': secret } })
+      if (!res.ok) throw new Error(`alpaca bars ${res.status}`)
+      const body = await res.json()
+      out.push(...(body.bars ?? []))
+      token = body.next_page_token
+    } while (token)
+    return out
+  }
+}
