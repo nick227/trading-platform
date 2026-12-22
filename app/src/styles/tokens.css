@@ -22,6 +22,7 @@
   --accent-green-soft: rgba(20, 83, 60, 0.08);
 
   --state-amber: #B45309;
+  --state-amber-text: #92400E;
   --state-amber-soft: rgba(180, 83, 9, 0.08);
   --state-amber-hatch: rgba(180, 83, 9, 0.22);
 
@@ -99,6 +100,7 @@
   --accent-green-soft: rgba(47, 143, 107, 0.14);
 
   --state-amber: #D97706;
+  --state-amber-text: #F59E0B;
   --state-amber-soft: rgba(217, 119, 6, 0.14);
   --state-amber-hatch: rgba(217, 119, 6, 0.28);
 

@@ -83,7 +83,7 @@ describe('L8 tooltips', () => {
       .toBe('Wed, Dec 23 · Rule break · 1 trade · Widened stop ($100 extra risk) · +$150')
     expect(formatCalendarTooltip({ session: '2026-12-24', state: 'disciplined_wait', armedCount: 2 }).tooltipProcess).toBe('Thu, Dec 24 · Watched, no triggers · 2 blocks armed · $0')
     expect(formatCalendarTooltip({ session: '2026-12-28', state: 'missed_trigger', missedSignalCount: 1 }))
-      .toEqual({ tooltipProcess: 'Mon, Dec 28 · 1 buy signal missed · 0 trades · $0', tooltipPnl: 'Mon, Dec 28 · $0 · 0 trades · 1 buy signal missed' })
+      .toEqual({ tooltipProcess: 'Mon, Dec 28 · 1 trigger missed · 0 trades · $0', tooltipPnl: 'Mon, Dec 28 · $0 · 0 trades · 1 trigger missed' })
     expect(formatCalendarTooltip({ session: '2026-12-29', state: 'inactive' }).tooltipProcess).toBe('Tue, Dec 29 · No blocks planned')
   })
   it('shows two reasons, then “+N more”', () => {
@@ -129,7 +129,7 @@ describe('L8 month payload from real fills and stop moves', () => {
     expect(d['2026-12-21']).toMatchObject({ processState: 'rule_break', tradeCount: 1, unpaidRiskCents: 10_000, tiltTaxCents: 0,
       tooltipProcess: 'Mon, Dec 21 · Rule break · 1 trade · Widened stop ($100 extra risk), 1 missing check-in · +$148',
       tooltipPnl: 'Mon, Dec 21 · +$148 · 1 trade · Rule break' })
-    expect(d['2026-12-18']).toMatchObject({ processState: 'missed_trigger', missedSignalCount: 1, tooltipProcess: 'Fri, Dec 18 · 1 buy signal missed · 0 trades · $0' })
+    expect(d['2026-12-18']).toMatchObject({ processState: 'missed_trigger', missedSignalCount: 1, tooltipProcess: 'Fri, Dec 18 · 1 trigger missed · 0 trades · $0' })
     expect(d['2026-12-17']).toMatchObject({ processState: 'disciplined_wait', tooltipProcess: 'Thu, Dec 17 · Watched, no triggers · 1 block armed · $0' })
     expect(d['2026-12-16']).toMatchObject({ processState: 'inactive', tooltipProcess: 'Wed, Dec 16 · No blocks planned' })
     expect(d['2026-12-29'].processState).toBeNull()

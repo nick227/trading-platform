@@ -225,7 +225,7 @@
   border-left-color: var(--state-amber);
   background-color: var(--state-amber-soft);
   padding: var(--space-3) var(--space-4);
-  color: var(--text-primary);
+  color: var(--state-amber-text);
 }
 
 .cd-note-red {

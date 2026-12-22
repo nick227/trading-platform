@@ -26,6 +26,12 @@ export function SettingsLayout({ children, wide = false, theme = 'light' }) {
             <Link to="/schedule" className="cd-nav-link">
               Schedule
             </Link>
+            <Link to="/live" className="cd-nav-link">
+              Live
+            </Link>
+            <Link to="/news" className="cd-nav-link">
+              News
+            </Link>
             <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={handleLogout}>
               Sign out
             </button>

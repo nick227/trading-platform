@@ -9,7 +9,7 @@ import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } fr
 import { starterPrompts, selectedIdeaId } from './askAi.js'
 
 const SOURCE = { measured: 'Measured', user: 'You said', opinion: 'Opinion · not backtested' }
-const STANCE = { take: 'Take as planned', wait: 'Wait', skip: 'Skip today' }
+const STANCE = { take: 'Matches your rules', wait: 'Check caution', skip: 'Conflicts with your rules' }
 const LEVEL = { noise: 'Noise', watch: 'Watch', high_risk: 'High risk' }
 const ACTION = { hold_steady: 'Hold steady — no change', wait: 'Wait before acting', skip_today: 'Skip it today', propose_change: 'See the proposed change' }
 const money = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
@@ -87,7 +87,7 @@ function ImpactCard({ impact }) {
       </div>
       <p className="small"><b>Today:</b> {impact.relevance_today}</p>
       {impact.conflicts_with_plan && <p className="small"><b>Against the plan:</b> {impact.conflicts_with_plan}</p>}
-      <p className="small"><b>Recommended:</b> {ACTION[impact.action]}</p>
+      <p className="small"><b>Rule check:</b> {ACTION[impact.action]}</p>
       <p className="muted tiny">{impact.source === 'user' ? `From text you pasted — ${BRAND.name} cannot verify it.` : 'From the news feed.'}</p>
     </div>
   )
@@ -179,7 +179,7 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
       <div className="panel-head stacked">
         <div className="ai-title">
           <h2>Ask AI</h2>
-          <button type="button" className="btn ghost small expand" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Ask AI' : 'Expand Ask AI'}>
+          <button type="button" className="btn ghost small expand" aria-keyshortcuts="Control+Shift+A Meta+Shift+A" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Ask AI' : 'Expand Ask AI'}>
             {expanded ? '⤡ Dock' : '⤢ Expand'}
           </button>
         </div>

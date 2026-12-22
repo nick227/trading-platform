@@ -25,7 +25,7 @@ export function nextStep({ phase, event = null, input = {}, idea = false, window
       if (!windowOpen) return null
       if (moving) return 'Check this one by hand. Watching isn’t available for a moving level yet.'
       if (stepBack) return `${stepBack}.`
-      return input.entry != null ? `Start watching. You’ll get an alert if a trade prints at ${px(input.entry)}.` : 'Start watching. The buy price is set once the first 5 minutes finish.'
+      return input.entry != null ? `Start watching. Alerts fire while the feed reads LIVE if a trade prints at ${px(input.entry)}.` : 'Start watching. The buy price is set once the first 5 minutes finish.'
     case 'watching':
       return 'Copy the bracket to your broker. Log your fill once triggered.'
     case 'in_trade':

@@ -9,7 +9,7 @@ import { money } from './explain.js'
 export const PROCESS_STATES = Object.freeze(['clean', 'minor_slip', 'rule_break', 'disciplined_wait', 'missed_trigger', 'inactive', 'future_planned'])
 export const STATE_LABEL = Object.freeze({
   clean: 'Clean', minor_slip: 'Minor slip', rule_break: 'Rule break', disciplined_wait: 'Watched, no triggers',
-  missed_trigger: 'Buy signal missed', inactive: 'No blocks planned', future_planned: 'Scheduled',
+  missed_trigger: 'Trigger missed', inactive: 'No blocks planned', future_planned: 'Scheduled',
 })
 export const REASON = Object.freeze({
   widened: 'Widened stop', below_stop: 'Exited below get-out', cooldown: 'Entered in cooldown', locked: 'Entered while locked',
@@ -125,7 +125,7 @@ export function formatCalendarTooltip({ session, state, reasons = [], tradeCount
     case 'disciplined_wait':
       return { tooltipProcess: `${d} · ${label} · ${plural(armedCount, 'block')} armed · $0`, tooltipPnl: `${d} · $0 · 0 trades · ${label}` }
     case 'missed_trigger': {
-      const missed = `${plural(missedSignalCount, 'buy signal')} missed`
+      const missed = `${plural(missedSignalCount, 'trigger')} missed`
       return { tooltipProcess: `${d} · ${missed} · 0 trades · $0`, tooltipPnl: `${d} · $0 · 0 trades · ${missed}` }
     }
     case 'future_planned': {

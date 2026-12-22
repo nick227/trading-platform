@@ -152,7 +152,7 @@ describe('v2 calendar shell', () => {
     expect(await within(plan).findByText('SPY · Watch for buyers to push back above Friday’s high, $600.00')).toBeInTheDocument()
     expect(within(plan).getByText('9:20 – 10:30 AM · Risk $100 to make $200')).toBeInTheDocument()
     fireEvent.click(within(plan).getByRole('button', { name: 'Review' }))
-    const toggle = await within(screen.getByRole('region', { name: 'Details' })).findByRole('checkbox', { name: 'Show expected path' })
+    const toggle = await within(screen.getByRole('region', { name: 'Details' })).findByRole('checkbox', { name: 'Show illustrative path' })
     expect(toggle).toBeChecked()
     expect(await screen.findByText('Dashed path is an illustrative shape, not a forecast.')).toBeInTheDocument()
     fireEvent.click(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' }))
@@ -163,7 +163,7 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByRole('region', { name: 'Why these numbers' })).toHaveTextContent('Why 100 shares?')
     fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))
     expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('checkbox', { name: 'Show expected path' })).not.toBeChecked()
+    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('checkbox', { name: 'Show illustrative path' })).not.toBeChecked()
     expect(calls).toContain('POST /api/v2/events/e1/state')
     alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price',
       ticket: 'BUY 100 SPY LIMIT $600.30' }]
@@ -272,7 +272,7 @@ describe('L0 shell — Schedule · Live · News', () => {
     expect(within(live).queryByText(/spread/i)).toBeNull()
     // The right rail keeps the trade, without a second chart.
     expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Details' })).queryByText('Show expected path')).toBeNull()
+    expect(within(screen.getByRole('region', { name: 'Details' })).queryByText('Show illustrative path')).toBeNull()
   })
 
   it('News lists the ticker’s headlines and jumps to Live for it', async () => {
@@ -308,7 +308,8 @@ describe('L2 training wheels', () => {
     render(<App />)
     const banner = await screen.findByRole('banner')
     expect(within(banner).getByText('CadenceDesk')).toBeInTheDocument()
-    expect(within(banner).getByRole('link', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
     expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Show guide|Hide guide/ })).toBeNull()
   })
@@ -319,9 +320,11 @@ describe('L2 training wheels', () => {
     render(<App />)
     const live = await screen.findByRole('region', { name: 'Live' })
     expect(await within(live).findByText('No active block is selected for this session. Choose a setup in Schedule and select Open in Live, or switch tickers above to inspect price levels.')).toBeInTheDocument()
-    const q = within(live).getByRole('button', { name: /Definition: Open heat is/ })
+    const q = within(live).getByRole('button', { name: 'About openHeat' })
     fireEvent.click(q)
     expect(within(live).getByRole('tooltip')).toHaveTextContent('Open heat is the combined dollar loss across all open positions if every active stop price is reached.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(within(live).queryByRole('tooltip')).toBeNull()
   })
 
   it('Schedule says the session is closed after the close-out', async () => {
@@ -463,7 +466,9 @@ describe('L4 macro strip and Unscheduled tray', () => {
     } })
     render(<App />)
     const region = await screen.findByRole('region', { name: 'Unscheduled ideas' })
-    fireEvent.click(within(region).getByRole('button', { name: /Unscheduled Ideas · 4/ }))
+    const bar = within(region).getByRole('button', { name: /Unscheduled Ideas · 4/ })
+    expect(bar).toHaveTextContent('(1 Sit Out · 1 Price Level · 1 Past Days · 1 Long Shot)')
+    fireEvent.click(bar)
     const chips = within(region).getAllByRole('button').filter((x) => x.classList.contains('chip-filter')).map((x) => x.textContent)
     expect(chips).toEqual(['All', 'Sit Out · 1', 'Price Level · 1', 'Past Days · 1', 'Long Shot · 1']) // priority order; Tested (0) hidden
     expect(region.textContent).not.toMatch(/\b(PDH|PDL|ORH|ORL|VWAP|ATR|R:R|1R|IQR)\b/)
@@ -594,12 +599,93 @@ describe('L5 Settings and display time zone', () => {
     expect(bar).toHaveTextContent('Practice · 1 of 2 Long Shots used')
     expect(bar).toHaveTextContent('Limits confirmed')
     const input = document.createElement('input'); document.body.appendChild(input); input.focus()
-    fireEvent.keyDown(input, { key: 'p' })
+    fireEvent.keyDown(input, { key: 'p', altKey: true })
     expect(screen.queryByRole('region', { name: 'Pre-market check-in' })).toBeNull()
     input.remove()
     fireEvent.keyDown(window, { key: 'p' })
+    expect(screen.queryByRole('region', { name: 'Pre-market check-in' })).toBeNull()
+    fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
+    fireEvent.keyDown(window, { key: 'p', altKey: true })
     expect(await screen.findByRole('region', { name: 'Pre-market check-in' })).toHaveTextContent('No scheduled releases today.')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Pre-market check-in' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Dock Ask AI' })).toBeInTheDocument()
+  })
+
+  it('Phase 2: restores Live on settings close, shows closeOutTimer & alert history, per-symbol feed status, and roving tabIndex', async () => {
+    let alertCalls = 0
+    mockApi({
+      day: {
+        closeOutTimer: { visible: true, level: 'warning', minutesRemaining: 8, closeOutAt: '2026-12-21T20:55:00.000Z', openTradeSymbols: ['SPY'] },
+        feed: { overall: 'DELAYED', symbols: [
+          { symbol: 'SPY', state: 'DELAYED', ageMs: 15000, lastPrice: 600.1, lastObservedAt: null },
+          { symbol: 'QQQ', state: 'STALE', ageMs: 42000, lastPrice: 500.2, lastObservedAt: null },
+        ] },
+        events: [{ id: 'e1', kind: 'trade', symbol: 'SPY', state: 'in_trade', current: { entryPrice: '599', stopPrice: '598', goalPrice: '602', windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T16:30:00Z' }, alerts: [], fills: [{ id: 'f1', side: 'buy', price: 599, qty: 100, filledAt: '2026-12-21T14:40:00Z' }] }],
+      },
+      routes: {
+        'GET /api/v2/alerts': () => {
+          alertCalls += 1
+          return [{ data: { alerts: alertCalls === 1 ? [{ id: 'al1', eventId: 'e1', kind: 'trigger', sentence: 'SPY hit $599.00', firedAt: '2026-12-21T15:10:00Z' }] : [], now: '2026-12-21T15:15:00.000Z' } }]
+        },
+        'GET /api/v2/settings': () => [{ data: settings() }],
+        'GET /api/v2/news': () => [{ data: { items: [] } }],
+      },
+    })
+    window.history.replaceState(null, '', '/?view=live&ticker=SPY')
+    render(<App />)
+    const banner = await screen.findByRole('banner')
+    expect(within(banner).getByText(/Close-out in 8 min/)).toBeInTheDocument()
+    const live = await screen.findByRole('region', { name: 'Live' })
+    expect(within(live).getByText('DELAYED · 15s')).toBeInTheDocument()
+
+    // Roving tabIndex on TickerTabs
+    const spyTab = within(live).getByRole('tab', { name: /SPY/ })
+    const qqqTab = within(live).getByRole('tab', { name: /QQQ/ })
+    expect(spyTab).toHaveAttribute('tabIndex', '0')
+    expect(qqqTab).toHaveAttribute('tabIndex', '-1')
+    spyTab.focus()
+    fireEvent.keyDown(spyTab, { key: 'ArrowRight' })
+    expect(qqqTab).toHaveAttribute('aria-selected', 'true')
+    expect(within(live).getByText(/STALE · 42s ago · not watching/)).toBeInTheDocument()
+
+    // Alert history drawer opens from TopBar and navigates to the alert ticker
+    const alertsBtn = await within(banner).findByRole('button', { name: /Alerts/ })
+    fireEvent.click(alertsBtn)
+    const drawer = screen.getByRole('region', { name: 'Alert history' })
+    expect(within(drawer).getByText('SPY hit $599.00')).toBeInTheDocument()
+    fireEvent.click(within(drawer).getByText('SPY hit $599.00'))
+    expect(within(await screen.findByRole('region', { name: 'Live' })).getByRole('heading', { name: 'SPY' })).toBeInTheDocument()
+
+    // Toggling Desk preferences off restores Live (not Schedule)
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    fireEvent.click(within(banner).getByRole('menuitem', { name: 'Desk preferences' }))
+    expect(await screen.findByRole('region', { name: 'Risk limits' })).toBeInTheDocument()
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    fireEvent.click(within(banner).getByRole('menuitem', { name: 'Close desk preferences' }))
+    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
+
+    // NewsView shows compact open-trade pill
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'News' }))
+    const news = await screen.findByRole('region', { name: 'News' })
+    expect(within(news).getByRole('button', { name: 'Open: SPY · stop $598.00' })).toBeInTheDocument()
+  })
+
+  it('Phase 2: DayGrid renders duration tracks behind blocks and MonthCalendar supports arrow keys', async () => {
+    mockApi({
+      day: {
+        events: [{ id: 'e1', kind: 'trade', symbol: 'SPY', state: 'watching', current: { entryPrice: '600', stopPrice: '599', goalPrice: '602', windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T17:00:00Z' }, alerts: [], fills: [] }],
+      },
+    })
+    window.history.replaceState(null, '', '/?view=schedule')
+    const r = render(<App />)
+    await screen.findByText('Mon, Dec 21')
+    expect(r.container.querySelector('.block-track-watching')).not.toBeNull()
+    const dec21 = screen.getByRole('button', { name: /2026-12-21|Mon, Dec 21/ })
+    expect(dec21).toHaveAttribute('tabIndex', '0')
+    dec21.focus()
+    fireEvent.keyDown(dec21, { key: 'ArrowRight' })
+    expect(document.activeElement).not.toBe(dec21)
+    expect(document.activeElement?.classList.contains('day')).toBe(true)
   })
 })

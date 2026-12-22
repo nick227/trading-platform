@@ -12,10 +12,20 @@ import { Review } from './Review.jsx'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
+function feedStatusBadge(feed, live) {
+  if (!live) return null
+  const st = feed?.state ?? 'NO_FEED'
+  const ageSec = feed?.ageMs != null ? Math.round(feed.ageMs / 1000) : null
+  if (st === 'LIVE') return { cls: 'feed-LIVE', text: 'LIVE · IEX' }
+  if (st === 'DELAYED') return { cls: 'feed-DELAYED', text: 'DELAYED · 15s' }
+  if (st === 'STALE') return { cls: 'feed-STALE', text: `STALE${ageSec != null ? ` · ${ageSec}s ago` : ''} · not watching` }
+  return { cls: 'feed-NO_FEED', text: 'NO FEED · not watching' }
+}
+
 function sessionNote(day, live) {
   const s = day?.session
   if (!s) return ''
-  if (live) return 'Live · IEX prices'
+  if (live) return ''
   if (s === day.today) return 'Market closed'
   return s > day.today ? `Upcoming · ${dayName(s)} — no prices yet` : `Replay · ${dayName(s)}`
 }
@@ -29,19 +39,40 @@ function TickerTabs({ day, ticker, onTicker }) {
     return ['in_trade', 'watching', 'planned'].find((s) => states.includes(s)) ?? null
   }
   const row = useRef(null)
+  const activeIdx = Math.max(0, symbols.findIndex((s) => s.symbol === ticker))
   // With 15 tickers the row scrolls: keep the active one in view.
   useEffect(() => { row.current?.querySelector?.('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [ticker, symbols.length])
+  const onKeyDown = (e, idx) => {
+    if (!symbols.length) return
+    let next = null
+    if (e.key === 'ArrowRight') next = (idx + 1) % symbols.length
+    else if (e.key === 'ArrowLeft') next = (idx - 1 + symbols.length) % symbols.length
+    else if (e.key === 'Home') next = 0
+    else if (e.key === 'End') next = symbols.length - 1
+    if (next == null) return
+    e.preventDefault()
+    onTicker(symbols[next].symbol)
+    row.current?.querySelectorAll?.('[role="tab"]')?.[next]?.focus?.()
+  }
   return (
     <div className="ticker-tabs" role="tablist" aria-label="Ticker" ref={row}>
-      {symbols.map((s) => {
+      {symbols.map((s, idx) => {
         const st = stateOf(s.symbol)
+        const selected = s.symbol === ticker
         return (
-          <button key={s.symbol} type="button" role="tab" aria-selected={s.symbol === ticker} className={s.symbol === ticker ? 'on' : ''} onClick={() => onTicker(s.symbol)}>
+          <button key={s.symbol} type="button" role="tab" aria-selected={selected} aria-controls="live-tabpanel"
+            tabIndex={idx === activeIdx ? 0 : -1}
+            className={selected ? 'on' : ''} onClick={() => onTicker(s.symbol)} onKeyDown={(e) => onKeyDown(e, idx)}>
             <span className="sym">{s.symbol}</span>
             {s.lastPrice != null && <span className="muted tiny">{price(s.lastPrice)}</span>}
             {s.slot === 'polling' && <span className="muted tiny" title="Past the 30-stock live limit: checked every 15 s">delayed</span>}
             {s.radar && s.slot !== 'polling' && <span className="muted tiny" title="Radar: priced while it’s open in Live">radar</span>}
-            {st && <span className={`state-dot state-${st}`} title={STATE_LABEL[st]} aria-label={STATE_LABEL[st]} />}
+            {st && (
+              <>
+                <span className={`state-dot state-${st}`} title={STATE_LABEL[st]} aria-hidden="true" />
+                <span className="sr-only">{STATE_LABEL[st]}</span>
+              </>
+            )}
           </button>
         )
       })}
@@ -100,16 +131,20 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
   const closed = event && event.state === 'done' && (event.fills ?? []).some((f) => f.side === 'sell')
   const [drawerOpen, setDrawerOpen] = useState(true)
   const armed = (day?.session === day?.today ? day?.events ?? [] : []).some((e) => ['watching', 'in_trade'].includes(e.state))
+  const feedBadge = feedStatusBadge(feed, live)
+  const priceStale = live && feed?.state !== 'LIVE'
   return (
     <section className="panel live" aria-label="Live">
       <TickerTabs day={day} ticker={ticker} onTicker={onTicker} />
+      <div id="live-tabpanel" role="tabpanel" className="live-tabpanel" aria-label={ticker ? `${ticker} live chart` : 'Live chart'}>
       <div className="live-head">
         <h2>{ticker ?? '—'}</h2>
-        {feed?.lastPrice != null && <strong className="live-price">{price(feed.lastPrice)}</strong>}
-        <span className="muted small">{sessionNote(day, live)}</span>
+        {feed?.lastPrice != null && <strong className={`live-price${priceStale ? ' stale' : ''}`}>{price(feed.lastPrice)}</strong>}
+        {feedBadge && <span className={`feed-pill feed-inline ${feedBadge.cls}`}><span className="dot" aria-hidden="true" />{feedBadge.text}</span>}
+        {sessionNote(day, live) && <span className="muted small">{sessionNote(day, live)}</span>}
         <div className="spacer" />
         {plan && (
-          <label className="path-toggle"><input type="checkbox" checked={showPath} onChange={(e) => setShowPath(e.target.checked)} />Show expected path</label>
+          <label className="path-toggle"><input type="checkbox" checked={showPath} onChange={(e) => setShowPath(e.target.checked)} />Show illustrative path</label>
         )}
         <div className="seg small" role="group" aria-label="Candle size">
           {[[null, 'Auto'], [1, '1m'], [5, '5m']].map(([v, label]) => (
@@ -132,6 +167,7 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
         </div>
       )}
       {showPath && plan && <p className="muted small live-foot">Dashed path is an illustrative shape, not a forecast.</p>}
+      </div>
     </section>
   )
 }

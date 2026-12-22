@@ -106,6 +106,7 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const aiOn = Boolean(usage.data?.enabled)
   const scheduled = scheduledByTicker(day)
+  const openTrades = (day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'in_trade')
   const items = news.data?.items ?? []
   return (
     <section className="panel news" aria-label="News">
@@ -118,6 +119,11 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
           {[24, 48].map((h) => <button key={h} type="button" aria-pressed={hours === h} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{h}h</button>)}
         </div>
         <span className="muted small">From Alpaca’s news feed. Listed, not judged.</span>
+        {openTrades.map((e) => (
+          <button key={e.id} type="button" className="btn outline small open-trade-pill" onClick={() => onOpenLive(e.symbol)}>
+            Open: {e.symbol}{e.current?.stopPrice != null ? ` · stop $${Number(e.current.stopPrice).toFixed(2)}` : ''}
+          </button>
+        ))}
       </div>
       <div className="news-layout">
         <div className="news-body" aria-label="Headlines">

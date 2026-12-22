@@ -269,11 +269,15 @@ export function UnscheduledTray({ day, ideas = null, actions, composing, onClose
   return (
     <section className={`tray${open ? ' open' : ''}`} aria-label="Unscheduled ideas">
       {composing && <NewIdeaForm symbols={symbols} defaultSymbol={defaultSymbol} onCreate={async (body) => { await actions.createIdea({ ...body, session: day?.session }); setOpen(true) }} onClose={onCloseCompose} />}
-      {(total > 0 || archived > 0) && (
-        <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
-          Unscheduled Ideas · {total} <span aria-hidden>{open ? '▾' : '▸'}</span>
-        </button>
-      )}
+      {(total > 0 || archived > 0) && (() => {
+        const tierSummary = TRAY_CHIPS.filter((c) => c.key !== 'all' && counts[c.key] > 0)
+          .map((c) => `${counts[c.key]} ${c.label}`).join(' · ')
+        return (
+          <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
+            Unscheduled Ideas · {total}{!open && tierSummary ? ` (${tierSummary})` : ''} <span aria-hidden>{open ? '▾' : '▸'}</span>
+          </button>
+        )
+      })()}
       {open && (total > 0 || archived > 0) && (
         <div className="tray-body">
           <div className="tray-chips" role="group" aria-label="Filter unscheduled ideas">

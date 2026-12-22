@@ -77,7 +77,8 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
   const pad = Math.max((hi - lo) * 0.06, hi * 0.0005)
   lo -= pad; hi += pad
 
-  const plotW = width - PAD.left - PAD.right
+  const padRight = width < 480 ? 96 : PAD.right
+  const plotW = width - PAD.left - padRight
   const plotH = height - PAD.top - PAD.bottom
   const y = (p) => PAD.top + (1 - (p - lo) / (hi - lo)) * plotH
   const x = (t) => PAD.left + ((t - open) / span) * plotW
@@ -105,7 +106,7 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
   for (let t = first; t <= tEnd; t += timeStep * 60_000) times.push({ t, x: x(t) })
 
   return {
-    empty: false, width, height, lo, hi, open, tEnd, size, x, y, plotW, plotH,
+    empty: false, width, height, padRight, lo, hi, open, tEnd, size, x, y, plotW, plotH,
     candles: candles.map((c) => ({ ...c, cx: x(Date.parse(c.t)) + step / 2, w: bodyW })),
     grid: niceTicks(lo, hi, Math.max(3, Math.round(plotH / 70))).map((v) => ({ v, y: y(v) })),
     times,

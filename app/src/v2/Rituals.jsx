@@ -1,14 +1,14 @@
 // L9: the live risk budget bar above the grid, the optional Pre-Market Check-In (P) and the Close-Out Ritual.
 // Inline panels in the day column (no modal, no tour); about 90 seconds each; Esc or "Skip for today" dismisses.
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { usePolling, postV2 } from './api.js'
 import { dollars, longDate } from './format.js'
 import { formatClock, zoneShortLabel } from '../../../server/src/v2/displayTime.js'
-import { budgetReadout, budgetSegments, practiceNote, closeOutText, draftAgeText } from './budgetCopy.js'
+import { budgetReadout, budgetSegments, practiceNote, draftAgeText } from './budgetCopy.js'
 import { Gloss } from './Gloss.jsx'
 import { price as px } from '../../../server/src/v2/explain.js'
 
-const STATE_LABEL = { clean: 'Clean', minor_slip: 'Minor slip', rule_break: 'Rule break', disciplined_wait: 'Watched, no triggers', missed_trigger: 'Buy signal missed', inactive: 'No blocks planned', future_planned: 'Scheduled' }
+const STATE_LABEL = { clean: 'Clean', minor_slip: 'Minor slip', rule_break: 'Rule break', disciplined_wait: 'Watched, no triggers', missed_trigger: 'Trigger missed', inactive: 'No blocks planned', future_planned: 'Scheduled' }
 const READINESS = [['rested', 'Rested'], ['steady', 'Steady'], ['rushed', 'Rushed'], ['tired', 'Tired'], ['distracted', 'Distracted']]
 const LOW = new Set(['rushed', 'tired', 'distracted'])
 
@@ -22,12 +22,8 @@ function useRun() {
   return { busy, error, run }
 }
 
-function useEsc(onClose) {
-  useEffect(() => {
-    const k = (e) => { if (e.key === 'Escape') onClose() }
-    window.addEventListener('keydown', k)
-    return () => window.removeEventListener('keydown', k)
-  }, [onClose])
+function useEsc(_onClose) {
+  // Escape handling is centralized in CalendarApp's LIFO stack.
 }
 
 /** The budget bar: realized loss, active risk, planned risk and what's left of the daily loss limit. */
@@ -37,7 +33,6 @@ export function BudgetBar({ day, onWrapUp }) {
   const segs = budgetSegments(b)
   const over = segs.some((s) => s.over > 0)
   const note = practiceNote(b)
-  const pill = day.session === day.today ? closeOutText(day.closeOutTimer) : null
   const isToday = day.session === day.today
   const wrap = isToday && !day.ritual?.eveningCompletedAt && !day.ritual?.eveningSkippedAt && (day.closeOutTimer?.wrapUp || day.risk?.locked)
   const override = day.risk?.profileRiskPerTradeCents != null
@@ -52,7 +47,6 @@ export function BudgetBar({ day, onWrapUp }) {
         {note && <span className="muted tiny">{note}</span>}
         {override && <span className="muted tiny">Risk per trade {dollars(day.risk.riskPerTradeCents)} today</span>}
         {b.limitsConfirmed && <span className="badge pill-plain">Limits confirmed</span>}
-        {pill && <span className={`closeout-pill closeout-${day.closeOutTimer.level}`} role="status">{pill}</span>}
         {wrap && <button type="button" className="btn ghost small" onClick={onWrapUp}>Wrap up today</button>}
         {isToday && day.ritual?.eveningCompletedAt && <span className="muted tiny">Desk closed for {longDate(day.session)}.</span>}
       </div>

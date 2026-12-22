@@ -1,7 +1,11 @@
+import { useEffect, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
+import { isAdminUser } from '../shell/authUtils.js'
+import { closeOutText } from './budgetCopy.js'
+import { CopyButton } from './alerts.jsx'
 import { VIEWS } from './urlState.js'
 
 const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
@@ -24,18 +28,93 @@ export function stepBackText(risk, now) {
   return `Cooldown · watching resumes at ${ctTime(until)}`
 }
 
-export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol }) {
+const FEED_INLINE_DETAIL = {
+  DELAYED: '· 15s',
+  STALE: '· not watching',
+  NO_FEED: '· not watching',
+}
+
+export function TopBar({
+  today,
+  error,
+  view = 'schedule',
+  onView = () => {},
+  onToggleSettings = null,
+  zoom,
+  onZoom,
+  symbol,
+  symbols,
+  onSymbol,
+  alertsError = null,
+  alertHistory = [],
+  unreadAlerts = 0,
+  onOpenAlerts = () => {},
+  onSelectAlert = null,
+}) {
   const { user, logout } = useShellAuth()
   const location = useLocation()
   const navigate = useNavigate()
+  const [menuOpen, setMenuOpen] = useState(false)
+  const [alertsOpen, setAlertsOpen] = useState(false)
+  const menuWrapRef = useRef(null)
+  const menuBtnRef = useRef(null)
+  const alertsWrapRef = useRef(null)
+  const alertsBtnRef = useRef(null)
+
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
   const pnl = risk?.realizedPnlCents ?? null
+  const closeOut = closeOutText(today?.closeOutTimer)
   const manualFrom = `${location.pathname || '/'}${window.location.search || location.search || ''}`
+  const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
+
+  useEffect(() => {
+    if (!menuOpen && !alertsOpen) return undefined
+    const onPointerDown = (e) => {
+      if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(e.target)) setMenuOpen(false)
+      if (alertsOpen && alertsWrapRef.current && !alertsWrapRef.current.contains(e.target)) setAlertsOpen(false)
+    }
+    const onKeyDown = (e) => {
+      if (e.key !== 'Escape') return
+      if (menuOpen) {
+        e.preventDefault()
+        e.stopPropagation()
+        setMenuOpen(false)
+        menuBtnRef.current?.focus()
+      } else if (alertsOpen) {
+        e.preventDefault()
+        e.stopPropagation()
+        setAlertsOpen(false)
+        alertsBtnRef.current?.focus()
+      }
+    }
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('keydown', onKeyDown, true)
+    return () => {
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('keydown', onKeyDown, true)
+    }
+  }, [menuOpen, alertsOpen])
+
   async function handleLogout() {
+    setMenuOpen(false)
     await logout()
     navigate('/login', { replace: true })
   }
+
+  function handleToggleDeskSettings() {
+    setMenuOpen(false)
+    if (onToggleSettings) onToggleSettings()
+    else onView(view === 'settings' ? 'schedule' : 'settings')
+  }
+
+  function handleToggleAlerts() {
+    const next = !alertsOpen
+    setMenuOpen(false)
+    setAlertsOpen(next)
+    if (next) onOpenAlerts()
+  }
+
   return (
     <header className="topbar">
       <h1 className="brand">{BRAND.name}</h1>
@@ -62,17 +141,92 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
       <div className="today-pnl">Today: <strong className={pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}>{pnl == null ? '—' : dollars(pnl, { signed: true })}</strong></div>
       <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
       {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
+      {closeOut && (
+        <div className={`closeout-pill closeout-${today.closeOutTimer.level}`}>{closeOut}</div>
+      )}
       {today && !today.marketOpen && !error ? (
-        <div className="feed-pill feed-CLOSED" title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}><span className="dot" />Market closed</div>
+        <div className="feed-pill feed-CLOSED" title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}><span className="dot" aria-hidden="true" />Market closed</div>
       ) : (
-        <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
-          <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
+        <div className={`feed-pill feed-${error ? 'STALE' : feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
+          <span className="dot" aria-hidden="true" />
+          <span className="feed-state">{error ? 'OFFLINE' : FEED_LABEL[feed]}</span>
+          {feedDetail && <span className="feed-detail">{feedDetail}</span>}
         </div>
       )}
-      <Link to="/welcome" state={{ from: manualFrom }} className="btn ghost small manual-link">Manual</Link>
-      <button type="button" className={`btn ghost small settings-btn${view === 'settings' ? ' on' : ''}`} aria-label="Settings" title="Settings: limits, time zone, watchlist"
-        aria-pressed={view === 'settings'} onClick={() => onView(view === 'settings' ? 'schedule' : 'settings')}>⚙</button>
-      <button type="button" className="btn ghost small" onClick={handleLogout} title={user?.email}>Sign out</button>
+      <div className="topbar-popover-wrap" ref={alertsWrapRef}>
+        <button
+          ref={alertsBtnRef}
+          type="button"
+          className={`btn ghost small alerts-btn${alertsError ? ' alerts-offline' : ''}${alertsOpen ? ' on' : ''}`}
+          aria-expanded={alertsOpen}
+          aria-controls="topbar-alert-history"
+          onClick={handleToggleAlerts}
+        >
+          {alertsError ? 'Alerts offline' : 'Alerts'}
+          {!alertsError && unreadAlerts > 0 && <span className="unread-count" aria-label={`${unreadAlerts} unread`}>{unreadAlerts}</span>}
+        </button>
+        {alertsOpen && (
+          <section id="topbar-alert-history" className="topbar-popover alert-drawer" aria-label="Alert history">
+            <div className="alert-drawer-head">
+              <strong>Recent alerts</strong>
+              {alertsError && <span className="down tiny">{alertsError}</span>}
+            </div>
+            {alertHistory.length === 0 ? (
+              <p className="muted tiny alert-empty">{alertsError ? 'Can’t reach /v2/alerts right now.' : 'No worker alerts fired this session yet.'}</p>
+            ) : (
+              <ul className="alert-history-list">
+                {alertHistory.map((a) => (
+                  <li key={a.id} className={`alert-history-item alert-kind-${a.kind}`}>
+                    <button
+                      type="button"
+                      className="alert-history-btn"
+                      onClick={() => {
+                        setAlertsOpen(false)
+                        onSelectAlert?.(a)
+                      }}
+                    >
+                      <span className="muted tiny tabular-nums">{a.firedAt ? `${ctTime(a.firedAt)} ${zoneLabel()}` : '—'}</span>
+                      <span className="alert-sentence">{a.sentence}</span>
+                    </button>
+                    {a.ticket && <CopyButton text={a.ticket} label="Copy order" />}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
+      <div className="topbar-popover-wrap" ref={menuWrapRef}>
+        <button
+          ref={menuBtnRef}
+          type="button"
+          className={`btn ghost small account-btn${view === 'settings' || menuOpen ? ' on' : ''}`}
+          aria-haspopup="menu"
+          aria-expanded={menuOpen}
+          title={user?.email}
+          onClick={() => { setAlertsOpen(false); setMenuOpen((o) => !o) }}
+        >
+          Account <span aria-hidden="true">▾</span>
+        </button>
+        {menuOpen && (
+          <div className="topbar-popover account-menu" role="menu" aria-label="Account menu">
+            <button type="button" role="menuitem" className="menu-item" onClick={handleToggleDeskSettings}>
+              {view === 'settings' ? 'Close desk preferences' : 'Desk preferences'}
+            </button>
+            <div className="menu-sep" role="separator" />
+            <Link to="/settings/account" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Account</Link>
+            <Link to="/settings/billing" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Billing</Link>
+            <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Connections</Link>
+            <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
+            {isAdminUser(user) && (
+              <Link to="/admin" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Admin</Link>
+            )}
+            <div className="menu-sep" role="separator" />
+            <Link to="/welcome" state={{ from: manualFrom }} role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Manual</Link>
+            <button type="button" role="menuitem" className="menu-item menu-danger" onClick={handleLogout}>Sign out</button>
+          </div>
+        )}
+      </div>
     </header>
   )
 }

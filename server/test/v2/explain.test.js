@@ -132,7 +132,7 @@ describe('the user’s own trade (B3)', () => {
   })
   it('praises following the plan, not inactivity', () => {
     expect(dayVerdict({ events: [], sessionOver: true }).text).toBe('0 trades — nothing met its rules, so you kept all $250 of today’s loss budget. That’s following the plan.')
-    expect(dayVerdict({ events: [{ symbol: 'NVDA', alerts: [{ kind: 'trigger' }], fills: [] }], sessionOver: true }).text).toMatch(/^No trades\. NVDA gave a buy signal/)
+    expect(dayVerdict({ events: [{ symbol: 'NVDA', alerts: [{ kind: 'trigger' }], fills: [] }], sessionOver: true }).text).toMatch(/^No trades\. NVDA hit its trigger price/)
     const lost = { symbol: 'NVDA', checkIn: 'followed', fills: [buy, { side: 'sell', price: 140.7, qty: 88 }] }
     expect(dayVerdict({ events: [lost], sessionOver: true }).text).toBe('1 trade · −$118.80. Every trade followed the plan — losses inside the rules are part of the job.')
     expect(dayVerdict({ events: [{ ...lost, checkIn: 'late' }] }).text).toBe('1 trade · −$118.80. 1 didn’t follow the plan — worth a look before tomorrow.')
