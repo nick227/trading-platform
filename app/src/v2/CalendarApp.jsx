@@ -167,7 +167,7 @@ export function CalendarApp() {
         <aside className="left">
           {view === 'schedule' && (
             <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
-              error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
+              error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} defaultMode={prefs?.defaultCalendarDots ?? 'process'} />
           )}
           <AskAiPanel selected={selected} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
             preview={preview} onPreview={onPreview} onChanged={reloadAll} request={aiRequest} />

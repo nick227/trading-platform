@@ -76,6 +76,8 @@ describe('v2 calendar shell', () => {
     expect(screen.getByRole('button', { name: 'Summarize my budget' })).toBeDisabled()
     expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Proposals only · never touches watching or open trades · $0.00 / $25 this month')
     expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Ask AI is off right now')
+    expect(screen.getByLabelText('Legend')).toHaveTextContent('Clean')
+    fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
   })
 

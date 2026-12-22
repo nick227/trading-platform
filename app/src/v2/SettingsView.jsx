@@ -104,6 +104,13 @@ function DisplaySection({ settings, onSaved }) {
         </select>
       </label>
       <p className="muted tiny">Only the clock labels change. The market’s hours, half days and your daily reset always follow New York time.</p>
+      <label className="settings-row">
+        <span>Month calendar dots</span>
+        <select value={p.defaultCalendarDots} disabled={busy} onChange={(e) => save({ defaultCalendarDots: e.target.value })} aria-label="Month calendar dots">
+          <option value="process">Process — rules followed</option>
+          <option value="pnl">P&amp;L — up or down</option>
+        </select>
+      </label>
       <label className="settings-row check"><input type="checkbox" checked={p.soundEnabled} disabled={busy} onChange={(e) => save({ soundEnabled: e.target.checked })} /> Chime when an alert fires</label>
       <label className="settings-row check"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> Browser notification when an alert fires</label>
       {error && <p className="form-error" role="alert">{error}</p>}
