@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 
 const api = vi.hoisted(() => ({
   getAlertChannels: vi.fn(),
@@ -60,6 +60,23 @@ describe('SettingsAlertsPage', () => {
     fireEvent.click(box)
     await waitFor(() => expect(api.saveAlertPreferences).toHaveBeenCalledWith({ cooldownEnded: true }))
     expect(await screen.findByText('You’ll get an alert when a step-back ends.')).toBeTruthy()
+  })
+
+  it('desk chime and browser-notification toggles live here too (one place for every alert setting)', async () => {
+    const puts = []
+    globalThis.fetch = vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), 'http://localhost')
+      if (init.method === 'PUT') puts.push([url.pathname, JSON.parse(init.body)])
+      const data = url.pathname === '/api/v2/settings' ? { preferences: { soundEnabled: true, browserNotifications: false } } : {}
+      return { ok: true, status: 200, statusText: '', json: async () => ({ data }) }
+    })
+    render(<SettingsAlertsPage />)
+    const desk = await screen.findByRole('region', { name: 'While the desk is open' })
+    const chime = within(desk).getByRole('checkbox', { name: 'Chime when an alert fires' })
+    expect(chime.checked).toBe(true)
+    expect(within(desk).getByRole('checkbox', { name: 'Browser notification when an alert fires' }).checked).toBe(false)
+    fireEvent.click(chime)
+    await waitFor(() => expect(puts).toContainEqual(['/api/v2/settings/preferences', { soundEnabled: false }]))
   })
 
   it('sends a test ping and reports the result', async () => {

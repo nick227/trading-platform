@@ -379,7 +379,9 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('BETA-01')).toBeInTheDocument()
     expect(screen.getByText('worker-1')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
-    expect(screen.getByRole('navigation', { name: 'Account navigation' })).toBeInTheDocument()
+    const nav = screen.getByRole('navigation', { name: 'Settings' })
+    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Desk & Trading', 'Account & Access', 'Platform'])
+    expect(within(nav).getByRole('link', { name: 'Risk limits' })).toHaveAttribute('href', '/settings/risk')
   })
 
   it('signs out cleanly from desk TopBar after login override and routes to /login', async () => {

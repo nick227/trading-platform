@@ -36,3 +36,33 @@
     gap: var(--space-3);
   }
 }
+
+/* One Settings home: grouped nav (Desk & Trading · Account & Access · Platform). */
+.cd-settings-nav-group {
+  display: grid;
+  gap: var(--space-1);
+}
+
+.cd-settings-nav-group + .cd-settings-nav-group {
+  margin-top: var(--space-4);
+}
+
+.cd-settings-nav-heading {
+  margin: 0;
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  letter-spacing: 0.06em;
+  text-transform: uppercase;
+  color: var(--text-muted);
+}
+
+/* Desk settings fields: short numeric inputs and the watchlist rows. */
+.cd-input-narrow {
+  width: 112px;
+  text-align: right;
+}
+
+.cd-watch-list li {
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-1) solid var(--border-hairline);
+}
