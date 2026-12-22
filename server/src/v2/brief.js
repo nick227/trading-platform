@@ -1,7 +1,8 @@
 // The desk brief: one read of the day that the calendar, the Decision Sheet and (later) Ask AI all use.
 // Pure functions over the day payload from loadDay. The app imports them directly, and the server's
 // deskBrief() runs the same functions, so both sides say the same thing by construction.
-import { explainBlock, evidenceLine, money, price, previousDayName } from './explain.js'
+import { explainBlock, evidenceLine, money, price, previousDayName, clock } from './explain.js'
+import { macroOverlaps } from './macro.js'
 
 const SETUP_NAMES = { orb: 'Morning Breakout', pd_reclaim: "Back Above Yesterday's High", vwap_reclaim: "Back Above Today's Avg Price" }
 const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'
@@ -110,6 +111,12 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
       else if (d < 0 && -d <= CAUTION_RULES.earningsBehindDays) add('earnings_recent', 'watch', `${symbol} reported earnings ${dayLabel(e.date)} — days right after a report swing wider than usual.`, 'earnings')
     }
   }
+
+  // Scheduled releases (L4): stated, not forecast.
+  for (const m of macroOverlaps(day?.macro?.items, input.windowStartAt, input.windowEndAt)) {
+    add('macro', 'watch', `${m.label} is scheduled at ${clock(m.at)} CT, inside this window.`, 'macro')
+  }
+  for (const m of (day?.macro?.items ?? []).filter((x) => x.allDay)) add('macro_day', 'note', `Today is ${m.label.toLowerCase()}.`, 'macro')
 
   if (typical) {
     const typ = `${symbol}’s typical day (${price(typical)} high-to-low${lv.typicalSessions ? ` over ${lv.typicalSessions} sessions` : ''})`

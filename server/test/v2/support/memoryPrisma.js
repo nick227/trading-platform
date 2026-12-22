@@ -4,9 +4,11 @@ const id = (p) => `${p}_${++seq}`
 
 function matches(row, where = {}) {
   return Object.entries(where).every(([k, cond]) => {
+    if (k === 'OR') return cond.some((w) => matches(row, w))
     const v = row[k]
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       if ('in' in cond) return cond.in.includes(v)
+      if ('notIn' in cond) return !cond.notIn.includes(v)
       if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
       if ('not' in cond) return v !== cond.not
       if ('gt' in cond) return v > cond.gt

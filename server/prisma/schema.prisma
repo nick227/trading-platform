@@ -1953,13 +1953,15 @@ model CalendarEvent {
   session          String   @db.VarChar(10)
   symbol           String?  @db.VarChar(16)
   kind             String   @db.VarChar(16) // idea | trade | rule | note
-  state            String   @db.VarChar(16) // idea | planned | watching | in_trade | done | skipped | cancelled
+  state            String   @db.VarChar(16) // idea | unscheduled | planned | watching | in_trade | done | skipped | cancelled
   predictionId     String?  @db.VarChar(191)
   currentVersionId String?  @db.VarChar(191)
   skipReason       String?  @db.VarChar(120)
   checkIn          String?  @db.VarChar(16) // after the exit: followed | late | moved_stop | other
   checkInAt        DateTime? @db.DateTime(3)
   checkInNote      String?  @db.VarChar(140) // optional one-line note with the check-in (L2)
+  title            String?  @db.VarChar(80) // custom block: the user's own name for it (L4)
+  thesis           String?  @db.VarChar(500) // custom block: the user's own note (L4)
   createdAt        DateTime @default(now()) @db.DateTime(3)
   updatedAt        DateTime @updatedAt @db.DateTime(3)
 
@@ -1982,8 +1984,8 @@ model CalendarEventVersion {
   entryRule        Json?
   stopPrice        Decimal?  @db.Decimal(14, 4)
   goalPrice        Decimal?  @db.Decimal(14, 4)
-  windowStartAt    DateTime  @db.DateTime(3)
-  windowEndAt      DateTime  @db.DateTime(3)
+  windowStartAt    DateTime? @db.DateTime(3) // null only while the block is unscheduled (L4)
+  windowEndAt      DateTime? @db.DateTime(3)
   startBufferAt    DateTime? @db.DateTime(3)
   holdThroughClose Boolean   @default(false)
   sizedQty         Int?

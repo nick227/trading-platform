@@ -408,3 +408,66 @@ describe('L3 News reader', () => {
     expect(within(news).getAllByRole('button', { name: 'Triage in Ask AI' })).toHaveLength(1) // SPY headline isn't scheduled
   })
 })
+
+describe('L4 macro strip and Unscheduled tray', () => {
+  const MACRO = { covered: true, items: [
+    { id: 'fomc-2027-01-27', kind: 'fomc', date: '2026-12-21', label: 'Fed rate decision', at: '2026-12-21T19:00:00.000Z', allDay: false, sitOutMin: 60, source: 'Federal Reserve' },
+    { id: 'opex-x', kind: 'opex', date: '2026-12-21', label: 'Monthly options expiration', at: null, allDay: true, sitOutMin: null, source: 'Third-Friday rule' }] }
+  const tray = [
+    { id: 'u1', symbol: 'AAPL', state: 'unscheduled', predictionId: null, session: '2026-12-18', carried: true, title: 'Pullback hold', thesis: 'Near Friday’s close.',
+      current: { entryPrice: '228.5', stopPrice: '227', goalPrice: '233', windowStartAt: null, windowEndAt: null }, alerts: [], fills: [] },
+    { id: 'u2', symbol: 'NVDA', state: 'unscheduled', predictionId: null, session: '2026-12-21', carried: false, title: null, thesis: null,
+      current: { entryPrice: null, stopPrice: null, goalPrice: null, windowStartAt: '2026-12-21T18:45:00Z', windowEndAt: '2026-12-21T19:30:00Z' }, alerts: [], fills: [] }]
+  const calls = []
+  const routes = { 'POST /api/v2/events/u1/schedule': (b) => { calls.push(['schedule', b]); return [{ data: { event: { id: 'u1' }, current: {} } }] },
+    'DELETE /api/v2/events/u2': () => { calls.push(['delete']); return [{ data: { event: { id: 'u2' } } }] },
+    'POST /api/v2/events': (b) => { calls.push(['create', b]); return [{ data: { event: { id: 'n1' } } }] } }
+  beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/') })
+
+  it('shades timed releases on the grid and labels all-day ones in the header', async () => {
+    mockApi({ day: { macro: MACRO, unscheduled: [] } })
+    render(<App />)
+    expect(await screen.findByRole('note', { name: 'Sit out · Fed rate decision · 1 PM CT' })).toBeInTheDocument()
+    expect(screen.getByText('Monthly options expiration')).toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Unscheduled ideas' })).toBeNull() // hidden at zero
+  })
+
+  it('the tray is collapsed by default, filters with plain chips, places and deletes', async () => {
+    mockApi({ day: { macro: MACRO, unscheduled: tray }, routes })
+    render(<App />)
+    const region = await screen.findByRole('region', { name: 'Unscheduled ideas' })
+    const bar = within(region).getByRole('button', { name: /Unscheduled Ideas · 2/ })
+    expect(bar).toHaveAttribute('aria-expanded', 'false')
+    expect(within(region).queryByText(/AAPL ·/)).toBeNull()
+    fireEvent.click(bar)
+    expect(within(region).getByText('AAPL · Buy if it hits $228.50 · Risk $99 to make $297')).toBeInTheDocument()
+    expect(within(region).getByText('NVDA · Levels not set yet')).toBeInTheDocument()
+    expect(within(region).getByText('Pullback hold · Saved Fri, Dec 18')).toBeInTheDocument()
+    expect(within(region).getByText('Only blocks placed on today’s grid can watch or alert.')).toBeInTheDocument()
+    expect(within(region).getByRole('button', { name: 'Tested' })).toBeDisabled()
+    fireEvent.click(within(region).getByRole('button', { name: 'Sit Out · 1' })) // NVDA's drafted time overlaps the Fed
+    expect(within(region).queryByText(/AAPL ·/)).toBeNull()
+    fireEvent.click(within(region).getByRole('button', { name: 'Long Shot · 1' }))
+    expect(within(region).queryByText(/NVDA ·/)).toBeNull()
+    fireEvent.click(within(region).getByRole('button', { name: 'Place on grid' }))
+    fireEvent.change(within(region).getByLabelText('From'), { target: { value: '09:30' } })
+    fireEvent.change(within(region).getByLabelText('To'), { target: { value: '10:15' } })
+    fireEvent.click(within(region).getByRole('button', { name: 'Place' }))
+    await vi.waitFor(() => expect(calls[0]).toEqual(['schedule', { windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T16:15:00.000Z' }]))
+    fireEvent.click(within(region).getByRole('button', { name: 'All' }))
+    const nvda = within(region).getByText('NVDA · Levels not set yet').closest('li')
+    fireEvent.click(within(nvda).getByRole('button', { name: 'Delete' })) // nothing to lose: no confirm
+    await vi.waitFor(() => expect(calls.at(-1)).toEqual(['delete']))
+  })
+
+  it('+ New idea saves a custom block to the tray', async () => {
+    mockApi({ day: { macro: { covered: true, items: [] }, unscheduled: [] }, routes })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: '+ New idea' }))
+    const form = screen.getByRole('form', { name: 'New idea' })
+    fireEvent.change(within(form).getByLabelText('Stock'), { target: { value: 'QQQ' } })
+    fireEvent.change(within(form).getByLabelText('Buy if it hits'), { target: { value: '228.50' } })
+    fireEvent.click(within(form).getByRole('button', { name: 'Save to Unscheduled' }))
+    await vi.waitFor(() => expect(calls[0]).toEqual(['create', expect.objectContaining({ custom: true, state: 'unscheduled', session: '2026-12-21', symbol: 'QQQ', entryPrice: '228.50', stopPrice: null, title: null })]))
+  })
+})

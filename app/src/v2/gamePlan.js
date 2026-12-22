@@ -23,7 +23,7 @@ export function gamePlanRows(day) {
   })
   for (const e of trades.filter((t) => !t.predictionId)) {
     const v = e.current
-    rows.push({ key: e.id, symbol: e.symbol, name: 'My plan', start: v.windowStartAt, end: v.windowEndAt, prediction: null, event: e,
+    rows.push({ key: e.id, symbol: e.symbol, name: e.title || 'My plan', start: v.windowStartAt, end: v.windowEndAt, prediction: null, event: e,
       sizing: sizeLong({ entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice, riskCents }), status: STATE_LABEL[e.state] ?? e.state,
       copy: explainBlock(engineInput(day, { event: e })), cautions: caseAgainst(day, { event: e }) })
   }

@@ -1,5 +1,6 @@
 import { useEffect, useMemo, useState } from 'react'
-import { usePolling, postV2 } from './api.js'
+import { usePolling, postV2, delV2 } from './api.js'
+import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
 import { MonthCalendar } from './MonthCalendar.jsx'
@@ -41,6 +42,7 @@ export function CalendarApp() {
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
+  const [composing, setComposing] = useState(false) // "+ New idea" form open above the grid
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
@@ -81,6 +83,24 @@ export function CalendarApp() {
     },
     async moveStop(eventId, body) {
       await postV2(`/v2/events/${eventId}/stop`, body)
+      await reloadAll()
+    },
+    // L4: the user's own blocks and the Unscheduled tray.
+    async createIdea(body) {
+      await postV2('/v2/events', body)
+      await reloadAll()
+    },
+    async schedule(eventId, body) {
+      const r = await postV2(`/v2/events/${eventId}/schedule`, body)
+      await reloadAll()
+      return r
+    },
+    async toTray(eventId) {
+      await postV2(`/v2/events/${eventId}/state`, { state: 'unscheduled' })
+      await reloadAll(); setSelected(null)
+    },
+    async cancel(eventId) {
+      await delV2(`/v2/events/${eventId}`)
       await reloadAll()
     },
     async checkIn(eventId, answer, note = null) {
@@ -144,7 +164,13 @@ export function CalendarApp() {
             <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
               error={viewingToday ? today.error : day.error} zoom={zoom} symbol={filter}
               selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
-              onShift={(d) => pickDay(d)} preview={preview} />
+              onShift={(d) => pickDay(d)} preview={preview}
+              headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
+                <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
+              )}
+              tray={<UnscheduledTray key={session} day={dayData} actions={actions} composing={composing} onCloseCompose={() => setComposing(false)}
+                symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
+                onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />
           </main>
         )}
         {view === 'live' && (

@@ -2,7 +2,8 @@
 // state changes (watching, paused, skipped) are logged as AlertFire rows (kind armed/paused/skipped, feed 'user').
 import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
-import { simulationSession } from '../execution/simulation/calendar.js'
+import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
+import { UNIVERSE } from './feedState.js'
 
 export class EventError extends Error {
   constructor(message, code, statusCode = 400, reasons = null) { super(message); this.code = code; this.statusCode = statusCode; this.reasons = reasons }
@@ -12,6 +13,10 @@ const LEVEL_KEYS = ['entryPrice', 'stopPrice', 'goalPrice']
 const EDITABLE = [...LEVEL_KEYS, 'triggerMode', 'startBufferAt', 'holdThroughClose']
 const SKIP_REASONS = new Set(['news', 'chop', 'late', 'other'])
 const ACTIVE = ['watching', 'in_trade']
+const TITLE_MAX = 80
+const THESIS_MAX = 500
+const CLOSE_OUT_MIN = 5
+const todaySession = (now) => simulationSessionDateAt(now)
 // Setups whose trigger level moves during the day. The alert checker compares against a fixed price, so
 // watching them would fire at a stale level; refused until a moving trigger exists (needs the full-market VWAP).
 export const MOVING_LEVEL_SETUPS = new Set(['vwap_reclaim'])
@@ -95,6 +100,12 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
   if ('triggerMode' in data && !['cross', 'bar_close'].includes(data.triggerMode)) throw new EventError('Unknown trigger', 'BAD_TRIGGER')
   if ('startBufferAt' in data) data.startBufferAt = data.startBufferAt ? new Date(data.startBufferAt) : null
   if ('holdThroughClose' in data) data.holdThroughClose = Boolean(data.holdThroughClose)
+  if (event.state === 'unscheduled' && changes && ('windowEndAt' in changes || 'windowStartAt' in changes)) {
+    throw new EventError('Use Place on grid to give this block a time', 'BAD_TRANSITION', 409)
+  }
+  const eventData = {}
+  if (changes && 'title' in changes) eventData.title = text(changes.title, TITLE_MAX, 'The title')
+  if (changes && 'thesis' in changes) eventData.thesis = text(changes.thesis, THESIS_MAX, 'The note')
   if (changes && 'windowEndAt' in changes && changes.windowEndAt != null) {
     const end = new Date(changes.windowEndAt)
     const closeOut = simulationSession(event.session) ? Date.parse(simulationSession(event.session).closeAt) - 5 * 60_000 : null
@@ -115,7 +126,7 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
       ...data, ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons, ...(note ? { note } : {}) } : undefined,
     },
   })
-  await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id } })
+  await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id, ...eventData } })
   if (event.predictionId) {
     const diff = {}
     for (const k of LEVEL_KEYS) if (n(current?.[k]) !== levels[k]) diff[k] = { before: n(current?.[k]), after: levels[k] }
@@ -123,7 +134,7 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
       await prisma.predictionAdjustment.create({ data: { predictionId: event.predictionId, eventVersionId: next.id, author, diff } })
     }
   }
-  return { event: { ...event, currentVersionId: next.id }, current: next }
+  return { event: { ...event, ...eventData, currentVersionId: next.id }, current: next }
 }
 
 function pick(o, keys) { const out = {}; for (const k of keys) if (k in o) out[k] = o[k]; return out }
@@ -149,13 +160,126 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
     if (!ok.ok) throw new EventError(LIMIT_TEXT[ok.reason]?.(ok) ?? 'Done for today — no new trades', ok.reason.toUpperCase(), 409)
   } else if (state === 'planned') {
     if (from !== 'watching') throw new EventError('Only a watching block can be paused', 'BAD_TRANSITION', 409)
+  } else if (state === 'unscheduled') {
+    if (ACTIVE.includes(from)) throw new EventError('Pause watching before moving this block off the grid', 'ACTIVE_BLOCK', 409)
+    if (from !== 'planned') throw new EventError('Only a planned block can go back to Unscheduled', 'BAD_TRANSITION', 409)
   } else if (state === 'skipped') {
-    if (!['planned', 'watching'].includes(from)) throw new EventError('This block can’t be skipped now', 'BAD_TRANSITION', 409)
+    if (!['planned', 'watching', 'unscheduled'].includes(from)) throw new EventError('This block can’t be skipped now', 'BAD_TRANSITION', 409)
     if (!SKIP_REASONS.has(reason)) throw new EventError('Pick a reason: news, chop, late or other', 'BAD_REASON')
   } else {
     throw new EventError('Unknown state', 'BAD_STATE')
   }
   const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, skipReason: state === 'skipped' ? reason : event.skipReason } })
-  await logState(prisma, event, current.id, state === 'watching' ? 'armed' : state === 'planned' ? 'paused' : 'skipped')
+  await logState(prisma, event, current.id, { watching: 'armed', planned: 'paused', unscheduled: 'unscheduled' }[state] ?? 'skipped')
+  return { event: updated, current }
+}
+
+// ── Custom blocks and the Unscheduled tray (L4) ─────────────────────────────────────────────────────────────
+// A custom block is the user's own plan: no idea behind it, sized to their risk per trade. It can sit in the
+// tray with no window ('unscheduled'; never watched or alerted) until it is placed on a day's grid ('planned').
+
+function text(v, max, label) {
+  if (v == null) return null
+  const t = String(v).trim().replace(/\s+/g, ' ')
+  if (t.length > max) throw new EventError(`${label} can be at most ${max} characters`, 'TOO_LONG')
+  return t || null
+}
+
+function tradingSession(session) {
+  try { if (isSimulationTradingDay(session)) return simulationSession(session) } catch { /* outside the calendar */ }
+  throw new EventError('The market isn’t open that day', 'MARKET_CLOSED')
+}
+
+/** Window rules for a block on the grid: inside the regular session, ends by the close-out, not already over. */
+export function checkWindow(session, startAt, endAt, now = new Date()) {
+  if (startAt == null || endAt == null) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
+  const start = new Date(startAt); const end = new Date(endAt)
+  if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
+  const cal = tradingSession(session)
+  const closeOut = Date.parse(cal.closeAt) - CLOSE_OUT_MIN * 60_000
+  if (start.getTime() < Date.parse(cal.openAt)) throw new EventError('The window has to start after the open', 'WINDOW_OUTSIDE_SESSION')
+  if (!(end > start)) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
+  if (end.getTime() > closeOut) throw new EventError('The window can’t run past the close-out', 'WINDOW_PAST_CLOSEOUT')
+  if (now >= end) throw new EventError('That window has already ended', 'WINDOW_CLOSED', 409)
+  return { start, end }
+}
+
+function levelsFrom(body, base = {}) {
+  const out = { ...base }
+  for (const k of LEVEL_KEYS) if (k in (body ?? {})) out[k] = n(body[k])
+  return out
+}
+
+/** "+ New idea": POST /events { custom: true, symbol, session?, title?, thesis?, state?, window?, levels? }. */
+export async function createCustom(prisma, { userId, body = {}, now = new Date() }) {
+  if (body.predictionId) throw new EventError('Send either an idea or a custom block, not both', 'BAD_REQUEST')
+  const symbol = String(body.symbol ?? '').trim().toUpperCase()
+  if (!UNIVERSE.includes(symbol)) throw new EventError(`Pick one of the desk’s stocks: ${UNIVERSE.join(', ')}`, 'BAD_SYMBOL')
+  const today = todaySession(now)
+  const session = body.session ?? today
+  tradingSession(session)
+  if (session < today) throw new EventError('That day is already over', 'PAST_SESSION')
+  const state = body.state ?? 'unscheduled'
+  if (!['unscheduled', 'planned'].includes(state)) throw new EventError('A new block starts unscheduled or planned', 'BAD_STATE')
+  const title = text(body.title, TITLE_MAX, 'The title')
+  const thesis = text(body.thesis, THESIS_MAX, 'The note')
+  const triggerMode = body.triggerMode ?? 'cross'
+  if (!['cross', 'bar_close'].includes(triggerMode)) throw new EventError('Unknown trigger', 'BAD_TRIGGER')
+  let window = { start: null, end: null }
+  if (state === 'planned') window = checkWindow(session, body.windowStartAt, body.windowEndAt, now)
+  else if (body.windowStartAt != null || body.windowEndAt != null) window = checkWindow(session, body.windowStartAt, body.windowEndAt, new Date(0))
+  const levels = levelsFrom(body, { entryPrice: null, stopPrice: null, goalPrice: null })
+  const { riskCents } = await riskContext(prisma, userId, session)
+  const { qty, sizing } = sizeFor(levels, riskCents)
+  if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
+  const event = await prisma.calendarEvent.create({
+    data: {
+      userId, session, symbol, kind: 'trade', predictionId: null, state, title, thesis,
+      versions: { create: [{ version: 1, author: 'user', triggerMode, ...levels, windowStartAt: window.start, windowEndAt: window.end,
+        holdThroughClose: Boolean(body.holdThroughClose), sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined }] },
+    },
+    include: { versions: true },
+  })
+  const v = event.versions[0]
+  await prisma.calendarEvent.update({ where: { id: event.id }, data: { currentVersionId: v.id } })
+  await logState(prisma, event, v.id, 'created')
+  return { event: { ...event, currentVersionId: v.id }, current: v }
+}
+
+/**
+ * "Place on grid": unscheduled → planned with a window (a new version). A block saved on an earlier day moves
+ * to the window's day, which must be today or later.
+ */
+export async function scheduleBlock(prisma, { userId, eventId, body = {}, now = new Date() }) {
+  const { event, current } = await loadOwned(prisma, userId, eventId)
+  if (event.state !== 'unscheduled') throw new EventError('Only an unscheduled block can be placed on the grid', 'BAD_TRANSITION', 409)
+  if (body.windowStartAt == null || body.windowEndAt == null) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
+  const session = simulationSessionDateAt(new Date(body.windowStartAt).toISOString())
+  if (session < todaySession(now)) throw new EventError('That day is already over', 'PAST_SESSION')
+  const window = checkWindow(session, body.windowStartAt, body.windowEndAt, now)
+  const levels = levelsFrom(body, { entryPrice: n(current?.entryPrice), stopPrice: n(current?.stopPrice), goalPrice: n(current?.goalPrice) })
+  const { riskCents } = await riskContext(prisma, userId, session)
+  const { qty, sizing } = sizeFor(levels, riskCents)
+  if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
+  const next = await prisma.calendarEventVersion.create({
+    data: {
+      eventId, version: (current?.version ?? 0) + 1, author: 'user', mode: current?.mode ?? 'watching', side: 'long',
+      triggerMode: current?.triggerMode ?? 'cross', entryRule: current?.entryRule ?? undefined,
+      windowStartAt: window.start, windowEndAt: window.end, startBufferAt: null, holdThroughClose: current?.holdThroughClose ?? false,
+      ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined,
+    },
+  })
+  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'planned', session, currentVersionId: next.id } })
+  await logState(prisma, event, next.id, 'scheduled')
+  return { event: updated, current: next }
+}
+
+/** Delete from the tray: a soft cancel, only for an unscheduled block with no fills. */
+export async function cancelBlock(prisma, { userId, eventId }) {
+  const { event, current } = await loadOwned(prisma, userId, eventId)
+  const fills = await prisma.tradeFill.count({ where: { eventId } })
+  if (event.state !== 'unscheduled' || fills > 0) throw new EventError('Only an unscheduled block with no trades can be deleted', 'CANCEL_REFUSED', 409)
+  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'cancelled' } })
+  await logState(prisma, event, current?.id ?? null, 'cancelled')
   return { event: updated, current }
 }
