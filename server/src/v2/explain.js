@@ -324,6 +324,7 @@ export function alertSentence(kind, { symbol, price: px, entry, stop, goal }) {
     case 'skipped': return `Skipped ${symbol}`
     case 'close_out_warning': return `Close-out in 10 min — ${symbol} is still open`
     case 'close_out': return `Close-out time — sell your ${symbol} shares`
+    case 'cooldown_ended': return `Step-back over — you can start watching again`
     case 'filled_buy': return `Recorded: bought ${symbol} at ${price(px)}`
     case 'filled_sell': return `Recorded: sold ${symbol} at ${price(px)}`
     default: return `${symbol}: ${kind}`

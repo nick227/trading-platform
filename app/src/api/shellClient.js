@@ -112,4 +112,5 @@ export const removePushSubscription = (id) => call(() => v2data(del(`/v2/alerts/
 export const createAlertWebhook = (payload) => call(() => v2data(post('/v2/alerts/webhooks', payload)), 'Could not add the webhook.')
 export const updateAlertWebhook = (id, payload) => call(() => v2data(patch(`/v2/alerts/webhooks/${encodeURIComponent(id)}`, payload)), 'Could not update the webhook.')
 export const deleteAlertWebhook = (id) => call(() => v2data(del(`/v2/alerts/webhooks/${encodeURIComponent(id)}`)), 'Could not remove the webhook.')
+export const saveAlertPreferences = (payload) => call(() => v2data(patch('/v2/alerts/preferences', payload)), 'Could not save the alert setting.')
 export const sendAlertTest = () => call(() => v2data(post('/v2/alerts/test', {})), 'Could not send a test ping.')

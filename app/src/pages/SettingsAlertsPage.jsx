@@ -8,6 +8,7 @@ import {
   updateAlertWebhook,
   deleteAlertWebhook,
   sendAlertTest,
+  saveAlertPreferences,
 } from '../api/shellClient.js'
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
@@ -130,6 +131,19 @@ export function SettingsAlertsPage() {
               ))}
             </ul>
           )}
+        </section>
+
+        <section className="cd-section cd-stack-3" aria-labelledby="cooldown-heading">
+          <h2 id="cooldown-heading" className="cd-section-title">After a step-back</h2>
+          <label className="cd-checkbox-row">
+            <input type="checkbox" checked={Boolean(data?.cooldownEnded)} disabled={busy === 'cooldown'}
+              onChange={(e) => {
+                const on = e.target.checked
+                run('cooldown', () => saveAlertPreferences({ cooldownEnded: on }), on ? 'You’ll get an alert when a step-back ends.' : 'Step-back alerts are off.')
+              }} />
+            <span>Tell me when a step-back after a loss ends</span>
+          </label>
+          <p className="cd-small cd-muted">Off by default. Sent to this device and every active Discord or Telegram channel. No alert if the day is locked.</p>
         </section>
 
         <section className="cd-section cd-stack-4" aria-labelledby="webhooks-heading">

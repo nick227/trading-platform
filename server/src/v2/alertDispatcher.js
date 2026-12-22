@@ -16,6 +16,9 @@ export const REQUEST_TIMEOUT_MS = 4_000
 export const RETRY_DELAYS_MS = Object.freeze([1_000, 3_000])
 export const STALE_FEED_GAP_MS = 5 * 60_000
 export const WEBHOOK_PAUSE_AFTER = 5
+/** Step-back over (opt-in, off by default; SPEC §2.5). Not in DISPATCH_KINDS: it ignores per-webhook kinds. */
+export const COOLDOWN_KIND = 'cooldown_ended'
+const COOLDOWN_LOOKBACK_MS = 5 * 60_000
 const SWEEP_LOOKBACK_MS = 10 * 60_000
 const PERMANENT_WEBHOOK = new Set([401, 403, 404])
 
@@ -105,9 +108,12 @@ export function alertMessage(fire, { symbol, session, version, appUrl }) {
     lines.push('Default rule closes day trades before the bell.')
   } else if (fire.kind === 'stale_feed') {
     lines.push('Price alerts are paused until live prices return.')
+  } else if (fire.kind === 'cooldown_ended') {
+    lines.push(`Your pause after the ${symbol} loss ended at ${timeCT(fire.firedAt)}. Check your plan before the next trade.`)
   }
   const q = new URLSearchParams({ ticker: symbol ?? '', ...(session ? { day: session } : {}) })
-  return { title, body: lines.join('\n'), url: `${appUrl}/live?${q}`, tag: fire.eventId, kind: fire.kind }
+  const url = fire.kind === 'cooldown_ended' ? `${appUrl}/schedule${session ? `?day=${session}` : ''}` : `${appUrl}/live?${q}`
+  return { title, body: lines.join('\n'), url, tag: fire.kind === 'cooldown_ended' ? `cooldown:${session}` : fire.eventId, kind: fire.kind }
 }
 
 const webhookText = (m) => [m.title, m.body].filter(Boolean).join('\n')
@@ -211,6 +217,7 @@ export function createAlertDispatcher({
   }
 
   async function handle(fire) {
+    if (fire.kind === COOLDOWN_KIND) return handleCooldown(fire)
     if (!DISPATCH_KINDS.includes(fire.kind)) { stats.skipped += 1; return }
     const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
     if (!event?.userId) { stats.skipped += 1; return }
@@ -232,10 +239,57 @@ export function createAlertDispatcher({
     log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: wanted.length }, 'v2_alert_dispatched')
   }
 
+  /** "Step-back over": opt-in, so it goes to every active channel of a user who turned it on, and nowhere else. */
+  async function handleCooldown(fire) {
+    const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+    if (!event?.userId || !(await cooldownAlertsOn(event.userId))) { stats.skipped += 1; return }
+    const [subs, hooks] = await Promise.all([
+      prisma.pushSubscription.findMany({ where: { userId: event.userId, active: true } }),
+      prisma.alertWebhook.findMany({ where: { userId: event.userId, active: true } }),
+    ])
+    if (!subs.length && !hooks.length) return
+    const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version: null, appUrl })
+    await Promise.all([...subs.map((x) => toPush(fire, x, message)), ...hooks.map((h) => toWebhook(fire, h, message))])
+    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: hooks.length }, 'v2_alert_dispatched')
+  }
+
+  async function cooldownAlertsOn(userId) {
+    const pref = await prisma.userPreference.findUnique({ where: { userId }, select: { alertCooldownEnded: true } })
+    return Boolean(pref?.alertCooldownEnded)
+  }
+
+  /**
+   * Clock check (runs with the sweep): step-backs that ended in the last few minutes, for users who opted in, on a
+   * day that isn't locked. One AlertFire per step-back, on the idea whose losing sale started it; written once.
+   */
+  async function checkCooldowns() {
+    const t = now()
+    const ended = await prisma.riskDayState.findMany({
+      where: { cooldownUntil: { gt: new Date(t.getTime() - COOLDOWN_LOOKBACK_MS), lte: t }, lockedAt: null },
+    })
+    let fired = 0
+    for (const day of ended) {
+      if (!(await cooldownAlertsOn(day.userId))) continue
+      const sale = await prisma.tradeFill.findFirst({
+        where: { userId: day.userId, session: day.session, side: 'sell', filledAt: { lte: day.cooldownUntil } }, orderBy: { filledAt: 'desc' },
+      })
+      if (!sale) continue
+      const done = await prisma.alertFire.findFirst({ where: { eventId: sale.eventId, kind: COOLDOWN_KIND, firedAt: day.cooldownUntil } })
+      if (done) continue
+      const version = await prisma.calendarEventVersion.findFirst({ where: { eventId: sale.eventId }, orderBy: { version: 'desc' } })
+      if (!version) continue
+      const row = await prisma.alertFire.create({ data: { eventId: sale.eventId, versionId: version.id, kind: COOLDOWN_KIND, feed: 'clock', firedAt: day.cooldownUntil } })
+      fired += 1
+      enqueue(row)
+    }
+    return fired
+  }
+
   /** Alerts written in the last 10 minutes that this process has not handled (e.g. fired just before a restart). */
   async function sweep() {
     const since = new Date(now().getTime() - SWEEP_LOOKBACK_MS)
-    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS] } }, orderBy: { firedAt: 'asc' }, take: 500 })
+    await checkCooldowns()
+    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND] } }, orderBy: { firedAt: 'asc' }, take: 500 })
     let queued = 0
     for (const f of fires) if (!seen.has(f.id)) { enqueue(f); queued += 1 }
     return queued
@@ -244,6 +298,7 @@ export function createAlertDispatcher({
   return {
     enqueue,
     sweep,
+    checkCooldowns,
     start() {
       const run = () => sweep().catch((err) => { stats.errors += 1; log.error?.({ err: String(err?.code ?? err?.name ?? 'error') }, 'v2_alert_sweep_failed') })
       run()

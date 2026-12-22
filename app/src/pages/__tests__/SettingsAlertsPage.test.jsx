@@ -9,6 +9,7 @@ const api = vi.hoisted(() => ({
   updateAlertWebhook: vi.fn(),
   deleteAlertWebhook: vi.fn(),
   sendAlertTest: vi.fn(),
+  saveAlertPreferences: vi.fn(),
 }))
 vi.mock('../../api/shellClient.js', () => api)
 vi.mock('../../shell/SettingsLayout.jsx', () => ({ SettingsLayout: ({ children }) => <div>{children}</div> }))
@@ -49,6 +50,16 @@ describe('SettingsAlertsPage', () => {
     expect(await screen.findByText(/Discord connected/)).toBeTruthy()
     fireEvent.click(screen.getByRole('button', { name: 'Resume' }))
     await waitFor(() => expect(api.updateAlertWebhook).toHaveBeenCalledWith('wh1', { active: true }))
+  })
+
+  it('step-back alert is off by default and the checkbox saves the opt-in', async () => {
+    api.saveAlertPreferences.mockResolvedValue({ cooldownEnded: true })
+    render(<SettingsAlertsPage />)
+    const box = await screen.findByRole('checkbox', { name: 'Tell me when a step-back after a loss ends' })
+    expect(box.checked).toBe(false)
+    fireEvent.click(box)
+    await waitFor(() => expect(api.saveAlertPreferences).toHaveBeenCalledWith({ cooldownEnded: true }))
+    expect(await screen.findByText('You’ll get an alert when a step-back ends.')).toBeTruthy()
   })
 
   it('sends a test ping and reports the result', async () => {

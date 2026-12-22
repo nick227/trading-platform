@@ -8,7 +8,7 @@ import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, Symbo
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
-import { AlertChannelError, listChannels, savePushSubscription, removePushSubscription, createWebhook, updateWebhook, deleteWebhook } from '../../v2/alertChannels.js'
+import { AlertChannelError, listChannels, savePushSubscription, removePushSubscription, createWebhook, updateWebhook, deleteWebhook, saveAlertPreferences } from '../../v2/alertChannels.js'
 import { sendTestPing } from '../../v2/alertDispatcher.js'
 import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
@@ -242,6 +242,9 @@ export default async function v2Routes(fastify) {
   })
   fastify.delete('/alerts/webhooks/:id', async (request, reply) => {
     try { return { data: await deleteWebhook(prisma, userId(request), request.params.id) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.patch('/alerts/preferences', async (request, reply) => {
+    try { return { data: await saveAlertPreferences(prisma, userId(request), request.body ?? {}) } } catch (err) { return fail(reply, err) }
   })
   // 3 test pings a minute per user.
   const testPings = new Map()
