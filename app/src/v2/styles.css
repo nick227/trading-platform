@@ -618,3 +618,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .idea-why ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
 .idea-why .btn { justify-self: start; }
 .practice-note { border-left: 2px dashed var(--line); padding-left: 8px; }
+
+/* L7: watchlist beyond the core 10 */
+.watch-name { display: grid; gap: 2px; min-width: 0; }
+.watch-name small { font-size: 12px; }
+.watch-list li.radar-head { display: block; border: 0; border-top: 1px dashed var(--line); border-radius: 0; background: none; padding: 8px 2px 0; font-size: 11px; color: var(--muted); letter-spacing: 0.04em; }
+.ticker-tabs { overflow-x: auto; scrollbar-width: thin; min-width: 0; max-width: 100%; }
+.ticker-tabs > button { flex: none; }
+.watch-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+.watch-add input { width: 190px; }

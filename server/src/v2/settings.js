@@ -5,6 +5,7 @@
 // waits for the next XNYS session. Session dates are always ET; the display time zone never touches them.
 import { RISK_DEFAULTS } from './risk.js'
 import { UNIVERSE } from './feedState.js'
+import { validateSymbol, requestBackfill, capabilitiesFor, normalize, DAILY_NEW_BACKFILLS } from './symbols.js'
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 
 export class SettingsError extends Error {
@@ -29,7 +30,9 @@ const LABEL = {
   closeOutMinutesBeforeClose: 'Close-out minutes before the bell', slippageBps: 'Slippage allowance',
 }
 export const CURATED_ZONES = Object.freeze(['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'])
-export const MAX_WATCHLIST = 10
+export const MAX_WATCHLIST = 15
+export const STREAM_ELIGIBLE = 10 // the first 10 can hold a live-stream slot; 11–15 are radar, polled when opened in Live
+export const WATCHLIST_WRITES = { max: 10, windowMs: 10 * 60_000 }
 const PREF_DEFAULTS = { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process' }
 
 const today = (now) => simulationSessionDateAt(now)
@@ -136,22 +139,47 @@ export async function updatePreferences(prisma, { userId, changes = {} }) {
 }
 const prefView = (p) => Object.fromEntries(Object.keys(PREF_DEFAULTS).map((k) => [k, p?.[k] ?? PREF_DEFAULTS[k]]))
 
+const writes = new Map() // userId -> recent write times (per process)
+function rateLimit(userId, now) {
+  const t = now.getTime()
+  const recent = (writes.get(userId) ?? []).filter((x) => t - x < WATCHLIST_WRITES.windowMs)
+  if (recent.length >= WATCHLIST_WRITES.max) throw new SettingsError('Too many watchlist changes — try again in a few minutes', 'RATE_LIMITED', 429)
+  writes.set(userId, [...recent, t])
+}
+
 /**
- * PUT /settings/watchlist { symbols }. 1–10 desk tickers, in order. Tickers beyond the desk's ten need the live
- * feed and charts to cover them first, so they are refused for now (NOT_ON_DESK).
+ * PUT /settings/watchlist { symbols }. 1–15 tickers, in order: the core 10 plus any listed US stock or ETF.
+ * Every symbol is checked before anything is saved; a stock nobody has added yet counts toward 5 a day and
+ * starts its shared backfill (L7).
  */
-export async function updateWatchlist(prisma, { userId, symbols }) {
+export async function updateWatchlist(prisma, { userId, symbols, now = new Date(), deps = {} }) {
   if (!Array.isArray(symbols)) throw new SettingsError('Send a list of tickers', 'BAD_VALUE')
-  const list = [...new Set(symbols.map((s) => String(s).trim().toUpperCase()).filter(Boolean))]
+  const list = [...new Set(symbols.map((s) => normalize(s)).filter(Boolean))]
   if (list.length < 1) throw new SettingsError('Keep at least one ticker', 'EMPTY_WATCHLIST')
-  if (list.length > MAX_WATCHLIST) throw new SettingsError(`At most ${MAX_WATCHLIST} tickers`, 'TOO_MANY')
-  const bad = list.filter((s) => !UNIVERSE.includes(s))
-  if (bad.length) throw new SettingsError(`${bad.join(', ')} isn’t on the desk yet — live prices and charts cover ${UNIVERSE.join(', ')}`, 'NOT_ON_DESK')
+  if (list.length > MAX_WATCHLIST) throw new SettingsError(`At most ${MAX_WATCHLIST} tickers (${STREAM_ELIGIBLE} live + ${MAX_WATCHLIST - STREAM_ELIGIBLE} radar)`, 'TOO_MANY')
+  rateLimit(userId, now)
+  const checked = []
+  for (const s of list) {
+    try { checked.push(await validateSymbol(prisma, s, deps)) } catch (err) { throw new SettingsError(err.message, err.code ?? 'BAD_SYMBOL', err.statusCode ?? 400) }
+  }
+  const fresh = checked.filter((v) => v.tier !== 'core' && (!v.known || v.row?.tier === 'ad_hoc'))
+  if (fresh.length) {
+    const used = await prisma.symbolBackfillRequest.count({ where: { userId, etDay: etDayOf(now) } })
+    if (used + fresh.length > DAILY_NEW_BACKFILLS) {
+      const left = Math.max(0, DAILY_NEW_BACKFILLS - used)
+      throw new SettingsError(`You can add ${DAILY_NEW_BACKFILLS} new stocks a day (${left} left today): ${fresh.map((v) => v.symbol).join(', ')} would be ${fresh.length}. Stocks someone already added don’t count.`, 'BACKFILL_DAILY_LIMIT', 429)
+    }
+  }
+  for (const v of checked) if (v.tier !== 'core') await requestBackfill(prisma, { userId, symbol: v.symbol, now, deps })
   await prisma.userWatchlistItem.deleteMany({ where: { userId } })
   await prisma.userWatchlistItem.createMany({ data: list.map((symbol, sortOrder) => ({ userId, symbol, sortOrder })) })
-  return watchlistView(list)
+  return watchlistView(list, await capabilitiesFor(prisma, list, { now }))
 }
-const watchlistView = (list) => list.map((symbol, sortOrder) => ({ symbol, sortOrder, hasMorningIdeas: UNIVERSE.includes(symbol) }))
+const etDayOf = (now) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(now)
+const watchlistView = (list, caps = []) => list.map((symbol, sortOrder) => ({
+  symbol, sortOrder, hasMorningIdeas: UNIVERSE.includes(symbol), streamEligible: sortOrder < STREAM_ELIGIBLE,
+  capabilities: caps[sortOrder] ?? null,
+}))
 
 /** The user's watchlist symbols in order; the full desk when they haven't picked. */
 export async function loadWatchlist(prisma, userId) {
@@ -159,15 +187,15 @@ export async function loadWatchlist(prisma, userId) {
   return rows.length ? rows.map((r) => r.symbol) : [...UNIVERSE]
 }
 
-export async function loadSettings(prisma, { userId, now = new Date() }) {
+export async function loadSettings(prisma, { userId, now = new Date(), deps = null }) {
   const [risk, pref, watch] = await Promise.all([
     loadRiskProfile(prisma, userId, now),
     prisma.userPreference.findUnique({ where: { userId } }),
     loadWatchlist(prisma, userId),
   ])
   return {
-    ...riskView(risk), preferences: prefView(pref), watchlist: watchlistView(watch),
+    ...riskView(risk), preferences: prefView(pref), watchlist: watchlistView(watch, await capabilitiesFor(prisma, watch, { now, deps })),
     sessionActive: await sessionActive(prisma, userId, now),
-    limits: { maxWatchlistSymbols: MAX_WATCHLIST, coreUniverse: [...UNIVERSE], riskBounds: RISK_BOUNDS, curatedZones: CURATED_ZONES },
+    limits: { maxWatchlistSymbols: MAX_WATCHLIST, streamEligible: STREAM_ELIGIBLE, newStocksPerDay: DAILY_NEW_BACKFILLS, coreUniverse: [...UNIVERSE], riskBounds: RISK_BOUNDS, curatedZones: CURATED_ZONES },
   }
 }

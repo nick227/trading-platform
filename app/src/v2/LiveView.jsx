@@ -1,7 +1,7 @@
 // Live (L1): the active ticker's full-width chart with the plan lines of the block Live follows, and a quiet
 // Context strip of the facts affecting this trade right now. The trade itself is managed in the right rail (the
 // same morphing Details card as Schedule). Spread stays hidden until full-market (SIP) quotes are wired.
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { usePolling } from './api.js'
 import { LiveChart } from './LiveChart.jsx'
 import { dollars, price } from './format.js'
@@ -28,14 +28,19 @@ function TickerTabs({ day, ticker, onTicker }) {
     const states = (day?.events ?? []).filter((e) => e.symbol === sym).map((e) => e.state)
     return ['in_trade', 'watching', 'planned'].find((s) => states.includes(s)) ?? null
   }
+  const row = useRef(null)
+  // With 15 tickers the row scrolls: keep the active one in view.
+  useEffect(() => { row.current?.querySelector?.('[aria-selected="true"]')?.scrollIntoView?.({ block: 'nearest', inline: 'nearest' }) }, [ticker, symbols.length])
   return (
-    <div className="ticker-tabs" role="tablist" aria-label="Ticker">
+    <div className="ticker-tabs" role="tablist" aria-label="Ticker" ref={row}>
       {symbols.map((s) => {
         const st = stateOf(s.symbol)
         return (
           <button key={s.symbol} type="button" role="tab" aria-selected={s.symbol === ticker} className={s.symbol === ticker ? 'on' : ''} onClick={() => onTicker(s.symbol)}>
             <span className="sym">{s.symbol}</span>
             {s.lastPrice != null && <span className="muted tiny">{price(s.lastPrice)}</span>}
+            {s.slot === 'polling' && <span className="muted tiny" title="Past the 30-stock live limit: checked every 15 s">delayed</span>}
+            {s.radar && s.slot !== 'polling' && <span className="muted tiny" title="Radar: priced while it’s open in Live">radar</span>}
             {st && <span className={`state-dot state-${st}`} title={STATE_LABEL[st]} aria-label={STATE_LABEL[st]} />}
           </button>
         )
@@ -51,6 +56,8 @@ export function ContextStrip({ day, ticker, levels }) {
   const five = levels?.fiveDay
   const earn = nextEarnings(day, ticker)
   const heat = openHeat(day)
+  const sym = day?.feed?.symbols?.find((s) => s.symbol === ticker)
+  const earningsCovered = !sym || sym.earningsChecked !== false
   return (
     <dl className="context-strip" aria-label="Context">
       <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
@@ -59,10 +66,10 @@ export function ContextStrip({ day, ticker, levels }) {
       <div title={levels?.typicalSessions ? `Average high-to-low over the last ${levels.typicalSessions} sessions` : 'Needs daily history'}>
         <dt>Typical day <Gloss term="typicalDay" /></dt><dd>{levels?.typicalRange != null ? `${price(levels.typicalRange)} high-to-low` : '—'}</dd>
       </div>
-      <div title="Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given">
+      <div title={earningsCovered ? 'Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given' : 'Earnings dates cover the core 10 only for now'}>
         <dt>Earnings</dt>
         <dd className={earn?.days != null && earn.days <= 3 ? 'warn' : ''}>
-          {earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
+          {!earningsCovered ? 'Not checked' : earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
         </dd>
       </div>
       <div title="What your open trades lose if every get-out hits, against today’s loss budget left">

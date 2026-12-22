@@ -82,7 +82,8 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
   /** Called by the IEX stream for every trade and finished bar. */
   function onObservation(obs) {
     const ageMs = now().getTime() - new Date(obs.at).getTime()
-    const live = ageMs <= LIVE_MAX_AGE_MS + (obs.kind === 'bar' ? 60_000 : 0)
+    // A polled (DELAYED) price is never live: it can't fire a trigger on its own (L7).
+    const live = !obs.delayed && ageMs <= LIVE_MAX_AGE_MS + (obs.kind === 'bar' ? 60_000 : 0)
     if (live) lastObsAt.set(obs.symbol, now().getTime())
     const mine = [...blocks.values()].filter((b) => b.symbol === obs.symbol)
     if (!mine.length) return

@@ -83,14 +83,14 @@ describe('L5 preferences and watchlist', () => {
     await expect(updatePreferences(db, { userId: U, changes: { soundEnabled: 'yes' } })).rejects.toMatchObject({ code: 'BAD_VALUE' })
   })
 
-  it('normalizes, dedupes and caps the watchlist; desk tickers only for now', async () => {
+  it('normalizes, dedupes and caps the watchlist at 15; malformed tickers are refused', async () => {
     const db = memoryPrisma()
     const w = await updateWatchlist(db, { userId: U, symbols: ['nvda', ' SPY', 'NVDA', 'qqq'] })
     expect(w.map((x) => x.symbol)).toEqual(['NVDA', 'SPY', 'QQQ'])
     expect(w.every((x) => x.hasMorningIdeas)).toBe(true)
-    await expect(updateWatchlist(db, { userId: U, symbols: ['COIN'] })).rejects.toMatchObject({ code: 'NOT_ON_DESK' })
+    await expect(updateWatchlist(db, { userId: U, symbols: ['NOT-A-TICKER'] })).rejects.toMatchObject({ code: 'BAD_SYMBOL' })
     await expect(updateWatchlist(db, { userId: U, symbols: [] })).rejects.toMatchObject({ code: 'EMPTY_WATCHLIST' })
-    await expect(updateWatchlist(db, { userId: U, symbols: Array.from({ length: 11 }, (_, i) => `S${i}`) })).rejects.toMatchObject({ code: 'TOO_MANY' })
+    await expect(updateWatchlist(db, { userId: U, symbols: Array.from({ length: 16 }, (_, i) => `S${String.fromCharCode(65 + i)}`) })).rejects.toMatchObject({ code: 'TOO_MANY' })
   })
 
   it('the day shows only watched tickers, in watchlist order, and only their ideas', async () => {

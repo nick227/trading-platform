@@ -509,7 +509,7 @@ describe('L5 Settings and display time zone', () => {
   const settings = (over = {}) => ({ riskProfile: RISK, pendingRiskChanges: null, sessionActive: true,
     preferences: { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process' },
     watchlist: ['SPY', 'QQQ'].map((symbol, sortOrder) => ({ symbol, sortOrder, hasMorningIdeas: true })),
-    limits: { maxWatchlistSymbols: 10, coreUniverse: ['SPY', 'QQQ', 'NVDA'], curatedZones: ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'] }, ...over })
+    limits: { maxWatchlistSymbols: 15, streamEligible: 10, newStocksPerDay: 5, coreUniverse: ['SPY', 'QQQ', 'NVDA'], curatedZones: ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'] }, ...over })
   const calls = []
   afterEach(() => { setDisplayZone('America/Chicago') })
   beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=settings') })
@@ -561,5 +561,29 @@ describe('L5 Settings and display time zone', () => {
     fireEvent.click(within(wl).getByRole('button', { name: 'Remove SPY' }))
     fireEvent.click(within(wl).getByRole('button', { name: 'Save watchlist' }))
     await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['NVDA', 'QQQ'] }))
+  })
+
+  it('L7: any listed ticker can be added, and each line says what the desk can do for it', async () => {
+    const coin = { symbol: 'COIN', tier: 'expanded', morningIdeas: false, priceLevels: true, pastDaysStatus: 'unavailable', pastDaysSessions: 0, pastDaysProgressPct: 40,
+      backfill: 'warming', liveFeedSlot: 'polling', earningsChecked: false, radar: false }
+    const watchlist = [
+      { symbol: 'SPY', sortOrder: 0, hasMorningIdeas: true, capabilities: { tier: 'core', backfill: 'ready', radar: false } },
+      { symbol: 'COIN', sortOrder: 1, hasMorningIdeas: false, capabilities: coin }]
+    mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings({ watchlist }) }],
+      'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return b.symbols.includes('ARM') ? [{ error: { code: 'BACKFILL_DAILY_LIMIT', message: 'You can add 5 new stocks a day (0 left today)' } }, 429] : [{ data: [] }] } } })
+    render(<App />)
+    const wl = await screen.findByRole('region', { name: 'Watchlist' })
+    expect(within(wl).getByText('Core · morning ideas · full year of past days')).toBeInTheDocument()
+    expect(within(wl).getByText('Added · your own plans · Loading 1-year history · 40% · Delayed prices · every 15 s · earnings not checked')).toBeInTheDocument()
+    const input = within(wl).getByLabelText('Add a ticker')
+    fireEvent.change(input, { target: { value: 'bad ticker' } })
+    fireEvent.click(within(wl).getByRole('button', { name: 'Add' }))
+    expect(within(wl).getByText('“BAD TICKER” isn’t a ticker')).toBeInTheDocument()
+    fireEvent.change(input, { target: { value: 'arm' } })
+    fireEvent.click(within(wl).getByRole('button', { name: 'Add' }))
+    expect(within(wl).getByText('Checked when you save')).toBeInTheDocument()
+    fireEvent.click(within(wl).getByRole('button', { name: 'Save watchlist' }))
+    await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['SPY', 'COIN', 'ARM'] }))
+    expect(await within(wl).findByRole('alert')).toHaveTextContent('You can add 5 new stocks a day (0 left today)')
   })
 })

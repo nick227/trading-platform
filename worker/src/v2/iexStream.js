@@ -31,6 +31,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   if (!WebSocketImpl) throw new Error('v2 live feed needs a global WebSocket (Node 22+)')
   const health = { connected: false, authenticated: false, lastMessageAt: null, lastError: null, reconnects: 0,
     trades: 0, bars: 0, writeErrors: 0 }
+  let current = new Set(symbols) // L7: changes as the allocator moves symbols in and out of the 30 slots
   const pending = new Map()   // symbol -> latest trade not yet written
   const lastWrite = new Map() // symbol -> ms
   let socket = null
@@ -49,7 +50,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
     const at = now()
     try {
       await prisma.marketFeedState.updateMany({
-        where: { symbol: { in: [...symbols] } },
+        where: { symbol: { in: [...current] } },
         data: connected ? { streamConnected: true, disconnectedAt: null } : { streamConnected: false, disconnectedAt: at },
       })
     } catch (err) { recordError('connection', err) }
@@ -80,6 +81,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   }
 
   async function onTrade(m) {
+    if (!current.has(m.S)) return // unsubscribed a moment ago
     health.trades += 1
     pending.set(m.S, { price: m.p, at: new Date(m.t) })
     observe({ symbol: m.S, kind: 'trade', price: m.p, at: new Date(m.t) })
@@ -113,7 +115,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
           if (m.msg === 'authenticated') {
             health.authenticated = true
             backoff = 1_000
-            socket.send(JSON.stringify({ action: 'subscribe', trades: [...symbols], bars: [...symbols], updatedBars: [...symbols] }))
+            socket.send(JSON.stringify({ action: 'subscribe', trades: [...current], bars: [...current], updatedBars: [...current] }))
           }
           break
         case 'subscription':
@@ -163,7 +165,27 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
       try { socket?.close() } catch { /* already closed */ }
       await writeConnection(false)
     },
-    health: () => ({ ...health, symbols: [...symbols], url }),
+    /** L7: move to a new set of streamed symbols without reconnecting. Dropped ones are marked disconnected. */
+    async setSymbols(next) {
+      const want = new Set(next)
+      const add = [...want].filter((s) => !current.has(s))
+      const drop = [...current].filter((s) => !want.has(s))
+      if (!add.length && !drop.length) return { add, drop }
+      current = want
+      if (socket && health.authenticated) {
+        if (drop.length) socket.send(JSON.stringify({ action: 'unsubscribe', trades: drop, bars: drop, updatedBars: drop }))
+        if (add.length) socket.send(JSON.stringify({ action: 'subscribe', trades: add, bars: add, updatedBars: add }))
+      }
+      for (const s of drop) pending.delete(s)
+      if (drop.length) {
+        try {
+          await prisma.marketFeedState.updateMany({ where: { symbol: { in: drop }, feed: 'iex' }, data: { streamConnected: false, disconnectedAt: now() } })
+        } catch (err) { recordError('drop', err) }
+      }
+      log.info({ add, drop, total: current.size }, 'v2_live_feed_resubscribed')
+      return { add, drop }
+    },
+    health: () => ({ ...health, symbols: [...current], url }),
     _handle: handle, // tests
   }
 }

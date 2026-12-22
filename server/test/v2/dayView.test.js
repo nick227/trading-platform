@@ -13,6 +13,7 @@ function fakePrisma({ feed = [], profile = null, day = null, events = [], predic
     alertFire: { findMany: async () => [] }, tradeFill: { findMany: async () => [], count: async () => 0 }, intradayBar: { findMany: async () => [] },
     riskProfile: { findUnique: async () => profile },
     userWatchlistItem: { findMany: async () => [] },
+    symbolBackfillStatus: { findMany: async () => [] },
     riskDayState: { findUnique: async () => day, findMany: async () => states },
   }
 }
@@ -46,9 +47,10 @@ describe('loadDay', () => {
     expect(d.calendar).toEqual({ openAt: '2026-12-21T14:30:00.000Z', closeAt: '2026-12-21T21:00:00.000Z', earlyClose: false })
     expect(d.marketOpen).toBe(true)
     expect(d.plan).toEqual({ published: false, predictions: [] })
-    expect(d.feed).toEqual({ overall: 'NO_FEED', symbols: [
-      { symbol: 'SPY', state: 'NO_FEED', ageMs: null, lastPrice: null, lastObservedAt: null },
-      { symbol: 'QQQ', state: 'NO_FEED', ageMs: null, lastPrice: null, lastObservedAt: null }] })
+    expect(d.feed.overall).toBe('NO_FEED')
+    expect(d.feed.symbols.slice(0, 2)).toEqual([
+      { symbol: 'SPY', state: 'NO_FEED', ageMs: null, lastPrice: null, lastObservedAt: null, tier: 'core', slot: 'none', radar: false, pastDays: 'full', backfill: 'ready', earningsChecked: true },
+      { symbol: 'QQQ', state: 'NO_FEED', ageMs: null, lastPrice: null, lastObservedAt: null, tier: 'core', slot: 'none', radar: false, pastDays: 'full', backfill: 'ready', earningsChecked: true }])
   })
 
   it('classifies observed symbols and flattens the current block version', async () => {

@@ -28,7 +28,8 @@ export function classifyFeed(row, now = Date.now()) {
     if (down == null || t - down >= NO_FEED_AFTER_DISCONNECT_MS) return { state: 'NO_FEED', ageMs }
     return { state: 'STALE', ageMs }
   }
-  if (ageMs <= LIVE_MS) return { state: 'LIVE', ageMs }
+  // A symbol past the 30-symbol stream limit is polled every 15 s (L7): never LIVE, however fresh its last trade.
+  if (ageMs <= LIVE_MS && row.feed !== 'poll') return { state: 'LIVE', ageMs }
   if (ageMs <= DELAYED_MS) return { state: 'DELAYED', ageMs }
   return { state: 'STALE', ageMs }
 }

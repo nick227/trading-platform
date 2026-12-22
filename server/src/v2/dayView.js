@@ -9,6 +9,7 @@ import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
 import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
+import { capabilities } from './symbols.js'
 
 export { RISK_DEFAULTS }
 
@@ -48,9 +49,10 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const cal = simulationSession(session)
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
-  const [instruments, feedRows, predictions, events, profile, day] = await Promise.all([
-    prisma.instrument.findMany({ where: { active: true }, orderBy: { displayOrder: 'asc' } }),
-    prisma.marketFeedState.findMany({ where: { symbol: { in: [...UNIVERSE] } } }),
+  const watchlist = await loadWatchlist(prisma, userId)
+  const [feedRows, backfills, predictions, events, profile, day] = await Promise.all([
+    prisma.marketFeedState.findMany({ where: { symbol: { in: watchlist } } }),
+    prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: watchlist.filter((s) => !UNIVERSE.includes(s)) } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
     // Today's tray also carries unscheduled blocks saved on earlier days ("Past days").
     prisma.calendarEvent.findMany({
@@ -75,21 +77,22 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const fills = events.length
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
     : []
-  const [earnings, journal, opens, loggedTrades, watchlist] = await Promise.all([
+  const [earnings, journal, opens, loggedTrades] = await Promise.all([
     loadEarnings({ now }),
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
     prisma.tradeFill.count({ where: { userId, side: 'sell' } }), // all-time closed trades: the guide strip's default
-    loadWatchlist(prisma, userId),
   ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
-  // The user's watchlist decides which tickers the desk shows, and in what order (L5).
-  const desk = new Set(instruments.length ? instruments.map((i) => i.symbol) : UNIVERSE)
-  const symbols = watchlist.filter((s) => desk.has(s)).map((symbol) => {
+  // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
+  const byBackfill = new Map(backfills.map((r) => [r.symbol, r]))
+  const symbols = watchlist.map((symbol, i) => {
     const row = bySymbol.get(symbol) ?? null
     const { state, ageMs } = classifyFeed(row, t)
+    const caps = capabilities(symbol, { row: byBackfill.get(symbol) ?? null, feedRow: row, watchIndex: i })
     return { symbol, state, ageMs, lastPrice: row?.lastPrice != null ? Number(row.lastPrice) : null,
-      lastObservedAt: row?.lastObservedAt ?? null }
+      lastObservedAt: row?.lastObservedAt ?? null, tier: caps.tier, slot: caps.liveFeedSlot, radar: caps.radar,
+      pastDays: caps.pastDaysStatus, backfill: caps.backfill, earningsChecked: caps.earningsChecked }
   })
   const shape = ({ versions, ...e }) => ({
     ...e, current: versions[0] ?? null,
@@ -100,7 +103,8 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
     marketOpen,
-    feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
+    // The header badge reads the streamed symbols; polled (radar / overflow) ones carry their own DELAYED label.
+    feed: { overall: overallFeedState((symbols.some((s) => s.slot !== 'polling') ? symbols.filter((s) => s.slot !== 'polling') : symbols).map((s) => s.state)), symbols },
     plan: { published: predictions.length > 0, predictions: predictions.filter((p) => watchlist.includes(p.symbol)) },
     watchlist,
     earnings, journal, opens, loggedTrades,

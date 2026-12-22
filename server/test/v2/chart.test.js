@@ -71,8 +71,8 @@ describe('chart data', () => {
     expect(fetchBars).toHaveBeenCalledTimes(1)
   })
 
-  it('rejects unknown stocks', async () => {
-    await expect(loadChart(barsPrisma(), { symbol: 'GME', session: '2026-12-21' })).rejects.toMatchObject({ statusCode: 400 })
+  it('rejects malformed symbols (the route rejects unknown ones)', async () => {
+    await expect(loadChart(barsPrisma(), { symbol: 'NOT A STOCK', session: '2026-12-21' })).rejects.toMatchObject({ statusCode: 400 })
   })
 })
 

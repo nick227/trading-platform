@@ -1,6 +1,7 @@
 // Settings (L5): risk limits, display time zone, alerts and the desk watchlist. Plain copy; dollars first.
 // While a session is active, a stricter limit applies now and a looser one starts at the next session's open.
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { capabilityLine, isLoading, TICKER_RE } from './watchlistCopy.js'
 import { putV2 } from './api.js'
 import { dollars } from './format.js'
 
@@ -111,35 +112,59 @@ function DisplaySection({ settings, onSaved }) {
 }
 
 function WatchlistSection({ settings, onSaved }) {
-  const core = settings.limits.coreUniverse
+  const { coreUniverse: core, maxWatchlistSymbols: max, streamEligible, newStocksPerDay } = settings.limits
+  const caps = Object.fromEntries(settings.watchlist.map((w) => [w.symbol, w.capabilities]))
   const [list, setList] = useState(() => settings.watchlist.map((w) => w.symbol))
+  const [draft, setDraft] = useState('')
+  const [hint, setHint] = useState(null)
   const [msg, setMsg] = useState(null)
   const { busy, error, run } = useSave()
   const off = core.filter((s) => !list.includes(s))
+  const loading = settings.watchlist.some((w) => isLoading(w.capabilities))
+  // While a new stock's history loads, re-read settings so the progress line moves.
+  useEffect(() => {
+    if (!loading) return undefined
+    const t = setInterval(onSaved, 5_000)
+    return () => clearInterval(t)
+  }, [loading, onSaved])
   const move = (i, d) => { const n = [...list]; [n[i], n[i + d]] = [n[i + d], n[i]]; setList(n) }
+  const add = (raw) => {
+    const sym = raw.trim().toUpperCase()
+    if (!TICKER_RE.test(sym)) { setHint(`“${raw}” isn’t a ticker`); return }
+    if (list.includes(sym)) { setHint(`${sym} is already on your list`); return }
+    if (list.length >= max) { setHint(`At most ${max} tickers`); return }
+    setList([...list, sym]); setDraft(''); setHint(null)
+  }
   const save = async () => { if (await run(() => putV2('/v2/settings/watchlist', { symbols: list }))) { setMsg('Watchlist saved.'); onSaved() } }
   return (
     <section className="settings-card" aria-label="Watchlist">
       <h3>Watchlist</h3>
-      <p className="muted small">The tickers your desk shows, in this order. Morning ideas are published for all of them.</p>
+      <p className="muted small">Up to {max} tickers, in this order. The first {streamEligible} can get live prices; the rest are radar, priced when you open them in Live. Morning ideas cover the core {core.length}.</p>
       <ol className="watch-list">
-        {list.map((s, i) => (
+        {list.map((s, i) => [
+          i === streamEligible && <li key="radar-head" className="radar-head" aria-hidden>Radar · priced when you open it in Live</li>,
           <li key={s}>
-            <strong>{s}</strong>
+            <span className="watch-name">
+              <strong>{s}</strong>
+              <small className="muted">{capabilityLine(caps[s] ? { ...caps[s], radar: i >= streamEligible } : null)}</small>
+            </span>
             <span className="watch-actions">
               <button type="button" className="btn ghost small" aria-label={`Move ${s} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
               <button type="button" className="btn ghost small" aria-label={`Move ${s} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
               <button type="button" className="btn ghost small" aria-label={`Remove ${s}`} disabled={list.length === 1} onClick={() => setList(list.filter((x) => x !== s))}>Remove</button>
             </span>
-          </li>
-        ))}
+          </li>,
+        ])}
       </ol>
-      {off.length > 0 && (
-        <div className="watch-add"><span className="muted small">Add:</span>
-          {off.map((s) => <button key={s} type="button" className="chip-filter" onClick={() => setList([...list, s])}>+ {s}</button>)}
-        </div>
-      )}
-      <p className="muted tiny">Other tickers need live prices and charts first, so the desk’s ten are the choices for now.</p>
+      <form className="watch-add" onSubmit={(e) => { e.preventDefault(); add(draft) }}>
+        <label className="sr-only" htmlFor="watch-ticker">Add a ticker</label>
+        <input id="watch-ticker" value={draft} maxLength={8} placeholder="Add a ticker, e.g. COIN" disabled={list.length >= max}
+          onChange={(e) => setDraft(e.target.value.toUpperCase())} />
+        <button type="submit" className="btn ghost small" disabled={!draft || list.length >= max}>Add</button>
+        {off.map((s) => <button key={s} type="button" className="chip-filter" disabled={list.length >= max} onClick={() => add(s)}>+ {s}</button>)}
+      </form>
+      {hint && <p className="muted small" role="status">{hint}</p>}
+      <p className="muted tiny">Any listed US stock or ETF. A stock nobody has added yet loads its history in the background and counts toward {newStocksPerDay} new stocks a day.</p>
       {error && <p className="form-error" role="alert">{error}</p>}
       {msg && <p className="settings-msg" role="status">{msg}</p>}
       <div className="tray-form-actions"><button type="button" className="btn primary small" disabled={busy} onClick={save}>Save watchlist</button></div>
