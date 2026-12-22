@@ -315,3 +315,93 @@ describe('/api/v2/alerts channel routes', () => {
     expect(limited.headers['retry-after']).toBeTruthy()
   })
 })
+
+describe('cooldown_ended (opt-in step-back over)', () => {
+  // A losing sale at 14:52 started a step-back that ended at 14:57; the clock check runs at 15:00 (nowAt).
+  const ended = new Date('2026-12-22T14:57:00Z')
+  async function stepBack(over = {}) {
+    await h.db.tradeFill.create({ data: { id: 'tf1', userId: 'usr_a', eventId: 'ev1', session: '2026-12-22', side: 'sell', price: 140.7, qty: 86, filledAt: new Date('2026-12-22T14:52:00Z') } })
+    await h.db.riskDayState.create({ data: { userId: 'usr_a', session: '2026-12-22', realizedPnlCents: -10_000, tradesTaken: 1, consecutiveLosses: 1, lockedAt: null, cooldownUntil: ended, ...over } })
+  }
+  const optIn = (on = true) => h.db.userPreference.create({ data: { userId: 'usr_a', alertCooldownEnded: on } })
+
+  it('is off by default: no AlertFire row, nothing sent', async () => {
+    await addPush()
+    await addDiscord()
+    await stepBack()
+    const { d, webPush } = dispatcher()
+    expect(await d.checkCooldowns()).toBe(0)
+    await d.sweep()
+    await d.drain()
+    expect(await h.db.alertFire.findMany({})).toEqual([])
+    expect(webPush.sendNotification).not.toHaveBeenCalled()
+    expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('opted in: one alert per step-back to push and every active webhook, written and sent once', async () => {
+    await addPush()
+    await addDiscord({ eventKinds: ['trigger'] }) // per-webhook kinds don't gate this opt-in alert
+    await stepBack()
+    await optIn()
+    const { d, webPush } = dispatcher()
+    expect(await d.checkCooldowns()).toBe(1)
+    await d.drain()
+    expect(await d.checkCooldowns()).toBe(0) // the next clock tick does not write it again
+    await d.sweep()
+    await d.drain()
+    const fires = await h.db.alertFire.findMany({})
+    expect(fires).toEqual([expect.objectContaining({ eventId: 'ev1', versionId: 'v1', kind: 'cooldown_ended', feed: 'clock', firedAt: ended })])
+    expect(webPush.sendNotification).toHaveBeenCalledTimes(1)
+    const payload = JSON.parse(webPush.sendNotification.mock.calls[0][1])
+    expect(payload).toMatchObject({ title: 'Step-back over — you can start watching again', tag: 'cooldown:2026-12-22', url: 'https://app.example.test/schedule?day=2026-12-22' })
+    expect(payload.body).toBe('Your pause after the NVDA loss ended at 8:57 AM CT. Check your plan before the next trade.')
+    expect(fetchSpy).toHaveBeenCalledTimes(1)
+    expect((await deliveries()).map((r) => [r.channelKind, r.status])).toEqual([['web_push', 'sent'], ['discord', 'sent']])
+  })
+
+  it('a second process (restart) does not send it again', async () => {
+    await addPush()
+    await stepBack()
+    await optIn()
+    const first = dispatcher()
+    await first.d.checkCooldowns()
+    await first.d.drain()
+    const second = dispatcher()
+    await second.d.sweep()
+    await second.d.drain()
+    expect(await h.db.alertFire.count({ where: { kind: 'cooldown_ended' } })).toBe(1)
+    expect(second.webPush.sendNotification).not.toHaveBeenCalled()
+  })
+
+  it('no alert when the day is locked, the step-back is still running, or it ended long ago', async () => {
+    await addPush()
+    await optIn()
+    await stepBack({ lockedAt: new Date('2026-12-22T14:52:00Z'), lockReason: 'consecutive_losses' })
+    expect(await dispatcher().d.checkCooldowns()).toBe(0)
+    await h.db.riskDayState.updateMany({ where: { userId: 'usr_a', session: '2026-12-22' }, data: { lockedAt: null, cooldownUntil: new Date('2026-12-22T15:02:00Z') } })
+    expect(await dispatcher().d.checkCooldowns()).toBe(0)
+    await h.db.riskDayState.updateMany({ where: { userId: 'usr_a', session: '2026-12-22' }, data: { cooldownUntil: new Date('2026-12-22T14:40:00Z') } })
+    expect(await dispatcher().d.checkCooldowns()).toBe(0)
+  })
+
+  it('opting out after the row was written stops the send (the setting is read again when it is handled)', async () => {
+    await addPush()
+    await optIn(false)
+    const { d, webPush } = dispatcher()
+    d.enqueue(fire({ id: 'afc', kind: 'cooldown_ended', feed: 'clock', price: null, firedAt: ended }))
+    await d.drain()
+    expect(webPush.sendNotification).not.toHaveBeenCalled()
+    expect(await deliveries()).toEqual([])
+  })
+
+  it('PATCH /api/v2/alerts/preferences saves the opt-in; /channels reports it; bad values are refused', async () => {
+    expect((await call('GET', '/api/v2/alerts/channels', 'usr_a')).json().data.cooldownEnded).toBe(false)
+    const on = await call('PATCH', '/api/v2/alerts/preferences', 'usr_a', { cooldownEnded: true })
+    expect(on.statusCode).toBe(200)
+    expect(on.json().data).toEqual({ cooldownEnded: true })
+    expect((await call('GET', '/api/v2/alerts/channels', 'usr_a')).json().data.cooldownEnded).toBe(true)
+    expect((await call('GET', '/api/v2/alerts/channels', 'usr_b')).json().data.cooldownEnded).toBe(false)
+    expect((await call('PATCH', '/api/v2/alerts/preferences', 'usr_a', { cooldownEnded: 'yes' })).statusCode).toBe(400)
+    expect((await call('PATCH', '/api/v2/alerts/preferences', null, { cooldownEnded: true })).statusCode).toBe(401)
+  })
+})

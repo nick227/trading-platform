@@ -128,7 +128,9 @@ export async function listChannels(db, userId, { env = process.env, now = new Da
     : []
   const stats = { sent: 0, failed: 0, pruned: 0 }
   for (const d of deliveries) if (d.status in stats) stats[d.status] += 1
+  const pref = await db.userPreference.findUnique({ where: { userId }, select: { alertCooldownEnded: true } })
   return {
+    cooldownEnded: Boolean(pref?.alertCooldownEnded),
     vapidPublicKey: env.VAPID_PUBLIC_KEY || null,
     pushConfigured: Boolean(env.VAPID_PUBLIC_KEY && env.VAPID_PRIVATE_KEY),
     kinds: DISPATCH_KINDS,
@@ -206,4 +208,13 @@ export async function deleteWebhook(db, userId, id) {
   const res = await db.alertWebhook.deleteMany({ where: { id: String(id), userId } })
   if (!res.count) throw new AlertChannelError('Webhook not found.', 'NOT_FOUND', 404)
   return { ok: true }
+}
+
+/** PATCH /api/v2/alerts/preferences: { cooldownEnded } — the opt-in "step-back over" alert. */
+export async function saveAlertPreferences(db, userId, body = {}) {
+  if (typeof body.cooldownEnded !== 'boolean') throw bad('cooldownEnded must be true or false.', 'BAD_PREFERENCE')
+  const row = await db.userPreference.upsert({
+    where: { userId }, create: { userId, alertCooldownEnded: body.cooldownEnded }, update: { alertCooldownEnded: body.cooldownEnded },
+  })
+  return { cooldownEnded: Boolean(row.alertCooldownEnded) }
 }

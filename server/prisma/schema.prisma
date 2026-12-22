@@ -1938,6 +1938,7 @@ model UserPreference {
   browserNotifications Boolean  @default(true)
   defaultCalendarDots  String   @default("process") @db.VarChar(8) // process | pnl
   draftArchiveAfterSessions Int @default(3) // L9: archive untouched drafts after 3..5 trading sessions
+  alertCooldownEnded   Boolean  @default(false) // push / webhook "step-back over" alert; opt-in
   updatedAt            DateTime @updatedAt @db.DateTime(3)
 }
 
