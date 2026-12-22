@@ -182,7 +182,7 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
+    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
         symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
