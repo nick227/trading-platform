@@ -111,8 +111,10 @@ describe('CadenceDesk app shell', () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     const { unmount } = renderAt('/')
     expect(await screen.findByRole('heading', { name: /A calmer way\s*to day trade\./i })).toBeInTheDocument()
-    expect(document.documentElement.dataset.shellTheme).toBe('light')
-    expect(document.title).toBe(BRAND.name)
+    await waitFor(() => {
+      expect(document.documentElement.dataset.shellTheme).toBe('light')
+      expect(document.title).toBe(BRAND.name)
+    })
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content')
     expect(screen.getByText('A daily planner built around the market session.')).toBeInTheDocument()
     expect(screen.getByText(/No trade recommendations\./)).toBeInTheDocument()
@@ -134,7 +136,7 @@ describe('CadenceDesk app shell', () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     renderAt('/methodology')
     expect(await screen.findByRole('heading', { name: 'How data, setups, and boundaries work.' })).toBeInTheDocument()
-    expect(document.title).toBe(`Methodology · ${BRAND.name}`)
+    await waitFor(() => expect(document.title).toBe(`Methodology · ${BRAND.name}`))
     expect(screen.getByText(/Matches your rules \/ Check caution \/ Conflicts with your rules/)).toBeInTheDocument()
     expect(screen.getAllByText(/Pending securities counsel review/).length).toBeGreaterThanOrEqual(2)
   })
@@ -158,7 +160,7 @@ describe('CadenceDesk app shell', () => {
 
     const { unmount } = renderAt('/pricing')
     expect(await screen.findByText(`${BRAND.plannedMonthlyPrice} / month`)).toBeInTheDocument()
-    expect(document.title).toBe(`Pricing · ${BRAND.name}`)
+    await waitFor(() => expect(document.title).toBe(`Pricing · ${BRAND.name}`))
     unmount()
 
     renderAt('/status')
