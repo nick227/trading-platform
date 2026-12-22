@@ -76,7 +76,7 @@ function TrayItem({ e, day, actions, onPlaced }) {
   const v0 = e.current ?? {}
   const [edit, setEdit] = useState({ title: e.title ?? '', thesis: e.thesis ?? '', entryPrice: v0.entryPrice ?? '', stopPrice: v0.stopPrice ?? '', goalPrice: v0.goalPrice ?? '' })
   const { busy, error, run } = useRun()
-  const row = trayRow(e, day?.risk?.riskPerTradeCents)
+  const row = trayRow(e, e.current?.sizingInputs?.riskCents ?? day?.risk?.riskPerTradeCents)
   const canPlace = day?.calendar && day.session >= day.today
   const hasContent = row.draft === false || e.thesis
   const place = () => run(async () => {

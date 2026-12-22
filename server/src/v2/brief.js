@@ -40,7 +40,8 @@ export function engineInput(day, { prediction = null, event = null, measured = {
     session: day?.session, previousSession: day?.previousSession,
     entry: lv.entry, stop: lv.stop, goal: lv.goal, riskStop: v?.sizingInputs?.riskStop ?? null, triggerMode: v?.triggerMode ?? 'cross',
     windowStartAt: (v ?? p).windowStartAt, windowEndAt: (v ?? p).windowEndAt, now: day?.now,
-    riskCents: day?.risk?.riskPerTradeCents ?? 10_000,
+    // A placed block keeps the risk it was sized with (a Long Shot's cap, or the risk before a later change to the limit).
+    riskCents: v?.sizingInputs?.riskCents ?? day?.risk?.riskPerTradeCents ?? 10_000,
     live: liveToday && feed ? { state: feed.state, price: feed.lastPrice } : null,
     alerts: event?.alerts ?? [], skipReason: event?.skipReason ?? null, fills: event?.fills ?? [], checkIn: event?.checkIn ?? null,
     measured: { previousHigh: p?.staticLevels?.prevHigh ?? null, ...measured },
