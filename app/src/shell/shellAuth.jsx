@@ -1,31 +1,7 @@
-import { createContext, useCallback, useContext, useMemo, useState } from 'react'
+import { useCallback, useMemo, useState } from 'react'
 import { useAuth } from '../v2/auth.jsx'
 import { getSessionUser } from '../api/shellClient.js'
-
-const ShellAuthCtx = createContext({
-  user: null,
-  loading: true,
-  login: async () => null,
-  logout: async () => {},
-  setShellUser: () => {},
-  refreshUser: async () => null,
-})
-
-// Legacy /api/auth/me omits emailVerifiedAt and onboardingCompletedAt (undefined).
-// Gate only when explicitly null so existing CalendarApp tests keep passing unchanged.
-export function isEmailVerified(user) {
-  if (!user) return false
-  return user.emailVerifiedAt !== null
-}
-
-export function isOnboardingComplete(user) {
-  if (!user) return false
-  return user.onboardingCompletedAt !== null
-}
-
-export function isAdminUser(user) {
-  return Boolean(user && user.role === 'admin')
-}
+import { ShellAuthCtx } from './shellAuthContext.js'
 
 export function ShellAuthProvider({ children }) {
   const baseAuth = useAuth()
@@ -72,5 +48,3 @@ export function ShellAuthProvider({ children }) {
 
   return <ShellAuthCtx.Provider value={value}>{children}</ShellAuthCtx.Provider>
 }
-
-export const useShellAuth = () => useContext(ShellAuthCtx)

@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { requestPasswordReset } from '../api/shellClient.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function ForgotPasswordPage() {
+  usePageTitle('Reset password')
   const [email, setEmail] = useState('')
   const [busy, setBusy] = useState(false)
   const [sent, setSent] = useState(false)

@@ -1,6 +1,20 @@
 import { get, post, put, del } from './client.js'
 import { getSessionUser, loginWithCredentials, logoutFromServer } from './profileClient.js'
 
+// Matches client.js so endpoints that bypass client.js (e.g. DELETE with JSON body) honor VITE_API_URL.
+export function buildApiUrl(path) {
+  const origin = typeof window !== 'undefined' ? window.location.origin : 'http://localhost:3001'
+  const envUrl =
+    typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_URL
+      ? import.meta.env.VITE_API_URL
+      : typeof process !== 'undefined' && process.env?.VITE_API_URL
+        ? process.env.VITE_API_URL
+        : null
+  const baseUrl = (envUrl || `${origin}/api`).replace(/\/+$/, '')
+  const normalizedPath = path.startsWith('/') ? path : `/${path}`
+  return `${baseUrl}${normalizedPath}`
+}
+
 function unwrapError(err, fallback) {
   const message = err?.serverMessage ?? (err?.message && !err.message.startsWith('HTTP') ? err.message : fallback)
   return Object.assign(new Error(message), { code: err?.code ?? null, status: err?.status ?? null })
@@ -50,7 +64,7 @@ export const revokeOtherSessions = () => call(() => post('/auth/sessions/revoke-
 export const requestAccountExport = (format = 'json') => call(() => post('/account/export', { format }), 'Could not start data export.')
 export const deleteAccount = (payload) => call(
   async () => {
-    const res = await fetch('/api/account', {
+    const res = await fetch(buildApiUrl('/account'), {
       method: 'DELETE',
       credentials: 'include',
       headers: { 'Content-Type': 'application/json' },

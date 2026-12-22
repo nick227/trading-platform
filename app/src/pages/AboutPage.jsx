@@ -1,20 +1,19 @@
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
+import { PageHeader } from '../shell/ShellPrimitives.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function AboutPage() {
+  usePageTitle('How it works')
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad cd-stack-12">
-        <header className="cd-container-640 cd-stack-4">
-          <p className="cd-label-mono">How it works</p>
-          <h1 className="cd-page-title">
-            A structured daily workspace between your watchlist and your broker.
-          </h1>
-          <p className="cd-muted">
-            {BRAND.name} focuses on the open market session itself: setting clear limits before the bell, checking entries against your rules while price moves, and reviewing habits after the close.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="How it works"
+          title="A structured daily workspace between your watchlist and your broker."
+          description={`${BRAND.name} focuses on the open market session itself: setting clear limits before the bell, checking entries against your rules while price moves, and reviewing habits after the close.`}
+        />
 
         <section className="cd-section cd-stack-6" aria-labelledby="phases-heading">
           <h2 id="phases-heading" className="cd-section-title">Three phases of a trading day</h2>

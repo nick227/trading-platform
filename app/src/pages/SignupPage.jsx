@@ -2,10 +2,12 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { validateInviteCode, signupWithInvite } from '../api/shellClient.js'
-import { useShellAuth } from '../shell/shellAuth.jsx'
+import { useShellAuth } from '../shell/shellAuthContext.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function SignupPage() {
+  usePageTitle('Create account')
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { setShellUser } = useShellAuth()

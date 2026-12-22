@@ -1,10 +1,12 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import {
   listConnections,
   startConnectionOAuth,
   syncConnectionNow,
   revokeConnection,
 } from '../api/shellClient.js'
+import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
+import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 
 const QUOTE_PROVIDERS = [
@@ -35,24 +37,17 @@ const SYNC_PROVIDERS = [
 
 function isExpiringSoon(iso) {
   if (!iso) return false
-  const diff = new Date(iso).getTime() - Date.now()
-  return diff <= 48 * 60 * 60 * 1000
+  return new Date(iso).getTime() - Date.now() <= 48 * 60 * 60 * 1000
 }
 
 export function SettingsConnectionsPage() {
-  const [connections, setConnections] = useState([])
+  usePageTitle('Connections')
+  const { data, loading, setData } = useShellQuery(listConnections)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
 
-  useEffect(() => {
-    let active = true
-    listConnections()
-      .then((res) => { if (active) setConnections(Array.isArray(res?.connections) ? res.connections : Array.isArray(res) ? res : []) })
-      .catch(() => {})
-    return () => { active = false }
-  }, [])
-
+  const connections = Array.isArray(data?.connections) ? data.connections : Array.isArray(data) ? data : []
   const byProvider = (id) => connections.find((c) => c.provider === id && c.status === 'active')
 
   async function onConnect(provider) {
@@ -90,7 +85,10 @@ export function SettingsConnectionsPage() {
     setError(null)
     try {
       await revokeConnection(conn.id)
-      setConnections((prev) => prev.map((c) => (c.id === conn.id ? { ...c, status: 'disconnected' } : c)))
+      setData((prev) => {
+        const list = Array.isArray(prev?.connections) ? prev.connections : Array.isArray(prev) ? prev : []
+        return { connections: list.map((c) => (c.id === conn.id ? { ...c, status: 'disconnected' } : c)) }
+      })
       setMessage(`Disconnected ${conn.provider}. Tokens cleared and live stream closed.`)
     } catch (err) {
       setError(err.message)
@@ -107,20 +105,20 @@ export function SettingsConnectionsPage() {
         <div className="cd-stack-2">
           <div className="cd-row">
             <strong>{provider.name}</strong>
-            <span className="cd-status">
-              <span className={conn ? 'cd-dot cd-dot-green' : 'cd-dot cd-dot-muted'} aria-hidden="true" />
-              {conn ? 'Connected' : 'Not connected'}
-            </span>
+            <StatusBadge
+              state={loading ? 'Loading…' : conn ? 'Connected' : 'Not connected'}
+              tone={loading ? 'muted' : conn ? 'green' : 'muted'}
+            />
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
           {expiring && (
-            <p className="cd-note cd-note-amber">
+            <FeedbackNote tone="amber">
               Schwab refresh token expires within 48 hours ({conn.refreshExpiresAt}). Reconnect to keep fill sync active.
-            </p>
+            </FeedbackNote>
           )}
         </div>
         <div className="cd-row-wrap">
-          {conn ? (
+          {!loading && (conn ? (
             <>
               {allowSync && (
                 <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === conn.id} onClick={() => onSync(conn)}>
@@ -140,7 +138,7 @@ export function SettingsConnectionsPage() {
             <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === provider.id} onClick={() => onConnect(provider.id)}>
               Connect
             </button>
-          )}
+          ))}
         </div>
       </div>
     )
@@ -149,13 +147,12 @@ export function SettingsConnectionsPage() {
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <header className="cd-stack-2">
-          <p className="cd-label-mono">Settings</p>
-          <h1 className="cd-page-title">Connections</h1>
-          <p className="cd-muted cd-small">
-            Optional per-user brokerage connections for isolated live quotes and read-only fill sync.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="Settings"
+          title="Connections"
+          description="Optional per-user brokerage connections for isolated live quotes and read-only fill sync."
+          containerClassName="cd-stack-2"
+        />
 
         <div className="cd-note cd-stack-2">
           <p>Read-only access in version 1. No live brokerage orders can be placed, modified, or cancelled.</p>
@@ -163,7 +160,7 @@ export function SettingsConnectionsPage() {
           <p>Quotes from your connection are never pooled or shared with other users.</p>
         </div>
 
-        {message && <p className="cd-note cd-note-green" role="status">{message}</p>}
+        <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
         {error && <p className="cd-field-error" role="alert">{error}</p>}
 
         <section className="cd-section cd-stack-2" aria-labelledby="quotes-heading">

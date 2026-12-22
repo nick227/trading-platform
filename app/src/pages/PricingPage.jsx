@@ -1,18 +1,19 @@
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
+import { PageHeader } from '../shell/ShellPrimitives.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function PricingPage() {
+  usePageTitle('Pricing')
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad cd-stack-12">
-        <header className="cd-container-640 cd-stack-4">
-          <p className="cd-label-mono">Pricing</p>
-          <h1 className="cd-page-title">Straightforward pricing with all risk tools included.</h1>
-          <p className="cd-muted">
-            One flat subscription covers planning, alerting, and rule-adherence review.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="Pricing"
+          title="Straightforward pricing with all risk tools included."
+          description="One flat subscription covers planning, alerting, and rule-adherence review."
+        />
 
         <section className="cd-section cd-split-two" aria-label="Plans">
           <div className="cd-stack-6">

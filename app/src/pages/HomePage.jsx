@@ -1,8 +1,10 @@
 import { Link } from 'react-router-dom'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
 import { SessionRuler } from '../shell/SessionRuler.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function HomePage() {
+  usePageTitle(null)
   return (
     <PublicLayout mainClassName="cd-home-main">
       <section className="cd-container-1120 cd-home-grid" aria-label="Introduction">

@@ -2,9 +2,19 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { logoutFromServer } from '../../api/profileClient.js'
+import { buildApiUrl } from '../../api/shellClient.js'
 import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
-import { safeNextPath } from '../../shell/RouteGuards.jsx'
+import { safeNextPath } from '../../shell/authUtils.js'
+import {
+  TRACK_START_X,
+  TRACK_END_X,
+  TRACK_WIDTH,
+  SESSION_MINUTES,
+  CLOSE_OUT_MINUTE,
+  xForMinute,
+} from '../../shell/sessionRulerMath.js'
+import { closeOutExample } from '../onboarding/onboardingUtils.js'
 import { BRAND } from '../../config/brand.js'
 import { AppRoutes } from '../../App.jsx'
 
@@ -47,47 +57,93 @@ function renderAt(path) {
 afterEach(async () => {
   await logoutFromServer().catch(() => {})
   vi.restoreAllMocks()
+  delete process.env.VITE_API_URL
+})
+
+describe('CadenceDesk app shell polish utilities', () => {
+  it('computes true linear SessionRuler coordinates including 15:55 close-out', () => {
+    expect(xForMinute(0)).toBe(TRACK_START_X)
+    expect(xForMinute(SESSION_MINUTES)).toBe(TRACK_END_X)
+    expect(xForMinute(CLOSE_OUT_MINUTE)).toBeCloseTo(TRACK_END_X - (5 / SESSION_MINUTES) * TRACK_WIDTH, 5)
+    expect(xForMinute(195)).toBeCloseTo(TRACK_START_X + TRACK_WIDTH / 2, 5)
+  })
+
+  it('computes DST-safe closeOutExample for EST, EDT, and non-DST America/Phoenix', () => {
+    const winter = new Date('2026-12-22T15:00:00Z') // EST (-05:00)
+    const summer = new Date('2026-07-15T15:00:00Z') // EDT (-04:00)
+    expect(closeOutExample('America/Chicago', 5, winter)).toBe('2:55 PM CT')
+    expect(closeOutExample('America/Chicago', 5, summer)).toBe('2:55 PM CT')
+    // Phoenix stays UTC-7 year round: 16:00 EST (21:00 UTC) -> 1:55 PM; 16:00 EDT (20:00 UTC) -> 12:55 PM
+    expect(closeOutExample('America/Phoenix', 5, winter)).toContain('1:55 PM')
+    expect(closeOutExample('America/Phoenix', 5, summer)).toContain('12:55 PM')
+  })
+
+  it('builds API URLs honoring VITE_API_URL for deleteAccount', () => {
+    process.env.VITE_API_URL = 'https://api.example.test/api/'
+    expect(buildApiUrl('/account')).toBe('https://api.example.test/api/account')
+    expect(buildApiUrl('account')).toBe('https://api.example.test/api/account')
+  })
 })
 
 describe('CadenceDesk app shell', () => {
-  it('renders single-screen homepage with centralized brand and session ruler', async () => {
+  it('renders homepage with brand, linear ruler, skip link, theme sync, and Escape mobile menu close', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
-    renderAt('/')
+    const { unmount } = renderAt('/')
     expect(await screen.findByRole('heading', { name: /A calmer way\s*to day trade\./i })).toBeInTheDocument()
+    expect(document.documentElement.dataset.shellTheme).toBe('light')
+    expect(document.title).toBe(BRAND.name)
+    expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content')
     expect(screen.getByText('A daily planner built around the market session.')).toBeInTheDocument()
     expect(screen.getByText(/No trade recommendations\./)).toBeInTheDocument()
     expect(screen.getByRole('link', { name: BRAND.name })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getAllByRole('link', { name: 'Request access' }).length).toBeGreaterThanOrEqual(1)
     expect(screen.getByRole('img', { name: /9:30 and 16:00 ET/i })).toBeInTheDocument()
+
+    // Mobile menu opens and closes cleanly on Escape
+    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull()
+
+    unmount()
+    expect(document.documentElement.dataset.shellTheme).toBeUndefined()
   })
 
-  it('redirects /methodology to /disclosures and renders RIA boundary copy', async () => {
+  it('redirects /methodology to /disclosures and updates document.title', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     renderAt('/methodology')
     expect(await screen.findByRole('heading', { name: 'How data, setups, and boundaries work.' })).toBeInTheDocument()
+    expect(document.title).toBe(`Methodology · ${BRAND.name}`)
     expect(screen.getByText(/Matches your rules \/ Check caution \/ Conflicts with your rules/)).toBeInTheDocument()
     expect(screen.getAllByText(/Pending securities counsel review/).length).toBeGreaterThanOrEqual(2)
   })
 
-  it('renders public pages (/about, /pricing, /terms, /privacy, /status)', async () => {
+  it('shows Loading state on /status before resolving data and sets route title', async () => {
+    let resolveStatus
     mockFetch({
       'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
-      'GET /api/public/status': () => [{
-        data: {
-          session: { date: '2026-12-22', state: 'Regular session', nextOpen: '2026-12-23 09:30' },
-          components: [{ name: 'Web App and API', state: 'Operational', note: 'Healthy' }],
-          incidents: [],
-        },
-      }],
+      'GET /api/public/status': () =>
+        new Promise((resolve) => {
+          resolveStatus = () =>
+            resolve([{
+              data: {
+                session: { date: '2026-12-22', state: 'Regular session', nextOpen: '2026-12-23 09:30' },
+                components: [{ name: 'Web App and API', state: 'Operational', note: 'Healthy' }],
+                incidents: [],
+              },
+            }])
+        }),
     })
 
     const { unmount } = renderAt('/pricing')
     expect(await screen.findByText(`${BRAND.plannedMonthlyPrice} / month`)).toBeInTheDocument()
-    expect(screen.getByText(/Zero commissions, zero payment for order flow/)).toBeInTheDocument()
+    expect(document.title).toBe(`Pricing · ${BRAND.name}`)
     unmount()
 
     renderAt('/status')
+    expect(await screen.findByRole('heading', { name: 'Service and market session status' })).toBeInTheDocument()
+    expect(screen.getAllByText('Loading…').length).toBeGreaterThanOrEqual(1)
+    resolveStatus()
     expect(await screen.findByText(/2026-12-22 · Regular session/)).toBeInTheDocument()
     expect(screen.getByText('Operational')).toBeInTheDocument()
     expect(screen.getByText('No active incidents.')).toBeInTheDocument()
@@ -105,7 +161,7 @@ describe('CadenceDesk app shell', () => {
     expect(calls.find((c) => c.key === 'POST /api/public/waitlist')?.body?.email).toBe('trader@example.test')
   })
 
-  it('validates invite code on /signup and rejects invalid next redirects', async () => {
+  it('validates invite code on /signup and rejects unsafe next redirects', async () => {
     expect(safeNextPath('/live?ticker=SPY')).toBe('/live?ticker=SPY')
     expect(safeNextPath('//evil.example')).toBe('/schedule')
     expect(safeNextPath('https://evil.example')).toBe('/schedule')
@@ -179,6 +235,7 @@ describe('CadenceDesk app shell', () => {
         emailVerifiedAt: '2026-12-20T00:00:00Z',
         onboardingCompletedAt: null,
       }],
+      'GET /api/v2/settings': () => [{ data: null }],
       'PUT /api/v2/settings/preferences': () => [{ data: { ok: true } }],
       'PUT /api/v2/settings/risk': () => [{ data: { ok: true } }],
       'PUT /api/v2/settings/watchlist': () => [{ data: { ok: true } }],
@@ -252,7 +309,13 @@ describe('CadenceDesk app shell', () => {
             counts: { queued: 1, warming: 1, ready: 12, failed: 0 },
             rows: [],
           },
-          workers: [],
+          workers: {
+            total: 1,
+            activeCount: 1,
+            staleCount: 0,
+            avgQueueLagMs: 12,
+            list: [{ id: 'worker-1', queueLagMs: 12, lastSeen: '2026-12-22T15:00:00Z', isActive: true }],
+          },
         },
       }],
     })
@@ -260,5 +323,7 @@ describe('CadenceDesk app shell', () => {
     expect(await screen.findByText('14 / 30 slots active')).toBeInTheDocument()
     expect(screen.getByText('Rate limit bucket: 24 / 120 req/min')).toBeInTheDocument()
     expect(screen.getByText('BETA-01')).toBeInTheDocument()
+    expect(screen.getByText('worker-1')).toBeInTheDocument()
+    expect(screen.getByText('Active')).toBeInTheDocument()
   })
 })

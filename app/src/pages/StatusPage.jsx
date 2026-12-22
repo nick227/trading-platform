@@ -1,14 +1,7 @@
-import { useEffect, useState } from 'react'
 import { getPublicStatus } from '../api/shellClient.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
-
-function dotClass(state) {
-  const s = String(state || '').toUpperCase()
-  if (['OPERATIONAL', 'LIVE', 'READY', 'HEALTHY', 'COMPLETED'].some((k) => s.includes(k))) return 'cd-dot cd-dot-green'
-  if (['DEGRADED', 'DELAYED', 'STALE', 'WAITING', 'SLOW', 'PENDING'].some((k) => s.includes(k))) return 'cd-dot cd-dot-amber'
-  if (['DOWN', 'NO FEED', 'NO_FEED', 'FAILED', 'OFFLINE'].some((k) => s.includes(k))) return 'cd-dot cd-dot-red'
-  return 'cd-dot cd-dot-muted'
-}
+import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
+import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 
 const DEFAULT_COMPONENTS = [
   { name: 'Web App and API', state: 'Unavailable', note: 'Status endpoint not connected yet' },
@@ -19,16 +12,8 @@ const DEFAULT_COMPONENTS = [
 ]
 
 export function StatusPage() {
-  const [data, setData] = useState(null)
-  const [error, setError] = useState(null)
-
-  useEffect(() => {
-    let active = true
-    getPublicStatus()
-      .then((res) => { if (active) setData(res) })
-      .catch((err) => { if (active) setError(err.message) })
-    return () => { active = false }
-  }, [])
+  usePageTitle('Status')
+  const { data, loading, error } = useShellQuery(getPublicStatus)
 
   const session = data?.session ?? null
   const components = Array.isArray(data?.components) ? data.components : DEFAULT_COMPONENTS
@@ -37,22 +22,22 @@ export function StatusPage() {
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad cd-stack-8">
-        <header className="cd-container-640 cd-stack-3">
-          <p className="cd-label-mono">System status</p>
-          <h1 className="cd-page-title">Service and market session status</h1>
-          <p className="cd-muted">
-            Public health overview for core feeds, scheduled jobs, and the US equity session. No user account data is shown here.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="System status"
+          title="Service and market session status"
+          description="Public health overview for core feeds, scheduled jobs, and the US equity session. No user account data is shown here."
+        />
 
         <section className="cd-session-banner" aria-label="Market session">
           <div className="cd-stack-2">
             <span className="cd-label-mono">XNYS session</span>
             <span className="tabular-nums">
-              {session?.date ?? '—'} · {session?.state ?? 'Session state unavailable'}
+              {loading
+                ? 'Loading…'
+                : `${session?.date ?? '—'} · ${session?.state ?? 'Session state unavailable'}`}
             </span>
           </div>
-          {session?.nextOpen && (
+          {!loading && session?.nextOpen && (
             <div className="cd-stack-2">
               <span className="cd-label-mono">Next open (ET)</span>
               <span className="tabular-nums">{session.nextOpen}</span>
@@ -61,9 +46,9 @@ export function StatusPage() {
         </section>
 
         {error && (
-          <p className="cd-note cd-note-amber">
+          <FeedbackNote tone="amber">
             Live status data could not be loaded right now ({error}). Showing default placeholders.
-          </p>
+          </FeedbackNote>
         )}
 
         <div className="cd-table-wrap">
@@ -76,25 +61,26 @@ export function StatusPage() {
               </tr>
             </thead>
             <tbody>
-              {components.map((row) => (
-                <tr key={row.name}>
-                  <td>{row.name}</td>
-                  <td>
-                    <span className="cd-status">
-                      <span className={dotClass(row.state)} aria-hidden="true" />
-                      {row.state}
-                    </span>
-                  </td>
-                  <td className="cd-muted cd-small">{row.note}</td>
-                </tr>
-              ))}
+              {loading ? (
+                <tr><td colSpan={3} className="cd-muted cd-small tabular-nums">Loading…</td></tr>
+              ) : (
+                components.map((row) => (
+                  <tr key={row.name}>
+                    <td>{row.name}</td>
+                    <td><StatusBadge state={row.state} /></td>
+                    <td className="cd-muted cd-small">{row.note}</td>
+                  </tr>
+                ))
+              )}
             </tbody>
           </table>
         </div>
 
         <section className="cd-stack-3" aria-labelledby="incidents-heading">
           <h2 id="incidents-heading" className="cd-section-title">Recent notices</h2>
-          {incidents.length === 0 ? (
+          {loading ? (
+            <p className="cd-muted cd-small tabular-nums">Loading…</p>
+          ) : incidents.length === 0 ? (
             <p className="cd-muted cd-small">No active incidents.</p>
           ) : (
             <ul className="cd-list-plain cd-small">

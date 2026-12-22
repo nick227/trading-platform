@@ -1,19 +1,29 @@
 import { Navigate, useLocation } from 'react-router-dom'
-import { useShellAuth, isEmailVerified, isOnboardingComplete, isAdminUser } from './shellAuth.jsx'
-
-export function safeNextPath(raw, fallback = '/schedule') {
-  if (!raw || typeof raw !== 'string') return fallback
-  const trimmed = raw.trim()
-  if (!trimmed.startsWith('/') || trimmed.startsWith('//') || trimmed.includes('\\')) return fallback
-  return trimmed
-}
+import { useShellAuth } from './shellAuthContext.js'
+import { isEmailVerified, isOnboardingComplete, isAdminUser } from './authUtils.js'
+import { useDocumentShellTheme } from './useShellHelpers.js'
 
 function GuardLoading() {
+  useDocumentShellTheme('light')
   return (
     <div className="cd-shell" data-theme="light">
       <div className="cd-auth-main">
         <p className="cd-muted cd-small tabular-nums">Loading…</p>
       </div>
+    </div>
+  )
+}
+
+function AccessDenied() {
+  useDocumentShellTheme('light')
+  return (
+    <div className="cd-shell" data-theme="light">
+      <main className="cd-auth-main">
+        <div className="cd-container-420 cd-stack-4">
+          <h1 className="cd-page-title">Access denied</h1>
+          <p className="cd-muted">This page is limited to platform administrators.</p>
+        </div>
+      </main>
     </div>
   )
 }
@@ -62,17 +72,6 @@ export function RequireAdmin({ children }) {
     const next = encodeURIComponent(`${location.pathname}${location.search}`)
     return <Navigate to={`/login?next=${next}`} replace />
   }
-  if (!isAdminUser(user)) {
-    return (
-      <div className="cd-shell" data-theme="light">
-        <main className="cd-auth-main">
-          <div className="cd-container-420 cd-stack-4">
-            <h1 className="cd-page-title">Access denied</h1>
-            <p className="cd-muted">This page is limited to platform administrators.</p>
-          </div>
-        </main>
-      </div>
-    )
-  }
+  if (!isAdminUser(user)) return <AccessDenied />
   return children
 }

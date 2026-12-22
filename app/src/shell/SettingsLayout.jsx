@@ -1,10 +1,13 @@
 import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { useShellAuth, isAdminUser } from './shellAuth.jsx'
-import { BrandWordmark, ShellFooter } from './PublicLayout.jsx'
+import { useShellAuth } from './shellAuthContext.js'
+import { isAdminUser } from './authUtils.js'
+import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
+import { useDocumentShellTheme } from './useShellHelpers.js'
 
-export function SettingsLayout({ children, wide = false }) {
+export function SettingsLayout({ children, wide = false, theme = 'light' }) {
   const { user, logout } = useShellAuth()
   const navigate = useNavigate()
+  useDocumentShellTheme(theme)
 
   const handleLogout = async () => {
     await logout()
@@ -12,7 +15,10 @@ export function SettingsLayout({ children, wide = false }) {
   }
 
   return (
-    <div className="cd-shell" data-theme="light">
+    <div className="cd-shell" data-theme={theme}>
+      <a href="#main-content" className="cd-skip-link">
+        Skip to content
+      </a>
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">
           <BrandWordmark />
@@ -26,7 +32,7 @@ export function SettingsLayout({ children, wide = false }) {
           </div>
         </div>
       </header>
-      <main className="cd-main">
+      <main id="main-content" className="cd-main" tabIndex={-1}>
         <div className="cd-container-1120">
           {wide ? (
             children

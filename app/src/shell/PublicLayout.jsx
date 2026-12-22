@@ -1,6 +1,7 @@
-import { useState } from 'react'
-import { Link, NavLink, useNavigate } from 'react-router-dom'
-import { BRAND } from '../config/brand.js'
+import { useEffect, useState } from 'react'
+import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
+import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
+import { useDocumentShellTheme } from './useShellHelpers.js'
 
 const NAV_LINKS = [
   { to: '/about', label: 'How it works' },
@@ -9,44 +10,34 @@ const NAV_LINKS = [
   { to: '/status', label: 'Status' },
 ]
 
-export function BrandWordmark() {
-  const raw = BRAND.wordmark
-  const hasDot = raw.endsWith('.')
-  const stem = hasDot ? raw.slice(0, -1) : raw
-  return (
-    <Link to="/" className="cd-wordmark" aria-label={BRAND.name}>
-      {stem}
-      {hasDot && <span className="cd-wordmark-dot">.</span>}
-    </Link>
-  )
-}
-
-export function ShellFooter() {
-  return (
-    <footer className="cd-footer">
-      <div className="cd-container-1120 cd-footer-inner">
-        <p>Planning and risk-discipline software only. Not investment advice or a broker.</p>
-        <nav className="cd-footer-links" aria-label="Legal">
-          <Link to="/disclosures">Disclosures</Link>
-          <Link to="/terms">Terms</Link>
-          <Link to="/privacy">Privacy</Link>
-        </nav>
-      </div>
-    </footer>
-  )
-}
-
-export function PublicLayout({ children, mainClassName = 'cd-main' }) {
+export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'light' }) {
   const navigate = useNavigate()
-  const [menuOpen, setMenuOpen] = useState(false)
+  const location = useLocation()
+  useDocumentShellTheme(theme)
+
+  // Keying menu open state to the active pathname closes the drawer automatically on route changes.
+  const [menuPath, setMenuPath] = useState(null)
+  const menuOpen = menuPath === location.pathname
+
+  useEffect(() => {
+    if (!menuOpen) return undefined
+    const onKeyDown = (e) => {
+      if (e.key === 'Escape') setMenuPath(null)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [menuOpen])
 
   const goSignIn = () => {
-    setMenuOpen(false)
+    setMenuPath(null)
     navigate('/login')
   }
 
   return (
-    <div className="cd-shell" data-theme="light">
+    <div className="cd-shell" data-theme={theme}>
+      <a href="#main-content" className="cd-skip-link">
+        Skip to content
+      </a>
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">
           <BrandWordmark />
@@ -70,7 +61,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main' }) {
             className="cd-btn cd-btn-secondary cd-btn-sm cd-nav-toggle"
             aria-expanded={menuOpen}
             aria-controls="cd-mobile-nav"
-            onClick={() => setMenuOpen((open) => !open)}
+            onClick={() => setMenuPath(menuOpen ? null : location.pathname)}
           >
             {menuOpen ? 'Close' : 'Menu'}
           </button>
@@ -83,7 +74,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main' }) {
               key={item.to}
               to={item.to}
               className="cd-btn cd-btn-ghost"
-              onClick={() => setMenuOpen(false)}
+              onClick={() => setMenuPath(null)}
             >
               {item.label}
             </NavLink>
@@ -95,13 +86,15 @@ export function PublicLayout({ children, mainClassName = 'cd-main' }) {
           <Link
             to="/request-access"
             className="cd-btn cd-btn-primary"
-            onClick={() => setMenuOpen(false)}
+            onClick={() => setMenuPath(null)}
           >
             Request access
           </Link>
         </nav>
       )}
-      <main className={mainClassName}>{children}</main>
+      <main id="main-content" className={mainClassName} tabIndex={-1}>
+        {children}
+      </main>
       <ShellFooter />
     </div>
   )
