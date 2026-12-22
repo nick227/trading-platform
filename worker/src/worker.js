@@ -19,6 +19,9 @@ import { startBacktestLoop, stopBacktestLoop } from './backtest/backtestLoop.js'
 import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/strategyEvidenceLoop.js'
 import { createAlertLoop } from './v2/alertLoop.js'
 import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
+import { createSnapshotPoller } from './v2/snapshotPoller.js'
+import { allocate, loadDemand } from './v2/streamAllocator.js'
+import { alpacaSnapshotFetcher } from '../../server/src/v2/symbols.js'
 
 const WORKER_ID    = `${os.hostname()}-${process.pid}`
 const HEARTBEAT_MS = 5_000
@@ -28,6 +31,8 @@ let orderWorkerPromise = null
 let streamClient = null
 let v2Feed = null
 let v2Alerts = null
+let v2Poller = null
+let v2AllocTimer = null
 const healthState = {
   orderWorker: 'starting',
   alpacaRest: 'unknown',
@@ -213,6 +218,19 @@ function startV2LiveFeed({ legacyStream }) {
   v2Alerts.start().catch((err) => log.error({ err: String(err?.message ?? err) }, 'v2_alert_loop_start_failed'))
   v2Feed = createIexStream({ prisma, credentials, log, onObservation: v2Alerts.onObservation })
   v2Feed.start()
+  // L7: the 30 stream slots follow demand (core 10 pinned, then armed, open in Live, recent watchlist); overflow
+  // is polled every 15 s and labelled DELAYED.
+  v2Poller = createSnapshotPoller({ prisma, fetchSnapshot: alpacaSnapshotFetcher(), log, onObservation: v2Alerts.onObservation })
+  v2Poller.start()
+  const reallocate = async () => {
+    try {
+      const { stream, poll } = allocate(await loadDemand(prisma))
+      await v2Feed.setSymbols(stream)
+      await v2Poller.setSymbols(poll)
+    } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_stream_allocation_failed') }
+  }
+  reallocate()
+  v2AllocTimer = setInterval(reallocate, 30_000)
   healthState.v2LiveFeed = 'started'
   log.info('v2_live_feed_started')
 }
@@ -223,7 +241,7 @@ function startHeartbeat() {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
-      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -266,6 +284,8 @@ async function shutdown(signal) {
   stopBacktestLoop()
   stopStrategyEvidenceLoop()
   v2Alerts?.stop()
+  v2Poller?.stop()
+  if (v2AllocTimer) clearInterval(v2AllocTimer)
   if (v2Feed) await Promise.race([v2Feed.stop(), sleep(2_000)])
   if (orderWorkerPromise) await Promise.race([orderWorkerPromise, sleep(2_000)])
   await prisma.$disconnect()

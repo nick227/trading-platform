@@ -36,27 +36,31 @@ function LevelInputs({ v, set }) {
     </>
   )
 }
+const OTHER = '__other__'
 const blankToNull = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x === '' ? null : x]))
 
 /** "+ New idea": saved to the tray with whatever is known so far. */
 export function NewIdeaForm({ symbols, defaultSymbol, onCreate, onClose }) {
   const [v, setV] = useState({ symbol: symbols.includes(defaultSymbol) ? defaultSymbol : symbols[0] ?? '', title: '', thesis: '', entryPrice: '', stopPrice: '', goalPrice: '' })
+  const [other, setOther] = useState('') // L7: a ticker not on the watchlist (looked up on save; daily context only)
   const { busy, error, run } = useRun()
   const submit = async (e) => {
     e.preventDefault()
-    if (await run(() => onCreate(blankToNull({ ...v, symbol: v.symbol || symbols[0], custom: true, state: 'unscheduled' })))) onClose()
+    const symbol = v.symbol === OTHER ? other.trim().toUpperCase() : v.symbol || symbols[0]
+    if (await run(() => onCreate(blankToNull({ ...v, symbol, custom: true, state: 'unscheduled' })))) onClose()
   }
   return (
     <form className="tray-form" aria-label="New idea" onSubmit={submit}>
       <div className="tray-form-row">
-        <label>Stock<select value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })}>{symbols.map((s) => <option key={s}>{s}</option>)}</select></label>
+        <label>Stock<select value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })}>{symbols.map((s) => <option key={s}>{s}</option>)}<option value={OTHER}>Other…</option></select></label>
+        {v.symbol === OTHER && <label>Ticker<input value={other} maxLength={8} required placeholder="COIN" onChange={(e) => setOther(e.target.value.toUpperCase())} /></label>}
         <label className="grow">Name <span className="muted">(optional)</span><input maxLength={80} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Mid-morning pullback hold" /></label>
       </div>
       <div className="tray-form-row"><LevelInputs v={v} set={setV} /></div>
       <label>Note <span className="muted">(optional)</span><textarea rows={2} maxLength={500} value={v.thesis} onChange={(e) => setV({ ...v, thesis: e.target.value })} placeholder="What you’re waiting for, in a sentence." /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="tray-form-actions">
-        <span className="muted tiny">Prices can wait. It stays in Unscheduled until you place it on the grid.</span>
+        <span className="muted tiny">{v.symbol === OTHER ? 'A ticker off your watchlist gets daily levels only — add it to the watchlist for history and live prices.' : 'Prices can wait. It stays in Unscheduled until you place it on the grid.'}</span>
         <button type="button" className="btn ghost small" onClick={onClose}>Cancel</button>
         <button type="submit" className="btn primary small" disabled={busy}>Save to Unscheduled</button>
       </div>

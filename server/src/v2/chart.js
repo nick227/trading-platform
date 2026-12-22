@@ -2,7 +2,6 @@
 // with the reference levels the setups use. Today comes from IntradayBar (IEX, the worker's live stream);
 // a finished session with no stored bars is fetched once from Alpaca SIP history and cached as feed 'sip'.
 import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'
-import { UNIVERSE } from './feedState.js'
 
 const DAY_MS = 86_400_000
 const SIP_DELAY_MS = 16 * 60_000
@@ -131,7 +130,7 @@ export async function pastFiveSessionMoves({ symbol, through, fetchBars, session
 }
 
 export async function loadChart(prisma, { symbol, session, now = new Date(), fetchBars = null }) {
-  if (!UNIVERSE.includes(symbol)) { const e = new Error('Unknown stock'); e.statusCode = 400; throw e }
+  if (!/^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(symbol ?? '')) { const e = new Error('Unknown stock'); e.statusCode = 400; throw e }
   const prev = previousSession(session)
   const cal = simulationSession(session)
   const prevCal = prev ? simulationSession(prev) : null

@@ -25,7 +25,7 @@ function PriceList({ today }) {
           <li key={s.symbol}>
             <span className="sym">{s.symbol}</span>
             <span className="px">{price(s.lastPrice)}</span>
-            <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}</span>
+            <span className={`state feed-${s.state}`} title={s.slot === 'polling' ? 'Past the 30-stock live limit: checked every 15 s' : undefined}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
             <span className="age muted small">{ageText(s.ageMs)}</span>
           </li>
         ))}

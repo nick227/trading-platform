@@ -3,7 +3,7 @@
 import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
-import { UNIVERSE } from './feedState.js'
+import { knownSymbol } from './symbols.js'
 import { loadRiskProfile } from './settings.js'
 
 export class EventError extends Error {
@@ -224,7 +224,7 @@ function levelsFrom(body, base = {}) {
 export async function createCustom(prisma, { userId, body = {}, now = new Date() }) {
   if (body.predictionId) throw new EventError('Send either an idea or a custom block, not both', 'BAD_REQUEST')
   const symbol = String(body.symbol ?? '').trim().toUpperCase()
-  if (!UNIVERSE.includes(symbol)) throw new EventError(`Pick one of the desk’s stocks: ${UNIVERSE.join(', ')}`, 'BAD_SYMBOL')
+  if (!(await knownSymbol(prisma, symbol))) throw new EventError(`${symbol || 'That'} isn’t a stock the desk knows — add it to your watchlist or look it up first`, 'BAD_SYMBOL')
   const today = todaySession(now)
   const session = body.session ?? today
   tradingSession(session)

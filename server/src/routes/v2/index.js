@@ -3,7 +3,9 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
-import { loadTray, promoteCard } from '../../v2/ideaLabService.js'
+import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
+import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, SymbolError } from '../../v2/symbols.js'
+import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
@@ -14,9 +16,11 @@ import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
 
 const fetchBars = alpacaBarsFetcher()
+const symbolDeps = defaultSymbolDeps() // L7: asset lookup, snapshots, rate-limited backfill
 
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
+    if (err instanceof SymbolError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
     if (err instanceof SettingsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, field: err.field ?? undefined } })
     if (err instanceof EventError) {
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
@@ -44,7 +48,11 @@ export default async function v2Routes(fastify) {
   fastify.post('/events', async (request, reply) => {
     try {
       const { predictionId, skip = null, custom = false } = request.body ?? {}
-      if (custom) return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
+      if (custom) {
+        // A ticker that isn't saved anywhere is an ad-hoc lookup: validated, daily context only (L7).
+        if (request.body?.symbol) await adHocSymbol(prisma, { symbol: request.body.symbol, deps: symbolDeps })
+        return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
+      }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
       return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip }) }
     } catch (err) { return fail(reply, err) }
@@ -118,7 +126,7 @@ export default async function v2Routes(fastify) {
 
   // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.
   fastify.get('/settings', async (request, reply) => {
-    try { return { data: await loadSettings(prisma, { userId: userId(request) }) } } catch (err) { return fail(reply, err) }
+    try { return { data: await loadSettings(prisma, { userId: userId(request), deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
   })
   fastify.put('/settings/risk', async (request, reply) => {
     try { return { data: await updateRisk(prisma, { userId: userId(request), changes: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
@@ -127,13 +135,25 @@ export default async function v2Routes(fastify) {
     try { return { data: await updatePreferences(prisma, { userId: userId(request), changes: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
   })
   fastify.put('/settings/watchlist', async (request, reply) => {
-    try { return { data: await updateWatchlist(prisma, { userId: userId(request), symbols: request.body?.symbols }) } } catch (err) { return fail(reply, err) }
+    try { return { data: await updateWatchlist(prisma, { userId: userId(request), symbols: request.body?.symbols, deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
+  })
+
+  // L7: look a ticker up (validates; a new one gets daily context only) and say what the desk can do for it.
+  fastify.get('/symbols/:symbol', async (request, reply) => {
+    try {
+      const v = await adHocSymbol(prisma, { symbol: request.params.symbol, deps: symbolDeps })
+      const [caps] = await capabilitiesFor(prisma, [v.symbol], { deps: symbolDeps })
+      return { data: caps }
+    } catch (err) { return fail(reply, err) }
   })
 
   fastify.get('/news', async (request, reply) => {
     try {
       const hours = Math.min(48, Math.max(1, Number(request.query?.hours) || 48))
-      return { data: await newsFor(String(request.query?.symbol ?? '').toUpperCase(), { hours }) }
+      const symbol = normalize(request.query?.symbol)
+      const desk = await loadWatchlist(prisma, userId(request))
+      if (symbol !== 'ALL' && !desk.includes(symbol) && !(await knownSymbol(prisma, symbol))) throw new NewsError('Unknown stock', 'UNKNOWN_SYMBOL', 400)
+      return { data: await newsFor(symbol, { hours, desk: [...new Set([...desk, ...(symbol === 'ALL' ? [] : [symbol])])] }) }
     } catch (err) {
       if (err instanceof NewsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
       return fail(reply, err)
@@ -168,7 +188,9 @@ export default async function v2Routes(fastify) {
   fastify.get('/chart', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
-      const symbol = String(request.query?.symbol ?? '').toUpperCase()
+      const symbol = normalize(request.query?.symbol)
+      if (!(await knownSymbol(prisma, symbol))) return reply.code(400).send({ error: { code: 'UNKNOWN_SYMBOL', message: 'Unknown stock' } })
+      markViewed(prisma, symbol) // Live has it open: the stream allocator's second priority
       return { data: await loadChart(prisma, { symbol, session, fetchBars }) }
     } catch (err) { return fail(reply, err) }
   })

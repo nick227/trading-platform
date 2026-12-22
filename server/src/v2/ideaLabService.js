@@ -2,7 +2,8 @@
 // Past Days history: one year of Alpaca SIP bars per stock (daily + 15-minute; the first 15-minute bar of each
 // session is its opening range), fetched once per stock per session and cached in memory.
 import { generateTray, chaseCheck, pastDayRows, LONG_SHOT_RISK_CAP_CENTS, TIER_LABEL } from './ideaLab.js'
-import { loadChart, previousSession } from './chart.js'
+import { loadChart, previousSession, alpacaBarsFetcher } from './chart.js'
+import { alpacaAssetFetcher, alpacaSnapshotFetcher, backfillBucket } from './symbols.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { classifyFeed } from './feedState.js'
 import { checkWindow, EventError, setState } from './events.js'
@@ -14,7 +15,7 @@ const DAY_MS = 86_400_000
 const RETRY_AFTER_MS = 2 * 60_000
 let queue = Promise.resolve() // one history fetch at a time, so ten stocks don't trip the data provider's rate limit
 
-function barsHistory(args) {
+export function barsHistory(args) {
   const run = queue.then(() => fetchHistory(args))
   queue = run.catch(() => {})
   return run
@@ -26,7 +27,7 @@ async function fetchHistory({ symbol, session, fetchBars }) {
   if (hit && (hit.value || Date.now() - hit.failedAt < RETRY_AFTER_MS)) return hit.value
   if (!fetchBars) return null
   const end = `${session}T00:00:00Z`
-  const start = new Date(Date.parse(end) - 400 * DAY_MS).toISOString()
+  const start = new Date(Date.parse(end) - 420 * DAY_MS).toISOString()
   let value = null
   try {
     const daily = await fetchBars({ symbol, start, end, timeframe: '1Day' })
@@ -46,6 +47,22 @@ async function fetchHistory({ symbol, session, fetchBars }) {
   if (historyCache.size > 200) historyCache.clear()
   historyCache.set(key, { value, failedAt: value ? null : Date.now() })
   return value
+}
+
+/** Past sessions a history can match against (each needs 20 earlier sessions and a first-15-minute bar). */
+export function historySessions(h) {
+  if (!h) return 0
+  return pastDayRows({ daily: h.daily, first15: h.first15, spyRegime: new Proxy({}, { get: () => 'any' }) }).length
+}
+
+/** Everything the L7 backfill needs: asset lookup, snapshots, rate-limited bars, and the year lookup. */
+export function defaultSymbolDeps(env = process.env) {
+  const limited = async (...args) => { await backfillBucket.take(); return globalThis.fetch(...args) }
+  const fetchBars = alpacaBarsFetcher(env, limited)
+  return {
+    fetchAsset: alpacaAssetFetcher(env), fetchSnapshot: alpacaSnapshotFetcher(env), fetchBars,
+    loadHistory: (symbol, session) => barsHistory({ symbol, session, fetchBars }), countSessions: historySessions,
+  }
 }
 
 /** SPY above its 20-session average close (through the prior session) = risk_on. */
@@ -72,7 +89,7 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
     prisma.calendarEvent.findMany({ where: { userId, session } }),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
-    prisma.marketFeedState.findMany({ where: { symbol: { in: ['SPY', 'QQQ', 'IWM', 'NVDA', 'AMD', 'AAPL', 'MSFT', 'TSLA', 'META', 'AMZN'] } } }),
+    prisma.marketFeedState.findMany(),
   ])
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
   const feed = new Map(feedRows.map((r) => [r.symbol, { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }]))

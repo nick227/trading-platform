@@ -11,7 +11,7 @@ export const TIER_CAP = Object.freeze({ tested: 6, price_level: 6, past_days: 3,
 export const TRAY_CAP = 12
 export const TIER_FLOOR = 2 // slots each tier is guaranteed before the rest fill by priority
 export const LONG_SHOT_RISK_CAP_CENTS = 2500
-export const PAST_DAYS = Object.freeze({ lookback: 252, minMatches: 12, maxDistance: 0.75, caveat: 'Past days are examples, not a forecast.' })
+export const PAST_DAYS = Object.freeze({ lookback: 252, minSessions: 60, minMatches: 12, maxDistance: 0.75, caveat: 'Past days are examples, not a forecast.' })
 export const BANNED_JARGON = /\b(PDH|PDL|ORH|ORL|VWAP|ATR|R:R|1R|IQR)\b/
 const PEERS = [['NVDA', 'AMD'], ['AAPL', 'MSFT'], ['META', 'AMZN']]
 const MIN = 60_000
@@ -174,8 +174,8 @@ export function pastDayRows({ daily, first15, spyRegime }) {
 /** Nearest past days to today's vector: standardized distance ≤ 0.75 and the same regime. */
 export function pastDayMatches(history, today, { maxDistance = PAST_DAYS.maxDistance } = {}) {
   const hist = history.slice(-PAST_DAYS.lookback)
-  if (hist.length < 30) return { matches: [], lookback: hist.length }
-  const sd = (k) => { const xs = hist.map((r) => r[k]); const m = xs.reduce((a, b) => a + b, 0) / xs.length; return Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length) || 1 }
+  if (hist.length < PAST_DAYS.minSessions) return { matches: [], lookback: hist.length }
+  const sd = (k) => { const xs = hist.map((r) => r[k]); const m = xs.reduce((a, b) => a + b, 0) / xs.length; const v = Math.sqrt(xs.reduce((a, b) => a + (b - m) ** 2, 0) / xs.length); return v > 1e-9 ? v : 1 } // a flat feature can't separate days
   const s = { gapZ: sd('gapZ'), orZ: sd('orZ'), pos: sd('pos') }
   const matches = hist.filter((r) => r.regime === today.regime)
     .map((r) => ({ ...r, distance: Math.sqrt(['gapZ', 'orZ', 'pos'].reduce((a, k) => a + ((r[k] - today[k]) / s[k]) ** 2, 0)) }))
@@ -193,7 +193,8 @@ function pastDaysCard(ctx, s, f) {
   const today = { gapZ: ((f.open - prior.c) / prior.c) / typPct, orZ: ((f.first15.high - f.first15.low) / prior.c) / typPct,
     pos: (prior.c - prior.l) / Math.max(0.01, prior.h - prior.l), regime: ctx.spyRegimeToday }
   const { matches, lookback } = pastDayMatches(h.rows, today)
-  if (matches.length < PAST_DAYS.minMatches) return null
+  if (lookback < PAST_DAYS.minSessions || matches.length < PAST_DAYS.minMatches) return null
+  const partial = lookback < PAST_DAYS.lookback
   const w = windowFor(ctx, 15, 240)
   if (!w || (f.last != null && f.last > f.first15.high)) return null
   const outcomes = matches.map((m) => m.outcome)
@@ -203,13 +204,14 @@ function pastDaysCard(ctx, s, f) {
   return card(ctx, {
     tier: 'past_days', symbol: s.symbol, ruleId: 'analog_first15_push', headline: `${s.symbol} · ${matches.length} similar past days — push above first 15-minute high, ${price(f.first15.high)}`,
     whyLines: [
-      { text: `${matches.length} of the last ${lookback} sessions opened like today (gap, first 15 minutes, where the prior close sat, market mood).`, source: '1-year bar lookup' },
+      { text: `${matches.length} of the ${partial ? `${lookback} stored` : `last ${lookback}`} sessions opened like today (gap, first 15 minutes, where the prior close sat, market mood).`, source: '1-year bar lookup' },
       { text: `On those days the close finished above the open ${up} times; median close vs open: ${pct1(med)}.`, source: '1-year bar lookup' },
       { text: 'Get-out at the first 15-minute low; goal twice the risk above the buy.', source: 'Rule' },
     ],
     window: w, levels: twoToOne(f.first15.high, f.first15.low),
-    evidence: { status: 'analog_lookup', summary: `${matches.length} similar past days (${span}) · median close ${pct1(med)} · ${PAST_DAYS.caveat}`,
-      matchCount: matches.length, dateSpan: { from: matches[0].d, to: matches.at(-1).d }, medianMovePct: r2(med * 100), upDaysCount: up, caveat: PAST_DAYS.caveat },
+    evidence: { status: 'analog_lookup',
+      summary: partial ? `${matches.length} similar past days out of ${lookback} stored — partial year, not a forecast.` : `${matches.length} similar past days (${span}) · median close ${pct1(med)} · ${PAST_DAYS.caveat}`,
+      matchCount: matches.length, storedSessions: lookback, partial, dateSpan: { from: matches[0].d, to: matches.at(-1).d }, medianMovePct: r2(med * 100), upDaysCount: up, caveat: PAST_DAYS.caveat },
   })
 }
 
