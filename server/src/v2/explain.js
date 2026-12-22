@@ -12,11 +12,7 @@ import { formatClock, zoneShortLabel } from './displayTime.js'
 const SAME = 0.011 // dollars: a level "is" a measured level when within about a cent
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long' })
 
-export const SETUP_NAMES = Object.freeze({
-  orb: 'Morning Breakout',
-  pd_reclaim: 'Back Above Yesterday’s High',
-  vwap_reclaim: 'Back Above Today’s Avg Price',
-})
+export { SETUP_NAMES } from './copyTokens.js'
 export const MOVING_LEVEL = new Set(['vwap_reclaim'])
 const SKIP_LABEL = { news: 'news', chop: 'choppy', late: 'too late', other: 'other' }
 
@@ -260,7 +256,7 @@ export function whyLines(input) {
   } else if (n.setupId === 'pd_reclaim' && near(n.entry, m.previousHigh)) {
     out.push({ key: 'entry', label: `Why ${price(n.entry)}?`, source: 'measured', text: `${prevCap} highest price. Getting back above it means buyers are beating the sellers who stopped it there.` })
   } else {
-    out.push({ key: 'entry', label: `Why ${price(n.entry)}?`, source: n.kind === 'trade' ? 'your plan' : 'idea', text: n.kind === 'trade' ? 'The buy price in your plan.' : 'The idea’s buy price.' })
+    out.push({ key: 'entry', label: `Why ${price(n.entry)}?`, source: n.kind === 'trade' ? 'plan' : 'idea', text: n.kind === 'trade' ? 'The buy price in your plan.' : 'The idea’s buy price.' })
   }
   if (n.stop != null && n.sizing.ok) {
     if (n.setupId === 'orb' && near(n.stop, m.openingRange?.low)) {
@@ -283,7 +279,7 @@ export function whyLines(input) {
     out.push({ key: 'goal', label: `Why ${price(n.goal)}?`, source, text })
   }
   if (n.sizing.ok) {
-    out.push({ key: 'size', label: `Why ${n.sizing.qty} shares?`, source: 'your settings',
+    out.push({ key: 'size', label: `Why ${n.sizing.qty} shares?`, source: 'settings',
       text: `${price(per)} from buy to get-out × ${n.sizing.qty} shares = ${money(n.sizing.riskCents)}, inside your ${money(n.riskCents)} per trade.${n.sizing.reasons.includes('BUYING_POWER_CAPPED') ? ' Fewer shares because of buying power.' : ''}` })
   }
   return out

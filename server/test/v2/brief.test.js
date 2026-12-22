@@ -61,7 +61,7 @@ describe('Case against (measured, deterministic)', () => {
     const t = (pnlCents, checkIn = 'followed', setupId = 'pd_reclaim') => ({ setupId, pnlCents, checkIn })
     const journal = [t(-9_800), t(-10_100, 'moved_stop'), t(19_000), t(-9_900, 'moved_stop')]
     const c = Object.fromEntries(caseAgainst(day({ journal }), { prediction: PD }).map((x) => [x.key, x.text]))
-    expect(c.journal_losses).toBe('You lost on 3 of your last 4 Back Above Yesterday\'s High trades (−$108 in total).')
+    expect(c.journal_losses).toBe('You lost on 3 of your last 4 Back Above Yesterday’s High trades (−$108 in total).')
     expect(c.moved_stops).toBe('You moved your stop on 2 of your last 4 trades — decide now where you’ll get out.')
     expect(keys(day({ journal: journal.slice(0, 2) }))).not.toContain('journal_losses')
   })
@@ -71,7 +71,7 @@ describe('origin and rule', () => {
   it('names where the idea comes from and the exact rule', () => {
     const o = originOf(day(), { prediction: PD })
     expect(o.kind).toBe('alpha_engine')
-    expect(o.text).toBe('Alpha Engine’s practice menu — the same Back Above Yesterday\'s High rule on SPY, QQQ and NVDA every day, fixed in advance, published Mon 4:35 AM CT. Not picked because it worked recently.')
+    expect(o.text).toBe('Alpha Engine’s practice menu — the same Back Above Yesterday’s High rule on SPY, QQQ and NVDA every day, fixed in advance, published Mon 4:35 AM CT. Not picked because it worked recently.')
     expect(ruleText(PD)[0]).toBe('Buy if the price trades 1¢ above the previous day’s high ($141.72 + 1¢) between 9 AM and 1:30 PM CT.')
     expect(originOf(day(), { event: { id: 'e', predictionId: null, current: {} } }).kind).toBe('user')
   })

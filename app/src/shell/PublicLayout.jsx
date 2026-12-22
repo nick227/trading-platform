@@ -3,10 +3,11 @@ import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useShellAuth } from './shellAuthContext.js'
 import { useDocumentShellTheme } from './useShellHelpers.js'
+import { DISCLOSURES } from '../../../server/src/v2/copyTokens.js'
 
 const NAV_LINKS = [
   { to: '/about', label: 'How it works' },
-  { to: '/disclosures', label: 'Methodology' },
+  { to: DISCLOSURES.path, label: DISCLOSURES.navLabel },
   { to: '/pricing', label: 'Pricing' },
   { to: '/status', label: 'Status' },
 ]

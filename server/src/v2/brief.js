@@ -5,8 +5,7 @@ import { explainBlock, evidenceLine, money, price, previousDayName, clock } from
 import { macroOverlaps } from './macro.js'
 import { zoneShortLabel, zoneMinutesLabel, formatWhen } from './displayTime.js'
 
-const SETUP_NAMES = { orb: 'Morning Breakout', pd_reclaim: "Back Above Yesterday's High", vwap_reclaim: "Back Above Today's Avg Price" }
-const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'
+import { setupName } from './copyTokens.js'
 const n = (v) => (v == null || v === '' ? null : Number(v))
 const DAY = new Intl.DateTimeFormat('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' })
 const dayLabel = (iso) => DAY.format(new Date(`${iso}T12:00:00Z`))

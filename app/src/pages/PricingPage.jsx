@@ -3,6 +3,7 @@ import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
 import { PageHeader } from '../shell/ShellPrimitives.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
+import { DISCLOSURES } from '../../../server/src/v2/copyTokens.js'
 
 export function PricingPage() {
   usePageTitle('Pricing')
@@ -59,8 +60,8 @@ export function PricingPage() {
               </p>
             </div>
             <div>
-              <Link to="/disclosures" className="cd-btn cd-btn-secondary">
-                Read methodology
+              <Link to={DISCLOSURES.path} className="cd-btn cd-btn-secondary">
+                {DISCLOSURES.cta}
               </Link>
             </div>
           </div>

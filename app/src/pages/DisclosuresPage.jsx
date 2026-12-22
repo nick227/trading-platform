@@ -2,15 +2,16 @@ import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
 import { PageHeader } from '../shell/ShellPrimitives.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
+import { DISCLOSURES } from '../../../server/src/v2/copyTokens.js'
 
 export function DisclosuresPage() {
-  usePageTitle('Methodology')
+  usePageTitle(DISCLOSURES.pageTitle)
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad">
         <article className="cd-container-640 cd-stack-8">
           <PageHeader
-            eyebrow="Methodology and disclosures"
+            eyebrow={DISCLOSURES.eyebrow}
             title="How data, setups, and boundaries work."
             description={`Plain-English description of what ${BRAND.name} provides, what it does not provide, and which items remain under review by securities counsel prior to public launch.`}
             containerClassName="cd-stack-3"

@@ -9,7 +9,7 @@ import { reviewOf } from '../review.js'
 const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100)
 const pct = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 10)
 const dollars = (cents) => (cents == null ? null : Math.round(cents) / 100)
-const SETUP = { orb: 'Morning Breakout', pd_reclaim: "Back Above Yesterday's High", vwap_reclaim: "Back Above Today's Avg Price" }
+import { SETUP_NAMES as SETUP } from '../copyTokens.js'
 export const ETFS = new Set(['SPY', 'QQQ', 'IWM'])
 
 function predictionOf(day, id) {

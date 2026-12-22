@@ -38,13 +38,7 @@ export function dollars(cents, { signed = false } = {}) {
 
 export const price = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
-export const SETUP_NAMES = Object.freeze({
-  orb: 'Morning Breakout',
-  pd_reclaim: "Back Above Yesterday's High",
-  pd_reclaim_low: "Back Above Yesterday's Low",
-  vwap_reclaim: "Back Above Today's Avg Price",
-})
-export const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'
+export { SETUP_NAMES, setupName } from '../../../server/src/v2/copyTokens.js'
 
 export const FEED_LABEL = Object.freeze({ LIVE: 'LIVE', DELAYED: 'DELAYED', STALE: 'STALE', NO_FEED: 'NO FEED' })
 export const FEED_SENTENCE = Object.freeze({
