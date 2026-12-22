@@ -13,7 +13,11 @@ async function apiFetch(path, options = {}) {
     ...options
   })
   const json = await res.json().catch(() => ({}))
-  if (!res.ok) throw new Error(json.error || `HTTP ${res.status}`)
+  if (!res.ok) {
+    // Keep the status (the sign-in page tells a suspended account apart by 403) and read either error shape.
+    const message = typeof json.error === 'string' ? json.error : json.error?.message
+    throw Object.assign(new Error(message || `HTTP ${res.status}`), { status: res.status, code: json.code ?? json.error?.code ?? null })
+  }
   return json
 }
 

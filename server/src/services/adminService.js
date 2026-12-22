@@ -17,6 +17,7 @@ import { getExpectedCompletedExchangeSession, isExchangeTradingDay } from '../ut
 import { engineClient } from '../clients/engine.js'
 import { getBrokerFleetStatus, reconcileBrokerFleet } from './brokerReconciliationService.js'
 import { feedHealthView } from '../v2/feedHealth.js'
+import { revokeAllSessions } from './auth/sessions.js'
 
 export const VALID_ROLES = ['user', 'operator', 'admin']
 
@@ -225,6 +226,8 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
         lastSeen: w.lastSeen,
         startedAt: w.startedAt,
         queueLagMs: w.queueLagMs,
+        lastWsOkAt: w.lastWsOkAt ?? null,
+        lastRestOkAt: w.lastRestOkAt ?? null,
         isActive: new Date(w.lastSeen) >= activeWorkerThreshold
       }))
     },
@@ -336,6 +339,9 @@ export async function listAdminUsers({
         role: true,
         status: true,
         createdAt: true,
+        emailVerifiedAt: true,
+        onboardingCompletedAt: true,
+        deletedAt: true,
         subscription: true
       },
       orderBy: { createdAt: 'desc' },
@@ -438,8 +444,12 @@ export async function updateUserStatus({
   const updated = await prismaClient.user.update({
     where: { id: targetUserId },
     data: { status: newStatus },
-    select: { id: true, email: true, fullName: true, role: true, status: true }
+    select: { id: true, email: true, fullName: true, role: true, status: true, onboardingCompletedAt: true }
   })
+  // Suspension ends every signed-in session at once (authenticate also refuses suspended accounts).
+  if (newStatus === 'suspended' && prismaClient.session?.updateMany) {
+    await revokeAllSessions(prismaClient, { userId: targetUserId })
+  }
 
   if (actorUserId) {
     await logAdminAction({

@@ -6,13 +6,14 @@ import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
 
 const users = new Map()
-vi.mock('../../src/loaders/prisma.js', () => ({
+vi.mock('../../src/loaders/prisma.js', async () => ({
   default: {
     user: {
       // MariaDB's default collation compares emails case-insensitively; mirror that.
       findUnique: async ({ where }) => [...users.values()].find((u) => u.email.toLowerCase() === where.email.toLowerCase()) ?? null,
       create: async ({ data }) => { const u = { id: `u${users.size + 1}`, ...data }; users.set(u.id, u); return u },
     },
+    session: (await import('../support/authFixture.js')).fixtureSessionModel,
   },
 }))
 
@@ -103,8 +104,9 @@ describe('login throttling behind the trusted Railway hops (TRUST_PROXY=2)', () 
 
 describe('registration throttling', () => {
   let app
-  beforeAll(async () => { app = await build({ trustProxy: false }) })
-  afterAll(() => app.close())
+  // The old open /register is off unless ALLOW_OPEN_REGISTRATION=true (CadenceDesk signs up by invite).
+  beforeAll(async () => { process.env.ALLOW_OPEN_REGISTRATION = 'true'; app = await build({ trustProxy: false }) })
+  afterAll(() => { delete process.env.ALLOW_OPEN_REGISTRATION; return app.close() })
   const register = (email) => app.inject({ method: 'POST', url: '/api/auth/register', payload: { email, password: 'Pass-word-1', fullName: 'N' }, remoteAddress: '10.0.0.5' })
 
   it('limits repeated attempts for one email, not sign-ups in general', { timeout: 30_000 }, async () => {

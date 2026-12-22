@@ -35,7 +35,8 @@ import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import alphaEnginePublicRoutes from '../routes/alphaEnginePublic.js'
 import v2Routes from '../routes/v2/index.js'
 import publicStatusRoutes from '../routes/publicStatusRoutes.js'
-import { authenticate, attachUser } from '../middleware/authenticate.js'
+import publicWaitlistRoutes from '../routes/publicWaitlist.js'
+import { authenticate, attachUser, requireVerified } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
 export default async function registerRoutes(app) {
@@ -47,6 +48,8 @@ export default async function registerRoutes(app) {
   await app.register(alphaEnginePublicRoutes, { prefix: '/api/alpha-engine/public' })
   // Public, no login: XNYS session and feed/job health for the shell's /status page.
   await app.register(publicStatusRoutes, { prefix: '/api/public/status' })
+  // Public, no login: /request-access beta waitlist (rate-limited, silent on duplicates).
+  await app.register(publicWaitlistRoutes, { prefix: '/api/public/waitlist' })
   // Public, no login: TradeLoom's standardized strategy evidence.
   await app.register(publicStrategyRoutes, { prefix: '/api/public/strategies' })
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).
@@ -76,7 +79,11 @@ export default async function registerRoutes(app) {
     await secured.register(communityRoutes, { prefix: '/api/community' })
     await secured.register(sessionDeskRoutes, { prefix: '/api/session-desk' })
     await secured.register(dashboardRoutes, { prefix: '/api/dashboard' })
-    await secured.register(v2Routes, { prefix: '/api/v2' })
+    // Desk data needs a verified email (accounts that predate verification were backfilled as verified).
+    await secured.register(async (desk) => {
+      desk.addHook('preHandler', requireVerified)
+      await desk.register(v2Routes, { prefix: '/api/v2' })
+    })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })

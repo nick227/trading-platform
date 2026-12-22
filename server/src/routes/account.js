@@ -10,6 +10,20 @@ import {
   connectOrRotateBrokerAccount,
   disconnectUserBrokerConnections
 } from '../services/accountDomainService.js'
+import { sendAuthError } from '../services/auth/tokens.js'
+import { clearSessionCookie } from '../services/auth/sessions.js'
+import { updateProfile } from '../services/auth/lifecycle.js'
+import {
+  buildExport,
+  deleteAccount,
+  disableTwoFactor,
+  enableTwoFactor,
+  exportCsv,
+  exportRetryAfter,
+  markExported,
+  startTwoFactorSetup,
+  twoFactorStatus
+} from '../services/auth/account.js'
 
 function requestedPortfolioId(request) {
   const id = request.query?.portfolioId ?? request.body?.portfolioId
@@ -173,6 +187,71 @@ export default async function accountRoutes(fastify) {
     const userId = request.user.id
     const res = await disconnectUserBrokerConnections(userId, { prismaClient: prisma })
     return reply.send({ ok: true, ...(res ?? { deleted: false }) })
+  })
+
+  // ── CadenceDesk /settings/account ───────────────────────────────────────────
+
+  // PUT /api/account/profile { fullName, email?, currentPassword? } — a new email is confirmed by link first.
+  fastify.put('/profile', async (request, reply) => {
+    try {
+      return await updateProfile(prisma, { user: request.user, body: request.body ?? {} })
+    } catch (err) {
+      return sendAuthError(reply, err)
+    }
+  })
+
+  fastify.get('/2fa', async (request) => twoFactorStatus(request.user))
+
+  fastify.post('/2fa/setup', async (request, reply) => {
+    try {
+      return await startTwoFactorSetup(prisma, request.user)
+    } catch (err) {
+      return sendAuthError(reply, err)
+    }
+  })
+
+  fastify.post('/2fa/enable', async (request, reply) => {
+    try {
+      return await enableTwoFactor(prisma, request.user, request.body?.code)
+    } catch (err) {
+      return sendAuthError(reply, err)
+    }
+  })
+
+  fastify.post('/2fa/disable', async (request, reply) => {
+    try {
+      return await disableTwoFactor(prisma, request.user, { currentPassword: request.body?.currentPassword, code: request.body?.code })
+    } catch (err) {
+      return sendAuthError(reply, err)
+    }
+  })
+
+  // POST /api/account/export { format: 'json' | 'csv' } — one per hour; never passwords, 2FA secrets or broker tokens.
+  fastify.post('/export', async (request, reply) => {
+    const userId = request.user.id
+    const wait = exportRetryAfter(userId)
+    if (wait > 0) {
+      reply.header('Retry-After', String(wait))
+      return reply.code(429).send({ error: { code: 'EXPORT_RATE_LIMITED', message: `One export per hour. Try again in ${Math.ceil(wait / 60)} minutes.` }, retryAfterSeconds: wait })
+    }
+    const format = request.body?.format === 'csv' ? 'csv' : 'json'
+    const archive = await buildExport(prisma, userId)
+    markExported(userId)
+    const stamp = archive.generatedAt.slice(0, 10)
+    return format === 'csv'
+      ? { format, message: 'Export ready: fills and daily reports as CSV.', files: exportCsv(archive), filenamePrefix: `cadencedesk-${stamp}` }
+      : { format, message: 'Export ready (JSON).', filename: `cadencedesk-export-${stamp}.json`, archive }
+  })
+
+  // DELETE /api/account { email, password, code? } — revokes every session, wipes broker tokens, marks deleted.
+  fastify.delete('/', async (request, reply) => {
+    try {
+      const result = await deleteAccount(prisma, request.user, request.body ?? {}, { log: request.log })
+      clearSessionCookie(reply)
+      return result
+    } catch (err) {
+      return sendAuthError(reply, err)
+    }
   })
 
   fastify.get('/reconcile-status', async (request, reply) => {

@@ -31,9 +31,9 @@ beforeAll(async () => {
 
   await app.ready()
 
-  regularToken = app.jwt.sign({ sub: 'usr_regular' })
-  operatorToken = app.jwt.sign({ sub: 'usr_operator' })
-  adminToken = app.jwt.sign({ sub: 'usr_admin' })
+  regularToken = app.jwt.sign({ sub: 'usr_regular', sid: 'fixture:' + 'usr_regular' })
+  operatorToken = app.jwt.sign({ sub: 'usr_operator', sid: 'fixture:' + 'usr_operator' })
+  adminToken = app.jwt.sign({ sub: 'usr_admin', sid: 'fixture:' + 'usr_admin' })
 })
 
 afterAll(async () => {

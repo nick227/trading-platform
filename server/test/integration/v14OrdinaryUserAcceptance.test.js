@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { realSessionToken } from '../support/authFixture.js'
 import Fastify from 'fastify'
 import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
@@ -47,7 +48,7 @@ describe.skipIf(!disposableDatabase)('v1.4 ordinary user autonomous paper accept
     await app.register(executionsRoutes, { prefix: '/api/executions' })
     await app.register(async scope => { scope.addHook('preHandler', authenticate); await scope.register(botsRoutes) }, { prefix: '/api/bots' })
     await app.register(publicProfilesRoutes, { prefix: '/api/public/profiles' }); await app.ready()
-    headers = { authorization: `Bearer ${app.jwt.sign({ sub: user.id })}` }
+    headers = { authorization: `Bearer ${(await realSessionToken(app, db, user.id))}` }
   })
   afterAll(async () => {
     stopBotEngine(); resetSimSessionCache(); vi.restoreAllMocks(); vi.unstubAllEnvs(); vi.useRealTimers(); await app?.close()
@@ -79,7 +80,7 @@ describe.skipIf(!disposableDatabase)('v1.4 ordinary user autonomous paper accept
     expect(order).toMatchObject({status:'queued',filledPrice:null,simulationEligibleSession:'2026-12-02'})
     expect(order.quantity).toBe(10)
     expect((await app.inject({url:`/api/executions/${order.id}`,headers})).json().data.status).toBe('queued')
-    expect((await app.inject({url:`/api/executions/${order.id}`,headers:{authorization:`Bearer ${app.jwt.sign({sub:stranger.id})}`}})).statusCode).toBe(404)
+    expect((await app.inject({url:`/api/executions/${order.id}`,headers:{authorization:`Bearer ${(await realSessionToken(app, db, stranger.id))}`}})).statusCode).toBe(404)
 
     profile=await db.publicProfile.create({data:{id:randomUUID(),ownerUserId:user.id,handle:`acceptance-${randomUUID().slice(0,8)}`,displayName:'Acceptance',profileKind:'member',visibility:'public',status:'active',featuredPortfolioId:portfolio.id,methodologyTags:[]}})
     const beforeSettle=await app.inject({url:`/api/public/profiles/${profile.handle}`})

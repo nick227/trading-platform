@@ -2,8 +2,9 @@ import { beforeEach, afterEach, describe, expect, it, vi } from 'vitest'
 import request from 'supertest'
 import { encrypt } from '../src/utils/encryption.js'
 
-vi.mock('../src/loaders/prisma.js', () => ({
+vi.mock('../src/loaders/prisma.js', async () => ({
   default: {
+    session: (await import('./support/authFixture.js')).fixtureSessionModel,
     strategy: {
       create: vi.fn(),
       findMany: vi.fn(),
@@ -151,7 +152,7 @@ describe('API contract tests', () => {
     const user = { id: 'usr_1', email: 't@example.com', fullName: 'Test User', subscription: { status: 'ACTIVE' } }
     prisma.user.findUnique.mockResolvedValue(user)
     prisma.execution.findUnique.mockResolvedValue(null)
-    const token = app.jwt.sign({ sub: user.id })
+    const token = app.jwt.sign({ sub: user.id, sid: 'fixture:' + user.id })
 
     const response = await request(app.server)
       .get('/api/executions/missing-id')
@@ -185,7 +186,7 @@ describe('API contract tests', () => {
 
     prisma.execution.create.mockResolvedValue(execution)
 
-    const token = app.jwt.sign({ sub: user.id })
+    const token = app.jwt.sign({ sub: user.id, sid: 'fixture:' + user.id })
 
     const response = await request(app.server)
       .post('/api/executions')
@@ -233,7 +234,7 @@ describe('API contract tests', () => {
     prisma.user.findUnique.mockResolvedValue(user)
     prisma.portfolio.findFirst.mockResolvedValue({ id: 'port_1' })
 
-    const token = app.jwt.sign({ sub: user.id })
+    const token = app.jwt.sign({ sub: user.id, sid: 'fixture:' + user.id })
 
     const response = await request(app.server)
       .post('/api/executions')
@@ -266,7 +267,7 @@ describe('API contract tests', () => {
     const user = { id: 'usr_1', email: 't@example.com', fullName: 'Test User', subscription: { status: 'ACTIVE' } }
     prisma.user.findUnique.mockResolvedValue(user)
 
-    const token = app.jwt.sign({ sub: user.id })
+    const token = app.jwt.sign({ sub: user.id, sid: 'fixture:' + user.id })
 
     const postRes = await request(app.server)
       .post('/api/alpaca/order')

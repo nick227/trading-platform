@@ -20,8 +20,9 @@ const mockBrokerA = {
   status: 'active'
 }
 
-vi.mock('../../src/loaders/prisma.js', () => ({
+vi.mock('../../src/loaders/prisma.js', async () => ({
   default: {
+    session: (await import('../support/authFixture.js')).fixtureSessionModel,
     user: {
       findUnique: vi.fn(async ({ where }) => {
         if (where?.id === 'usr_alice') return mockUserA
@@ -133,8 +134,8 @@ describe('Integration Contract & Safety Suite (Phase 1)', () => {
     await registerRoutes(app)
     await app.ready()
 
-    tokenAlice = app.jwt.sign({ sub: mockUserA.id })
-    tokenBob = app.jwt.sign({ sub: mockUserB.id })
+    tokenAlice = app.jwt.sign({ sub: mockUserA.id, sid: 'fixture:' + mockUserA.id })
+    tokenBob = app.jwt.sign({ sub: mockUserB.id, sid: 'fixture:' + mockUserB.id })
   })
 
   afterEach(async () => {

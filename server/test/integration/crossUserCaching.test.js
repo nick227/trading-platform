@@ -43,8 +43,8 @@ beforeAll(async () => {
   await registerRoutes(app)
   await app.ready()
 
-  tokenA = app.jwt.sign({ sub: 'usr_a' })
-  tokenB = app.jwt.sign({ sub: 'usr_b' })
+  tokenA = app.jwt.sign({ sub: 'usr_a', sid: 'fixture:' + 'usr_a' })
+  tokenB = app.jwt.sign({ sub: 'usr_b', sid: 'fixture:' + 'usr_b' })
 
   // 2. App explicitly reproducing root preHandler(autoCache) before child preHandler(authenticate)
   hookOrderApp = fastify()
@@ -86,8 +86,8 @@ beforeAll(async () => {
   )
 
   await hookOrderApp.ready()
-  hookTokenA = hookOrderApp.jwt.sign({ sub: 'usr_a' })
-  hookTokenB = hookOrderApp.jwt.sign({ sub: 'usr_b' })
+  hookTokenA = hookOrderApp.jwt.sign({ sub: 'usr_a', sid: 'fixture:' + 'usr_a' })
+  hookTokenB = hookOrderApp.jwt.sign({ sub: 'usr_b', sid: 'fixture:' + 'usr_b' })
 })
 
 afterAll(async () => {
@@ -268,8 +268,8 @@ describe('Cross-user caching isolation', () => {
     await h.db.user.create({
       data: { id: 'usr_inact', email: 'inact@test.com', role: 'user', status: 'active', subscription: { status: 'CANCELED' } }
     })
-    const suspToken = hookOrderApp.jwt.sign({ sub: 'usr_susp' })
-    const inactToken = hookOrderApp.jwt.sign({ sub: 'usr_inact' })
+    const suspToken = hookOrderApp.jwt.sign({ sub: 'usr_susp', sid: 'fixture:' + 'usr_susp' })
+    const inactToken = hookOrderApp.jwt.sign({ sub: 'usr_inact', sid: 'fixture:' + 'usr_inact' })
 
     const suspRes = await hookOrderApp.inject({
       method: 'GET',

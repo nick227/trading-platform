@@ -20,6 +20,10 @@ export const LIMITS = {
   loginClient: { max: 50, windowMs: 15 * MIN },   // failures per client IP, any account
   registerEmail: { max: 5, windowMs: 60 * MIN },
   registerClient: { max: 20, windowMs: 60 * MIN },
+  waitlistEmail: { max: 3, windowMs: 60 * MIN },   // submissions per address
+  waitlistClient: { max: 10, windowMs: 60 * MIN }, // submissions per client IP
+  inviteClient: { max: 30, windowMs: 15 * MIN },   // invite-code checks per client IP
+  inviteAll: { max: 600, windowMs: 15 * MIN },     // invite-code checks, everyone (guessing cap without a trusted IP)
 }
 
 const ipv4 = (a) => String(a).replace(/^::ffff:/i, '')
@@ -84,6 +88,12 @@ export class AuthThrottle {
         out.push([`login:ipacct:${ip}|${acct}`, this.limits.loginClientAccount])
         out.push([`login:ip:${ip}`, this.limits.loginClient])
       }
+    } else if (kind === 'waitlist') {
+      out.push([`waitlist:email:${acct}`, this.limits.waitlistEmail])
+      if (this.clientIpTrusted && ip) out.push([`waitlist:ip:${ip}`, this.limits.waitlistClient])
+    } else if (kind === 'invite') {
+      out.push(['invite:all', this.limits.inviteAll])
+      if (this.clientIpTrusted && ip) out.push([`invite:ip:${ip}`, this.limits.inviteClient])
     } else {
       out.push([`register:email:${acct}`, this.limits.registerEmail])
       if (this.clientIpTrusted && ip) out.push([`register:ip:${ip}`, this.limits.registerClient])

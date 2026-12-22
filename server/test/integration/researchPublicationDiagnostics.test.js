@@ -52,9 +52,9 @@ beforeAll(async () => {
   await registerRoutes(app)
   await app.ready()
 
-  regularToken = app.jwt.sign({ sub: 'usr_reg' })
-  operatorToken = app.jwt.sign({ sub: 'usr_op' })
-  adminToken = app.jwt.sign({ sub: 'usr_adm' })
+  regularToken = app.jwt.sign({ sub: 'usr_reg', sid: 'fixture:' + 'usr_reg' })
+  operatorToken = app.jwt.sign({ sub: 'usr_op', sid: 'fixture:' + 'usr_op' })
+  adminToken = app.jwt.sign({ sub: 'usr_adm', sid: 'fixture:' + 'usr_adm' })
 })
 
 afterAll(async () => {

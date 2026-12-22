@@ -221,6 +221,20 @@ async function runBackground(prisma, symbol, { fetchBars = null, loadHistory = n
   await prisma.symbolBackfillStatus.update({ where: { symbol }, data: { status: 'ready', progressPct: 100, storedSessions: stored, lastError: null } })
 }
 
+/**
+ * Admin "Retry" on a failed (or stuck) backfill: back to queued and run phases B and C again through the shared
+ * 120/min bucket. Returns the row, or null when the symbol has no backfill. Does not count toward any user's 5 a day.
+ */
+export async function retryBackfill(prisma, symbol, deps = {}, now = new Date()) {
+  const s = normalize(symbol)
+  const row = await prisma.symbolBackfillStatus.findUnique({ where: { symbol: s } })
+  if (!row) return null
+  if (row.status !== 'failed' && !stuck(row, now)) return { row, retried: false }
+  const next = await prisma.symbolBackfillStatus.update({ where: { symbol: s }, data: { status: 'queued', lastError: null } })
+  startBackground(prisma, s, deps, now)
+  return { row: next, retried: true }
+}
+
 /** Test hook: wait for a symbol's background phases. */
 export const backfillDone = (symbol) => queued.get(symbol) ?? Promise.resolve()
 
