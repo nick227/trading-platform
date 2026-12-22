@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { usePolling } from './api.js'
 import { CandleChart } from './CandleChart.jsx'
-import { checklist, explainBlock, headsUp, whyLines, money, price as px } from '../../../server/src/v2/explain.js'
+import { checklist, explainBlock, headsUp, whyLines, money, positionOf, price as px } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 import { caseAgainst, originOf } from '../../../server/src/v2/brief.js'
 import { evidenceSentence, sizeLong } from './sizing.js'
@@ -11,6 +11,7 @@ import { ctTime } from './format.js'
 import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { TradeSection } from './TradeSection.jsx'
+import { PHASES, phaseOf, nextStep } from './phase.js'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Buy if it hits'], ['stopPrice', 'stop', 'Get out if it drops to'], ['goalPrice', 'goal', 'Goal']]
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
@@ -18,8 +19,12 @@ const isPastDay = (day) => day?.session && day?.today && day.session < day.today
 const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist', trade: 'trade' }
 const ROW_STATE = { waiting: 'Waiting', met: 'Done', broken: 'Broken', unknown: 'No record' }
 
-/** −$99 at the get-out ──●── +$199 at the goal. The dot is the live price when it is between them. */
-export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice }) {
+/**
+ * −$99 at the get-out ──●── +$199 at the goal. The dot is the live price when it is between them. While holding,
+ * the dollars come from the real buy and shares, and a get-out at or above the buy shows what is locked in.
+ */
+export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice, held = null }) {
+  if (held) return <HeldBar {...held} stop={stop} goal={goal} livePrice={livePrice} />
   const s = sizeLong({ entry, stop, goal, riskCents })
   if (!s?.ok || s.rewardCents == null) return null
   const e = Number(entry); const lo = Number(stop); const hi = Number(goal)
@@ -42,6 +47,29 @@ export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice }) {
 }
 
 const SOURCE_LABEL = { measured: 'Measured', earnings: 'Earnings date', budget: 'Your limits', journal: 'Your record', record: 'Track record' }
+
+function HeldBar({ buy, qty, stop, goal, livePrice }) {
+  const lo = Math.min(Number(stop), buy); const hi = Number(goal)
+  if (!(hi > lo)) return null
+  const worst = Math.round((Number(stop) - buy) * qty * 100)
+  const best = Math.round((hi - buy) * qty * 100)
+  const at = (p) => `${Math.min(100, Math.max(0, ((p - lo) / (hi - lo)) * 100))}%`
+  return (
+    <div className="rr" aria-label={`${worst < 0 ? `Lose ${money(-worst)}` : `Keep at least ${money(worst)}`} at ${px(stop)}; make ${money(best)} at ${px(hi)}`}>
+      <div className="rr-labels">
+        <span className={worst < 0 ? 'down' : 'up'}>{worst < 0 ? `−${money(-worst)} at ${px(stop)}` : `+${money(worst)} locked in at ${px(stop)}`}</span>
+        <span className="up">+{money(best)} at {px(hi)}</span>
+      </div>
+      <div className="rr-bar">
+        <span className="rr-loss" style={{ width: at(buy) }} />
+        <span className="rr-gain" style={{ left: at(buy) }} />
+        <span className="rr-entry" style={{ left: at(buy) }} title={`Bought at ${px(buy)}`} />
+        {livePrice != null && livePrice >= lo && livePrice <= hi && <span className="rr-live" style={{ left: at(livePrice) }} title={`Now ${px(livePrice)}`} />}
+      </div>
+      <div className="rr-mid muted small" style={{ paddingLeft: `calc(${at(buy)} - 30px)` }}>Bought at {px(buy)} · {qty} shares</div>
+    </div>
+  )
+}
 
 function NewsSection({ symbol, news }) {
   const items = news.data?.items ?? []
@@ -112,6 +140,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const moving = p?.setupId === 'vwap_reclaim'
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(input.windowEndAt)
   const stepBack = stepBackText(day?.risk, day?.now)
+  // One card, four phases: Planned → Watching → In trade → Closed. Later phases fold the planning detail away.
+  const phase = phaseOf(event)
+  const next = nextStep({ phase, event, input, idea: !event, windowOpen: windowOpenLeft, pastDay: isPastDay(day), moving, stepBack })
 
   // Arriving from a card: scroll to the section that matches what was clicked and flash it.
   useEffect(() => {
@@ -119,6 +150,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
     const target = held && (focus === 'status' || focus === 'money') ? 'trade' : FOCUS_SECTION[focus]
     if (!target) return undefined
     const el = bodyRef.current?.querySelector(`#sheet-${target}`)
+    const folded = el?.closest?.('details.more-plan')
+    if (folded) folded.open = true
     el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
     const t1 = setTimeout(() => { setFlash(target); if (target === 'why') setHighlight('entry') }, 0)
     const t2 = setTimeout(() => { setFlash(null); setHighlight(null) }, 1600)
@@ -130,6 +163,13 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
       <div className="panel-head stacked sheet-head">
         <h2>{copy.headline}</h2>
         <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
+        {event && (
+          <ol className="phase-steps" aria-label="Phase">
+            {PHASES.map(([k, label]) => (
+              <li key={k} className={k === phase ? 'on' : PHASES.findIndex(([x]) => x === k) < PHASES.findIndex(([x]) => x === phase) ? 'past' : ''} aria-current={k === phase ? 'step' : undefined}>{label}</li>
+            ))}
+          </ol>
+        )}
       </div>
       <div className="details-body" ref={bodyRef}>
         {showChart && (<Section id="chart" className="chart-card">
@@ -156,8 +196,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}
         </Section>)}
 
-        <Section id="money" flash={flash}>
-          <RiskRewardBar {...levels} riskCents={input.riskCents} livePrice={livePrice} />
+        {phase !== 'closed' && <Section id="money" flash={flash}>
+          <RiskRewardBar {...levels} riskCents={input.riskCents} livePrice={livePrice}
+            held={(() => { const pos = phase === 'in_trade' ? positionOf(event?.fills ?? []) : null; return pos && pos.sell == null ? { buy: pos.buy, qty: pos.qty } : null })()} />
           {editable && (
             <div className="levels">
               {LEVEL_FIELDS.map(([k, key, label]) => (
@@ -176,7 +217,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             </div>
           )}
           {event?.state === 'watching' && <p className="muted small">Pause watching to change the prices.</p>}
-        </Section>
+        </Section>}
 
         <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} />
 
@@ -192,6 +233,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           </ul>
         </Section>}
 
+        {(() => { const reference = (<>
         {why.length > 0 && (
           <Section id="why" title="Why these numbers" flash={flash}>
             <dl className="why">
@@ -250,8 +292,11 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             <dt>Mode</dt><dd>Alerts only — TradeLoom doesn’t buy or sell for you yet</dd>
           </dl>
         </details>
+        </>)
+        return phase === 'planned' ? reference : <details className="more-plan"><summary>About this plan</summary><div className="more-plan-body">{reference}</div></details> })()}
       </div>
 
+      {next && <p className="next-line"><span>Next:</span> {next}</p>}
       {!event && p && (Date.parse(day?.now ?? Date.now()) >= Date.parse(p.windowEndAt) || isPastDay(day)
         ? <p className="muted small pad">This idea’s window has closed.</p>
         : skipping

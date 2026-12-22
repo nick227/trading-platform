@@ -165,7 +165,7 @@ function ReportDetails({ block, day }) {
               {trades.length === 0 ? <p>No trades recorded for this day.</p> : (
                 <ul className="summary-trades">
                   {trades.map((e) => {
-                    const pos = positionOf(e.fills, Number(e.current?.entryPrice), Number(e.current?.stopPrice))
+                    const pos = positionOf(e.fills, Number(e.current?.entryPrice), Number(e.current?.sizingInputs?.riskStop ?? e.current?.stopPrice))
                     return (
                       <li key={e.id}>
                         <strong>{e.symbol}</strong> · bought {price(pos.buy)}{pos.sell != null ? `, sold ${price(pos.sell)}` : ' · still open'}

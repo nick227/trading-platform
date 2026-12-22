@@ -36,7 +36,7 @@ export function engineInput(day, { prediction = null, event = null, measured = {
   return {
     symbol, setupId: p?.setupId ?? null, kind: event ? 'trade' : 'idea', state: event?.state ?? 'idea',
     session: day?.session, previousSession: day?.previousSession,
-    entry: lv.entry, stop: lv.stop, goal: lv.goal, triggerMode: v?.triggerMode ?? 'cross',
+    entry: lv.entry, stop: lv.stop, goal: lv.goal, riskStop: v?.sizingInputs?.riskStop ?? null, triggerMode: v?.triggerMode ?? 'cross',
     windowStartAt: (v ?? p).windowStartAt, windowEndAt: (v ?? p).windowEndAt, now: day?.now,
     riskCents: day?.risk?.riskPerTradeCents ?? 10_000,
     live: liveToday && feed ? { state: feed.state, price: feed.lastPrice } : null,

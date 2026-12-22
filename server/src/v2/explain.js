@@ -67,7 +67,7 @@ function normalize(b) {
   const levelKnown = entry != null && !(setupId === 'orb' && b.kind === 'idea' && now < start)
   return { ...b, entry, stop, goal, now, start, end, riskCents, sizing, setupId, levelKnown,
     moving: MOVING_LEVEL.has(setupId), outcome: outcomeOf(b.alerts), live: b.live ?? null, measured: b.measured ?? {},
-    position: positionOf(b.fills, entry, stop) }
+    position: positionOf(b.fills, entry, num(b.riskStop) ?? stop) }
 }
 
 /** The user's own trade from the fills they reported: held, or closed with real dollars and R. */
