@@ -1,5 +1,6 @@
 import { dollars, FEED_LABEL, FEED_SENTENCE } from './format.js'
 import { useAuth } from './auth.jsx'
+import { VIEWS } from './urlState.js'
 
 const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
 
@@ -21,7 +22,7 @@ export function stepBackText(risk, now) {
   return `Step back · new watching at ${new Date(until).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })}`
 }
 
-export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }) {
+export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol }) {
   const { user, logout } = useAuth()
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
@@ -29,15 +30,22 @@ export function TopBar({ today, error, zoom, onZoom, symbol, symbols, onSymbol }
   return (
     <header className="topbar">
       <div className="brand">TradeLoom</div>
-      <div className="segmented" role="group" aria-label="Zoom">
-        {ZOOMS.map(([k, label]) => (
-          <button key={k} type="button" className={zoom === k ? 'on' : ''} aria-pressed={zoom === k} onClick={() => onZoom(k)}>{label}</button>
+      <nav className="segmented views" aria-label="View">
+        {VIEWS.map(([k, label]) => (
+          <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
-      </div>
+      </nav>
+      {view === 'schedule' && (
+        <div className="segmented" role="group" aria-label="Zoom">
+          {ZOOMS.map(([k, label]) => (
+            <button key={k} type="button" className={zoom === k ? 'on' : ''} aria-pressed={zoom === k} onClick={() => onZoom(k)}>{label}</button>
+          ))}
+        </div>
+      )}
       <label className="select">
         <span className="sr-only">Stock</span>
-        <select value={symbol} onChange={(e) => onSymbol(e.target.value)} aria-label="Stock">
-          <option value="ALL">All Stocks</option>
+        <select value={symbol ?? ''} onChange={(e) => onSymbol(e.target.value)} aria-label="Stock">
+          {view === 'schedule' && <option value="ALL">All Stocks</option>}
           {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
         </select>
       </label>

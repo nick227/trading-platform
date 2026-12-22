@@ -47,7 +47,7 @@ function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
   return calls
 }
 
-beforeEach(() => { vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
+beforeEach(() => { window.history.replaceState(null, '', '/'); vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('v2 calendar shell', () => {
@@ -204,5 +204,73 @@ describe('v2 calendar shell', () => {
     expect(bodies).toEqual([{ side: 'buy', price: 600.1, qty: 100 }, { side: 'sell', price: 599, qty: 100 }])
     fireEvent.click(within(screen.getByRole('group', { name: 'Was the plan followed?' })).getByRole('button', { name: 'Yes' }))
     expect(await screen.findByText('Check-in: followed the plan')).toBeInTheDocument()
+  })
+})
+
+describe('L0 shell — Schedule · Live · News', () => {
+  const PLAN = { plan: { published: true, predictions: [{ id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
+    windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
+    rules: { entry: 601, stop: 599, goal: 605 }, evidence: { n: 14, validated: false } }] } }
+  const NEWS = { 'GET /api/v2/news': () => [{ data: { items: [{ id: 'n1', headline: 'QQQ hits a record', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T14:00:00Z' }] } }] }
+
+  it('switches views from the top bar, keeps the view in the URL and Ask AI docked', async () => {
+    mockApi()
+    render(<App />)
+    const nav = await screen.findByRole('navigation', { name: 'View' })
+    expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
+    const ai = screen.getByRole('region', { name: 'Ask AI' })
+    fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
+    expect(window.location.search).toContain('view=live')
+    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Ask AI' })).toBe(ai)
+    expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
+    fireEvent.click(within(nav).getByRole('button', { name: 'News' }))
+    expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Ask AI' })).toBe(ai)
+    expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
+  })
+
+  it('opens on the view and ticker named in the URL', async () => {
+    window.history.replaceState(null, '', '/?view=live&ticker=QQQ')
+    const calls = mockApi()
+    render(<App />)
+    const live = await screen.findByRole('region', { name: 'Live' })
+    expect(within(live).getByRole('tab', { name: /QQQ/ })).toHaveAttribute('aria-selected', 'true')
+    await vi.waitFor(() => expect(calls).toContain('/api/v2/chart?symbol=QQQ&session=2026-12-21'))
+  })
+
+  it('selecting a card makes its stock the active ticker; Open in Live follows that idea', async () => {
+    mockApi({ day: PLAN })
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: /SPY · Watch for a push/ }))
+    expect(window.location.search).toContain('ticker=SPY')
+    const details = screen.getByRole('region', { name: 'Details' })
+    fireEvent.click(within(details).getByRole('button', { name: 'Open SPY in Live' }))
+    const live = await screen.findByRole('region', { name: 'Live' })
+    expect(within(live).getByRole('heading', { name: 'SPY' })).toBeInTheDocument()
+    expect(within(live).getByText(/Buy if it hits/)).toBeInTheDocument()
+    // The right rail keeps the trade, without a second chart.
+    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Details' })).queryByText('Show expected path')).toBeNull()
+  })
+
+  it('News lists the ticker’s headlines and jumps to Live for it', async () => {
+    window.history.replaceState(null, '', '/?view=news&ticker=QQQ')
+    mockApi({ routes: NEWS })
+    render(<App />)
+    const news = await screen.findByRole('region', { name: 'News' })
+    expect(await within(news).findByText('QQQ hits a record')).toBeInTheDocument()
+    fireEvent.click(within(news).getByRole('button', { name: 'Open QQQ in Live' }))
+    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
+    expect(window.location.search).toBe('?view=live&ticker=QQQ')
+  })
+
+  it('Back returns to the previous view', async () => {
+    mockApi()
+    render(<App />)
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Live' }))
+    await screen.findByRole('region', { name: 'Live' })
+    window.history.back()
+    expect(await screen.findByRole('group', { name: 'Zoom' })).toBeInTheDocument()
   })
 })

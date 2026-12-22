@@ -1,5 +1,6 @@
 import reactHooks from 'eslint-plugin-react-hooks'
 import reactRefresh from 'eslint-plugin-react-refresh'
+import react from 'eslint-plugin-react'
 
 export default [
   {
@@ -10,6 +11,7 @@ export default [
     plugins: {
       'react-hooks': reactHooks,
       'react-refresh': reactRefresh,
+      react,
     },
     rules: {
       // Core hooks rules (from recommended)
@@ -23,6 +25,8 @@ export default [
       'react-hooks/purity': 'warn',
 
       'react-refresh/only-export-components': ['warn', { allowConstantExport: true }],
+      // Count components used only in JSX as used, so no-unused-vars reports real leftovers.
+      'react/jsx-uses-vars': 'error',
       'no-unused-vars': ['warn', { varsIgnorePattern: '^_', argsIgnorePattern: '^_' }],
       'no-undef': 'error',
       'no-duplicate-imports': 'error',

@@ -185,13 +185,13 @@ function ReportDetails({ block, day }) {
   )
 }
 
-export function DetailsPanel({ selected, day, today, onClose, onSelect, actions }) {
+export function DetailsPanel({ selected, day, today, onClose, onSelect, actions, showChart = true, onOpenLive = null }) {
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
   if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} />
-  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} />
+  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} />
   else if (selected.group) body = <GroupDetails key={selected.id} block={selected} day={day ?? today} onSelect={onSelect} actions={actions} />
-  else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} />
+  else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
   else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>
@@ -199,6 +199,9 @@ export function DetailsPanel({ selected, day, today, onClose, onSelect, actions 
     <section className="panel details" aria-label="Details">
       {selected && <button type="button" className="close" aria-label="Back to the Game Plan" onClick={onClose}>×</button>}
       {body}
+      {onOpenLive && (event?.symbol ?? selected?.symbol) && (
+        <button type="button" className="btn outline small open-live" onClick={() => onOpenLive(event?.symbol ?? selected.symbol)}>Open {event?.symbol ?? selected.symbol} in Live</button>
+      )}
     </section>
   )
 }
