@@ -11,6 +11,8 @@ export const GLOSS = Object.freeze({
   typicalDay: 'The average distance from a day’s high to its low over the last 20 sessions.',
   fiveDayMove: 'How far the close moved over the last five sessions: the prior close against the close five sessions before it.',
   stepBack: 'After a losing exit, new watching waits the step-back minutes from Settings, so the next trade isn’t a reaction to the last one.',
+  budget: 'Realized is what today’s losses already took; Active is what open and watching trades could lose; Planned is the rest of today’s windows. Wins don’t add to the limit.',
+  tilt: 'Tilt Tax is the part of a loss beyond what you planned to risk, after widening a get-out.',
 })
 
 export const GUIDE = Object.freeze({

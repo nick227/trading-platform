@@ -111,6 +111,13 @@ function DisplaySection({ settings, onSaved }) {
           <option value="pnl">P&amp;L — up or down</option>
         </select>
       </label>
+      <label className="settings-row">
+        <span>Archive untouched drafts after</span>
+        <select value={p.draftArchiveAfterSessions ?? 3} disabled={busy} onChange={(e) => save({ draftArchiveAfterSessions: Number(e.target.value) })} aria-label="Archive drafts after">
+          {[3, 4, 5].map((n) => <option key={n} value={n}>{n} trading sessions</option>)}
+        </select>
+      </label>
+      <p className="muted tiny">Drafts you haven’t edited or carried over move to Archived drafts in the tray. Nothing is deleted; Restore brings one back.</p>
       <label className="settings-row check"><input type="checkbox" checked={p.soundEnabled} disabled={busy} onChange={(e) => save({ soundEnabled: e.target.checked })} /> Chime when an alert fires</label>
       <label className="settings-row check"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> Browser notification when an alert fires</label>
       {error && <p className="form-error" role="alert">{error}</p>}

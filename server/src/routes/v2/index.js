@@ -11,7 +11,9 @@ import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
-import { newsFor, NewsError } from '../../v2/marketContext.js'
+import { listArchived, restoreDraft } from '../../v2/drafts.js'
+import { morningView, saveMorning, eveningView, saveEvening, RitualError } from '../../v2/rituals.js'
+import { newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
 
@@ -21,6 +23,7 @@ const symbolDeps = defaultSymbolDeps() // L7: asset lookup, snapshots, rate-limi
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
     if (err instanceof SymbolError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
+    if (err instanceof RitualError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
     if (err instanceof SettingsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, field: err.field ?? undefined } })
     if (err instanceof EventError) {
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
@@ -66,6 +69,29 @@ export default async function v2Routes(fastify) {
   // Place an unscheduled block on the grid: { windowStartAt, windowEndAt, entryPrice?, stopPrice?, goalPrice? }
   fastify.post('/events/:id/schedule', async (request, reply) => {
     try { return { data: await scheduleBlock(prisma, { userId: userId(request), eventId: request.params.id, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  // L9 Archive drawer: stale drafts, newest first; Restore brings one back to today's tray.
+  fastify.get('/events/archived', async (request, reply) => {
+    try { return { data: await listArchived(prisma, { userId: userId(request) }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/events/:id/restore', async (request, reply) => {
+    try { return { data: await restoreDraft(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+  // L9 rituals: Pre-Market Check-In (morning) and Close-Out Ritual (evening). Optional, no penalties.
+  fastify.get('/rituals/:session/morning', async (request, reply) => {
+    try {
+      const earnings = await universeEarnings({ now: new Date() }).catch(() => null)
+      return { data: await morningView(prisma, { userId: userId(request), session: request.params.session, earnings }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/rituals/:session/morning', async (request, reply) => {
+    try { return { data: await saveMorning(prisma, { userId: userId(request), session: request.params.session, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.get('/rituals/:session/evening', async (request, reply) => {
+    try { return { data: await eveningView(prisma, { userId: userId(request), session: request.params.session }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/rituals/:session/evening', async (request, reply) => {
+    try { return { data: await saveEvening(prisma, { userId: userId(request), session: request.params.session, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
   })
   // Delete from the tray (soft cancel; unscheduled blocks with no trades only).
   fastify.delete('/events/:id', async (request, reply) => {

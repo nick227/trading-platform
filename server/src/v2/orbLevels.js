@@ -1,6 +1,7 @@
 // Morning Breakout levels exist only after the first 5 minutes. The published idea stays frozen with them unknown;
 // these levels are measured from our live IEX bars at 8:35 CT and labelled that way (Alpha Engine's full-market
 // bars arrive 16 minutes late). Same rule as the engine: high + 1¢, low − 1¢, goal = 2 × risk.
+import { riskPerTradeFor } from './riskOverride.js'
 import { sizeLong, RISK_DEFAULTS } from './risk.js'
 
 const round2 = (v) => Math.round(v * 100) / 100
@@ -42,7 +43,7 @@ export async function fillOrbBlocks(prisma, { now = new Date(), openAtFor }) {
     const lv = await resolveOrb(prisma, { symbol: e.symbol, session: e.session, openAt })
     if (lv.entry == null || lv.goal == null) continue
     const profile = await prisma.riskProfile.findUnique({ where: { userId: e.userId } })
-    const riskCents = (profile ?? RISK_DEFAULTS).riskPerTradeCents
+    const riskCents = await riskPerTradeFor(prisma, { userId: e.userId, session: e.session, profileRiskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents })
     const sizing = sizeLong({ entry: lv.entry, stop: lv.stop, goal: lv.goal, riskCents })
     if (!sizing.ok) continue
     const next = await prisma.calendarEventVersion.create({ data: {

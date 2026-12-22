@@ -13,7 +13,7 @@ function matches(row, where = {}) {
       if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
       if ('not' in cond) return v !== cond.not
       if ('gt' in cond) return v > cond.gt
-      if ('gte' in cond || 'lt' in cond) return (!('gte' in cond) || v >= cond.gte) && (!('lt' in cond) || v < cond.lt)
+      if ('gte' in cond || 'lt' in cond || 'lte' in cond) return (!('gte' in cond) || v >= cond.gte) && (!('lt' in cond) || v < cond.lt) && (!('lte' in cond) || v <= cond.lte)
       return false
     }
     return v === cond
@@ -27,7 +27,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
       if (key) { const k = key.every((f) => f in where) ? where : Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
       return rows.find((r) => r.id === where.id) ?? null
     },
-    async findFirst({ where }) { return rows.find((r) => matches(r, where)) ?? null },
+    async findFirst({ where, orderBy }) { return (await t.findMany({ where, orderBy }))[0] ?? null },
     async findMany({ where, orderBy, take } = {}) {
       let out = rows.filter((r) => matches(r, where))
       if (orderBy) { const [[f, dir]] = Object.entries(orderBy); out = [...out].sort((a, b) => (a[f] > b[f] ? 1 : -1) * (dir === 'desc' ? -1 : 1)) }
@@ -90,6 +90,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     aiDeskTurn: table([], 'turn'),
     aiStance: table([], 'stance'),
     userPreference: table([], 'pref', { key: ['userId'] }),
+    sessionRitual: table([], 'rit', { key: ['userId', 'session'], defaults: { sitOutBandsPlaced: false, riskOverrideCents: null, limitsConfirmedAt: null, sessionNote: null } }),
     userWatchlistItem: table([], 'wl'),
   }
 }

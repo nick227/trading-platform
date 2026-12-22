@@ -10,6 +10,7 @@ import { evidenceSentence, sizeLong } from './sizing.js'
 import { ctTime, zoneLabel } from './format.js'
 import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
+import { watchWarning } from './budgetCopy.js'
 import { TradeSection } from './TradeSection.jsx'
 import { PHASES, phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
@@ -327,6 +328,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             )}
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && stepBack && (
               <p className="muted small">{stepBack}</p>
+            )}
+            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && watchWarning(day, event) && (
+              <p className="budget-warn small" role="note">{watchWarning(day, event)}</p>
             )}
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
               <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}

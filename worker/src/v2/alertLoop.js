@@ -5,10 +5,12 @@ import { MOVING_LEVEL_SETUPS } from '../../../server/src/v2/events.js'
 import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
 
-const CLOSE_OUT_BEFORE_MS = 5 * 60_000
-function closeOutFor(session) {
+const CLOSE_OUT_DEFAULT_MIN = 5
+const CLOSE_OUT_WARNING_MS = 10 * 60_000
+/** The user's close-out: their L5 minutes before the bell (half days close 1 PM ET, so this moves with them). */
+export function closeOutFor(session, minutes = CLOSE_OUT_DEFAULT_MIN) {
   const cal = simulationSession(session)
-  return cal?.closeAt ? new Date(new Date(cal.closeAt).getTime() - CLOSE_OUT_BEFORE_MS) : null
+  return cal?.closeAt ? new Date(new Date(cal.closeAt).getTime() - minutes * 60_000) : null
 }
 
 const LIVE_MAX_AGE_MS = 5_000
@@ -21,6 +23,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
   const states = new Map()   // versionId -> checker state
   const lastObsAt = new Map() // symbol -> ms of the last live observation
   const closeOutSent = new Set() // versionIds reminded to sell at close-out
+  const closeOutWarned = new Set() // versionIds warned 10 minutes before close-out (L9)
   const health = { watching: 0, fired: 0, errors: 0, lastReloadAt: null }
   const timers = []
   let queue = Promise.resolve()
@@ -38,6 +41,10 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const setups = predictionIds.length
       ? new Map((await prisma.setupPrediction.findMany({ where: { id: { in: predictionIds } }, select: { id: true, setupId: true } })).map((p) => [p.id, p.setupId]))
       : new Map()
+    const userIds = [...new Set(events.map((e) => e.userId).filter(Boolean))]
+    const profiles = userIds.length && prisma.riskProfile?.findMany
+      ? new Map((await prisma.riskProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, closeOutMinutesBeforeClose: true } })).map((p) => [p.userId, p.closeOutMinutesBeforeClose]))
+      : new Map()
     const next = new Map()
     for (const e of events) {
       const v = e.versions[0]
@@ -45,7 +52,8 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
       if (MOVING_LEVEL_SETUPS.has(setups.get(e.predictionId))) continue // a fixed price would be stale
       next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, held: e.state === 'in_trade', session: e.session,
         entry: n(v.entryPrice), stop: n(v.stopPrice), goal: n(v.goalPrice), holdThroughClose: v.holdThroughClose,
-        triggerMode: v.triggerMode, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, startBufferAt: v.startBufferAt })
+        triggerMode: v.triggerMode, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, startBufferAt: v.startBufferAt,
+        closeOutMin: profiles.get(e.userId) ?? CLOSE_OUT_DEFAULT_MIN })
     }
     // A block the user reports holding is triggered by definition, even if our checker never saw the cross.
     const fresh = [...next.keys()].filter((id) => !states.has(id) || (next.get(id).held && states.get(id).phase === 'armed'))
@@ -55,9 +63,10 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
         const kinds = fired.filter((f) => f.versionId === id).map((f) => f.kind)
         states.set(id, stateFromHistory(next.get(id).held ? [...kinds, 'trigger'] : kinds))
         if (kinds.includes('close_out')) closeOutSent.add(id)
+        if (kinds.includes('close_out_warning')) closeOutWarned.add(id)
       }
     }
-    for (const id of states.keys()) if (!next.has(id)) { states.delete(id); closeOutSent.delete(id) }
+    for (const id of states.keys()) if (!next.has(id)) { states.delete(id); closeOutSent.delete(id); closeOutWarned.delete(id) }
     blocks.clear()
     for (const [id, b] of next) blocks.set(id, b)
     health.watching = blocks.size
@@ -97,7 +106,13 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
       for (const b of blocks.values()) {
         await apply(b, { kind: 'tick', at, live: true })
         // Still holding at close-out (2:55 PM CT on a normal day): remind once, alerts-only.
-        const closeOutAt = closeOutFor(b.session)
+        const closeOutAt = closeOutFor(b.session, b.closeOutMin)
+        // Ten minutes before close-out: one quiet warning (L9). Skipped when close-out has already passed.
+        if (b.held && !b.holdThroughClose && closeOutAt && at < closeOutAt && closeOutAt.getTime() - at.getTime() <= CLOSE_OUT_WARNING_MS && !closeOutWarned.has(b.versionId)) {
+          closeOutWarned.add(b.versionId)
+          await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out_warning', feed: 'clock', firedAt: at } })
+          health.fired += 1
+        }
         if (b.held && !b.holdThroughClose && closeOutAt && at >= closeOutAt && !closeOutSent.has(b.versionId)) {
           closeOutSent.add(b.versionId)
           await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out', feed: 'clock', firedAt: at } })

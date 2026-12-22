@@ -82,4 +82,18 @@ describe('worker alert loop', () => {
     setClock('2026-12-21T20:56:00Z'); loop._tick(); await loop._drain()
     expect(db.alertFire.rows.filter((a) => a.kind === 'close_out')).toHaveLength(1)
   })
+
+  it('warns once 10 minutes before the user’s own close-out (L9), then reminds at it', async () => {
+    const { db, event, loop, setClock } = await setup()
+    await db.riskProfile.create({ data: { userId: 'u1', closeOutMinutesBeforeClose: 15 } }) // close-out 3:45 PM ET = 20:45Z
+    await recordFill(db, { userId: 'u1', eventId: event.id, side: 'buy', price: 138.3, now: new Date('2026-12-21T14:37:00Z') })
+    await loop._reload()
+    setClock('2026-12-21T20:30:00Z'); loop._tick(); await loop._drain()
+    expect(db.alertFire.rows.filter((a) => a.kind === 'close_out_warning')).toHaveLength(0)
+    setClock('2026-12-21T20:36:00Z'); loop._tick(); await loop._drain()
+    setClock('2026-12-21T20:40:00Z'); loop._tick(); await loop._drain()
+    expect(db.alertFire.rows.filter((a) => a.kind === 'close_out_warning')).toHaveLength(1)
+    setClock('2026-12-21T20:45:30Z'); loop._tick(); await loop._drain()
+    expect(db.alertFire.rows.filter((a) => a.kind === 'close_out')).toHaveLength(1)
+  })
 })

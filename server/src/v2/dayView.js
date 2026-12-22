@@ -11,6 +11,8 @@ import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
+import { computeRiskBudget, closeOutTimer } from './risk.js'
+import { sweepStaleDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 
 export { RISK_DEFAULTS }
 
@@ -51,16 +53,23 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
   const watchlist = await loadWatchlist(prisma, userId)
+  // L9 fallback for a missed nightly sweep: archive this user's stale drafts on the first read of a new day.
+  if (session === todaySession(now)) await sweepStaleDrafts(prisma, { userId, now }).catch(() => null)
   const [feedRows, backfills, predictions, events, profile, day] = await Promise.all([
     prisma.marketFeedState.findMany({ where: { symbol: { in: watchlist } } }),
     prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: watchlist.filter((s) => !UNIVERSE.includes(s)) } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
     // Today's tray also carries unscheduled blocks saved on earlier days ("Past days").
     prisma.calendarEvent.findMany({
-      where: { userId, state: { not: 'cancelled' }, OR: [{ session }, ...(session === todaySession(now) ? [{ session: { lt: session }, state: 'unscheduled' }] : [])] },
+      where: { userId, state: { notIn: ['cancelled', 'archived'] }, OR: [{ session }, ...(session === todaySession(now) ? [{ session: { lt: session }, state: 'unscheduled' }] : [])] },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
     loadRiskProfile(prisma, userId, now),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
+  ])
+  const [ritual, prefs, archivedCount] = await Promise.all([
+    prisma.sessionRitual?.findUnique ? prisma.sessionRitual.findUnique({ where: { userId_session: { userId, session } } }) : null,
+    prisma.userPreference?.findUnique ? prisma.userPreference.findUnique({ where: { userId } }) : null,
+    prisma.calendarEvent.count({ where: { userId, state: 'archived' } }),
   ])
   const fired = events.length
     ? await prisma.alertFire.findMany({ where: { eventId: { in: events.map((e) => e.id) }, feed: { not: 'user' } },
@@ -100,6 +109,13 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
     fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })),
   })
+  const shaped = events.filter((e) => e.state !== 'unscheduled').map(shape)
+  const archiveAfter = prefs?.draftArchiveAfterSessions ?? ARCHIVE_DEFAULT
+  const risk = riskBudget(profile, day)
+  if (ritual?.riskOverrideCents != null && ritual.riskOverrideCents < risk.riskPerTradeCents) {
+    risk.profileRiskPerTradeCents = risk.riskPerTradeCents
+    risk.riskPerTradeCents = ritual.riskOverrideCents
+  }
   return {
     session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
@@ -109,12 +125,21 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     plan: { published: predictions.length > 0, predictions: predictions.filter((p) => watchlist.includes(p.symbol)) },
     watchlist,
     earnings, journal, opens, loggedTrades,
-    events: events.filter((e) => e.state !== 'unscheduled').map(shape),
+    events: shaped,
     // Oldest day first, so ideas carried over from earlier days lead the tray.
     unscheduled: events.filter((e) => e.state === 'unscheduled').sort((a, b) => a.session.localeCompare(b.session))
-      .map((e) => ({ ...shape(e), carried: e.session < session })),
+      .map((e) => ({ ...shape(e), carried: e.session < session,
+        ...(e.predictionId == null ? { age: draftAge(e, { today: session, after: archiveAfter }) } : {}) })),
+    archivedCount,
     macro: macroFor(session),
-    risk: riskBudget(profile, day),
+    risk,
+    // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
+    riskBudget: computeRiskBudget({ profile, day, events: shaped, limitsConfirmed: Boolean(ritual?.limitsConfirmedAt) }),
+    closeOutTimer: closeOutTimer({ closeAt: cal?.closeAt ?? null, closeOutMinutes: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose,
+      events: shaped, now }),
+    ritual: ritual ? { morningCompletedAt: ritual.morningCompletedAt, morningSkippedAt: ritual.morningSkippedAt, limitsConfirmedAt: ritual.limitsConfirmedAt,
+      sitOutBandsPlaced: ritual.sitOutBandsPlaced, readiness: ritual.readiness, riskOverrideCents: ritual.riskOverrideCents,
+      eveningCompletedAt: ritual.eveningCompletedAt } : null,
   }
 }
 
@@ -126,7 +151,7 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
   const first = `${month}-01`
   const last = `${month}-${String(days).padStart(2, '0')}`
   const [events, states, predictions] = await Promise.all([
-    prisma.calendarEvent.groupBy({ by: ['session', 'kind'], where: { userId, session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled'] } }, _count: { _all: true } }),
+    prisma.calendarEvent.groupBy({ by: ['session', 'kind'], where: { userId, session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled', 'archived'] } }, _count: { _all: true } }),
     prisma.riskDayState.findMany({ where: { userId, session: { gte: first, lte: last } } }),
     prisma.setupPrediction.groupBy({ by: ['session'], where: { session: { gte: first, lte: last } }, _count: { _all: true } }),
   ])

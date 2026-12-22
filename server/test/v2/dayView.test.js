@@ -7,7 +7,7 @@ function fakePrisma({ feed = [], profile = null, day = null, events = [], predic
     marketFeedState: { findMany: async () => feed },
     setupPrediction: { findMany: async () => predictions, groupBy: async () => [{ session: '2026-12-21', _count: { _all: 4 } }] },
     calendarEvent: {
-      findMany: async () => events,
+      findMany: async () => events, count: async () => 0,
       groupBy: async () => [{ session: '2026-12-21', kind: 'trade', _count: { _all: 2 } }, { session: '2026-12-21', kind: 'idea', _count: { _all: 5 } }],
     },
     alertFire: { findMany: async () => [] }, tradeFill: { findMany: async () => [], count: async () => 0 }, intradayBar: { findMany: async () => [] },

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { SettingsView } from './SettingsView.jsx'
@@ -15,6 +15,10 @@ import { useUrlState } from './urlState.js'
 import { focusBlockFor, symbolOf } from './live.js'
 import { GUIDE, useGuide } from './guide.js'
 import { GuideStrip } from './Gloss.jsx'
+import { BudgetBar, MorningCheckIn, CloseOutRitual } from './Rituals.jsx'
+
+/** Keyboard shortcuts never fire while the user is typing in a field. */
+const isTyping = (el) => Boolean(el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable))
 
 const FEED_POLL_MS = 5_000
 const DAY_POLL_MS = 30_000
@@ -49,14 +53,19 @@ export function CalendarApp() {
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
   const [composing, setComposing] = useState(false) // "+ New idea" form open above the grid
+  const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
       else if (e.key === 'Escape') setAiExpanded(false)
+      // L9: P opens the Pre-Market Check-In on Schedule; never while typing.
+      else if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target) && view === 'schedule') {
+        e.preventDefault(); setRitual('morning')
+      }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [])
+  }, [view])
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
@@ -112,6 +121,10 @@ export function CalendarApp() {
       await reloadAll()
       return r
     },
+    async restore(eventId) {
+      await postV2(`/v2/events/${eventId}/restore`, {})
+      await reloadAll()
+    },
     async cancel(eventId) {
       await delV2(`/v2/events/${eventId}`)
       await reloadAll()
@@ -151,6 +164,8 @@ export function CalendarApp() {
   // Previewing an AI proposal draws on the Schedule grid, so show it.
   function onPreview(p) { setPreview(p); if (p && view !== 'schedule') setView('schedule') }
 
+  const closeRitual = useCallback(() => setRitual(null), [])
+
   function pickDay(date) {
     setUrl({ day: date === todaySession ? null : date })
     setSelectedRaw(null)
@@ -179,8 +194,17 @@ export function CalendarApp() {
               selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
               onShift={(d) => pickDay(d)} preview={preview}
               headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
-                <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
+                <span className="head-actions">
+                  {session === dayData.today && (
+                    <button type="button" className="btn ghost small" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Pre-market check-in (P)</button>
+                  )}
+                  <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
+                </span>
               )}
+              budget={<BudgetBar day={dayData} onWrapUp={() => setRitual('evening')} />}
+              ritual={dayData?.calendar && ritual === 'morning' ? <MorningCheckIn key={`m${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} />
+                : dayData?.calendar && ritual === 'evening' ? <CloseOutRitual key={`e${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} onSelect={setSelected} />
+                  : null}
               tray={<UnscheduledTray key={session} day={dayData} ideas={ideas.data} actions={actions} composing={composing} onCloseCompose={() => setComposing(false)}
                 symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
                 onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />

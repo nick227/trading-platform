@@ -1,6 +1,7 @@
 // Idea Lab I/O (L6): gathers the inputs for generateTray and runs the promotion contract.
 // Past Days history: one year of Alpaca SIP bars per stock (daily + 15-minute; the first 15-minute bar of each
 // session is its opening range), fetched once per stock per session and cached in memory.
+import { riskPerTradeFor } from './riskOverride.js'
 import { generateTray, chaseCheck, pastDayRows, LONG_SHOT_RISK_CAP_CENTS, TIER_LABEL } from './ideaLab.js'
 import { loadChart, previousSession, alpacaBarsFetcher } from './chart.js'
 import { alpacaAssetFetcher, alpacaSnapshotFetcher, backfillBucket } from './symbols.js'
@@ -92,6 +93,7 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
     prisma.marketFeedState.findMany(),
   ])
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: p.riskPerTradeCents })
   const feed = new Map(feedRows.map((r) => [r.symbol, { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }]))
   const ctx = {
     session, now, today: today && Boolean(cal), openAt: cal?.openAt ?? null, closeAt: cal?.closeAt ?? null, previousSession: previousSession(session),
@@ -174,6 +176,7 @@ export async function promoteCard(prisma, { userId, cardId, body = {}, now = new
 
   const profile = await loadRiskProfile(prisma, userId, now)
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: p.riskPerTradeCents })
   const window = checkWindow(session, startAt, endAt, now, p.closeOutMinutesBeforeClose)
   const L = c.levels ?? {}
   const num = (v, d) => (v == null || v === '' ? d : Number(v))

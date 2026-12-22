@@ -22,6 +22,7 @@ import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.
 import { createSnapshotPoller } from './v2/snapshotPoller.js'
 import { allocate, loadDemand } from './v2/streamAllocator.js'
 import { alpacaSnapshotFetcher } from '../../server/src/v2/symbols.js'
+import { sweepStaleDrafts, lastCompletedSession } from '../../server/src/v2/drafts.js'
 
 const WORKER_ID    = `${os.hostname()}-${process.pid}`
 const HEARTBEAT_MS = 5_000
@@ -33,6 +34,8 @@ let v2Feed = null
 let v2Alerts = null
 let v2Poller = null
 let v2AllocTimer = null
+let v2DraftTimer = null
+let v2DraftSweptFor = null
 const healthState = {
   orderWorker: 'starting',
   alpacaRest: 'unknown',
@@ -269,6 +272,18 @@ function startHeartbeat() {
   }
   heartbeatTimer = setInterval(tick, HEARTBEAT_MS)
   tick()
+  // L9 nightly draft sweep: once per completed session, after its close (GET /day also catches a missed run).
+  const sweepDrafts = async () => {
+    const done = lastCompletedSession(new Date())
+    if (done === v2DraftSweptFor) return
+    try {
+      const { archived } = await sweepStaleDrafts(prisma, { now: new Date() })
+      v2DraftSweptFor = done
+      log.info({ session: done, archived: archived.length }, 'v2_drafts_swept')
+    } catch (err) { log.warn({ err: err.message }, 'v2_draft_sweep_failed') }
+  }
+  v2DraftTimer = setInterval(sweepDrafts, 15 * 60_000)
+  sweepDrafts()
 }
 
 // ─── Graceful shutdown ────────────────────────────────────────────────────────
@@ -286,6 +301,7 @@ async function shutdown(signal) {
   v2Alerts?.stop()
   v2Poller?.stop()
   if (v2AllocTimer) clearInterval(v2AllocTimer)
+  if (v2DraftTimer) clearInterval(v2DraftTimer)
   if (v2Feed) await Promise.race([v2Feed.stop(), sleep(2_000)])
   if (orderWorkerPromise) await Promise.race([orderWorkerPromise, sleep(2_000)])
   await prisma.$disconnect()
