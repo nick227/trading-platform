@@ -1,0 +1,87 @@
+/* reset.css — Minimal defaults scoped to .cd-shell so the existing v2 desk stylesheet stays unaffected. */
+
+.cd-shell {
+  box-sizing: border-box;
+  font-family: var(--font-sans);
+  font-size: var(--text-body);
+  line-height: var(--leading-body);
+  color: var(--text-primary);
+  background-color: var(--bg-canvas);
+  color-scheme: light;
+  -webkit-font-smoothing: antialiased;
+}
+
+.cd-shell[data-theme="dark"] {
+  color-scheme: dark;
+}
+
+.cd-shell *,
+.cd-shell *::before,
+.cd-shell *::after {
+  box-sizing: border-box;
+}
+
+.cd-shell h1,
+.cd-shell h2,
+.cd-shell h3,
+.cd-shell h4,
+.cd-shell p,
+.cd-shell ul,
+.cd-shell ol,
+.cd-shell figure {
+  margin: 0;
+}
+
+.cd-shell ul,
+.cd-shell ol {
+  padding-left: var(--space-6);
+}
+
+.cd-shell a {
+  color: inherit;
+  text-decoration: none;
+}
+
+.cd-shell a.cd-link {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  text-decoration-color: var(--border-strong);
+}
+
+.cd-shell a.cd-link:hover {
+  text-decoration-color: var(--text-primary);
+}
+
+.cd-shell button,
+.cd-shell input,
+.cd-shell select,
+.cd-shell textarea {
+  font: inherit;
+  color: inherit;
+}
+
+.cd-shell :focus-visible {
+  outline: var(--border-2) solid var(--accent-green);
+  outline-offset: 2px;
+}
+
+.tabular-nums {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+.cd-mono {
+  font-family: var(--font-mono);
+}
+
+.cd-sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}

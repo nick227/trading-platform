@@ -1,0 +1,51 @@
+/* pages/public.css — Layout adjustments for /about, /pricing, /disclosures, /terms, /privacy, and /status. */
+
+.cd-phase-grid {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-8);
+}
+
+.cd-price-figure {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+  font-size: 2rem;
+  font-weight: 600;
+  letter-spacing: var(--tracking-title);
+  color: var(--text-primary);
+}
+
+.cd-anchor-nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-top: var(--border-1) solid var(--border-hairline);
+  border-bottom: var(--border-1) solid var(--border-hairline);
+  font-size: var(--text-sm);
+  color: var(--text-muted);
+}
+
+.cd-anchor-nav a:hover {
+  color: var(--text-primary);
+}
+
+.cd-session-banner {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  padding-top: var(--space-4);
+  padding-bottom: var(--space-4);
+  border-top: var(--border-1) solid var(--border-hairline);
+  border-bottom: var(--border-1) solid var(--border-hairline);
+}
+
+@media (max-width: 768px) {
+  .cd-phase-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-6);
+  }
+}

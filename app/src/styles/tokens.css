@@ -1,0 +1,104 @@
+/*
+ * tokens.css — Single source of truth for all colors, fonts, spacing, radii, and borders.
+ * Zero raw hex or rgba color literals may appear in any other stylesheet or JSX file.
+ */
+
+:root,
+[data-theme="light"] {
+  --bg-canvas: #F6F7F5;
+  --bg-surface: #FFFFFF;
+  --bg-subtle: #EEF0EC;
+  --border-hairline: #E2E4E0;
+  --border-strong: #C7CBC4;
+
+  --text-primary: #111312;
+  --text-muted: #5B615E;
+  --text-on-accent: #F6F7F5;
+
+  --accent-green: #14533C;
+  --accent-green-hover: #0F3F2D;
+  --accent-green-alt: #0F766E;
+  --accent-green-soft: rgba(20, 83, 60, 0.08);
+
+  --state-amber: #B45309;
+  --state-amber-soft: rgba(180, 83, 9, 0.08);
+  --state-amber-hatch: rgba(180, 83, 9, 0.22);
+
+  --state-red: #991B1B;
+  --state-red-soft: rgba(153, 27, 27, 0.08);
+
+  --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  --text-display: clamp(2.5rem, 5vw, 4.25rem);
+  --text-title: clamp(1.75rem, 3vw, 2.25rem);
+  --text-h2: 1.125rem;
+  --text-lead: 1.125rem;
+  --text-body: 0.9375rem;
+  --text-sm: 0.8125rem;
+  --text-xs: 0.75rem;
+
+  --tracking-display: -0.04em;
+  --tracking-title: -0.03em;
+  --tracking-h2: -0.015em;
+  --tracking-label: 0.02em;
+
+  --leading-display: 1.04;
+  --leading-title: 1.15;
+  --leading-h2: 1.3;
+  --leading-lead: 1.5;
+  --leading-body: 1.6;
+  --leading-sm: 1.5;
+  --leading-mono: 1.4;
+
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-6: 24px;
+  --space-8: 32px;
+  --space-12: 48px;
+  --space-16: 64px;
+
+  --radius-none: 0px;
+  --radius-sm: 2px;
+  --radius-md: 4px;
+  --radius-dot: 9999px;
+
+  --border-1: 1px;
+  --border-2: 2px;
+
+  --nav-height: 64px;
+  --footer-height: 48px;
+  --control-height: 40px;
+  --control-height-sm: 32px;
+
+  --container-1120: 1120px;
+  --container-640: 640px;
+  --container-560: 560px;
+  --container-420: 420px;
+}
+
+[data-theme="dark"] {
+  --bg-canvas: #101211;
+  --bg-surface: #161917;
+  --bg-subtle: #1D211E;
+  --border-hairline: #252A27;
+  --border-strong: #39403C;
+
+  --text-primary: #ECEEEB;
+  --text-muted: #949B97;
+  --text-on-accent: #101211;
+
+  --accent-green: #2F8F6B;
+  --accent-green-hover: #267859;
+  --accent-green-alt: #2F8F6B;
+  --accent-green-soft: rgba(47, 143, 107, 0.14);
+
+  --state-amber: #D97706;
+  --state-amber-soft: rgba(217, 119, 6, 0.14);
+  --state-amber-hatch: rgba(217, 119, 6, 0.28);
+
+  --state-red: #DC5B5B;
+  --state-red-soft: rgba(220, 91, 91, 0.14);
+}

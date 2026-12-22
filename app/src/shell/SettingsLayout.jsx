@@ -1,0 +1,59 @@
+import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { useShellAuth, isAdminUser } from './shellAuth.jsx'
+import { BrandWordmark, ShellFooter } from './PublicLayout.jsx'
+
+export function SettingsLayout({ children, wide = false }) {
+  const { user, logout } = useShellAuth()
+  const navigate = useNavigate()
+
+  const handleLogout = async () => {
+    await logout()
+    navigate('/login')
+  }
+
+  return (
+    <div className="cd-shell" data-theme="light">
+      <header className="cd-topnav">
+        <div className="cd-container-1120 cd-topnav-inner">
+          <BrandWordmark />
+          <div className="cd-row">
+            <Link to="/schedule" className="cd-nav-link">
+              Schedule
+            </Link>
+            <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={handleLogout}>
+              Sign out
+            </button>
+          </div>
+        </div>
+      </header>
+      <main className="cd-main">
+        <div className="cd-container-1120">
+          {wide ? (
+            children
+          ) : (
+            <div className="cd-settings-layout">
+              <nav className="cd-settings-nav" aria-label="Account navigation">
+                <NavLink to="/settings/account" className="cd-settings-nav-link">
+                  Account
+                </NavLink>
+                <NavLink to="/settings/billing" className="cd-settings-nav-link">
+                  Billing
+                </NavLink>
+                <NavLink to="/settings/connections" className="cd-settings-nav-link">
+                  Connections
+                </NavLink>
+                {isAdminUser(user) && (
+                  <NavLink to="/admin" className="cd-settings-nav-link">
+                    Admin
+                  </NavLink>
+                )}
+              </nav>
+              <div className="cd-container-640">{children}</div>
+            </div>
+          )}
+        </div>
+      </main>
+      <ShellFooter />
+    </div>
+  )
+}

@@ -1,0 +1,89 @@
+/* pages/home.css — Single-screen (100svh) hero grid and intraday ruler visual. */
+
+.cd-home-main {
+  flex: 1 0 auto;
+  display: flex;
+  align-items: center;
+  min-height: calc(100svh - var(--nav-height) - var(--footer-height));
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
+}
+
+.cd-home-grid {
+  display: grid;
+  grid-template-columns: 52fr 48fr;
+  align-items: center;
+  gap: var(--space-12);
+}
+
+.cd-home-copy {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-6);
+}
+
+.cd-home-note {
+  max-width: 420px;
+}
+
+.cd-home-visual {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.cd-ruler {
+  width: 100%;
+  max-width: 480px;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cd-ruler-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.cd-ruler-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.cd-ruler-swatch-hatch {
+  display: inline-block;
+  width: 14px;
+  height: 10px;
+  border: var(--border-1) solid var(--state-amber);
+  background-color: var(--state-amber-soft);
+  flex-shrink: 0;
+}
+
+@media (max-width: 768px) {
+  .cd-home-main {
+    min-height: auto;
+    align-items: flex-start;
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-8);
+  }
+
+  .cd-home-grid {
+    grid-template-columns: 1fr;
+    gap: var(--space-8);
+  }
+
+  .cd-home-copy .cd-btn-primary {
+    width: 100%;
+  }
+
+  .cd-ruler {
+    max-width: 100%;
+  }
+}
