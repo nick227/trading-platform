@@ -1,5 +1,6 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { BRAND } from '../../config/brand.js'
 import { AskAiPanel } from '../AskAiPanel.jsx'
 import { selectedIdeaId, previewTarget } from '../askAi.js'
 
@@ -44,7 +45,7 @@ describe('Ask AI panel', () => {
     expect(panel).toHaveTextContent('Window ends1:30 PM12:30 PM')
     expect(panel).toHaveTextContent('54 shares, still risks $98.28 (limit $100)')
     expect(screen.getByLabelText('Impact: Watch')).toBeInTheDocument()
-    expect(panel).toHaveTextContent('From text you pasted — TradeLoom can’t verify it.')
+    expect(panel).toHaveTextContent(`From text you pasted — ${BRAND.name} cannot verify it.`)
     expect(panel).toHaveTextContent('1 statement removed')
     expect(panel).toHaveTextContent('$0.07 / $25 this month')
   })

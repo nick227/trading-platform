@@ -1,0 +1,81 @@
+/* pages/welcome.css — Editorial column and lifecycle schematic for /welcome. */
+
+.cd-welcome-main {
+  flex: 1 0 auto;
+  padding-top: var(--space-12);
+  padding-bottom: var(--space-16);
+  padding-left: var(--space-6);
+  padding-right: var(--space-6);
+}
+
+.cd-welcome-article {
+  max-width: var(--container-640);
+  display: flex;
+  flex-direction: column;
+}
+
+.cd-welcome-figure {
+  margin-top: var(--space-8);
+  padding-top: var(--space-8);
+  padding-bottom: var(--space-8);
+  border-top: var(--border-1) solid var(--border-hairline);
+}
+
+.cd-lifecycle {
+  width: 100%;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cd-lifecycle-svg {
+  width: 100%;
+  height: auto;
+  display: block;
+}
+
+.cd-lifecycle-legend {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: var(--space-4);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  color: var(--text-muted);
+}
+
+.cd-welcome-prose {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+}
+
+.cd-welcome-prose p {
+  font-size: var(--text-body);
+  line-height: 1.65;
+  color: var(--text-primary);
+}
+
+.cd-welcome-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-4);
+}
+
+@media (max-width: 768px) {
+  .cd-welcome-main {
+    padding-top: var(--space-8);
+    padding-bottom: var(--space-12);
+  }
+
+  .cd-welcome-actions {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+
+  .cd-welcome-actions .cd-btn-primary {
+    width: 100%;
+  }
+}

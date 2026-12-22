@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import { get } from '../api/client.js'
 
 const POLL_MS = 2_000
@@ -29,7 +30,7 @@ export function askNotificationPermission() {
 
 function notify(alert) {
   if (!window.Notification || window.Notification.permission !== 'granted') return
-  try { new window.Notification('TradeLoom', { body: alert.sentence, tag: alert.id }) } catch { /* ignore */ }
+  try { new window.Notification(BRAND.name, { body: alert.sentence, tag: alert.id }) } catch { /* ignore */ }
 }
 
 /**

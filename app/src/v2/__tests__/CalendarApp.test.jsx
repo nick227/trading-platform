@@ -209,7 +209,7 @@ describe('v2 calendar shell', () => {
     // block on the grid wears its result.
     const review = await within(screen.getByRole('region', { name: 'Details' })).findByRole('region', { name: 'Review' })
     expect(review).toHaveTextContent('Lost −$110')
-    expect(review).toHaveTextContent('Step back for 5 minutes before arming another block.')
+    expect(review).toHaveTextContent('Post-loss cooldown: new watch alerts pause for 5 minutes.')
     expect(review).toHaveTextContent('10¢ worse') // bought 600.10 vs 600 planned
     fireEvent.click(within(review).getByRole('button', { name: 'Entered late' }))
     fireEvent.change(within(review).getByRole('textbox', { name: 'Note (optional)' }), { target: { value: 'chased the cross' } })
@@ -303,36 +303,25 @@ describe('L2 training wheels', () => {
     vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(420)
   })
 
-  it('shows the one-line guide for the current view until 3 logged trades, and remembers the toggle', async () => {
+  it('shows no GuideStrip, displays the brand name, and links Manual to /welcome', async () => {
     mockApi({ day: { loggedTrades: 0 } })
-    const { unmount } = render(<App />)
-    expect(await screen.findByRole('note', { name: 'Guide for schedule' })).toHaveTextContent('Schedule: plan and size today’s setups.')
-    fireEvent.click(within(screen.getByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Live' }))
-    expect(await screen.findByRole('note', { name: 'Guide for live' })).toHaveTextContent('let it breathe')
-    fireEvent.click(screen.getByRole('button', { name: 'Hide guide' }))
-    expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
-    expect(window.localStorage.getItem('tradeloom.guide')).toBe('off')
-    unmount()
-  })
-
-  it('keeps the guide off after 3 logged trades unless turned on', async () => {
-    mockApi({ day: { loggedTrades: 3 } })
     render(<App />)
-    const show = await screen.findByRole('button', { name: 'Show guide' })
+    const banner = await screen.findByRole('banner')
+    expect(within(banner).getByText('CadenceDesk')).toBeInTheDocument()
+    expect(within(banner).getByRole('link', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
     expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
-    fireEvent.click(show)
-    expect(await screen.findByRole('note', { name: 'Guide for schedule' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Show guide|Hide guide/ })).toBeNull()
   })
 
-  it('Live says what to do when nothing is armed, and explains terms in one sentence', async () => {
+  it('Live explains empty state and defines metrics mechanically on click', async () => {
     window.history.replaceState(null, '', '/?view=live&ticker=SPY')
     mockApi({ day: { loggedTrades: 9 } })
     render(<App />)
     const live = await screen.findByRole('region', { name: 'Live' })
-    expect(await within(live).findByText('Nothing armed yet. Pick a setup from Schedule and click Open in Live, or choose a ticker above to inspect levels.')).toBeInTheDocument()
-    const q = within(live).getByRole('button', { name: /What is this\? Open heat is/ })
+    expect(await within(live).findByText('No active block is selected for this session. Choose a setup in Schedule and select Open in Live, or switch tickers above to inspect price levels.')).toBeInTheDocument()
+    const q = within(live).getByRole('button', { name: /Definition: Open heat is/ })
     fireEvent.click(q)
-    expect(within(live).getByRole('tooltip')).toHaveTextContent('Open heat is what your open trades lose if every get-out hits at once.')
+    expect(within(live).getByRole('tooltip')).toHaveTextContent('Open heat is the combined dollar loss across all open positions if every active stop price is reached.')
   })
 
   it('Schedule says the session is closed after the close-out', async () => {
@@ -532,7 +521,7 @@ describe('L5 Settings and display time zone', () => {
     fireEvent.change(within(risk).getByLabelText('Daily loss limit'), { target: { value: '400' } })
     fireEvent.click(within(risk).getByRole('button', { name: 'Save limits' }))
     await vi.waitFor(() => expect(calls[0]).toEqual({ dailyLossLimitCents: 40_000 }))
-    expect(await within(risk).findByText('Starts Tue, Dec 22 at the open: daily loss limit $400. Today stays at $250 to protect your plan.')).toBeInTheDocument()
+    expect(await within(risk).findByText('Starts Tue, Dec 22 at the open: daily loss limit $400. Today’s active session remains at $250.')).toBeInTheDocument()
     expect(await within(risk).findByText('Starts Tue, Dec 22: Daily loss limit $250 → $400')).toBeInTheDocument()
     fireEvent.click(within(risk).getByRole('button', { name: 'Cancel change' }))
     await vi.waitFor(() => expect(calls[1]).toEqual({ cancelPending: true }))

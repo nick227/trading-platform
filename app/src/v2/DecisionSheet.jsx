@@ -1,6 +1,7 @@
 // The Decision Sheet (decision copy spec §4): everything needed to decide on one idea or planned trade, in the
 // order a person decides. All words come from the sentence engine; the chart's measured levels feed its "why".
 import { useEffect, useRef, useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import { usePolling } from './api.js'
 import { CandleChart } from './CandleChart.jsx'
 import { checklist, explainBlock, headsUp, whyLines, money, positionOf, price as px } from '../../../server/src/v2/explain.js'
@@ -88,7 +89,7 @@ function NewsSection({ symbol, news }) {
                 </li>
               ))}</ul>
             )}
-      <p className="muted tiny">From Alpaca’s news feed. Listed, not judged — TradeLoom doesn’t read headlines for you.</p>
+      <p className="muted tiny">From Alpaca’s news feed. Headlines are listed chronologically without scoring or interpretation.</p>
     </Section>
   )
 }
@@ -294,7 +295,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             {(() => { const s = sizeLong({ ...levels, riskCents: input.riskCents }); return s?.ok ? <><dt>Size</dt><dd>{s.qty} shares · {money(s.notionalCents)} of stock · reward {(s.rewardCents / s.riskCents).toFixed(2)}× risk</dd></> : null })()}
             {v && <><dt>Version</dt><dd>{v.version} · by {v.author}</dd></>}
             <dt>Trigger</dt><dd>{(v?.triggerMode ?? 'cross') === 'bar_close' ? 'a 1-minute candle closes above the buy price' : 'a trade at or above the buy price'}</dd>
-            <dt>Mode</dt><dd>Alerts only — TradeLoom doesn’t buy or sell for you yet</dd>
+            <dt>Mode</dt><dd>Alerts and tracking only — {BRAND.name} does not place or route brokerage orders.</dd>
           </dl>
         </details>
         </>)
