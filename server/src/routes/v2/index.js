@@ -16,7 +16,7 @@ import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
 import { morningView, saveMorning, eveningView, saveEvening, RitualError } from '../../v2/rituals.js'
-import { newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
+import { aeContextFor, newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
 
@@ -174,6 +174,19 @@ export default async function v2Routes(fastify) {
       const v = await adHocSymbol(prisma, { symbol: request.params.symbol, deps: symbolDeps })
       const [caps] = await capabilitiesFor(prisma, [v.symbol], { deps: symbolDeps })
       return { data: caps }
+    } catch (err) { return fail(reply, err) }
+  })
+
+  // Alpha Engine multi-session backdrop (price_range, base_rate_table, market_regime) for /live ContextStrip:
+  // ?symbol=NVDA&session=YYYY-MM-DD. Core 10 only; expanded tickers return covered: false gracefully.
+  fastify.get('/market-context', async (request, reply) => {
+    try {
+      const session = parseSession(request.query?.session)
+      const symbol = normalize(request.query?.symbol)
+      if (!symbol || !(await knownSymbol(prisma, symbol))) {
+        return reply.code(400).send({ error: { code: 'UNKNOWN_SYMBOL', message: 'Unknown stock' } })
+      }
+      return { data: await aeContextFor(symbol, { session }) }
     } catch (err) { return fail(reply, err) }
   })
 
