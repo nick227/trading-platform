@@ -662,6 +662,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ritual-body { display: grid; gap: 6px; }
 .ritual-body .budget-bar { padding: 0; border: 0; }
 .ritual-list { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 3px; }
+.ritual-trades { margin: 0; padding: 0; list-style: none; display: grid; gap: 8px; }
+.ritual-trade { display: grid; gap: 3px; padding-bottom: 6px; border-bottom: 1px solid var(--line); }
+.ritual-trade:last-child { border-bottom: 0; }
 .ritual-tags { display: flex; gap: 6px; flex-wrap: wrap; }
 .ritual-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .ritual-note { display: grid; gap: 4px; font-size: 12px; }

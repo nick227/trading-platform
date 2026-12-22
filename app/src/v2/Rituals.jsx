@@ -6,6 +6,7 @@ import { dollars, longDate } from './format.js'
 import { formatClock, zoneShortLabel } from '../../../server/src/v2/displayTime.js'
 import { budgetReadout, budgetSegments, practiceNote, closeOutText, draftAgeText } from './budgetCopy.js'
 import { Gloss } from './Gloss.jsx'
+import { price as px } from '../../../server/src/v2/explain.js'
 
 const STATE_LABEL = { clean: 'Clean', minor_slip: 'Minor slip', rule_break: 'Rule break', disciplined_wait: 'Watched, no triggers', missed_trigger: 'Buy signal missed', inactive: 'No blocks planned', future_planned: 'Scheduled' }
 const READINESS = [['rested', 'Rested'], ['steady', 'Steady'], ['rushed', 'Rushed'], ['tired', 'Tired'], ['distracted', 'Distracted']]
@@ -38,7 +39,7 @@ export function BudgetBar({ day, onWrapUp }) {
   const note = practiceNote(b)
   const pill = day.session === day.today ? closeOutText(day.closeOutTimer) : null
   const isToday = day.session === day.today
-  const wrap = isToday && !day.ritual?.eveningCompletedAt && (day.closeOutTimer?.wrapUp || day.risk?.locked)
+  const wrap = isToday && !day.ritual?.eveningCompletedAt && !day.ritual?.eveningSkippedAt && (day.closeOutTimer?.wrapUp || day.risk?.locked)
   const override = day.risk?.profileRiskPerTradeCents != null
   return (
     <div className="budget-bar" aria-label="Risk budget">
@@ -97,7 +98,13 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
           {m.releases.some((r) => r.at) && <p className="muted small">Their Sit Out bands are shaded on your grid.</p>}
           <p className="small">{m.earningsChecked ? (m.earnings.length ? `Earnings today: ${m.earnings.map((e) => e.symbol).join(', ')}` : 'No watchlist earnings today.') : 'Earnings not checked.'}</p>
           {m.halfDay && <p className="small">Half day: the market closes at {formatClock(m.halfDay.closeAt)} {zoneShortLabel()}.</p>}
-          {m.carryover && <p className="muted small">Last traded day: {m.carryover.line}{m.carryover.note ? ` · “${m.carryover.note}”` : ''}</p>}
+          {m.carryover && (
+            <div className="muted small">
+              <p>Last traded day, {longDate(m.carryover.session)}: {dollars(m.carryover.realizedPnlCents, { signed: true })} · {m.carryover.tradesTaken} trade{m.carryover.tradesTaken === 1 ? '' : 's'}</p>
+              {m.carryover.trades?.length > 0 && <ul className="ritual-list">{m.carryover.trades.map((line) => <li key={line}>{line}</li>)}</ul>}
+              {m.carryover.note && <p>Your note: “{m.carryover.note}”</p>}
+            </div>
+          )}
           <div className="ritual-actions">
             <button type="button" className="btn primary small" disabled={busy} onClick={async () => { if (await save({ placeSitOutBands: true })) setStep(2) }}>Next</button>
           </div>
@@ -143,6 +150,30 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
   )
 }
 
+const EXIT_LABEL = { stop: 'at your get-out', goal: 'at your goal', manual: 'by hand' }
+const CHECK_IN_LABEL = { followed: 'Followed the plan', late: 'Late', moved_stop: 'Moved the stop', other: 'Other' }
+const cost = (c) => (c > 0 ? `cost ${dollars(c)}` : c < 0 ? `saved ${dollars(-c)}` : 'none')
+
+/** One trade in the wrap-up review: facts from the fills, the bars and the check-in. No grades. */
+function TradeReviewRow({ t }) {
+  const s = t.slippage ?? {}
+  const x = t.excursions
+  const a = t.afterExit
+  return (
+    <li className="ritual-trade">
+      <p className="small"><strong>{t.symbol}</strong> · {t.qty} shares · bought {px(t.buy)}{t.planned?.entry != null ? ` (planned ${px(t.planned.entry)})` : ''}
+        {t.closed ? <> · sold {px(t.sell)} {EXIT_LABEL[s.exitKind] ?? ''} · <span className={t.pnlCents >= 0 ? 'up' : 'down'}>{dollars(t.pnlCents, { signed: true })}</span></> : ' · still open'}</p>
+      <ul className="ritual-list">
+        {s.entry && <li>Entry slippage {cost(s.entry.cents)}{s.exit ? ` · exit slippage ${cost(s.exit.cents)}` : ''} <Gloss term="slippage" /></li>}
+        {x && <li>While you held: best {px(x.best)} (+{dollars(x.mfe.cents)}), worst {px(x.worst)} (−{dollars(x.mae.cents)}) <Gloss term="mfeMae" /></li>}
+        {a?.high && a.high.perShare > 0 && <li>After you sold: up to {px(a.high.price)} within {a.minutes} min ({dollars(a.high.cents, { signed: true })} on your shares){a.close ? `, closed at ${px(a.close.price)}` : ''}</li>}
+        {a && !(a.high?.perShare > 0) && a.close && <li>After you sold: it didn’t trade above your sale in the next {a.minutes} min; closed at {px(a.close.price)}</li>}
+        {t.checkIn ? <li>Check-in: {CHECK_IN_LABEL[t.checkIn] ?? t.checkIn}{t.note ? ` · “${t.note}”` : ''}</li> : t.closed && <li className="muted">No check-in yet</li>}
+      </ul>
+    </li>
+  )
+}
+
 /** Close-Out Ritual: resolve open items → process review → carry drafts and close the desk. */
 export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
   useEsc(onClose)
@@ -159,11 +190,13 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
     await postV2(`/v2/rituals/${session}/evening`, { note: note || null, carry, complete: true })
     setClosed(true); await onChanged()
   })
+  const skip = () => run(async () => { await postV2(`/v2/rituals/${session}/evening`, { skip: true }); await onChanged() }).then((ok) => { if (ok) onClose() })
   return (
     <section className="ritual" aria-label="Close-out ritual">
       <div className="ritual-head">
         <h3>Wrap up · {longDate(session)}</h3>
         <Steps step={step} labels={['Open items', 'Review', 'Drafts']} />
+        <button type="button" className="btn ghost small" disabled={busy} onClick={skip}>Skip for today</button>
         <button type="button" className="btn ghost small" onClick={onClose}>Close</button>
       </div>
       {!e && <p className="muted small">{view.error ? 'Couldn’t load the wrap-up.' : 'Loading…'}</p>}
@@ -184,6 +217,11 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
           {e.process?.state
             ? <p className="small"><strong>{STATE_LABEL[e.process.state] ?? e.process.state}</strong>{e.process.reasons.length ? ` · ${e.process.reasons.join(', ')}` : ''}</p>
             : <p className="small">No trades today.</p>}
+          {e.trades?.length > 0 && (
+            <ul className="ritual-trades" aria-label="Today’s trades">
+              {e.trades.map((t) => <TradeReviewRow key={t.id} t={t} />)}
+            </ul>
+          )}
           <ul className="ritual-list">
             <li>P&amp;L {dollars(e.realizedPnlCents, { signed: true })} · {e.tradesTaken} trade{e.tradesTaken === 1 ? '' : 's'}</li>
             {e.process?.tiltTaxCents > 0 && <li>Tilt Tax {dollars(e.process.tiltTaxCents)} <Gloss term="tilt" /></li>}

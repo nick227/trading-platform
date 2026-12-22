@@ -6,6 +6,8 @@ import { macroFor } from './macro.js'
 import { processMonth } from './processMonth.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { carryDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
+import { tradeDigest } from './review.js'
+import { sessionBars } from './chart.js'
 
 export class RitualError extends Error {
   constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
@@ -29,17 +31,35 @@ function upsert(prisma, userId, session, data) {
   return prisma.sessionRitual.upsert({ where: { userId_session: { userId, session } }, create: { userId, session, ...data }, update: data })
 }
 
-/** The previous traded day's one-line carryover: process state, Tilt Tax and the note left that evening. */
-async function carryover(prisma, { userId, session, now, profile }) {
+/**
+ * The session's trades, one digest each: planned vs actual, slippage, MFE / MAE, the check-in and what the price did
+ * after the sale. Uses stored minute bars only (no fetching); without bars the excursion facts are simply absent.
+ */
+export async function sessionTrades(prisma, { userId, session, barsFor = (symbol) => sessionBars(prisma, symbol, session) }) {
+  const fills = await prisma.tradeFill.findMany({ where: { userId, session }, orderBy: { filledAt: 'asc' } })
+  if (!fills.length) return []
+  const ids = [...new Set(fills.map((f) => f.eventId))]
+  const events = await prisma.calendarEvent.findMany({ where: { id: { in: ids }, userId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
+  const bars = new Map()
+  for (const symbol of new Set(events.map((e) => e.symbol))) bars.set(symbol, await barsFor(symbol).catch(() => null))
+  return events
+    .map((e) => tradeDigest({ ...e, current: e.versions?.[0] ?? null,
+      fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })) },
+    { bars: bars.get(e.symbol)?.length ? bars.get(e.symbol) : null }))
+    .filter(Boolean)
+    .sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)))
+}
+
+/** The previous traded day's recap: P&L, one fact line per trade, and the note left that evening. No score. */
+async function carryover(prisma, { userId, session }) {
   const prev = await prisma.riskDayState.findFirst({ where: { userId, session: { lt: session }, tradesTaken: { gt: 0 } }, orderBy: { session: 'desc' } })
   if (!prev) return null
-  const [days, ritual] = await Promise.all([
-    processMonth(prisma, { userId, first: prev.session, last: prev.session, today: session, now, profile }),
+  const [trades, ritual] = await Promise.all([
+    sessionTrades(prisma, { userId, session: prev.session }),
     loadRitual(prisma, { userId, session: prev.session }),
   ])
-  const d = days[prev.session]
-  return { session: prev.session, processState: d?.processState ?? null, line: d?.tooltipProcess ?? null,
-    tiltTaxCents: d?.tiltTaxCents ?? 0, note: ritual?.sessionNote ?? null }
+  return { session: prev.session, realizedPnlCents: prev.realizedPnlCents ?? 0, tradesTaken: prev.tradesTaken,
+    trades: trades.map((t) => t.line), note: ritual?.sessionNote ?? null }
 }
 
 /** Everything the Pre-Market Check-In shows. */
@@ -59,7 +79,7 @@ export async function morningView(prisma, { userId, session, now = new Date(), e
       maxConsecutiveLosses: p.maxConsecutiveLosses, closeOutMinutesBeforeClose: p.closeOutMinutesBeforeClose,
       closeOutAt: cal ? new Date(Date.parse(cal.closeAt) - p.closeOutMinutesBeforeClose * 60_000).toISOString() : null,
       pendingEffectiveSession: profile?.pendingEffectiveSession ?? null },
-    carryover: await carryover(prisma, { userId, session, now, profile }),
+    carryover: await carryover(prisma, { userId, session }),
   }
 }
 
@@ -109,6 +129,7 @@ export async function eveningView(prisma, { userId, session, now = new Date() })
     process: day ? { state: day.processState, reasons: day.processReasons ?? [], line: day.tooltipProcess ?? null,
       tiltTaxCents: day.tiltTaxCents ?? 0, unpaidRiskCents: day.unpaidRiskCents ?? 0 } : null,
     realizedPnlCents: state?.realizedPnlCents ?? 0, tradesTaken: state?.tradesTaken ?? 0,
+    trades: await sessionTrades(prisma, { userId, session }),
     drafts: events.filter((e) => e.state === 'unscheduled' && e.predictionId == null).map((e) => ({
       id: e.id, symbol: e.symbol, title: e.title ?? null, ...draftAge(e, { today, after }),
     })),
@@ -127,6 +148,7 @@ export async function saveEvening(prisma, { userId, session, body = {}, now = ne
   let carried = null
   if (Array.isArray(body.carry) && body.carry.length) carried = await carryDrafts(prisma, { userId, eventIds: body.carry.map(String), session })
   if (body.complete === true) data.eveningCompletedAt = now
+  if (body.skip === true) data.eveningSkippedAt = now
   const ritual = await upsert(prisma, userId, session, data)
   return { ritual, carried }
 }
