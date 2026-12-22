@@ -115,7 +115,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function AskAiPanel({ selected = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, preview = null, onPreview = () => {}, onChanged = () => {} }) {
+export function AskAiPanel({ selected = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const th = usePolling(session ? '/v2/ai/thread' : null, { session }, 0)
   const [text, setText] = useState('')
@@ -140,6 +140,14 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
       onChanged()
     } catch (e) { setError(e.message) } finally { setSending(null) }
   }
+
+  // A request from another view (News triage): send it once, quietly.
+  const handled = useRef(null)
+  useEffect(() => {
+    if (!request || handled.current === request.id || !enabled) return
+    handled.current = request.id
+    send({ message: request.message, action: request.action, selectedId: request.selectedId })
+  }, [request, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
   const risk = day?.risk
@@ -170,9 +178,9 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
           {usage.data?.model && <span className="muted">{usage.data.model}</span>}
         </div>
       )}
-      <div className="ai-body">
+      <div className="ai-body" ref={listRef}>
         {!enabled && !usage.loading && <p className="muted small">Ask AI is off right now. When it’s on, suggestions come back as Before → After cards you can preview on the calendar, then Apply or Ignore.</p>}
-        {turns.length > 0 && <ol className="ai-thread" ref={listRef}>{turns.map((t) => <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />)}</ol>}
+        {turns.length > 0 && <ol className="ai-thread">{turns.map((t) => <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />)}</ol>}
         {sending && <p className="ai-user pending">{sending}</p>}
         {sending && <p className="muted small" role="status">Reading the plan and checking the numbers…</p>}
         <div className="starters">

@@ -29,16 +29,18 @@ export class NewsError extends Error {
   constructor(message, code, statusCode) { super(message); this.code = code; this.statusCode = statusCode }
 }
 
-/** Headlines for one stock over the last `hours`, newest first. */
+/** Headlines for one stock — or every stock on the desk with symbol 'ALL' — over the last `hours`, newest first. */
 export async function newsFor(symbol, { now = new Date(), hours = 48, limit = 8, fetchImpl = fetch, credentials = null, ttlMs = 5 * 60_000 } = {}) {
-  if (!UNIVERSE.includes(symbol)) throw new NewsError('Unknown stock', 'UNKNOWN_SYMBOL', 400)
+  const all = symbol === 'ALL'
+  if (!all && !UNIVERSE.includes(symbol)) throw new NewsError('Unknown stock', 'UNKNOWN_SYMBOL', 400)
+  if (all) limit = 50 // Alpaca's page size; one call covers the whole desk
   const key = `${symbol}:${hours}:${limit}`
   const hit = newsCache.get(key)
   if (hit && now.getTime() - hit.at < ttlMs) return hit.value
   const creds = credentials ?? (await import('../../../worker/src/market/marketCredentials.js')).getMarketDataCredentials()
   if (!creds) throw new NewsError('News isn’t connected', 'NO_CREDENTIALS', 503)
   const start = new Date(now.getTime() - hours * HOUR).toISOString()
-  const url = `${NEWS_URL}?${new URLSearchParams({ symbols: symbol, start, limit: String(limit), sort: 'desc' })}`
+  const url = `${NEWS_URL}?${new URLSearchParams({ symbols: all ? UNIVERSE.join(',') : symbol, start, limit: String(limit), sort: 'desc' })}`
   let res
   try {
     res = await fetchImpl(url, { headers: { 'APCA-API-KEY-ID': creds.apiKey, 'APCA-API-SECRET-KEY': creds.apiSecret }, signal: AbortSignal.timeout(8000) })
@@ -51,7 +53,9 @@ export async function newsFor(symbol, { now = new Date(), hours = 48, limit = 8,
     symbol, source: 'alpaca', fetchedAt: now.toISOString(), window: { from: start, to: now.toISOString() },
     items: (body.news ?? []).map((x) => ({
       id: String(x.id), headline: x.headline, summary: (x.summary ?? '').slice(0, 280) || null,
-      source: x.source || null, url: x.url || null, publishedAt: x.created_at, symbols: x.symbols ?? [],
+      source: x.source || null, url: x.url || null, publishedAt: x.created_at,
+      // Only the desk's own tickers: a headline tagged with twenty symbols shouldn't read as being about all of them.
+      symbols: (x.symbols ?? []).filter((s) => UNIVERSE.includes(s)),
     })),
   }
   newsCache.set(key, { at: now.getTime(), value })

@@ -1,38 +1,136 @@
-// News (L0): a quiet reader for the active ticker's last 48 hours of Alpaca headlines, out of the chart's way.
-// Each headline can jump to Live for that ticker. L3 adds every ticker at once, earnings dates and the macro backdrop.
+// News (L3): a calm reader for the last 24–48 hours of Alpaca headlines across the desk's tickers (or just the
+// active one), with upcoming earnings dates and a measured market backdrop beside it. Headlines are listed, not
+// judged. Each one can jump to Live for its ticker; a headline touching a scheduled ticker gets a quiet
+// "Triage in Ask AI" chip that sends it to the docked rail (never expands it).
+import { useState } from 'react'
 import { usePolling } from './api.js'
+import { price } from './format.js'
+import { Gloss } from './Gloss.jsx'
+import { EARNINGS_AHEAD_DAYS, earningsList, scheduledByTicker } from './news.js'
 
 const ctWhen = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' })
+const dayLabel = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+const pct = (a, b) => (a != null && b ? (a / b - 1) * 100 : null)
+const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`)
+const STATE_LABEL = { in_trade: 'In trade', watching: 'Watching', planned: 'Planned' }
+function Backdrop({ day, backdrop }) {
+  const rows = backdrop.data?.symbols ?? []
+  const feed = new Map((day?.feed?.symbols ?? []).map((s) => [s.symbol, s]))
+  const today = day?.session === day?.today
+  return (
+    <section className="news-side" aria-label="Market backdrop">
+      <h3>Market backdrop</h3>
+      {backdrop.loading && !backdrop.data ? <p className="muted small">Loading…</p>
+        : !rows.some((r) => r.previousClose != null) ? <p className="muted small">Daily history isn’t available right now.</p>
+          : (
+            <table className="backdrop">
+              <thead><tr><th /><th>Last</th><th>vs prior close</th><th>5 days <Gloss term="fiveDayMove" /></th></tr></thead>
+              <tbody>
+                {rows.map((r) => {
+                  const last = today ? feed.get(r.symbol)?.lastPrice ?? null : null
+                  const d1 = pct(last, r.previousClose)
+                  const d5 = pct(r.previousClose, r.fiveDayAgoClose)
+                  return (
+                    <tr key={r.symbol}>
+                      <th scope="row">{r.symbol}</th>
+                      <td>{last != null ? price(last) : <span className="muted">{price(r.previousClose)}</span>}</td>
+                      <td className={d1 > 0 ? 'up' : d1 < 0 ? 'down' : ''}>{signedPct(d1)}</td>
+                      <td className={d5 > 0 ? 'up' : d5 < 0 ? 'down' : ''}>{signedPct(d5)}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          )}
+      <p className="muted tiny">
+        {rows[0]?.previousSession ? `Prior close ${dayLabel(rows[0].previousSession)}; 5 days from ${dayLabel(rows[0].fiveDayFrom)}. ` : ''}
+        Last price is IEX during the session. Scheduled releases (jobs, inflation, the Fed) come with the macro calendar.
+      </p>
+    </section>
+  )
+}
 
-export function NewsView({ ticker, symbols, onTicker, onOpenLive }) {
-  const news = usePolling(ticker ? '/v2/news' : null, { symbol: ticker }, 5 * 60_000)
+function Earnings({ day, scheduled }) {
+  const list = earningsList(day)
+  return (
+    <section className="news-side" aria-label="Upcoming earnings">
+      <h3>Earnings · next {EARNINGS_AHEAD_DAYS} days</h3>
+      {list == null ? <p className="muted small">Couldn’t check earnings dates just now.</p>
+        : list.length === 0 ? <p className="muted small">None of the desk’s tickers report in the next {EARNINGS_AHEAD_DAYS} days.</p>
+          : (
+            <ul className="earnings-list">
+              {list.map((i) => (
+                <li key={`${i.symbol}${i.date}`} className={scheduled.has(i.symbol) ? 'scheduled' : ''}>
+                  <span className="sym">{i.symbol}</span>
+                  <span>{i.days === 0 ? 'Today' : i.days < 0 ? `Reported ${dayLabel(i.date)}` : `${dayLabel(i.date)} · ${i.days} day${i.days === 1 ? '' : 's'}`}</span>
+                  {scheduled.has(i.symbol) && <span className="muted tiny">{STATE_LABEL[scheduled.get(i.symbol).state]} today</span>}
+                </li>
+              ))}
+            </ul>
+          )}
+      <p className="muted tiny">From Alpha Engine (FMP calendar). Time of day isn’t given.</p>
+    </section>
+  )
+}
+
+export function NewsView({ day, ticker, onOpenLive, onTriage }) {
+  const [scope, setScope] = useState('all')
+  const [hours, setHours] = useState(48)
+  const sym = scope === 'all' ? 'ALL' : ticker
+  const news = usePolling(sym ? '/v2/news' : null, { symbol: sym, hours }, 5 * 60_000)
+  const backdrop = usePolling(day?.session ? '/v2/backdrop' : null, { session: day?.session }, 0)
+  const usage = usePolling('/v2/ai/usage', {}, 60_000)
+  const aiOn = Boolean(usage.data?.enabled)
+  const scheduled = scheduledByTicker(day)
   const items = news.data?.items ?? []
   return (
     <section className="panel news" aria-label="News">
-      <div className="ticker-tabs" role="tablist" aria-label="Ticker">
-        {symbols.map((s) => (
-          <button key={s} type="button" role="tab" aria-selected={s === ticker} className={s === ticker ? 'on' : ''} onClick={() => onTicker(s)}><span className="sym">{s}</span></button>
-        ))}
+      <div className="news-toolbar">
+        <div className="seg small" role="group" aria-label="Which headlines">
+          <button type="button" aria-pressed={scope === 'all'} className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All tickers</button>
+          <button type="button" aria-pressed={scope === 'one'} className={scope === 'one' ? 'on' : ''} onClick={() => setScope('one')} disabled={!ticker}>{ticker ?? 'Ticker'}</button>
+        </div>
+        <div className="seg small" role="group" aria-label="How far back">
+          {[24, 48].map((h) => <button key={h} type="button" aria-pressed={hours === h} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{h}h</button>)}
+        </div>
+        <span className="muted small">From Alpaca’s news feed. Listed, not judged.</span>
       </div>
-      <div className="panel-head stacked">
-        <h2>{ticker ? `${ticker} headlines · last 48 hours` : 'Headlines'}</h2>
-        <span className="muted small">From Alpaca’s news feed. Listed, not judged — TradeLoom doesn’t read headlines for you.</span>
-      </div>
-      <div className="news-body">
-        {!ticker ? <p className="muted">Pick a ticker.</p>
-          : news.loading && !news.data ? <p className="muted">Checking headlines…</p>
+      <div className="news-layout">
+        <div className="news-body" aria-label="Headlines">
+          {news.loading && !news.data ? <p className="muted">Checking headlines…</p>
             : news.error && !news.data ? <p className="muted">Couldn’t check headlines just now.</p>
-              : items.length === 0 ? <p className="muted">No {ticker} headlines in the last 48 hours.</p>
+              : items.length === 0 ? <p className="empty-hint">No {scope === 'all' ? 'desk' : ticker} headlines in the last {hours} hours.</p>
                 : (
-                  <ul className="news-reader">{items.map((n) => (
-                    <li key={n.id}>
-                      <span className="muted tiny">{ctWhen(n.publishedAt)} CT{n.source ? ` · ${n.source}` : ''}</span>
-                      {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener">{n.headline}</a> : <span>{n.headline}</span>}
-                      {n.summary && <p className="muted small">{n.summary}</p>}
-                      <button type="button" className="btn ghost small" onClick={() => onOpenLive(ticker)}>Open {ticker} in Live</button>
-                    </li>
-                  ))}</ul>
+                  <ul className="news-reader">{items.map((n) => {
+                    const tags = n.symbols?.length ? n.symbols : (scope === 'one' ? [ticker] : [])
+                    const hit = tags.find((s) => scheduled.has(s))
+                    return (
+                      <li key={n.id} className={hit ? 'touches-plan' : ''}>
+                        <span className="news-meta muted tiny">
+                          {ctWhen(n.publishedAt)} CT{n.source ? ` · ${n.source}` : ''}
+                          {tags.map((s) => (
+                            <span key={s} className={`news-tag${scheduled.has(s) ? ` tag-${scheduled.get(s).state}` : ''}`} title={scheduled.has(s) ? `${STATE_LABEL[scheduled.get(s).state]} today` : undefined}>{s}</span>
+                          ))}
+                        </span>
+                        {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener">{n.headline}</a> : <span className="headline">{n.headline}</span>}
+                        {n.summary && <p className="muted small">{n.summary}</p>}
+                        <div className="news-actions">
+                          {tags.slice(0, 3).map((s) => (
+                            <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} in Live</button>
+                          ))}
+                          {hit && aiOn && (
+                            <button type="button" className="ai-chip" onClick={() => onTriage({ symbol: hit, eventId: scheduled.get(hit).eventId, headline: n.headline })}>Triage in Ask AI</button>
+                          )}
+                        </div>
+                      </li>
+                    )
+                  })}</ul>
                 )}
+        </div>
+        <aside className="news-aside">
+          <Earnings day={day} scheduled={scheduled} />
+          <Backdrop day={day} backdrop={backdrop} />
+        </aside>
       </div>
     </section>
   )

@@ -97,3 +97,14 @@ describe('past 5-session moves (measured history)', () => {
     expect(m.windows).toBe(250)
   })
 })
+
+describe('L3 backdrop', () => {
+  it('gives SPY/QQQ/IWM the previous close and the close five sessions back, from daily bars', async () => {
+    const { loadBackdrop } = await import('../../src/v2/chart.js')
+    const days = Array.from({ length: 25 }, (_, i) => ({ t: new Date(Date.UTC(2026, 10, 20 + i)).toISOString(), h: 101 + i, l: 99 + i, c: 100 + i }))
+    const fetchBars = async ({ timeframe }) => (timeframe === '1Day' ? days : [])
+    const r = await loadBackdrop({ session: '2026-12-30', fetchBars })
+    expect(r.symbols.map((s) => s.symbol)).toEqual(['SPY', 'QQQ', 'IWM'])
+    expect(r.symbols[0]).toMatchObject({ previousClose: 124, previousSession: '2026-12-14', fiveDayAgoClose: 120, fiveDayFrom: '2026-12-10', fiveDayHigh: 125, fiveDayLow: 119 })
+  })
+})

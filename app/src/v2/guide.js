@@ -9,6 +9,7 @@ export const GLOSS = Object.freeze({
   mfeMae: 'MFE is the best price reached while you held; MAE is the worst. Together they show what you captured and what you sat through.',
   fiveDay: 'The lowest low and highest high of the five sessions before this one.',
   typicalDay: 'The average distance from a day’s high to its low over the last 20 sessions.',
+  fiveDayMove: 'How far the close moved over the last five sessions: the prior close against the close five sessions before it.',
   stepBack: 'After a losing exit, new watching waits five minutes so the next trade isn’t a reaction to the last one.',
 })
 
