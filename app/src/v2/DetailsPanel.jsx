@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price } from './format.js'
+import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price, minutesLabel, zoneLabel } from './format.js'
 import { budgetText } from './TopBar.jsx'
 import { gamePlanRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
@@ -19,7 +19,7 @@ function PriceList({ today }) {
   return (
     <details className="card">
       <summary>Live prices · {today.marketOpen ? FEED_LABEL[today.feed.overall] : 'Market closed'}</summary>
-      <p className="muted small">{today.marketOpen ? FEED_SENTENCE[today.feed.overall] : 'Live prices stream 7 AM – 4 PM CT on trading days.'}</p>
+      <p className="muted small">{today.marketOpen ? FEED_SENTENCE[today.feed.overall] : `Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days.`}</p>
       <ul className="feed-list">
         {today.feed.symbols.map((s) => (
           <li key={s.symbol}>
@@ -159,7 +159,7 @@ function ReportDetails({ block, day }) {
         {isIdeas ? (
           <div className="card">
             <p>{ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} published for this day.` : 'No ideas were published for this day.'}</p>
-            <p className="muted small">Results get a Quick check at 3:00 PM CT on live prices, then an Official check about 3:20 PM CT on full-market data.</p>
+            <p className="muted small">Results get a Quick check at {minutesLabel(900)} {zoneLabel()} on live prices, then an Official check about {minutesLabel(920)} {zoneLabel()} on full-market data.</p>
           </div>
         ) : (
           <>

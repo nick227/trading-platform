@@ -3,7 +3,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { liveChartModel, PAD } from './liveChart.js'
 import { smoothPath } from './expectedPath.js'
-import { minutesLabel, ctMinutes, price } from './format.js'
+import { minutesLabel, ctMinutes, price, zoneLabel } from './format.js'
 
 function useSize(ref) {
   const [size, setSize] = useState({ width: 0, height: 0 })
@@ -88,7 +88,7 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
           ))}
           {m.now != null && <line className="now" x1={m.now} x2={m.now} y1={PAD.top} y2={PAD.top + m.plotH} />}
           {m.pills.map((p) => <Pill key={p.k} p={p} width={m.width} />)}
-          <text x={PAD.left + 4} y={PAD.top + 12} className="axis-label">{m.size}-minute candles · CT</text>
+          <text x={PAD.left + 4} y={PAD.top + 12} className="axis-label">{m.size}-minute candles · {zoneLabel()}</text>
         </svg>
       )}
     </div>

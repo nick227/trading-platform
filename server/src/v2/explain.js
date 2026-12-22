@@ -6,9 +6,9 @@
 // Honesty rules: a "why" line only claims a level is measured when it matches the measured value; a moving
 // level is never shown as a fixed trigger; nothing says TradeLoom buys or sells while it only sends alerts.
 import { sizeLong } from './risk.js'
+import { formatClock, zoneShortLabel } from './displayTime.js'
 
 const SAME = 0.011 // dollars: a level "is" a measured level when within about a cent
-const CT = new Intl.DateTimeFormat('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
 const WEEKDAY = new Intl.DateTimeFormat('en-US', { timeZone: 'UTC', weekday: 'long' })
 
 export const SETUP_NAMES = Object.freeze({
@@ -20,7 +20,7 @@ export const MOVING_LEVEL = new Set(['vwap_reclaim'])
 const SKIP_LABEL = { news: 'news', chop: 'choppy', late: 'too late', other: 'other' }
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
-export const clock = (at) => CT.format(new Date(at)).replace(/:00(?= [AP]M)/, '')
+export const clock = (at) => formatClock(at).replace(/:00(?= [AP]M)/, '')
 export const price = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 export function money(cents, { signed = false } = {}) {
   const abs = Math.abs(Math.round(cents))
@@ -291,7 +291,7 @@ export function whyLines(input) {
 export function headsUp(input) {
   const n = normalize(input)
   const notes = []
-  if (n.earlyClose && n.closeAt) notes.push(`Half day — the market closes at ${clock(n.closeAt)} CT.`)
+  if (n.earlyClose && n.closeAt) notes.push(`Half day — the market closes at ${clock(n.closeAt)} ${zoneShortLabel()}.`)
   if (n.openAt && n.start < Date.parse(n.openAt) + 15 * 60_000) notes.push('Starts in the first 15 minutes after the open, when prices swing the most.')
   if (n.marketOpen && n.live && n.live.state !== 'LIVE') notes.push('Prices are delayed right now — alerts won’t fire until they’re live.')
   if (n.entry && n.stop && (n.entry - n.stop) / n.entry < 0.003) notes.push(`The get-out price is very close (${(((n.entry - n.stop) / n.entry) * 100).toFixed(1)}%) — normal wiggles can reach it.`)

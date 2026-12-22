@@ -4,6 +4,7 @@ import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
 import { UNIVERSE } from './feedState.js'
+import { loadRiskProfile } from './settings.js'
 
 export class EventError extends Error {
   constructor(message, code, statusCode = 400, reasons = null) { super(message); this.code = code; this.statusCode = statusCode; this.reasons = reasons }
@@ -32,10 +33,10 @@ const LIMIT_TEXT = {
 
 async function riskContext(prisma, userId, session) {
   const [profile, day] = await Promise.all([
-    prisma.riskProfile.findUnique({ where: { userId } }),
+    loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
-  return { profile, day, riskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents }
+  return { profile, day, riskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents, closeOutMin: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose }
 }
 
 function sizeFor(levels, riskCents) {
@@ -108,7 +109,8 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
   if (changes && 'thesis' in changes) eventData.thesis = text(changes.thesis, THESIS_MAX, 'The note')
   if (changes && 'windowEndAt' in changes && changes.windowEndAt != null) {
     const end = new Date(changes.windowEndAt)
-    const closeOut = simulationSession(event.session) ? Date.parse(simulationSession(event.session).closeAt) - 5 * 60_000 : null
+    const { closeOutMin } = await riskContext(prisma, userId, event.session)
+    const closeOut = simulationSession(event.session) ? Date.parse(simulationSession(event.session).closeAt) - closeOutMin * 60_000 : null
     if (!(end > new Date(current.windowStartAt))) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
     if (closeOut != null && end.getTime() > closeOut) throw new EventError('The window can’t run past the close-out', 'BAD_WINDOW')
     data.windowEndAt = end
@@ -191,12 +193,12 @@ function tradingSession(session) {
 }
 
 /** Window rules for a block on the grid: inside the regular session, ends by the close-out, not already over. */
-export function checkWindow(session, startAt, endAt, now = new Date()) {
+export function checkWindow(session, startAt, endAt, now = new Date(), closeOutMin = CLOSE_OUT_MIN) {
   if (startAt == null || endAt == null) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
   const start = new Date(startAt); const end = new Date(endAt)
   if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
   const cal = tradingSession(session)
-  const closeOut = Date.parse(cal.closeAt) - CLOSE_OUT_MIN * 60_000
+  const closeOut = Date.parse(cal.closeAt) - closeOutMin * 60_000
   if (start.getTime() < Date.parse(cal.openAt)) throw new EventError('The window has to start after the open', 'WINDOW_OUTSIDE_SESSION')
   if (!(end > start)) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
   if (end.getTime() > closeOut) throw new EventError('The window can’t run past the close-out', 'WINDOW_PAST_CLOSEOUT')
@@ -225,11 +227,11 @@ export async function createCustom(prisma, { userId, body = {}, now = new Date()
   const thesis = text(body.thesis, THESIS_MAX, 'The note')
   const triggerMode = body.triggerMode ?? 'cross'
   if (!['cross', 'bar_close'].includes(triggerMode)) throw new EventError('Unknown trigger', 'BAD_TRIGGER')
+  const { riskCents, closeOutMin } = await riskContext(prisma, userId, session)
   let window = { start: null, end: null }
-  if (state === 'planned') window = checkWindow(session, body.windowStartAt, body.windowEndAt, now)
-  else if (body.windowStartAt != null || body.windowEndAt != null) window = checkWindow(session, body.windowStartAt, body.windowEndAt, new Date(0))
+  if (state === 'planned') window = checkWindow(session, body.windowStartAt, body.windowEndAt, now, closeOutMin)
+  else if (body.windowStartAt != null || body.windowEndAt != null) window = checkWindow(session, body.windowStartAt, body.windowEndAt, new Date(0), closeOutMin)
   const levels = levelsFrom(body, { entryPrice: null, stopPrice: null, goalPrice: null })
-  const { riskCents } = await riskContext(prisma, userId, session)
   const { qty, sizing } = sizeFor(levels, riskCents)
   if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   const event = await prisma.calendarEvent.create({
@@ -256,9 +258,9 @@ export async function scheduleBlock(prisma, { userId, eventId, body = {}, now = 
   if (body.windowStartAt == null || body.windowEndAt == null) throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
   const session = simulationSessionDateAt(new Date(body.windowStartAt).toISOString())
   if (session < todaySession(now)) throw new EventError('That day is already over', 'PAST_SESSION')
-  const window = checkWindow(session, body.windowStartAt, body.windowEndAt, now)
+  const { riskCents, closeOutMin } = await riskContext(prisma, userId, session)
+  const window = checkWindow(session, body.windowStartAt, body.windowEndAt, now, closeOutMin)
   const levels = levelsFrom(body, { entryPrice: n(current?.entryPrice), stopPrice: n(current?.stopPrice), goalPrice: n(current?.goalPrice) })
-  const { riskCents } = await riskContext(prisma, userId, session)
   const { qty, sizing } = sizeFor(levels, riskCents)
   if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   const next = await prisma.calendarEventVersion.create({

@@ -1,4 +1,4 @@
-import { dollars, FEED_LABEL, FEED_SENTENCE } from './format.js'
+import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { useAuth } from './auth.jsx'
 import { VIEWS } from './urlState.js'
 
@@ -19,7 +19,7 @@ export function stepBackText(risk, now) {
   if (!risk?.cooldownUntil || risk.locked) return null
   const until = Date.parse(risk.cooldownUntil)
   if (!(until > Date.parse(now ?? Date.now()))) return null
-  return `Step back · new watching at ${new Date(until).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })}`
+  return `Step back · new watching at ${ctTime(until)}`
 }
 
 export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol, guideOn = false, onToggleGuide = null }) {
@@ -54,7 +54,7 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
       <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
       {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
       {today && !today.marketOpen && !error ? (
-        <div className="feed-pill feed-CLOSED" title="Live prices stream 7 AM – 4 PM CT on trading days"><span className="dot" />Market closed</div>
+        <div className="feed-pill feed-CLOSED" title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}><span className="dot" />Market closed</div>
       ) : (
         <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
           <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
@@ -63,6 +63,8 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
       {onToggleGuide && (
         <button type="button" className={`btn ghost small guide-toggle${guideOn ? ' on' : ''}`} aria-pressed={guideOn} onClick={onToggleGuide}>{guideOn ? 'Hide guide' : 'Show guide'}</button>
       )}
+      <button type="button" className={`btn ghost small settings-btn${view === 'settings' ? ' on' : ''}`} aria-label="Settings" title="Settings: limits, time zone, watchlist"
+        aria-pressed={view === 'settings'} onClick={() => onView(view === 'settings' ? 'schedule' : 'settings')}>⚙</button>
       <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>
     </header>
   )

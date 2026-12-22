@@ -10,13 +10,14 @@ export const GLOSS = Object.freeze({
   fiveDay: 'The lowest low and highest high of the five sessions before this one.',
   typicalDay: 'The average distance from a day’s high to its low over the last 20 sessions.',
   fiveDayMove: 'How far the close moved over the last five sessions: the prior close against the close five sessions before it.',
-  stepBack: 'After a losing exit, new watching waits five minutes so the next trade isn’t a reaction to the last one.',
+  stepBack: 'After a losing exit, new watching waits the step-back minutes from Settings, so the next trade isn’t a reaction to the last one.',
 })
 
 export const GUIDE = Object.freeze({
   schedule: 'Schedule: plan and size today’s setups. Start watching a block to get an alert when its price prints.',
   live: 'Live: copy the bracket to your broker, log your fill, then let it breathe until the get-out or the goal.',
   news: 'News: check catalysts before the open. Headlines are listed here, not judged.',
+  settings: 'Settings: set your limits before the day starts. During a session, only stricter limits apply right away.',
 })
 
 export const GUIDE_AUTO_TRADES = 3

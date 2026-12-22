@@ -2,6 +2,7 @@
 import { sizeLong } from '../../../server/src/v2/risk.js'
 import { money, price } from '../../../server/src/v2/explain.js'
 import { macroOverlaps } from '../../../server/src/v2/macro.js'
+import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
 export const LONG_SHOT_MULTIPLE = 3
@@ -48,10 +49,10 @@ export function trayRow(e, riskCents = 10_000) {
   return { text: `${e.symbol} · Buy if it hits ${price(entry)} · Risk ${money(s.riskCents)}${reward}`, draft: false }
 }
 
-/** "8:30" CT on a trading day → ISO, anchored on the calendar's open (DST-safe). */
+/** "8:30" in the display zone on a trading day → ISO, anchored on the calendar's open (DST-safe). */
 export function ctTimeToIso(day, hhmm) {
   const m = /^(\d{1,2}):(\d{2})$/.exec(hhmm ?? '')
   if (!m || !day?.calendar?.openAt) return null
-  const min = Number(m[1]) * 60 + Number(m[2])
+  const min = Number(m[1]) * 60 + Number(m[2]) - zoneShiftMin(day.calendar.openAt)
   return new Date(Date.parse(day.calendar.openAt) + (min - (8 * 60 + 30)) * 60_000).toISOString()
 }

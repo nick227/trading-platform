@@ -12,6 +12,7 @@ function fakePrisma({ feed = [], profile = null, day = null, events = [], predic
     },
     alertFire: { findMany: async () => [] }, tradeFill: { findMany: async () => [], count: async () => 0 }, intradayBar: { findMany: async () => [] },
     riskProfile: { findUnique: async () => profile },
+    userWatchlistItem: { findMany: async () => [] },
     riskDayState: { findUnique: async () => day, findMany: async () => states },
   }
 }

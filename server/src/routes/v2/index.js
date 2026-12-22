@@ -3,6 +3,7 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
+import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
@@ -15,6 +16,7 @@ const fetchBars = alpacaBarsFetcher()
 
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
+    if (err instanceof SettingsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, field: err.field ?? undefined } })
     if (err instanceof EventError) {
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
     }
@@ -103,6 +105,20 @@ export default async function v2Routes(fastify) {
       const session = parseSession(request.query?.session)
       return { data: { ...(await loadBackdrop({ session, fetchBars })), macro: upcomingMacro(session) } }
     } catch (err) { return fail(reply, err) }
+  })
+
+  // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.
+  fastify.get('/settings', async (request, reply) => {
+    try { return { data: await loadSettings(prisma, { userId: userId(request) }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/settings/risk', async (request, reply) => {
+    try { return { data: await updateRisk(prisma, { userId: userId(request), changes: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/settings/preferences', async (request, reply) => {
+    try { return { data: await updatePreferences(prisma, { userId: userId(request), changes: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/settings/watchlist', async (request, reply) => {
+    try { return { data: await updateWatchlist(prisma, { userId: userId(request), symbols: request.body?.symbols }) } } catch (err) { return fail(reply, err) }
   })
 
   fastify.get('/news', async (request, reply) => {

@@ -1,3 +1,4 @@
+import { RISK_DEFAULTS } from '../../../src/v2/risk.js'
 // Minimal in-memory stand-in for the v2 Prisma models used by the Slice A services.
 let seq = 0
 const id = (p) => `${p}_${++seq}`
@@ -23,7 +24,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
   const t = {
     rows,
     async findUnique({ where }) {
-      if (key) { const k = Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
+      if (key) { const k = key.every((f) => f in where) ? where : Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
       return rows.find((r) => r.id === where.id) ?? null
     },
     async findFirst({ where }) { return rows.find((r) => matches(r, where)) ?? null },
@@ -36,10 +37,11 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
       const row = { id: id(prefix), createdAt: new Date(), updatedAt: new Date(), ...defaults, ...data }
       rows.push(row); return row
     },
-    async update({ where, data }) { const r = rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
+    async update({ where, data }) { const r = key && key.every((f) => f in where) ? rows.find((x) => key.every((f) => x[f] === where[f])) : rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
     async updateMany({ where, data }) { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
     async createMany({ data }) { for (const d of data) await t.create({ data: d }); return { count: data.length } },
     async count({ where }) { return rows.filter((r) => matches(r, where)).length },
+    async deleteMany({ where }) { const keep = rows.filter((r) => !matches(r, where)); const n = rows.length - keep.length; rows.splice(0, rows.length, ...keep); return { count: n } },
     async delete({ where }) { const i = rows.findIndex((r) => r.id === where.id); return rows.splice(i, 1)[0] },
     async upsert({ where, create, update }) {
       const found = await t.findUnique({ where })
@@ -75,7 +77,8 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     calendarEventVersion: versions,
     predictionAdjustment: table([], 'adj'),
     alertFire: table([], 'alert', { defaults: { price: null } }),
-    riskProfile: table(profiles, 'rp', { key: ['userId'] }),
+    // Column defaults, as the database applies them.
+    riskProfile: table(profiles, 'rp', { key: ['userId'], defaults: { ...RISK_DEFAULTS, pendingChanges: null, pendingEffectiveSession: null } }),
     riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
     tradeFill: table([], 'fill'),
     intradayBar: table(bars, 'bar'),
@@ -84,5 +87,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     marketFeedState: table([], 'mfs'),
     aiDeskTurn: table([], 'turn'),
     aiStance: table([], 'stance'),
+    userPreference: table([], 'pref', { key: ['userId'] }),
+    userWatchlistItem: table([], 'wl'),
   }
 }

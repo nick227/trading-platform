@@ -1,3 +1,4 @@
+import { setDisplayZone } from '../../../../server/src/v2/displayTime.js'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import App from '../../App.jsx'
@@ -469,5 +470,65 @@ describe('L4 macro strip and Unscheduled tray', () => {
     fireEvent.change(within(form).getByLabelText('Buy if it hits'), { target: { value: '228.50' } })
     fireEvent.click(within(form).getByRole('button', { name: 'Save to Unscheduled' }))
     await vi.waitFor(() => expect(calls[0]).toEqual(['create', expect.objectContaining({ custom: true, state: 'unscheduled', session: '2026-12-21', symbol: 'QQQ', entryPrice: '228.50', stopPrice: null, title: null })]))
+  })
+})
+
+describe('L5 Settings and display time zone', () => {
+  const RISK = { riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3, maxConsecutiveLosses: 2, maxConcurrentPositions: 3, cooldownMinutes: 5, closeOutMinutesBeforeClose: 5, slippageBps: 2 }
+  const settings = (over = {}) => ({ riskProfile: RISK, pendingRiskChanges: null, sessionActive: true,
+    preferences: { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process' },
+    watchlist: ['SPY', 'QQQ'].map((symbol, sortOrder) => ({ symbol, sortOrder, hasMorningIdeas: true })),
+    limits: { maxWatchlistSymbols: 10, coreUniverse: ['SPY', 'QQQ', 'NVDA'], curatedZones: ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'] }, ...over })
+  const calls = []
+  afterEach(() => { setDisplayZone('America/Chicago') })
+  beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=settings') })
+
+  it('a looser limit mid-session is queued, says when it starts, and can be cancelled', async () => {
+    let s = settings()
+    mockApi({ routes: {
+      'GET /api/v2/settings': () => [{ data: s }],
+      'PUT /api/v2/settings/risk': (b) => {
+        calls.push(b)
+        if (b.cancelPending) { s = settings(); return [{ data: { ...s, appliedNow: [], queuedForNextSession: [] } }] }
+        s = settings({ pendingRiskChanges: { effectiveSession: '2026-12-22', changes: { dailyLossLimitCents: 40_000 } } })
+        return [{ data: { riskProfile: RISK, pendingRiskChanges: s.pendingRiskChanges, appliedNow: [], queuedForNextSession: ['dailyLossLimitCents'] } }]
+      } } })
+    render(<App />)
+    const risk = await screen.findByRole('region', { name: 'Risk limits' })
+    expect(risk).toHaveTextContent('A session is active: stricter limits apply now; looser ones start at the next session’s open.')
+    fireEvent.change(within(risk).getByLabelText('Daily loss limit'), { target: { value: '400' } })
+    fireEvent.click(within(risk).getByRole('button', { name: 'Save limits' }))
+    await vi.waitFor(() => expect(calls[0]).toEqual({ dailyLossLimitCents: 40_000 }))
+    expect(await within(risk).findByText('Starts Tue, Dec 22 at the open: daily loss limit $400. Today stays at $250 to protect your plan.')).toBeInTheDocument()
+    expect(await within(risk).findByText('Starts Tue, Dec 22: Daily loss limit $250 → $400')).toBeInTheDocument()
+    fireEvent.click(within(risk).getByRole('button', { name: 'Cancel change' }))
+    await vi.waitFor(() => expect(calls[1]).toEqual({ cancelPending: true }))
+    await vi.waitFor(() => expect(within(risk).queryByText(/→ \$400/)).toBeNull())
+  })
+
+  it('switching to Eastern relabels the grid without moving the session', async () => {
+    let zone = 'America/Chicago'
+    mockApi({ routes: {
+      'GET /api/v2/settings': () => [{ data: settings({ preferences: { ...settings().preferences, displayTimezone: zone } }) }],
+      'PUT /api/v2/settings/preferences': (b) => { calls.push(b); zone = b.displayTimezone; return [{ data: {} }] } } })
+    render(<App />)
+    const display = await screen.findByRole('region', { name: 'Display and alerts' })
+    fireEvent.change(within(display).getByLabelText('Time zone'), { target: { value: 'America/New_York' } })
+    await vi.waitFor(() => expect(calls[0]).toEqual({ displayTimezone: 'America/New_York' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
+    expect(await screen.findByText('TIME ET')).toBeInTheDocument()
+    expect(screen.getAllByText('9 AM').length).toBeGreaterThan(0) // the 8 AM CT hour line
+    expect(screen.queryByText('7 AM')).toBeNull() // grid still starts at 7 AM CT = 8 AM ET
+  })
+
+  it('the watchlist reorders and saves desk tickers', async () => {
+    mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings() }], 'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return [{ data: [] }] } } })
+    render(<App />)
+    const wl = await screen.findByRole('region', { name: 'Watchlist' })
+    fireEvent.click(within(wl).getByRole('button', { name: '+ NVDA' }))
+    fireEvent.click(within(wl).getByRole('button', { name: 'Move NVDA up' }))
+    fireEvent.click(within(wl).getByRole('button', { name: 'Remove SPY' }))
+    fireEvent.click(within(wl).getByRole('button', { name: 'Save watchlist' }))
+    await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['NVDA', 'QQQ'] }))
   })
 })
