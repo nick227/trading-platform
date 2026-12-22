@@ -1,5 +1,5 @@
 import { useState } from 'react'
-import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price, minutesLabel, zoneLabel } from './format.js'
+import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { budgetText } from './TopBar.jsx'
 import { gamePlanRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
@@ -130,6 +130,25 @@ function GroupDetails({ block, day, onSelect, actions }) {
   )
 }
 
+function SitOutDetails({ event, actions }) {
+  const [busy, setBusy] = useState(false)
+  const url = event.current?.sizingInputs?.sourceUrl
+  return (
+    <>
+      <div className="panel-head stacked"><h2>{event.title}</h2><span className="muted small">Sit Out · {clockRange(event.current)}</span></div>
+      <div className="details-body">
+        <div className="card">
+          {event.thesis && <p>{event.thesis}</p>}
+          <p className="muted small">You placed this from the Idea Lab. It marks time to keep clear; it doesn’t change alerts on its own.</p>
+          {url && <p className="small"><a href={url} target="_blank" rel="noreferrer">Official calendar</a></p>}
+          <button type="button" className="btn ghost small" disabled={busy} onClick={async () => { setBusy(true); try { await actions.cancel(event.id) } finally { setBusy(false) } }}>Remove from schedule</button>
+        </div>
+      </div>
+    </>
+  )
+}
+const clockRange = (v) => (v ? `${ctTime(v.windowStartAt)}–${ctTime(v.windowEndAt)}` : '')
+
 function RuleDetails({ block }) {
   return (
     <>
@@ -192,6 +211,7 @@ export function DetailsPanel({ selected, day, today, onClose, onSelect, actions,
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
   if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} />
+  else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />
   else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} />
   else if (selected.group) body = <GroupDetails key={selected.id} block={selected} day={day ?? today} onSelect={onSelect} actions={actions} />
   else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} />

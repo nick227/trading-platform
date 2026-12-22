@@ -3,6 +3,7 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
+import { loadTray, promoteCard } from '../../v2/ideaLabService.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
@@ -105,6 +106,14 @@ export default async function v2Routes(fastify) {
       const session = parseSession(request.query?.session)
       return { data: { ...(await loadBackdrop({ session, fetchBars })), macro: upcomingMacro(session) } }
     } catch (err) { return fail(reply, err) }
+  })
+
+  // Idea Lab (L6): generated tray cards for a session, and promotion onto the grid (re-derived server-side).
+  fastify.get('/ideas/tray', async (request, reply) => {
+    try { return { data: await loadTray(prisma, { userId: userId(request), session: parseSession(request.query?.session), fetchBars }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/ideas/tray/:cardId/promote', async (request, reply) => {
+    try { return { data: await promoteCard(prisma, { userId: userId(request), cardId: request.params.cardId, body: request.body ?? {}, fetchBars }) } } catch (err) { return fail(reply, err) }
   })
 
   // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.

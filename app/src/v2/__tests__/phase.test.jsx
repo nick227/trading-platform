@@ -78,6 +78,13 @@ describe('trade guardrails', () => {
     expect(screen.getByRole('note')).toHaveTextContent('Price is $0.40 past your planned entry. Entering here cuts reward-to-risk from 2.0R to 1.1R.')
   })
 
+  it('a practice-only Long Shot hides the broker order, but can still record a practice buy', () => {
+    render(<TradeSection event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 25, sizingInputs: { practiceOnly: true, riskCents: 2500 } } }} input={input} day={day} actions={{}} />)
+    expect(screen.queryByRole('button', { name: 'Copy order' })).toBeNull()
+    expect(screen.getByText(/Practice only — Long Shot ideas stay off your broker\./)).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Record buy' })).toBeInTheDocument()
+  })
+
   it('moves to break-even at once, but pauses 10 seconds before widening', async () => {
     vi.useFakeTimers()
     const moveStop = vi.fn(async () => {})

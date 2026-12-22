@@ -17,6 +17,7 @@ const ACTIVE = ['watching', 'in_trade']
 const TITLE_MAX = 80
 const THESIS_MAX = 500
 const CLOSE_OUT_MIN = 5
+const LONG_SHOT_CAP_CENTS = 2500
 const todaySession = (now) => simulationSessionDateAt(now)
 // Setups whose trigger level moves during the day. The alert checker compares against a fixed price, so
 // watching them would fire at a stale level; refused until a moving trigger exists (needs the full-market VWAP).
@@ -116,7 +117,10 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
     data.windowEndAt = end
   }
   const levels = { entryPrice: n(current?.entryPrice), stopPrice: n(current?.stopPrice), goalPrice: n(current?.goalPrice), ...pick(data, LEVEL_KEYS) }
-  const { riskCents } = await riskContext(prisma, userId, event.session)
+  const ctx = await riskContext(prisma, userId, event.session)
+  // A Long Shot keeps its $25 cap and practice-only flag through every edit (L6).
+  const capped = event.originTier === 'long_shot'
+  const riskCents = capped ? Math.min(LONG_SHOT_CAP_CENTS, ctx.riskCents) : ctx.riskCents
   const { qty, sizing } = sizeFor(levels, riskCents)
   if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   const next = await prisma.calendarEventVersion.create({
@@ -125,7 +129,8 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
       mode: current?.mode ?? 'watching', side: 'long', triggerMode: current?.triggerMode ?? 'cross',
       entryRule: current?.entryRule ?? undefined, windowStartAt: current.windowStartAt, windowEndAt: current.windowEndAt,
       startBufferAt: current?.startBufferAt ?? null, holdThroughClose: current?.holdThroughClose ?? false,
-      ...data, ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons, ...(note ? { note } : {}) } : undefined,
+      ...data, ...levels, sizedQty: qty,
+      sizingInputs: sizing ? { ...keepFlags(current?.sizingInputs), riskCents, reasons: sizing.reasons, ...(capped ? { practiceOnly: true, tier: 'long_shot' } : {}), ...(note ? { note } : {}) } : undefined,
     },
   })
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id, ...eventData } })
@@ -138,6 +143,9 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
   }
   return { event: { ...event, ...eventData, currentVersionId: next.id }, current: next }
 }
+
+/** Flags that survive an edit (practice-only, tier); the planned-stop anchor is re-derived from the new stop. */
+function keepFlags(si) { return si ? { ...(si.practiceOnly ? { practiceOnly: true } : {}), ...(si.tier ? { tier: si.tier } : {}) } : {} }
 
 function pick(o, keys) { const out = {}; for (const k of keys) if (k in o) out[k] = o[k]; return out }
 
@@ -280,7 +288,7 @@ export async function scheduleBlock(prisma, { userId, eventId, body = {}, now = 
 export async function cancelBlock(prisma, { userId, eventId }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   const fills = await prisma.tradeFill.count({ where: { eventId } })
-  if (event.state !== 'unscheduled' || fills > 0) throw new EventError('Only an unscheduled block with no trades can be deleted', 'CANCEL_REFUSED', 409)
+  if (!['unscheduled', 'active_rule'].includes(event.state) || fills > 0) throw new EventError('Only an unscheduled block with no trades can be deleted', 'CANCEL_REFUSED', 409)
   const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'cancelled' } })
   await logState(prisma, event, current?.id ?? null, 'cancelled')
   return { event: updated, current }

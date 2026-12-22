@@ -1,9 +1,9 @@
 // Unscheduled tray (L4): ideas kept off the grid until you give them a time. Sits between the day header and
 // the 7 AM line; hidden when empty, collapsed by default. Only blocks placed on today's grid can watch or alert.
 import { useState } from 'react'
-import { TRAY_CHIPS, chipCounts, trayRow, trayTags, ctTimeToIso } from './tray.js'
+import { TRAY_CHIPS, chipCounts, trayRow, ctTimeToIso } from './tray.js'
+import { formatClock, displayZone, zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 import { ctMinutes, zoneLabel } from './format.js'
-import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 
 const dayShort = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
@@ -131,34 +131,111 @@ function TrayItem({ e, day, actions, onPlaced }) {
   )
 }
 
-export function UnscheduledTray({ day, actions, composing, onCloseCompose, symbols, defaultSymbol, onPlaced }) {
-  const items = day?.unscheduled ?? []
+const isoToInput = (iso) => {
+  const d = new Date(iso)
+  return d.toLocaleTimeString('en-GB', { timeZone: displayZone(), hour: '2-digit', minute: '2-digit', hour12: false })
+}
+
+
+/** One Idea Lab card: plain headline, where it comes from, and a place-on-grid flow that reports what the server found. */
+function IdeaCard({ c, day, actions, onPlaced }) {
+  const [mode, setMode] = useState(null) // place | why
+  const [win, setWin] = useState(() => (c.suggestedWindow ? { start: isoToInput(c.suggestedWindow.startAt), end: isoToInput(c.suggestedWindow.endAt) } : defaultWindow(day)))
+  const [result, setResult] = useState(null)
+  const { busy, error, run } = useRun()
+  const rule = c.kind === 'rule'
+  const place = () => run(async () => {
+    const body = { windowStartAt: ctTimeToIso(day, win.start), windowEndAt: ctTimeToIso(day, win.end) }
+    const r = await actions.promote(c.id, body)
+    setResult(r); setMode(null)
+    if (!r.chaseCheck?.chased && !r.chaseCheck?.alreadyBroken && !r.pairedWarning && !r.overlappingEvents?.length) onPlaced(r)
+  })
+  const when = c.suggestedWindow ? `${formatClock(c.suggestedWindow.startAt)}–${formatClock(c.suggestedWindow.endAt)}` : null
+  if (result) {
+    const notes = [result.chaseCheck?.message, result.pairedWarning?.message,
+      ...(result.overlappingEvents ?? []).map((o) => `Your ${o.symbol} block is watching during this time.`)].filter(Boolean)
+    return (
+      <li className="tray-item idea-card placed">
+        <div className="tray-line"><span className="tray-text"><strong>{c.headline}</strong><small className="muted">Placed on the grid.</small></span>
+          <span className="tray-actions"><button type="button" className="btn ghost small" onClick={() => onPlaced(result)}>Open it</button></span></div>
+        {notes.map((n) => <p key={n} className="chase-line small" role="note">{n}</p>)}
+        {(result.overlappingEvents ?? []).filter((o) => !o.paused).map((o) => (
+          <button key={o.id} type="button" className="btn ghost small" disabled={busy} onClick={() => run(() => actions.setState(o.id, 'planned'))}>Stop watching {o.symbol} for now</button>
+        ))}
+        {error && <p className="form-error" role="alert">{error}</p>}
+      </li>
+    )
+  }
+  return (
+    <li className={`tray-item idea-card tier-${c.tier}`}>
+      <div className="tray-line">
+        <span className="tray-text">
+          <span className="tier-pill">{c.tierLabel}</span>
+          <strong>{c.headline}</strong>
+          <small className="muted">{[when, c.evidence?.summary].filter(Boolean).join(' · ')}</small>
+          {c.practiceOnly && <small className="muted">Practice only · risk capped at {`$${Math.round((c.riskCapCents ?? 2500) / 100)}`}</small>}
+        </span>
+        {!mode && (
+          <span className="tray-actions">
+            <button type="button" className="btn ghost small" aria-expanded={false} onClick={() => setMode('why')}>Why</button>
+            {day?.session === day?.today && <button type="button" className="btn ghost small" onClick={() => setMode('place')}>{rule ? 'Add to schedule' : 'Place on grid'}</button>}
+          </span>
+        )}
+      </div>
+      {mode === 'why' && (
+        <div className="idea-why">
+          <ul>{c.whyLines.map((w) => <li key={w.text}>{w.text} <span className="muted tiny">· {w.source}</span></li>)}</ul>
+          {c.evidence?.sourceUrl && <a className="small" href={c.evidence.sourceUrl} target="_blank" rel="noreferrer">Official calendar</a>}
+          <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Close</button>
+        </div>
+      )}
+      {mode === 'place' && (
+        <div className="tray-inline" role="group" aria-label={`Place ${c.symbol ?? 'Sit out'} on the grid`}>
+          <label>From<input type="time" step={300} value={win.start} onChange={(x) => setWin({ ...win, start: x.target.value })} /></label>
+          <label>To<input type="time" step={300} value={win.end} onChange={(x) => setWin({ ...win, end: x.target.value })} /></label>
+          <span className="muted tiny">{zoneLabel()} · {dayShort(day.session)}</span>
+          <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
+          <button type="button" className="btn primary small" disabled={busy} onClick={place}>{rule ? 'Add' : 'Place'}</button>
+        </div>
+      )}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+export function UnscheduledTray({ day, ideas = null, actions, composing, onCloseCompose, symbols, defaultSymbol, onPlaced }) {
+  const drafts = day?.unscheduled ?? []
+  const cards = ideas?.cards ?? []
   const [open, setOpen] = useState(false)
   const [chip, setChip] = useState('all')
-  if (!items.length && !composing) return null
-  const counts = chipCounts(items, day)
+  const total = cards.length + drafts.length
+  if (!total && !composing) return null
+  const counts = chipCounts(cards, drafts)
   const active = counts[chip] ? chip : 'all'
-  const shown = items.filter((e) => trayTags(e, day).has(active))
+  const shownCards = active === 'all' ? cards : cards.filter((c) => c.tier === active)
   return (
     <section className={`tray${open ? ' open' : ''}`} aria-label="Unscheduled ideas">
       {composing && <NewIdeaForm symbols={symbols} defaultSymbol={defaultSymbol} onCreate={async (body) => { await actions.createIdea({ ...body, session: day?.session }); setOpen(true) }} onClose={onCloseCompose} />}
-      {items.length > 0 && (
+      {total > 0 && (
         <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
-          Unscheduled Ideas · {items.length} <span aria-hidden>{open ? '▾' : '▸'}</span>
+          Unscheduled Ideas · {total} <span aria-hidden>{open ? '▾' : '▸'}</span>
         </button>
       )}
-      {open && items.length > 0 && (
+      {open && total > 0 && (
         <div className="tray-body">
           <div className="tray-chips" role="group" aria-label="Filter unscheduled ideas">
-            {TRAY_CHIPS.map((c) => (
+            {TRAY_CHIPS.filter((c) => c.key === 'all' || counts[c.key]).map((c) => (
               <button key={c.key} type="button" title={c.gloss} aria-pressed={active === c.key} className={`chip-filter${active === c.key ? ' on' : ''}`}
-                disabled={c.key !== 'all' && !counts[c.key]} onClick={() => setChip(c.key)}>
-                {c.label}{c.key !== 'all' && counts[c.key] ? ` · ${counts[c.key]}` : ''}
+                onClick={() => setChip(c.key)}>
+                {c.label}{c.key !== 'all' ? ` · ${counts[c.key]}` : ''}
               </button>
             ))}
           </div>
-          <ul className="tray-list">{shown.map((e) => <TrayItem key={e.id} e={e} day={day} actions={actions} onPlaced={onPlaced} />)}</ul>
-          <p className="muted tiny tray-foot">Only blocks placed on today’s grid can watch or alert.</p>
+          <ul className="tray-list">
+            {shownCards.map((c) => <IdeaCard key={c.id} c={c} day={day} actions={actions} onPlaced={onPlaced} />)}
+            {active === 'all' && drafts.map((e) => <TrayItem key={e.id} e={e} day={day} actions={actions} onPlaced={onPlaced} />)}
+          </ul>
+          <p className="muted tiny tray-foot">Ideas are generated from prices available now. Only blocks placed on today’s grid can watch or alert.</p>
         </div>
       )}
     </section>

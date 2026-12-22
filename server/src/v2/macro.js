@@ -33,6 +33,10 @@ const LABEL = {
   opex: 'Monthly options expiration', opex_q: 'Quarterly options expiration',
 }
 export const MACRO_SOURCE = { nfp: 'BLS', cpi: 'BLS', ppi: 'BLS', fomc: 'Federal Reserve', opex: 'Third-Friday rule' }
+export const MACRO_SOURCE_URL = {
+  nfp: 'https://www.bls.gov/schedule/news_release/empsit.htm', cpi: 'https://www.bls.gov/schedule/news_release/cpi.htm',
+  ppi: 'https://www.bls.gov/schedule/news_release/ppi.htm', fomc: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm', opex: null,
+}
 const SIT_OUT_MIN = { nfp: 15, cpi: 15, ppi: 15, fomc: 60 } // the band the Schedule shades, from the release time
 
 /** ISO time for an ET wall clock on a trading day, anchored on the calendar's 9:30 ET open (DST-safe). */
@@ -54,16 +58,16 @@ function all() {
   if (cache) return cache
   const out = []
   for (const [kind, dates] of Object.entries(BLS)) {
-    for (const date of dates) out.push({ id: `${kind}-${date}`, kind, date, label: LABEL[kind], at: etOn(date, 8, 30), allDay: false, sitOutMin: SIT_OUT_MIN[kind], source: MACRO_SOURCE[kind] })
+    for (const date of dates) out.push({ id: `${kind}-${date}`, kind, date, label: LABEL[kind], at: etOn(date, 8, 30), allDay: false, sitOutMin: SIT_OUT_MIN[kind], source: MACRO_SOURCE[kind], sourceUrl: MACRO_SOURCE_URL[kind] })
   }
   for (const f of FOMC) {
     out.push({ id: `fomc-${f.date}`, kind: 'fomc', date: f.date, label: LABEL[f.strategy ? 'fomc_strategy' : f.sep ? 'fomc_sep' : 'fomc'],
-      at: f.strategy ? null : etOn(f.date, 14, 0), allDay: Boolean(f.strategy), sitOutMin: f.strategy ? null : SIT_OUT_MIN.fomc, source: MACRO_SOURCE.fomc,
+      at: f.strategy ? null : etOn(f.date, 14, 0), allDay: Boolean(f.strategy), sitOutMin: f.strategy ? null : SIT_OUT_MIN.fomc, source: MACRO_SOURCE.fomc, sourceUrl: MACRO_SOURCE_URL.fomc,
       note: f.strategy ? null : 'Press conference 30 minutes after the statement' })
   }
   for (const [y, m] of [[2026, 11], [2026, 12], ...Array.from({ length: 12 }, (_, i) => [2027, i + 1])]) {
     const date = opexDate(y, m)
-    out.push({ id: `opex-${date}`, kind: 'opex', date, label: LABEL[m % 3 === 0 ? 'opex_q' : 'opex'], at: null, allDay: true, sitOutMin: null, source: MACRO_SOURCE.opex })
+    out.push({ id: `opex-${date}`, kind: 'opex', date, label: LABEL[m % 3 === 0 ? 'opex_q' : 'opex'], at: null, allDay: true, sitOutMin: null, source: MACRO_SOURCE.opex, sourceUrl: null })
   }
   cache = out.sort((a, b) => a.date.localeCompare(b.date) || (a.at ?? '').localeCompare(b.at ?? ''))
   return cache

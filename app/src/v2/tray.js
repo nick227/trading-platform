@@ -1,42 +1,34 @@
 // Unscheduled tray (L4): the row sentence and the filter chips. Pure.
 import { sizeLong } from '../../../server/src/v2/risk.js'
 import { money, price } from '../../../server/src/v2/explain.js'
-import { macroOverlaps } from '../../../server/src/v2/macro.js'
 import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
-export const LONG_SHOT_MULTIPLE = 3
 
-/** Plain filter chips. Each has a one-line definition shown on hover. */
+/**
+ * Tier chips in priority order (L6). Each has a one-line definition on hover. A chip with no cards is hidden;
+ * your own saved ideas are plain Draft rows and show under All only.
+ */
 export const TRAY_CHIPS = Object.freeze([
-  { key: 'all', label: 'All', gloss: 'Every block waiting in the tray.' },
-  { key: 'tested', label: 'Tested', gloss: 'Started from a morning setup that has a backtest record.' },
-  { key: 'level', label: 'Price Level', gloss: 'Your own plan with Buy and Get-out prices set.' },
-  { key: 'past', label: 'Past Days', gloss: 'Saved on an earlier day and not placed yet.' },
-  { key: 'longshot', label: 'Long Shot', gloss: `The goal is at least ${LONG_SHOT_MULTIPLE}× as far above the buy as the get-out is below it.` },
-  { key: 'sitout', label: 'Sit Out', gloss: 'Its drafted time overlaps a scheduled release (jobs, inflation or the Fed).' },
+  { key: 'all', label: 'All', gloss: 'Every idea in the tray, plus your own saved drafts.' },
+  { key: 'sit_out', label: 'Sit Out', gloss: 'Times to keep clear: a scheduled release, a step-back, or a very quiet open.' },
+  { key: 'tested', label: 'Tested', gloss: 'This morning’s setups from Alpha Engine, with their backtest and live record.' },
+  { key: 'price_level', label: 'Price Level', gloss: 'A plain level from yesterday’s or this morning’s bars. No test record.' },
+  { key: 'past_days', label: 'Past Days', gloss: 'At least 12 similar sessions from the last year of bars. Examples, not a forecast.' },
+  { key: 'long_shot', label: 'Long Shot', gloss: 'An untested idea, capped at $25 risk and kept to practice.' },
 ])
+
+/** Chip counts for the generated cards (drafts only add to All). */
+export function chipCounts(cards, drafts = []) {
+  const counts = Object.fromEntries(TRAY_CHIPS.map((c) => [c.key, 0]))
+  counts.all = cards.length + drafts.length
+  for (const c of cards) if (counts[c.tier] != null) counts[c.tier] += 1
+  return counts
+}
 
 function levels(e) {
   const v = e.current ?? {}
   return { entry: num(v.entryPrice), stop: num(v.stopPrice), goal: num(v.goalPrice) }
-}
-
-export function trayTags(e, day) {
-  const { entry, stop, goal } = levels(e)
-  const tags = new Set(['all'])
-  if (e.predictionId) tags.add('tested')
-  if (!e.predictionId && entry != null && stop != null) tags.add('level')
-  if (e.carried) tags.add('past')
-  if (entry != null && stop != null && goal != null && entry > stop && goal - entry >= LONG_SHOT_MULTIPLE * (entry - stop)) tags.add('longshot')
-  if (macroOverlaps(day?.macro?.items, e.current?.windowStartAt, e.current?.windowEndAt).length) tags.add('sitout')
-  return tags
-}
-
-export function chipCounts(items, day) {
-  const counts = Object.fromEntries(TRAY_CHIPS.map((c) => [c.key, 0]))
-  for (const e of items) for (const t of trayTags(e, day)) counts[t] += 1
-  return counts
 }
 
 /** "AAPL · Buy if it hits $228.50 · Risk $98 to make $196", or "AAPL · Levels not set yet" (a draft). */

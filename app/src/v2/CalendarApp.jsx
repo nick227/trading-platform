@@ -58,7 +58,9 @@ export function CalendarApp() {
     return () => window.removeEventListener('keydown', onKey)
   }, [])
 
-  const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload()])
+  // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
+  const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
+  const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
   const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() }, sound: prefs?.soundEnabled ?? true, notifications: prefs?.browserNotifications ?? true })
   const actions = {
     async plan(predictionId) {
@@ -104,6 +106,11 @@ export function CalendarApp() {
     async toTray(eventId) {
       await postV2(`/v2/events/${eventId}/state`, { state: 'unscheduled' })
       await reloadAll(); setSelected(null)
+    },
+    async promote(cardId, body) {
+      const r = await postV2(`/v2/ideas/tray/${encodeURIComponent(cardId)}/promote`, body)
+      await reloadAll()
+      return r
     },
     async cancel(eventId) {
       await delV2(`/v2/events/${eventId}`)
@@ -174,7 +181,7 @@ export function CalendarApp() {
               headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
                 <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
               )}
-              tray={<UnscheduledTray key={session} day={dayData} actions={actions} composing={composing} onCloseCompose={() => setComposing(false)}
+              tray={<UnscheduledTray key={session} day={dayData} ideas={ideas.data} actions={actions} composing={composing} onCloseCompose={() => setComposing(false)}
                 symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
                 onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />
           </main>

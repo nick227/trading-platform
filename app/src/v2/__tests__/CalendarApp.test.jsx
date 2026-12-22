@@ -433,7 +433,7 @@ describe('L4 macro strip and Unscheduled tray', () => {
     expect(screen.queryByRole('region', { name: 'Unscheduled ideas' })).toBeNull() // hidden at zero
   })
 
-  it('the tray is collapsed by default, filters with plain chips, places and deletes', async () => {
+  it('the tray is collapsed by default; drafts stay plain rows that place and delete', async () => {
     mockApi({ day: { macro: MACRO, unscheduled: tray }, routes })
     render(<App />)
     const region = await screen.findByRole('region', { name: 'Unscheduled ideas' })
@@ -444,21 +444,52 @@ describe('L4 macro strip and Unscheduled tray', () => {
     expect(within(region).getByText('AAPL · Buy if it hits $228.50 · Risk $99 to make $297')).toBeInTheDocument()
     expect(within(region).getByText('NVDA · Levels not set yet')).toBeInTheDocument()
     expect(within(region).getByText('Pullback hold · Saved Fri, Dec 18')).toBeInTheDocument()
-    expect(within(region).getByText('Only blocks placed on today’s grid can watch or alert.')).toBeInTheDocument()
-    expect(within(region).getByRole('button', { name: 'Tested' })).toBeDisabled()
-    fireEvent.click(within(region).getByRole('button', { name: 'Sit Out · 1' })) // NVDA's drafted time overlaps the Fed
-    expect(within(region).queryByText(/AAPL ·/)).toBeNull()
-    fireEvent.click(within(region).getByRole('button', { name: 'Long Shot · 1' }))
-    expect(within(region).queryByText(/NVDA ·/)).toBeNull()
-    fireEvent.click(within(region).getByRole('button', { name: 'Place on grid' }))
+    expect(within(region).queryByRole('button', { name: /Past Days/ })).toBeNull() // carried drafts aren't Past Days; empty tiers hide
+    const aapl = within(region).getByText(/AAPL · Buy if it hits/).closest('li')
+    fireEvent.click(within(aapl).getByRole('button', { name: 'Place on grid' }))
     fireEvent.change(within(region).getByLabelText('From'), { target: { value: '09:30' } })
     fireEvent.change(within(region).getByLabelText('To'), { target: { value: '10:15' } })
     fireEvent.click(within(region).getByRole('button', { name: 'Place' }))
     await vi.waitFor(() => expect(calls[0]).toEqual(['schedule', { windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T16:15:00.000Z' }]))
-    fireEvent.click(within(region).getByRole('button', { name: 'All' }))
     const nvda = within(region).getByText('NVDA · Levels not set yet').closest('li')
     fireEvent.click(within(nvda).getByRole('button', { name: 'Delete' })) // nothing to lose: no confirm
     await vi.waitFor(() => expect(calls.at(-1)).toEqual(['delete']))
+  })
+
+  it('L6: Idea Lab cards filter by tier, carry no jargon, and promotion reports the chase check', async () => {
+    const card = (over) => ({ session: '2026-12-21', kind: 'trade', side: 'long', whyLines: [{ text: 'Friday high was $601.00.', source: 'Measured from daily bars' }],
+      suggestedWindow: { startAt: '2026-12-21T16:00:00.000Z', endAt: '2026-12-21T18:00:00.000Z' }, practiceOnly: false, riskCapCents: null, ...over })
+    const ideas = { session: '2026-12-21', feedState: 'LIVE', countsByTier: { sit_out: 1, tested: 0, price_level: 1, past_days: 1, long_shot: 1 }, cards: [
+      card({ id: 'il:s1', tier: 'sit_out', tierLabel: 'Sit Out', kind: 'rule', symbol: null, headline: 'Sit out · Fed rate decision at 1:00 PM CT', evidence: { summary: 'Fed rate decision · scheduled', sourceUrl: 'https://www.federalreserve.gov/monetarypolicy/fomccalendars.htm' } }),
+      card({ id: 'il:p1', tier: 'price_level', tierLabel: 'Price Level', symbol: 'SPY', headline: 'SPY · Push above Friday’s high, $601.00', evidence: { summary: 'No test record — price level only.' } }),
+      card({ id: 'il:d1', tier: 'past_days', tierLabel: 'Past Days', symbol: 'QQQ', headline: 'QQQ · 14 similar past days — push above first 15-minute high, $520.40', evidence: { summary: '14 similar past days (Jan 2026 – Nov 2026) · median close +0.3% · Past days are examples, not a forecast.' } }),
+      card({ id: 'il:l1', tier: 'long_shot', tierLabel: 'Long Shot', symbol: 'NVDA', headline: 'NVDA · Just below round mark $140.00', practiceOnly: true, riskCapCents: 2500, evidence: { summary: 'Untested idea · capped at $25 · practice only.' } }),
+    ] }
+    const promoted = []
+    mockApi({ day: { macro: MACRO, unscheduled: [] }, routes: {
+      'GET /api/v2/ideas/tray': () => [{ data: ideas }],
+      'POST /api/v2/ideas/tray/il%3Ap1/promote': (b) => { promoted.push(b); return [{ data: { event: { id: 'e77' }, current: {}, chaseCheck: { chased: true, message: 'Already $0.45 above your planned buy price — reward drops from $200 to $118 per $100 risked.' }, pairedWarning: null, overlappingEvents: [] } }] },
+    } })
+    render(<App />)
+    const region = await screen.findByRole('region', { name: 'Unscheduled ideas' })
+    fireEvent.click(within(region).getByRole('button', { name: /Unscheduled Ideas · 4/ }))
+    const chips = within(region).getAllByRole('button').filter((x) => x.classList.contains('chip-filter')).map((x) => x.textContent)
+    expect(chips).toEqual(['All', 'Sit Out · 1', 'Price Level · 1', 'Past Days · 1', 'Long Shot · 1']) // priority order; Tested (0) hidden
+    expect(region.textContent).not.toMatch(/\b(PDH|PDL|ORH|ORL|VWAP|ATR|R:R|1R|IQR)\b/)
+    expect(within(region).getByText(/Past days are examples, not a forecast\./)).toBeInTheDocument()
+    expect(within(region).getByText('Practice only · risk capped at $25')).toBeInTheDocument()
+    fireEvent.click(within(region).getByRole('button', { name: 'Past Days · 1' }))
+    expect(within(region).queryByText(/SPY · Push above/)).toBeNull()
+    fireEvent.click(within(region).getByRole('button', { name: 'Price Level · 1' }))
+    const spy = within(region).getByText(/SPY · Push above/).closest('li')
+    fireEvent.click(within(spy).getByRole('button', { name: 'Why' }))
+    expect(within(spy).getByText(/Friday high was \$601\.00\./)).toBeInTheDocument()
+    fireEvent.click(within(spy).getByRole('button', { name: 'Close' }))
+    fireEvent.click(within(spy).getByRole('button', { name: 'Place on grid' }))
+    expect(within(region).getByLabelText('From')).toHaveValue('10:00')
+    fireEvent.click(within(region).getByRole('button', { name: 'Place' }))
+    await vi.waitFor(() => expect(promoted).toEqual([{ windowStartAt: '2026-12-21T16:00:00.000Z', windowEndAt: '2026-12-21T18:00:00.000Z' }]))
+    expect(await within(region).findByText('Already $0.45 above your planned buy price — reward drops from $200 to $118 per $100 risked.')).toBeInTheDocument()
   })
 
   it('+ New idea saves a custom block to the tray', async () => {
