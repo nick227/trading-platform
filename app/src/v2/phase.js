@@ -1,0 +1,78 @@
+// The four phases a trade moves through (L1) and the small helpers both Schedule and Live use to show only what
+// matters now: the phase, the quiet "Next:" line, the chase check on Copy order, and Open heat. Pure.
+import { positionOf } from '../../../server/src/v2/explain.js'
+
+export const PHASES = Object.freeze([['planned', 'Planned'], ['watching', 'Watching'], ['in_trade', 'In trade'], ['closed', 'Closed']])
+
+/** planned (also an unplanned idea) → watching → in_trade → closed (sold, skipped or the window ran out). */
+export function phaseOf(event) {
+  if (!event) return 'planned'
+  if (event.state === 'in_trade') return 'in_trade'
+  if (event.state === 'watching') return 'watching'
+  if (['done', 'skipped', 'cancelled'].includes(event.state)) return 'closed'
+  return 'planned'
+}
+
+const px = (v) => `$${Number(v).toFixed(2)}`
+
+/** The one quiet sentence above the primary button. */
+export function nextStep({ phase, event = null, input = {}, idea = false, windowOpen = true, pastDay = false, moving = false, stepBack = null }) {
+  if (pastDay) return null
+  if (idea) return windowOpen ? 'Plan it to size the trade and get alerts, or skip it.' : null
+  const fills = event?.fills ?? []
+  switch (phase) {
+    case 'planned':
+      if (!windowOpen) return null
+      if (moving) return 'Check this one by hand. Watching isn’t available for a moving level yet.'
+      if (stepBack) return `${stepBack}.`
+      return input.entry != null ? `Start watching. You’ll get an alert if a trade prints at ${px(input.entry)}.` : 'Start watching. The buy price is set once the first 5 minutes finish.'
+    case 'watching':
+      return 'Copy the bracket to your broker. Log your fill once triggered.'
+    case 'in_trade':
+      return `Let the bracket work. Log your sale when it fills: get-out ${px(input.stop)}, goal ${px(input.goal)}.`
+    case 'closed':
+      if (!fills.some((f) => f.side === 'sell')) return null
+      return event?.checkIn ? 'Done. The result is on this block in your Schedule.' : 'Answer the check-in so your record stays honest.'
+    default:
+      return null
+  }
+}
+
+/**
+ * Chase check: the live price has already run past the planned buy. Returns the plain one-liner with the
+ * reward-to-risk at the planned buy and at today's price, or null when there's nothing to warn about.
+ */
+export function chaseCheck({ entry, stop, goal, livePrice }) {
+  const e = Number(entry); const s = Number(stop); const g = Number(goal); const p = Number(livePrice)
+  if (![e, s, g, p].every(Number.isFinite) || !(e > s) || !(g > e)) return null
+  const past = Math.round((p - e) * 100) / 100
+  if (past < 0.01) return null
+  const planned = (g - e) / (e - s)
+  if (p >= g) return { past, plannedR: planned, nowR: 0, text: `Price is ${px(past)} past your planned entry and already at the goal. There’s no reward left in this plan.` }
+  const nowR = (g - p) / (p - s)
+  return { past, plannedR: planned, nowR, text: `Price is ${px(past)} past your planned entry. Entering here cuts reward-to-risk from ${planned.toFixed(1)}R to ${nowR.toFixed(1)}R.` }
+}
+
+/** Open heat: what every open trade loses if its get-out hits, against today's loss budget left. */
+export function openHeat(day) {
+  let cents = 0
+  let trades = 0
+  for (const e of day?.events ?? []) {
+    if (e.state !== 'in_trade' || !e.current) continue
+    const pos = positionOf(e.fills ?? [])
+    if (!pos || pos.sell != null) continue
+    trades += 1
+    cents += Math.max(0, Math.round((pos.buy - Number(e.current.stopPrice)) * pos.qty * 100))
+  }
+  return { cents, trades, budgetLeftCents: day?.risk?.lossBudgetLeftCents ?? null }
+}
+
+/** The next earnings date for a symbol on or after the session, from the day's earnings list (null = couldn't check). */
+export function nextEarnings(day, symbol) {
+  const list = day?.earnings
+  if (!list) return null
+  const items = (list.items ?? []).filter((i) => i.symbol === symbol && i.date >= (day.session ?? '')).sort((a, b) => (a.date < b.date ? -1 : 1))
+  if (!items.length) return { date: null }
+  const days = Math.round((Date.parse(`${items[0].date}T12:00:00Z`) - Date.parse(`${day.session}T12:00:00Z`)) / 86_400_000)
+  return { date: items[0].date, days }
+}

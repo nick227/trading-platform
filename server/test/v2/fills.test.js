@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { planFromIdea, setState } from '../../src/v2/events.js'
-import { recordFill, undoLastFill, checkIn, riskDayFromFills, tradesFromFills } from '../../src/v2/fills.js'
+import { recordFill, undoLastFill, checkIn, riskDayFromFills, tradesFromFills, moveStop } from '../../src/v2/fills.js'
+import { positionOf } from '../../src/v2/explain.js'
 import { canEnter } from '../../src/v2/risk.js'
 import { memoryPrisma } from './support/memoryPrisma.js'
 
@@ -72,5 +73,36 @@ describe('reported fills', () => {
     expect(riskDayFromFills(fills, null)).toMatchObject({ realizedPnlCents: 0, tradesTaken: 2, consecutiveLosses: 0 })
     expect(riskDayFromFills(fills, { dailyLossLimitCents: 500 })).toMatchObject({ lockReason: 'daily_loss', lockedAt: at('14:50') })
     expect(riskDayFromFills([], null, { lockReason: 'manual', lockedAt: at('14:00') })).toMatchObject({ lockReason: 'manual' })
+  })
+})
+
+describe('L1 move the get-out while holding', () => {
+  it('tightens instantly, keeps shares and the planned R, and logs it', async () => {
+    const { db, ids: [nvda] } = await setup()
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 137.5 })).rejects.toMatchObject({ code: 'NOT_IN_TRADE' })
+    await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.4, now: at('14:41') })
+    const r = await moveStop(db, { userId: U, eventId: nvda, stopPrice: 138.4 }) // break-even
+    expect(r).toMatchObject({ widened: false, lossCents: 0 })
+    expect(r.current).toMatchObject({ version: 2, stopPrice: 138.4, sizedQty: 66, entryPrice: 138.4 })
+    expect(r.current.sizingInputs).toMatchObject({ riskStop: 136.9, note: 'moved_stop' })
+    const again = await moveStop(db, { userId: U, eventId: nvda, stopPrice: 139 })
+    expect(again.current.sizingInputs.riskStop).toBe(136.9)
+    expect(db.alertFire.rows.filter((a) => a.feed === 'user').map((a) => a.kind)).toContain('stop_moved')
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 141.4 })).rejects.toMatchObject({ code: 'BAD_STOP' })
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 139 })).rejects.toMatchObject({ code: 'NO_CHANGE' })
+    // R is measured against the planned risk (138.4 − 136.9), not the moved stop.
+    await recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 139.9, now: at('14:52') })
+    const fills = db.tradeFill.rows.filter((f) => f.eventId === nvda)
+    expect(positionOf(fills, 138.4, 136.9).r).toBeCloseTo(1, 5)
+  })
+
+  it('widening needs confirmation and must fit the loss budget left', async () => {
+    const { db, ids: [nvda] } = await setup()
+    await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.4, now: at('14:41') })
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 136 })).rejects.toMatchObject({ code: 'CONFIRM_WIDEN', message: expect.stringContaining('$158.40') })
+    const ok = await moveStop(db, { userId: U, eventId: nvda, stopPrice: 136, confirmWiden: true })
+    expect(ok).toMatchObject({ widened: true, lossCents: 15840 })
+    expect(ok.current.sizingInputs.note).toBe('widened_stop')
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 134, confirmWiden: true })).rejects.toMatchObject({ code: 'OVER_BUDGET' })
   })
 })

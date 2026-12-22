@@ -3,7 +3,7 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
 import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.js'
 import { listAlerts } from '../../v2/alertFeed.js'
-import { recordFill, undoLastFill, checkIn } from '../../v2/fills.js'
+import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { newsFor, NewsError } from '../../v2/marketContext.js'
@@ -65,6 +65,13 @@ export default async function v2Routes(fastify) {
   })
   fastify.post('/events/:id/fills/undo', async (request, reply) => {
     try { return { data: await undoLastFill(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+  // Move the get-out while holding: { stopPrice, confirmWiden? }. Widening needs confirmWiden (after the client's pause).
+  fastify.post('/events/:id/stop', async (request, reply) => {
+    try {
+      const b = request.body ?? {}
+      return { data: await moveStop(prisma, { userId: userId(request), eventId: request.params.id, stopPrice: b.stopPrice, confirmWiden: b.confirmWiden === true }) }
+    } catch (err) { return fail(reply, err) }
   })
   // { answer: 'followed' | 'late' | 'moved_stop' | 'other' }
   fastify.post('/events/:id/check-in', async (request, reply) => {

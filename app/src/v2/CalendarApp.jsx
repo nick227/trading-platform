@@ -75,6 +75,10 @@ export function CalendarApp() {
       await postV2(`/v2/events/${eventId}/fills/undo`, {})
       await reloadAll()
     },
+    async moveStop(eventId, body) {
+      await postV2(`/v2/events/${eventId}/stop`, body)
+      await reloadAll()
+    },
     async checkIn(eventId, answer) {
       await postV2(`/v2/events/${eventId}/check-in`, { answer })
       await reloadAll()

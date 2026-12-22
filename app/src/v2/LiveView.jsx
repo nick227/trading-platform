@@ -1,10 +1,12 @@
-// Live (L0): the active ticker's chart, big, with the plan lines of the block Live follows. The trade itself is
-// managed in the right rail (the same Details panel as Schedule). L1 adds the trade rail and nested Context.
+// Live (L1): the active ticker's full-width chart with the plan lines of the block Live follows, and a quiet
+// Context strip of the facts affecting this trade right now. The trade itself is managed in the right rail (the
+// same morphing Details card as Schedule). Spread stays hidden until full-market (SIP) quotes are wired.
 import { useState } from 'react'
 import { usePolling } from './api.js'
-import { CandleChart, LEVEL_LINES } from './CandleChart.jsx'
-import { price } from './format.js'
+import { LiveChart } from './LiveChart.jsx'
+import { dollars, price } from './format.js'
 import { planFor } from './live.js'
+import { nextEarnings, openHeat } from './phase.js'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -40,6 +42,38 @@ function TickerTabs({ day, ticker, onTicker }) {
   )
 }
 
+const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
+
+/** Measured facts only — each stat says where it comes from in its tooltip. */
+export function ContextStrip({ day, ticker, levels }) {
+  const five = levels?.fiveDay
+  const earn = nextEarnings(day, ticker)
+  const heat = openHeat(day)
+  return (
+    <dl className="context-strip" aria-label="Context">
+      <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
+        <dt>5 days</dt><dd>{five ? `${price(five.low)} – ${price(five.high)}` : '—'}</dd>
+      </div>
+      <div title={levels?.typicalSessions ? `Average high-to-low over the last ${levels.typicalSessions} sessions` : 'Needs daily history'}>
+        <dt>Typical day</dt><dd>{levels?.typicalRange != null ? `${price(levels.typicalRange)} high-to-low` : '—'}</dd>
+      </div>
+      <div title="Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given">
+        <dt>Earnings</dt>
+        <dd className={earn?.days != null && earn.days <= 3 ? 'warn' : ''}>
+          {earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
+        </dd>
+      </div>
+      <div title="What your open trades lose if every get-out hits, against today’s loss budget left">
+        <dt>Open heat</dt>
+        <dd className={heat.budgetLeftCents != null && heat.cents > heat.budgetLeftCents ? 'warn' : ''}>
+          {heat.trades ? `${dollars(heat.cents)} at stake` : 'No open trades'}
+          {heat.budgetLeftCents != null && <span className="sub muted">{heat.trades ? `${heat.trades} open · ` : ''}{dollars(heat.budgetLeftCents)} loss budget left</span>}
+        </dd>
+      </div>
+    </dl>
+  )
+}
+
 export function LiveView({ day, ticker, onTicker, selected }) {
   const session = day?.session
   const live = Boolean(day?.marketOpen && session === day?.today)
@@ -65,15 +99,12 @@ export function LiveView({ day, ticker, onTicker, selected }) {
           ))}
         </div>
       </div>
-      <div className="live-chart">
-        <CandleChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
-          nowMs={live ? Date.parse(day.now) : null} loading={chart.loading} error={chart.error} />
-      </div>
-      <div className="chart-legend">
-        {plan ? LEVEL_LINES.map(([k, label, color]) => (
-          <span key={k}><i style={{ background: color }} />{label} {price(plan[k])}</span>
-        )) : <span className="muted small">No plan for {ticker} today — pick a block on Schedule, or plan one of its ideas from the right.</span>}
-      </div>
+      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} />
+      <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
+        nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
+        loading={chart.loading} error={chart.error} />
+      {!plan && <p className="muted small live-foot">No plan for {ticker} today. Pick a block on Schedule, or plan one of its ideas on the right.</p>}
+      {showPath && plan && <p className="muted small live-foot">Dashed path is an illustrative shape, not a forecast.</p>}
     </section>
   )
 }

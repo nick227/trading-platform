@@ -143,6 +143,8 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
 
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
   const risk = day?.risk
+  // A quiet one-tap chip for each block that is Watching. Never expands the panel or pops anything up.
+  const watching = [...new Set((day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'watching').map((e) => e.symbol))].slice(0, 2)
   return (
     <section className={`panel ai${expanded ? ' expanded' : ''}`} aria-label="Ask AI">
       <div className="panel-head stacked">
@@ -175,6 +177,13 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
         </div>
         {error && <p className="error small" role="alert">{error}</p>}
       </div>
+      {enabled && watching.length > 0 && (
+        <div className="ai-chips">
+          {watching.map((sym) => (
+            <button key={sym} type="button" className="ai-chip" disabled={Boolean(sending)} onClick={() => send({ message: `Check ${sym} catalysts`, action: 'news' })}>Check {sym} catalysts</button>
+          ))}
+        </div>
+      )}
       <form className="ai-input" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ message: text.trim() }) }}>
         <input placeholder="Ask or paste news…" value={text} onChange={(e) => setText(e.target.value)} disabled={!enabled || Boolean(sending)} aria-label="Ask or paste news" />
         <button type="submit" className="btn ghost" disabled={!enabled || Boolean(sending) || !text.trim()} aria-label="Send">➤</button>

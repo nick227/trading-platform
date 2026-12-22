@@ -208,6 +208,11 @@ describe('v2 calendar shell', () => {
 })
 
 describe('L0 shell — Schedule · Live · News', () => {
+  // jsdom has no layout: give elements a size so the Live chart draws.
+  beforeEach(() => {
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(420)
+  })
   const PLAN = { plan: { published: true, predictions: [{ id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
     windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
     rules: { entry: 601, stop: 599, goal: 605 }, evidence: { n: 14, validated: false } }] } }
@@ -248,7 +253,11 @@ describe('L0 shell — Schedule · Live · News', () => {
     fireEvent.click(within(details).getByRole('button', { name: 'Open SPY in Live' }))
     const live = await screen.findByRole('region', { name: 'Live' })
     expect(within(live).getByRole('heading', { name: 'SPY' })).toBeInTheDocument()
-    expect(within(live).getByText(/Buy if it hits/)).toBeInTheDocument()
+    expect(within(live).getByRole('img', { name: /SPY price chart, with Goal \$605\.00, Buy \$601\.00, Get out \$599\.00/ })).toBeInTheDocument()
+    expect(within(live).getByText('Goal')).toBeInTheDocument()
+    expect(within(live).getByText('Open heat')).toBeInTheDocument()
+    expect(within(live).getByText('No open trades')).toBeInTheDocument()
+    expect(within(live).queryByText(/spread/i)).toBeNull()
     // The right rail keeps the trade, without a second chart.
     expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Details' })).queryByText('Show expected path')).toBeNull()

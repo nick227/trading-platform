@@ -78,8 +78,10 @@ export async function typicalDailyRange({ symbol, session, fetchBars, sessions =
   const end = `${session}T00:00:00Z`
   const start = new Date(Date.parse(end) - 45 * 86_400_000).toISOString()
   const days = (await fetchBars({ symbol, start, end, timeframe: '1Day' })).filter((b) => b.t < end).slice(-sessions)
+  const last5 = days.slice(-5).map((b) => ({ d: String(b.t).slice(0, 10), h: Number(b.h), l: Number(b.l), c: Number(b.c) }))
   const value = days.length >= Math.min(10, sessions)
-    ? { typicalRange: Math.round((days.reduce((a, b) => a + (b.h - b.l), 0) / days.length) * 100) / 100, typicalSessions: days.length }
+    ? { typicalRange: Math.round((days.reduce((a, b) => a + (b.h - b.l), 0) / days.length) * 100) / 100, typicalSessions: days.length,
+      fiveDay: last5.length === 5 ? { high: Math.max(...last5.map((b) => b.h)), low: Math.min(...last5.map((b) => b.l)), sessions: last5 } : null }
     : null
   if (typicalCache.size > 500) typicalCache.clear()
   typicalCache.set(key, value)
@@ -153,6 +155,7 @@ export async function loadChart(prisma, { symbol, session, now = new Date(), fet
       openingRange: todayLevels?.openingRange ?? null, vwap: todayLevels?.vwap ?? [],
       vwapNow: todayLevels?.vwap?.at(-1)?.p ?? null,
       typicalRange: typical?.typicalRange ?? null, typicalSessions: typical?.typicalSessions ?? null,
+      fiveDay: typical?.fiveDay ?? null, // the 5 sessions before this one (measured daily bars, SIP)
     },
     asOf: now.toISOString(),
   }

@@ -125,6 +125,52 @@ export async function undoLastFill(prisma, { userId, eventId }) {
   return { removed: last.id, state, day }
 }
 
+const dollars = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`
+
+/**
+ * Move the get-out while holding the trade (L1). Shares never change: the position is already open.
+ * Tightening (up to break-even or above) is immediate. Widening must be confirmed by the client (after its calm
+ * pause) and can't put more at stake than the day's loss budget has left. R keeps the risk planned at the buy
+ * (`sizingInputs.riskStop`), so a moved stop never rewrites how big the trade was meant to be.
+ */
+export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
+  const { event, current } = await ownedEvent(prisma, userId, eventId)
+  if (event.state !== 'in_trade' || !current) throw new EventError('The get-out can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
+  const stop = Math.round(Number(stopPrice) * 100) / 100
+  if (!Number.isFinite(stop) || stop <= 0) throw new EventError('Enter a get-out price', 'BAD_STOP')
+  const goal = current.goalPrice == null ? null : Number(current.goalPrice)
+  if (goal != null && stop >= goal) throw new EventError('The get-out has to stay below the goal', 'BAD_STOP')
+  const was = Number(current.stopPrice)
+  if (stop === was) throw new EventError('That’s already your get-out', 'NO_CHANGE')
+  const { open } = tradesFromFills(await prisma.tradeFill.findMany({ where: { eventId } }))
+  if (!open.length) throw new EventError('Record the buy first', 'NOT_IN', 409)
+  const lossCents = Math.max(0, cents((open[0].buy - stop) * open[0].qty))
+  const widening = stop < was
+  if (widening) {
+    if (!confirmWiden) throw new EventError(`Widening puts ${dollars(lossCents)} at stake. Confirm to continue`, 'CONFIRM_WIDEN', 409)
+    const [profile, dayState] = await Promise.all([
+      prisma.riskProfile.findUnique({ where: { userId } }),
+      prisma.riskDayState.findUnique({ where: { userId_session: { userId, session: event.session } } }),
+    ])
+    const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+    const left = Math.max(0, p.dailyLossLimitCents + Math.min(0, dayState?.realizedPnlCents ?? 0))
+    if (lossCents > left) throw new EventError(`That would put ${dollars(lossCents)} at stake, more than the ${dollars(left)} left in today’s loss budget`, 'OVER_BUDGET', 409)
+  }
+  const riskStop = Number(current.sizingInputs?.riskStop ?? was)
+  const next = await prisma.calendarEventVersion.create({
+    data: {
+      eventId, version: current.version + 1, author: 'user', mode: current.mode, side: current.side ?? 'long', triggerMode: current.triggerMode,
+      entryRule: current.entryRule ?? undefined, windowStartAt: current.windowStartAt, windowEndAt: current.windowEndAt,
+      startBufferAt: current.startBufferAt ?? null, holdThroughClose: current.holdThroughClose ?? false,
+      entryPrice: current.entryPrice, stopPrice: stop, goalPrice: current.goalPrice, sizedQty: current.sizedQty,
+      sizingInputs: { ...(current.sizingInputs ?? {}), riskStop, note: widening ? 'widened_stop' : 'moved_stop' },
+    },
+  })
+  await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id } })
+  await prisma.alertFire.create({ data: { eventId, versionId: next.id, kind: widening ? 'stop_widened' : 'stop_moved', price: stop, feed: 'user' } })
+  return { current: next, widened: widening, lossCents }
+}
+
 /** "Was the plan followed?" after the exit. */
 export async function checkIn(prisma, { userId, eventId, answer, now = new Date() }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
