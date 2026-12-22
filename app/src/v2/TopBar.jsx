@@ -65,7 +65,7 @@ export function TopBar({
   const feed = today?.feed.overall ?? 'NO_FEED'
   const pnl = risk?.realizedPnlCents ?? null
   const closeOut = closeOutText(today?.closeOutTimer)
-  const manualFrom = `${location.pathname || '/'}${window.location.search || location.search || ''}`
+  const manualFrom = `${location.pathname || '/'}${location.search || ''}`
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
 
   useEffect(() => {

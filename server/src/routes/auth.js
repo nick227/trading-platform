@@ -14,7 +14,7 @@ import { verifySecondFactor } from '../services/auth/account.js'
 import {
   applyPasswordReset,
   changePassword,
-  completeOnboarding,
+  completeOnboarding, dismissWelcome,
   issuePasswordReset,
   resendVerification,
   sendVerification,
@@ -225,6 +225,14 @@ export default async function authRoutes(fastify, opts = {}) {
       return await resendVerification(db, request.user)
     } catch (err) {
       if (err.retryAfterSeconds) reply.header('Retry-After', String(err.retryAfterSeconds))
+      return sendAuthError(reply, err)
+    }
+  })
+
+  fastify.post('/welcome/dismiss', { preHandler: [authenticate] }, async (request, reply) => {
+    try {
+      return { ok: true, user: userView(await dismissWelcome(db, request.user)) }
+    } catch (err) {
       return sendAuthError(reply, err)
     }
   })

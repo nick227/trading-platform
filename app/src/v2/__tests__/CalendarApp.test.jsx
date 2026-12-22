@@ -237,7 +237,8 @@ describe('L0 shell — Schedule · Live · News', () => {
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
     const ai = screen.getByRole('region', { name: 'Ask AI' })
     fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
-    expect(window.location.search).toContain('view=live')
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/live'))
+    expect(window.location.search).not.toContain('view=')
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Ask AI' })).toBe(ai)
     expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
@@ -283,7 +284,15 @@ describe('L0 shell — Schedule · Live · News', () => {
     expect(await within(news).findByText('QQQ hits a record')).toBeInTheDocument()
     fireEvent.click(within(news).getByRole('button', { name: 'Open QQQ in Live' }))
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
-    expect(window.location.search).toBe('?view=live&ticker=QQQ')
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/live?ticker=QQQ')
+  })
+
+  it('an old ?view= link lands on its canonical path', async () => {
+    window.history.replaceState(null, '', '/schedule?view=news&ticker=QQQ')
+    mockApi({ routes: NEWS })
+    render(<App />)
+    expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
+    expect(`${window.location.pathname}${window.location.search}`).toBe('/news?ticker=QQQ')
   })
 
   it('Back returns to the previous view', async () => {

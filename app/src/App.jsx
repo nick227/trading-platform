@@ -1,11 +1,9 @@
-import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './v2/auth.jsx'
-import { CalendarApp } from './v2/CalendarApp.jsx'
 import { ShellAuthProvider } from './shell/shellAuth.jsx'
 import { useShellAuth } from './shell/shellAuthContext.js'
 import { isEmailVerified, isOnboardingComplete } from './shell/authUtils.js'
 import { useDocumentShellTheme } from './shell/useShellHelpers.js'
-import { shouldShowWelcome } from './shell/welcomeState.js'
 import { RequireAuth, RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
 import { HomePage } from './pages/HomePage.jsx'
 import { AboutPage } from './pages/AboutPage.jsx'
@@ -43,12 +41,13 @@ function RootLoading() {
 
 function RootRoute() {
   const { user, loading } = useShellAuth()
+  const location = useLocation()
   if (loading) return <RootLoading />
   if (!user) return <HomePage />
   if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
   if (!isOnboardingComplete(user)) return <Navigate to="/onboarding" replace />
-  if (shouldShowWelcome(user)) return <Navigate to="/welcome" replace />
-  return <CalendarApp />
+  // The desk lives at /schedule · /live · /news; a bare / (or an old /?view=… link) goes there with its params.
+  return <Navigate to={`/schedule${location.search}${location.hash}`} replace />
 }
 
 export function AppRoutes() {
@@ -94,7 +93,7 @@ export function AppRoutes() {
         path="/schedule"
         element={
           <RequireOnboarded>
-            <DeskRoute view="schedule" />
+            <DeskRoute />
           </RequireOnboarded>
         }
       />
@@ -102,7 +101,7 @@ export function AppRoutes() {
         path="/live"
         element={
           <RequireOnboarded>
-            <DeskRoute view="live" />
+            <DeskRoute />
           </RequireOnboarded>
         }
       />
@@ -110,7 +109,7 @@ export function AppRoutes() {
         path="/news"
         element={
           <RequireOnboarded>
-            <DeskRoute view="news" />
+            <DeskRoute />
           </RequireOnboarded>
         }
       />

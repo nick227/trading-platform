@@ -7,6 +7,21 @@ export const PINNED_ZONES = Object.freeze([
   { id: 'America/Los_Angeles', label: 'Pacific (PT)' },
 ])
 
+/** Every IANA zone this browser knows (the server accepts the same list), pinned US zones first. */
+export function zoneOptions(current) {
+  let all = []
+  try { all = Intl.supportedValuesOf('timeZone') } catch { all = [] }
+  const pinned = PINNED_ZONES.map((z) => z.id)
+  const rest = all.filter((z) => !pinned.includes(z))
+  if (current && !pinned.includes(current) && !rest.includes(current) && isZone(current)) rest.unshift(current)
+  return { pinned, rest }
+}
+
+export function isZone(id) {
+  if (typeof id !== 'string' || !id) return false
+  try { new Intl.DateTimeFormat('en-US', { timeZone: id }); return true } catch { return false }
+}
+
 export const ZONE_SHORT = Object.freeze({
   'America/New_York': 'ET',
   'America/Chicago': 'CT',

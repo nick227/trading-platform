@@ -14,7 +14,7 @@ const traded = () => memoryPrisma({ riskDays: [{ userId: U, session: '2026-12-21
 describe('L5 risk settings and the mid-session ratchet', () => {
   it('returns defaults for a new user', async () => {
     const s = await loadSettings(memoryPrisma(), { userId: U, now: PRE })
-    expect(s.riskProfile).toMatchObject({ riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3, cooldownMinutes: 5, closeOutMinutesBeforeClose: 5 })
+    expect(s.riskProfile).toMatchObject({ riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3, cooldownMinutes: 10, closeOutMinutesBeforeClose: 5 })
     expect(s.pendingRiskChanges).toBeNull()
     expect(s.preferences.displayTimezone).toBe('America/Chicago')
     expect(s.watchlist).toHaveLength(10)

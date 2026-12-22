@@ -42,6 +42,7 @@ export function userView(user) {
     subscriptionStatus: user.subscription?.status,
     emailVerifiedAt: iso(user.emailVerifiedAt),
     onboardingCompletedAt: iso(user.onboardingCompletedAt),
+    welcomeDismissedAt: iso(user.welcomeDismissedAt),
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
   }
 }
@@ -171,6 +172,12 @@ export async function completeOnboarding(db, user, { now = new Date() } = {}) {
 // ── Passwords ────────────────────────────────────────────────────────────────
 
 /** POST /api/auth/forgot-password: always { ok: true }; mails a 1-hour single-use link to a real, open account. */
+/** The first-run /welcome manual was closed: remembered for the account, not just this browser. Idempotent. */
+export async function dismissWelcome(db, user, { now = new Date() } = {}) {
+  if (user.welcomeDismissedAt) return user
+  return db.user.update({ where: { id: user.id }, data: { welcomeDismissedAt: now }, include: { subscription: true } })
+}
+
 export async function issuePasswordReset(db, rawEmail, { now = new Date(), mail = sendEmail } = {}) {
   const email = normalizeEmail(rawEmail)
   const user = looksLikeEmail(email) ? await db.user.findUnique({ where: { email } }) : null
