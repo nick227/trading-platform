@@ -48,6 +48,9 @@ export function SettingsLayout({ children, wide = false, theme = 'light' }) {
                 <NavLink to="/settings/connections" className="cd-settings-nav-link">
                   Connections
                 </NavLink>
+                <NavLink to="/settings/alerts" className="cd-settings-nav-link">
+                  Alerts
+                </NavLink>
                 {isAdminUser(user) && (
                   <NavLink to="/admin" className="cd-settings-nav-link">
                     Admin

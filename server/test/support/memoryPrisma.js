@@ -100,6 +100,9 @@ const DEFAULTS = {
   inviteCode: () => ({ maxUses: 1, usesCount: 0, expiresAt: null, revokedAt: null, note: null }),
   waitlistEntry: () => ({ status: 'waiting', inviteCodeId: null, invitedAt: null }),
   emailVerificationToken: () => ({ usedAt: null }),
+  pushSubscription: () => ({ active: true, revokedAt: null, deviceLabel: null }),
+  alertWebhook: () => ({ active: true, consecutiveFailures: 0, lastError: null }),
+  alertDelivery: () => ({ attempts: 1, httpStatus: null, errorMessage: null }),
   publicProfile: () => ({ status: 'active', visibility: 'private', revision: 1, broadcasting: false, broadcastingSince: null }),
 }
 
@@ -119,13 +122,15 @@ const UNIQUE = {
   inviteCode: ['code'],
   waitlistEntry: ['email'],
   emailVerificationToken: ['tokenHash'],
+  pushSubscription: ['endpoint'],
+  alertDelivery: [['alertFireId', 'channelKind', 'channelId']], // compound @@unique
 }
 
 function assertUnique(name, all, candidate, self = null) {
   for (const col of UNIQUE[name] ?? []) {
-    const v = candidate[col]
-    if (v == null) continue
-    if (all.some((r) => r !== self && r[col] === v)) {
+    const cols = Array.isArray(col) ? col : [col]
+    if (cols.some((c) => candidate[c] == null)) continue
+    if (all.some((r) => r !== self && cols.every((c) => r[c] === candidate[c]))) {
       const err = new Error(`memoryPrisma: Unique constraint failed on ${name}.${col}`)
       err.code = 'P2002'
       err.meta = { target: [col] }

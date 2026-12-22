@@ -18,7 +18,9 @@ const STALE_AFTER_MS = 60_000
 const n = (v) => (v == null ? null : Number(v))
 
 export function createAlertLoop({ prisma, log = console, now = () => new Date(), reloadMs = 5_000, tickMs = 15_000,
-  setTimer = setInterval, clearTimer = clearInterval }) {
+  setTimer = setInterval, clearTimer = clearInterval, onFire = null }) {
+  // Hands each new AlertFire row to the push / webhook dispatcher. Fire-and-forget: never awaited, never throws.
+  const notify = (row) => { try { onFire?.(row) } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_alert_notify_failed') } }
   const blocks = new Map()   // versionId -> block
   const states = new Map()   // versionId -> checker state
   const lastObsAt = new Map() // symbol -> ms of the last live observation
@@ -77,8 +79,8 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const { state, events } = step(block, states.get(block.versionId), obs)
     states.set(block.versionId, state)
     for (const ev of events) {
-      await prisma.alertFire.create({ data: { eventId: block.id, versionId: block.versionId, kind: ev.kind, price: ev.price,
-        quoteAgeMs: obs.at ? Math.max(0, now().getTime() - new Date(obs.at).getTime()) : null, feed: 'iex', firedAt: ev.at } })
+      notify(await prisma.alertFire.create({ data: { eventId: block.id, versionId: block.versionId, kind: ev.kind, price: ev.price,
+        quoteAgeMs: obs.at ? Math.max(0, now().getTime() - new Date(obs.at).getTime()) : null, feed: 'iex', firedAt: ev.at } }))
       health.fired += 1
       log.info({ symbol: block.symbol, kind: ev.kind, price: ev.price }, 'v2_alert')
     }
@@ -110,12 +112,12 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
         // Ten minutes before close-out: one quiet warning (L9). Skipped when close-out has already passed.
         if (b.held && !b.holdThroughClose && closeOutAt && at < closeOutAt && closeOutAt.getTime() - at.getTime() <= CLOSE_OUT_WARNING_MS && !closeOutWarned.has(b.versionId)) {
           closeOutWarned.add(b.versionId)
-          await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out_warning', feed: 'clock', firedAt: at } })
+          notify(await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out_warning', feed: 'clock', firedAt: at } }))
           health.fired += 1
         }
         if (b.held && !b.holdThroughClose && closeOutAt && at >= closeOutAt && !closeOutSent.has(b.versionId)) {
           closeOutSent.add(b.versionId)
-          await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out', feed: 'clock', firedAt: at } })
+          notify(await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out', feed: 'clock', firedAt: at } }))
           health.fired += 1
         }
         const last = lastObsAt.get(b.symbol)

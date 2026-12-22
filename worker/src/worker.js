@@ -18,6 +18,8 @@ import { decrypt } from './utils/encryption.js'
 import { startBacktestLoop, stopBacktestLoop } from './backtest/backtestLoop.js'
 import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/strategyEvidenceLoop.js'
 import { createAlertLoop } from './v2/alertLoop.js'
+import { createAlertDispatcher } from '../../server/src/v2/alertDispatcher.js'
+import webPush from 'web-push'
 import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
 import { createSnapshotPoller } from './v2/snapshotPoller.js'
 import { allocate, loadDemand, slotSnapshot } from './v2/streamAllocator.js'
@@ -32,6 +34,7 @@ let orderWorkerPromise = null
 let streamClient = null
 let v2Feed = null
 let v2Alerts = null
+let v2Dispatch = null
 let v2Poller = null
 let v2AllocTimer = null
 let v2DraftTimer = null
@@ -206,6 +209,17 @@ async function handleMarketClose() {
 
 // ─── Heartbeat ───────────────────────────────────────────────────────────────
 
+// Server-side push alerts (Web Push + Discord / Telegram). Off unless ALERT_DISPATCH_ENABLED=true; push also
+// needs the VAPID keys, and webhooks need ENCRYPTION_KEY to read their stored secrets.
+function startAlertDispatch() {
+  if (process.env.ALERT_DISPATCH_ENABLED !== 'true') { healthState.v2Dispatch = 'disabled'; return null }
+  if (!process.env.VAPID_PUBLIC_KEY || !process.env.VAPID_PRIVATE_KEY) log.warn('v2_alert_dispatch_no_vapid: webhooks only')
+  const dispatcher = createAlertDispatcher({ prisma, log, webPush })
+  dispatcher.start()
+  healthState.v2Dispatch = 'running'
+  return dispatcher
+}
+
 // v2 calendar live feed (IEX). Never shares priceCache with the legacy bot engine. The free plan allows
 // one stream connection per account, so it stays off while the legacy live stream owns the connection.
 function startV2LiveFeed({ legacyStream }) {
@@ -217,7 +231,8 @@ function startV2LiveFeed({ legacyStream }) {
   }
   const credentials = getMarketDataCredentials()
   if (!credentials) { healthState.v2LiveFeed = 'missing_credentials'; log.error('v2_live_feed_missing_credentials'); return }
-  v2Alerts = createAlertLoop({ prisma, log })
+  v2Dispatch = startAlertDispatch()
+  v2Alerts = createAlertLoop({ prisma, log, onFire: v2Dispatch ? v2Dispatch.enqueue : null })
   v2Alerts.start().catch((err) => log.error({ err: String(err?.message ?? err) }, 'v2_alert_loop_start_failed'))
   v2Feed = createIexStream({ prisma, credentials, log, onObservation: v2Alerts.onObservation })
   v2Feed.start()
@@ -252,7 +267,7 @@ function startHeartbeat() {
       const v2WsOk = Boolean(v2Ws?.authenticated && v2Ws.lastMessageAt && now - Date.parse(v2Ws.lastMessageAt) < 60_000)
       const v2Rest = v2Poller?.health()
       const v2RestOk = Boolean(v2Rest?.lastPollAt && now - Date.parse(v2Rest.lastPollAt) < 60_000)
-      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, v2Dispatcher: v2Dispatch?.stats() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -307,6 +322,7 @@ async function shutdown(signal) {
   stopBacktestLoop()
   stopStrategyEvidenceLoop()
   v2Alerts?.stop()
+  v2Dispatch?.stop()
   v2Poller?.stop()
   if (v2AllocTimer) clearInterval(v2AllocTimer)
   if (v2DraftTimer) clearInterval(v2DraftTimer)
