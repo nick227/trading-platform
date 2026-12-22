@@ -1,5 +1,6 @@
 // The Decision Sheet (decision copy spec §4): everything needed to decide on one idea or planned trade, in the
 // order a person decides. All words come from the sentence engine; the chart's measured levels feed its "why".
+import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling } from './api.js'
@@ -49,7 +50,6 @@ export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice, held = 
   )
 }
 
-const SOURCE_LABEL = { measured: 'Measured', earnings: 'Earnings date', budget: 'Your limits', journal: 'Your record', record: 'Track record' }
 
 function HeldBar({ buy, qty, stop, goal, livePrice }) {
   const lo = Math.min(Number(stop), buy); const hi = Number(goal)
@@ -244,7 +244,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             <dl className="why">
               {why.map((w) => (
                 <div key={w.key} className={`why-row${highlight === w.key ? ' hl' : ''}`} onMouseEnter={() => setHighlight(w.key)} onMouseLeave={() => setHighlight(null)}>
-                  <dt>{w.label}<span className="why-source">{w.source}</span></dt>
+                  <dt>{w.label}<span className="why-source">{sourceLabel(w.source)}</span></dt>
                   <dd>{w.text}</dd>
                 </div>
               ))}
@@ -256,7 +256,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {cautions.length ? (
             <ul>{cautions.map((c) => (
               <li key={c.key} className={`caution caution-${c.level}`}>
-                <span className="caution-source">{SOURCE_LABEL[c.source] ?? c.source}</span>
+                <span className="caution-source">{sourceLabel(c.source)}</span>
                 <span>{c.text}</span>
               </li>
             ))}</ul>

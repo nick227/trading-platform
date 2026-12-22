@@ -3,7 +3,8 @@
 // `now` (prior sessions' daily bars, today's minute bars so far, the live feed). Cards never claim an edge:
 // each names its source, and the only sample-based tier (Past Days) shows its count and refuses below 12.
 import { macroFor } from './macro.js'
-import { SETUP_NAMES, evidenceLine, price, money, previousDayName } from './explain.js'
+import { setupName } from './copyTokens.js'
+import { evidenceLine, price, money, previousDayName } from './explain.js'
 
 export const TIERS = Object.freeze(['sit_out', 'tested', 'price_level', 'past_days', 'long_shot']) // priority order
 export const TIER_LABEL = Object.freeze({ tested: 'Tested', price_level: 'Price Level', past_days: 'Past Days', long_shot: 'Long Shot', sit_out: 'Sit Out' })
@@ -312,7 +313,7 @@ function testedCards(ctx) {
     if (Date.parse(window.endAt) <= ctx.now.getTime()) return null
     const bt = p.evidence?.backtest; const fwd = p.evidence?.forward
     return {
-      ...card(ctx, { tier: 'tested', symbol: p.symbol, ruleId: p.setupId, headline: `${p.symbol} · ${SETUP_NAMES[p.setupId] ?? p.setupId}${known ? `: buy above ${price(lv.entry)}` : ' — buy price set at the first 5 minutes'}`,
+      ...card(ctx, { tier: 'tested', symbol: p.symbol, ruleId: p.setupId, headline: `${p.symbol} · ${setupName(p.setupId)}${known ? `: buy above ${price(lv.entry)}` : ' — buy price set at the first 5 minutes'}`,
         whyLines: [{ text: 'Published by Alpha Engine before the open — the same rule every day, fixed in advance.', source: 'Alpha Engine morning plan' }],
         window, levels: known ? { entryPrice: Number(lv.entry), stopPrice: Number(lv.stop), goalPrice: Number(lv.goal) } : null,
         evidence: { status: p.evidence?.verdict === 'passed_forward_rule' ? 'live_proven' : 'practice', summary: evidenceLine(p.evidence) ?? 'No track record yet',

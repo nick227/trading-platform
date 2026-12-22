@@ -2,13 +2,13 @@
 // Replies are typed cards: the message (each statement tagged with its source), view changes, a Before → After
 // proposal (Preview on grid · Apply · Ignore) and a news/catalyst impact card. Nothing here changes a trade by
 // itself: Apply goes through the server's guardrails and saves a version marked AI-proposed, user-approved.
+import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
 import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
 
-const SOURCE = { measured: 'Measured', user: 'You said', opinion: 'Opinion · not backtested' }
 const STANCE = { take: 'Matches your rules', wait: 'Check caution', skip: 'Conflicts with your rules' }
 const LEVEL = { noise: 'Noise', watch: 'Watch', high_risk: 'High risk' }
 const ACTION = { hold_steady: 'Hold steady — no change', wait: 'Wait before acting', skip_today: 'Skip it today', propose_change: 'See the proposed change' }
@@ -19,7 +19,7 @@ function Claims({ claims }) {
   return (
     <ul className="ai-claims">
       {claims.map((c, i) => (
-        <li key={i}><span className={`src src-${c.source}`}>{SOURCE[c.source] ?? c.source}</span><span>{c.text}</span></li>
+        <li key={i}><span className={`src src-${c.source}`}>{sourceLabel(c.source)}</span><span>{c.text}</span></li>
       ))}
     </ul>
   )
