@@ -10,6 +10,8 @@ import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 import prisma from '../loaders/prisma.js'
 import { trackJob } from './jobRuns.js'
 import { getExpectedCompletedExchangeSession } from '../utils/marketCalendar.js'
+import { runFeedHealthCheck, isCheckTime, FEED_HEALTH_JOB } from '../v2/feedHealth.js'
+import { V2_FEED_HEALTH_CRON } from './jobGraph.js'
 
 // P4: record every scheduled execution (ScheduledJobRun); the job itself, its result and its errors are unchanged.
 const tracked = (jobId, run) => () => trackJob(prisma, { jobId }, run)
@@ -175,6 +177,13 @@ async function startCronSchedulers() {
   cron.schedule(BACKFILL_RECONCILER_CRON, () => tracked('backfill_reconciler', () => runBackfillReconciler())().catch(() => {}), {
     timezone: 'America/New_York'
   })
+  // v2 price-worker health: 10 min after the open and 10 min before the close; pass/fail lands in ScheduledJobRun.
+  for (const expr of V2_FEED_HEALTH_CRON) {
+    cron.schedule(expr, () => {
+      if (!isCheckTime(new Date())) return
+      tracked(FEED_HEALTH_JOB, () => runFeedHealthCheck(prisma))().catch((err) => console.error('[scheduler] v2 feed health check failed:', err?.message ?? err))
+    }, { timezone: TASK_TIMEZONE })
+  }
 
   console.log('[scheduler] AI fleet open pass scheduled (9:50 AM ET, Mon–Fri)')
   console.log('[scheduler] regime snapshot cron scheduled (4:15 PM ET, Mon–Fri)')

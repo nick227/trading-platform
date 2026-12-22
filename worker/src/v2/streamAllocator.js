@@ -39,3 +39,19 @@ export async function loadDemand(prisma, { now = new Date() } = {}) {
     recent: recent.map((r) => r.symbol),
   }
 }
+
+/**
+ * The allocation as the health record reports it: counts per tier and why each symbol has its slot.
+ * core = pinned 10, dynamic = the next ≤ 20 streamed slots, overflow = polled every 15 s (DELAYED).
+ */
+export function slotSnapshot({ core = UNIVERSE, armed = [], viewing = [], recent = [] }, { stream, poll }, at = new Date()) {
+  const reason = (s) => (core.includes(s) ? 'core' : armed.includes(s) ? 'armed' : viewing.includes(s) ? 'open_in_live' : recent.includes(s) ? 'watchlist' : 'other')
+  const coreSet = new Set(core)
+  const dynamic = stream.filter((s) => !coreSet.has(s))
+  return {
+    at: at.toISOString(), limit: STREAM_SLOTS,
+    corePinned: stream.filter((s) => coreSet.has(s)).length, dynamicUsed: dynamic.length, overflowCount: poll.length,
+    stream: stream.map((s) => ({ symbol: s, tier: coreSet.has(s) ? 'core' : 'dynamic', reason: reason(s) })),
+    poll: poll.map((s) => ({ symbol: s, tier: 'overflow', reason: reason(s) })),
+  }
+}

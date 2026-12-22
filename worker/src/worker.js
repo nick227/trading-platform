@@ -20,7 +20,7 @@ import { startStrategyEvidenceLoop, stopStrategyEvidenceLoop } from './backtest/
 import { createAlertLoop } from './v2/alertLoop.js'
 import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
 import { createSnapshotPoller } from './v2/snapshotPoller.js'
-import { allocate, loadDemand } from './v2/streamAllocator.js'
+import { allocate, loadDemand, slotSnapshot } from './v2/streamAllocator.js'
 import { alpacaSnapshotFetcher } from '../../server/src/v2/symbols.js'
 import { sweepStaleDrafts, lastCompletedSession } from '../../server/src/v2/drafts.js'
 
@@ -227,9 +227,12 @@ function startV2LiveFeed({ legacyStream }) {
   v2Poller.start()
   const reallocate = async () => {
     try {
-      const { stream, poll } = allocate(await loadDemand(prisma))
+      const demand = await loadDemand(prisma)
+      const { stream, poll } = allocate(demand)
       await v2Feed.setSymbols(stream)
       await v2Poller.setSymbols(poll)
+      // Self-report for the feed health check (WorkerStatus.health.v2Slots, written every heartbeat).
+      healthState.v2Slots = slotSnapshot(demand, { stream, poll })
     } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_stream_allocation_failed') }
   }
   reallocate()
@@ -244,14 +247,19 @@ function startHeartbeat() {
       const now = new Date()
       const queueLagMs = await getQueueLagMs()
       const connected = isConnected()
+      // The v2 IEX stream and 15 s poller count as working market-data paths too (the legacy stream is off in v2).
+      const v2Ws = v2Feed?.health()
+      const v2WsOk = Boolean(v2Ws?.authenticated && v2Ws.lastMessageAt && now - Date.parse(v2Ws.lastMessageAt) < 60_000)
+      const v2Rest = v2Poller?.health()
+      const v2RestOk = Boolean(v2Rest?.lastPollAt && now - Date.parse(v2Rest.lastPollAt) < 60_000)
       const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
           lastSeen: now,
           queueLagMs,
-          lastRestOkAt: healthState.alpacaRest === 'up' ? now : undefined,
-          lastWsOkAt: connected ? now : undefined,
+          lastRestOkAt: healthState.alpacaRest === 'up' || v2RestOk ? now : undefined,
+          lastWsOkAt: connected || v2WsOk ? now : undefined,
           lastCalendarRefreshAt: getLastCalendarRefreshAt() ?? undefined,
           health
         },
@@ -260,8 +268,8 @@ function startHeartbeat() {
           lastSeen: now,
           startedAt: now,
           queueLagMs,
-          lastRestOkAt: healthState.alpacaRest === 'up' ? now : undefined,
-          lastWsOkAt: connected ? now : undefined,
+          lastRestOkAt: healthState.alpacaRest === 'up' || v2RestOk ? now : undefined,
+          lastWsOkAt: connected || v2WsOk ? now : undefined,
           lastCalendarRefreshAt: getLastCalendarRefreshAt() ?? undefined,
           health
         }
