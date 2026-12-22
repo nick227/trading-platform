@@ -196,8 +196,10 @@ function ReportDetails({ block, day }) {
                     const pos = positionOf(e.fills, Number(e.current?.entryPrice), Number(e.current?.sizingInputs?.riskStop ?? e.current?.stopPrice))
                     return (
                       <li key={e.id}>
-                        <strong>{e.symbol}</strong> · bought {price(pos.buy)}{pos.sell != null ? `, sold ${price(pos.sell)}` : ' · still open'}
-                        {pos.pnlCents != null && <> · <span className={pos.pnlCents >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents, { signed: true })}</span></>}
+                        <strong>{e.symbol}</strong> · bought {pos.qty} at {price(pos.buy)}{pos.sell != null
+                          ? `, sold ${pos.sells.length > 1 ? `in ${pos.sells.length} parts, average ` : ''}${price(pos.sell)}`
+                          : pos.soldQty ? ` · sold ${pos.soldQty}, ${pos.openQty} still open` : ' · still open'}
+                        {(pos.pnlCents ?? (pos.soldQty ? pos.realizedCents : null)) != null && <> · <span className={(pos.pnlCents ?? pos.realizedCents) >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents ?? pos.realizedCents, { signed: true })}{pos.pnlCents == null ? ' so far' : ''}</span></>}
                         {e.checkIn && <span className="muted"> · {CHECK_IN_LABEL[e.checkIn]}</span>}
                       </li>
                     )

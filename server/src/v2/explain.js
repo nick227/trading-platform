@@ -6,6 +6,7 @@
 // Honesty rules: a "why" line only claims a level is measured when it matches the measured value; a moving
 // level is never shown as a fixed trigger; nothing says TradeLoom buys or sells while it only sends alerts.
 import { sizeLong } from './risk.js'
+import { positionOf } from './position.js'
 import { formatClock, zoneShortLabel } from './displayTime.js'
 
 const SAME = 0.011 // dollars: a level "is" a measured level when within about a cent
@@ -70,17 +71,8 @@ function normalize(b) {
     position: positionOf(b.fills, entry, num(b.riskStop) ?? stop) }
 }
 
-/** The user's own trade from the fills they reported: held, or closed with real dollars and R. */
-export function positionOf(fills = [], entry = null, stop = null) {
-  const buy = fills?.find((f) => f.side === 'buy')
-  if (!buy) return null
-  const sell = fills.find((f) => f.side === 'sell')
-  const qty = buy.qty
-  const per = entry != null && stop != null ? entry - stop : null
-  const pnlCents = sell ? Math.round((Number(sell.price) - Number(buy.price)) * qty * 100) : null
-  return { qty, buy: Number(buy.price), sell: sell ? Number(sell.price) : null, boughtAt: buy.filledAt, soldAt: sell?.filledAt ?? null,
-    pnlCents, r: sell && per > 0 ? (Number(sell.price) - Number(buy.price)) / per : null }
-}
+/** The user's own trade from the fills they reported (average cost; see position.js). */
+export { positionOf }
 
 const rText = (r) => (r == null ? '' : ` (${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}R)`)
 
@@ -159,7 +151,7 @@ export function explainBlock(input) {
       pill = { label: 'Even', tone: 'plain' }
     }
   } else if (pos) {
-    line1 = `In ${sym}: ${pos.qty} shares at ${price(pos.buy)}`
+    line1 = `In ${sym}: ${pos.openQty} shares at ${price(pos.buy)}${pos.soldQty ? ` · sold ${pos.soldQty} (${pos.realizedCents >= 0 ? '+' : '−'}${money(Math.abs(pos.realizedCents))})` : ''}`
     const lp = n.live?.state === 'LIVE' ? n.live.price : null
     const kinds = (n.alerts ?? []).map((a) => a.kind)
     if (kinds.includes('close_out')) {
@@ -169,7 +161,7 @@ export function explainBlock(input) {
       parts = [{ key: 'status', text: `Hit your get-out, ${price(n.stop)} — sell now`, tone: 'down' }]
       pill = { label: 'Sell now', tone: 'down' }
     } else {
-      const open = lp != null ? { key: 'money', text: `now ${money(Math.round((lp - pos.buy) * pos.qty * 100), { signed: true })}`, tone: lp >= pos.buy ? 'up' : 'down' } : null
+      const open = lp != null ? { key: 'money', text: `now ${money(Math.round((lp - pos.buy) * pos.openQty * 100), { signed: true })}`, tone: lp >= pos.buy ? 'up' : 'down' } : null
       parts = [{ key: 'status', text: `Sell at ${price(n.stop)} if it drops · goal ${price(n.goal)}` }, open]
       pill = kinds.includes('goal') ? { label: 'At goal', tone: 'up' } : { label: 'In trade', tone: 'live' }
     }

@@ -4,58 +4,101 @@
 import { EventError } from './events.js'
 import { loadRiskProfile } from './settings.js'
 import { RISK_DEFAULTS } from './risk.js'
+import { positionOf } from './position.js'
 
 export const COOLDOWN_MS = 5 * 60_000 // step back 5 minutes after a losing exit before arming another block
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
 
 const cents = (dollars) => Math.round(dollars * 100)
+const dollars = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`
 
-/** Pairs buys and sells per block in time order → closed trades and what is still open. Pure. */
-export function tradesFromFills(fills) {
+const byTime = (a, b) => new Date(a.filledAt) - new Date(b.filledAt)
+
+function groupByEvent(fills) {
   const byEvent = new Map()
-  for (const f of [...fills].sort((a, b) => new Date(a.filledAt) - new Date(b.filledAt))) {
+  for (const f of [...fills].sort(byTime)) {
     const list = byEvent.get(f.eventId) ?? []
     list.push(f)
     byEvent.set(f.eventId, list)
   }
+  return byEvent
+}
+
+/**
+ * One trade per idea, average cost (position.js): closed once every share is sold, otherwise open with the
+ * shares still held and what the partial sales have realized so far. Pure.
+ */
+export function tradesFromFills(fills) {
   const closed = []
   const open = []
-  for (const [eventId, list] of byEvent) {
-    let buy = null
-    for (const f of list) {
-      if (f.side === 'buy') buy = f
-      else if (buy) {
-        const pnlCents = cents((Number(f.price) - Number(buy.price)) * f.qty)
-        closed.push({ eventId, qty: f.qty, buy: Number(buy.price), sell: Number(f.price), boughtAt: buy.filledAt, soldAt: f.filledAt, pnlCents })
-        buy = null
-      }
+  for (const [eventId, list] of groupByEvent(fills)) {
+    const pos = positionOf(list)
+    if (!pos) continue
+    if (pos.closed) {
+      closed.push({ eventId, qty: pos.qty, buy: pos.buy, sell: pos.sell, boughtAt: pos.boughtAt, soldAt: pos.soldAt, pnlCents: pos.pnlCents, sales: pos.sells.length })
+    } else if (pos.openQty > 0) {
+      open.push({ eventId, qty: pos.openQty, boughtQty: pos.qty, soldQty: pos.soldQty, buy: pos.buy, boughtAt: pos.boughtAt, realizedCents: pos.realizedCents })
     }
-    if (buy) open.push({ eventId, qty: buy.qty, buy: Number(buy.price), boughtAt: buy.filledAt })
   }
   closed.sort((a, b) => new Date(a.soldAt) - new Date(b.soldAt))
   return { closed, open }
 }
 
-/** The risk day implied by the fills. A manual lock is kept; every other lock is derived. Pure. */
+/** Every sale across the day in time order: what it realized, and (on the last share) the whole trade's result. */
+export function salesFromFills(fills) {
+  const held = new Map() // eventId -> { qty, cost, realized }
+  const out = []
+  for (const f of [...fills].sort(byTime)) {
+    const h = held.get(f.eventId) ?? { qty: 0, cost: 0, realized: 0 }
+    const p = Number(f.price); const q = Number(f.qty)
+    if (f.side === 'buy') {
+      h.cost = (h.cost * h.qty + p * q) / (h.qty + q)
+      h.qty += q
+    } else if (f.side === 'sell' && h.qty > 0) {
+      const s = Math.min(q, h.qty)
+      const realizedCents = cents((p - h.cost) * s)
+      h.realized += (p - h.cost) * s
+      h.qty -= s
+      out.push({ eventId: f.eventId, at: f.filledAt, realizedCents, closes: h.qty === 0, tradePnlCents: h.qty === 0 ? cents(h.realized) : null })
+      if (h.qty === 0) h.realized = 0
+    }
+    held.set(f.eventId, h)
+  }
+  return out
+}
+
+/**
+ * The risk day implied by the fills. A manual lock is kept; every other lock is derived. Pure.
+ * Trades taken counts ideas bought into (a split fill is still one trade). Every sale counts toward the day's P&L
+ * and the daily loss limit as it happens; the losing streak and the step-back are judged on the final sale.
+ */
 export function riskDayFromFills(fills, profile, previous = null) {
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
-  const { closed } = tradesFromFills(fills)
-  const tradesTaken = fills.filter((f) => f.side === 'buy').length
+  const tradesTaken = new Set(fills.filter((f) => f.side === 'buy').map((f) => f.eventId)).size
   let realized = 0
   let streak = 0
   let lockedAt = null
   let lockReason = null
   let cooldownUntil = null
-  for (const t of closed) {
-    realized += t.pnlCents
-    streak = t.pnlCents < 0 ? streak + 1 : 0
-    if (t.pnlCents < 0) cooldownUntil = new Date(new Date(t.soldAt).getTime() + (p.cooldownMinutes != null ? p.cooldownMinutes * 60_000 : COOLDOWN_MS))
-    if (!lockedAt && realized <= -p.dailyLossLimitCents) { lockedAt = new Date(t.soldAt); lockReason = 'daily_loss' }
-    if (!lockedAt && streak >= p.maxConsecutiveLosses) { lockedAt = new Date(t.soldAt); lockReason = 'consecutive_losses' }
+  for (const s of salesFromFills(fills)) {
+    realized += s.realizedCents
+    if (s.closes) {
+      streak = s.tradePnlCents < 0 ? streak + 1 : 0
+      if (s.tradePnlCents < 0) cooldownUntil = new Date(new Date(s.at).getTime() + (p.cooldownMinutes != null ? p.cooldownMinutes * 60_000 : COOLDOWN_MS))
+    }
+    if (!lockedAt && realized <= -p.dailyLossLimitCents) { lockedAt = new Date(s.at); lockReason = 'daily_loss' }
+    if (!lockedAt && s.closes && streak >= p.maxConsecutiveLosses) { lockedAt = new Date(s.at); lockReason = 'consecutive_losses' }
   }
   if (previous?.lockReason === 'manual') { lockedAt = previous.lockedAt; lockReason = 'manual' }
   return { realizedPnlCents: realized, tradesTaken, consecutiveLosses: streak, lockedAt, lockReason, cooldownUntil }
+}
+
+/** The block state its fills imply: nothing yet → planned, shares still held → in_trade, all sold → done. */
+function stateFromFills(fills) {
+  const pos = positionOf(fills)
+  if (!pos) return 'planned'
+  return pos.openQty > 0 ? 'in_trade' : 'done'
 }
 
 async function rebuildDay(prisma, userId, session) {
@@ -91,22 +134,28 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
   const filledAt = at ? new Date(at) : now
   if (Number.isNaN(filledAt.getTime()) || filledAt > new Date(now.getTime() + 60_000)) throw new EventError('That time is in the future', 'BAD_TIME')
   const fills = await prisma.tradeFill.findMany({ where: { eventId } })
-  const { open } = tradesFromFills(fills)
+  const pos = positionOf(fills)
   let q
   if (side === 'buy') {
-    if (!['planned', 'watching', 'done'].includes(event.state)) throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
-    if (open.length) throw new EventError('You already hold this trade — record the sale first', 'ALREADY_IN', 409)
-    if (fills.some((f) => f.side === 'buy')) throw new EventError('This idea already had its trade today', 'ONE_TRADE_PER_BLOCK', 409)
-    q = qty == null ? current.sizedQty : Number(qty)
+    // A broker can fill one order in pieces: more buy fills are fine while holding, up to the planned shares.
+    if (pos?.soldQty > 0) throw new EventError('You’ve started selling this trade — record sales only', 'ONE_TRADE_PER_BLOCK', 409)
+    if (pos) {
+      if (event.state !== 'in_trade') throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
+    } else if (!['planned', 'watching', 'done'].includes(event.state)) throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
+    q = qty == null ? (pos ? Math.max(0, (current.sizedQty ?? 0) - pos.qty) : current.sizedQty) : Number(qty)
+    if (pos && Number.isInteger(q) && pos.qty + q > (current.sizedQty ?? 0)) {
+      const riskCents = Number(current.sizingInputs?.riskCents ?? 0)
+      throw new EventError(`That would make ${pos.qty + q} shares — more than the plan’s ${current.sizedQty}${riskCents ? ` (${dollars(riskCents)} risk)` : ''}`, 'OVER_PLAN', 409)
+    }
   } else {
-    if (!open.length) throw new EventError('Record the buy first', 'NOT_IN', 409)
-    q = qty == null ? open[0].qty : Number(qty)
-    if (q !== open[0].qty) throw new EventError(`Sell all ${open[0].qty} shares — partial exits aren’t supported yet`, 'PARTIAL_EXIT')
-    if (filledAt < new Date(open[0].boughtAt)) throw new EventError('The sale can’t be before the buy', 'BAD_TIME')
+    if (!pos || pos.openQty <= 0) throw new EventError('Record the buy first', 'NOT_IN', 409)
+    q = qty == null ? pos.openQty : Number(qty)
+    if (Number.isInteger(q) && q > pos.openQty) throw new EventError(`You hold ${pos.openQty} shares — you can’t sell ${q}`, 'OVER_SELL')
+    if (filledAt < new Date(pos.boughtAt)) throw new EventError('The sale can’t be before the buy', 'BAD_TIME')
   }
   if (!Number.isInteger(q) || q <= 0) throw new EventError('Enter how many shares', 'BAD_QTY')
   const fill = await prisma.tradeFill.create({ data: { userId, eventId, session: event.session, side, price: p, qty: q, filledAt } })
-  const state = side === 'buy' ? 'in_trade' : 'done'
+  const state = stateFromFills([...fills, fill])
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { state } })
   await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
   const day = await rebuildDay(prisma, userId, event.session)
@@ -120,13 +169,13 @@ export async function undoLastFill(prisma, { userId, eventId }) {
   const last = fills[0]
   if (!last) throw new EventError('Nothing to undo', 'NO_FILLS', 409)
   await prisma.tradeFill.delete({ where: { id: last.id } })
-  const state = last.side === 'sell' ? 'in_trade' : 'planned'
+  const state = stateFromFills(fills.slice(1))
+  // Undoing a sale reopens the trade, so its check-in (answered after the last sale) no longer applies.
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, ...(last.side === 'sell' ? { checkIn: null, checkInAt: null } : {}) } })
   const day = await rebuildDay(prisma, userId, event.session)
   return { removed: last.id, state, day }
 }
 
-const dollars = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`
 
 /**
  * Move the get-out while holding the trade (L1). Shares never change: the position is already open.
@@ -181,7 +230,8 @@ export async function checkIn(prisma, { userId, eventId, answer, note = null, no
   if (!CHECK_INS.has(answer)) throw new EventError('Pick an answer', 'BAD_ANSWER')
   const text = note == null ? null : String(note).replace(/\s+/g, ' ').trim()
   if (text && text.length > NOTE_MAX) throw new EventError(`Keep the note to one line (${NOTE_MAX} characters)`, 'NOTE_TOO_LONG')
-  const sold = await prisma.tradeFill.findFirst({ where: { eventId, side: 'sell' } })
-  if (!sold) throw new EventError('Check in after you sell', 'NOT_SOLD', 409)
+  const pos = positionOf(await prisma.tradeFill.findMany({ where: { eventId } }))
+  if (!pos?.soldQty) throw new EventError('Check in after you sell', 'NOT_SOLD', 409)
+  if (!pos.closed) throw new EventError(`Check in after you sell the last ${pos.openQty} shares`, 'NOT_SOLD', 409)
   return prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now, checkInNote: text || null } })
 }
