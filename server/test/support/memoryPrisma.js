@@ -1,4 +1,5 @@
 import { readFileSync } from 'node:fs'
+import { fixtureSession } from './authFixture.js'
 import { AsyncLocalStorage } from 'node:async_hooks'
 // Minimal in-memory Prisma stand-in for deterministic runtime tests.
 // Supports the query shapes used by the order worker, eligibility checks, accounting,
@@ -95,7 +96,10 @@ const DEFAULTS = {
   }),
   bot: () => ({ enabled: true, deletedAt: null, config: {} }),
   botRule: () => ({ enabled: true, config: {} }),
-  user: () => ({ role: 'user' }),
+  user: () => ({ role: 'user', twoFactorEnabled: false }),
+  inviteCode: () => ({ maxUses: 1, usesCount: 0, expiresAt: null, revokedAt: null, note: null }),
+  waitlistEntry: () => ({ status: 'waiting', inviteCodeId: null, invitedAt: null }),
+  emailVerificationToken: () => ({ usedAt: null }),
   publicProfile: () => ({ status: 'active', visibility: 'private', revision: 1, broadcasting: false, broadcastingSince: null }),
 }
 
@@ -111,6 +115,10 @@ const UNIQUE = {
   defaultPaperPortfolio: ['userId'],
   strategyEvidence: [],
   researchLedgerEntry: ['naturalKey'],
+  user: ['email', 'stripeCustomerId'],
+  inviteCode: ['code'],
+  waitlistEntry: ['email'],
+  emailVerificationToken: ['tokenHash'],
 }
 
 function assertUnique(name, all, candidate, self = null) {
@@ -163,6 +171,11 @@ function model(store, name) {
     async create({ data }) {
       const now = new Date()
       const row = { ...(DEFAULTS[name]?.() ?? {}), createdAt: now, updatedAt: now, ...clone(data) }
+      // Nested one-to-one create (user.create({ data: { subscription: { create: {...} } } })) is stored inline,
+      // which is how these tests already seed relations (subscription: { status: 'ACTIVE' }).
+      for (const [k, v] of Object.entries(row)) {
+        if (v && typeof v === 'object' && !Array.isArray(v) && !(v instanceof Date) && Object.keys(v).length === 1 && v.create && typeof v.create === 'object') row[k] = clone(v.create)
+      }
       if (!row.id) row.id = `${name}_${rows().length + 1}`
       assertUnique(name, rows(), row)
       rows().push(row)
@@ -365,13 +378,13 @@ export function createMemoryPrisma() {
       return out
     }
     // Nested transactions join the outer one (one snapshot, one rollback).
-    if (txContext.getStore()) return arg(client)
+    if (txContext.getStore()) return arg(proxy)
     // Interactive transactions run one at a time, like MySQL row locks. Overlapping
     // snapshot/restore would let one transaction's rollback erase another's committed writes.
     const run = txQueue.then(() => txContext.run(true, async () => {
       const snapshot = structuredClone(store)
       try {
-        return await arg(client)
+        return await arg(proxy)
       } catch (err) {
         for (const k of Object.keys(store)) delete store[k]
         Object.assign(store, snapshot)
@@ -381,10 +394,19 @@ export function createMemoryPrisma() {
     txQueue = run.catch(() => {})
     return run
   }
+  // Sessions: real rows (signIn creates them) plus the fixture sids that test tokens carry (authFixture.js).
+  const sessionModel = model(store, 'session')
+  client.session = {
+    ...sessionModel,
+    async findUnique(args) {
+      return (await sessionModel.findUnique(args)) ?? fixtureSession(args?.where?.id)
+    },
+  }
   client.$disconnect = async () => {}
   client.reset = () => { for (const k of Object.keys(store)) delete store[k] }
 
-  return new Proxy(client, {
+  // Transactions get the proxy too, so models first touched inside one (riskProfile, …) exist there.
+  const proxy = new Proxy(client, {
     get(target, prop) {
       if (prop in target) return target[prop]
       if (typeof prop === 'string' && !prop.startsWith('$') && !prop.startsWith('_')) {
@@ -393,4 +415,5 @@ export function createMemoryPrisma() {
       return target[prop]
     }
   })
+  return proxy
 }

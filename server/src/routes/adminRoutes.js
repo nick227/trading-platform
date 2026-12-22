@@ -44,6 +44,13 @@ import {
   triggerAdminBrokerReconcileAll,
   logAdminAction
 } from '../services/adminService.js'
+import prisma from '../loaders/prisma.js'
+import { shellAdminSections } from '../services/auth/adminShell.js'
+import { createInvite, inviteFromWaitlist, inviteView, revokeInvite } from '../services/auth/invites.js'
+import { sendEmail, templates } from '../services/auth/email.js'
+import { AuthError } from '../services/auth/tokens.js'
+import { retryBackfill } from '../v2/symbols.js'
+import { defaultSymbolDeps } from '../v2/ideaLabService.js'
 
 export default async function adminRoutes(app) {
   app.get('/market-data/health', { preHandler: [requireAdmin] }, async () => ({ success: true, data: await getMarketDataHealth() }))
@@ -51,6 +58,8 @@ export default async function adminRoutes(app) {
   app.get('/overview', { preHandler: [requireAdmin] }, async (request, reply) => {
     try {
       const data = await getAdminOverview()
+      // CadenceDesk /admin sections, additive (legacy keys such as workers.list keep their shape).
+      Object.assign(data, await shellAdminSections(prisma, { role: request.user?.role }))
       return reply.send({ success: true, data })
     } catch (err) {
       app.log.error(err, 'Failed to fetch admin overview')
@@ -79,8 +88,8 @@ export default async function adminRoutes(app) {
   // GET /api/admin/users — Paginated list of users and their roles (Admin & Operator)
   app.get('/users', { preHandler: [requireAdmin] }, async (request, reply) => {
     try {
-      const { limit, offset, search } = request.query || {}
-      const data = await listAdminUsers({ limit, offset, search })
+      const { limit, offset, search, q } = request.query || {}
+      const data = await listAdminUsers({ limit, offset, search: search ?? q })
       return reply.send({ success: true, data })
     } catch (err) {
       app.log.error(err, 'Failed to list users')
@@ -240,8 +249,8 @@ export default async function adminRoutes(app) {
     }
   })
 
-  // PUT /api/admin/users/:id/status — Suspend or reactivate user account
-  app.put('/users/:id/status', { preHandler: [adminOnly] }, async (request, reply) => {
+  // PUT|POST /api/admin/users/:id/status — Suspend or reactivate user account (suspending ends every session)
+  const setUserStatus = async (request, reply) => {
     const { id } = request.params
     const { status } = request.body || {}
 
@@ -267,7 +276,9 @@ export default async function adminRoutes(app) {
         error: { code: 'UPDATE_STATUS_ERROR', message: err.message }
       })
     }
-  })
+  }
+  app.put('/users/:id/status', { preHandler: [adminOnly] }, setUserStatus)
+  app.post('/users/:id/status', { preHandler: [adminOnly] }, setUserStatus)
 
   // POST /api/admin/controls/emergency-stop — Activate or clear emergency stop
   app.post('/controls/emergency-stop', { preHandler: [adminOnly] }, async (request, reply) => {
@@ -636,5 +647,70 @@ export default async function adminRoutes(app) {
         error: { code: 'ADMIN_BROKER_RECONCILE_ALL_ERROR', message: err.message }
       })
     }
+  })
+
+  // ── CadenceDesk beta operations (Role.admin; every mutation writes AdminAuditLog) ──────────────────────
+
+  const shellFail = (reply, err) => {
+    if (err instanceof AuthError) return reply.code(err.statusCode).send({ success: false, error: { code: err.code, message: err.message } })
+    throw err
+  }
+  const audit = (request, action, targetType, targetId, payload) =>
+    logAdminAction({ adminId: request.user.id, action, targetType, targetId, payload, ipAddress: request.ip ?? null })
+
+  // GET /api/admin/invites — newest first, with status (active | used | expired | revoked)
+  app.get('/invites', { preHandler: [adminOnly] }, async () => {
+    const rows = await prisma.inviteCode.findMany({ orderBy: { createdAt: 'desc' }, take: 200 })
+    return { success: true, data: { invites: rows.map((r) => inviteView(r)) } }
+  })
+
+  // POST /api/admin/invites { maxUses, expiresAt?, note?, count? } — one code, or a batch of up to 50
+  app.post('/invites', { preHandler: [adminOnly] }, async (request, reply) => {
+    try {
+      const { maxUses = 1, expiresAt = null, note = null, count = 1 } = request.body ?? {}
+      const n = Number(count)
+      if (!Number.isInteger(n) || n < 1 || n > 50) throw new AuthError('Create 1 to 50 codes at a time.', 'BAD_COUNT', 400)
+      const created = []
+      for (let i = 0; i < n; i++) created.push(await createInvite(prisma, { createdById: request.user.id, maxUses, expiresAt, note }))
+      for (const inv of created) await audit(request, 'create_invite', 'invite_code', inv.id, { maxUses: inv.maxUses, expiresAt: inv.expiresAt, note: inv.note })
+      const invites = created.map((r) => inviteView(r))
+      return reply.code(201).send({ success: true, data: { invites, invite: invites[0] } })
+    } catch (err) {
+      return shellFail(reply, err)
+    }
+  })
+
+  app.post('/invites/:id/revoke', { preHandler: [adminOnly] }, async (request, reply) => {
+    try {
+      const inv = await revokeInvite(prisma, { id: request.params.id })
+      await audit(request, 'revoke_invite', 'invite_code', inv.id, { code: inv.code, usesCount: inv.usesCount })
+      return { success: true, data: { invite: inviteView(inv) } }
+    } catch (err) {
+      return shellFail(reply, err)
+    }
+  })
+
+  // POST /api/admin/waitlist/:id/invite — single-use code linked to the entry, entry → invited, invite emailed
+  app.post('/waitlist/:id/invite', { preHandler: [adminOnly] }, async (request, reply) => {
+    try {
+      const { entry, invite } = await inviteFromWaitlist(prisma, { entryId: request.params.id, createdById: request.user.id })
+      const mail = await sendEmail(templates.invite({ to: entry.email, code: invite.code }))
+      await audit(request, 'issue_waitlist_invite', 'waitlist_entry', entry.id, { inviteCodeId: invite.id, emailSent: mail.sent })
+      return { success: true, data: { invite: inviteView(invite), entry: { id: entry.id, status: entry.status }, emailSent: mail.sent } }
+    } catch (err) {
+      return shellFail(reply, err)
+    }
+  })
+
+  // POST /api/admin/backfill/:symbol/retry — re-run a failed (or stuck) shared symbol backfill
+  const symbolDeps = defaultSymbolDeps()
+  app.post('/backfill/:symbol/retry', { preHandler: [adminOnly] }, async (request, reply) => {
+    const result = await retryBackfill(prisma, request.params.symbol, symbolDeps)
+    if (!result) return reply.code(404).send({ success: false, error: { code: 'NOT_FOUND', message: 'No backfill for that symbol.' } })
+    if (!result.retried) {
+      return reply.code(409).send({ success: false, error: { code: 'NOT_FAILED', message: `${result.row.symbol} is ${result.row.status}; only failed backfills can be retried.` } })
+    }
+    await audit(request, 'retry_backfill', 'symbol_backfill', result.row.symbol, { previousStatus: 'failed' })
+    return { success: true, data: { symbol: result.row.symbol, status: result.row.status } }
   })
 }

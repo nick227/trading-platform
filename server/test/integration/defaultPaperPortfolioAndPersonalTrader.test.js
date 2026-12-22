@@ -1,4 +1,5 @@
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
+import { realSessionToken } from '../support/authFixture.js'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
 import jwt from '@fastify/jwt'
@@ -25,6 +26,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
   const createdUserIds = []
 
   beforeAll(async () => {
+    process.env.ALLOW_OPEN_REGISTRATION = 'true' // this suite exercises the legacy open /register
     app = Fastify()
     await app.register(cookie)
     await app.register(jwt, {
@@ -39,6 +41,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
   })
 
   afterAll(async () => {
+    delete process.env.ALLOW_OPEN_REGISTRATION
     for (const uid of createdUserIds) {
       await prisma.aiUsageCall.deleteMany({ where: { botId: `bot_personal_ai_${uid}` } }).catch(() => {})
       await prisma.aiUsageBucket.deleteMany({ where: { id: { startsWith: `user_trader:${uid}:` } } }).catch(() => {})
@@ -104,7 +107,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
       payload: { email: uniqueEmail, password: 'StrongPassword!123' }
     })
     expect(loginRes.statusCode).toBe(200)
-    const token = app.jwt.sign({ sub: regBody.id })
+    const token = (await realSessionToken(app, prisma, regBody.id))
     const authHeaders = { authorization: `Bearer ${token}` }
 
     const defaultPortRes = await app.inject({
@@ -254,7 +257,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
       }
     })
     createdUserIds.push(user.id)
-    const token = app.jwt.sign({ sub: user.id })
+    const token = (await realSessionToken(app, prisma, user.id))
     const headers = { authorization: `Bearer ${token}` }
 
     const initialRes = await app.inject({

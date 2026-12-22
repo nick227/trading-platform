@@ -17,8 +17,8 @@ beforeAll(async () => {
   await registerRoutes(app)
   await app.ready()
 
-  userToken = app.jwt.sign({ sub: 'usr_reg' })
-  operatorToken = app.jwt.sign({ sub: 'usr_op' })
+  userToken = app.jwt.sign({ sub: 'usr_reg', sid: 'fixture:' + 'usr_reg' })
+  operatorToken = app.jwt.sign({ sub: 'usr_op', sid: 'fixture:' + 'usr_op' })
 })
 
 afterAll(async () => {

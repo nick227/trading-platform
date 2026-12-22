@@ -1,4 +1,5 @@
 import { randomUUID } from 'node:crypto'
+import { realSessionToken } from '../support/authFixture.js'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import Fastify from 'fastify'
 import cookie from '@fastify/cookie'
@@ -73,7 +74,7 @@ describe('P1 — Account, Portfolio, and Brokerage Identity Architecture', () =>
       }
     })
     createdUserIds.push(user.id)
-    const token = app.jwt.sign({ sub: user.id })
+    const token = (await realSessionToken(app, prisma, user.id))
     return { user, headers: { authorization: `Bearer ${token}` } }
   }
 

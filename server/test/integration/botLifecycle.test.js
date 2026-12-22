@@ -90,8 +90,9 @@ function resetDb() {
   for (const t of templates) db.templates.set(t.id, t)
 }
 
-vi.mock('../../src/loaders/prisma.js', () => ({
+vi.mock('../../src/loaders/prisma.js', async () => ({
   default: {
+    session: (await import('../support/authFixture.js')).fixtureSessionModel,
     $transaction: vi.fn(async (cb) => {
       const tx = {
         bot: {
@@ -321,8 +322,8 @@ describe('Complete Multi-User Bot Lifecycle Integration Test', () => {
     await registerRoutes(app)
     await app.ready()
 
-    tokenAlice = app.jwt.sign({ sub: 'usr_alice' })
-    tokenBob = app.jwt.sign({ sub: 'usr_bob' })
+    tokenAlice = app.jwt.sign({ sub: 'usr_alice', sid: 'fixture:' + 'usr_alice' })
+    tokenBob = app.jwt.sign({ sub: 'usr_bob', sid: 'fixture:' + 'usr_bob' })
   })
 
   afterEach(async () => {

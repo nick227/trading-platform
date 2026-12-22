@@ -122,19 +122,27 @@ model Portfolio {
 }
 
 model BrokerConnection {
-  id                 String    @id @db.VarChar(191)
-  userId             String    @db.VarChar(191)
-  provider           String    @default("alpaca") @db.VarChar(32)
-  environment        String    @default("alpaca_paper") @db.VarChar(32) // alpaca_paper | alpaca_live
-  externalAccountId  String    @db.VarChar(128)
-  encryptedApiKey    String    @db.Text
-  encryptedApiSecret String    @db.Text
-  keyVersion         Int       @default(1)
-  status             String    @default("active") @db.VarChar(32) // active | disconnected | error
-  lastVerifiedAt     DateTime?
-  disconnectedAt     DateTime?
-  createdAt          DateTime  @default(now())
-  updatedAt          DateTime  @updatedAt
+  id                    String    @id @db.VarChar(191)
+  userId                String    @db.VarChar(191)
+  provider              String    @default("alpaca") @db.VarChar(32)
+  environment           String    @default("alpaca_paper") @db.VarChar(32) // alpaca_paper | alpaca_live
+  externalAccountId     String    @db.VarChar(128)
+  encryptedApiKey       String    @db.Text
+  encryptedApiSecret    String    @db.Text
+  keyVersion            Int       @default(1)
+  status                String    @default("active") @db.VarChar(32) // active | disconnected | error
+  lastVerifiedAt        DateTime?
+  disconnectedAt        DateTime?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+  // Per-user OAuth (Tradier, Alpaca, SnapTrade, Schwab); API-key columns above stay as they are.
+  authMode              String    @default("api_key") @db.VarChar(16) // api_key | oauth2
+  scopes                String?   @db.VarChar(255)
+  encryptedAccessToken  String?   @db.Text
+  encryptedRefreshToken String?   @db.Text
+  accessExpiresAt       DateTime? @db.DateTime(3)
+  refreshExpiresAt      DateTime? @db.DateTime(3) // Schwab 7-day rolling warning
+  revokedAt             DateTime? @db.DateTime(3)
 
   @@unique([userId, provider, environment, externalAccountId], map: "BrokerConnection_account_key")
   @@index([userId, status])
@@ -389,7 +397,7 @@ model User {
   email                 String                 @unique
   passwordHash          String
   fullName              String
-  role                  String                 @default("user") // user | operator | admin
+  role                  Role                   @default(user)
   status                String                 @default("active") // active | suspended
   riskSettings          Json? // User-specific risk limits and preferences
   passwordResetHash     String?                @db.VarChar(64)
@@ -398,6 +406,30 @@ model User {
   subscription          Subscription?
   defaultPaperPortfolio DefaultPaperPortfolio?
   sessionBudgetProfiles SessionBudgetProfile[]
+
+  // CadenceDesk shell: auth, invite, onboarding (additive; accounts that predate it were backfilled as verified + onboarded)
+  emailVerifiedAt         DateTime?                @db.DateTime(3)
+  onboardingCompletedAt   DateTime?                @db.DateTime(3)
+  twoFactorEnabled        Boolean                  @default(false)
+  twoFactorSecretEnc      String?                  @db.Text // AES-256-GCM encrypted TOTP seed
+  twoFactorRecoveryHashes Json? // SHA-256 hex of the unused single-use recovery codes
+  inviteCodeId            String?                  @db.VarChar(191)
+  marketDataAttestation   String                   @default("none") @db.VarChar(20) // none | non_professional | professional
+  marketDataAttestedAt    DateTime?                @db.DateTime(3)
+  stripeCustomerId        String?                  @unique @db.VarChar(191)
+  deletedAt               DateTime?                @db.DateTime(3)
+  sessions                Session[]
+  emailTokens             EmailVerificationToken[]
+  inviteCode              InviteCode?              @relation("InviteRedemptions", fields: [inviteCodeId], references: [id])
+
+  @@index([inviteCodeId])
+  @@index([deletedAt])
+}
+
+enum Role {
+  user
+  operator
+  admin
 }
 
 // Immutable audit log of administrative actions and operational mutations
@@ -2241,4 +2273,71 @@ model SymbolBackfillRequest {
 
   @@unique([userId, symbol, etDay])
   @@index([userId, etDay])
+}
+
+/// CadenceDesk shell: one signed-in browser. The access_token JWT carries its id (sid); revoking the row ends it at once.
+model Session {
+  id                String    @id @default(cuid()) @db.VarChar(191)
+  userId            String    @db.VarChar(191)
+  userAgent         String?   @db.VarChar(255)
+  ipAddress         String?   @db.VarChar(64)
+  lastSeenAt        DateTime  @default(now()) @db.DateTime(3)
+  expiresAt         DateTime  @db.DateTime(3) // 7-day rolling window
+  absoluteExpiresAt DateTime  @db.DateTime(3) // 30-day max lifetime
+  revokedAt         DateTime? @db.DateTime(3)
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, revokedAt])
+  @@index([expiresAt])
+}
+
+/// Closed-beta invite code. Signup takes a use under a row lock (SELECT … FOR UPDATE), so a code never over-redeems.
+model InviteCode {
+  id          String    @id @default(cuid()) @db.VarChar(191)
+  code        String    @unique @db.VarChar(32)
+  note        String?   @db.VarChar(120)
+  maxUses     Int       @default(1)
+  usesCount   Int       @default(0)
+  expiresAt   DateTime? @db.DateTime(3)
+  revokedAt   DateTime? @db.DateTime(3)
+  createdById String?   @db.VarChar(191)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  redeemedUsers User[] @relation("InviteRedemptions")
+
+  @@index([revokedAt, expiresAt])
+}
+
+/// Single-use email link (verify_email | change_email). Only the SHA-256 of the token is stored.
+model EmailVerificationToken {
+  id          String    @id @default(cuid()) @db.VarChar(191)
+  userId      String    @db.VarChar(191)
+  purpose     String    @db.VarChar(24) // verify_email | change_email
+  targetEmail String    @db.VarChar(191)
+  tokenHash   String    @unique @db.VarChar(64) // SHA-256 hex
+  expiresAt   DateTime  @db.DateTime(3)
+  usedAt      DateTime? @db.DateTime(3)
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, purpose])
+  @@index([expiresAt])
+}
+
+/// /request-access. One row per email; a repeat submission is answered the same way and changes nothing.
+model WaitlistEntry {
+  id            String    @id @default(cuid()) @db.VarChar(191)
+  email         String    @unique @db.VarChar(191)
+  primaryBroker String?   @db.VarChar(40)
+  topRuleHelp   String?   @db.VarChar(64)
+  typicalHours  String?   @db.VarChar(40)
+  status        String    @default("waiting") @db.VarChar(16) // waiting | invited | signed_up | archived
+  inviteCodeId  String?   @db.VarChar(191)
+  invitedAt     DateTime? @db.DateTime(3)
+  createdAt     DateTime  @default(now()) @db.DateTime(3)
+
+  @@index([status, createdAt])
 }

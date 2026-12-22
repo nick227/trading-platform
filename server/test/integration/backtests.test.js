@@ -38,7 +38,7 @@ beforeAll(async () => {
   vi.useFakeTimers({ toFake: ['Date'], now: new Date('2026-11-24T12:00:00Z') })
   h.db = createMemoryPrisma()
   app = await createApp(); await registerRoutes(app); await app.ready()
-  tokenA = app.jwt.sign({ sub: 'usr_a' }); tokenB = app.jwt.sign({ sub: 'usr_b' })
+  tokenA = app.jwt.sign({ sub: 'usr_a', sid: 'fixture:' + 'usr_a' }); tokenB = app.jwt.sign({ sub: 'usr_b', sid: 'fixture:' + 'usr_b' })
 })
 afterAll(async () => { vi.useRealTimers(); await app.close() })
 beforeEach(async () => {

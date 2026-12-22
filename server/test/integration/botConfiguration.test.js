@@ -34,8 +34,8 @@ beforeAll(async () => {
   app = await createApp()
   await registerRoutes(app)
   await app.ready()
-  tokenA = app.jwt.sign({ sub: 'usr_a' })
-  tokenB = app.jwt.sign({ sub: 'usr_b' })
+  tokenA = app.jwt.sign({ sub: 'usr_a', sid: 'fixture:' + 'usr_a' })
+  tokenB = app.jwt.sign({ sub: 'usr_b', sid: 'fixture:' + 'usr_b' })
 })
 afterAll(async () => { await app.close() })
 
