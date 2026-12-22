@@ -42,7 +42,7 @@ function isExpiringSoon(iso) {
 
 export function SettingsConnectionsPage() {
   usePageTitle('Connections')
-  const { data, loading, setData } = useShellQuery(listConnections)
+  const { data, loading, error: loadError, setData } = useShellQuery(listConnections)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -106,8 +106,8 @@ export function SettingsConnectionsPage() {
           <div className="cd-row">
             <strong>{provider.name}</strong>
             <StatusBadge
-              state={loading ? 'Loading…' : conn ? 'Connected' : 'Not connected'}
-              tone={loading ? 'muted' : conn ? 'green' : 'muted'}
+              state={loading ? 'Loading…' : loadError && !data ? 'Unavailable' : conn ? 'Connected' : 'Not connected'}
+              tone={loading ? 'muted' : loadError && !data ? 'red' : conn ? 'green' : 'muted'}
             />
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
@@ -118,7 +118,7 @@ export function SettingsConnectionsPage() {
           )}
         </div>
         <div className="cd-row-wrap">
-          {!loading && (conn ? (
+          {!loading && !(loadError && !data) && (conn ? (
             <>
               {allowSync && (
                 <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === conn.id} onClick={() => onSync(conn)}>
@@ -161,7 +161,7 @@ export function SettingsConnectionsPage() {
         </div>
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
-        {error && <p className="cd-field-error" role="alert">{error}</p>}
+        {(error || loadError) && <FeedbackNote tone="red" role="alert">{error || loadError}</FeedbackNote>}
 
         <section className="cd-section cd-stack-2" aria-labelledby="quotes-heading">
           <h2 id="quotes-heading" className="cd-section-title">Live quotes (isolated per user)</h2>

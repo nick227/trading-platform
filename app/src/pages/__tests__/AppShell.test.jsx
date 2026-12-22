@@ -376,5 +376,104 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('BETA-01')).toBeInTheDocument()
     expect(screen.getByText('worker-1')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
+    expect(screen.getByRole('navigation', { name: 'Account navigation' })).toBeInTheDocument()
+  })
+
+  it('signs out cleanly from desk TopBar after login override and routes to /login', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    const calls = mockFetch({
+      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
+      'POST /api/auth/login': () => [{
+        id: 'u9',
+        email: 'desk@example.test',
+        role: 'user',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-21T00:00:00Z',
+      }],
+      'POST /api/auth/logout': () => [{ ok: true }],
+    })
+    renderAt('/login')
+    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'desk@example.test' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-pass-123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+
+    const signOutBtn = await screen.findByRole('button', { name: 'Sign out' })
+    fireEvent.click(signOutBtn)
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/logout')).toBe(true))
+    expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
+  })
+
+  it('surfaces billing and connections API errors instead of fallback $0 BETA / Not connected', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => [{ id: 'u6', email: 'err@example.test', role: 'user' }],
+      'GET /api/billing/summary': () => [{ error: { message: 'Billing service offline' } }, 503],
+    })
+    const { unmount } = renderAt('/settings/billing')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Billing service offline')
+    expect(screen.queryByText('$0 / month')).toBeNull()
+    unmount()
+    await logoutFromServer().catch(() => {})
+
+    mockFetch({
+      'GET /api/auth/me': () => [{ id: 'u6', email: 'err@example.test', role: 'user' }],
+      'GET /api/connections': () => [{ error: { message: 'Connections unavailable' } }, 503],
+    })
+    renderAt('/settings/connections')
+    expect(await screen.findByRole('alert')).toHaveTextContent('Connections unavailable')
+    expect(screen.getAllByText('Unavailable').length).toBeGreaterThanOrEqual(1)
+    expect(screen.queryByText('Not connected')).toBeNull()
+  })
+
+  it('renders NotFoundPage for unknown routes and returns from Manual to prior desk URL', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u7',
+        email: 'nav@example.test',
+        role: 'user',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-21T00:00:00Z',
+      }],
+    })
+    const { unmount } = renderAt('/no-such-page')
+    expect(await screen.findByRole('heading', { name: 'Page not found' })).toBeInTheDocument()
+    unmount()
+    await logoutFromServer().catch(() => {})
+
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u7',
+        email: 'nav@example.test',
+        role: 'user',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-21T00:00:00Z',
+      }],
+    })
+    window.history.replaceState(null, '', '/live?view=live&ticker=QQQ')
+    renderAt('/live?view=live&ticker=QQQ')
+    const manual = await screen.findByRole('link', { name: 'Manual' })
+    fireEvent.click(manual)
+    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
+    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
+    window.history.replaceState(null, '', '/')
+  })
+
+  it('does not attach role="status" to StepRiskCaps summary note', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u8',
+        email: 'ob@example.test',
+        role: 'user',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: null,
+      }],
+      'GET /api/v2/settings': () => [{ data: null }],
+      'PUT /api/v2/settings/preferences': () => [{ data: { ok: true } }],
+    })
+    renderAt('/onboarding')
+    fireEvent.click(await screen.findByRole('button', { name: 'Continue to risk caps' }))
+    const note = await screen.findByText(/Configured session rules:/)
+    expect(note.closest('[role="status"]')).toBeNull()
   })
 })

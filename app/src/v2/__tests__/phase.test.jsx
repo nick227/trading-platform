@@ -103,6 +103,37 @@ describe('trade guardrails', () => {
     await act(async () => { fireEvent.click(confirm) })
     expect(moveStop).toHaveBeenLastCalledWith('e1', { stopPrice: 98.5, confirmWiden: true })
   })
+
+  it('shows a daily lock / cooldown warning banner above Copy order', () => {
+    const { rerender } = render(
+      <TradeSection
+        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
+        input={input}
+        day={{ ...day, risk: { locked: true, lockReason: 'daily_loss' } }}
+        actions={{}}
+      />
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Done for today — loss budget used')
+    expect(screen.getByRole('button', { name: 'Copy order' })).toHaveClass('ghost')
+
+    rerender(
+      <TradeSection
+        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
+        input={input}
+        day={{ ...day, now: '2026-12-21T15:00:00Z', risk: { locked: false, cooldownUntil: '2026-12-21T15:05:00Z' } }}
+        actions={{}}
+      />
+    )
+    expect(screen.getByRole('alert')).toHaveTextContent('Cooldown · watching resumes at 9:05')
+  })
+
+  it('says locked in instead of $0 at stake when lowering a winning stop', () => {
+    const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
+    render(<TradeSection event={event} input={{ ...input, stop: 104 }} day={day} actions={{ moveStop: vi.fn() }} />)
+    fireEvent.change(screen.getByLabelText('Move get-out to'), { target: { value: '101' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
+    expect(screen.getByRole('alertdialog')).toHaveTextContent('keeps $100 locked in (now $400 locked in)')
+  })
 })
 
 describe('held risk bar', () => {

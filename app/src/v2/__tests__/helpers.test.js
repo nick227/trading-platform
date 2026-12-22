@@ -80,6 +80,18 @@ describe('blocks', () => {
     expect(flattenRule({ ...DAY, calendar: null })).toBeNull()
     expect(flattenRule({ ...DAY, risk: { autoFlattenAtCt: null } })).toBeNull()
   })
+  it('distinguishes watching from in_trade block kinds for amber vs emerald styling', () => {
+    const day = {
+      ...DAY,
+      events: [
+        { ...DAY.events[0], id: 'e-watch', state: 'watching' },
+        { ...DAY.events[0], id: 'e-trade', state: 'in_trade', fills: [{ side: 'buy', price: 164.2, qty: 66, filledAt: '2026-12-21T16:05:00Z' }] },
+      ],
+    }
+    const by = Object.fromEntries(buildBlocks(day).blocks.map((b) => [b.id, b]))
+    expect(by['event:e-watch'].kind).toBe('watching')
+    expect(by['event:e-trade'].kind).toBe('in_trade')
+  })
 })
 
 describe('sizing and evidence copy', () => {

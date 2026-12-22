@@ -12,7 +12,7 @@ import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 
 export function SettingsBillingPage() {
   usePageTitle('Billing')
-  const { data: summary, loading } = useShellQuery(getBillingSummary)
+  const { data: summary, loading, error: loadError } = useShellQuery(getBillingSummary)
   const [selectedAttestation, setSelectedAttestation] = useState(null)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
@@ -76,6 +76,8 @@ export function SettingsBillingPage() {
           <h2 id="plan-heading" className="cd-section-title">Current plan</h2>
           {loading ? (
             <p className="cd-muted cd-small tabular-nums">Loading…</p>
+          ) : loadError && !summary ? (
+            <FeedbackNote tone="red" role="alert">{loadError}</FeedbackNote>
           ) : (
             <>
               <div className="cd-row-between">
@@ -116,9 +118,10 @@ export function SettingsBillingPage() {
           <div className="cd-row-between">
             <h2 id="ai-usage-heading" className="cd-section-title">Ask AI monthly usage</h2>
             <span className="tabular-nums cd-small">
-              {loading ? '—' : `$${(aiSpentCents / 100).toFixed(2)} / $${(aiCapCents / 100).toFixed(2)}`}
+              {loading || (loadError && !summary) ? '—' : `$${(aiSpentCents / 100).toFixed(2)} / $${(aiCapCents / 100).toFixed(2)}`}
             </span>
           </div>
+          {loadError && summary && <FeedbackNote tone="red" role="alert">{loadError}</FeedbackNote>}
           <div className="cd-meter-track" role="progressbar" aria-valuenow={aiPct} aria-valuemin={0} aria-valuemax={100}>
             <div
               className={aiPct >= 85 ? 'cd-meter-fill cd-meter-fill-amber' : 'cd-meter-fill'}

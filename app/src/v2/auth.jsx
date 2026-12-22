@@ -13,7 +13,7 @@ export function AuthProvider({ children }) {
 
   const login = useCallback(async (email, password) => {
     const u = await loginWithCredentials(email, password)
-    setUser(u)
+    if (!u?.requiresTwoFactor) setUser(u)
     return u
   }, [])
 

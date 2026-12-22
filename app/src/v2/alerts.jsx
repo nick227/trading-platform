@@ -71,16 +71,23 @@ export function useAlerts({ enabled = true, onAlert, sound = true, notifications
 }
 
 export function AlertToasts({ toasts, onDismiss }) {
-  if (!toasts.length) return null
+  const loud = toasts.filter((a) => LOUD.has(a.kind))
+  const quiet = toasts.filter((a) => !LOUD.has(a.kind))
+  const renderToast = (a, role) => (
+    <div key={a.id} className={`toast toast-${a.kind}`} role={role}>
+      <span>{a.sentence}</span>
+      {a.ticket && <CopyButton text={a.ticket} label="Copy order" />}
+      <button type="button" className="close" aria-label="Dismiss" onClick={() => onDismiss(a.id)}>×</button>
+    </div>
+  )
   return (
-    <div className="toasts" role="status" aria-live="assertive">
-      {toasts.map((a) => (
-        <div key={a.id} className={`toast toast-${a.kind}`}>
-          <span>{a.sentence}</span>
-          {a.ticket && <CopyButton text={a.ticket} label="Copy order" />}
-          <button type="button" className="close" aria-label="Dismiss" onClick={() => onDismiss(a.id)}>×</button>
-        </div>
-      ))}
+    <div className="toasts">
+      <div className="toasts-group" aria-live="assertive" aria-atomic="false">
+        {loud.map((a) => renderToast(a, 'alert'))}
+      </div>
+      <div className="toasts-group" aria-live="polite" aria-atomic="false">
+        {quiet.map((a) => renderToast(a, 'status'))}
+      </div>
     </div>
   )
 }

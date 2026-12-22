@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import {
   getAlertChannels,
   savePushSubscription,
@@ -84,7 +85,7 @@ export function SettingsAlertsPage() {
         <PageHeader
           eyebrow="Settings"
           title="Alerts"
-          description="Get buy-price, get-out, goal and close-out alerts when CadenceDesk isn't open: on this device, Discord or Telegram."
+          description={`Get buy-price, get-out, goal and close-out alerts when ${BRAND.name} isn't open: on this device, Discord or Telegram.`}
           containerClassName="cd-stack-2"
         />
 
@@ -100,7 +101,7 @@ export function SettingsAlertsPage() {
           <h2 id="push-heading" className="cd-section-title">Push on this device</h2>
           {support.iosNeedsHomeScreen && (
             <FeedbackNote tone="amber">
-              On iPhone, push alerts require adding CadenceDesk to your Home Screen (Share → Add to Home Screen). For immediate alerts, connect Discord or Telegram below.
+              On iPhone, push alerts require adding {BRAND.name} to your Home Screen (Share → Add to Home Screen). For immediate alerts, connect Discord or Telegram below.
             </FeedbackNote>
           )}
           {!loading && data && !data.pushConfigured && (

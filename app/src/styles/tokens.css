@@ -29,7 +29,7 @@
   --state-red-soft: rgba(153, 27, 27, 0.08);
 
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --text-display: clamp(2.5rem, 5vw, 4.25rem);
   --text-title: clamp(1.75rem, 3vw, 2.25rem);
@@ -43,7 +43,7 @@
   --tracking-title: -0.03em;
   --tracking-h2: -0.015em;
   --tracking-label: 0.02em;
-  --tracking-mono: -0.01em;
+  --tracking-mono: 0;
 
   --leading-display: 1.04;
   --leading-title: 1.15;

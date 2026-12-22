@@ -14,7 +14,7 @@ const TURN = { id: 't1', action: 'chat', message: 'Tighten the goal?', at: '2026
   impact: { symbol: 'NVDA', headline: 'Chip export package passes', level: 'watch', relevance_today: 'Could add volatility.', conflicts_with_plan: null, action: 'hold_steady', source: 'user' },
   removed: [{ where: 'claim', numbers: [7.5] }],
 } }
-const DAY = { plan: { predictions: [{ id: 'p1', symbol: 'NVDA', setupId: 'pd_reclaim' }] }, events: [], risk: { lossBudgetLeftCents: 25000, tradesLeft: 3, locked: false } }
+const DAY = { plan: { predictions: [{ id: 'p1', symbol: 'NVDA', setupId: 'pd_reclaim' }] }, events: [], risk: { riskPerTradeCents: 10000, autoFlattenAtCt: '14:55', lossBudgetLeftCents: 25000, tradesLeft: 3, locked: false } }
 
 function mockApi({ enabled = true, decide } = {}) {
   const calls = []
@@ -76,7 +76,22 @@ describe('Ask AI panel', () => {
     const ctx = await screen.findByLabelText('Context')
     expect(within(ctx).getByText("NVDA · Back Above Yesterday's High")).toBeInTheDocument()
     expect(ctx).toHaveTextContent('Budget left $250 · 3 trades left')
+    expect(ctx).toHaveTextContent('$100 a trade · close-out 2:55 PM CT')
     expect(screen.getByRole('button', { name: 'Dock Ask AI' })).toBeInTheDocument()
+  })
+
+  it('uses live riskPerTradeCents and closeOutAt instead of hardcoded $100 / 2:55 PM', async () => {
+    mockApi()
+    const customDay = {
+      ...DAY,
+      closeOutTimer: { closeOutAt: '2026-11-27T17:55:00.000Z' },
+      risk: { ...DAY.risk, riskPerTradeCents: 5000, lossBudgetLeftCents: 12500 },
+    }
+    render(<AskAiPanel day={customDay} session="2026-11-27" expanded />)
+    const ctx = await screen.findByLabelText('Context')
+    expect(ctx).toHaveTextContent('$50 a trade · close-out 11:55 AM CT')
+    const panel = screen.getByRole('region', { name: 'Ask AI' })
+    expect(panel).toHaveTextContent('54 shares, still risks $98.28 (limit $50).')
   })
 })
 

@@ -1,5 +1,6 @@
-import { useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
+import { safeNextPath } from '../shell/authUtils.js'
 import { BrandWordmark, ShellFooter } from '../shell/ShellChrome.jsx'
 import { LifecycleSchematic } from '../shell/LifecycleSchematic.jsx'
 import { dismissWelcome } from '../shell/welcomeState.js'
@@ -7,12 +8,18 @@ import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js
 
 export function WelcomePage() {
   const navigate = useNavigate()
+  const location = useLocation()
   useDocumentShellTheme('light')
   usePageTitle('Manual')
 
+  const rawFrom = location.state?.from
+  const returnTo = rawFrom && typeof rawFrom === 'string' && !rawFrom.startsWith('/welcome')
+    ? safeNextPath(rawFrom, '/schedule')
+    : '/schedule'
+
   function openDesk() {
     dismissWelcome()
-    navigate('/schedule', { replace: true })
+    navigate(returnTo, { replace: true })
   }
 
   return (

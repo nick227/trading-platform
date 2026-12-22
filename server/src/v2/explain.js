@@ -90,9 +90,11 @@ export function orderTicket(input) {
   if (!n.levelKnown || n.moving || !n.sizing.ok) return null
   const buffer = Math.max(0.05, Math.round(n.entry * 0.0005 * 100) / 100)
   const limit = n.entry + buffer
+  const limitRounded = Math.round(limit * 100) / 100
+  const limitRiskCents = Math.round(n.sizing.qty * (limitRounded - n.stop) * 100)
   return {
-    text: `BUY ${n.sizing.qty} ${n.symbol} LIMIT ${price(limit)}\nSTOP ${price(n.stop)} · TARGET ${price(n.goal)} (bracket / OCO)\nRisk ${money(n.sizing.riskCents)} if filled at ${price(n.entry)}`,
-    qty: n.sizing.qty, limit: Math.round(limit * 100) / 100, stop: n.stop, goal: n.goal,
+    text: `BUY ${n.sizing.qty} ${n.symbol} LIMIT ${price(limitRounded)}\nSTOP ${price(n.stop)} · TARGET ${price(n.goal)} (bracket / OCO)\nMax risk ${money(limitRiskCents)} at limit ${price(limitRounded)} (${money(n.sizing.riskCents)} at ${price(n.entry)})`,
+    qty: n.sizing.qty, limit: limitRounded, stop: n.stop, goal: n.goal, limitRiskCents,
   }
 }
 
@@ -146,8 +148,16 @@ export function explainBlock(input) {
   const pos = n.position
   if (pos?.sell != null) {
     line1 = `${sym}: bought ${price(pos.buy)}, sold ${price(pos.sell)}`
-    parts = [{ key: 'money', text: `${pos.pnlCents >= 0 ? 'made' : 'lost'} ${money(pos.pnlCents, { signed: true })}${rText(pos.r)}`, tone: pos.pnlCents >= 0 ? 'up' : 'down' }]
-    pill = pos.pnlCents >= 0 ? { label: 'Won', tone: 'up' } : { label: 'Lost', tone: 'down' }
+    if (pos.pnlCents > 0) {
+      parts = [{ key: 'money', text: `made ${money(pos.pnlCents)}${rText(pos.r)}`, tone: 'up' }]
+      pill = { label: 'Won', tone: 'up' }
+    } else if (pos.pnlCents < 0) {
+      parts = [{ key: 'money', text: `lost ${money(Math.abs(pos.pnlCents))}${rText(pos.r)}`, tone: 'down' }]
+      pill = { label: 'Lost', tone: 'down' }
+    } else {
+      parts = [{ key: 'money', text: `broke even (${money(0)})${rText(pos.r)}`, tone: 'plain' }]
+      pill = { label: 'Even', tone: 'plain' }
+    }
   } else if (pos) {
     line1 = `In ${sym}: ${pos.qty} shares at ${price(pos.buy)}`
     const lp = n.live?.state === 'LIVE' ? n.live.price : null
@@ -169,11 +179,11 @@ export function explainBlock(input) {
     pill = { label: 'Skipped', tone: 'muted' }
   } else if (n.outcome?.kind === 'goal') {
     line1 = `${sym} reached the goal, ${price(n.goal)}`
-    parts = [win, n.sizing.ok && n.sizing.rewardCents != null ? { key: 'money', text: `would have made ${money(n.sizing.rewardCents, { signed: true })}` } : null]
+    parts = [win, n.sizing.ok && n.sizing.rewardCents != null ? { key: 'money', text: `would have made ${money(Math.abs(n.sizing.rewardCents))}` } : null]
     pill = { label: 'Hit goal', tone: 'up' }
   } else if (n.outcome?.kind === 'stop') {
     line1 = `${sym} dropped to ${price(n.stop)} — the get-out price`
-    parts = [win, n.sizing.ok ? { key: 'money', text: `would have lost ${money(-n.sizing.riskCents, { signed: true })}` } : null]
+    parts = [win, n.sizing.ok ? { key: 'money', text: `would have lost ${money(Math.abs(n.sizing.riskCents))}` } : null]
     pill = { label: 'Got out', tone: 'down' }
   } else if (n.outcome?.kind === 'trigger') {
     line1 = `${sym} hit ${price(n.outcome.price ?? n.entry)} — your buy price`

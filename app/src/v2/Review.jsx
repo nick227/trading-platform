@@ -68,7 +68,9 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
   return (
     <section id="sheet-review" className="review" aria-label="Review">
       <div className="review-head">
-        <strong className={red ? 'down' : rv.pnlCents > 0 ? 'up' : ''}>{rv.pnlCents >= 0 ? 'Made' : 'Lost'} {money(rv.pnlCents, { signed: true })}</strong>
+        <strong className={red ? 'down' : rv.pnlCents > 0 ? 'up' : ''}>
+          {rv.pnlCents > 0 ? `Made ${money(rv.pnlCents)}` : rv.pnlCents < 0 ? `Lost ${money(Math.abs(rv.pnlCents))}` : `Break-even ${money(0)}`}
+        </strong>
         {rv.r != null && <span className={red ? 'down' : 'up'}>{signedR(rv.r)} <Gloss term="r" /></span>}
         <span className="muted small">{rv.qty} shares · bought {px(rv.buy)} at {ctClock(rv.boughtAt)}, sold {px(rv.sell)} at {ctClock(rv.soldAt)}</span>
       </div>
