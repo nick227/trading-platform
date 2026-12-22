@@ -8,6 +8,9 @@ import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, Symbo
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
+import { AlertChannelError, listChannels, savePushSubscription, removePushSubscription, createWebhook, updateWebhook, deleteWebhook } from '../../v2/alertChannels.js'
+import { sendTestPing } from '../../v2/alertDispatcher.js'
+import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
@@ -23,6 +26,7 @@ const symbolDeps = defaultSymbolDeps() // L7: asset lookup, snapshots, rate-limi
 export default async function v2Routes(fastify) {
   const fail = (reply, err) => {
     if (err instanceof SymbolError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
+    if (err instanceof AlertChannelError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
     if (err instanceof RitualError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
     if (err instanceof SettingsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, field: err.field ?? undefined } })
     if (err instanceof EventError) {
@@ -219,6 +223,38 @@ export default async function v2Routes(fastify) {
       markViewed(prisma, symbol) // Live has it open: the stream allocator's second priority
       return { data: await loadChart(prisma, { symbol, session, fetchBars }) }
     } catch (err) { return fail(reply, err) }
+  })
+  // ─── Alert channels: Web Push devices + Discord / Telegram webhooks (SPEC_PUSH_ALERTS_AND_RITUALS.md §2.6) ───
+  fastify.get('/alerts/channels', async (request, reply) => {
+    try { return { data: await listChannels(prisma, userId(request)) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/alerts/push-subscriptions', async (request, reply) => {
+    try { return { data: await savePushSubscription(prisma, userId(request), request.body ?? {}) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.delete('/alerts/push-subscriptions/:id', async (request, reply) => {
+    try { return { data: await removePushSubscription(prisma, userId(request), request.params.id) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/alerts/webhooks', async (request, reply) => {
+    try { return { data: await createWebhook(prisma, userId(request), request.body ?? {}) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.patch('/alerts/webhooks/:id', async (request, reply) => {
+    try { return { data: await updateWebhook(prisma, userId(request), request.params.id, request.body ?? {}) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.delete('/alerts/webhooks/:id', async (request, reply) => {
+    try { return { data: await deleteWebhook(prisma, userId(request), request.params.id) } } catch (err) { return fail(reply, err) }
+  })
+  // 3 test pings a minute per user.
+  const testPings = new Map()
+  fastify.post('/alerts/test', async (request, reply) => {
+    const uid = userId(request)
+    const at = Date.now()
+    const recent = (testPings.get(uid) ?? []).filter((t) => at - t < 60_000)
+    if (recent.length >= 3) {
+      return reply.code(429).header('retry-after', String(Math.ceil((60_000 - (at - recent[0])) / 1000)))
+        .send({ error: { code: 'RATE_LIMITED', message: 'Three test pings a minute. Try again shortly.' } })
+    }
+    testPings.set(uid, [...recent, at])
+    try { return { data: await sendTestPing(prisma, uid, { webPush }) } } catch (err) { return fail(reply, err) }
   })
   // Alerts for the bell / browser notifications: ?since=<iso>
   fastify.get('/alerts', async (request, reply) => {

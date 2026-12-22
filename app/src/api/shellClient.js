@@ -1,4 +1,4 @@
-import { get, post, put, del } from './client.js'
+import { get, post, put, patch, del } from './client.js'
 import { getSessionUser, loginWithCredentials, logoutFromServer } from './profileClient.js'
 
 // Matches client.js so endpoints that bypass client.js (e.g. DELETE with JSON body) honor VITE_API_URL.
@@ -103,3 +103,13 @@ export const approveWaitlistEntry = (id) => call(() => post(`/admin/waitlist/${e
 export const retrySymbolBackfill = (symbol) => call(() => post(`/admin/backfill/${encodeURIComponent(symbol)}/retry`, {}), 'Could not retry backfill.')
 export const searchAdminUsers = (query) => call(() => get('/admin/users', { q: query }), 'Could not search users.')
 export const setAdminUserStatus = (id, status) => call(() => post(`/admin/users/${encodeURIComponent(id)}/status`, { status }), 'Could not update user status.')
+
+// Alert channels: Web Push devices + Discord / Telegram webhooks (server unwraps to { data })
+const v2data = (p) => p.then((res) => res?.data ?? res)
+export const getAlertChannels = () => call(() => v2data(get('/v2/alerts/channels')), 'Could not load alert channels.')
+export const savePushSubscription = (payload) => call(() => v2data(post('/v2/alerts/push-subscriptions', payload)), 'Could not turn on push for this device.')
+export const removePushSubscription = (id) => call(() => v2data(del(`/v2/alerts/push-subscriptions/${encodeURIComponent(id)}`)), 'Could not remove this device.')
+export const createAlertWebhook = (payload) => call(() => v2data(post('/v2/alerts/webhooks', payload)), 'Could not add the webhook.')
+export const updateAlertWebhook = (id, payload) => call(() => v2data(patch(`/v2/alerts/webhooks/${encodeURIComponent(id)}`, payload)), 'Could not update the webhook.')
+export const deleteAlertWebhook = (id) => call(() => v2data(del(`/v2/alerts/webhooks/${encodeURIComponent(id)}`)), 'Could not remove the webhook.')
+export const sendAlertTest = () => call(() => v2data(post('/v2/alerts/test', {})), 'Could not send a test ping.')

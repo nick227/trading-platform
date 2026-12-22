@@ -2341,3 +2341,54 @@ model WaitlistEntry {
 
   @@index([status, createdAt])
 }
+
+// ─── v2 push alerts (SPEC_PUSH_ALERTS_AND_RITUALS.md §4) ─────────────────────
+// Web Push devices, Discord/Telegram webhooks, and one AlertDelivery row per (alert, channel) — the unique key
+// is what stops double sends across retries and worker restarts.
+
+model PushSubscription {
+  id          String    @id @default(cuid())
+  userId      String
+  endpoint    String    @unique @db.VarChar(512)
+  p256dh      String    @db.VarChar(256)
+  auth        String    @db.VarChar(128)
+  deviceLabel String?   @db.VarChar(80)
+  active      Boolean   @default(true)
+  revokedAt   DateTime?
+  createdAt   DateTime  @default(now())
+
+  @@index([userId, active])
+}
+
+model AlertWebhook {
+  id                  String   @id @default(cuid())
+  userId              String
+  provider            String // 'discord' | 'telegram'
+  label               String   @db.VarChar(80)
+  secretEncrypted     String   @db.Text
+  secretMask          String   @db.VarChar(16)
+  eventKinds          Json
+  active              Boolean  @default(true)
+  consecutiveFailures Int      @default(0)
+  lastError           String?  @db.VarChar(200)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
+
+  @@index([userId, active])
+}
+
+model AlertDelivery {
+  id           String   @id @default(cuid())
+  alertFireId  String
+  channelKind  String // 'web_push' | 'discord' | 'telegram'
+  channelId    String
+  status       String // 'sending' | 'sent' | 'failed' | 'pruned'
+  httpStatus   Int?
+  errorMessage String?  @db.VarChar(200)
+  attempts     Int      @default(1)
+  sentAt       DateTime @default(now())
+
+  @@unique([alertFireId, channelKind, channelId])
+  @@index([alertFireId])
+  @@index([channelId, sentAt])
+}

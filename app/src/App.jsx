@@ -25,6 +25,7 @@ import { WelcomePage } from './pages/WelcomePage.jsx'
 import { SettingsAccountPage } from './pages/SettingsAccountPage.jsx'
 import { SettingsBillingPage } from './pages/SettingsBillingPage.jsx'
 import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
+import { SettingsAlertsPage } from './pages/SettingsAlertsPage.jsx'
 import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
 
@@ -136,6 +137,14 @@ export function AppRoutes() {
         element={
           <RequireAuth>
             <SettingsConnectionsPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings/alerts"
+        element={
+          <RequireAuth>
+            <SettingsAlertsPage />
           </RequireAuth>
         }
       />
