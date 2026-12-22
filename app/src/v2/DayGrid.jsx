@@ -25,7 +25,7 @@ function ClockIcon() {
 
 const m2 = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
-export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null }) {
+export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null, headAction = null, tray = null }) {
   const scrollRef = useRef(null)
   const [fit, setFit] = useState(1)
   const now = useNow()
@@ -75,13 +75,16 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
   return (
     <section className="panel day" aria-label="Trading day">
       <div className="panel-head">
-        <h2>{session ? longDate(session) : '—'}{day?.calendar?.earlyClose && <span className="chip">Half day</span>}</h2>
+        <h2>{session ? longDate(session) : '—'}{day?.calendar?.earlyClose && <span className="chip">Half day</span>}
+          {(day?.macro?.items ?? []).filter((m) => m.allDay).map((m) => <span key={m.id} className="chip chip-macro" title={`Source: ${m.source}`}>{m.label}</span>)}</h2>
+        {headAction}
         <div className="nav">
           <button type="button" aria-label="Previous day" disabled={!session} onClick={() => onShift(shiftDay(session, -1))}>‹</button>
           <button type="button" aria-label="Next day" disabled={!session} onClick={() => onShift(shiftDay(session, 1))}>›</button>
         </div>
       </div>
       {notice && <div className="notice" role="status">{notice}</div>}
+      {tray}
       <div className="grid-scroll" ref={scrollRef}>
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME CT</div>
@@ -91,6 +94,17 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
               <div className="outside-tint" style={{ top: y(sessionEnd), height: y(GRID_END_MIN) - y(sessionEnd) }} aria-hidden />
             </>
           )}
+          {(day?.macro?.items ?? []).filter((m) => m.at).map((m) => {
+            const from = ctMinutes(m.at)
+            if (from < GRID_START_MIN || from > GRID_END_MIN) return null
+            return (
+              <div key={m.id} className="macro-band" role="note" aria-label={`Sit out · ${m.label} · ${minutesLabel(from)} CT`}
+                title={`${m.label} at ${minutesLabel(from)} CT (source: ${m.source}).${m.note ? ` ${m.note}.` : ''} Shaded for ${m.sitOutMin} minutes.`}
+                style={{ top: y(from), height: Math.max(14, m.sitOutMin * ppm) }}>
+                <span>Sit out · {m.label} · {minutesLabel(from)}</span>
+              </div>
+            )
+          })}
           {hours.map((m) => (
             <div key={m} className="hour" style={{ top: y(m) }}><span>{minutesLabel(m)}</span></div>
           ))}

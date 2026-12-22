@@ -1,0 +1,164 @@
+// Unscheduled tray (L4): ideas kept off the grid until you give them a time. Sits between the day header and
+// the 7 AM line; hidden when empty, collapsed by default. Only blocks placed on today's grid can watch or alert.
+import { useState } from 'react'
+import { TRAY_CHIPS, chipCounts, trayRow, trayTags, ctTimeToIso } from './tray.js'
+import { ctMinutes } from './format.js'
+
+const dayShort = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
+const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
+
+/** Default window: the next half hour after now (or the open), for an hour. */
+function defaultWindow(day) {
+  const open = day?.calendar ? ctMinutes(day.calendar.openAt) : 510
+  const now = day?.session === day?.today ? ctMinutes(day.now) : open
+  const start = Math.max(open + 5, Math.ceil((now + 1) / 30) * 30)
+  return { start: hhmm(start), end: hhmm(start + 60) }
+}
+
+function useRun() {
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState(null)
+  const run = async (fn) => {
+    setBusy(true); setError(null)
+    try { await fn(); return true } catch (err) { setError(err?.message ?? 'Something went wrong — try again'); return false } finally { setBusy(false) }
+  }
+  return { busy, error, run }
+}
+
+function LevelInputs({ v, set }) {
+  return (
+    <>
+      <label>Buy if it hits<input inputMode="decimal" value={v.entryPrice} onChange={(e) => set({ ...v, entryPrice: e.target.value })} placeholder="$" /></label>
+      <label>Get out<input inputMode="decimal" value={v.stopPrice} onChange={(e) => set({ ...v, stopPrice: e.target.value })} placeholder="$" /></label>
+      <label>Goal<input inputMode="decimal" value={v.goalPrice} onChange={(e) => set({ ...v, goalPrice: e.target.value })} placeholder="$" /></label>
+    </>
+  )
+}
+const blankToNull = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x === '' ? null : x]))
+
+/** "+ New idea": saved to the tray with whatever is known so far. */
+export function NewIdeaForm({ symbols, defaultSymbol, onCreate, onClose }) {
+  const [v, setV] = useState({ symbol: symbols.includes(defaultSymbol) ? defaultSymbol : symbols[0] ?? '', title: '', thesis: '', entryPrice: '', stopPrice: '', goalPrice: '' })
+  const { busy, error, run } = useRun()
+  const submit = async (e) => {
+    e.preventDefault()
+    if (await run(() => onCreate(blankToNull({ ...v, symbol: v.symbol || symbols[0], custom: true, state: 'unscheduled' })))) onClose()
+  }
+  return (
+    <form className="tray-form" aria-label="New idea" onSubmit={submit}>
+      <div className="tray-form-row">
+        <label>Stock<select value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })}>{symbols.map((s) => <option key={s}>{s}</option>)}</select></label>
+        <label className="grow">Name <span className="muted">(optional)</span><input maxLength={80} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Mid-morning pullback hold" /></label>
+      </div>
+      <div className="tray-form-row"><LevelInputs v={v} set={setV} /></div>
+      <label>Note <span className="muted">(optional)</span><textarea rows={2} maxLength={500} value={v.thesis} onChange={(e) => setV({ ...v, thesis: e.target.value })} placeholder="What you’re waiting for, in a sentence." /></label>
+      {error && <p className="form-error" role="alert">{error}</p>}
+      <div className="tray-form-actions">
+        <span className="muted tiny">Prices can wait. It stays in Unscheduled until you place it on the grid.</span>
+        <button type="button" className="btn ghost small" onClick={onClose}>Cancel</button>
+        <button type="submit" className="btn primary small" disabled={busy}>Save to Unscheduled</button>
+      </div>
+    </form>
+  )
+}
+
+function TrayItem({ e, day, actions, onPlaced }) {
+  const [mode, setMode] = useState(null) // place | edit | delete
+  const [win, setWin] = useState(() => defaultWindow(day))
+  const v0 = e.current ?? {}
+  const [edit, setEdit] = useState({ title: e.title ?? '', thesis: e.thesis ?? '', entryPrice: v0.entryPrice ?? '', stopPrice: v0.stopPrice ?? '', goalPrice: v0.goalPrice ?? '' })
+  const { busy, error, run } = useRun()
+  const row = trayRow(e, day?.risk?.riskPerTradeCents)
+  const canPlace = day?.calendar && day.session >= day.today
+  const hasContent = row.draft === false || e.thesis
+  const place = () => run(async () => {
+    const r = await actions.schedule(e.id, { windowStartAt: ctTimeToIso(day, win.start), windowEndAt: ctTimeToIso(day, win.end) })
+    onPlaced(r)
+  })
+  return (
+    <li className="tray-item">
+      <div className="tray-line">
+        <span className="tray-text">
+          <strong>{row.text}</strong>
+          {row.draft && <span className="badge pill-plain">Draft</span>}
+          {(e.title || e.carried) && (
+            <small className="muted">{[e.title, e.carried ? `Saved ${dayShort(e.session)}` : null].filter(Boolean).join(' · ')}</small>
+          )}
+        </span>
+        {!mode && (
+          <span className="tray-actions">
+            {canPlace && <button type="button" className="btn ghost small" onClick={() => setMode('place')}>Place on grid</button>}
+            <button type="button" className="btn ghost small" onClick={() => setMode('edit')}>Edit</button>
+            <button type="button" className="btn ghost small" onClick={() => (hasContent ? setMode('delete') : run(() => actions.cancel(e.id)))}>Delete</button>
+          </span>
+        )}
+      </div>
+      {mode === 'place' && (
+        <div className="tray-inline" role="group" aria-label={`Place ${e.symbol} on the grid`}>
+          <label>From<input type="time" step={300} value={win.start} onChange={(x) => setWin({ ...win, start: x.target.value })} /></label>
+          <label>To<input type="time" step={300} value={win.end} onChange={(x) => setWin({ ...win, end: x.target.value })} /></label>
+          <span className="muted tiny">CT · {dayShort(day.session)}</span>
+          <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
+          <button type="button" className="btn primary small" disabled={busy} onClick={place}>Place</button>
+        </div>
+      )}
+      {mode === 'edit' && (
+        <form className="tray-form" aria-label={`Edit ${e.symbol}`} onSubmit={async (x) => {
+          x.preventDefault()
+          if (await run(() => actions.edit(e.id, blankToNull(edit)))) setMode(null)
+        }}>
+          <label className="grow">Name<input maxLength={80} value={edit.title} onChange={(x) => setEdit({ ...edit, title: x.target.value })} /></label>
+          <div className="tray-form-row"><LevelInputs v={edit} set={setEdit} /></div>
+          <label>Note<textarea rows={2} maxLength={500} value={edit.thesis} onChange={(x) => setEdit({ ...edit, thesis: x.target.value })} /></label>
+          <div className="tray-form-actions">
+            <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
+            <button type="submit" className="btn primary small" disabled={busy}>Save</button>
+          </div>
+        </form>
+      )}
+      {mode === 'delete' && (
+        <div className="tray-inline" role="group" aria-label={`Delete ${e.symbol}`}>
+          <span className="small">Delete this idea and its prices{e.thesis ? ' and note' : ''}?</span>
+          <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Keep</button>
+          <button type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.cancel(e.id))}>Delete</button>
+        </div>
+      )}
+      {e.thesis && mode !== 'edit' && <p className="muted small tray-note">{e.thesis}</p>}
+      {error && <p className="form-error" role="alert">{error}</p>}
+    </li>
+  )
+}
+
+export function UnscheduledTray({ day, actions, composing, onCloseCompose, symbols, defaultSymbol, onPlaced }) {
+  const items = day?.unscheduled ?? []
+  const [open, setOpen] = useState(false)
+  const [chip, setChip] = useState('all')
+  if (!items.length && !composing) return null
+  const counts = chipCounts(items, day)
+  const active = counts[chip] ? chip : 'all'
+  const shown = items.filter((e) => trayTags(e, day).has(active))
+  return (
+    <section className={`tray${open ? ' open' : ''}`} aria-label="Unscheduled ideas">
+      {composing && <NewIdeaForm symbols={symbols} defaultSymbol={defaultSymbol} onCreate={async (body) => { await actions.createIdea({ ...body, session: day?.session }); setOpen(true) }} onClose={onCloseCompose} />}
+      {items.length > 0 && (
+        <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
+          Unscheduled Ideas · {items.length} <span aria-hidden>{open ? '▾' : '▸'}</span>
+        </button>
+      )}
+      {open && items.length > 0 && (
+        <div className="tray-body">
+          <div className="tray-chips" role="group" aria-label="Filter unscheduled ideas">
+            {TRAY_CHIPS.map((c) => (
+              <button key={c.key} type="button" title={c.gloss} aria-pressed={active === c.key} className={`chip-filter${active === c.key ? ' on' : ''}`}
+                disabled={c.key !== 'all' && !counts[c.key]} onClick={() => setChip(c.key)}>
+                {c.label}{c.key !== 'all' && counts[c.key] ? ` · ${counts[c.key]}` : ''}
+              </button>
+            ))}
+          </div>
+          <ul className="tray-list">{shown.map((e) => <TrayItem key={e.id} e={e} day={day} actions={actions} onPlaced={onPlaced} />)}</ul>
+          <p className="muted tiny tray-foot">Only blocks placed on today’s grid can watch or alert.</p>
+        </div>
+      )}
+    </section>
+  )
+}

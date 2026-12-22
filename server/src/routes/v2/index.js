@@ -1,7 +1,8 @@
 // v2 Daily Trading Calendar API. Mounted at /api/v2 behind authenticate.
 import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView.js'
-import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.js'
+import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
+import { upcomingMacro } from '../../v2/macro.js'
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
@@ -36,9 +37,11 @@ export default async function v2Routes(fastify) {
   })
 
   // "+ Plan this trade" / "Skip this idea" from an idea: { predictionId, skip? }
+  // or "+ New idea", the user's own block: { custom: true, symbol, title?, thesis?, state?, window?, levels? }
   fastify.post('/events', async (request, reply) => {
     try {
-      const { predictionId, skip = null } = request.body ?? {}
+      const { predictionId, skip = null, custom = false } = request.body ?? {}
+      if (custom) return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
       return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip }) }
     } catch (err) { return fail(reply, err) }
@@ -49,7 +52,15 @@ export default async function v2Routes(fastify) {
       return { data: await editBlock(prisma, { userId: userId(request), eventId: request.params.id, changes: request.body ?? {} }) }
     } catch (err) { return fail(reply, err) }
   })
-  // { state: 'watching' | 'planned' | 'skipped', reason? }
+  // Place an unscheduled block on the grid: { windowStartAt, windowEndAt, entryPrice?, stopPrice?, goalPrice? }
+  fastify.post('/events/:id/schedule', async (request, reply) => {
+    try { return { data: await scheduleBlock(prisma, { userId: userId(request), eventId: request.params.id, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  // Delete from the tray (soft cancel; unscheduled blocks with no trades only).
+  fastify.delete('/events/:id', async (request, reply) => {
+    try { return { data: await cancelBlock(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+  // { state: 'watching' | 'planned' | 'unscheduled' | 'skipped', reason? }
   fastify.post('/events/:id/state', async (request, reply) => {
     try {
       const { state, reason = null } = request.body ?? {}
@@ -88,7 +99,10 @@ export default async function v2Routes(fastify) {
 
   // SPY · QQQ · IWM previous close and 5-session-ago close for the News backdrop: ?session=YYYY-MM-DD
   fastify.get('/backdrop', async (request, reply) => {
-    try { return { data: await loadBackdrop({ session: parseSession(request.query?.session), fetchBars }) } } catch (err) { return fail(reply, err) }
+    try {
+      const session = parseSession(request.query?.session)
+      return { data: { ...(await loadBackdrop({ session, fetchBars })), macro: upcomingMacro(session) } }
+    } catch (err) { return fail(reply, err) }
   })
 
   fastify.get('/news', async (request, reply) => {

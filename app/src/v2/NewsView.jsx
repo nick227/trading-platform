@@ -44,8 +44,32 @@ function Backdrop({ day, backdrop }) {
           )}
       <p className="muted tiny">
         {rows[0]?.previousSession ? `Prior close ${dayLabel(rows[0].previousSession)}; 5 days from ${dayLabel(rows[0].fiveDayFrom)}. ` : ''}
-        Last price is IEX during the session. Scheduled releases (jobs, inflation, the Fed) come with the macro calendar.
+        Last price is IEX during the session.
       </p>
+    </section>
+  )
+}
+
+const ctClock = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+
+function Releases({ backdrop }) {
+  const macro = backdrop.data?.macro
+  return (
+    <section className="news-side" aria-label="Scheduled releases">
+      <h3>Scheduled releases</h3>
+      {backdrop.loading && !backdrop.data ? <p className="muted small">Loading…</p>
+        : !macro?.items?.length ? <p className="muted small">Nothing scheduled in the next 45 days{macro ? '' : ' (couldn’t load the calendar)'}.</p>
+          : (
+            <ul className="earnings-list releases">
+              {macro.items.map((m) => (
+                <li key={m.id}>
+                  <span className="sym">{dayLabel(m.date).replace(/^\w+, /, '')}</span>
+                  <span>{m.label}{m.at ? ` · ${ctClock(m.at)} CT` : ''}</span>
+                </li>
+              ))}
+            </ul>
+          )}
+      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual 1:00 PM CT statement. Options expiration is the third Friday.</p>
     </section>
   )
 }
@@ -129,6 +153,7 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
         </div>
         <aside className="news-aside">
           <Earnings day={day} scheduled={scheduled} />
+          <Releases backdrop={backdrop} />
           <Backdrop day={day} backdrop={backdrop} />
         </aside>
       </div>

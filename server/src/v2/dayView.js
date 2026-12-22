@@ -7,6 +7,7 @@ import { resolveOrb } from './orbLevels.js'
 import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
+import { macroFor } from './macro.js'
 
 export { RISK_DEFAULTS }
 
@@ -48,7 +49,10 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     prisma.instrument.findMany({ where: { active: true }, orderBy: { displayOrder: 'asc' } }),
     prisma.marketFeedState.findMany({ where: { symbol: { in: [...UNIVERSE] } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
-    prisma.calendarEvent.findMany({ where: { userId, session }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
+    // Today's tray also carries unscheduled blocks saved on earlier days ("Past days").
+    prisma.calendarEvent.findMany({
+      where: { userId, state: { not: 'cancelled' }, OR: [{ session }, ...(session === todaySession(now) ? [{ session: { lt: session }, state: 'unscheduled' }] : [])] },
+      include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
     prisma.riskProfile.findUnique({ where: { userId } }),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
@@ -81,6 +85,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     return { symbol, state, ageMs, lastPrice: row?.lastPrice != null ? Number(row.lastPrice) : null,
       lastObservedAt: row?.lastObservedAt ?? null }
   })
+  const shape = ({ versions, ...e }) => ({
+    ...e, current: versions[0] ?? null,
+    alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
+    fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })),
+  })
   return {
     session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
@@ -88,11 +97,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
     plan: { published: predictions.length > 0, predictions },
     earnings, journal, opens, loggedTrades,
-    events: events.map(({ versions, ...e }) => ({
-      ...e, current: versions[0] ?? null,
-      alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
-      fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })),
-    })),
+    events: events.filter((e) => e.state !== 'unscheduled').map(shape),
+    // Oldest day first, so ideas carried over from earlier days lead the tray.
+    unscheduled: events.filter((e) => e.state === 'unscheduled').sort((a, b) => a.session.localeCompare(b.session))
+      .map((e) => ({ ...shape(e), carried: e.session < session })),
+    macro: macroFor(session),
     risk: riskBudget(profile, day),
   }
 }
@@ -105,7 +114,7 @@ export async function loadMonth(prisma, { userId, month, now = new Date() }) {
   const first = `${month}-01`
   const last = `${month}-${String(days).padStart(2, '0')}`
   const [events, states, predictions] = await Promise.all([
-    prisma.calendarEvent.groupBy({ by: ['session', 'kind'], where: { userId, session: { gte: first, lte: last } }, _count: { _all: true } }),
+    prisma.calendarEvent.groupBy({ by: ['session', 'kind'], where: { userId, session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled'] } }, _count: { _all: true } }),
     prisma.riskDayState.findMany({ where: { userId, session: { gte: first, lte: last } } }),
     prisma.setupPrediction.groupBy({ by: ['session'], where: { session: { gte: first, lte: last } }, _count: { _all: true } }),
   ])

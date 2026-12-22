@@ -263,6 +263,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
 
         <Section id="origin" title="Where this comes from">
           <p>{origin.text}</p>
+          {event?.title && <p className="small"><strong>{event.title}</strong></p>}
+          {event?.thesis && <p className="small muted">{event.thesis}</p>}
           {origin.rule && (
             <details className="exact-rule"><summary>The exact rule</summary>
               <ol>{origin.rule.map((t) => <li key={t}>{t}</li>)}</ol>
@@ -315,6 +317,10 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           <div className="details-actions">
             {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
               <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
+            )}
+            {event.state === 'planned' && !isPastDay(day) && actions.toTray && (
+              <button type="button" className="btn ghost" disabled={busy} title="Move back to Unscheduled Ideas. The plan is kept; it won’t watch or alert until you place it again."
+                onClick={() => run(() => actions.toTray(event.id))}>Unschedule</button>
             )}
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && moving && (
               <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
