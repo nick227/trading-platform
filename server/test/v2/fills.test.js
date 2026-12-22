@@ -26,11 +26,11 @@ describe('reported fills', () => {
     const sell = await recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 136.85, now: at('14:52') })
     expect(sell.state).toBe('done')
     expect(sell.day).toMatchObject({ realizedPnlCents: -11220, consecutiveLosses: 1, lockedAt: null })
-    expect(sell.day.cooldownUntil).toEqual(at('15:02'))
+    expect(sell.day.cooldownUntil).toEqual(at('14:57'))
     expect(canEnter({ day: sell.day, profile: null, now: at('14:55') })).toMatchObject({ ok: false, reason: 'cooldown' })
     await expect(setState(db, { userId: U, eventId: amd, state: 'watching', now: at('14:55') }))
-      .rejects.toThrow('Step back after a loss — new watching opens at 9:02 AM CT')
-    await setState(db, { userId: U, eventId: amd, state: 'watching', now: at('15:03') })
+      .rejects.toThrow('Step back after a loss — new watching opens at 8:57 AM CT')
+    await setState(db, { userId: U, eventId: amd, state: 'watching', now: at('14:58') })
   })
 
   it('locks the day after two losses in a row or the loss limit, and still records what happened', async () => {

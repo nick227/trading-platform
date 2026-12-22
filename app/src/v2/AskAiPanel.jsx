@@ -130,11 +130,11 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
 
   useEffect(() => { listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight }) }, [turns.length, sending])
 
-  async function send({ message = '', action = 'chat' }) {
+  async function send({ message = '', action = 'chat', selectedId = ideaId }) {
     if (!enabled || sending) return
     setSending(action === 'desk_view' ? 'Desk view, please.' : message); setError(null)
     try {
-      await postV2('/v2/ai/turn', { session, message, action, selectedId: ideaId })
+      await postV2('/v2/ai/turn', { session, message, action, selectedId })
       setText('')
       await Promise.all([th.reload(), usage.reload()])
       onChanged()
@@ -144,6 +144,12 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
   const risk = day?.risk
   // A quiet one-tap chip for each block that is Watching. Never expands the panel or pops anything up.
+  // After a close: one optional chip for a two-sentence debrief of the latest closed trade (until it's asked).
+  const lastClosed = (day?.session === day?.today ? day?.events ?? [] : [])
+    .filter((e) => e.state === 'done' && (e.fills ?? []).some((f) => f.side === 'sell'))
+    .sort((a, b) => Date.parse(b.fills.at(-1).filledAt) - Date.parse(a.fills.at(-1).filledAt))[0] ?? null
+  const debriefText = lastClosed ? `Debrief my ${lastClosed.symbol} trade in two sentences: what went to plan, and what didn’t.` : null
+  const debriefAsked = debriefText && turns.some((t) => t.message === debriefText)
   const watching = [...new Set((day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'watching').map((e) => e.symbol))].slice(0, 2)
   return (
     <section className={`panel ai${expanded ? ' expanded' : ''}`} aria-label="Ask AI">
@@ -177,8 +183,11 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
         </div>
         {error && <p className="error small" role="alert">{error}</p>}
       </div>
-      {enabled && watching.length > 0 && (
+      {enabled && (watching.length > 0 || (debriefText && !debriefAsked)) && (
         <div className="ai-chips">
+          {debriefText && !debriefAsked && (
+            <button type="button" className="ai-chip" disabled={Boolean(sending)} onClick={() => send({ message: debriefText, selectedId: lastClosed.id })}>Debrief my {lastClosed.symbol} trade</button>
+          )}
           {watching.map((sym) => (
             <button key={sym} type="button" className="ai-chip" disabled={Boolean(sending)} onClick={() => send({ message: `Check ${sym} catalysts`, action: 'news' })}>Check {sym} catalysts</button>
           ))}

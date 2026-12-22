@@ -68,10 +68,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const fills = events.length
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
     : []
-  const [earnings, journal, opens] = await Promise.all([
+  const [earnings, journal, opens, loggedTrades] = await Promise.all([
     loadEarnings({ now }),
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
+    prisma.tradeFill.count({ where: { userId, side: 'sell' } }), // all-time closed trades: the guide strip's default
   ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   const symbols = (instruments.length ? instruments.map((i) => i.symbol) : [...UNIVERSE]).map((symbol) => {
@@ -86,7 +87,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     marketOpen,
     feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
     plan: { published: predictions.length > 0, predictions },
-    earnings, journal, opens,
+    earnings, journal, opens, loggedTrades,
     events: events.map(({ versions, ...e }) => ({
       ...e, current: versions[0] ?? null,
       alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),

@@ -4,7 +4,7 @@
 import { EventError } from './events.js'
 import { RISK_DEFAULTS } from './risk.js'
 
-export const COOLDOWN_MS = 10 * 60_000
+export const COOLDOWN_MS = 5 * 60_000 // step back 5 minutes after a losing exit before arming another block
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
 
@@ -172,10 +172,15 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
 }
 
 /** "Was the plan followed?" after the exit. */
-export async function checkIn(prisma, { userId, eventId, answer, now = new Date() }) {
+export const NOTE_MAX = 140
+
+/** "Was the plan followed?" after the exit, with an optional one-line note. Answering again replaces it. */
+export async function checkIn(prisma, { userId, eventId, answer, note = null, now = new Date() }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
   if (!CHECK_INS.has(answer)) throw new EventError('Pick an answer', 'BAD_ANSWER')
+  const text = note == null ? null : String(note).replace(/\s+/g, ' ').trim()
+  if (text && text.length > NOTE_MAX) throw new EventError(`Keep the note to one line (${NOTE_MAX} characters)`, 'NOTE_TOO_LONG')
   const sold = await prisma.tradeFill.findFirst({ where: { eventId, side: 'sell' } })
   if (!sold) throw new EventError('Check in after you sell', 'NOT_SOLD', 409)
-  return prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now } })
+  return prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now, checkInNote: text || null } })
 }

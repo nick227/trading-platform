@@ -2,6 +2,7 @@
 import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes, setupName } from './format.js'
 import { explainBlock, explainCloseOut, money } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
+import { scheduleStamp } from '../../../server/src/v2/review.js'
 
 function card(copy) {
   return { title: copy.line1, parts: copy.parts, subtitle: copy.line2, badge: copy.pill.label, tone: copy.pill.tone }
@@ -22,6 +23,8 @@ function eventBlock(day, e) {
     id: `event:${e.id}`, kind: e.state === 'skipped' ? 'skipped' : e.state === 'done' ? 'done' : live ? 'watching' : 'planned',
     symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
     ...card(explainBlock(engineInput(day, { event: e }))), event: e,
+    // Closed with a sale: the block wears its result and check-in, so the day doubles as a process scorecard.
+    stamp: scheduleStamp(e),
   }
 }
 

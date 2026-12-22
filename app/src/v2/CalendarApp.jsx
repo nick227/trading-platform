@@ -10,6 +10,8 @@ import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { useUrlState } from './urlState.js'
 import { focusBlockFor, symbolOf } from './live.js'
+import { GUIDE, useGuide } from './guide.js'
+import { GuideStrip } from './Gloss.jsx'
 
 const FEED_POLL_MS = 5_000
 const DAY_POLL_MS = 30_000
@@ -79,12 +81,13 @@ export function CalendarApp() {
       await postV2(`/v2/events/${eventId}/stop`, body)
       await reloadAll()
     },
-    async checkIn(eventId, answer) {
-      await postV2(`/v2/events/${eventId}/check-in`, { answer })
+    async checkIn(eventId, answer, note = null) {
+      await postV2(`/v2/events/${eventId}/check-in`, { answer, note })
       await reloadAll()
     },
   }
 
+  const [guideOn, toggleGuide] = useGuide(today.data?.loggedTrades)
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
   const ticker = url.ticker ?? symbolOf(selected, dayData) ?? symbols[0] ?? null
 
@@ -120,9 +123,11 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
+    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}${guideOn ? ' with-guide' : ''}`}>
       <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
-        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker} />
+        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
+        guideOn={guideOn} onToggleGuide={toggleGuide} />
+      {guideOn && <GuideStrip view={view} text={GUIDE[view]} />}
       <div className="columns">
         <aside className="left">
           {view === 'schedule' && (
@@ -142,7 +147,7 @@ export function CalendarApp() {
         )}
         {view === 'live' && (
           <main className="center">
-            <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} />
+            <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} actions={actions} />
           </main>
         )}
         {view === 'news' && (
@@ -153,7 +158,7 @@ export function CalendarApp() {
         {view !== 'news' && (
           <aside className="right">
             <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
-              showChart={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
+              showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
           </aside>
         )}
       </div>

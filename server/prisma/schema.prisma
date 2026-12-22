@@ -1959,6 +1959,7 @@ model CalendarEvent {
   skipReason       String?  @db.VarChar(120)
   checkIn          String?  @db.VarChar(16) // after the exit: followed | late | moved_stop | other
   checkInAt        DateTime? @db.DateTime(3)
+  checkInNote      String?  @db.VarChar(140) // optional one-line note with the check-in (L2)
   createdAt        DateTime @default(now()) @db.DateTime(3)
   updatedAt        DateTime @updatedAt @db.DateTime(3)
 
