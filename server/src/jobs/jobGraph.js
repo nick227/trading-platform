@@ -19,6 +19,8 @@
 import { AI_FLEET_CLOCK } from '../services/ai/aiFleetClock.js'
 
 const NY = 'America/New_York'
+// Candidate minutes; the job runs only at 10 min after the open and 10 min before the close (half days: 12:50).
+export const V2_FEED_HEALTH_CRON = Object.freeze(['40 9 * * 1-5', '50 12,15 * * 1-5'])
 
 export const JOB_GRAPH = Object.freeze({
   ai_fleet_open: {
@@ -81,6 +83,11 @@ export const JOB_GRAPH = Object.freeze({
     title: 'Backfill reconciler',
     cron: '0 2 * * *', timezone: NY, gate: 'clock', decides: null,
     requires: { alphaEngine: [], sources: [] }
+  },
+  v2_feed_health: {
+    title: 'v2 price-worker health check (core 10 streaming, ≤ 30 IEX slots, overflow polled)',
+    cron: V2_FEED_HEALTH_CRON, timezone: NY, gate: 'clock', decides: null,
+    requires: { alphaEngine: [], sources: ['WorkerStatus', 'MarketFeedState'] }
   }
 })
 

@@ -16,6 +16,7 @@ import { validateAndIngestDailyMarketData, DEFAULT_TRADABLE_SYMBOLS } from './ai
 import { getExpectedCompletedExchangeSession, isExchangeTradingDay } from '../utils/marketCalendar.js'
 import { engineClient } from '../clients/engine.js'
 import { getBrokerFleetStatus, reconcileBrokerFleet } from './brokerReconciliationService.js'
+import { feedHealthView } from '../v2/feedHealth.js'
 
 export const VALID_ROLES = ['user', 'operator', 'admin']
 
@@ -191,6 +192,10 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
   // Process worker heartbeats
   const activeWorkers = workers.filter(w => new Date(w.lastSeen) >= activeWorkerThreshold)
   const staleWorkers = workers.filter(w => new Date(w.lastSeen) < activeWorkerThreshold)
+  // v2 price worker: IEX slot allocation and the feed health check (additive; never fails the overview).
+  const feedHealth = prismaClient.workerStatus?.findMany && prismaClient.marketFeedState?.findMany
+    ? await feedHealthView(prismaClient, { now }).catch(() => null)
+    : null
   const avgQueueLag = activeWorkers.length > 0
     ? Math.round(activeWorkers.reduce((acc, w) => acc + (w.queueLagMs || 0), 0) / activeWorkers.length)
     : 0
@@ -224,7 +229,9 @@ export async function getAdminOverview({ prismaClient = prisma } = {}) {
       }))
     },
     emergencyStop,
-    pipeline
+    pipeline,
+    iexSlots: feedHealth?.iexSlots ?? null,
+    feedHealth: feedHealth ? { marketOpen: feedHealth.marketOpen, live: feedHealth.live, runs: feedHealth.runs } : null
   }
 }
 

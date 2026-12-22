@@ -34,6 +34,7 @@ import stocksRoutes from '../routes/stocks.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import alphaEnginePublicRoutes from '../routes/alphaEnginePublic.js'
 import v2Routes from '../routes/v2/index.js'
+import publicStatusRoutes from '../routes/publicStatusRoutes.js'
 import { authenticate, attachUser } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
@@ -44,6 +45,8 @@ export default async function registerRoutes(app) {
   await app.register(alphaEngineConsoleRoutes, { prefix: '/api/alpha-engine/console' })
   // Public read-only engine data for /alpha-engine (my-stocks needs a login).
   await app.register(alphaEnginePublicRoutes, { prefix: '/api/alpha-engine/public' })
+  // Public, no login: XNYS session and feed/job health for the shell's /status page.
+  await app.register(publicStatusRoutes, { prefix: '/api/public/status' })
   // Public, no login: TradeLoom's standardized strategy evidence.
   await app.register(publicStrategyRoutes, { prefix: '/api/public/strategies' })
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).
