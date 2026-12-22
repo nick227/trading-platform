@@ -96,7 +96,7 @@ describe('recording split buys and scale-outs', () => {
     expect(day).toMatchObject({ realizedPnlCents: -1000 + 8000, consecutiveLosses: 0, cooldownUntil: null, lockedAt: null })
     const losing = riskDayFromFills([fill('a', 'buy', 100, 60, '14:40'), fill('a', 'sell', 101, 20, '14:45'), fill('a', 'sell', 98, 40, '14:55')], null)
     expect(losing).toMatchObject({ realizedPnlCents: 2000 - 8000, consecutiveLosses: 1 })
-    expect(losing.cooldownUntil).toEqual(new Date(at('14:55').getTime() + 5 * 60_000))
+    expect(losing.cooldownUntil).toEqual(new Date(at('14:55').getTime() + 10 * 60_000))
   })
 
   it('a partial sale counts toward the daily loss limit the moment it happens', () => {

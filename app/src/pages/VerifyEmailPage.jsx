@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { verifyEmailToken, resendVerificationEmail } from '../api/shellClient.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
-import { isOnboardingComplete } from '../shell/authUtils.js'
+import { isOnboardingComplete, withNext, rememberNext, recallNext, safeNextPath } from '../shell/authUtils.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
 
@@ -12,6 +12,8 @@ export function VerifyEmailPage() {
   const navigate = useNavigate()
   const { user, refreshUser } = useShellAuth()
   const token = params.get('token')
+  const next = recallNext(params.get('next'))
+  useEffect(() => { rememberNext(params.get('next')) }, [params])
 
   const [status, setStatus] = useState(token ? 'verifying' : 'waiting') // verifying | verified | error | waiting
   const [message, setMessage] = useState(null)
@@ -26,7 +28,7 @@ export function VerifyEmailPage() {
         if (!active) return
         setStatus('verified')
         const fresh = await refreshUser().catch(() => null)
-        const target = fresh && !isOnboardingComplete(fresh) ? '/onboarding' : '/schedule'
+        const target = fresh && !isOnboardingComplete(fresh) ? withNext('/onboarding', next) : safeNextPath(next ?? undefined, '/schedule')
         navigate(target, { replace: true })
       })
       .catch((err) => {
@@ -35,7 +37,7 @@ export function VerifyEmailPage() {
         setMessage(err.message)
       })
     return () => { active = false }
-  }, [token, refreshUser, navigate])
+  }, [token, refreshUser, navigate]) // eslint-disable-line react-hooks/exhaustive-deps -- next is read once with the token
 
   useEffect(() => {
     if (cooldown <= 0) return undefined

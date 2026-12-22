@@ -6,7 +6,7 @@ import { loadRiskProfile } from './settings.js'
 import { RISK_DEFAULTS } from './risk.js'
 import { positionOf } from './position.js'
 
-export const COOLDOWN_MS = 5 * 60_000 // step back 5 minutes after a losing exit before arming another block
+export const COOLDOWN_MS = 10 * 60_000 // step back 10 minutes after a losing exit before arming another block
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
 

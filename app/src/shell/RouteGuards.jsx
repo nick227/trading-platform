@@ -1,7 +1,9 @@
 import { Navigate, useLocation } from 'react-router-dom'
 import { useShellAuth } from './shellAuthContext.js'
-import { isEmailVerified, isOnboardingComplete, isAdminUser } from './authUtils.js'
+import { isEmailVerified, isOnboardingComplete, isAdminUser, withNext } from './authUtils.js'
 import { useDocumentShellTheme } from './useShellHelpers.js'
+
+const here = (location) => `${location.pathname}${location.search}`
 
 function GuardLoading() {
   useDocumentShellTheme('light')
@@ -47,7 +49,7 @@ export function RequireVerified({ children }) {
     const next = encodeURIComponent(`${location.pathname}${location.search}`)
     return <Navigate to={`/login?next=${next}`} replace />
   }
-  if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
+  if (!isEmailVerified(user)) return <Navigate to={withNext('/verify-email', here(location))} replace />
   return children
 }
 
@@ -59,8 +61,8 @@ export function RequireOnboarded({ children }) {
     const next = encodeURIComponent(`${location.pathname}${location.search}`)
     return <Navigate to={`/login?next=${next}`} replace />
   }
-  if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
-  if (!isOnboardingComplete(user)) return <Navigate to="/onboarding" replace />
+  if (!isEmailVerified(user)) return <Navigate to={withNext('/verify-email', here(location))} replace />
+  if (!isOnboardingComplete(user)) return <Navigate to={withNext('/onboarding', here(location))} replace />
   return children
 }
 

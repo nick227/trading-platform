@@ -1,5 +1,5 @@
 import { PageHeader, FeedbackNote } from '../../shell/ShellPrimitives.jsx'
-import { PINNED_ZONES } from './onboardingUtils.js'
+import { PINNED_ZONES, zoneOptions } from './onboardingUtils.js'
 
 export function StepTimezone({
   displayTimezone,
@@ -35,14 +35,15 @@ export function StepTimezone({
       </div>
 
       <label className="cd-field">
-        <span className="cd-field-label">IANA time zone</span>
-        <input
-          type="text"
-          className="cd-input tabular-nums"
-          required
-          value={displayTimezone}
-          onChange={(e) => setDisplayTimezone(e.target.value)}
-        />
+        <span className="cd-field-label">Time zone</span>
+        <select className="cd-input" required value={displayTimezone} onChange={(e) => setDisplayTimezone(e.target.value)}>
+          <optgroup label="United States">
+            {PINNED_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label} · {z.id}</option>)}
+          </optgroup>
+          <optgroup label="All time zones">
+            {zoneOptions(displayTimezone).rest.map((z) => <option key={z} value={z}>{z.replace(/_/g, ' ')}</option>)}
+          </optgroup>
+        </select>
       </label>
 
       <div className="cd-stack-3">

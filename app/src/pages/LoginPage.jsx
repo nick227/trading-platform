@@ -2,13 +2,13 @@ import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { submitTwoFactorLogin } from '../api/shellClient.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
-import { safeNextPath, isEmailVerified, isOnboardingComplete } from '../shell/authUtils.js'
+import { safeNextPath, isEmailVerified, isOnboardingComplete, withNext } from '../shell/authUtils.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
 
 function destinationFor(user, nextParam) {
-  if (!isEmailVerified(user)) return '/verify-email'
-  if (!isOnboardingComplete(user)) return '/onboarding'
+  if (!isEmailVerified(user)) return withNext('/verify-email', nextParam)
+  if (!isOnboardingComplete(user)) return withNext('/onboarding', nextParam)
   return safeNextPath(nextParam, '/schedule')
 }
 

@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useSearchParams } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import {
   getV2Settings,
@@ -11,8 +11,9 @@ import {
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { BrandWordmark, ShellFooter } from '../shell/ShellChrome.jsx'
 import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js'
-import { isWelcomeDismissed } from '../shell/welcomeState.js'
-import { MAX_WATCHLIST, closeOutExample, detectedZone } from './onboarding/onboardingUtils.js'
+import { shouldShowWelcome } from '../shell/welcomeState.js'
+import { withNext, recallNext, rememberNext, safeNextPath } from '../shell/authUtils.js'
+import { MAX_WATCHLIST, closeOutExample, detectedZone, isZone } from './onboarding/onboardingUtils.js'
 import { StepTimezone } from './onboarding/StepTimezone.jsx'
 import { StepRiskCaps } from './onboarding/StepRiskCaps.jsx'
 import { StepWatchlist } from './onboarding/StepWatchlist.jsx'
@@ -23,15 +24,24 @@ export function OnboardingPage() {
   useDocumentShellTheme('light')
   usePageTitle('Setup')
 
-  const [step, setStep] = useState(1)
+  // The step lives in the URL (?step=1..3), so Back/Forward and a reload keep your place; ?next= rides along.
+  const [params, setParams] = useSearchParams()
+  const step = [1, 2, 3].includes(Number(params.get('step'))) ? Number(params.get('step')) : 1
+  const next = recallNext(params.get('next'))
+  useEffect(() => { rememberNext(params.get('next')) }, [params])
+  const setStep = (n) => {
+    const q = new URLSearchParams(params)
+    q.set('step', String(n))
+    setParams(q, { replace: false })
+  }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
 
-  const [displayTimezone, setDisplayTimezone] = useState(detectedZone)
+  const [displayTimezone, setDisplayTimezone] = useState(() => (isZone(detectedZone()) ? detectedZone() : 'America/Chicago'))
   const [soundEnabled, setSoundEnabled] = useState(true)
   const [browserNotifications, setBrowserNotifications] = useState(true)
 
-  // Explicitly defaults cooldownMinutes to 10 (schema default is 5).
+  // cooldownMinutes 10 matches the schema default and the spec (saved explicitly anyway).
   const [riskPerTrade, setRiskPerTrade] = useState('100')
   const [dailyLossLimit, setDailyLossLimit] = useState('250')
   const [maxTradesPerDay, setMaxTradesPerDay] = useState('3')
@@ -136,7 +146,8 @@ export function OnboardingPage() {
         ...(done?.user ?? {}),
         onboardingCompletedAt: done?.onboardingCompletedAt ?? new Date().toISOString(),
       })
-      navigate(isWelcomeDismissed() ? '/schedule' : '/welcome', { replace: true })
+      const fresh = { ...(user ?? {}), ...(done?.user ?? {}), onboardingCompletedAt: done?.onboardingCompletedAt ?? new Date().toISOString() }
+      navigate(shouldShowWelcome(fresh) ? withNext('/welcome', next) : safeNextPath(next ?? undefined, '/schedule'), { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {

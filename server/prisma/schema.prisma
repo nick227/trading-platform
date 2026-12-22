@@ -410,6 +410,7 @@ model User {
   // CadenceDesk shell: auth, invite, onboarding (additive; accounts that predate it were backfilled as verified + onboarded)
   emailVerifiedAt         DateTime?                @db.DateTime(3)
   onboardingCompletedAt   DateTime?                @db.DateTime(3)
+  welcomeDismissedAt      DateTime?                @db.DateTime(3) // first-run /welcome manual closed (any device)
   twoFactorEnabled        Boolean                  @default(false)
   twoFactorSecretEnc      String?                  @db.Text // AES-256-GCM encrypted TOTP seed
   twoFactorRecoveryHashes Json? // SHA-256 hex of the unused single-use recovery codes
@@ -1921,7 +1922,7 @@ model RiskProfile {
   maxConcurrentPositions Int      @default(3)
   slippageBps            Int      @default(2)
   autoFlattenAtCt        String?  @default("14:55") @db.VarChar(5) // null = off
-  cooldownMinutes            Int     @default(5) // step back after a losing exit (L5)
+  cooldownMinutes            Int     @default(10) // step back after a losing exit (L5; shell spec §2: 10 minutes)
   closeOutMinutesBeforeClose Int     @default(5) // windows end and trades close this long before the bell (L5)
   pendingChanges             Json? // looser limits queued during an active session (L5)
   pendingEffectiveSession    String? @db.VarChar(10) // ET session date they take effect

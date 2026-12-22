@@ -5,7 +5,7 @@ import { positionOf, openRiskCents } from './position.js'
 export const RISK_DEFAULTS = Object.freeze({
   startingCashCents: 2_500_000, riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3,
   maxConsecutiveLosses: 2, maxConcurrentPositions: 3, slippageBps: 2, autoFlattenAtCt: '14:55',
-  cooldownMinutes: 5, closeOutMinutesBeforeClose: 5,
+  cooldownMinutes: 10, closeOutMinutesBeforeClose: 5,
 })
 export const TICK = 0.01
 

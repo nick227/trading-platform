@@ -1,6 +1,7 @@
-import { useLocation, useNavigate } from 'react-router-dom'
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
-import { safeNextPath } from '../shell/authUtils.js'
+import { safeNextPath, recallNext, forgetNext } from '../shell/authUtils.js'
+import { useShellAuth } from '../shell/shellAuthContext.js'
 import { BrandWordmark, ShellFooter } from '../shell/ShellChrome.jsx'
 import { LifecycleSchematic } from '../shell/LifecycleSchematic.jsx'
 import { dismissWelcome } from '../shell/welcomeState.js'
@@ -12,13 +13,18 @@ export function WelcomePage() {
   useDocumentShellTheme('light')
   usePageTitle('Manual')
 
+  const [params] = useSearchParams()
+  const { user, setShellUser } = useShellAuth()
   const rawFrom = location.state?.from
   const returnTo = rawFrom && typeof rawFrom === 'string' && !rawFrom.startsWith('/welcome')
     ? safeNextPath(rawFrom, '/schedule')
-    : '/schedule'
+    : (recallNext(params.get('next')) ?? '/schedule')
 
   function openDesk() {
-    dismissWelcome()
+    const saved = dismissWelcome()
+    if (user && !user.welcomeDismissedAt) setShellUser({ ...user, welcomeDismissedAt: new Date().toISOString() })
+    saved.then((res) => { if (res?.user) setShellUser({ ...user, ...res.user }) })
+    forgetNext()
     navigate(returnTo, { replace: true })
   }
 

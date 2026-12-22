@@ -515,3 +515,77 @@ describe('CadenceDesk app shell', () => {
     expect(note.closest('[role="status"]')).toBeNull()
   })
 })
+
+describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account', () => {
+  const VERIFIED = { id: 'u16', email: 'n@example.test', role: 'user', emailVerifiedAt: '2026-12-20T00:00:00Z' }
+  afterEach(() => window.sessionStorage.clear())
+
+  it('helpers: next rides along only when it is a safe, non-default desk path', async () => {
+    const { withNext, carriedNext } = await import('../../shell/authUtils.js')
+    expect(withNext('/verify-email', '/live?ticker=SPY')).toBe('/verify-email?next=%2Flive%3Fticker%3DSPY')
+    expect(withNext('/onboarding', '/schedule')).toBe('/onboarding')
+    expect(withNext('/onboarding', '//evil.test')).toBe('/onboarding')
+    expect(carriedNext('/login?next=/x')).toBeNull()
+  })
+
+  it('a deep link survives verify → onboarding: the guard carries ?next= and onboarding keeps it with ?step=', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: null }], 'GET /api/v2/settings': () => [{ data: null }],
+      'PUT /api/v2/settings/preferences': () => [{ data: { ok: true } }] })
+    renderAt('/live?ticker=SPY')
+    expect(await screen.findByRole('heading', { name: 'Choose your display time zone' })).toBeInTheDocument()
+    // Time zone is a validated select now, US zones first.
+    const zone = screen.getByRole('combobox', { name: 'Time zone' })
+    expect(within(zone).getByRole('option', { name: /Central \(CT\) · America\/Chicago/ })).toBeInTheDocument()
+    expect(window.sessionStorage.getItem('cadencedesk.next')).toBe('/live?ticker=SPY')
+    fireEvent.click(screen.getByRole('button', { name: 'Continue to risk caps' }))
+    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
+  })
+
+  it('the onboarding step is in the URL: /onboarding?step=2 reopens the risk step', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: null }], 'GET /api/v2/settings': () => [{ data: null }] })
+    renderAt('/onboarding?step=2')
+    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
+  })
+
+  it('unverified users keep the deep link on the way to /verify-email', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, emailVerifiedAt: null, onboardingCompletedAt: null }] })
+    renderAt('/news?ticker=QQQ')
+    expect(await screen.findByRole('heading', { name: 'Verify your email' })).toBeInTheDocument()
+    await waitFor(() => expect(window.sessionStorage.getItem('cadencedesk.next')).toBe('/news?ticker=QQQ'))
+  })
+
+  it('/welcome shows on /live too (not only /schedule) and is skipped once the account remembers it', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: null }] })
+    const { unmount } = renderAt('/live?ticker=SPY')
+    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    unmount()
+    await logoutFromServer().catch(() => {})
+
+    mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: '2026-12-22T13:00:00Z' }] })
+    renderAt('/live?ticker=SPY')
+    expect(await screen.findByRole('banner')).toBeInTheDocument()
+    expect(screen.queryByRole('heading', { name: `How ${BRAND.name} operates` })).toBeNull()
+  })
+
+  it('Open the desk saves the dismissal to the account and returns to the deep link', async () => {
+    const calls = mockFetch({
+      'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: null }],
+      'POST /api/auth/welcome/dismiss': () => [{ ok: true, user: { ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: '2026-12-22T13:00:00Z' } }],
+    })
+    renderAt('/welcome?next=%2Fnews%3Fticker%3DQQQ')
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Open the desk' }))[0])
+    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/welcome/dismiss')).toBe(true))
+    expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
+  })
+
+  it('a browser that dismissed it before the account remembered tells the account once', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    const calls = mockFetch({
+      'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: null }],
+      'POST /api/auth/welcome/dismiss': () => [{ ok: true }],
+    })
+    renderAt('/schedule')
+    expect(await screen.findByRole('banner')).toBeInTheDocument()
+    await waitFor(() => expect(calls.filter((c) => c.key === 'POST /api/auth/welcome/dismiss').length).toBeGreaterThanOrEqual(1))
+  })
+})

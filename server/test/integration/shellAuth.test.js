@@ -248,6 +248,16 @@ describe('email verification gate and onboarding', () => {
     expect(done.statusCode).toBe(200)
     expect(done.json().onboardingCompletedAt).toEqual(expect.any(String))
     expect((await call('GET', '/api/auth/me', { cookie })).json().onboardingCompletedAt).toEqual(expect.any(String))
+
+    // The first-run manual is remembered on the account (any device); dismissing twice keeps the first time.
+    expect((await call('GET', '/api/auth/me', { cookie })).json().welcomeDismissedAt).toBeNull()
+    const closed = await call('POST', '/api/auth/welcome/dismiss', { cookie })
+    expect(closed.statusCode).toBe(200)
+    const at = closed.json().user.welcomeDismissedAt
+    expect(at).toEqual(expect.any(String))
+    expect((await call('POST', '/api/auth/welcome/dismiss', { cookie })).json().user.welcomeDismissedAt).toBe(at)
+    expect((await call('GET', '/api/auth/me', { cookie })).json().welcomeDismissedAt).toBe(at)
+    expect((await call('POST', '/api/auth/welcome/dismiss')).statusCode).toBe(401)
   })
 
   it('resend: 60-second cooldown, and the earlier link stops working', async () => {

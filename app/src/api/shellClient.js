@@ -43,6 +43,7 @@ export const verifyEmailToken = (token) => call(() => get('/auth/verify-email', 
 export const resendVerificationEmail = () => call(() => post('/auth/verify-email/resend', {}), 'Could not resend verification email.')
 export const requestPasswordReset = (email) => call(() => post('/auth/forgot-password', { email }), 'Could not submit password reset request.')
 export const confirmPasswordReset = (token, password) => call(() => post('/auth/reset-password', { token, password }), 'Could not reset password.')
+export const dismissWelcomeOnServer = () => call(() => post('/auth/welcome/dismiss', {}), 'Could not save that.')
 export const completeOnboarding = () => call(() => post('/auth/onboarding/complete', {}), 'Could not finish onboarding.')
 
 // v2 Settings (shared with existing CalendarApp endpoints)
