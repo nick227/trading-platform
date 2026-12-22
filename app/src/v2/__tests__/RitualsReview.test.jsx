@@ -1,0 +1,52 @@
+import { describe, it, expect, vi, beforeEach } from 'vitest'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+
+const api = vi.hoisted(() => ({ data: null, posts: [] }))
+vi.mock('../api.js', () => ({
+  usePolling: () => ({ data: api.data, error: null }),
+  postV2: vi.fn(async (path, body) => { api.posts.push([path, body]); return {} }),
+}))
+
+const { CloseOutRitual, BudgetBar } = await import('../Rituals.jsx')
+
+const TRADE = {
+  id: 'e1', symbol: 'NVDA', qty: 10, buy: 100.03, sell: 100.8, closed: true, pnlCents: 770,
+  planned: { entry: 100 }, slippage: { entry: { cents: 30 }, exit: null, exitKind: 'manual' },
+  excursions: { best: 100.9, worst: 99.9, mfe: { cents: 870 }, mae: { cents: 130 } },
+  afterExit: { minutes: 30, high: { price: 101.6, perShare: 0.8, cents: 800 }, close: { price: 100.5 } },
+  checkIn: 'followed', note: 'Took the goal early',
+}
+const EVENING = { session: '2026-12-22', openTrades: [], missingCheckIns: [], process: null, realizedPnlCents: 770, tradesTaken: 1, drafts: [], trades: [TRADE] }
+const day = { session: '2026-12-22' }
+
+beforeEach(() => { api.data = EVENING; api.posts.length = 0 })
+
+describe('wrap-up review', () => {
+  it('shows each trade’s facts: slippage, best / worst, after-exit move, check-in and note', () => {
+    render(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    const list = screen.getByRole('list', { name: 'Today’s trades' })
+    expect(list.textContent).toContain('NVDA · 10 shares · bought $100.03 (planned $100.00) · sold $100.80 by hand · +$7.70')
+    expect(list.textContent).toContain('Entry slippage cost $0.30')
+    expect(list.textContent).toContain('While you held: best $100.90 (+$8.70), worst $99.90 (−$1.30)')
+    expect(list.textContent).toContain('After you sold: up to $101.60 within 30 min (+$8 on your shares), closed at $100.50')
+    expect(list.textContent).toContain('Check-in: Followed the plan · “Took the goal early”')
+    expect(list.textContent).not.toMatch(/score/i)
+  })
+
+  it('"Skip for today" saves the dismissal and closes the panel', async () => {
+    const onClose = vi.fn()
+    render(<CloseOutRitual day={day} onClose={onClose} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for today' }))
+    await waitFor(() => expect(onClose).toHaveBeenCalled())
+    expect(api.posts).toEqual([['/v2/rituals/2026-12-22/evening', { skip: true }]])
+  })
+
+  it('the budget bar stops offering "Wrap up today" once it was skipped', () => {
+    const base = { session: '2026-12-22', today: '2026-12-22', calendar: {}, riskBudget: { dailyLossLimitCents: 25_000, remainingLossBudgetCents: 25_000 }, closeOutTimer: { wrapUp: true }, risk: {} }
+    const { rerender } = render(<BudgetBar day={{ ...base, ritual: {} }} onWrapUp={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Wrap up today' })).toBeTruthy()
+    rerender(<BudgetBar day={{ ...base, ritual: { eveningSkippedAt: '2026-12-22T21:05:00Z' } }} onWrapUp={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Wrap up today' })).toBeNull()
+  })
+})

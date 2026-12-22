@@ -89,6 +89,54 @@ export function reviewOf(event, { bars = null } = {}) {
   }
 }
 
+export const AFTER_EXIT_MINUTES = 30
+
+/**
+ * What the price did after the sale: the high and low in the next 30 minutes and the session close, each against
+ * the sell price, in dollars on the shares sold. `bars` are the whole session's 1-minute bars. Facts only: a run
+ * after the exit is not a mistake, a drop after it is not a win.
+ */
+export function afterExit({ bars, sell, soldAt, qty, minutes = AFTER_EXIT_MINUTES }) {
+  if (!bars?.length || sell == null || !soldAt) return null
+  const from = Math.floor(Date.parse(soldAt) / 60_000) * 60_000 + 60_000 // the minute after the sale's minute
+  const to = from + minutes * 60_000
+  const next = bars.filter((b) => { const t = Date.parse(b.t); return t >= from && t < to })
+  const last = bars.at(-1)
+  const close = Date.parse(last.t) >= from ? Number(last.c) : null // sold in the last minute: no close after it
+  if (!next.length && close == null) return null
+  const hi = next.length ? Math.max(...next.map((b) => Number(b.h))) : null
+  const lo = next.length ? Math.min(...next.map((b) => Number(b.l))) : null
+  const vs = (px) => (px == null ? null : { price: r2(px), perShare: r2(px - sell), cents: cents((px - sell) * qty) })
+  return { sell, minutes: next.length, high: vs(hi), low: vs(lo), close: vs(close) }
+}
+
+const signed = (c) => `${c >= 0 ? '+' : '−'}$${(Math.abs(c) / 100).toFixed(2)}`
+const usd = (v) => `$${Number(v).toFixed(2)}`
+
+/** One plain line per trade for the evening review and the next morning's recap. */
+export function tradeLine(rv, after = null) {
+  if (!rv) return null
+  const parts = [`${rv.symbol} ${rv.closed ? signed(rv.pnlCents) : 'still open'}`]
+  const s = rv.slippage
+  if (s.entry && s.entry.perShare !== 0) parts.push(`entry ${s.entry.perShare > 0 ? 'cost' : 'saved'} ${usd(Math.abs(s.entry.perShare))}/share`)
+  if (rv.closed) parts.push(s.exitKind === 'stop' ? 'exit at get-out' : s.exitKind === 'goal' ? 'exit at goal' : 'exit by hand')
+  if (after?.high && after.high.perShare > 0) parts.push(`ran ${usd(after.high.perShare)} more within ${after.minutes} min after you sold`)
+  else if (after?.low && after.low.perShare < 0) parts.push(`fell ${usd(Math.abs(after.low.perShare))} within ${after.minutes} min after you sold`)
+  return parts.join(' · ')
+}
+
+/** reviewOf + afterExit + the one-line summary, for the rituals. */
+export function tradeDigest(event, { bars = null } = {}) {
+  const rv = reviewOf(event, { bars })
+  if (!rv) return null
+  const after = rv.closed ? afterExit({ bars, sell: rv.sell, soldAt: rv.soldAt, qty: rv.qty }) : null
+  return {
+    id: event.id, symbol: rv.symbol, qty: rv.qty, buy: rv.buy, sell: rv.sell, closed: rv.closed, pnlCents: rv.pnlCents, r: rv.r,
+    planned: rv.planned, slippage: rv.slippage, excursions: rv.excursions, afterExit: after,
+    checkIn: rv.checkIn, note: rv.note, line: tradeLine(rv, after),
+  }
+}
+
 const CHECK_IN_LABEL = { followed: 'Followed', late: 'Late', moved_stop: 'Moved stop', other: 'Other' }
 
 /** The stamp a closed block wears on the Schedule: "+1.2R · Followed", "−$40 · Late", or "+0.8R · Check in". */
