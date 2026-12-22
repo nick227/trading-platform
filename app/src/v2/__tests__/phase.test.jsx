@@ -134,6 +134,45 @@ describe('trade guardrails', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Move' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('keeps $100 locked in (now $400 locked in)')
   })
+
+  it('refreshes FillForm when plan version changes and supports Use live quick-fill', () => {
+    const { rerender } = render(
+      <TradeSection
+        event={{ id: 'e1', kind: 'trade', state: 'planned', fills: [], current: { id: 'v1', sizedQty: 100 } }}
+        input={input}
+        day={day}
+        actions={{}}
+      />
+    )
+    expect(screen.getByLabelText('I got in at')).toHaveValue('100.00')
+    expect(screen.getByLabelText('Shares')).toHaveValue('100')
+
+    rerender(
+      <TradeSection
+        event={{ id: 'e1', kind: 'trade', state: 'planned', fills: [], current: { id: 'v2', sizedQty: 50 } }}
+        input={{ ...input, entry: 101.25, live: { state: 'LIVE', price: 101.5 } }}
+        day={day}
+        actions={{}}
+      />
+    )
+    expect(screen.getByLabelText('I got in at')).toHaveValue('101.25')
+    expect(screen.getByLabelText('Shares')).toHaveValue('50')
+    fireEvent.click(screen.getByRole('button', { name: 'Use live $101.50' }))
+    expect(screen.getByLabelText('I got in at')).toHaveValue('101.50')
+  })
+
+  it('MoveStop alertdialog focuses Keep, closes on Escape, and restores focus to input', () => {
+    const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
+    render(<TradeSection event={event} input={input} day={day} actions={{ moveStop: vi.fn() }} />)
+    const stopInput = screen.getByLabelText('Move get-out to')
+    fireEvent.change(stopInput, { target: { value: '98.50' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
+    const keepBtn = screen.getByRole('button', { name: 'Keep $99.00' })
+    expect(keepBtn).toHaveFocus()
+    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
+    expect(screen.queryByRole('alertdialog')).toBeNull()
+    expect(screen.getByLabelText('Move get-out to')).toHaveFocus()
+  })
 })
 
 describe('held risk bar', () => {

@@ -1,6 +1,6 @@
 // "Your trade" (B3): copy the order to your broker, then record the fill in the desk. The fills you
 // record make the day's P&L, trade count, loss limit, losing streak and step-back true.
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { orderTicket, positionOf, money, price as px } from '../../../server/src/v2/explain.js'
 import { CopyButton } from './alerts.jsx'
@@ -12,15 +12,23 @@ export const WIDEN_PAUSE_S = 10
 
 const cleanPrice = (v) => v.replace(/[^0-9.]/g, '')
 
-function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, onSubmit, busy }) {
+function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePrice = null, onSubmit, busy }) {
   const [priceText, setPrice] = useState(defaultPrice != null ? Number(defaultPrice).toFixed(2) : '')
   const [qtyText, setQty] = useState(defaultQty != null ? String(defaultQty) : '')
   const ok = Number(priceText) > 0 && Number(qtyText) > 0
   return (
     <form className="fill-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ price: Number(priceText), qty: Number(qtyText) }) }}>
-      <label><span>{label}</span><input inputMode="decimal" aria-label={label} value={priceText} onChange={(e) => setPrice(cleanPrice(e.target.value))} /></label>
+      <label>
+        <span>{label}</span>
+        <input inputMode="decimal" aria-label={label} value={priceText} onChange={(e) => setPrice(cleanPrice(e.target.value))} />
+      </label>
       <label><span>Shares</span><input inputMode="numeric" aria-label="Shares" value={qtyText} disabled={!qtyEditable} onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, ''))} /></label>
       <button type="submit" className="btn outline small" disabled={busy || !ok}>{button}</button>
+      {livePrice != null && (
+        <button type="button" className="btn ghost small fill-use-live" onClick={() => setPrice(Number(livePrice).toFixed(2))}>
+          Use live {px(livePrice)}
+        </button>
+      )}
     </form>
   )
 }
@@ -32,23 +40,56 @@ function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, onSubm
 function MoveStop({ event, pos, stop, actions }) {
   const { busy, error, run } = useAction()
   const [text, setText] = useState('')
-  const [pending, setPending] = useState(null) // { stop, lossCents }
+  const [pending, setPending] = useState(null) // { stop, pnlCents }
   const [left, setLeft] = useState(0)
+  const triggerRef = useRef(null)
+  const dialogRef = useRef(null)
+  const keepBtnRef = useRef(null)
+  const wasOpenRef = useRef(false)
   useEffect(() => {
     if (!pending || left <= 0) return undefined
     const t = setTimeout(() => setLeft((n) => n - 1), 1000)
     return () => clearTimeout(t)
   }, [pending, left])
+  useEffect(() => {
+    if (pending && !wasOpenRef.current) {
+      keepBtnRef.current?.focus()
+    } else if (!pending && wasOpenRef.current) {
+      triggerRef.current?.focus()
+    }
+    wasOpenRef.current = Boolean(pending)
+  }, [pending])
   const pnlAt = (v) => Math.round((v - pos.buy) * pos.qty * 100)
   const submit = (v) => {
     if (!(v > 0) || v === Number(stop)) return
     if (v < Number(stop)) { setPending({ stop: v, pnlCents: pnlAt(v) }); setLeft(WIDEN_PAUSE_S); return }
     run(async () => { await actions.moveStop(event.id, { stopPrice: v }); setText('') })
   }
+  const onDialogKeyDown = (e) => {
+    if (e.key === 'Escape') {
+      e.preventDefault()
+      e.stopPropagation()
+      setPending(null)
+      return
+    }
+    if (e.key === 'Tab' && dialogRef.current) {
+      const focusable = [...dialogRef.current.querySelectorAll('button:not(:disabled)')]
+      if (!focusable.length) return
+      const first = focusable[0]
+      const last = focusable[focusable.length - 1]
+      if (e.shiftKey && document.activeElement === first) {
+        e.preventDefault()
+        last.focus()
+      } else if (!e.shiftKey && document.activeElement === last) {
+        e.preventDefault()
+        first.focus()
+      }
+    }
+  }
   if (pending) {
     const curPnl = pnlAt(Number(stop))
     return (
-      <div className="widen-pause" role="alertdialog" aria-label="Widen the get-out?">
+      <div ref={dialogRef} className="widen-pause" role="alertdialog" aria-label="Widen the get-out?" onKeyDown={onDialogKeyDown}>
         {pending.pnlCents >= 0 ? (
           <p>Lowering your get-out to <strong>{px(pending.stop)}</strong> keeps <strong>{money(pending.pnlCents)}</strong> locked in (now {money(curPnl)} locked in).</p>
         ) : curPnl > 0 ? (
@@ -56,9 +97,12 @@ function MoveStop({ event, pos, stop, actions }) {
         ) : (
           <p>Widening your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(Math.abs(curPnl))}).</p>
         )}
-        <p className="muted small">{left > 0 ? `Confirmation unlocks in ${left}s.` : 'Confirm the widened stop below, or keep the existing level.'}</p>
+        <p className="muted small">
+          {left > 0 ? `Confirmation unlocks in ${left}s.` : 'Confirm the widened stop below, or keep the existing level.'}
+          {left === 0 && <span className="sr-only" aria-live="polite">Confirmation unlocked.</span>}
+        </p>
         <div className="row-actions">
-          <button type="button" className="btn ghost small" onClick={() => setPending(null)}>Keep {px(stop)}</button>
+          <button ref={keepBtnRef} type="button" className="btn ghost small" onClick={() => setPending(null)}>Keep {px(stop)}</button>
           <button type="button" className="btn outline small" disabled={left > 0 || busy}
             onClick={() => run(async () => { await actions.moveStop(event.id, { stopPrice: pending.stop, confirmWiden: true }); setPending(null); setText('') })}>Widen to {px(pending.stop)}</button>
         </div>
@@ -69,7 +113,7 @@ function MoveStop({ event, pos, stop, actions }) {
   const even = Math.round(pos.buy * 100) / 100
   return (
     <form className="move-stop" onSubmit={(e) => { e.preventDefault(); submit(Number(text)) }}>
-      <label><span>Move get-out to</span><input inputMode="decimal" aria-label="Move get-out to" value={text} placeholder={Number(stop).toFixed(2)} onChange={(e) => setText(cleanPrice(e.target.value))} /></label>
+      <label><span>Move get-out to</span><input ref={triggerRef} inputMode="decimal" aria-label="Move get-out to" value={text} placeholder={Number(stop).toFixed(2)} onChange={(e) => setText(cleanPrice(e.target.value))} /></label>
       <button type="submit" className="btn outline small" disabled={busy || !(Number(text) > 0)}>Move</button>
       {Number(stop) < even && <button type="button" className="btn ghost small" disabled={busy} onClick={() => submit(even)}>Break-even {px(even)}</button>}
       {error && <p className="error small" role="alert">{error}</p>}
@@ -114,16 +158,18 @@ export function TradeSection({ event, input, day, actions, flash }) {
             </div>
           )}
           {!practiceOnly && <p className="muted small">{BRAND.name} does not place orders. After executing at your broker, record the fill here to update your session budget, trade count, and review metrics.</p>}
-          <FillForm label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} qtyEditable busy={busy}
+          <FillForm key={`buy:${event.id}:${event.current?.id ?? ''}:${event.current?.sizedQty ?? ''}:${input.entry ?? ''}`}
+            label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
         </>
       )}
       {pos && pos.sell == null && (
         <>
           <p><strong>Holding {pos.qty} shares at {px(pos.buy)}</strong>{livePrice != null && <> · now {money(Math.round((livePrice - pos.buy) * pos.qty * 100), { signed: true })}</>}</p>
-          <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. You’ll get an alert at either, and at close-out.</p>
+          <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
-          <FillForm label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.qty} qtyEditable={false} busy={busy}
+          <FillForm key={`sell:${event.id}:${pos.qty}`}
+            label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.qty} livePrice={livePrice} qtyEditable={false} busy={busy}
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'sell', ...b }))} />
           {undo}
         </>

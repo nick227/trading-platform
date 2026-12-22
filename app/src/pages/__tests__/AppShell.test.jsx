@@ -1,5 +1,5 @@
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { logoutFromServer } from '../../api/profileClient.js'
 import { buildApiUrl } from '../../api/shellClient.js'
@@ -289,7 +289,9 @@ describe('CadenceDesk app shell', () => {
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
     expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
-    expect(await screen.findByRole('link', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    const banner = await screen.findByRole('banner')
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
   })
 
   it('does not redirect dismissed users back to /welcome and keeps /welcome reachable directly', async () => {
@@ -304,8 +306,9 @@ describe('CadenceDesk app shell', () => {
       }],
     })
     const { unmount } = renderAt('/schedule')
-    const manualLink = await screen.findByRole('link', { name: 'Manual' })
-    expect(manualLink).toHaveAttribute('href', '/welcome')
+    const banner = await screen.findByRole('banner')
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
     unmount()
 
     renderAt('/welcome')
@@ -397,7 +400,9 @@ describe('CadenceDesk app shell', () => {
     fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'secret-pass-123' } })
     fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
 
-    const signOutBtn = await screen.findByRole('button', { name: 'Sign out' })
+    const banner = await screen.findByRole('banner')
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    const signOutBtn = await screen.findByRole('menuitem', { name: 'Sign out' })
     fireEvent.click(signOutBtn)
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/logout')).toBe(true))
     expect(await screen.findByRole('heading', { name: 'Sign in' })).toBeInTheDocument()
@@ -451,12 +456,45 @@ describe('CadenceDesk app shell', () => {
     })
     window.history.replaceState(null, '', '/live?view=live&ticker=QQQ')
     renderAt('/live?view=live&ticker=QQQ')
-    const manual = await screen.findByRole('link', { name: 'Manual' })
+    const banner = await screen.findByRole('banner')
+    fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
+    const manual = await screen.findByRole('menuitem', { name: 'Manual' })
     fireEvent.click(manual)
     expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     window.history.replaceState(null, '', '/')
+  })
+
+  it('shows Open desk on public pages when signed in and Live/News links in SettingsLayout', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u10',
+        email: 'pub@example.test',
+        role: 'admin',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-21T00:00:00Z',
+      }],
+    })
+    const { unmount } = renderAt('/pricing')
+    expect(await screen.findByRole('link', { name: 'Open desk' })).toHaveAttribute('href', '/schedule')
+    expect(within(document.querySelector('header.cd-topnav')).queryByRole('link', { name: 'Request access' })).toBeNull()
+    unmount()
+    await logoutFromServer().catch(() => {})
+
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u10',
+        email: 'pub@example.test',
+        role: 'admin',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-21T00:00:00Z',
+      }],
+      'GET /api/billing/summary': () => [{ data: { plan: 'BETA', aiUsage: { spentCents: 0, budgetCents: 2500 } } }],
+    })
+    renderAt('/settings/billing')
+    expect(await screen.findByRole('link', { name: 'Live' })).toHaveAttribute('href', '/live')
+    expect(screen.getByRole('link', { name: 'News' })).toHaveAttribute('href', '/news')
   })
 
   it('does not attach role="status" to StepRiskCaps summary note', async () => {

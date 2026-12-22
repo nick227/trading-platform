@@ -5,11 +5,12 @@ import { ctMinutes, minutesLabel, price } from './format.js'
 
 const W = 340
 const H = 220
-const PAD = { left: 4, right: 54, top: 18, bottom: 20 }
+const PAD = { left: 4, right: 82, top: 18, bottom: 20 }
 const PLOT_W = W - PAD.left - PAD.right
 const PRIOR_W = Math.round(PLOT_W * 0.26)
 const GAP = 8
 const LABEL_GAP = 13
+const SHORT_LABEL = { goal: 'Goal', entry: 'Buy', stop: 'Out' }
 export const LEVEL_LINES = Object.freeze([['goal', 'Goal', 'var(--emerald)'], ['entry', 'Buy if it hits', 'var(--indigo)'], ['stop', 'Get out if it drops to', 'var(--coral)']])
 
 const LINES = LEVEL_LINES
@@ -91,7 +92,7 @@ export function CandleChart({ chart, plan, showPath, nowMs, loading, error, high
   }
   const labels = spreadLabels(m.lines.map((l) => ({ ...l })))
   const toPts = (pts) => pts.map((p) => [m.x(p.t), m.y(p.p)])
-  const describe = `${chart.symbol} price chart: yesterday and today${plan ? `, with Goal ${price(plan.goal)}, Buy if it hits ${price(plan.entry)}, Get out if it drops to ${price(plan.stop)}` : ''}${m.path ? ', and a dashed illustrative expected path' : ''}`
+  const describe = `${chart.symbol} price chart: yesterday and today${plan ? `, with Goal ${price(plan.goal)}, Buy if it hits ${price(plan.entry)}, Get out if it drops to ${price(plan.stop)}` : ''}${m.path ? ', and a dashed illustrative path' : ''}`
   return (
     <svg className="candle-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={describe}>
       <text x={PAD.left} y={12} className="axis-label">Yesterday</text>
@@ -124,10 +125,10 @@ export function CandleChart({ chart, plan, showPath, nowMs, loading, error, high
       {m.today.map((c) => <Candle key={`t${c.t}`} c={c} y={m.y} />)}
 
       {m.lines.map((l) => (
-        <line key={l.k} x1={PAD.left} x2={W - PAD.right + 4} y1={l.y} y2={l.y} stroke={l.color} className={`level-line${highlight === l.k ? ' hl' : ''}`} />
+        <line key={l.k} x1={PAD.left} x2={W - PAD.right + 4} y1={l.y} y2={l.y} stroke={l.color} className={`level-line level-${l.k}${highlight === l.k ? ' hl' : ''}`} />
       ))}
       {labels.map((l) => (
-        <text key={l.k} x={W - PAD.right + 7} y={l.y + 4} fill={l.color} className={`level-label${highlight === l.k ? ' hl' : ''}`}>{price(l.value)}</text>
+        <text key={l.k} x={W - PAD.right + 7} y={l.y + 4} fill={l.color} className={`level-label${highlight === l.k ? ' hl' : ''}`}>{SHORT_LABEL[l.k]} {price(l.value)}</text>
       ))}
 
       {m.path && (

@@ -12,7 +12,7 @@ const num = (v) => (v == null || v === '' ? null : Number(v))
 export const TRAY_CHIPS = Object.freeze([
   { key: 'all', label: 'All', gloss: 'Every idea in the tray, plus your own saved drafts.' },
   { key: 'sit_out', label: 'Sit Out', gloss: 'Times to keep clear: a scheduled release, a step-back, or a very quiet open.' },
-  { key: 'tested', label: 'Tested', gloss: 'This morning’s setups from Alpha Engine, with their backtest and live record.' },
+  { key: 'tested', label: 'Practice setups', gloss: 'Rule-based setups with backtest and live tracking — no proven edge until validated live.' },
   { key: 'price_level', label: 'Price Level', gloss: 'A plain level from yesterday’s or this morning’s bars. No test record.' },
   { key: 'past_days', label: 'Past Days', gloss: 'At least 12 similar sessions from the last year of bars. Examples, not a forecast.' },
   { key: 'long_shot', label: 'Long Shot', gloss: 'An untested idea, capped at $25 risk and kept to practice.' },

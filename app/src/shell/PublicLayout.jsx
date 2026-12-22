@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
+import { useShellAuth } from './shellAuthContext.js'
 import { useDocumentShellTheme } from './useShellHelpers.js'
 
 const NAV_LINKS = [
@@ -13,6 +14,7 @@ const NAV_LINKS = [
 export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'light' }) {
   const navigate = useNavigate()
   const location = useLocation()
+  const { user } = useShellAuth()
   useDocumentShellTheme(theme)
 
   // Keying menu open state to the active pathname closes the drawer automatically on route changes.
@@ -49,12 +51,20 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
             ))}
           </nav>
           <div className="cd-nav-actions">
-            <button type="button" className="cd-btn cd-btn-ghost" onClick={goSignIn}>
-              Sign in
-            </button>
-            <Link to="/request-access" className="cd-btn cd-btn-primary">
-              Request access
-            </Link>
+            {user ? (
+              <Link to="/schedule" className="cd-btn cd-btn-primary">
+                Open desk
+              </Link>
+            ) : (
+              <>
+                <button type="button" className="cd-btn cd-btn-ghost" onClick={goSignIn}>
+                  Sign in
+                </button>
+                <Link to="/request-access" className="cd-btn cd-btn-primary">
+                  Request access
+                </Link>
+              </>
+            )}
           </div>
           <button
             type="button"
@@ -80,16 +90,28 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
             </NavLink>
           ))}
           <hr className="cd-divider" />
-          <button type="button" className="cd-btn cd-btn-ghost" onClick={goSignIn}>
-            Sign in
-          </button>
-          <Link
-            to="/request-access"
-            className="cd-btn cd-btn-primary"
-            onClick={() => setMenuPath(null)}
-          >
-            Request access
-          </Link>
+          {user ? (
+            <Link
+              to="/schedule"
+              className="cd-btn cd-btn-primary"
+              onClick={() => setMenuPath(null)}
+            >
+              Open desk
+            </Link>
+          ) : (
+            <>
+              <button type="button" className="cd-btn cd-btn-ghost" onClick={goSignIn}>
+                Sign in
+              </button>
+              <Link
+                to="/request-access"
+                className="cd-btn cd-btn-primary"
+                onClick={() => setMenuPath(null)}
+              >
+                Request access
+              </Link>
+            </>
+          )}
         </nav>
       )}
       <main id="main-content" className={mainClassName} tabIndex={-1}>

@@ -20,13 +20,13 @@ function useSize(ref) {
   return size
 }
 
-function Pill({ p, width }) {
-  const x = width - PAD.right + 6
+function Pill({ p, width, padRight }) {
+  const x = width - padRight + 6
   const arrow = p.edge === 'above' ? '↑ ' : p.edge === 'below' ? '↓ ' : ''
   return (
     <g className={`pill pill-${p.kind}${p.edge ? ' pill-edge' : ''}`}>
-      {p.py !== p.y && <line className="pill-leader" x1={width - PAD.right} x2={x} y1={p.y} y2={p.py} stroke={p.color} />}
-      <rect x={x} y={p.py - 9} width={PAD.right - 10} height={18} rx="4" stroke={p.color} />
+      {p.py !== p.y && <line className="pill-leader" x1={width - padRight} x2={x} y1={p.y} y2={p.py} stroke={p.color} />}
+      <rect x={x} y={p.py - 9} width={padRight - 10} height={18} rx="4" stroke={p.color} />
       <text x={x + 6} y={p.py + 4} className="pill-label">{arrow}{p.label}</text>
       <text x={width - 8} y={p.py + 4} className="pill-price" textAnchor="end">{price(p.value)}</text>
     </g>
@@ -46,7 +46,7 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
       )}
       {!empty && (
         <svg className="live-svg" width={m.width} height={m.height} role="img" aria-label={describe}>
-          {m.grid.map((g) => <line key={g.v} className="grid" x1={PAD.left} x2={m.width - PAD.right} y1={g.y} y2={g.y} />)}
+          {m.grid.map((g) => <line key={g.v} className="grid" x1={PAD.left} x2={m.width - m.padRight} y1={g.y} y2={g.y} />)}
           {m.times.map((t) => (
             <g key={t.t} className="time-tick">
               <line x1={t.x} x2={t.x} y1={PAD.top} y2={PAD.top + m.plotH} />
@@ -55,7 +55,7 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
           ))}
           {m.window && <rect className="window-col" x={m.window.x0} width={Math.max(2, m.window.x1 - m.window.x0)} y={PAD.top} height={m.plotH} />}
           {m.pills.filter((p) => p.kind === 'ref' && !p.edge).map((p) => (
-            <line key={`l-${p.k}`} className="ref-line" x1={PAD.left} x2={m.width - PAD.right} y1={p.y} y2={p.y} />
+            <line key={`l-${p.k}`} className="ref-line" x1={PAD.left} x2={m.width - m.padRight} y1={p.y} y2={p.y} />
           ))}
           {m.candles.map((c) => {
             const up = c.c >= c.o
@@ -68,10 +68,10 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
             )
           })}
           {m.pills.filter((p) => p.kind === 'plan').map((p) => (
-            <line key={`l-${p.k}`} className="plan-line" x1={PAD.left} x2={m.width - PAD.right} y1={p.y} y2={p.y} stroke={p.color} />
+            <line key={`l-${p.k}`} className={`plan-line plan-${p.k}`} x1={PAD.left} x2={m.width - m.padRight} y1={p.y} y2={p.y} stroke={p.color} />
           ))}
           {m.pills.filter((p) => p.kind === 'last').map((p) => (
-            <line key="l-last" className="last-line" x1={PAD.left} x2={m.width - PAD.right} y1={p.y} y2={p.y} />
+            <line key="l-last" className="last-line" x1={PAD.left} x2={m.width - m.padRight} y1={p.y} y2={p.y} />
           ))}
           {m.path && (
             <g className="expected-path">
@@ -87,7 +87,7 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
             </g>
           ))}
           {m.now != null && <line className="now" x1={m.now} x2={m.now} y1={PAD.top} y2={PAD.top + m.plotH} />}
-          {m.pills.map((p) => <Pill key={p.k} p={p} width={m.width} />)}
+          {m.pills.map((p) => <Pill key={p.k} p={p} width={m.width} padRight={m.padRight} />)}
           <text x={PAD.left + 4} y={PAD.top + 12} className="axis-label">{m.size}-minute candles · {zoneLabel()}</text>
         </svg>
       )}

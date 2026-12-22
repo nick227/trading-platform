@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { SettingsView } from './SettingsView.jsx'
@@ -52,23 +52,29 @@ export function CalendarApp() {
   const [aiRequest, setAiRequest] = useState(null)
   const [composing, setComposing] = useState(false) // "+ New idea" form open above the grid
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
+  const prevViewRef = useRef('schedule')
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
-      else if (e.key === 'Escape') setAiExpanded(false)
-      // L9: P opens the Pre-Market Check-In on Schedule; never while typing.
-      else if ((e.key === 'p' || e.key === 'P') && !e.ctrlKey && !e.metaKey && !e.altKey && !isTyping(e.target) && view === 'schedule') {
+      else if (e.key === 'Escape') {
+        if (e.defaultPrevented) return
+        if (ritual) { e.preventDefault(); setRitual(null) }
+        else if (composing) { e.preventDefault(); setComposing(false) }
+        else if (aiExpanded) { e.preventDefault(); setAiExpanded(false) }
+      }
+      // L9: Alt+P opens the Pre-Market Check-In on Schedule; never while typing.
+      else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'p' || e.key === 'P') && !isTyping(e.target) && view === 'schedule') {
         e.preventDefault(); setRitual('morning')
       }
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view])
+  }, [view, ritual, composing, aiExpanded])
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
   const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
-  const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() }, sound: prefs?.soundEnabled ?? true, notifications: prefs?.browserNotifications ?? true })
+  const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({ onAlert: () => { today.reload() }, sound: prefs?.soundEnabled ?? true, notifications: prefs?.browserNotifications ?? true })
   const actions = {
     async plan(predictionId) {
       const r = await postV2('/v2/events', { predictionId })
@@ -142,7 +148,24 @@ export function CalendarApp() {
     const sym = typeof next === 'function' ? null : symbolOf(next, dayData)
     if (sym) setUrl({ ticker: sym })
   }
-  function setView(v) { setUrl({ view: v }, { push: true }) }
+  function setView(v) {
+    if (view !== 'settings' && v === 'settings') prevViewRef.current = view
+    else if (v !== 'settings') prevViewRef.current = v
+    setUrl({ view: v }, { push: true })
+  }
+  function toggleSettings() {
+    if (view === 'settings') setUrl({ view: prevViewRef.current || 'schedule' }, { push: true })
+    else {
+      prevViewRef.current = view
+      setUrl({ view: 'settings' }, { push: true })
+    }
+  }
+  function openAlert(a) {
+    const ev = dayData?.events?.find((e) => e.id === a?.eventId)
+    const sym = a?.symbol ?? ev?.symbol ?? ticker
+    if (sym) openLive(sym)
+    if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
+  }
   function setTicker(sym) {
     setUrl({ ticker: sym })
     if (symbolOf(selected, dayData) !== sym) setSelectedRaw(view === 'schedule' ? null : focusBlockFor(dayData, sym))
@@ -172,8 +195,9 @@ export function CalendarApp() {
   return (
     <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
-      <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
-        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker} />
+      <TopBar today={today.data} error={today.error} view={view} onView={setView} onToggleSettings={toggleSettings} zoom={zoom} onZoom={setZoom}
+        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
+        alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert} />
       <div className="columns">
         <aside className="left" aria-label="Calendar and Ask AI">
           {view === 'schedule' && (
@@ -192,7 +216,7 @@ export function CalendarApp() {
               headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
                 <span className="head-actions">
                   {session === dayData.today && (
-                    <button type="button" className="btn ghost small" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Pre-market check-in (P)</button>
+                    <button type="button" className="btn ghost small" aria-keyshortcuts="Alt+P" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Pre-market check-in (Alt+P)</button>
                   )}
                   <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
                 </span>

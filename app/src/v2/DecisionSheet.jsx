@@ -181,7 +181,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           <div className="chart-controls">
             <label className="path-toggle">
               <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
-              Show expected path
+              Show illustrative path
             </label>
             <div className="seg small" role="group" aria-label="Candle size">
               {[[null, 'Auto'], [1, '1m'], [5, '5m']].map(([v, label]) => (
@@ -195,7 +195,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           <div className="chart-legend">
             <span><i className="sw candle-sw" /> Recorded price</span>
             <span><i className="sw box-sw" /> Where and when the idea is valid</span>
-            {showPath && <span><i className="sw path-sw" /> Expected path</span>}
+            {showPath && <span><i className="sw path-sw" /> Illustrative path</span>}
             {showPath && <span><i className="sw fail-sw" /> If it fails</span>}
           </div>
           {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}

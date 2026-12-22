@@ -114,6 +114,11 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
             <div key={m} className="tick" style={{ top: y(m) }}><span>{minutesLabel(m)}</span></div>
           ))}
           <div className="lane-area">
+            {blocks.map((b) => b.windowEnd > b.windowStart && (
+              <div key={`track-${b.id}`} className={`block-track block-track-${b.kind}`} aria-hidden="true"
+                style={{ top: y(b.windowStart), height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
+                  left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }} />
+            ))}
             {blocks.map((b) => (
               <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}`}
                 style={{ top: y(b.start), height: cardPx(b),
@@ -138,7 +143,8 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
               if (!b) return null
               const changed = [['Buy', 'entry'], ['Out', 'stop'], ['Goal', 'goal']].filter(([, k]) => preview.before[k] !== preview.after[k])
               return (
-                <div className="ai-preview" role="note" aria-label="Proposed change preview" style={{ top: y(b.start) + cardPx(b) + 4 }}>
+                <div className="ai-preview" role="note" aria-label="Proposed change preview"
+                  style={{ top: y(b.start) + cardPx(b) + 4, left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}>
                   <span className="btext">
                     <strong>Preview · {preview.symbol} · AI-proposed</strong>
                     <small>{changed.map(([l, k]) => `${l} ${m2(preview.before[k])} → ${m2(preview.after[k])}`).join(' · ')}

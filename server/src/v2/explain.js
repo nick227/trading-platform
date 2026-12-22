@@ -188,7 +188,7 @@ export function explainBlock(input) {
   } else if (n.outcome?.kind === 'trigger') {
     line1 = `${sym} hit ${price(n.outcome.price ?? n.entry)} — your buy price`
     parts = [{ key: 'status', text: `Sell at ${price(n.stop)} if it drops · goal ${price(n.goal)}` }]
-    pill = { label: 'Buy signal', tone: 'live' }
+    pill = { label: 'Trigger reached', tone: 'live' }
   } else if (n.outcome?.kind === 'window_close') {
     line1 = `${sym} never pushed above ${price(n.entry)}`
     parts = [{ key: 'window', text: `Window closed ${clock(n.end)} · no trade, no loss` }]
@@ -350,7 +350,7 @@ export function dayVerdict({ events = [], risk = null, sessionOver = false }) {
     if (!sessionOver) return null
     if (missedSignals.length) {
       const s = missedSignals.map((e) => e.symbol).join(', ')
-      return { tone: 'muted', text: `No trades. ${s} gave a buy signal and no buy was recorded — if you passed on purpose, that’s fine; if you missed it, turn on notifications.` }
+      return { tone: 'muted', text: `No trades. ${s} hit its trigger price and no buy was recorded — if you passed on purpose, that’s fine; if you missed it, turn on notifications.` }
     }
     return { tone: 'up', text: `0 trades — nothing met its rules, so you kept all ${money(limit)} of today’s loss budget. That’s following the plan.` }
   }
