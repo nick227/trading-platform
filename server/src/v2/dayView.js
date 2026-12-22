@@ -10,6 +10,7 @@ import { tradesFromFills } from './fills.js'
 import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
+import { processMonth } from './processMonth.js'
 
 export { RISK_DEFAULTS }
 
@@ -117,7 +118,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   }
 }
 
-export async function loadMonth(prisma, { userId, month, now = new Date() }) {
+export async function loadMonth(prisma, { userId, month, now = new Date(), loadEarnings = universeEarnings }) {
   if (!MONTH_RE.test(month ?? '')) throw Object.assign(new Error('month must be YYYY-MM'), { statusCode: 400 })
   const [y, m] = month.split('-').map(Number)
   if (y < 2020 || y > 2028 || m < 1 || m > 12) throw Object.assign(new Error('month is outside the 2020–2028 calendar'), { statusCode: 400 })
@@ -130,6 +131,9 @@ export async function loadMonth(prisma, { userId, month, now = new Date() }) {
     prisma.setupPrediction.groupBy({ by: ['session'], where: { session: { gte: first, lte: last } }, _count: { _all: true } }),
   ])
   const today = todaySession(now)
+  // L8: process dots (rules followed, independent of P&L) with one-line tooltips for both calendar modes.
+  const [profile, watchlist, earnings] = await Promise.all([loadRiskProfile(prisma, userId, now), loadWatchlist(prisma, userId), loadEarnings({ now })])
+  const process = await processMonth(prisma, { userId, first, last, today, now, profile, earnings, watchlist })
   const out = []
   for (let d = 1; d <= days; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`
@@ -140,6 +144,7 @@ export async function loadMonth(prisma, { userId, month, now = new Date() }) {
       ideas: predictions.find((p) => p.session === date)?._count._all ?? 0,
       trades: events.filter((e) => e.session === date && e.kind === 'trade').reduce((n, e) => n + e._count._all, 0),
       realizedPnlCents: st ? st.realizedPnlCents : null, locked: Boolean(st?.lockedAt),
+      ...(process[date] ?? { processState: null }),
     })
   }
   return { month, today, days: out }

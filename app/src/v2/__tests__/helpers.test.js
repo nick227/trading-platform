@@ -3,7 +3,7 @@ import { ctMinutes, minutesLabel, dollars, layoutLanes, shiftMonth, shiftDay } f
 import { buildBlocks, flattenRule } from '../blocks.js'
 import { sizeLong, evidenceSentence } from '../sizing.js'
 import { budgetText } from '../TopBar.jsx'
-import { dayDot } from '../MonthCalendar.jsx'
+import { dayDot, processDot, dayLabel } from '../monthDots.js'
 
 describe('format', () => {
   it('converts instants to CT minutes across DST', () => {
@@ -106,5 +106,17 @@ describe('sizing and evidence copy', () => {
     expect(dayDot({ isSession: true, isPast: true, realizedPnlCents: null, ideas: 3, trades: 0 })).toBe('hollow')
     expect(dayDot({ isSession: true, isPast: true, realizedPnlCents: null, ideas: 0, trades: 0 })).toBeNull()
     expect(dayDot({ isSession: false, isPast: true })).toBeNull()
+  })
+})
+
+describe('L8 process dots', () => {
+  it('maps the process state to a dot and uses the active mode’s tooltip as the label', () => {
+    const d = { date: '2026-12-21', isSession: true, processState: 'rule_break', tooltipProcess: 'Mon, Dec 21 · Rule break · 1 trade · Widened stop · +$150', tooltipPnl: 'Mon, Dec 21 · +$150 · 1 trade · Rule break' }
+    expect(processDot(d)).toBe('p-break')
+    expect(processDot({ ...d, processState: 'disciplined_wait' })).toBe('p-wait')
+    expect(processDot({ ...d, isSession: false })).toBeNull()
+    expect(dayLabel(d, 'process')).toBe(d.tooltipProcess)
+    expect(dayLabel(d, 'pnl')).toBe(d.tooltipPnl)
+    expect(dayLabel({ date: '2026-12-25', isSession: false }, 'process')).toBe('2026-12-25 (market closed)')
   })
 })
