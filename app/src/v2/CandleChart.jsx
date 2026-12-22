@@ -11,7 +11,7 @@ const PRIOR_W = Math.round(PLOT_W * 0.26)
 const GAP = 8
 const LABEL_GAP = 13
 const SHORT_LABEL = { goal: 'Goal', entry: 'Buy', stop: 'Out' }
-export const LEVEL_LINES = Object.freeze([['goal', 'Goal', 'var(--emerald)'], ['entry', 'Buy if it hits', 'var(--indigo)'], ['stop', 'Get out if it drops to', 'var(--coral)']])
+export const LEVEL_LINES = Object.freeze([['goal', 'Goal', 'var(--emerald)'], ['entry', 'Buy if it hits', 'var(--buy)'], ['stop', 'Get out if it drops to', 'var(--coral)']])
 
 const LINES = LEVEL_LINES
 

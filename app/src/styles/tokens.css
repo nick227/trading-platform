@@ -82,6 +82,8 @@
   --container-420: 420px;
 }
 
+/* html without a shell theme is the desk (shell pages always set one), so the desk is dark from the first paint. */
+html:not([data-shell-theme]),
 [data-theme="dark"],
 [data-shell-theme="dark"] {
   --bg-canvas: #101211;
@@ -106,4 +108,9 @@
 
   --state-red: #DC5B5B;
   --state-red-soft: rgba(220, 91, 91, 0.14);
+
+  /* Desk-only roles: the trader's own Buy line and fills vs. ideas, AI proposals and the illustrative path. */
+  --desk-buy: #5B9BD5;
+  --desk-ai: #9A9FE6;
+  --desk-ai-soft: rgba(154, 159, 230, 0.10);
 }
