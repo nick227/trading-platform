@@ -4,7 +4,7 @@ import { loadDay, loadMonth, parseSession, todaySession } from '../../v2/dayView
 import { planFromIdea, editBlock, setState, EventError } from '../../v2/events.js'
 import { listAlerts } from '../../v2/alertFeed.js'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
-import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
+import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { newsFor, NewsError } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
@@ -86,9 +86,15 @@ export default async function v2Routes(fastify) {
     } catch (err) { return fail(reply, err) }
   })
 
+  // SPY · QQQ · IWM previous close and 5-session-ago close for the News backdrop: ?session=YYYY-MM-DD
+  fastify.get('/backdrop', async (request, reply) => {
+    try { return { data: await loadBackdrop({ session: parseSession(request.query?.session), fetchBars }) } } catch (err) { return fail(reply, err) }
+  })
+
   fastify.get('/news', async (request, reply) => {
     try {
-      return { data: await newsFor(String(request.query?.symbol ?? '').toUpperCase()) }
+      const hours = Math.min(48, Math.max(1, Number(request.query?.hours) || 48))
+      return { data: await newsFor(String(request.query?.symbol ?? '').toUpperCase(), { hours }) }
     } catch (err) {
       if (err instanceof NewsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
       return fail(reply, err)

@@ -107,6 +107,16 @@ describe('market context', () => {
     expect(r.items[0]).toMatchObject({ headline: 'H', source: 'src', publishedAt: '2026-12-21T02:01:25Z' })
     await expect(newsFor('IWM', { credentials: creds, fetchImpl: async () => ({ ok: false, status: 429 }) })).rejects.toMatchObject({ code: 'UPSTREAM' })
   })
+
+  it('news for ALL: one call for the whole desk, tags kept to desk tickers', async () => {
+    let seen = null
+    const fetchImpl = async (url) => { seen = new URL(url); return { ok: true, json: async () => ({ news: [{ id: 2, headline: 'Chips rally', created_at: '2026-12-21T13:00:00Z', symbols: ['NVDA', 'AMD', 'INTC', 'TSM'] }] }) } }
+    const r = await newsFor('ALL', { now: new Date('2026-12-21T14:01:00Z'), credentials: { apiKey: 'k', apiSecret: 's' }, fetchImpl, hours: 24 })
+    expect(seen.searchParams.get('symbols').split(',')).toEqual(expect.arrayContaining(['SPY', 'NVDA', 'AMZN']))
+    expect(seen.searchParams.get('limit')).toBe('50')
+    expect(seen.searchParams.get('start')).toBe('2026-12-20T14:01:00.000Z')
+    expect(r.items[0].symbols).toEqual(['NVDA', 'AMD'])
+  })
 })
 
 describe('journal', () => {

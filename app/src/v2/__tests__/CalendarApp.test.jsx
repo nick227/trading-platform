@@ -225,7 +225,7 @@ describe('L0 shell — Schedule · Live · News', () => {
   const PLAN = { plan: { published: true, predictions: [{ id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
     windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
     rules: { entry: 601, stop: 599, goal: 605 }, evidence: { n: 14, validated: false } }] } }
-  const NEWS = { 'GET /api/v2/news': () => [{ data: { items: [{ id: 'n1', headline: 'QQQ hits a record', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T14:00:00Z' }] } }] }
+  const NEWS = { 'GET /api/v2/news': () => [{ data: { items: [{ id: 'n1', headline: 'QQQ hits a record', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T14:00:00Z', symbols: ['QQQ'] }] } }] }
 
   it('switches views from the top bar, keeps the view in the URL and Ask AI docked', async () => {
     mockApi()
@@ -353,5 +353,58 @@ describe('L2 training wheels', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Debrief my SPY trade' }))
     await vi.waitFor(() => expect(turns).toHaveLength(1))
     expect(turns[0]).toMatchObject({ selectedId: 'e1', action: 'chat', message: expect.stringContaining('two sentences') })
+  })
+})
+
+describe('L3 News reader', () => {
+  const VERSION = { id: 'v1', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: '140', stopPrice: '139', goalPrice: '142',
+    windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', sizedQty: 100 }
+  const day = { loggedTrades: 9, feed: { overall: 'LIVE', symbols: [{ symbol: 'SPY', state: 'LIVE', ageMs: 1000, lastPrice: 606, lastObservedAt: null }, { symbol: 'QQQ', state: 'LIVE', ageMs: 1000, lastPrice: 500, lastObservedAt: null }, { symbol: 'NVDA', state: 'LIVE', ageMs: 1000, lastPrice: 140, lastObservedAt: null }] },
+    events: [{ id: 'e9', kind: 'trade', symbol: 'NVDA', state: 'watching', current: VERSION, alerts: [], fills: [] }],
+    earnings: { items: [{ symbol: 'NVDA', date: '2026-12-24' }, { symbol: 'AAPL', date: '2027-02-01' }] } }
+  const calls = []
+  const routes = (aiOn) => ({
+    'GET /api/v2/news': () => [{ data: { items: [
+      { id: 'a', headline: 'Chip stocks rally', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T14:00:00Z', symbols: ['NVDA', 'QQQ'] },
+      { id: 'b', headline: 'Index flows', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T13:00:00Z', symbols: ['SPY'] }] } }],
+    'GET /api/v2/backdrop': () => [{ data: { session: '2026-12-21', symbols: [
+      { symbol: 'SPY', previousClose: 600, previousSession: '2026-12-18', fiveDayAgoClose: 590, fiveDayFrom: '2026-12-14' },
+      { symbol: 'QQQ', previousClose: 505, previousSession: '2026-12-18', fiveDayAgoClose: 505, fiveDayFrom: '2026-12-14' },
+      { symbol: 'IWM', previousClose: null, previousSession: null, fiveDayAgoClose: null, fiveDayFrom: null }] } }],
+    'GET /api/v2/ai/usage': () => [{ data: { enabled: aiOn, model: 'm', budgetCents: 2500, spentCents: 0 } }],
+    'POST /api/v2/ai/turn': (body) => { calls.push(body); return [{ data: { ok: true } }] },
+  })
+  beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=news&ticker=SPY') })
+
+  it('lists headlines across the desk with ticker tags, earnings soonest first and a measured backdrop', async () => {
+    const urls = mockApi({ day, routes: routes(false) })
+    render(<App />)
+    const news = await screen.findByRole('region', { name: 'News' })
+    expect(await within(news).findByText('Chip stocks rally')).toBeInTheDocument()
+    expect(urls).toContain('/api/v2/news?symbol=ALL&hours=48')
+    expect(within(news).getByRole('button', { name: 'Open NVDA in Live' })).toBeInTheDocument()
+    expect(within(news).queryByRole('button', { name: 'Triage in Ask AI' })).toBeNull() // AI off
+    const earn = within(news).getByRole('region', { name: 'Upcoming earnings' })
+    expect(earn).toHaveTextContent('NVDA')
+    expect(earn).toHaveTextContent('3 days')
+    expect(earn).toHaveTextContent('Watching today')
+    expect(earn).not.toHaveTextContent('AAPL') // beyond 14 days
+    const bd = await within(news).findByRole('region', { name: 'Market backdrop' })
+    await vi.waitFor(() => expect(bd).toHaveTextContent('+1.0%')) // SPY 606 vs 600
+    expect(bd).toHaveTextContent('+1.7%') // 600 vs 590 over 5 days
+    fireEvent.click(within(news).getByRole('button', { name: 'SPY' }))
+    fireEvent.click(within(news).getByRole('button', { name: '24h' }))
+    await vi.waitFor(() => expect(urls).toContain('/api/v2/news?symbol=SPY&hours=24'))
+  })
+
+  it('a headline on a scheduled ticker can be sent to Ask AI without opening it', async () => {
+    mockApi({ day, routes: routes(true) })
+    render(<App />)
+    const news = await screen.findByRole('region', { name: 'News' })
+    fireEvent.click(await within(news).findByRole('button', { name: 'Triage in Ask AI' }))
+    await vi.waitFor(() => expect(calls).toHaveLength(1))
+    expect(calls[0]).toMatchObject({ action: 'news', selectedId: 'e9', message: 'Triage this headline for NVDA: “Chip stocks rally”' })
+    expect(screen.getByRole('region', { name: 'Ask AI' })).not.toHaveClass('expanded')
+    expect(within(news).getAllByRole('button', { name: 'Triage in Ask AI' })).toHaveLength(1) // SPY headline isn't scheduled
   })
 })

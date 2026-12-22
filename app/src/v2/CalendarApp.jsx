@@ -39,6 +39,8 @@ export function CalendarApp() {
   // Ask AI: docked by default; only the user widens it (button, Ctrl/Cmd+Shift+A). Alerts never expand it.
   const [aiExpanded, setAiExpanded] = useState(false)
   const [preview, setPreview] = useState(null)
+  // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
+  const [aiRequest, setAiRequest] = useState(null)
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
@@ -135,7 +137,7 @@ export function CalendarApp() {
               error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
           )}
           <AskAiPanel selected={selected} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
-            preview={preview} onPreview={onPreview} onChanged={reloadAll} />
+            preview={preview} onPreview={onPreview} onChanged={reloadAll} request={aiRequest} />
         </aside>
         {view === 'schedule' && (
           <main className="center">
@@ -152,7 +154,8 @@ export function CalendarApp() {
         )}
         {view === 'news' && (
           <main className="center wide">
-            <NewsView ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive} />
+            <NewsView day={dayData} ticker={ticker} onOpenLive={openLive}
+              onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
           </main>
         )}
         {view !== 'news' && (

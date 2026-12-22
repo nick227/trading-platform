@@ -183,3 +183,20 @@ export function alpacaBarsFetcher(env = process.env, fetchImpl = globalThis.fetc
     return out
   }
 }
+
+export const BACKDROP_SYMBOLS = Object.freeze(['SPY', 'QQQ', 'IWM'])
+
+/**
+ * Market backdrop (L3): for the broad ETFs, the previous session's close and the close five sessions before,
+ * from the same cached daily bars as the typical-day range. Measured history only; the client adds the live price.
+ */
+export async function loadBackdrop({ session, fetchBars }) {
+  const rows = await Promise.all(BACKDROP_SYMBOLS.map(async (symbol) => {
+    let t = null
+    try { t = await typicalDailyRange({ symbol, session, fetchBars }) } catch (err) { console.warn('v2_backdrop_failed', symbol, String(err?.message ?? err)) }
+    const s = t?.fiveDay?.sessions ?? []
+    if (s.length < 2) return { symbol, previousClose: null, previousSession: null, fiveDayAgoClose: null, fiveDayFrom: null }
+    return { symbol, previousClose: s.at(-1).c, previousSession: s.at(-1).d, fiveDayAgoClose: s[0].c, fiveDayFrom: s[0].d, fiveDayHigh: t.fiveDay.high, fiveDayLow: t.fiveDay.low }
+  }))
+  return { session, symbols: rows }
+}
