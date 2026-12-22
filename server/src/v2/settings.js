@@ -33,7 +33,7 @@ export const CURATED_ZONES = Object.freeze(['America/New_York', 'America/Chicago
 export const MAX_WATCHLIST = 15
 export const STREAM_ELIGIBLE = 10 // the first 10 can hold a live-stream slot; 11–15 are radar, polled when opened in Live
 export const WATCHLIST_WRITES = { max: 10, windowMs: 10 * 60_000 }
-const PREF_DEFAULTS = { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process' }
+const PREF_DEFAULTS = { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process', draftArchiveAfterSessions: 3 }
 
 const today = (now) => simulationSessionDateAt(now)
 export function nextTradingSession(session) {
@@ -131,6 +131,9 @@ export async function updatePreferences(prisma, { userId, changes = {} }) {
       data[k] = v
     } else if (k === 'defaultCalendarDots') {
       if (!['process', 'pnl'].includes(v)) throw new SettingsError('Calendar dots are process or pnl', 'BAD_VALUE', 400, k)
+      data[k] = v
+    } else if (k === 'draftArchiveAfterSessions') {
+      if (!Number.isInteger(v) || v < 3 || v > 5) throw new SettingsError('Drafts archive after 3, 4 or 5 trading sessions', 'BAD_VALUE', 400, k)
       data[k] = v
     } else throw new SettingsError(`Unknown setting: ${k}`, 'UNKNOWN_FIELD', 400, k)
   }

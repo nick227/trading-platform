@@ -4,6 +4,8 @@ import { useState } from 'react'
 import { TRAY_CHIPS, chipCounts, trayRow, ctTimeToIso } from './tray.js'
 import { formatClock, displayZone, zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 import { ctMinutes, zoneLabel } from './format.js'
+import { placeWarning } from './budgetCopy.js'
+import { usePolling } from './api.js'
 
 const dayShort = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
@@ -87,6 +89,7 @@ function TrayItem({ e, day, actions, onPlaced }) {
         <span className="tray-text">
           <strong>{row.text}</strong>
           {row.draft && <span className="badge pill-plain">Draft</span>}
+          {e.age?.archivesTonight && <span className="muted tiny archives-tonight">Archives tonight</span>}
           {(e.title || e.carried) && (
             <small className="muted">{[e.title, e.carried ? `Saved ${dayShort(e.session)}` : null].filter(Boolean).join(' · ')}</small>
           )}
@@ -106,6 +109,9 @@ function TrayItem({ e, day, actions, onPlaced }) {
           <span className="muted tiny">{zoneLabel()} · {dayShort(day.session)}</span>
           <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
           <button type="button" className="btn primary small" disabled={busy} onClick={place}>Place</button>
+          {placeWarning(day, v0.sizingInputs?.riskCents, { practice: v0.sizingInputs?.practiceOnly }) && (
+            <p className="budget-warn small" role="note">{placeWarning(day, v0.sizingInputs?.riskCents, { practice: v0.sizingInputs?.practiceOnly })}</p>
+          )}
         </div>
       )}
       {mode === 'edit' && (
@@ -200,10 +206,52 @@ function IdeaCard({ c, day, actions, onPlaced }) {
           <span className="muted tiny">{zoneLabel()} · {dayShort(day.session)}</span>
           <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
           <button type="button" className="btn primary small" disabled={busy} onClick={place}>{rule ? 'Add' : 'Place'}</button>
+          {!rule && placeWarning(day, c.practiceOnly ? 0 : day?.risk?.riskPerTradeCents, { practice: c.practiceOnly }) && (
+            <p className="budget-warn small" role="note">{placeWarning(day, day.risk.riskPerTradeCents)}</p>
+          )}
         </div>
       )}
       {error && <p className="form-error" role="alert">{error}</p>}
     </li>
+  )
+}
+
+/** Archived drafts (L9): a muted footer link opens them grouped by day, each with Restore to today or Remove. */
+function ArchiveDrawer({ count, actions }) {
+  const [open, setOpen] = useState(false)
+  const list = usePolling(open ? '/v2/events/archived' : null, {}, 0)
+  const { busy, error, run } = useRun()
+  const items = list.data?.items ?? []
+  const days = [...new Set(items.map((e) => e.session))]
+  const act = (fn) => run(async () => { await fn(); await list.reload() })
+  return (
+    <div className="archive">
+      <button type="button" className="link-btn muted tiny" aria-expanded={open} onClick={() => setOpen(!open)}>Archived drafts ({count})</button>
+      {open && (
+        <div className="archive-body" aria-label="Archived drafts">
+          {!list.data && <p className="muted tiny">{list.error ? 'Couldn’t load archived drafts.' : 'Loading…'}</p>}
+          {days.map((d) => (
+            <div key={d}>
+              <p className="muted tiny archive-day">Saved {dayShort(d)}</p>
+              <ul className="tray-list">
+                {items.filter((e) => e.session === d).map((e) => (
+                  <li key={e.id} className="tray-item">
+                    <div className="tray-line">
+                      <span className="tray-text"><strong>{trayRow(e).text}</strong>{e.title && <small className="muted">{e.title}</small>}</span>
+                      <span className="tray-actions">
+                        <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => actions.restore(e.id))}>Restore to today</button>
+                        <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => actions.cancel(e.id))}>Remove</button>
+                      </span>
+                    </div>
+                  </li>
+                ))}
+              </ul>
+            </div>
+          ))}
+          {error && <p className="form-error" role="alert">{error}</p>}
+        </div>
+      )}
+    </div>
   )
 }
 
@@ -213,19 +261,20 @@ export function UnscheduledTray({ day, ideas = null, actions, composing, onClose
   const [open, setOpen] = useState(false)
   const [chip, setChip] = useState('all')
   const total = cards.length + drafts.length
-  if (!total && !composing) return null
+  const archived = day?.archivedCount ?? 0
+  if (!total && !composing && !archived) return null
   const counts = chipCounts(cards, drafts)
   const active = counts[chip] ? chip : 'all'
   const shownCards = active === 'all' ? cards : cards.filter((c) => c.tier === active)
   return (
     <section className={`tray${open ? ' open' : ''}`} aria-label="Unscheduled ideas">
       {composing && <NewIdeaForm symbols={symbols} defaultSymbol={defaultSymbol} onCreate={async (body) => { await actions.createIdea({ ...body, session: day?.session }); setOpen(true) }} onClose={onCloseCompose} />}
-      {total > 0 && (
+      {(total > 0 || archived > 0) && (
         <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
           Unscheduled Ideas · {total} <span aria-hidden>{open ? '▾' : '▸'}</span>
         </button>
       )}
-      {open && total > 0 && (
+      {open && (total > 0 || archived > 0) && (
         <div className="tray-body">
           <div className="tray-chips" role="group" aria-label="Filter unscheduled ideas">
             {TRAY_CHIPS.filter((c) => c.key === 'all' || counts[c.key]).map((c) => (
@@ -240,6 +289,7 @@ export function UnscheduledTray({ day, ideas = null, actions, composing, onClose
             {active === 'all' && drafts.map((e) => <TrayItem key={e.id} e={e} day={day} actions={actions} onPlaced={onPlaced} />)}
           </ul>
           <p className="muted tiny tray-foot">Ideas are generated from prices available now. Only blocks placed on today’s grid can watch or alert.</p>
+          {archived > 0 && <ArchiveDrawer count={archived} actions={actions} />}
         </div>
       )}
     </section>

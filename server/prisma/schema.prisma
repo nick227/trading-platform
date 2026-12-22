@@ -1905,7 +1905,27 @@ model UserPreference {
   soundEnabled         Boolean  @default(true)
   browserNotifications Boolean  @default(true)
   defaultCalendarDots  String   @default("process") @db.VarChar(8) // process | pnl
+  draftArchiveAfterSessions Int @default(3) // L9: archive untouched drafts after 3..5 trading sessions
   updatedAt            DateTime @updatedAt @db.DateTime(3)
+}
+
+/// L9 daily rituals: one row per user and XNYS session. Optional; nothing is penalised for skipping.
+model SessionRitual {
+  id                 String    @id @default(cuid()) @db.VarChar(191)
+  userId             String    @db.VarChar(191)
+  session            String    @db.VarChar(10)
+  morningCompletedAt DateTime? @db.DateTime(3)
+  morningSkippedAt   DateTime? @db.DateTime(3)
+  limitsConfirmedAt  DateTime? @db.DateTime(3)
+  sitOutBandsPlaced  Boolean   @default(false)
+  readiness          String?   @db.VarChar(16) // rested | steady | rushed | tired | distracted
+  riskOverrideCents  Int? // today-only lower risk per trade ("cut risk in half")
+  eveningCompletedAt DateTime? @db.DateTime(3)
+  sessionNote        String?   @db.VarChar(280)
+  createdAt          DateTime  @default(now()) @db.DateTime(3)
+  updatedAt          DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([userId, session])
 }
 
 /// The tickers a user shows on their desk, in order (L5).
@@ -1987,6 +2007,9 @@ model CalendarEvent {
   checkIn          String?  @db.VarChar(16) // after the exit: followed | late | moved_stop | other
   checkInAt        DateTime? @db.DateTime(3)
   checkInNote      String?  @db.VarChar(140) // optional one-line note with the check-in (L2)
+  archivedAt         DateTime? @db.DateTime(3) // L9: stale draft moved to the archive drawer
+  archiveReason      String?   @db.VarChar(40) // 'stale_draft'
+  lastTouchedSession String?   @db.VarChar(10) // L9: ET session the draft was last created / edited / carried
   title            String?  @db.VarChar(80) // custom block: the user's own name for it (L4)
   thesis           String?  @db.VarChar(500) // custom block: the user's own note (L4)
   originTier       String?  @db.VarChar(20) // Idea Lab tier it was promoted from: tested | price_level | past_days | long_shot | sit_out (L6)
@@ -2000,6 +2023,7 @@ model CalendarEvent {
   @@index([userId, session])
   @@index([predictionId])
   @@index([userId, originCardId])
+  @@index([state, archivedAt])
 }
 
 /// Immutable content of a calendar block. Every edit (user, AI or system) is a new row.

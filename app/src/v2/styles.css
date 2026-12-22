@@ -638,3 +638,37 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ticker-tabs > button { flex: none; }
 .watch-add { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
 .watch-add input { width: 190px; }
+
+/* L9 budget bar, close-out pill, rituals, archive drawer */
+.budget-bar { padding: 6px 16px 8px; border-bottom: 1px solid var(--line-soft); display: grid; gap: 5px; }
+.budget-track { position: relative; display: flex; height: 8px; border-radius: 999px; background: var(--panel-2); overflow: hidden; }
+.budget-track .seg { height: 100%; }
+.seg-realized { background: rgba(240, 106, 95, 0.55); }
+.seg-active { background: var(--emerald); }
+.seg-planned { background: rgba(122, 146, 190, 0.6); }
+.seg-over { position: absolute; right: 0; top: 0; bottom: 0; width: 3px; background: var(--amber); }
+.budget-line { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 12px; font-size: 12px; }
+.budget-readout { font-variant-numeric: tabular-nums; display: inline-flex; align-items: center; gap: 4px; }
+.closeout-pill { font-size: 11px; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); font-variant-numeric: tabular-nums; }
+.closeout-warning { color: var(--amber); border-color: currentColor; }
+.closeout-reached { color: var(--coral); border-color: currentColor; }
+.budget-warn { color: var(--amber); margin: 4px 0 0; flex-basis: 100%; }
+.head-actions { display: inline-flex; gap: 6px; margin-left: auto; }
+.ritual { margin: 8px 16px; padding: 10px 12px; border: 1px solid var(--line); border-radius: 10px; background: var(--panel-2); display: grid; gap: 8px; }
+.ritual-head { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.ritual-head h3 { font-size: 14px; margin: 0; }
+.ritual-head > .btn { margin-left: auto; }
+.ritual-steps { display: flex; gap: 10px; list-style: none; margin: 0; padding: 0; font-size: 11px; color: var(--muted); }
+.ritual-steps li.on { color: var(--text); font-weight: 600; }
+.ritual-steps li.done::before { content: '✓ '; }
+.ritual-body { display: grid; gap: 6px; }
+.ritual-body .budget-bar { padding: 0; border: 0; }
+.ritual-list { margin: 0; padding-left: 18px; font-size: 13px; display: grid; gap: 3px; }
+.ritual-tags { display: flex; gap: 6px; flex-wrap: wrap; }
+.ritual-actions { display: flex; gap: 6px; justify-content: flex-end; }
+.ritual-note { display: grid; gap: 4px; font-size: 12px; }
+.ritual-note textarea { width: 100%; }
+.archives-tonight { margin-left: 6px; }
+.archive { margin-top: 6px; }
+.link-btn { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }
+.archive-day { margin: 6px 0 2px; }

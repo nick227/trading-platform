@@ -1,5 +1,6 @@
 // Calendar block writes (Slice A). Every content change is a new immutable CalendarEventVersion;
 // state changes (watching, paused, skipped) are logged as AlertFire rows (kind armed/paused/skipped, feed 'user').
+import { riskPerTradeFor } from './riskOverride.js'
 import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
@@ -37,7 +38,8 @@ async function riskContext(prisma, userId, session) {
     loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
-  return { profile, day, riskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents, closeOutMin: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose }
+  const riskCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents })
+  return { profile, day, riskCents, closeOutMin: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose }
 }
 
 function sizeFor(levels, riskCents) {
@@ -96,6 +98,7 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (ACTIVE.includes(event.state)) throw new EventError('Pause watching before changing this block', 'ACTIVE_BLOCK', 409)
   if (['done', 'cancelled'].includes(event.state)) throw new EventError('This block is finished', 'FINISHED', 409)
+  if (event.state === 'archived') throw new EventError('Restore this draft before editing it', 'ARCHIVED', 409)
   const data = {}
   for (const k of EDITABLE) if (k in (changes ?? {})) data[k] = changes[k]
   for (const k of LEVEL_KEYS) if (k in data) data[k] = n(data[k])
@@ -106,6 +109,8 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
     throw new EventError('Use Place on grid to give this block a time', 'BAD_TRANSITION', 409)
   }
   const eventData = {}
+  // Editing a draft restarts its auto-archive age (L9).
+  if (event.state === 'unscheduled') eventData.lastTouchedSession = simulationSessionDateAt(new Date())
   if (changes && 'title' in changes) eventData.title = text(changes.title, TITLE_MAX, 'The title')
   if (changes && 'thesis' in changes) eventData.thesis = text(changes.thesis, THESIS_MAX, 'The note')
   if (changes && 'windowEndAt' in changes && changes.windowEndAt != null) {
@@ -179,7 +184,8 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
   } else {
     throw new EventError('Unknown state', 'BAD_STATE')
   }
-  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, skipReason: state === 'skipped' ? reason : event.skipReason } })
+  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, skipReason: state === 'skipped' ? reason : event.skipReason,
+    ...(state === 'unscheduled' ? { lastTouchedSession: simulationSessionDateAt(now) } : {}) } })
   await logState(prisma, event, current.id, { watching: 'armed', planned: 'paused', unscheduled: 'unscheduled' }[state] ?? 'skipped')
   return { event: updated, current }
 }
@@ -244,7 +250,7 @@ export async function createCustom(prisma, { userId, body = {}, now = new Date()
   if (sizing && !sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   const event = await prisma.calendarEvent.create({
     data: {
-      userId, session, symbol, kind: 'trade', predictionId: null, state, title, thesis,
+      userId, session, symbol, kind: 'trade', predictionId: null, state, title, thesis, lastTouchedSession: simulationSessionDateAt(now),
       versions: { create: [{ version: 1, author: 'user', triggerMode, ...levels, windowStartAt: window.start, windowEndAt: window.end,
         holdThroughClose: Boolean(body.holdThroughClose), sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined }] },
     },
@@ -288,7 +294,7 @@ export async function scheduleBlock(prisma, { userId, eventId, body = {}, now = 
 export async function cancelBlock(prisma, { userId, eventId }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   const fills = await prisma.tradeFill.count({ where: { eventId } })
-  if (!['unscheduled', 'active_rule'].includes(event.state) || fills > 0) throw new EventError('Only an unscheduled block with no trades can be deleted', 'CANCEL_REFUSED', 409)
+  if (!['unscheduled', 'active_rule', 'archived'].includes(event.state) || fills > 0) throw new EventError('Only an unscheduled block with no trades can be deleted', 'CANCEL_REFUSED', 409)
   const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'cancelled' } })
   await logState(prisma, event, current?.id ?? null, 'cancelled')
   return { event: updated, current }

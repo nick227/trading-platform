@@ -28,7 +28,7 @@ async function gapThrough(prisma, { symbol, from, to, stop, floor }) {
 export async function processMonth(prisma, { userId, first, last, today, now = new Date(), profile = null, earnings = null, watchlist = [] }) {
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
   const events = await prisma.calendarEvent.findMany({
-    where: { userId, kind: 'trade', session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled'] } },
+    where: { userId, kind: 'trade', session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled', 'archived'] } },
     include: { versions: { orderBy: { version: 'asc' } } },
   })
   const ids = events.map((e) => e.id)

@@ -25,7 +25,7 @@ function ClockIcon() {
 
 const m2 = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
-export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null, headAction = null, tray = null }) {
+export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null, headAction = null, tray = null, budget = null, ritual = null }) {
   const scrollRef = useRef(null)
   const [fit, setFit] = useState(1)
   const now = useNow()
@@ -84,7 +84,9 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
         </div>
       </div>
       {notice && <div className="notice" role="status">{notice}</div>}
+      {ritual}
       {tray}
+      {budget}
       <div className="grid-scroll" ref={scrollRef}>
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME {zoneLabel()}</div>

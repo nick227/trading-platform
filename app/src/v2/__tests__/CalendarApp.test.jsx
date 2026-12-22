@@ -588,4 +588,29 @@ describe('L5 Settings and display time zone', () => {
     await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['SPY', 'COIN', 'ARM'] }))
     expect(await within(wl).findByRole('alert')).toHaveTextContent('You can add 5 new stocks a day (0 left today)')
   })
+
+  it('L9: budget bar readout, P opens the check-in (not while typing), Esc closes it', async () => {
+    const budget = { dailyLossLimitCents: 25000, realizedLossCents: 10000, remainingLossBudgetCents: 15000, openTradeRiskCents: 0, watchingRiskCents: 10000,
+      plannedRiskCents: 10000, simultaneousExposureCents: 10000, totalPlannedExposureCents: 30000, plannedOverCapCents: 5000, simultaneousOverCapCents: 0,
+      practiceBlocksUsed: 1, practiceBlocksMax: 2, limitsConfirmed: true }
+    mockApi({ day: { riskBudget: budget, closeOutTimer: { visible: false }, ritual: null },
+      routes: { 'GET /api/v2/rituals/2026-12-21/morning': () => [{ data: { session: '2026-12-21', ritual: null, releases: [], earnings: [], earningsChecked: false, halfDay: null,
+        limits: { riskPerTradeCents: 10000, dailyLossLimitCents: 25000, maxTradesPerDay: 3, maxConsecutiveLosses: 2, closeOutMinutesBeforeClose: 5, closeOutAt: '2026-12-21T20:55:00.000Z', pendingEffectiveSession: null }, carryover: null } }] } })
+    window.history.replaceState(null, '', '/?view=schedule')
+    render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Schedule' }))
+    expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
+    const bar = screen.getByLabelText('Risk budget')
+    expect(bar).toHaveTextContent('Realized −$100 · Active $100 · Planned $100 · Limit $250')
+    expect(bar).toHaveTextContent('Practice · 1 of 2 Long Shots used')
+    expect(bar).toHaveTextContent('Limits confirmed')
+    const input = document.createElement('input'); document.body.appendChild(input); input.focus()
+    fireEvent.keyDown(input, { key: 'p' })
+    expect(screen.queryByRole('region', { name: 'Pre-market check-in' })).toBeNull()
+    input.remove()
+    fireEvent.keyDown(window, { key: 'p' })
+    expect(await screen.findByRole('region', { name: 'Pre-market check-in' })).toHaveTextContent('No scheduled releases today.')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Pre-market check-in' })).toBeNull()
+  })
 })
