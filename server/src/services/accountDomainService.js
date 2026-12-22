@@ -411,7 +411,7 @@ async function haltConnectionPortfoliosAndBots(db, userId, brokerConnectionId, r
  */
 export async function disconnectUserBrokerConnections(
   userId,
-  { brokerConnectionId = null, prismaClient = prisma } = {}
+  { brokerConnectionId = null, includeLegacyAccount = true, prismaClient = prisma } = {}
 ) {
   const uid = String(userId ?? '').trim()
   if (!uid) return { deleted: false }
@@ -440,14 +440,18 @@ export async function disconnectUserBrokerConnections(
           data: {
             status: 'disconnected',
             disconnectedAt: now,
+            revokedAt: now,
+            // Every stored credential goes: API-key columns are NOT NULL (blanked), OAuth tokens are nulled.
             encryptedApiKey: '',
-            encryptedApiSecret: ''
+            encryptedApiSecret: '',
+            encryptedAccessToken: null,
+            encryptedRefreshToken: null
           }
         })
       }
     }
 
-    if (typeof db?.brokerAccount?.findUnique === 'function') {
+    if (includeLegacyAccount && typeof db?.brokerAccount?.findUnique === 'function') {
       const legacy = await db.brokerAccount.findUnique({ where: { userId: uid } })
       if (legacy) {
         found = true
