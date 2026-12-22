@@ -88,6 +88,8 @@ export function RequestAccessPage() {
                 className="cd-input"
                 autoComplete="email"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-waitlist-error' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -135,7 +137,7 @@ export function RequestAccessPage() {
               </select>
             </label>
 
-            {error && <p className="cd-field-error" role="alert">{error}</p>}
+            {error && <p id="cd-waitlist-error" className="cd-field-error" role="alert">{error}</p>}
 
             <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
               {busy ? 'Submitting…' : 'Join waitlist'}

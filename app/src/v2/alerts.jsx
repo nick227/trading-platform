@@ -130,11 +130,27 @@ export function AlertToasts({ toasts, onDismiss }) {
   )
 }
 
-/** Copies text (an order ticket) and says so for two seconds. */
+/** Copies text (an order ticket) and reports success or honest failure. */
 export function CopyButton({ text, label = 'Copy', className = 'btn outline small' }) {
-  const [done, setDone] = useState(false)
+  const [status, setStatus] = useState('idle') // idle | copied | failed
+  const timerRef = useRef(null)
+  useEffect(() => () => { if (timerRef.current) clearTimeout(timerRef.current) }, [])
   const copy = async () => {
-    try { await navigator.clipboard.writeText(text); setDone(true); setTimeout(() => setDone(false), 2000) } catch { setDone(false) }
+    if (timerRef.current) clearTimeout(timerRef.current)
+    try {
+      if (!navigator.clipboard?.writeText) throw new Error('Clipboard unavailable')
+      await navigator.clipboard.writeText(text)
+      setStatus('copied')
+      timerRef.current = setTimeout(() => setStatus('idle'), 2000)
+    } catch {
+      setStatus('failed')
+      timerRef.current = setTimeout(() => setStatus('idle'), 3500)
+    }
   }
-  return <button type="button" className={className} onClick={copy}>{done ? 'Copied ✓' : label}</button>
+  const textLabel = status === 'copied' ? 'Copied ✓' : status === 'failed' ? 'Copy failed — select text' : label
+  return (
+    <button type="button" className={className} onClick={copy}>
+      {textLabel}
+    </button>
+  )
 }

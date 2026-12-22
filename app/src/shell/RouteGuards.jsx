@@ -1,6 +1,7 @@
-import { Navigate, useLocation } from 'react-router-dom'
+import { Link, Navigate, useLocation, useNavigate } from 'react-router-dom'
 import { useShellAuth } from './shellAuthContext.js'
 import { isEmailVerified, isOnboardingComplete, isAdminUser, withNext } from './authUtils.js'
+import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useDocumentShellTheme } from './useShellHelpers.js'
 
 const here = (location) => `${location.pathname}${location.search}`
@@ -18,14 +19,30 @@ function GuardLoading() {
 
 function AccessDenied() {
   useDocumentShellTheme('light')
+  const { logout } = useShellAuth()
+  const navigate = useNavigate()
+  const onSignOut = async () => {
+    await logout().catch(() => {})
+    navigate('/login', { replace: true })
+  }
   return (
     <div className="cd-shell" data-theme="light">
+      <header className="cd-topnav">
+        <div className="cd-container-1120 cd-topnav-inner">
+          <BrandWordmark />
+        </div>
+      </header>
       <main className="cd-auth-main">
         <div className="cd-container-420 cd-stack-4">
           <h1 className="cd-page-title">Access denied</h1>
           <p className="cd-muted">This page is limited to platform administrators.</p>
+          <div className="cd-row-wrap">
+            <Link to="/schedule" className="cd-btn cd-btn-primary">Back to desk</Link>
+            <button type="button" className="cd-btn cd-btn-secondary" onClick={onSignOut}>Sign out</button>
+          </div>
         </div>
       </main>
+      <ShellFooter />
     </div>
   )
 }

@@ -1,6 +1,6 @@
 import { usePolling } from '../v2/api.js'
 import { usePageTitle } from '../shell/useShellHelpers.js'
-import { PageHeader } from '../shell/ShellPrimitives.jsx'
+import { PageHeader, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { RiskSection } from './settings/DeskSettingsSections.jsx'
 
@@ -14,7 +14,12 @@ export function SettingsRiskPage() {
           description="The dollar limits the desk enforces before you watch a plan and while you trade." />
         {settings.data
           ? <RiskSection settings={settings.data} onSaved={settings.reload} />
-          : <p className="cd-small cd-muted">{settings.error ? 'Couldn’t load settings.' : 'Loading…'}</p>}
+          : settings.error ? (
+            <div className="cd-stack-3">
+              <FeedbackNote tone="red" role="alert">Couldn’t load settings.</FeedbackNote>
+              <div><button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => settings.reload()}>Retry</button></div>
+            </div>
+          ) : <p className="cd-small cd-muted">Loading…</p>}
       </div>
     </SettingsLayout>
   )

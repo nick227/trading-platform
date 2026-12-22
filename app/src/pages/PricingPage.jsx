@@ -26,13 +26,9 @@ export function PricingPage() {
               </p>
             </div>
             <div className="cd-stack-3">
-              <p className="cd-small"><strong>Available on day one</strong></p>
+              <p className="cd-small"><strong>Included in closed beta</strong></p>
               <p className="cd-small cd-muted">
-                Schedule, Live, News, custom trade blocks, browser-tab alerts, manual fill tracking, daily loss locks, 10-second stop-widen pause, and capped on-demand Ask AI.
-              </p>
-              <p className="cd-small"><strong>Rolling out during beta</strong></p>
-              <p className="cd-small cd-muted">
-                Web Push and Discord or Telegram alerts, Process Calendar Dots, Tilt Tax Ledger, and 90-second check-ins.
+                Schedule, Live, News, custom trade blocks, browser-tab alerts, Web Push and Discord or Telegram alerts, manual fill and partial-exit tracking, daily loss locks, 10-second stop-widen pause, Process Calendar Dots, Tilt Tax Ledger, optional 90-second check-ins, and capped on-demand Ask AI.
               </p>
             </div>
             <div>

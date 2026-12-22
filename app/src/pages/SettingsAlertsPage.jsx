@@ -30,7 +30,7 @@ const PROVIDER_NAMES = { discord: 'Discord', telegram: 'Telegram' }
 
 export function SettingsAlertsPage() {
   usePageTitle('Alerts')
-  const { data, loading, error: loadError, setData } = useShellQuery(getAlertChannels)
+  const { data, loading, error: loadError, reload, setData } = useShellQuery(getAlertChannels)
   const desk = usePolling('/v2/settings', {}, 0)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
@@ -99,9 +99,21 @@ export function SettingsAlertsPage() {
         </div>
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
-        {(error || loadError) && <p className="cd-field-error" role="alert">{error || loadError}</p>}
+        {(error || loadError) && (
+          <div className="cd-row-wrap">
+            <p className="cd-field-error" role="alert">{error || loadError}</p>
+            {loadError && !data && (
+              <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => reload()}>Retry</button>
+            )}
+          </div>
+        )}
 
-        {desk.data && <DeskAlertToggles settings={desk.data} onSaved={desk.reload} />}
+        {desk.data ? <DeskAlertToggles settings={desk.data} onSaved={desk.reload} /> : desk.error && (
+          <div className="cd-row-wrap">
+            <p className="cd-small cd-muted" role="alert">Couldn’t load desk alert toggles.</p>
+            <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => desk.reload()}>Retry</button>
+          </div>
+        )}
 
         <section className="cd-section cd-stack-4" aria-labelledby="push-heading">
           <h2 id="push-heading" className="cd-section-title">Push on this device</h2>

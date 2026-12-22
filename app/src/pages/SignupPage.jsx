@@ -86,6 +86,8 @@ export function SignupPage() {
               className="cd-input cd-code-input"
               required
               autoComplete="off"
+              aria-invalid={inviteState === 'invalid'}
+              aria-describedby={inviteState === 'invalid' ? 'cd-signup-invite-error' : inviteState === 'valid' ? 'cd-signup-invite-hint' : undefined}
               value={inviteCode}
               onChange={(e) => {
                 setInviteCode(e.target.value.toUpperCase())
@@ -93,10 +95,10 @@ export function SignupPage() {
               }}
             />
             {inviteState === 'valid' && (
-              <span className="cd-field-hint">Invite code accepted.</span>
+              <span id="cd-signup-invite-hint" className="cd-field-hint">Invite code accepted.</span>
             )}
             {inviteState === 'invalid' && (
-              <span className="cd-field-error">Invite code is expired, revoked, or already used.</span>
+              <span id="cd-signup-invite-error" className="cd-field-error">Invite code is expired, revoked, or already used.</span>
             )}
           </div>
 
@@ -132,15 +134,19 @@ export function SignupPage() {
               required
               minLength={12}
               autoComplete="new-password"
+              aria-invalid={Boolean(error)}
+              aria-describedby={error ? 'cd-signup-password-hint cd-signup-error' : 'cd-signup-password-hint'}
               value={password}
               onChange={(e) => setPassword(e.target.value)}
             />
-            <span className="cd-field-hint">Minimum 12 characters.</span>
+            <span id="cd-signup-password-hint" className="cd-field-hint">Minimum 12 characters.</span>
           </label>
 
           <label className="cd-checkbox-row">
             <input
               type="checkbox"
+              aria-invalid={Boolean(error && !accepted)}
+              aria-describedby={error && !accepted ? 'cd-signup-error' : undefined}
               checked={accepted}
               onChange={(e) => setAccepted(e.target.checked)}
             />
@@ -151,7 +157,7 @@ export function SignupPage() {
             </span>
           </label>
 
-          {error && <p className="cd-field-error" role="alert">{error}</p>}
+          {error && <p id="cd-signup-error" className="cd-field-error" role="alert">{error}</p>}
 
           <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
             {busy ? 'Creating account…' : 'Create account'}

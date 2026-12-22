@@ -71,6 +71,8 @@ export function ResetPasswordPage() {
                 minLength={12}
                 required
                 autoComplete="new-password"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-reset-error' : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
@@ -83,11 +85,13 @@ export function ResetPasswordPage() {
                 minLength={12}
                 required
                 autoComplete="new-password"
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-reset-error' : undefined}
                 value={confirm}
                 onChange={(e) => setConfirm(e.target.value)}
               />
             </label>
-            {error && <p className="cd-field-error" role="alert">{error}</p>}
+            {error && <p id="cd-reset-error" className="cd-field-error" role="alert">{error}</p>}
             <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
               {busy ? 'Saving…' : 'Update password'}
             </button>

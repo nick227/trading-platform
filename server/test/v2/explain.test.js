@@ -33,9 +33,15 @@ describe('card copy', () => {
     expect(w.line1).toBe('Watching NVDA for a push above $141.87')
     expect(w.line2).toBe('8:35 – 9:30 AM · $0.42 away · Risk $99.44 to make $198.88')
     expect(w.pill.label).toBe('Watching')
-    const stale = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'DELAYED', price: 141.45 } })
-    expect(stale.parts.find((p) => p.key === 'status').text).toBe('Prices aren’t live — nothing will fire')
-    expect(stale.pill.label).toBe('Prices delayed')
+    const delayed = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'DELAYED', price: 141.45 } })
+    expect(delayed.parts.find((p) => p.key === 'status').text).toBe('15s delayed poll — alerts paused')
+    expect(delayed.pill.label).toBe('Delayed · 15s')
+    const stale = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'STALE', price: 141.45 } })
+    expect(stale.parts.find((p) => p.key === 'status').text).toBe('Feed is stale — not watching')
+    expect(stale.pill.label).toBe('Stale feed')
+    const noFeed = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'NO_FEED', price: null } })
+    expect(noFeed.parts.find((p) => p.key === 'status').text).toBe('No live feed — not watching')
+    expect(noFeed.pill.label).toBe('No feed')
   })
 
   it('says what happened, with "would have" while alerts are the only action', () => {
@@ -98,7 +104,13 @@ describe('heads-up and helpers', () => {
     expect(headsUp({ ...BASE, now: at('14:40'), openAt: at('14:30'), earlyClose: true, closeAt: '2026-12-24T18:00:00Z', marketOpen: true, live: { state: 'STALE' } })).toEqual([
       'Half day — the market closes at 12 PM CT.',
       'Starts in the first 15 minutes after the open, when prices swing the most.',
-      'Prices are delayed right now — alerts won’t fire until they’re live.',
+      'Prices are stale right now — alerts won’t fire until they’re live.',
+    ])
+    expect(headsUp({ ...BASE, now: at('14:40'), marketOpen: true, live: { state: 'DELAYED' } })).toEqual([
+      '15-second delayed poll — alerts won’t fire until prices are live.',
+    ])
+    expect(headsUp({ ...BASE, now: at('14:40'), marketOpen: true, live: { state: 'NO_FEED' } })).toEqual([
+      'No live price feed right now — alerts won’t fire until prices are live.',
     ])
     expect(headsUp({ ...BASE, stop: 141.6, now: at('14:00') })).toEqual(['The get-out price is very close (0.2%) — normal wiggles can reach it.'])
   })

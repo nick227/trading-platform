@@ -41,6 +41,12 @@
   gap: var(--space-4);
 }
 
+.cd-ruler-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .cd-ruler-svg {
   width: 100%;
   height: auto;
@@ -86,5 +92,11 @@
 
   .cd-ruler {
     max-width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .cd-ruler-svg {
+    min-width: 380px;
   }
 }

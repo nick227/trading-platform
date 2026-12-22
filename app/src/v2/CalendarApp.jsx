@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react'
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
@@ -44,6 +44,7 @@ export function CalendarApp() {
   // the rest of the day; picking one stock in the filter does make it the active ticker.
   const [filter, setFilter] = useState(() => url.ticker ?? 'ALL')
   const [selected, setSelectedRaw] = useState(null)
+  const lastSelectedTriggerRef = useRef(null)
   // Ask AI: docked by default; only the user widens it (button, Ctrl/Cmd+Shift+A). Alerts never expand it.
   const [aiExpanded, setAiExpanded] = useState(false)
   const [preview, setPreview] = useState(null)
@@ -142,9 +143,24 @@ export function CalendarApp() {
 
   // Selecting a card about one stock makes that stock the active ticker everywhere.
   function setSelected(next) {
+    if (next && typeof document !== 'undefined' && document.activeElement && document.activeElement !== document.body) {
+      lastSelectedTriggerRef.current = document.activeElement
+    }
     setSelectedRaw(next)
     const sym = typeof next === 'function' ? null : symbolOf(next, dayData)
     if (sym) setUrl({ ticker: sym })
+  }
+  function closeDetails() {
+    setSelectedRaw(null)
+    requestAnimationFrame(() => {
+      const target = lastSelectedTriggerRef.current
+      if (target?.isConnected && typeof target.focus === 'function') {
+        target.focus()
+      } else {
+        document.getElementById('main-content')?.focus()
+      }
+      lastSelectedTriggerRef.current = null
+    })
   }
   function setView(v) {
     setUrl({ view: v }, { push: true })
@@ -232,7 +248,7 @@ export function CalendarApp() {
         )}
         {view !== 'news' && (
           <aside className="right" aria-label="Trade details">
-            <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
+            <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={closeDetails} onSelect={setSelected} actions={actions}
               showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
           </aside>
         )}

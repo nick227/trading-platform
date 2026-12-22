@@ -32,9 +32,11 @@ export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice, held = 
   const s = sizeLong({ entry, stop, goal, riskCents })
   if (!s?.ok || s.rewardCents == null) return null
   const e = Number(entry); const lo = Number(stop); const hi = Number(goal)
+  const rMultiple = s.riskCents > 0 ? s.rewardCents / s.riskCents : null
+  const rLabel = rMultiple != null ? ` · ${rMultiple.toFixed(1)}R` : ''
   const at = (p) => `${Math.min(100, Math.max(0, ((p - lo) / (hi - lo)) * 100))}%`
   return (
-    <div className="rr" aria-label={`Lose ${money(s.riskCents)} if it drops to ${px(lo)}; make ${money(s.rewardCents)} at ${px(hi)}`}>
+    <div className="rr" aria-label={`Lose ${money(s.riskCents)} if it drops to ${px(lo)}; make ${money(s.rewardCents)} at ${px(hi)}${rLabel}`}>
       <div className="rr-labels">
         <span className="down">−{money(s.riskCents)} at {px(lo)}</span>
         <span className="up">+{money(s.rewardCents)} at {px(hi)}</span>
@@ -45,7 +47,7 @@ export function RiskRewardBar({ entry, stop, goal, riskCents, livePrice, held = 
         <span className="rr-entry" style={{ left: at(e) }} title={`Buy at ${px(e)}`} />
         {livePrice != null && livePrice >= lo && livePrice <= hi && <span className="rr-live" style={{ left: at(livePrice) }} title={`Now ${px(livePrice)}`} />}
       </div>
-      <div className="rr-mid muted small" style={{ paddingLeft: `calc(${at(e)} - 30px)` }}>Buy at {px(e)} · {s.qty} shares</div>
+      <div className="rr-mid muted small" style={{ paddingLeft: `calc(${at(e)} - 30px)` }}>Buy at {px(e)} · {s.qty} shares{rLabel}</div>
     </div>
   )
 }
@@ -79,7 +81,12 @@ function NewsSection({ symbol, news }) {
   return (
     <Section id="news" title={`${symbol} headlines · last 48 hours`}>
       {news.loading && !news.data ? <p className="muted">Checking headlines…</p>
-        : news.error && !news.data ? <p className="muted">Couldn’t check headlines just now.</p>
+        : news.error && !news.data ? (
+          <div className="retry-row">
+            <p className="muted">Couldn’t check headlines just now.</p>
+            <button type="button" className="btn ghost small" onClick={() => news.reload()}>Retry</button>
+          </div>
+        )
           : items.length === 0 ? <p className="muted">No {symbol} headlines in the last 48 hours.</p>
             : (
               <ul className="news-list">{items.slice(0, 5).map((n) => (
@@ -115,6 +122,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const [pathOverride, setPathOverride] = useState(null)
   const [minutes, setMinutes] = useState(null)
   const [skipping, setSkipping] = useState(false)
+  const [confirmPause, setConfirmPause] = useState(false)
   const { busy, error, run } = useAction()
   const bodyRef = useRef(null)
 
@@ -131,6 +139,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const why = whyLines(input)
   // The setup's record has its own Track record section here; the desk brief keeps it in the list for Ask AI.
   const cautions = caseAgainst(day, { prediction: p, event, levels }).filter((c) => c.source !== 'record')
+  const importantCautions = cautions.filter((c) => c.level !== 'note')
   // The Case against measures a tight stop against the typical day; the Heads-up % note is the fallback for own plans.
   const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The get-out price is very close')))
   const origin = originOf(day, { prediction: p, event })
@@ -140,6 +149,14 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const showPath = pathOverride && pathOverride.forDefault === defaultPath ? pathOverride.value : defaultPath
   const feed = day?.feed?.symbols?.find((s) => s.symbol === symbol)
   const livePrice = live && feed?.state === 'LIVE' ? feed.lastPrice : null
+  const nearTrigger = livePrice != null && input.entry != null && (
+    livePrice >= input.entry ||
+    (input.entry - livePrice) <= Math.max(input.entry * 0.005, input.stop != null ? Math.abs(input.entry - input.stop) * 0.25 : 0)
+  )
+  const sizingCheck = editable ? sizeLong({ ...levels, riskCents: input.riskCents }) : null
+  const saveDisabledReason = editable && dirty
+    ? (!sizingCheck ? 'Enter valid buy and get-out prices.' : !sizingCheck.ok ? sizingCheck.sentence : null)
+    : null
   const moving = p?.setupId === 'vwap_reclaim'
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(input.windowEndAt)
   const stepBack = stepBackText(day?.risk, day?.now)
@@ -207,7 +224,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {editable && (
             <div className="levels">
               {LEVEL_FIELDS.map(([k, key, label]) => (
-                <label key={k} className="level" onMouseEnter={() => setHighlight(key)} onMouseLeave={() => setHighlight(null)}>
+                <label key={k} className="level" onMouseEnter={() => setHighlight(key)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(key)} onBlur={() => setHighlight(null)}>
                   <span>{label}</span>
                   <input inputMode="decimal" value={form[k]} aria-label={label} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') }))} />
                 </label>
@@ -215,8 +232,10 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               {dirty && (
                 <div className="details-actions inline">
                   <button type="button" className="btn ghost small" disabled={busy} onClick={() => setForm(Object.fromEntries(LEVEL_FIELDS.map(([f]) => [f, num(v?.[f])])))}>Undo</button>
-                  <button type="button" className="btn outline small" disabled={busy || !sizeLong({ ...levels, riskCents: input.riskCents })?.ok}
+                  <button type="button" className="btn outline small" disabled={busy || !sizingCheck?.ok}
+                    aria-describedby={saveDisabledReason ? 'sheet-levels-error' : undefined}
                     onClick={() => run(() => actions.edit(event.id, form))}>Save changes</button>
+                  {saveDisabledReason && <p id="sheet-levels-error" className="error small" role="status">{saveDisabledReason}</p>}
                 </div>
               )}
             </div>
@@ -224,7 +243,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {event?.state === 'watching' && <p className="muted small">Pause watching to change the prices.</p>}
         </Section>}
 
-        <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} />
+        <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} cautions={importantCautions} />
 
         {!(event?.fills ?? []).length && <Section id="checklist" title="Wait for this before you buy" flash={flash}>
           <ul className="checklist">
@@ -243,7 +262,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           <Section id="why" title="Why these numbers" flash={flash}>
             <dl className="why">
               {why.map((w) => (
-                <div key={w.key} className={`why-row${highlight === w.key ? ' hl' : ''}`} onMouseEnter={() => setHighlight(w.key)} onMouseLeave={() => setHighlight(null)}>
+                <div key={w.key} className={`why-row${highlight === w.key ? ' hl' : ''}`} tabIndex={0} onMouseEnter={() => setHighlight(w.key)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(w.key)} onBlur={() => setHighlight(null)}>
                   <dt>{w.label}<span className="why-source">{sourceLabel(w.source)}</span></dt>
                   <dd>{w.text}</dd>
                 </div>
@@ -338,9 +357,15 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
                 onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
             )}
-            {event.state === 'watching' && (
-              <button type="button" className="btn outline" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause watching</button>
-            )}
+            {event.state === 'watching' && (confirmPause ? (
+              <div className="inline-confirm" role="group" aria-label="Confirm pause watching">
+                <span className="small">{symbol} is near your buy price ({px(livePrice)}). Pause watching?</span>
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmPause(false)}>Keep watching</button>
+                <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.setState(event.id, 'planned'); setConfirmPause(false) })}>Pause</button>
+              </div>
+            ) : (
+              <button type="button" className="btn outline" disabled={busy} onClick={() => (nearTrigger ? setConfirmPause(true) : run(() => actions.setState(event.id, 'planned')))}>Pause watching</button>
+            ))}
           </div>
         ))}
       {error && <p className="error small pad" role="alert">{error}</p>}

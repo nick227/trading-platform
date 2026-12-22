@@ -13,10 +13,11 @@ const DEFAULT_COMPONENTS = [
 
 export function StatusPage() {
   usePageTitle('Status')
-  const { data, loading, error } = useShellQuery(getPublicStatus)
+  const { data, loading, error, reload } = useShellQuery(getPublicStatus)
 
   const session = data?.session ?? null
-  const components = Array.isArray(data?.components) ? data.components : DEFAULT_COMPONENTS
+  const unavailable = Boolean(error && !data)
+  const components = Array.isArray(data?.components) ? data.components : unavailable ? [] : DEFAULT_COMPONENTS
   const incidents = Array.isArray(data?.incidents) ? data.incidents : []
 
   return (
@@ -30,7 +31,7 @@ export function StatusPage() {
 
         <section className="cd-session-banner" aria-label="Market session">
           <div className="cd-stack-2">
-            <span className="cd-label-mono">XNYS session</span>
+            <span className="cd-label-mono">US equity session (NYSE)</span>
             <span className="tabular-nums">
               {loading
                 ? 'Loading…'
@@ -46,9 +47,16 @@ export function StatusPage() {
         </section>
 
         {error && (
-          <FeedbackNote tone="amber">
-            Live status data could not be loaded right now ({error}). Showing default placeholders.
-          </FeedbackNote>
+          <div className="cd-stack-3">
+            <FeedbackNote tone="amber" role="alert">
+              Live status data could not be reached right now. Try again in a moment.
+            </FeedbackNote>
+            <div>
+              <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => reload()}>
+                Retry
+              </button>
+            </div>
+          </div>
         )}
 
         <div className="cd-table-wrap">
@@ -63,6 +71,8 @@ export function StatusPage() {
             <tbody>
               {loading ? (
                 <tr><td colSpan={3} className="cd-muted cd-small tabular-nums">Loading…</td></tr>
+              ) : unavailable ? (
+                <tr><td colSpan={3} className="cd-muted cd-small">Status details are unavailable until the status check succeeds.</td></tr>
               ) : (
                 components.map((row) => (
                   <tr key={row.name}>

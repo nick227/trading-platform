@@ -13,12 +13,14 @@ import {
 // Uses CSS custom properties only (zero raw hex or rgba literals).
 export function LifecycleSchematic() {
   const watchingX = xForStage(2)
+  const closeOutX = TRACK_START_X + (385 / 390) * (TRACK_END_X - TRACK_START_X)
 
   return (
     <figure
       className="cd-lifecycle"
       aria-label="Trade block lifecycle from Unscheduled to Closed across the market session"
     >
+      <div className="cd-lifecycle-scroll">
       <svg
         className="cd-lifecycle-svg"
         viewBox={`0 0 ${SCHEMATIC_WIDTH} ${SCHEMATIC_HEIGHT}`}
@@ -69,7 +71,7 @@ export function LifecycleSchematic() {
           textAnchor="middle"
           fill="var(--state-amber)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11"
         >
           broker boundary
         </text>
@@ -81,7 +83,7 @@ export function LifecycleSchematic() {
           textAnchor="middle"
           fill="var(--accent-green)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11"
         >
           IEX LIVE alerts
         </text>
@@ -145,18 +147,18 @@ export function LifecycleSchematic() {
                 textAnchor="middle"
                 fill="var(--text-primary)"
                 fontFamily="var(--font-sans)"
-                fontSize="11"
+                fontSize="12.5"
                 fontWeight="600"
               >
                 {stage.label}
               </text>
               <text
                 x={x}
-                y="126"
+                y="128"
                 textAnchor="middle"
                 fill="var(--text-muted)"
                 fontFamily="var(--font-mono)"
-                fontSize="9.5"
+                fontSize="11"
               >
                 {stage.sublabel}
               </text>
@@ -167,43 +169,60 @@ export function LifecycleSchematic() {
         {/* Bottom session axis reference line */}
         <line
           x1={TRACK_START_X}
-          y1="146"
+          y1="152"
           x2={TRACK_END_X}
-          y2="146"
+          y2="152"
           stroke="var(--border-hairline)"
           strokeWidth="1"
         />
         <text
           x={TRACK_START_X}
-          y="160"
+          y="168"
           textAnchor="start"
           fill="var(--text-muted)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11"
         >
           09:30 ET open
         </text>
+        <line
+          x1={closeOutX}
+          y1="146"
+          x2={closeOutX}
+          y2="156"
+          stroke="var(--border-strong)"
+          strokeWidth="1"
+        />
+        <line
+          x1={closeOutX}
+          y1="146"
+          x2={closeOutX - 18}
+          y2="146"
+          stroke="var(--border-strong)"
+          strokeWidth="1"
+        />
         <text
-          x={TRACK_END_X - 110}
-          y="160"
+          x={closeOutX - 22}
+          y="149"
           textAnchor="end"
           fill="var(--text-muted)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11"
         >
           15:55 close-out
         </text>
         <text
           x={TRACK_END_X}
-          y="160"
+          y="168"
           textAnchor="end"
           fill="var(--text-muted)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11"
         >
           16:00 ET close
         </text>
       </svg>
+      </div>
 
       <figcaption className="cd-lifecycle-legend">
         <span className="cd-status">

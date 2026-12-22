@@ -10,7 +10,7 @@ export function VerifyEmailPage() {
   usePageTitle('Verify email')
   const [params] = useSearchParams()
   const navigate = useNavigate()
-  const { user, refreshUser } = useShellAuth()
+  const { user, refreshUser, logout } = useShellAuth()
   const token = params.get('token')
   const next = recallNext(params.get('next'))
   useEffect(() => { rememberNext(params.get('next')) }, [params])
@@ -59,6 +59,11 @@ export function VerifyEmailPage() {
     }
   }
 
+  async function onSignOut() {
+    await logout().catch(() => {})
+    navigate('/login', { replace: true })
+  }
+
   return (
     <AuthLayout topLink={{ to: '/login', label: 'Sign in' }}>
       <div className="cd-container-420 cd-stack-6">
@@ -83,14 +88,19 @@ export function VerifyEmailPage() {
               {message || 'This verification link is invalid or expired.'}
             </p>
             {user && (
-              <button
-                type="button"
-                className="cd-btn cd-btn-secondary cd-btn-block"
-                disabled={busy || cooldown > 0}
-                onClick={onResend}
-              >
-                {cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend verification email'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="cd-btn cd-btn-secondary cd-btn-block"
+                  disabled={busy || cooldown > 0}
+                  onClick={onResend}
+                >
+                  {cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend verification email'}
+                </button>
+                <button type="button" className="cd-btn cd-btn-ghost cd-btn-block" onClick={onSignOut}>
+                  Sign out
+                </button>
+              </>
             )}
             <Link to="/login" className="cd-btn cd-btn-ghost cd-btn-block">
               Return to sign in
@@ -107,14 +117,19 @@ export function VerifyEmailPage() {
             </p>
             {message && <p className="cd-note cd-note-green" role="status">{message}</p>}
             {user && (
-              <button
-                type="button"
-                className="cd-btn cd-btn-secondary cd-btn-block"
-                disabled={busy || cooldown > 0}
-                onClick={onResend}
-              >
-                {cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend verification email'}
-              </button>
+              <>
+                <button
+                  type="button"
+                  className="cd-btn cd-btn-secondary cd-btn-block"
+                  disabled={busy || cooldown > 0}
+                  onClick={onResend}
+                >
+                  {cooldown > 0 ? `Resend available in ${cooldown}s` : 'Resend verification email'}
+                </button>
+                <button type="button" className="cd-btn cd-btn-ghost cd-btn-block" onClick={onSignOut}>
+                  Sign out
+                </button>
+              </>
             )}
           </div>
         )}

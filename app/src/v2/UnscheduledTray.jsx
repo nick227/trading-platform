@@ -78,7 +78,7 @@ function TrayItem({ e, day, actions, onPlaced }) {
   const { busy, error, run } = useRun()
   const row = trayRow(e, e.current?.sizingInputs?.riskCents ?? day?.risk?.riskPerTradeCents)
   const canPlace = day?.calendar && day.session >= day.today
-  const hasContent = row.draft === false || e.thesis
+  const hasContent = row.draft === false || Boolean(e.thesis) || Boolean(e.title)
   const place = () => run(async () => {
     const r = await actions.schedule(e.id, { windowStartAt: ctTimeToIso(day, win.start), windowEndAt: ctTimeToIso(day, win.end) })
     onPlaced(r)
@@ -219,17 +219,23 @@ function IdeaCard({ c, day, actions, onPlaced }) {
 /** Archived drafts (L9): a muted footer link opens them grouped by day, each with Restore to today or Remove. */
 function ArchiveDrawer({ count, actions }) {
   const [open, setOpen] = useState(false)
+  const [confirmRemoveId, setConfirmRemoveId] = useState(null)
   const list = usePolling(open ? '/v2/events/archived' : null, {}, 0)
   const { busy, error, run } = useRun()
   const items = list.data?.items ?? []
   const days = [...new Set(items.map((e) => e.session))]
-  const act = (fn) => run(async () => { await fn(); await list.reload() })
+  const act = (fn) => run(async () => { await fn(); setConfirmRemoveId(null); await list.reload() })
   return (
     <div className="archive">
       <button type="button" className="link-btn muted tiny" aria-expanded={open} onClick={() => setOpen(!open)}>Archived drafts ({count})</button>
       {open && (
         <div className="archive-body" aria-label="Archived drafts">
-          {!list.data && <p className="muted tiny">{list.error ? 'Couldn’t load archived drafts.' : 'Loading…'}</p>}
+          {!list.data && (list.error ? (
+            <div className="retry-row">
+              <p className="muted tiny">Couldn’t load archived drafts.</p>
+              <button type="button" className="btn ghost small" onClick={() => list.reload()}>Retry</button>
+            </div>
+          ) : <p className="muted tiny">Loading…</p>)}
           {days.map((d) => (
             <div key={d}>
               <p className="muted tiny archive-day">Saved {dayShort(d)}</p>
@@ -238,11 +244,20 @@ function ArchiveDrawer({ count, actions }) {
                   <li key={e.id} className="tray-item">
                     <div className="tray-line">
                       <span className="tray-text"><strong>{trayRow(e).text}</strong>{e.title && <small className="muted">{e.title}</small>}</span>
-                      <span className="tray-actions">
-                        <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => actions.restore(e.id))}>Restore to today</button>
-                        <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => actions.cancel(e.id))}>Remove</button>
-                      </span>
+                      {confirmRemoveId !== e.id && (
+                        <span className="tray-actions">
+                          <button type="button" className="btn ghost small" disabled={busy} onClick={() => act(() => actions.restore(e.id))}>Restore to today</button>
+                          <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmRemoveId(e.id)}>Remove</button>
+                        </span>
+                      )}
                     </div>
+                    {confirmRemoveId === e.id && (
+                      <div className="tray-inline" role="group" aria-label={`Remove ${e.symbol} permanently`}>
+                        <span className="small">Remove permanently?</span>
+                        <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmRemoveId(null)}>Keep</button>
+                        <button type="button" className="btn outline small" disabled={busy} onClick={() => act(() => actions.cancel(e.id))}>Remove</button>
+                      </div>
+                    )}
                   </li>
                 ))}
               </ul>

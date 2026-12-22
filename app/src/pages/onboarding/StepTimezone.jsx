@@ -36,7 +36,14 @@ export function StepTimezone({
 
       <label className="cd-field">
         <span className="cd-field-label">Time zone</span>
-        <select className="cd-input" required value={displayTimezone} onChange={(e) => setDisplayTimezone(e.target.value)}>
+        <select
+          className="cd-input"
+          required
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'cd-tz-error' : undefined}
+          value={displayTimezone}
+          onChange={(e) => setDisplayTimezone(e.target.value)}
+        >
           <optgroup label="United States">
             {PINNED_ZONES.map((z) => <option key={z.id} value={z.id}>{z.label} · {z.id}</option>)}
           </optgroup>
@@ -61,7 +68,7 @@ export function StepTimezone({
         </label>
       </div>
 
-      <FeedbackNote tone="red" role="alert">{error}</FeedbackNote>
+      <FeedbackNote id="cd-tz-error" tone="red" role="alert">{error}</FeedbackNote>
 
       <div className="cd-row-end">
         <button type="submit" className="cd-btn cd-btn-primary" disabled={busy}>

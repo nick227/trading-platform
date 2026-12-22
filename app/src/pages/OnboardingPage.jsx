@@ -20,7 +20,7 @@ import { StepWatchlist } from './onboarding/StepWatchlist.jsx'
 
 export function OnboardingPage() {
   const navigate = useNavigate()
-  const { user, setShellUser } = useShellAuth()
+  const { user, setShellUser, logout } = useShellAuth()
   useDocumentShellTheme('light')
   usePageTitle('Setup')
 
@@ -161,7 +161,19 @@ export function OnboardingPage() {
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">
           <BrandWordmark />
-          <span className="cd-label-mono tabular-nums">Step {step} of 3</span>
+          <div className="cd-row">
+            <span className="cd-label-mono tabular-nums">Step {step} of 3</span>
+            <button
+              type="button"
+              className="cd-btn cd-btn-ghost cd-btn-sm"
+              onClick={async () => {
+                await logout().catch(() => {})
+                navigate('/login', { replace: true })
+              }}
+            >
+              Sign out
+            </button>
+          </div>
         </div>
       </header>
       <main id="main-content" className="cd-onboarding-main" tabIndex={-1}>

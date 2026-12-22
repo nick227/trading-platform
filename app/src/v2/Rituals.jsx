@@ -81,7 +81,12 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
         <Steps step={step} labels={['Releases', 'Limits', 'Windows']} />
         <button type="button" className="btn ghost small" disabled={busy} onClick={() => save({ skip: true }).then(onClose)}>Skip for today</button>
       </div>
-      {!m && <p className="muted small">{view.error ? 'Couldn’t load the check-in.' : 'Loading…'}</p>}
+      {!m && (view.error ? (
+        <div className="retry-row">
+          <p className="muted small">Couldn’t load the check-in.</p>
+          <button type="button" className="btn ghost small" onClick={() => view.reload()}>Retry</button>
+        </div>
+      ) : <p className="muted small">Loading…</p>)}
       {m && step === 1 && (
         <div className="ritual-body">
           {m.releases.length
@@ -193,7 +198,12 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
         <button type="button" className="btn ghost small" disabled={busy} onClick={skip}>Skip for today</button>
         <button type="button" className="btn ghost small" onClick={onClose}>Close</button>
       </div>
-      {!e && <p className="muted small">{view.error ? 'Couldn’t load the wrap-up.' : 'Loading…'}</p>}
+      {!e && (view.error ? (
+        <div className="retry-row">
+          <p className="muted small">Couldn’t load the wrap-up.</p>
+          <button type="button" className="btn ghost small" onClick={() => view.reload()}>Retry</button>
+        </div>
+      ) : <p className="muted small">Loading…</p>)}
       {e && closed && <p className="small" role="status">Desk closed for {longDate(session)}.</p>}
       {e && !closed && step === 1 && (
         <div className="ritual-body">

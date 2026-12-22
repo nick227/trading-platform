@@ -1,12 +1,12 @@
 // Pure geometry helpers for LifecycleSchematic SVG (zero React/DOM dependencies).
 export const SCHEMATIC_WIDTH = 640
-export const SCHEMATIC_HEIGHT = 168
+export const SCHEMATIC_HEIGHT = 184
 export const SPINE_Y = 76
 export const TRACK_START_X = 24
 export const TRACK_END_X = 616
-export const FIRST_STAGE_X = 48
-export const STAGE_STEP_X = 136
-export const BROKER_BOUNDARY_X = 388
+export const FIRST_STAGE_X = 72
+export const STAGE_STEP_X = 124
+export const BROKER_BOUNDARY_X = 382
 
 export const LIFECYCLE_STAGES = Object.freeze([
   Object.freeze({

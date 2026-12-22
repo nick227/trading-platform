@@ -60,6 +60,11 @@ function forgetSession() {
   cachedBrokerStatusExpiry = 0
 }
 
+/** Clears the in-memory session and broker-status caches (used by tests between runs). */
+export function resetSessionCache() {
+  forgetSession()
+}
+
 export async function loginWithCredentials(email, password) {
   forgetSession()
   return apiFetch('/auth/login', {

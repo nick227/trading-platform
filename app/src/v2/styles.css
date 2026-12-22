@@ -360,6 +360,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .caution-line { font-size: 12px; margin-top: 2px; }
 .caution-line.caution-high { color: var(--coral); }
 .caution-line.caution-watch { color: var(--amber); }
+.caution-banner { list-style: none; margin: 0 0 8px; padding: 8px 10px; border: 1px solid var(--line); border-left: 3px solid var(--amber); border-radius: var(--radius); background: var(--panel-2); display: grid; gap: 4px; }
+.inline-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel-2); }
+.retry-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.retry-row p { margin: 0; }
 .exact-rule summary { cursor: pointer; margin-top: 6px; }
 .exact-rule ol { margin: 6px 0 0 18px; padding: 0; }
 .news-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
