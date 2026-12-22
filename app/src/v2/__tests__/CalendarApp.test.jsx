@@ -40,6 +40,8 @@ function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
     if (url.pathname === '/api/v2/month') return json({ data: monthPayload(url.searchParams.get('month')) })
     if (url.pathname === '/api/v2/chart') return json({ data: { symbol: url.searchParams.get('symbol'), calendar: { openAt: '2026-12-21T14:30:00Z', closeAt: '2026-12-21T21:00:00Z' }, bars: [], prior: [{ t: '2026-12-18T14:30:00Z', o: 599, h: 601, l: 598, c: 600, v: 10 }], levels: { previousClose: 600 } } })
     if (url.pathname === '/api/v2/alerts') return json({ data: { alerts: [], now: '2026-12-21T15:15:00.000Z' } })
+    if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false, model: 'gpt-5.4-mini', budgetCents: 2500, spentCents: 0 } })
+    if (url.pathname === '/api/v2/ai/thread') return json({ data: { turns: [], stances: {} } })
     return json({ error: 'not found' }, 404)
   })
   return calls
@@ -71,8 +73,30 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByText('December 2026')).toBeInTheDocument()
     expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Summarize my budget' })).toBeDisabled()
-    expect(screen.getByRole('region', { name: 'Scheduling agent' })).toHaveTextContent('Proposals only · never touches watching or open trades · $0.00 / $25 this month')
+    expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Proposals only · never touches watching or open trades · $0.00 / $25 this month')
+    expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Ask AI is off right now')
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
+  })
+
+  it('Ask AI widens only when asked (Ctrl/Cmd+Shift+A or the button), Esc docks it, and an alert never widens it', async () => {
+    let alerts = []
+    mockApi({ routes: { 'GET /api/v2/alerts': () => [{ data: { alerts, now: '2026-12-21T15:21:00.000Z' } }] } })
+    const { container } = render(<App />)
+    await screen.findByRole('region', { name: 'Ask AI' })
+    const app = () => container.querySelector('.app')
+    expect(app()).not.toHaveClass('ai-wide')
+    fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
+    expect(app()).toHaveClass('ai-wide')
+    expect(screen.getByLabelText('Context')).toHaveTextContent('Budget left $250 · 3 trades left')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(app()).not.toHaveClass('ai-wide')
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Ask AI' }))
+    expect(app()).toHaveClass('ai-wide')
+    fireEvent.click(screen.getByRole('button', { name: 'Dock Ask AI' }))
+    alerts = [{ id: 'a9', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price' }]
+    await vi.advanceTimersByTimeAsync(2_100)
+    expect(await screen.findByText('SPY hit $600.05 — your buy price')).toBeInTheDocument()
+    expect(app()).not.toHaveClass('ai-wide')
   })
 
   it('shows one Market closed chip outside session hours', async () => {

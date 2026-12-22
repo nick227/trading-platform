@@ -12,7 +12,7 @@ export const STANCES = ['take', 'wait', 'skip']
 
 export const REPLY_SCHEMA = {
   type: 'object', additionalProperties: false,
-  required: ['input_kind', 'new_fact', 'request_reads', 'claims', 'stance_updates', 'proposal'],
+  required: ['input_kind', 'new_fact', 'request_reads', 'claims', 'stance_updates', 'proposal', 'impact'],
   properties: {
     input_kind: { type: 'string', enum: INPUT_KINDS },
     new_fact: nstr,
@@ -33,6 +33,18 @@ export const REPLY_SCHEMA = {
       anyOf: [{ type: 'null' }, {
         type: 'object', additionalProperties: false, required: ['idea_id', 'entry', 'stop', 'goal', 'window_end_ct', 'reason'],
         properties: { idea_id: str, entry: nnum, stop: nnum, goal: nnum, window_end_ct: nstr, reason: claim },
+      }],
+    },
+    impact: {
+      anyOf: [{ type: 'null' }, {
+        type: 'object', additionalProperties: false,
+        required: ['symbol', 'headline', 'level', 'relevance_today', 'conflicts_with_plan', 'action', 'source'],
+        properties: {
+          symbol: str, headline: str, level: { type: 'string', enum: ['noise', 'watch', 'high_risk'] },
+          relevance_today: str, conflicts_with_plan: nstr,
+          action: { type: 'string', enum: ['hold_steady', 'wait', 'skip_today', 'propose_change'] },
+          source: { type: 'string', enum: ['user', 'news_read'] },
+        },
       }],
     },
   },

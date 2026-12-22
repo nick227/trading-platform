@@ -1,5 +1,6 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { buildBlocks } from './blocks.js'
+import { previewTarget } from './askAi.js'
 import { ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
@@ -22,7 +23,9 @@ function ClockIcon() {
   )
 }
 
-export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift }) {
+const m2 = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
+
+export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null }) {
   const scrollRef = useRef(null)
   const [fit, setFit] = useState(1)
   const now = useNow()
@@ -112,6 +115,22 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
                 {b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
               </button>
             ))}
+            {(() => {
+              const b = previewTarget(blocks, preview)
+              if (!b) return null
+              const changed = [['Buy', 'entry'], ['Out', 'stop'], ['Goal', 'goal']].filter(([, k]) => preview.before[k] !== preview.after[k])
+              return (
+                <div className="ai-preview" role="note" aria-label="Proposed change preview" style={{ top: y(b.start) + cardPx(b) + 4 }}>
+                  <span className="btext">
+                    <strong>Preview · {preview.symbol} · AI-proposed</strong>
+                    <small>{changed.map(([l, k]) => `${l} ${m2(preview.before[k])} → ${m2(preview.after[k])}`).join(' · ')}
+                      {preview.after.window_end_ct ? `${changed.length ? ' · ' : ''}Window ends ${preview.after.window_end_ct}` : ''}
+                      {` · ${preview.shares} shares · risk $${Number(preview.risk_dollars).toFixed(2)}`}</small>
+                  </span>
+                  <span className="badge pill-idea">Not applied</span>
+                </div>
+              )
+            })()}
             {rule && (
               <button type="button" className={`block block-rule${selectedId === rule.id ? ' selected' : ''}`}
                 style={{ top: y(rule.start), height: compact ? Math.max(26, (rule.end - rule.start) * ppm) : 46, left: 2, width: 'calc(100% - 4px)' }}

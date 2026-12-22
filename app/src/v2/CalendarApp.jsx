@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import { usePolling, postV2 } from './api.js'
 import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
@@ -24,6 +24,17 @@ export function CalendarApp() {
   const [zoom, setZoom] = useState('hour')
   const [symbol, setSymbol] = useState('ALL')
   const [selected, setSelected] = useState(null)
+  // Ask AI: docked by default; only the user widens it (button, Ctrl/Cmd+Shift+A). Alerts never expand it.
+  const [aiExpanded, setAiExpanded] = useState(false)
+  const [preview, setPreview] = useState(null)
+  useEffect(() => {
+    const onKey = (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
+      else if (e.key === 'Escape') setAiExpanded(false)
+    }
+    window.addEventListener('keydown', onKey)
+    return () => window.removeEventListener('keydown', onKey)
+  }, [])
 
   const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload()])
   const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() } })
@@ -69,19 +80,20 @@ export function CalendarApp() {
   }
 
   return (
-    <div className="app">
+    <div className={`app${aiExpanded ? ' ai-wide' : ''}`}>
       <TopBar today={today.data} error={today.error} zoom={zoom} onZoom={setZoom} symbol={symbol} symbols={symbols} onSymbol={setSymbol} />
       <div className="columns">
         <aside className="left">
           <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
             error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
-          <AskAiPanel selected={selected} />
+          <AskAiPanel selected={selected} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
+            preview={preview} onPreview={setPreview} onChanged={reloadAll} />
         </aside>
         <main className="center">
           <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
             error={viewingToday ? today.error : day.error} zoom={zoom} symbol={symbol}
             selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
-            onShift={(d) => pickDay(d)} />
+            onShift={(d) => pickDay(d)} preview={preview} />
         </main>
         <aside className="right">
           <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} onSelect={setSelected} actions={actions} />

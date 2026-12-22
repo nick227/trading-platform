@@ -8,7 +8,7 @@ import { loadChart, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { newsFor, NewsError } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
-import { runDeskTurn, thread, liveDeps } from '../../v2/ai/service.js'
+import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
 
 const fetchBars = alpacaBarsFetcher()
 
@@ -103,6 +103,13 @@ export default async function v2Routes(fastify) {
     try {
       const b = request.body ?? {}
       return { data: await runDeskTurn(prisma, { userId: userId(request), session: parseSession(b.session), message: b.message, action: b.action ?? 'chat', selectedId: b.selectedId ?? null }, liveDeps({ governor })) }
+    } catch (err) { return aiFail(reply, err) }
+  })
+
+  fastify.post('/ai/turns/:id/proposal', async (request, reply) => {
+    try {
+      governor.assertEnabled()
+      return { data: await decideProposal(prisma, { userId: userId(request), turnId: request.params.id, decision: request.body?.decision }) }
     } catch (err) { return aiFail(reply, err) }
   })
 
