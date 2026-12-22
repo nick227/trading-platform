@@ -53,7 +53,7 @@ vi.mock('../src/loaders/prisma.js', async () => ({
 
 import prisma from '../src/loaders/prisma.js'
 import createApp from '../src/loaders/fastify.js'
-import registerRoutes from '../src/loaders/routes.js'
+import registerRoutes, { LEGACY_UNMOUNTED_PREFIXES } from '../src/loaders/routes.js'
 
 let app
 
@@ -263,30 +263,23 @@ describe('API contract tests', () => {
     expect(prisma.execution.create).not.toHaveBeenCalled()
   })
 
-  it('retires direct unaudited Alpaca order submission and cancellation with 410', async () => {
+  it('no longer mounts the legacy broker, order and public-profile routes', async () => {
     const user = { id: 'usr_1', email: 't@example.com', fullName: 'Test User', subscription: { status: 'ACTIVE' } }
     prisma.user.findUnique.mockResolvedValue(user)
-
     const token = app.jwt.sign({ sub: user.id, sid: 'fixture:' + user.id })
+    const cookie = [`access_token=${token}`]
 
-    const postRes = await request(app.server)
-      .post('/api/alpaca/order')
-      .send({ symbol: 'AAPL', side: 'buy', quantity: 1, type: 'market' })
-      .set('Cookie', [`access_token=${token}`])
-      .expect(410)
+    await request(app.server).post('/api/alpaca/order').send({ symbol: 'AAPL', side: 'buy', quantity: 1 }).set('Cookie', cookie).expect(404)
+    await request(app.server).delete('/api/alpaca/order/ord_123').set('Cookie', cookie).expect(404)
+    await request(app.server).post('/api/broker').send({ apiKey: 'k', apiSecret: 's', paper: true }).set('Cookie', cookie).expect(404)
+    await request(app.server).get('/api/broker').set('Cookie', cookie).expect(404)
+    await request(app.server).post('/api/trade').send({ ticker: 'AAPL' }).set('Cookie', cookie).expect(404)
+    await request(app.server).get('/api/orders').set('Cookie', cookie).expect(404)
+    await request(app.server).get('/api/public/profiles').expect(404)
+    await request(app.server).get('/api/public/profiles/victor').expect(404)
 
-    expect(postRes.body).toMatchObject({
-      code: 'DIRECT_BROKER_EXECUTION_RETIRED'
-    })
-
-    const delRes = await request(app.server)
-      .delete('/api/alpaca/order/ord_123')
-      .set('Cookie', [`access_token=${token}`])
-      .expect(410)
-
-    expect(delRes.body).toMatchObject({
-      code: 'DIRECT_BROKER_EXECUTION_RETIRED'
-    })
+    expect(LEGACY_UNMOUNTED_PREFIXES).toEqual(['/api/broker', '/api/alpaca', '/api/trade', '/api/orders', '/api/public/profiles'])
+    expect(prisma.brokerAccount.findUnique).not.toHaveBeenCalled()
     expect(global.fetch).not.toHaveBeenCalled()
   })
 })
