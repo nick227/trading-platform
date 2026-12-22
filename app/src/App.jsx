@@ -1,17 +1,153 @@
-import { AuthProvider, useAuth } from './v2/auth.jsx'
-import { Login } from './v2/Login.jsx'
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import { AuthProvider } from './v2/auth.jsx'
 import { CalendarApp } from './v2/CalendarApp.jsx'
+import { ShellAuthProvider, useShellAuth, isEmailVerified, isOnboardingComplete } from './shell/shellAuth.jsx'
+import { RequireAuth, RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
+import { HomePage } from './pages/HomePage.jsx'
+import { AboutPage } from './pages/AboutPage.jsx'
+import { PricingPage } from './pages/PricingPage.jsx'
+import { DisclosuresPage } from './pages/DisclosuresPage.jsx'
+import { TermsPage } from './pages/TermsPage.jsx'
+import { PrivacyPage } from './pages/PrivacyPage.jsx'
+import { StatusPage } from './pages/StatusPage.jsx'
+import { RequestAccessPage } from './pages/RequestAccessPage.jsx'
+import { SignupPage } from './pages/SignupPage.jsx'
+import { LoginPage } from './pages/LoginPage.jsx'
+import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
+import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx'
+import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx'
+import { OnboardingPage } from './pages/OnboardingPage.jsx'
+import { SettingsAccountPage } from './pages/SettingsAccountPage.jsx'
+import { SettingsBillingPage } from './pages/SettingsBillingPage.jsx'
+import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
+import { AdminPage } from './pages/AdminPage.jsx'
+import { DeskRoute } from './pages/DeskRoute.jsx'
 
-function Gate() {
-  const { user, loading } = useAuth()
-  if (loading) return <div className="boot">Loading…</div>
-  return user ? <CalendarApp /> : <Login />
+function RootRoute() {
+  const { user, loading } = useShellAuth()
+  if (loading) {
+    return (
+      <div className="cd-shell" data-theme="light">
+        <div className="cd-auth-main">
+          <p className="cd-muted cd-small tabular-nums">Loading…</p>
+        </div>
+      </div>
+    )
+  }
+  if (!user) return <HomePage />
+  if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
+  if (!isOnboardingComplete(user)) return <Navigate to="/onboarding" replace />
+  return <CalendarApp />
+}
+
+export function AppRoutes() {
+  return (
+    <Routes>
+      {/* Root: homepage when signed out, untouched v2 desk when signed in and onboarded */}
+      <Route path="/" element={<RootRoute />} />
+
+      {/* Public pages */}
+      <Route path="/about" element={<AboutPage />} />
+      <Route path="/pricing" element={<PricingPage />} />
+      <Route path="/disclosures" element={<DisclosuresPage />} />
+      <Route path="/methodology" element={<Navigate to="/disclosures" replace />} />
+      <Route path="/terms" element={<TermsPage />} />
+      <Route path="/privacy" element={<PrivacyPage />} />
+      <Route path="/status" element={<StatusPage />} />
+      <Route path="/request-access" element={<RequestAccessPage />} />
+
+      {/* Auth & onboarding */}
+      <Route path="/signup" element={<SignupPage />} />
+      <Route path="/login" element={<LoginPage />} />
+      <Route path="/verify-email" element={<VerifyEmailPage />} />
+      <Route path="/forgot-password" element={<ForgotPasswordPage />} />
+      <Route path="/reset-password" element={<ResetPasswordPage />} />
+      <Route
+        path="/onboarding"
+        element={
+          <RequireVerified>
+            <OnboardingPage />
+          </RequireVerified>
+        }
+      />
+
+      {/* Core v2 desk routes */}
+      <Route
+        path="/schedule"
+        element={
+          <RequireOnboarded>
+            <DeskRoute view="schedule" />
+          </RequireOnboarded>
+        }
+      />
+      <Route
+        path="/live"
+        element={
+          <RequireOnboarded>
+            <DeskRoute view="live" />
+          </RequireOnboarded>
+        }
+      />
+      <Route
+        path="/news"
+        element={
+          <RequireOnboarded>
+            <DeskRoute view="news" />
+          </RequireOnboarded>
+        }
+      />
+
+      {/* Settings */}
+      <Route path="/settings" element={<Navigate to="/settings/account" replace />} />
+      <Route
+        path="/settings/account"
+        element={
+          <RequireAuth>
+            <SettingsAccountPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings/billing"
+        element={
+          <RequireAuth>
+            <SettingsBillingPage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/settings/connections"
+        element={
+          <RequireAuth>
+            <SettingsConnectionsPage />
+          </RequireAuth>
+        }
+      />
+
+      {/* Admin */}
+      <Route
+        path="/admin"
+        element={
+          <RequireAdmin>
+            <AdminPage />
+          </RequireAdmin>
+        }
+      />
+
+      {/* Fallback */}
+      <Route path="*" element={<Navigate to="/" replace />} />
+    </Routes>
+  )
 }
 
 export default function App() {
   return (
     <AuthProvider>
-      <Gate />
+      <ShellAuthProvider>
+        <BrowserRouter>
+          <AppRoutes />
+        </BrowserRouter>
+      </ShellAuthProvider>
     </AuthProvider>
   )
 }

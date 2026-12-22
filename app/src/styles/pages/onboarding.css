@@ -1,0 +1,50 @@
+/* pages/onboarding.css — Step progress, risk-cap form grid, and watchlist rows. */
+
+.cd-step-bar {
+  display: grid;
+  grid-template-columns: repeat(3, 1fr);
+  gap: var(--space-2);
+}
+
+.cd-step-segment {
+  height: 2px;
+  background-color: var(--border-hairline);
+}
+
+.cd-step-segment-active {
+  background-color: var(--accent-green);
+}
+
+.cd-risk-grid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: var(--space-4);
+}
+
+.cd-tz-quick {
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: var(--space-2);
+}
+
+.cd-watchlist-rows {
+  max-height: 280px;
+  overflow-y: auto;
+  border-top: var(--border-1) solid var(--border-hairline);
+}
+
+.cd-watchlist-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  border-bottom: var(--border-1) solid var(--border-hairline);
+}
+
+@media (max-width: 600px) {
+  .cd-risk-grid,
+  .cd-tz-quick {
+    grid-template-columns: 1fr;
+  }
+}
