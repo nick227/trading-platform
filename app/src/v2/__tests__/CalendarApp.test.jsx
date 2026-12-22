@@ -517,6 +517,7 @@ describe('L5 Settings and display time zone', () => {
     limits: { maxWatchlistSymbols: 15, streamEligible: 10, newStocksPerDay: 5, coreUniverse: ['SPY', 'QQQ', 'NVDA'], curatedZones: ['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'] }, ...over })
   const calls = []
   afterEach(() => { setDisplayZone('America/Chicago') })
+  // Desk settings live on the one Settings home now (/settings/risk, /settings/desk); old ?view=settings links redirect.
   beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=settings') })
 
   it('a looser limit mid-session is queued, says when it starts, and can be cancelled', async () => {
@@ -547,11 +548,12 @@ describe('L5 Settings and display time zone', () => {
     mockApi({ routes: {
       'GET /api/v2/settings': () => [{ data: settings({ preferences: { ...settings().preferences, displayTimezone: zone } }) }],
       'PUT /api/v2/settings/preferences': (b) => { calls.push(b); zone = b.displayTimezone; return [{ data: {} }] } } })
+    window.history.replaceState(null, '', '/settings/desk')
     render(<App />)
-    const display = await screen.findByRole('region', { name: 'Display and alerts' })
+    const display = await screen.findByRole('region', { name: 'Display' })
     fireEvent.change(within(display).getByLabelText('Time zone'), { target: { value: 'America/New_York' } })
     await vi.waitFor(() => expect(calls[0]).toEqual({ displayTimezone: 'America/New_York' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule' }))
+    fireEvent.click(screen.getByRole('link', { name: 'Schedule' }))
     expect(await screen.findByText('TIME ET')).toBeInTheDocument()
     expect(screen.getAllByText('9 AM').length).toBeGreaterThan(0) // the 8 AM CT hour line
     expect(screen.queryByText('7 AM')).toBeNull() // grid still starts at 7 AM CT = 8 AM ET
@@ -559,6 +561,7 @@ describe('L5 Settings and display time zone', () => {
 
   it('the watchlist reorders and saves desk tickers', async () => {
     mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings() }], 'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return [{ data: [] }] } } })
+    window.history.replaceState(null, '', '/settings/desk')
     render(<App />)
     const wl = await screen.findByRole('region', { name: 'Watchlist' })
     fireEvent.click(within(wl).getByRole('button', { name: '+ NVDA' }))
@@ -576,6 +579,7 @@ describe('L5 Settings and display time zone', () => {
       { symbol: 'COIN', sortOrder: 1, hasMorningIdeas: false, capabilities: coin }]
     mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings({ watchlist }) }],
       'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return b.symbols.includes('ARM') ? [{ error: { code: 'BACKFILL_DAILY_LIMIT', message: 'You can add 5 new stocks a day (0 left today)' } }, 429] : [{ data: [] }] } } })
+    window.history.replaceState(null, '', '/settings/desk')
     render(<App />)
     const wl = await screen.findByRole('region', { name: 'Watchlist' })
     expect(within(wl).getByText('Core · morning ideas · full year of past days')).toBeInTheDocument()
@@ -666,13 +670,11 @@ describe('L5 Settings and display time zone', () => {
     fireEvent.click(within(drawer).getByText('SPY hit $599.00'))
     expect(within(await screen.findByRole('region', { name: 'Live' })).getByRole('heading', { name: 'SPY' })).toBeInTheDocument()
 
-    // Toggling Desk preferences off restores Live (not Schedule)
+    // Desk settings live on the Settings home: the account menu links there (no in-desk overlay any more).
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    fireEvent.click(within(banner).getByRole('menuitem', { name: 'Desk preferences' }))
-    expect(await screen.findByRole('region', { name: 'Risk limits' })).toBeInTheDocument()
+    expect(within(banner).getByRole('menuitem', { name: 'Risk limits' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(banner).getByRole('menuitem', { name: 'Desk settings' })).toHaveAttribute('href', '/settings/desk')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    fireEvent.click(within(banner).getByRole('menuitem', { name: 'Close desk preferences' }))
-    expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
 
     // NewsView shows compact open-trade pill
     fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'News' }))

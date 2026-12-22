@@ -1,9 +1,9 @@
-// Settings (L5): risk limits, display time zone, alerts and the desk watchlist. Plain copy; dollars first.
+// Desk settings (L5) on the one Settings home: risk limits, display and the watchlist. Plain copy; dollars first.
 // While a session is active, a stricter limit applies now and a looser one starts at the next session's open.
 import { useEffect, useState } from 'react'
-import { capabilityLine, isLoading, TICKER_RE } from './watchlistCopy.js'
-import { putV2 } from './api.js'
-import { dollars } from './format.js'
+import { capabilityLine, isLoading, TICKER_RE } from '../../v2/watchlistCopy.js'
+import { putV2 } from '../../v2/api.js'
+import { dollars } from '../../v2/format.js'
 
 const ZONE_NAMES = { 'America/New_York': 'Eastern (ET)', 'America/Chicago': 'Central (CT)', 'America/Denver': 'Mountain (MT)', 'America/Los_Angeles': 'Pacific (PT)' }
 const FIELDS = [
@@ -42,7 +42,7 @@ function riskResult(r, before) {
   return lines.join(' ') || 'Nothing changed.'
 }
 
-function RiskSection({ settings, onSaved }) {
+export function RiskSection({ settings, onSaved }) {
   const rp = settings.riskProfile
   const [form, setForm] = useState(() => Object.fromEntries(FIELDS.map((f) => [f.key, toInput(f.key, rp[f.key])])))
   const [msg, setMsg] = useState(null)
@@ -60,72 +60,70 @@ function RiskSection({ settings, onSaved }) {
     if (r) { setMsg('Queued change cancelled.'); onSaved() }
   }
   return (
-    <section className="settings-card" aria-label="Risk limits">
-      <h3>Risk limits</h3>
-      <p className="muted small">{settings.sessionActive
+    <section className="cd-section cd-stack-4" aria-label="Risk limits">
+      <h2 className="cd-section-title">Risk limits</h2>
+      <p className="cd-small cd-muted">{settings.sessionActive
         ? 'A session is active: stricter limits apply now; looser ones start at the next session’s open.'
         : 'No active session: changes apply now.'}</p>
       {pending && (
-        <div className="settings-pending" role="status">
+        <div className="cd-note cd-row-between" role="status">
           <span>Starts {dayName(pending.effectiveSession)}: {Object.entries(pending.changes).map(([k, v]) => `${LABEL[k]} ${fmtValue(k, rp[k])} → ${fmtValue(k, v)}`).join(' · ')}</span>
-          <button type="button" className="btn ghost small" disabled={busy} onClick={cancel}>Cancel change</button>
+          <button type="button" className="cd-btn cd-btn-ghost cd-btn-sm" disabled={busy} onClick={cancel}>Cancel change</button>
         </div>
       )}
-      <form className="settings-form" onSubmit={save}>
+      <form className="cd-stack-4" onSubmit={save}>
         {FIELDS.map((f) => (
-          <label key={f.key}>
-            <span>{f.label}</span>
-            <span className="settings-input">{f.money && <span className="muted">$</span>}
-              <input inputMode="numeric" value={form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} aria-label={f.label} />
-              {f.unit && <span className="muted small">{f.unit}</span>}</span>
-            {f.hint && <small className="muted">{f.hint}</small>}
+          <label key={f.key} className="cd-field">
+            <span className="cd-field-label">{f.label}</span>
+            <span className="cd-row">{f.money && <span className="cd-muted">$</span>}
+              <input className="cd-input tabular-nums cd-input-narrow" inputMode="numeric" value={form[f.key]} onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} aria-label={f.label} />
+              {f.unit && <span className="cd-small cd-muted">{f.unit}</span>}</span>
+            {f.hint && <span className="cd-field-hint">{f.hint}</span>}
           </label>
         ))}
-        {error && <p className="form-error" role="alert">{error}</p>}
-        {msg && <p className="settings-msg" role="status">{msg}</p>}
-        <div className="tray-form-actions"><button type="submit" className="btn primary small" disabled={busy}>Save limits</button></div>
+        {error && <p className="cd-field-error" role="alert">{error}</p>}
+        {msg && <p className="cd-small" role="status">{msg}</p>}
+        <div><button type="submit" className="cd-btn cd-btn-primary cd-btn-sm" disabled={busy}>Save limits</button></div>
       </form>
     </section>
   )
 }
 
-function DisplaySection({ settings, onSaved }) {
+export function DisplaySection({ settings, onSaved }) {
   const p = settings.preferences
   const { busy, error, run } = useSave()
   const save = async (changes) => { if (await run(() => putV2('/v2/settings/preferences', changes))) onSaved() }
   const zones = [...new Set([...settings.limits.curatedZones, p.displayTimezone])]
   return (
-    <section className="settings-card" aria-label="Display and alerts">
-      <h3>Display and alerts</h3>
-      <label className="settings-row">
-        <span>Show times in</span>
-        <select value={p.displayTimezone} disabled={busy} onChange={(e) => save({ displayTimezone: e.target.value })} aria-label="Time zone">
+    <section className="cd-section cd-stack-4" aria-label="Display">
+      <h2 className="cd-section-title">Display</h2>
+      <label className="cd-field">
+        <span className="cd-field-label">Show times in</span>
+        <select className="cd-input" value={p.displayTimezone} disabled={busy} onChange={(e) => save({ displayTimezone: e.target.value })} aria-label="Time zone">
           {zones.map((z) => <option key={z} value={z}>{ZONE_NAMES[z] ?? z}</option>)}
         </select>
       </label>
-      <p className="muted tiny">Only the clock labels change. The market’s hours, half days and your daily reset always follow New York time.</p>
-      <label className="settings-row">
-        <span>Month calendar dots</span>
-        <select value={p.defaultCalendarDots} disabled={busy} onChange={(e) => save({ defaultCalendarDots: e.target.value })} aria-label="Month calendar dots">
+      <p className="cd-small cd-muted">Only the clock labels change. The market’s hours, half days and your daily reset always follow New York time.</p>
+      <label className="cd-field">
+        <span className="cd-field-label">Month calendar dots</span>
+        <select className="cd-input" value={p.defaultCalendarDots} disabled={busy} onChange={(e) => save({ defaultCalendarDots: e.target.value })} aria-label="Month calendar dots">
           <option value="process">Process — rules followed</option>
           <option value="pnl">P&amp;L — up or down</option>
         </select>
       </label>
-      <label className="settings-row">
-        <span>Archive untouched drafts after</span>
-        <select value={p.draftArchiveAfterSessions ?? 3} disabled={busy} onChange={(e) => save({ draftArchiveAfterSessions: Number(e.target.value) })} aria-label="Archive drafts after">
+      <label className="cd-field">
+        <span className="cd-field-label">Archive untouched drafts after</span>
+        <select className="cd-input" value={p.draftArchiveAfterSessions ?? 3} disabled={busy} onChange={(e) => save({ draftArchiveAfterSessions: Number(e.target.value) })} aria-label="Archive drafts after">
           {[3, 4, 5].map((n) => <option key={n} value={n}>{n} trading sessions</option>)}
         </select>
       </label>
-      <p className="muted tiny">Drafts you haven’t edited or carried over move to Archived drafts in the tray. Nothing is deleted; Restore brings one back.</p>
-      <label className="settings-row check"><input type="checkbox" checked={p.soundEnabled} disabled={busy} onChange={(e) => save({ soundEnabled: e.target.checked })} /> Chime when an alert fires</label>
-      <label className="settings-row check"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> Browser notification when an alert fires</label>
-      {error && <p className="form-error" role="alert">{error}</p>}
+      <p className="cd-small cd-muted">Drafts you haven’t edited or carried over move to Archived drafts in the tray. Nothing is deleted; Restore brings one back.</p>
+      {error && <p className="cd-field-error" role="alert">{error}</p>}
     </section>
   )
 }
 
-function WatchlistSection({ settings, onSaved }) {
+export function WatchlistSection({ settings, onSaved }) {
   const { coreUniverse: core, maxWatchlistSymbols: max, streamEligible, newStocksPerDay } = settings.limits
   const caps = Object.fromEntries(settings.watchlist.map((w) => [w.symbol, w.capabilities]))
   const [list, setList] = useState(() => settings.watchlist.map((w) => w.symbol))
@@ -151,53 +149,53 @@ function WatchlistSection({ settings, onSaved }) {
   }
   const save = async () => { if (await run(() => putV2('/v2/settings/watchlist', { symbols: list }))) { setMsg('Watchlist saved.'); onSaved() } }
   return (
-    <section className="settings-card" aria-label="Watchlist">
-      <h3>Watchlist</h3>
-      <p className="muted small">Up to {max} tickers, in this order. The first {streamEligible} can get live prices; the rest are radar, priced when you open them in Live. Morning ideas cover the core {core.length}.</p>
-      <ol className="watch-list">
+    <section className="cd-section cd-stack-4" aria-label="Watchlist">
+      <h2 className="cd-section-title">Watchlist</h2>
+      <p className="cd-small cd-muted">Up to {max} tickers, in this order. The first {streamEligible} can get live prices; the rest are radar, priced when you open them in Live. Morning ideas cover the core {core.length}.</p>
+      <ol className="cd-list-plain cd-stack-2 cd-watch-list">
         {list.map((s, i) => [
-          i === streamEligible && <li key="radar-head" className="radar-head" aria-hidden>Radar · priced when you open it in Live</li>,
-          <li key={s}>
-            <span className="watch-name">
+          i === streamEligible && <li key="radar-head" className="cd-label-mono cd-muted" aria-hidden>Radar · priced when you open it in Live</li>,
+          <li key={s} className="cd-row-between">
+            <span className="cd-stack-2">
               <strong>{s}</strong>
-              <small className="muted">{capabilityLine(caps[s] ? { ...caps[s], radar: i >= streamEligible } : null)}</small>
+              <small className="cd-small cd-muted">{capabilityLine(caps[s] ? { ...caps[s], radar: i >= streamEligible } : null)}</small>
             </span>
-            <span className="watch-actions">
-              <button type="button" className="btn ghost small" aria-label={`Move ${s} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
-              <button type="button" className="btn ghost small" aria-label={`Move ${s} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
-              <button type="button" className="btn ghost small" aria-label={`Remove ${s}`} disabled={list.length === 1} onClick={() => setList(list.filter((x) => x !== s))}>Remove</button>
+            <span className="cd-row">
+              <button type="button" className="cd-btn cd-btn-ghost cd-btn-sm" aria-label={`Move ${s} up`} disabled={i === 0} onClick={() => move(i, -1)}>↑</button>
+              <button type="button" className="cd-btn cd-btn-ghost cd-btn-sm" aria-label={`Move ${s} down`} disabled={i === list.length - 1} onClick={() => move(i, 1)}>↓</button>
+              <button type="button" className="cd-btn cd-btn-ghost cd-btn-sm" aria-label={`Remove ${s}`} disabled={list.length === 1} onClick={() => setList(list.filter((x) => x !== s))}>Remove</button>
             </span>
           </li>,
         ])}
       </ol>
-      <form className="watch-add" onSubmit={(e) => { e.preventDefault(); add(draft) }}>
+      <form className="cd-row-wrap" onSubmit={(e) => { e.preventDefault(); add(draft) }}>
         <label className="sr-only" htmlFor="watch-ticker">Add a ticker</label>
-        <input id="watch-ticker" value={draft} maxLength={8} placeholder="Add a ticker, e.g. COIN" disabled={list.length >= max}
+        <input id="watch-ticker" className="cd-input cd-input-narrow" value={draft} maxLength={8} placeholder="Add a ticker, e.g. COIN" disabled={list.length >= max}
           onChange={(e) => setDraft(e.target.value.toUpperCase())} />
-        <button type="submit" className="btn ghost small" disabled={!draft || list.length >= max}>Add</button>
-        {off.map((s) => <button key={s} type="button" className="chip-filter" disabled={list.length >= max} onClick={() => add(s)}>+ {s}</button>)}
+        <button type="submit" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={!draft || list.length >= max}>Add</button>
+        {off.map((s) => <button key={s} type="button" className="cd-btn cd-btn-ghost cd-btn-sm" disabled={list.length >= max} onClick={() => add(s)}>+ {s}</button>)}
       </form>
-      {hint && <p className="muted small" role="status">{hint}</p>}
-      <p className="muted tiny">Any listed US stock or ETF. A stock nobody has added yet loads its history in the background and counts toward {newStocksPerDay} new stocks a day.</p>
-      {error && <p className="form-error" role="alert">{error}</p>}
-      {msg && <p className="settings-msg" role="status">{msg}</p>}
-      <div className="tray-form-actions"><button type="button" className="btn primary small" disabled={busy} onClick={save}>Save watchlist</button></div>
+      {hint && <p className="cd-small cd-muted" role="status">{hint}</p>}
+      <p className="cd-small cd-muted">Any listed US stock or ETF. A stock nobody has added yet loads its history in the background and counts toward {newStocksPerDay} new stocks a day.</p>
+      {error && <p className="cd-field-error" role="alert">{error}</p>}
+      {msg && <p className="cd-small" role="status">{msg}</p>}
+      <div><button type="button" className="cd-btn cd-btn-primary cd-btn-sm" disabled={busy} onClick={save}>Save watchlist</button></div>
     </section>
   )
 }
 
-export function SettingsView({ settings, onSaved }) {
-  if (!settings.data) return <section className="panel settings" aria-label="Settings"><p className="muted pad">{settings.error ? 'Couldn’t load settings.' : 'Loading…'}</p></section>
-  const s = settings.data
+
+/** Desk alert toggles (chime, browser notification): shown on /settings/alerts next to push and webhooks. */
+export function DeskAlertToggles({ settings, onSaved }) {
+  const p = settings.preferences
+  const { busy, error, run } = useSave()
+  const save = async (changes) => { if (await run(() => putV2('/v2/settings/preferences', changes))) onSaved() }
   return (
-    <section className="panel settings" aria-label="Settings">
-      <div className="settings-grid">
-        <RiskSection settings={s} onSaved={onSaved} />
-        <div className="settings-col">
-          <DisplaySection settings={s} onSaved={onSaved} />
-          <WatchlistSection settings={s} onSaved={onSaved} />
-        </div>
-      </div>
+    <section className="cd-section cd-stack-3" aria-label="While the desk is open">
+      <h2 className="cd-section-title">While the desk is open</h2>
+      <label className="cd-checkbox-row"><input type="checkbox" checked={p.soundEnabled} disabled={busy} onChange={(e) => save({ soundEnabled: e.target.checked })} /> <span>Chime when an alert fires</span></label>
+      <label className="cd-checkbox-row"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> <span>Browser notification when an alert fires</span></label>
+      {error && <p className="cd-field-error" role="alert">{error}</p>}
     </section>
   )
 }

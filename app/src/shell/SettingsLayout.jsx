@@ -4,6 +4,13 @@ import { isAdminUser } from './authUtils.js'
 import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useDocumentShellTheme } from './useShellHelpers.js'
 
+// The one Settings home. Desk & Trading holds what used to be the desk's own preferences panel.
+export const SETTINGS_GROUPS = Object.freeze([
+  { title: 'Desk & Trading', links: [{ to: '/settings/risk', label: 'Risk limits' }, { to: '/settings/desk', label: 'Desk' }, { to: '/settings/alerts', label: 'Alerts' }] },
+  { title: 'Account & Access', links: [{ to: '/settings/account', label: 'Account' }, { to: '/settings/connections', label: 'Connections' }, { to: '/settings/billing', label: 'Billing' }] },
+  { title: 'Platform', adminOnly: true, links: [{ to: '/admin', label: 'Admin' }] },
+])
+
 export function SettingsLayout({ children, wide = false, theme = 'light' }) {
   const { user, logout } = useShellAuth()
   const navigate = useNavigate()
@@ -41,24 +48,15 @@ export function SettingsLayout({ children, wide = false, theme = 'light' }) {
       <main id="main-content" className="cd-main" tabIndex={-1}>
         <div className="cd-container-1120">
           <div className={wide ? 'cd-settings-layout cd-settings-layout-wide' : 'cd-settings-layout'}>
-            <nav className="cd-settings-nav" aria-label="Account navigation">
-              <NavLink to="/settings/account" className="cd-settings-nav-link">
-                Account
-              </NavLink>
-              <NavLink to="/settings/billing" className="cd-settings-nav-link">
-                Billing
-              </NavLink>
-              <NavLink to="/settings/connections" className="cd-settings-nav-link">
-                Connections
-              </NavLink>
-              <NavLink to="/settings/alerts" className="cd-settings-nav-link">
-                Alerts
-              </NavLink>
-              {isAdminUser(user) && (
-                <NavLink to="/admin" className="cd-settings-nav-link">
-                  Admin
-                </NavLink>
-              )}
+            <nav className="cd-settings-nav" aria-label="Settings">
+              {SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdminUser(user)).map((g) => (
+                <div key={g.title} className="cd-settings-nav-group" role="group" aria-label={g.title}>
+                  <p className="cd-settings-nav-heading">{g.title}</p>
+                  {g.links.map((l) => (
+                    <NavLink key={l.to} to={l.to} className="cd-settings-nav-link">{l.label}</NavLink>
+                  ))}
+                </div>
+              ))}
             </nav>
             <div className={wide ? 'cd-settings-content-wide' : 'cd-container-640'}>{children}</div>
           </div>

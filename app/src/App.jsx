@@ -4,7 +4,7 @@ import { ShellAuthProvider } from './shell/shellAuth.jsx'
 import { useShellAuth } from './shell/shellAuthContext.js'
 import { isEmailVerified, isOnboardingComplete } from './shell/authUtils.js'
 import { useDocumentShellTheme } from './shell/useShellHelpers.js'
-import { RequireAuth, RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
+import { RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
 import { HomePage } from './pages/HomePage.jsx'
 import { AboutPage } from './pages/AboutPage.jsx'
 import { PricingPage } from './pages/PricingPage.jsx'
@@ -26,6 +26,8 @@ import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
 import { SettingsAlertsPage } from './pages/SettingsAlertsPage.jsx'
 import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
+import { SettingsRiskPage } from './pages/SettingsRiskPage.jsx'
+import { SettingsDeskPage } from './pages/SettingsDeskPage.jsx'
 import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function RootLoading() {
@@ -115,37 +117,53 @@ export function AppRoutes() {
       />
 
       {/* Settings */}
-      <Route path="/settings" element={<Navigate to="/settings/account" replace />} />
+      <Route path="/settings" element={<Navigate to="/settings/risk" replace />} />
+      <Route
+        path="/settings/risk"
+        element={
+          <RequireVerified>
+            <SettingsRiskPage />
+          </RequireVerified>
+        }
+      />
+      <Route
+        path="/settings/desk"
+        element={
+          <RequireVerified>
+            <SettingsDeskPage />
+          </RequireVerified>
+        }
+      />
       <Route
         path="/settings/account"
         element={
-          <RequireAuth>
+          <RequireVerified>
             <SettingsAccountPage />
-          </RequireAuth>
+          </RequireVerified>
         }
       />
       <Route
         path="/settings/billing"
         element={
-          <RequireAuth>
+          <RequireVerified>
             <SettingsBillingPage />
-          </RequireAuth>
+          </RequireVerified>
         }
       />
       <Route
         path="/settings/connections"
         element={
-          <RequireAuth>
+          <RequireVerified>
             <SettingsConnectionsPage />
-          </RequireAuth>
+          </RequireVerified>
         }
       />
       <Route
         path="/settings/alerts"
         element={
-          <RequireAuth>
+          <RequireVerified>
             <SettingsAlertsPage />
-          </RequireAuth>
+          </RequireVerified>
         }
       />
 

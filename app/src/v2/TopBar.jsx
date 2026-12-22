@@ -39,7 +39,6 @@ export function TopBar({
   error,
   view = 'schedule',
   onView = () => {},
-  onToggleSettings = null,
   zoom,
   onZoom,
   symbol,
@@ -100,12 +99,6 @@ export function TopBar({
     setMenuOpen(false)
     await logout()
     navigate('/login', { replace: true })
-  }
-
-  function handleToggleDeskSettings() {
-    setMenuOpen(false)
-    if (onToggleSettings) onToggleSettings()
-    else onView(view === 'settings' ? 'schedule' : 'settings')
   }
 
   function handleToggleAlerts() {
@@ -200,7 +193,7 @@ export function TopBar({
         <button
           ref={menuBtnRef}
           type="button"
-          className={`btn ghost small account-btn${view === 'settings' || menuOpen ? ' on' : ''}`}
+          className={`btn ghost small account-btn${menuOpen ? ' on' : ''}`}
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title={user?.email}
@@ -210,14 +203,13 @@ export function TopBar({
         </button>
         {menuOpen && (
           <div className="topbar-popover account-menu" role="menu" aria-label="Account menu">
-            <button type="button" role="menuitem" className="menu-item" onClick={handleToggleDeskSettings}>
-              {view === 'settings' ? 'Close desk preferences' : 'Desk preferences'}
-            </button>
+            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Risk limits</Link>
+            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Desk settings</Link>
+            <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
             <div className="menu-sep" role="separator" />
             <Link to="/settings/account" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Account</Link>
-            <Link to="/settings/billing" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Billing</Link>
             <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Connections</Link>
-            <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
+            <Link to="/settings/billing" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Billing</Link>
             {isAdminUser(user) && (
               <Link to="/admin" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Admin</Link>
             )}

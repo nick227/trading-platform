@@ -1,7 +1,6 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useCallback, useEffect, useMemo, useState } from 'react'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
-import { SettingsView } from './SettingsView.jsx'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
 import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
@@ -52,7 +51,6 @@ export function CalendarApp() {
   const [aiRequest, setAiRequest] = useState(null)
   const [composing, setComposing] = useState(false) // "+ New idea" form open above the grid
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
-  const prevViewRef = useRef('schedule')
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
@@ -149,16 +147,7 @@ export function CalendarApp() {
     if (sym) setUrl({ ticker: sym })
   }
   function setView(v) {
-    if (view !== 'settings' && v === 'settings') prevViewRef.current = view
-    else if (v !== 'settings') prevViewRef.current = v
     setUrl({ view: v }, { push: true })
-  }
-  function toggleSettings() {
-    if (view === 'settings') setUrl({ view: prevViewRef.current || 'schedule' }, { push: true })
-    else {
-      prevViewRef.current = view
-      setUrl({ view: 'settings' }, { push: true })
-    }
   }
   function openAlert(a) {
     const ev = dayData?.events?.find((e) => e.id === a?.eventId)
@@ -195,7 +184,7 @@ export function CalendarApp() {
   return (
     <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
-      <TopBar today={today.data} error={today.error} view={view} onView={setView} onToggleSettings={toggleSettings} zoom={zoom} onZoom={setZoom}
+      <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
         symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
         alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert} />
       <div className="columns">
@@ -241,12 +230,7 @@ export function CalendarApp() {
               onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
           </main>
         )}
-        {view === 'settings' && (
-          <main id="main-content" className="center wide" tabIndex={-1}>
-            <SettingsView settings={settings} onSaved={() => Promise.all([settings.reload(), reloadAll()])} />
-          </main>
-        )}
-        {view !== 'news' && view !== 'settings' && (
+        {view !== 'news' && (
           <aside className="right" aria-label="Trade details">
             <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
               showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />

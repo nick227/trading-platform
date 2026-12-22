@@ -14,6 +14,8 @@ import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { pushSupport, subscribeThisDevice, unsubscribeThisDevice } from '../shell/webPush.js'
+import { usePolling } from '../v2/api.js'
+import { DeskAlertToggles } from './settings/DeskSettingsSections.jsx'
 
 const KIND_LABELS = {
   trigger: 'Buy price hit',
@@ -29,6 +31,7 @@ const PROVIDER_NAMES = { discord: 'Discord', telegram: 'Telegram' }
 export function SettingsAlertsPage() {
   usePageTitle('Alerts')
   const { data, loading, error: loadError, setData } = useShellQuery(getAlertChannels)
+  const desk = usePolling('/v2/settings', {}, 0)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(null)
@@ -97,6 +100,8 @@ export function SettingsAlertsPage() {
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
         {(error || loadError) && <p className="cd-field-error" role="alert">{error || loadError}</p>}
+
+        {desk.data && <DeskAlertToggles settings={desk.data} onSaved={desk.reload} />}
 
         <section className="cd-section cd-stack-4" aria-labelledby="push-heading">
           <h2 id="push-heading" className="cd-section-title">Push on this device</h2>
