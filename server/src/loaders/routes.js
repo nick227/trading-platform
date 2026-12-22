@@ -36,6 +36,8 @@ import alphaEnginePublicRoutes from '../routes/alphaEnginePublic.js'
 import v2Routes from '../routes/v2/index.js'
 import publicStatusRoutes from '../routes/publicStatusRoutes.js'
 import publicWaitlistRoutes from '../routes/publicWaitlist.js'
+import billingRoutes from '../routes/billing.js'
+import connectionRoutes from '../routes/connections.js'
 import { authenticate, attachUser, requireVerified } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
@@ -79,6 +81,9 @@ export default async function registerRoutes(app) {
     await secured.register(communityRoutes, { prefix: '/api/community' })
     await secured.register(sessionDeskRoutes, { prefix: '/api/session-desk' })
     await secured.register(dashboardRoutes, { prefix: '/api/dashboard' })
+    // CadenceDesk /settings/billing and /settings/connections (own account only).
+    await secured.register(billingRoutes, { prefix: '/api/billing' })
+    await secured.register(connectionRoutes, { prefix: '/api/connections' })
     // Desk data needs a verified email (accounts that predate verification were backfilled as verified).
     await secured.register(async (desk) => {
       desk.addHook('preHandler', requireVerified)
