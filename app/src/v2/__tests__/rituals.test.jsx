@@ -32,3 +32,17 @@ describe('L9 budget copy', () => {
     expect(draftAgeText({ day: 3, of: 3, archivesTonight: true })).toBe('Day 3 of 3 — archives tonight')
   })
 })
+
+import { gamePlanRows, engineInput } from '../gamePlan.js'
+describe('placed blocks show the size they were planned with', () => {
+  it('uses the stored risk, not today’s (half-risk day, Long Shot cap)', () => {
+    const day = { session: '2026-12-22', today: '2026-12-22', risk: { riskPerTradeCents: 5000 }, plan: { predictions: [] },
+      events: [
+        { id: 'a', kind: 'trade', state: 'planned', symbol: 'SPY', current: { entryPrice: 100, stopPrice: 99, goalPrice: 102, sizedQty: 100, sizingInputs: { riskCents: 10000 }, windowStartAt: '2026-12-22T15:00:00Z', windowEndAt: '2026-12-22T16:00:00Z' } },
+        { id: 'b', kind: 'trade', state: 'planned', symbol: 'QQQ', current: { entryPrice: 100, stopPrice: 99, goalPrice: 104, sizedQty: 25, sizingInputs: { riskCents: 2500, practiceOnly: true }, windowStartAt: '2026-12-22T15:00:00Z', windowEndAt: '2026-12-22T16:00:00Z' } },
+      ] }
+    const rows = gamePlanRows(day)
+    expect(rows.map((r) => r.sizing.qty)).toEqual([100, 25])
+    expect(engineInput(day, { event: day.events[1] }).riskCents).toBe(2500)
+  })
+})
