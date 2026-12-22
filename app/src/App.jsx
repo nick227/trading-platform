@@ -5,6 +5,7 @@ import { ShellAuthProvider } from './shell/shellAuth.jsx'
 import { useShellAuth } from './shell/shellAuthContext.js'
 import { isEmailVerified, isOnboardingComplete } from './shell/authUtils.js'
 import { useDocumentShellTheme } from './shell/useShellHelpers.js'
+import { shouldShowWelcome } from './shell/welcomeState.js'
 import { RequireAuth, RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
 import { HomePage } from './pages/HomePage.jsx'
 import { AboutPage } from './pages/AboutPage.jsx'
@@ -20,6 +21,7 @@ import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
 import { ForgotPasswordPage } from './pages/ForgotPasswordPage.jsx'
 import { ResetPasswordPage } from './pages/ResetPasswordPage.jsx'
 import { OnboardingPage } from './pages/OnboardingPage.jsx'
+import { WelcomePage } from './pages/WelcomePage.jsx'
 import { SettingsAccountPage } from './pages/SettingsAccountPage.jsx'
 import { SettingsBillingPage } from './pages/SettingsBillingPage.jsx'
 import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
@@ -43,6 +45,7 @@ function RootRoute() {
   if (!user) return <HomePage />
   if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
   if (!isOnboardingComplete(user)) return <Navigate to="/onboarding" replace />
+  if (shouldShowWelcome(user)) return <Navigate to="/welcome" replace />
   return <CalendarApp />
 }
 
@@ -73,6 +76,14 @@ export function AppRoutes() {
           <RequireVerified>
             <OnboardingPage />
           </RequireVerified>
+        }
+      />
+      <Route
+        path="/welcome"
+        element={
+          <RequireOnboarded>
+            <WelcomePage />
+          </RequireOnboarded>
         }
       />
 

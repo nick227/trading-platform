@@ -13,8 +13,6 @@ import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { useUrlState } from './urlState.js'
 import { focusBlockFor, symbolOf } from './live.js'
-import { GUIDE, useGuide } from './guide.js'
-import { GuideStrip } from './Gloss.jsx'
 import { BudgetBar, MorningCheckIn, CloseOutRitual } from './Rituals.jsx'
 
 /** Keyboard shortcuts never fire while the user is typing in a field. */
@@ -135,7 +133,6 @@ export function CalendarApp() {
     },
   }
 
-  const [guideOn, toggleGuide] = useGuide(today.data?.loggedTrades)
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
   const ticker = url.ticker ?? symbolOf(selected, dayData) ?? symbols[0] ?? null
 
@@ -173,11 +170,9 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}${guideOn ? ' with-guide' : ''}`}>
+    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
       <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
-        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
-        guideOn={guideOn} onToggleGuide={toggleGuide} />
-      {guideOn && <GuideStrip view={view} text={GUIDE[view]} />}
+        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker} />
       <div className="columns">
         <aside className="left">
           {view === 'schedule' && (

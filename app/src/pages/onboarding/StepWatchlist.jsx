@@ -71,7 +71,7 @@ export function StepWatchlist({
           Back
         </button>
         <button type="submit" className="cd-btn cd-btn-primary" disabled={busy}>
-          {busy ? 'Finishing…' : 'Open Schedule'}
+          {busy ? 'Finishing…' : 'Finish setup'}
         </button>
       </div>
     </form>

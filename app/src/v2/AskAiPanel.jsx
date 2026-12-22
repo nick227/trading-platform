@@ -3,6 +3,7 @@
 // proposal (Preview on grid · Apply · Ignore) and a news/catalyst impact card. Nothing here changes a trade by
 // itself: Apply goes through the server's guardrails and saves a version marked AI-proposed, user-approved.
 import { useEffect, useRef, useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
 import { setupName } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
@@ -86,7 +87,7 @@ function ImpactCard({ impact }) {
       <p className="small"><b>Today:</b> {impact.relevance_today}</p>
       {impact.conflicts_with_plan && <p className="small"><b>Against the plan:</b> {impact.conflicts_with_plan}</p>}
       <p className="small"><b>Recommended:</b> {ACTION[impact.action]}</p>
-      <p className="muted tiny">{impact.source === 'user' ? 'From text you pasted — TradeLoom can’t verify it.' : 'From the news feed.'}</p>
+      <p className="muted tiny">{impact.source === 'user' ? `From text you pasted — ${BRAND.name} cannot verify it.` : 'From the news feed.'}</p>
     </div>
   )
 }
@@ -109,7 +110,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
         {(r.stance_updates ?? []).map((u) => <StanceCard key={u.idea_id} u={u} label={labelFor(day, u.idea_id)} />)}
         {r.proposal && <ProposalCard p={r.proposal} turnId={t.id} onPreview={onPreview} previewing={preview?.turnId === t.id} enabled={enabled}
           onDecided={async () => { onPreview(null); await Promise.all([onReload(), onChanged()]) }} />}
-        {(r.removed?.length ?? 0) > 0 && <p className="muted tiny">{r.removed.length} statement{r.removed.length > 1 ? 's' : ''} removed — {r.removed.length > 1 ? 'they' : 'it'} used a number that isn’t in TradeLoom’s data.</p>}
+        {(r.removed?.length ?? 0) > 0 && <p className="muted tiny">{r.removed.length} statement{r.removed.length > 1 ? 's' : ''} removed — {r.removed.length > 1 ? 'they' : 'it'} used a number that is not present in {BRAND.name}’s data.</p>}
       </div>
     </li>
   )

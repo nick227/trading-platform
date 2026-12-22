@@ -24,7 +24,7 @@ export function StepRiskCaps({
       <PageHeader
         eyebrow="Step 2 of 3 · Daily risk caps"
         title="Set your session rules"
-        description="During market hours, stricter limits apply right away. Looser limits start the next trading day."
+        description="During an active market session, tighter limits take effect immediately and looser limits take effect at the next trading day’s open."
         containerClassName="cd-stack-2"
       />
 

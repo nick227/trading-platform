@@ -1,6 +1,7 @@
-// "Your trade" (B3): copy the order to your broker, then tell TradeLoom what really happened. The fills you
+// "Your trade" (B3): copy the order to your broker, then record the fill in the desk. The fills you
 // record make the day's P&L, trade count, loss limit, losing streak and step-back true.
 import { useEffect, useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import { orderTicket, positionOf, money, price as px } from '../../../server/src/v2/explain.js'
 import { CopyButton } from './alerts.jsx'
 import { useAction } from './actionsUi.jsx'
@@ -47,7 +48,7 @@ function MoveStop({ event, pos, stop, actions }) {
     return (
       <div className="widen-pause" role="alertdialog" aria-label="Widen the get-out?">
         <p>Widening your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(pending.lossCents)}</strong> at stake (now {money(lossAt(Number(stop)))}).</p>
-        <p className="muted small">{left > 0 ? `Take a breath. Confirm unlocks in ${left}s.` : 'Still want to widen it?'}</p>
+        <p className="muted small">{left > 0 ? `Confirmation unlocks in ${left}s.` : 'Confirm the widened stop below, or keep the existing level.'}</p>
         <div className="row-actions">
           <button type="button" className="btn ghost small" onClick={() => setPending(null)}>Keep {px(stop)}</button>
           <button type="button" className="btn outline small" disabled={left > 0 || busy}
@@ -97,7 +98,7 @@ export function TradeSection({ event, input, day, actions, flash }) {
               <CopyButton text={ticket.text} label="Copy order" />
             </div>
           )}
-          {!practiceOnly && <p className="muted small">TradeLoom doesn’t place orders. After you buy at your broker, record it here so your budget, trade count and limits stay true.</p>}
+          {!practiceOnly && <p className="muted small">{BRAND.name} does not place orders. After executing at your broker, record the fill here to update your session budget, trade count, and review metrics.</p>}
           <FillForm label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} qtyEditable busy={busy}
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
         </>

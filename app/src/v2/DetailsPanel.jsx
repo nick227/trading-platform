@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { BRAND } from '../config/brand.js'
 import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { budgetText } from './TopBar.jsx'
 import { gamePlanRows } from './gamePlan.js'
@@ -87,7 +88,12 @@ function GamePlan({ day, today, onSelect, actions }) {
         )}
         {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
         {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
-          : rows.length === 0 ? <div className="card"><p>No ideas published for this day yet.</p></div>
+          : rows.length === 0 ? (
+            <div className="card">
+              <p>No ideas published for this day yet.</p>
+              <p className="muted small">Create a custom setup from + New idea or select another trading day from the month calendar.</p>
+            </div>
+          )
             : <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={d} onSelect={onSelect} actions={actions} />)}</ul>}
         {viewingToday && today && (
           <div className="card">
@@ -156,8 +162,8 @@ function RuleDetails({ block }) {
       <div className="details-body">
         <div className="card">
           <p>{block.subtitle}.</p>
-          <p className="muted small">Day trades end the same day, so nothing carries overnight risk while you’re away from the screen.</p>
-          <p className="muted small">Right now TradeLoom only sends alerts — it doesn’t buy or sell for you — so closing out is up to you. When Auto-buy arrives, open practice trades will close automatically at this time.</p>
+          <p className="muted small">Day trades close before the market bell so positions do not carry overnight exposure.</p>
+          <p className="muted small">{BRAND.name} sends alerts and tracks recorded fills; it does not place or close brokerage orders. Close open positions at your broker and record the exit in Live.</p>
         </div>
       </div>
     </>
@@ -198,7 +204,7 @@ function ReportDetails({ block, day }) {
                   })}
                 </ul>
               )}
-              <p className="muted small">From the fills you recorded. TradeLoom doesn’t see your broker.</p>
+              <p className="muted small">Calculated from the fills recorded in this workspace. {BRAND.name} does not connect to your brokerage account.</p>
             </div>
           </>
         )}

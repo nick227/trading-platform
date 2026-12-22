@@ -15,6 +15,14 @@ import {
   xForMinute,
 } from '../../shell/sessionRulerMath.js'
 import { closeOutExample } from '../onboarding/onboardingUtils.js'
+import {
+  FIRST_STAGE_X,
+  STAGE_STEP_X,
+  BROKER_BOUNDARY_X,
+  LIFECYCLE_STAGES,
+  xForStage,
+} from '../../shell/lifecycleSchematicMath.js'
+import { WELCOME_DISMISSED_KEY } from '../../shell/welcomeState.js'
 import { BRAND } from '../../config/brand.js'
 import { AppRoutes } from '../../App.jsx'
 
@@ -56,6 +64,7 @@ function renderAt(path) {
 
 afterEach(async () => {
   await logoutFromServer().catch(() => {})
+  window.localStorage.removeItem(WELCOME_DISMISSED_KEY)
   vi.restoreAllMocks()
   delete process.env.VITE_API_URL
 })
@@ -78,10 +87,22 @@ describe('CadenceDesk app shell polish utilities', () => {
     expect(closeOutExample('America/Phoenix', 5, summer)).toContain('12:55 PM')
   })
 
-  it('builds API URLs honoring VITE_API_URL for deleteAccount', () => {
+  it('computes API URLs honoring VITE_API_URL for deleteAccount', () => {
     process.env.VITE_API_URL = 'https://api.example.test/api/'
     expect(buildApiUrl('/account')).toBe('https://api.example.test/api/account')
     expect(buildApiUrl('account')).toBe('https://api.example.test/api/account')
+  })
+
+  it('computes even LifecycleSchematic stage coordinates and midpoint broker boundary', () => {
+    expect(LIFECYCLE_STAGES).toHaveLength(5)
+    expect(LIFECYCLE_STAGES.map((_, i) => xForStage(i))).toEqual([
+      FIRST_STAGE_X,
+      FIRST_STAGE_X + STAGE_STEP_X,
+      FIRST_STAGE_X + STAGE_STEP_X * 2,
+      FIRST_STAGE_X + STAGE_STEP_X * 3,
+      FIRST_STAGE_X + STAGE_STEP_X * 4,
+    ])
+    expect(BROKER_BOUNDARY_X).toBe((xForStage(2) + xForStage(3)) / 2)
   })
 })
 
@@ -247,7 +268,7 @@ describe('CadenceDesk app shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Continue to risk caps' }))
 
     expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
-    expect(screen.getByText(/risk up to \$100 per trade, stop at \$250 lost/)).toBeInTheDocument()
+    expect(screen.getByText(/Configured session rules: \$100 planned risk per trade, \$250 daily loss limit, up to 3 trades per day, stop after 2 consecutive losses, 10-minute post-loss cooldown/)).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Save rules' }))
 
     expect(await screen.findByRole('heading', { name: 'Confirm your watchlist' })).toBeInTheDocument()
@@ -259,6 +280,34 @@ describe('CadenceDesk app shell', () => {
     const riskCall = calls.find((c) => c.key === 'PUT /api/v2/settings/risk')
     expect(riskCall?.body?.cooldownMinutes).toBe(10)
     expect(riskCall?.body?.riskPerTradeCents).toBe(10000)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Five-stage lifecycle trace/i })).toBeInTheDocument()
+
+    fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
+    expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
+    expect(await screen.findByRole('link', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+  })
+
+  it('does not redirect dismissed users back to /welcome and keeps /welcome reachable directly', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    mockFetch({
+      'GET /api/auth/me': () => [{
+        id: 'u3',
+        email: 'verified@example.test',
+        role: 'user',
+        emailVerifiedAt: '2026-12-20T00:00:00Z',
+        onboardingCompletedAt: '2026-12-22T12:00:00Z',
+      }],
+    })
+    const { unmount } = renderAt('/schedule')
+    const manualLink = await screen.findByRole('link', { name: 'Manual' })
+    expect(manualLink).toHaveAttribute('href', '/welcome')
+    unmount()
+
+    renderAt('/welcome')
+    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
   })
 
   it('shows Schwab 48h expiry warning and revokes connection on /settings/connections', async () => {

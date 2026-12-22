@@ -8,11 +8,11 @@ import { dollars } from './format.js'
 const ZONE_NAMES = { 'America/New_York': 'Eastern (ET)', 'America/Chicago': 'Central (CT)', 'America/Denver': 'Mountain (MT)', 'America/Los_Angeles': 'Pacific (PT)' }
 const FIELDS = [
   { key: 'riskPerTradeCents', label: 'Risk per trade', money: true, hint: 'The most one trade can lose at its get-out.' },
-  { key: 'dailyLossLimitCents', label: 'Daily loss limit', money: true, hint: 'Done for the day once losses reach this.' },
+  { key: 'dailyLossLimitCents', label: 'Daily loss limit', money: true, hint: 'Fixed per session; new watch alerts lock once realized losses reach this limit.' },
   { key: 'maxTradesPerDay', label: 'Trades per day', unit: 'trades' },
   { key: 'maxConsecutiveLosses', label: 'Losses in a row before stopping', unit: 'losses' },
   { key: 'maxConcurrentPositions', label: 'Blocks watched at once', unit: 'blocks' },
-  { key: 'cooldownMinutes', label: 'Step back after a loss', unit: 'minutes' },
+  { key: 'cooldownMinutes', label: 'Cooldown after a loss', unit: 'minutes' },
   { key: 'closeOutMinutesBeforeClose', label: 'Close out before the bell', unit: 'minutes', hint: 'Windows end and open trades close this long before the closing bell (earlier on half days).' },
 ]
 const LABEL = Object.fromEntries(FIELDS.map((f) => [f.key, f.label]))
@@ -37,7 +37,7 @@ function riskResult(r, before) {
   if (r.appliedNow.length) lines.push(`Updated for today — ${r.appliedNow.map((k) => `${LABEL[k].toLowerCase()} ${fmtValue(k, r.riskProfile[k])}`).join(', ')}.`)
   if (r.queuedForNextSession.length) {
     const when = dayName(r.pendingRiskChanges.effectiveSession)
-    lines.push(`Starts ${when} at the open: ${r.queuedForNextSession.map((k) => `${LABEL[k].toLowerCase()} ${fmtValue(k, r.pendingRiskChanges.changes[k])}`).join(', ')}. Today stays at ${r.queuedForNextSession.map((k) => fmtValue(k, before[k])).join(', ')} to protect your plan.`)
+    lines.push(`Starts ${when} at the open: ${r.queuedForNextSession.map((k) => `${LABEL[k].toLowerCase()} ${fmtValue(k, r.pendingRiskChanges.changes[k])}`).join(', ')}. Today’s active session remains at ${r.queuedForNextSession.map((k) => fmtValue(k, before[k])).join(', ')}.`)
   }
   return lines.join(' ') || 'Nothing changed.'
 }

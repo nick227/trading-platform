@@ -1,3 +1,5 @@
+import { Link } from 'react-router-dom'
+import { BRAND } from '../config/brand.js'
 import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { useAuth } from './auth.jsx'
 import { VIEWS } from './urlState.js'
@@ -14,22 +16,22 @@ export function budgetText(risk) {
   return `Budget left: ${dollars(risk.lossBudgetLeftCents)} · ${trades}`
 }
 
-/** "Step back until 9:02" after a losing exit, or null. */
+/** "Cooldown · watching resumes at 9:02" after a losing exit, or null. */
 export function stepBackText(risk, now) {
   if (!risk?.cooldownUntil || risk.locked) return null
   const until = Date.parse(risk.cooldownUntil)
   if (!(until > Date.parse(now ?? Date.now()))) return null
-  return `Step back · new watching at ${ctTime(until)}`
+  return `Cooldown · watching resumes at ${ctTime(until)}`
 }
 
-export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol, guideOn = false, onToggleGuide = null }) {
+export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol }) {
   const { user, logout } = useAuth()
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
   const pnl = risk?.realizedPnlCents ?? null
   return (
     <header className="topbar">
-      <div className="brand">TradeLoom</div>
+      <div className="brand">{BRAND.name}</div>
       <nav className="segmented views" aria-label="View">
         {VIEWS.map(([k, label]) => (
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
@@ -60,9 +62,7 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
           <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
         </div>
       )}
-      {onToggleGuide && (
-        <button type="button" className={`btn ghost small guide-toggle${guideOn ? ' on' : ''}`} aria-pressed={guideOn} onClick={onToggleGuide}>{guideOn ? 'Hide guide' : 'Show guide'}</button>
-      )}
+      <Link to="/welcome" className="btn ghost small manual-link">Manual</Link>
       <button type="button" className={`btn ghost small settings-btn${view === 'settings' ? ' on' : ''}`} aria-label="Settings" title="Settings: limits, time zone, watchlist"
         aria-pressed={view === 'settings'} onClick={() => onView(view === 'settings' ? 'schedule' : 'settings')}>⚙</button>
       <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>

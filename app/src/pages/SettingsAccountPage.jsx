@@ -30,7 +30,7 @@ export function SettingsAccountPage() {
         <PageHeader
           eyebrow="Settings"
           title="Account"
-          description="Manage your profile, sign-in security, active sessions, and data controls."
+          description="Account profile, sign-in credentials, active sessions, and full account data export."
           containerClassName="cd-stack-2"
         />
         <ProfileSection />

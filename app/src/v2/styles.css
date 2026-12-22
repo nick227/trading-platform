@@ -473,10 +473,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ai-chip:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
 .context-strip dd .sub { display: block; font-size: 11.5px; }
 
-/* L2 — training wheels: glosses, guide strip, instructive empty states */
-.app.with-guide { grid-template-rows: 60px auto 1fr; }
-.guide-strip { margin: 0; padding: 7px 20px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-soft); background: var(--panel); }
-.guide-toggle.on { color: var(--text); }
+/* L2 — glosses and manual link */
+.topbar .manual-link { text-decoration: none; display: inline-flex; align-items: center; }
 .gloss { position: relative; display: inline-flex; vertical-align: middle; text-transform: none; letter-spacing: 0; }
 .gloss-btn { width: 15px; height: 15px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 10px; line-height: 13px; cursor: help; }
 .gloss-btn:hover, .gloss-btn:focus-visible { color: var(--text); border-color: var(--muted); }

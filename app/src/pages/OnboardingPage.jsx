@@ -11,6 +11,7 @@ import {
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { BrandWordmark, ShellFooter } from '../shell/ShellChrome.jsx'
 import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js'
+import { isWelcomeDismissed } from '../shell/welcomeState.js'
 import { MAX_WATCHLIST, closeOutExample, detectedZone } from './onboarding/onboardingUtils.js'
 import { StepTimezone } from './onboarding/StepTimezone.jsx'
 import { StepRiskCaps } from './onboarding/StepRiskCaps.jsx'
@@ -71,7 +72,7 @@ export function OnboardingPage() {
     [displayTimezone, closeOutMinutes]
   )
 
-  const summarySentence = `I will risk up to $${riskPerTrade || 0} per trade, stop at $${dailyLossLimit || 0} lost or ${maxConsecutiveLosses || 0} losses in a row, take at most ${maxTradesPerDay || 0} trades per day, and wrap up at ${closeOutText}.`
+  const summarySentence = `Configured session rules: $${riskPerTrade || 0} planned risk per trade, $${dailyLossLimit || 0} daily loss limit, up to ${maxTradesPerDay || 0} trades per day, stop after ${maxConsecutiveLosses || 0} consecutive losses, ${cooldownMinutes || 0}-minute post-loss cooldown, and close-out at ${closeOutText}.`
 
   async function submitStep1(e) {
     e.preventDefault()
@@ -135,7 +136,7 @@ export function OnboardingPage() {
         ...(done?.user ?? {}),
         onboardingCompletedAt: done?.onboardingCompletedAt ?? new Date().toISOString(),
       })
-      navigate('/schedule', { replace: true })
+      navigate(isWelcomeDismissed() ? '/schedule' : '/welcome', { replace: true })
     } catch (err) {
       setError(err.message)
     } finally {

@@ -5,10 +5,10 @@ import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 
 const DEFAULT_COMPONENTS = [
   { name: 'Web App and API', state: 'Unavailable', note: 'Status endpoint not connected yet' },
-  { name: 'Live Quote Stream (Beta IEX)', state: 'NO FEED', note: 'Aggregate stream state' },
-  { name: 'Morning Plan Ingest', state: 'Waiting', note: 'Scheduled pre-open job' },
-  { name: 'Symbol Backfill Worker', state: 'Unavailable', note: 'Worker heartbeat' },
-  { name: 'End-of-Day Official Check', state: 'Pending', note: 'Full-market SIP scoring after close' },
+  { name: 'Live Quote Stream (Beta IEX)', state: 'NO FEED', note: 'Live IEX stream (15s poll when delayed)' },
+  { name: 'Morning Plan Ingest', state: 'Waiting', note: 'Scheduled pre-open ingest' },
+  { name: 'Symbol Backfill Worker', state: 'Unavailable', note: '1-year 1-minute bar history worker' },
+  { name: 'End-of-Day Official Check', state: 'Pending', note: 'Full-market SIP scoring after market close' },
 ]
 
 export function StatusPage() {

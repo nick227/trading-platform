@@ -75,7 +75,7 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
 
       {red && (day?.risk?.cooldownMinutes ?? 5) > 0 && (
         <p className="step-back-cue" role="status">
-          Step back for {day?.risk?.cooldownMinutes ?? 5} minutes before arming another block.{cooldown && <> New watching opens at {ctClock(cooldown)} {zoneLabel()}.</>} <Gloss term="stepBack" />
+          Post-loss cooldown: new watch alerts pause for {day?.risk?.cooldownMinutes ?? 5} minutes.{cooldown && <> Watching resumes at {ctClock(cooldown)} {zoneLabel()}.</>} <Gloss term="stepBack" />
         </p>
       )}
 

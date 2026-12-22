@@ -121,8 +121,8 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
       <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
         fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />
-      {!plan && !armed && <p className="muted small live-foot empty-hint">Nothing armed yet. Pick a setup from Schedule and click Open in Live, or choose a ticker above to inspect levels.</p>}
-      {!plan && armed && <p className="muted small live-foot">No plan for {ticker} today. Your armed blocks have a dot in the tabs above.</p>}
+      {!plan && !armed && <p className="muted small live-foot empty-hint">No active block is selected for this session. Choose a setup in Schedule and select Open in Live, or switch tickers above to inspect price levels.</p>}
+      {!plan && armed && <p className="muted small live-foot">No trade block is planned for {ticker} in this session. Symbols with active blocks are marked in the ticker tabs above.</p>}
       {closed && (
         <div className={`review-drawer${drawerOpen ? ' open' : ''}`}>
           <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen((x) => !x)}>

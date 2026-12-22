@@ -27,10 +27,10 @@ export function DisclosuresPage() {
           <section id="not" className="cd-stack-3">
             <h2 className="cd-section-title">What {BRAND.name} is not</h2>
             <ul className="cd-list-plain cd-small">
-              <li>Not a broker-dealer and not an investment adviser.</li>
-              <li>Does not hold custody of customer funds.</li>
-              <li>Does not place, route, or cancel live brokerage orders in version 1.</li>
-              <li>Does not pool, cache, or redistribute one user’s broker-authenticated market data to any other user.</li>
+              <li>{BRAND.name} is not a broker-dealer and is not an investment adviser.</li>
+              <li>It does not hold custody of customer funds or securities.</li>
+              <li>It does not place, route, modify, or cancel live brokerage orders in version 1.</li>
+              <li>It does not pool, cache, or redistribute one user’s broker-authenticated market data to any other user.</li>
             </ul>
           </section>
 
@@ -96,7 +96,7 @@ export function DisclosuresPage() {
           <section id="labels" className="cd-stack-3">
             <h2 className="cd-section-title">Honest data and feed labels</h2>
             <ul className="cd-list-plain cd-small">
-              <li>Live feeds always show LIVE, DELAYED, STALE, or NO FEED. Alerts fire only when data is LIVE.</li>
+              <li>Live feeds always display LIVE (real-time IEX stream), DELAYED (15-second poll), STALE, or NO FEED. Watch alerts fire only when data is LIVE.</li>
               <li>Every displayed figure names its source: Measured, You said, Opinion, or Your settings.</li>
               <li>End-of-day scoring separates Quick check (live IEX stream, partial market volume) from Official check (full-market SIP bars after close).</li>
             </ul>

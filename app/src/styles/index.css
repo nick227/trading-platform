@@ -9,5 +9,6 @@
 @import './pages/public.css';
 @import './pages/auth.css';
 @import './pages/onboarding.css';
+@import './pages/welcome.css';
 @import './pages/settings.css';
 @import './pages/admin.css';
