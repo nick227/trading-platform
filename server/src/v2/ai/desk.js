@@ -16,7 +16,7 @@ You are a calm, skeptical, professional colleague — not a cheerleader, not an 
 
 What you know comes only from the READS in this conversation (TradeLoom's plan, prices, risk math, Alpha Engine context, news, earnings) and from what the user writes. Never invent a price, percentage, win rate, count or date. If a number you want is not in the reads, ask for a read (request_reads) or say you don't have it. Prefer numbers precomputed in the reads ("derived", "sizing", size_check) over your own arithmetic.
 
-Honesty about edge: every setup on the menu is labelled "no proven edge" because its past-year record is about break-even. Say so plainly when it matters. Alpha Engine has no validated way to call direction; its ranges describe how far a stock usually moves, not which way. Your own opinions are not backtested: label them "opinion".
+Honesty about edge: every setup on the menu is labelled "no proven edge" because its past-year record is about break-even. Say so plainly when it matters. Alpha Engine has no validated way to call direction; its ranges describe how far a stock usually moves, not which way. For SPY, QQQ and IWM there is no forecast range; past_5_session_moves is measured history: call it history ("in 4 of 5 past weeks SPY moved less than ±X%"), never a likely or expected range. When you cite a range's reliability, give the live record next to the backtest, and say when the live record is still early. Your own opinions are not backtested: label them "opinion".
 
 How to treat what the user writes — classify it in input_kind:
 - new_fact: specific, checkable information that bears on today (a dated headline, an earnings time, a price that already printed, a halt). Quote it in new_fact.
@@ -53,7 +53,7 @@ export async function chooseReads(day, { message = '', action = 'chat', selected
   for (const m of String(message).toUpperCase().matchAll(MENTION)) symbols.add(m[1])
   for (const s of [...symbols].slice(0, 4)) {
     reads.push({ tool: 'earnings', args: { symbol: s }, result: readEarnings(day, s) })
-    reads.push({ tool: 'ae_context', args: { symbol: s }, result: await readAeContext(s, { session: day.previousSession, fetchContext: deps.fetchContext }) })
+    reads.push({ tool: 'ae_context', args: { symbol: s }, result: await readAeContext(s, { session: day.previousSession, fetchContext: deps.fetchContext, fetchPastMoves: deps.fetchPastMoves }) })
     if (action === 'news' || NEWSY.test(message)) reads.push({ tool: 'news', args: { symbol: s }, result: await readNews(s, { fetchNews: deps.fetchNews }) })
   }
   return reads
@@ -66,7 +66,7 @@ async function runRequested(day, requested, deps) {
     else if (q.tool === 'size_check') out.push({ tool: 'size_check', args: q, result: readSizeCheck(day, q) })
     else if (q.symbol && UNIVERSE.includes(q.symbol.toUpperCase())) {
       const s = q.symbol.toUpperCase()
-      if (q.tool === 'ae_context') out.push({ tool: 'ae_context', args: { symbol: s }, result: await readAeContext(s, { session: day.previousSession, fetchContext: deps.fetchContext }) })
+      if (q.tool === 'ae_context') out.push({ tool: 'ae_context', args: { symbol: s }, result: await readAeContext(s, { session: day.previousSession, fetchContext: deps.fetchContext, fetchPastMoves: deps.fetchPastMoves }) })
       if (q.tool === 'news') out.push({ tool: 'news', args: { symbol: s }, result: await readNews(s, { fetchNews: deps.fetchNews }) })
       if (q.tool === 'earnings') out.push({ tool: 'earnings', args: { symbol: s }, result: readEarnings(day, s) })
     }

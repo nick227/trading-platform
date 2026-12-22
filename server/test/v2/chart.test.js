@@ -1,5 +1,5 @@
 import { describe, it, expect, vi } from 'vitest'
-import { previousSession, sessionLevels, loadChart, typicalDailyRange } from '../../src/v2/chart.js'
+import { previousSession, sessionLevels, loadChart, typicalDailyRange, fiveSessionMoves, pastFiveSessionMoves } from '../../src/v2/chart.js'
 
 function barsPrisma(rows = []) {
   return {
@@ -71,5 +71,27 @@ describe('chart data', () => {
 
   it('rejects unknown stocks', async () => {
     await expect(loadChart(barsPrisma(), { symbol: 'GME', session: '2026-12-21' })).rejects.toMatchObject({ statusCode: 400 })
+  })
+})
+
+describe('past 5-session moves (measured history)', () => {
+  const series = (n, f) => Array.from({ length: n }, (_, i) => ({ d: `2026-01-${String(i).padStart(3, '0')}`, c: f(i) }))
+  it('measures every overlapping 5-session window', () => {
+    const m = fiveSessionMoves(series(100, (i) => 100 * (1 + (i % 2 ? 0.01 : -0.01))))
+    expect(m.windows).toBe(95)
+    expect(m.independent_windows).toBe(19)
+    expect(m.within_80pct_of_windows).toBeCloseTo(0.0202, 3)
+    expect(m.last_close).toBe(101)
+  })
+  it('refuses a short history', () => {
+    expect(fiveSessionMoves(series(40, () => 100))).toBeNull()
+  })
+  it('uses closes through the given session only, the last 255', async () => {
+    const bars = Array.from({ length: 300 }, (_, i) => ({ t: new Date(Date.UTC(2026, 0, 1) + i * 86_400_000).toISOString(), c: 100 + i }))
+    const fetchBars = vi.fn(async () => bars)
+    const m = await pastFiveSessionMoves({ symbol: 'SPY', through: '2026-10-20', fetchBars })
+    expect(fetchBars.mock.calls[0][0]).toMatchObject({ symbol: 'SPY', timeframe: '1Day' })
+    expect(m.last_session).toBe('2026-10-20')
+    expect(m.windows).toBe(250)
   })
 })

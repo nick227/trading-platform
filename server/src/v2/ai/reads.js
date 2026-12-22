@@ -103,13 +103,47 @@ export function readSizeCheck(day, { entry, stop, goal, idea_id: id = null }) {
   }
 }
 
-/** Alpha Engine's bigger picture for one stock (price_range/v2 + regime + volatility), trimmed. */
-export async function readAeContext(symbol, { session, fetchContext }) {
+/** How often the range held: backtest and live (forward) kept apart, never merged. */
+function reliabilityOf(rel) {
+  const hist = (rel?.historicalSimulation ?? []).find((x) => x.horizonSessions === 5)
+  const fwd = (rel?.forward ?? []).find((x) => x.horizonSessions === 5)
+  if (!hist && !fwd) return null
+  const short = fwd && /insufficient/.test(String(fwd.status ?? ''))
+  return {
+    scope: 'pooled across stocks, not this stock alone', target: { held_80pct_range_pct: 80, held_50pct_range_pct: 50 },
+    backtest: hist ? { held_80pct_range_pct: pct(hist.coverage80), held_50pct_range_pct: pct(hist.coverage50), tests: hist.n } : null,
+    live: fwd ? {
+      held_80pct_range_pct: pct(fwd.coverage80), held_50pct_range_pct: pct(fwd.coverage50), forecasts: fwd.n, forecast_dates: fwd.forecastDates ?? null,
+      note: short ? `Too few forecast dates to judge yet (${fwd.forecastDates} so far; Alpha Engine needs 20). Treat as early.` : null,
+    } : null,
+  }
+}
+
+/** SPY / QQQ / IWM: past 5-session moves from daily closes, labelled as history so it can't pass for a forecast. */
+function pastMovesOf(m) {
+  if (!m) return null
+  return {
+    label: 'History, not a forecast',
+    sessions: `${m.first_session} to ${m.last_session}`,
+    within_pct_4_of_5_windows: pct(m.within_80pct_of_windows), within_pct_half_of_windows: pct(m.within_50pct_of_windows),
+    dollars_at_last_close_4_of_5: r2(m.within_80pct_of_windows * m.last_close), dollars_at_last_close_half: r2(m.within_50pct_of_windows * m.last_close),
+    largest_drop_pct: pct(m.largest_drop), largest_rise_pct: pct(m.largest_rise),
+    windows: m.windows, independent_windows: m.independent_windows, last_close: r2(m.last_close),
+    note: 'Measured close-to-close moves over every 5-session window (windows overlap). Says how far it has moved, not how far it will, nor which way.',
+  }
+}
+
+/** Alpha Engine's bigger picture for one stock (price_range/v2 + regime + volatility), trimmed. ETFs get measured
+ * past 5-session moves instead: Alpha Engine's ETF range is a shadow method and may not be served. */
+export async function readAeContext(symbol, { session, fetchContext, fetchPastMoves = null }) {
   try {
     const c = await fetchContext(symbol, session)
     const h5 = c?.priceRange?.horizons?.['5']
-    const rel5 = (c?.rangeReliability?.historicalSimulation ?? []).find((x) => x.horizonSessions === 5)
     const vol = c?.marketState?.interpretations?.volatilityLevel
+    let moves = null
+    if (!h5 && ETFS.has(symbol) && fetchPastMoves) {
+      try { moves = pastMovesOf(await fetchPastMoves(symbol, session)) } catch { moves = null }
+    }
     return {
       symbol, as_of_session: c?.asOfSession ?? null, close: r2(c?.priceRange?.close ?? c?.regime?.close),
       range_5_sessions: h5 ? {
@@ -117,8 +151,12 @@ export async function readAeContext(symbol, { session, fetchContext }) {
         width_80pct_of_price_pct: pct(h5.width80Pct),
       } : null,
       range_note: h5 ? 'Ranges describe the size of likely moves over 5 sessions, not their direction.'
-        : ETFS.has(symbol) ? 'Alpha Engine has no production range for ETFs (SPY, QQQ, IWM).' : 'No range available.',
-      range_reliability: rel5 ? { held_80pct_range_pct: pct(rel5.coverage80), held_50pct_range_pct: pct(rel5.coverage50), tests: rel5.n, scope: 'pooled across stocks' } : null,
+        : ETFS.has(symbol) ? (moves
+          ? 'Alpha Engine has no forecast range for ETFs; past_5_session_moves is measured history instead. Call it history, not a forecast.'
+          : 'Alpha Engine has no production range for ETFs (SPY, QQQ, IWM), and past moves couldn’t be measured right now.')
+          : 'No range available.',
+      past_5_session_moves: moves,
+      range_reliability: h5 ? reliabilityOf(c?.rangeReliability) : null,
       trend_regime: c?.regime ? { label: c.regime.regime, sma20: r2(c.regime.sma20), sma200: r2(c.regime.sma200) } : null,
       market_volatility: c?.marketState ? { vix: r2(c.marketState.vixClose), state: vol?.state ?? null } : null,
       direction_signal: c?.directionalSignal?.status === 'none_validated' ? 'none validated — Alpha Engine has no tested way to call direction' : (c?.directionalSignal?.status ?? null),

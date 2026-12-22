@@ -28,11 +28,15 @@ export function fixtureDay(over = {}) {
 
 export const AE_CONTEXT = {
   NVDA: { asOfSession: '2026-12-18', priceRange: { close: 141.22, horizons: { 5: { lower80: 124.34, upper80: 159.8, lower50: 133.31, upper50: 150.9, width80Pct: 0.2511 } } },
-    rangeReliability: { historicalSimulation: [{ horizonSessions: 5, coverage80: 0.7967, coverage50: 0.494, n: 7111 }] },
+    rangeReliability: { historicalSimulation: [{ horizonSessions: 5, coverage80: 0.7967, coverage50: 0.494, n: 7111 }],
+      forward: [{ horizonSessions: 5, coverage80: 0.7626, coverage50: 0.4585, n: 1529, forecastDates: 11, status: 'insufficient_forward_history (11 < 20 forecast dates)' }] },
     regime: { regime: 'risk_off', sma20: 139.31, sma200: 198.41, close: 141.22 }, marketState: { vixClose: 17.39, interpretations: { volatilityLevel: { state: 'calm' } } },
     directionalSignal: { status: 'none_validated' } },
   SPY: { asOfSession: '2026-12-18', priceRange: null, regime: { regime: 'risk_on', sma20: 720.1, sma200: 690.5, close: 726.1 }, marketState: { vixClose: 17.39, interpretations: { volatilityLevel: { state: 'calm' } } }, directionalSignal: { status: 'none_validated' } },
   QQQ: { asOfSession: '2026-12-18', priceRange: null, regime: { regime: 'risk_on', sma20: 670.2, sma200: 640.0, close: 676.2 }, marketState: { vixClose: 17.39, interpretations: { volatilityLevel: { state: 'calm' } } }, directionalSignal: { status: 'none_validated' } },
+}
+export const PAST_MOVES = {
+  SPY: { within_80pct_of_windows: 0.0312, within_50pct_of_windows: 0.0141, largest_drop: -0.0694, largest_rise: 0.0521, windows: 250, independent_windows: 50, first_session: '2025-12-12', last_session: '2026-12-18', last_close: 726.1 },
 }
 export const NEWS = {
   NVDA: [{ publishedAt: '2026-12-21T02:01:25Z', source: 'fiscal.ai', headline: 'US Senate Passes AI Chip Export-Control Package' }],
@@ -41,4 +45,5 @@ export const fixtureDeps = (llm) => ({
   llm,
   fetchContext: async (s) => { if (!AE_CONTEXT[s]) throw new Error('none'); return AE_CONTEXT[s] },
   fetchNews: async (s) => ({ items: NEWS[s] ?? [] }),
+  fetchPastMoves: async (s) => (PAST_MOVES[s] ?? null),
 })
