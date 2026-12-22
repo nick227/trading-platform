@@ -21,19 +21,30 @@ export function exitKind({ sell, stop, goal, riskPerShare }) {
  * Planned vs actual, per share and in dollars. Positive cost = worse than planned (paid more on the way in, got
  * less on the way out). An exit by hand has no planned price, so it has no exit slippage.
  */
-export function slippageOf({ entry, stop, goal, buy, sell, qty, riskPerShare }) {
+export function slippageOf({ entry, stop, goal, buy, sell, qty, riskPerShare, sells = null }) {
   const out = { entry: null, exit: null, exitKind: null }
   if (entry != null && buy != null) {
     const per = r2(buy - entry)
-    out.entry = { planned: entry, actual: buy, perShare: per, cents: cents(per * qty) }
+    out.entry = { planned: entry, actual: r2(buy), perShare: per, cents: cents((buy - entry) * qty) }
   }
-  if (sell != null) {
-    const kind = exitKind({ sell, stop, goal, riskPerShare })
-    out.exitKind = kind
-    const planned = kind === 'stop' ? stop : kind === 'goal' ? goal : null
-    if (planned != null) {
-      const per = r2(planned - sell)
-      out.exit = { planned, actual: sell, perShare: per, cents: cents(per * qty) }
+  // Scale-outs: each sale is judged against its own planned line (get-out or goal); sales by hand have none.
+  // The trade's exit kind is the last sale's.
+  const sales = sells ?? (sell != null ? [{ qty, price: sell }] : [])
+  if (sales.length) {
+    out.exitKind = exitKind({ sell: sales.at(-1).price, stop, goal, riskPerShare })
+    const judged = sales.map((x) => {
+      const kind = exitKind({ sell: x.price, stop, goal, riskPerShare })
+      return { ...x, planned: kind === 'stop' ? stop : kind === 'goal' ? goal : null }
+    }).filter((x) => x.planned != null)
+    if (judged.length) {
+      const shares = judged.reduce((a, x) => a + x.qty, 0)
+      const costDollars = judged.reduce((a, x) => a + (x.planned - x.price) * x.qty, 0)
+      const lines = new Set(judged.map((x) => x.planned))
+      out.exit = {
+        planned: lines.size === 1 ? judged[0].planned : null,
+        actual: r2(judged.reduce((a, x) => a + x.price * x.qty, 0) / shares),
+        perShare: r2(costDollars / shares), cents: cents(costDollars), shares,
+      }
     }
   }
   return out
@@ -82,8 +93,10 @@ export function reviewOf(event, { bars = null } = {}) {
   return {
     symbol: event.symbol, qty: pos.qty, buy: pos.buy, sell: pos.sell, boughtAt: pos.boughtAt, soldAt: pos.soldAt,
     closed: pos.sell != null, pnlCents: pos.pnlCents, r: pos.r != null ? r2(pos.r) : null,
+    openQty: pos.openQty, soldQty: pos.soldQty, realizedCents: pos.realizedCents,
     planned: { entry, stop, goal, riskStop, riskPerShare: r2(riskPerShare) },
-    slippage: slippageOf({ entry, stop, goal, buy: pos.buy, sell: pos.sell, qty: pos.qty, riskPerShare }),
+    slippage: slippageOf({ entry, stop, goal, buy: pos.buy, sell: pos.sell, qty: pos.qty, riskPerShare, sells: pos.sells }),
+    sales: pos.sells.map((x) => ({ qty: x.qty, price: x.price, at: x.filledAt, kind: exitKind({ sell: x.price, stop, goal, riskPerShare }) })),
     excursions: during ? excursions({ bars: during, buy: pos.buy, sell: pos.sell, qty: pos.qty, riskPerShare }) : null,
     checkIn: event.checkIn ?? null, note: event.checkInNote ?? null,
   }
@@ -129,10 +142,12 @@ export function tradeLine(rv, after = null) {
 export function tradeDigest(event, { bars = null } = {}) {
   const rv = reviewOf(event, { bars })
   if (!rv) return null
-  const after = rv.closed ? afterExit({ bars, sell: rv.sell, soldAt: rv.soldAt, qty: rv.qty }) : null
+  // After the last sale, against that sale's price, on the shares it sold.
+  const last = rv.sales.at(-1)
+  const after = rv.closed && last ? afterExit({ bars, sell: last.price, soldAt: last.at, qty: last.qty }) : null
   return {
     id: event.id, symbol: rv.symbol, qty: rv.qty, buy: rv.buy, sell: rv.sell, closed: rv.closed, pnlCents: rv.pnlCents, r: rv.r,
-    planned: rv.planned, slippage: rv.slippage, excursions: rv.excursions, afterExit: after,
+    planned: rv.planned, slippage: rv.slippage, sales: rv.sales, excursions: rv.excursions, afterExit: after,
     checkIn: rv.checkIn, note: rv.note, line: tradeLine(rv, after),
   }
 }

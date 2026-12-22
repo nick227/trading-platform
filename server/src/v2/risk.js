@@ -1,5 +1,6 @@
 // The one sizing and entry rule for v2 (blueprint §7.1). Pure; imported by the API (enforced),
 // the worker and the web app (preview only). Long-only in v1.
+import { positionOf, openRiskCents } from './position.js'
 
 export const RISK_DEFAULTS = Object.freeze({
   startingCashCents: 2_500_000, riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3,
@@ -79,10 +80,8 @@ export function computeRiskBudget({ profile = null, day = null, events = [], lim
     if (!['planned', 'watching', 'in_trade', 'done'].includes(e.state)) continue
     if (isPractice(e)) { practiceBlocksUsed += 1; continue }
     if (e.state === 'in_trade') {
-      const buys = (e.fills ?? []).filter((f) => f.side === 'buy')
-      const buy = buys.at(-1)
-      const stop = num(e.current?.stopPrice)
-      if (buy && stop != null) openTradeRiskCents += Math.round(buy.qty * Math.max(0, Number(buy.price) - stop) * 100)
+      // Shares still open × (average buy − current stop): selling half at 1R halves what's at stake.
+      openTradeRiskCents += openRiskCents(positionOf(e.fills ?? []), num(e.current?.stopPrice))
     } else if (e.state === 'watching') watchingRiskCents += blockRiskCents(e)
     else if (e.state === 'planned') plannedRiskCents += blockRiskCents(e)
   }

@@ -12,23 +12,32 @@ export const WIDEN_PAUSE_S = 10
 
 const cleanPrice = (v) => v.replace(/[^0-9.]/g, '')
 
-function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePrice = null, onSubmit, busy }) {
+function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePrice = null, maxQty = null, shortcuts = false, onSubmit, busy }) {
   const [priceText, setPrice] = useState(defaultPrice != null ? Number(defaultPrice).toFixed(2) : '')
   const [qtyText, setQty] = useState(defaultQty != null ? String(defaultQty) : '')
-  const ok = Number(priceText) > 0 && Number(qtyText) > 0
+  const q = Number(qtyText)
+  const tooMany = maxQty != null && q > maxQty
+  const ok = Number(priceText) > 0 && q > 0 && !tooMany
   return (
-    <form className="fill-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ price: Number(priceText), qty: Number(qtyText) }) }}>
+    <form className="fill-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ price: Number(priceText), qty: q }) }}>
       <label>
         <span>{label}</span>
         <input inputMode="decimal" aria-label={label} value={priceText} onChange={(e) => setPrice(cleanPrice(e.target.value))} />
       </label>
       <label><span>Shares</span><input inputMode="numeric" aria-label="Shares" value={qtyText} disabled={!qtyEditable} onChange={(e) => setQty(e.target.value.replace(/[^0-9]/g, ''))} /></label>
+      {shortcuts && maxQty > 1 && (
+        <span className="qty-shortcuts">
+          <button type="button" className="btn ghost small" onClick={() => setQty(String(Math.max(1, Math.floor(maxQty / 2))))}>Half</button>
+          <button type="button" className="btn ghost small" onClick={() => setQty(String(maxQty))}>All</button>
+        </span>
+      )}
       <button type="submit" className="btn outline small" disabled={busy || !ok}>{button}</button>
       {livePrice != null && (
         <button type="button" className="btn ghost small fill-use-live" onClick={() => setPrice(Number(livePrice).toFixed(2))}>
           Use live {px(livePrice)}
         </button>
       )}
+      {tooMany && <span className="error small" role="alert">You hold {maxQty} shares.</span>}
     </form>
   )
 }
@@ -59,7 +68,7 @@ function MoveStop({ event, pos, stop, actions }) {
     }
     wasOpenRef.current = Boolean(pending)
   }, [pending])
-  const pnlAt = (v) => Math.round((v - pos.buy) * pos.qty * 100)
+  const pnlAt = (v) => Math.round((v - pos.buy) * pos.openQty * 100)
   const submit = (v) => {
     if (!(v > 0) || v === Number(stop)) return
     if (v < Number(stop)) { setPending({ stop: v, pnlCents: pnlAt(v) }); setLeft(WIDEN_PAUSE_S); return }
@@ -163,20 +172,30 @@ export function TradeSection({ event, input, day, actions, flash }) {
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
         </>
       )}
-      {pos && pos.sell == null && (
+      {pos && pos.openQty > 0 && (
         <>
-          <p><strong>Holding {pos.qty} shares at {px(pos.buy)}</strong>{livePrice != null && <> · now {money(Math.round((livePrice - pos.buy) * pos.qty * 100), { signed: true })}</>}</p>
+          <p><strong>Holding {pos.openQty} shares at {px(pos.buy)}{pos.buys.length > 1 ? ' average' : ''}</strong>{livePrice != null && <> · now {money(Math.round((livePrice - pos.buy) * pos.openQty * 100), { signed: true })}</>}</p>
+          {pos.soldQty > 0 && (
+            <p className="small partial-line">Sold {pos.soldQty} of {pos.qty} at {px(pos.avgSell)}{pos.sells.length > 1 ? ' average' : ''} · {money(pos.realizedCents, { signed: true })} · {pos.openQty} still open</p>
+          )}
           <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
-          <FillForm key={`sell:${event.id}:${pos.qty}`}
-            label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.qty} livePrice={livePrice} qtyEditable={false} busy={busy}
+          <FillForm key={`sell:${event.id}:${pos.openQty}`}
+            label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice} qtyEditable maxQty={pos.openQty} shortcuts busy={busy}
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'sell', ...b }))} />
+          {today && pos.soldQty === 0 && pos.qty < (event.current?.sizedQty ?? 0) && (
+            <details className="split-fill">
+              <summary className="small">Your order filled in pieces? Record another buy fill</summary>
+              <FillForm key={`buy-${pos.qty}`} label="Another fill at" button="Record buy fill" defaultPrice={input.entry} defaultQty={event.current.sizedQty - pos.qty} qtyEditable
+                maxQty={event.current.sizedQty - pos.qty} busy={busy} onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
+            </details>
+          )}
           {undo}
         </>
       )}
       {pos && pos.sell != null && (
         <>
-          <p className="muted small">Sold {pos.qty} at {px(pos.sell)}. The review has the details.</p>
+          <p className="muted small">Sold {pos.qty} at {px(pos.sell)}{pos.sells.length > 1 ? ` average, in ${pos.sells.length} parts` : ''} · {money(pos.pnlCents, { signed: true })}. The review has the details.</p>
           {undo}
         </>
       )}

@@ -203,7 +203,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
 
         {phase !== 'closed' && <Section id="money" flash={flash}>
           <RiskRewardBar {...levels} riskCents={input.riskCents} livePrice={livePrice}
-            held={(() => { const pos = phase === 'in_trade' ? positionOf(event?.fills ?? []) : null; return pos && pos.sell == null ? { buy: pos.buy, qty: pos.qty } : null })()} />
+            held={(() => { const pos = phase === 'in_trade' ? positionOf(event?.fills ?? []) : null; return pos && pos.openQty > 0 ? { buy: pos.buy, qty: pos.openQty } : null })()} />
           {editable && (
             <div className="levels">
               {LEVEL_FIELDS.map(([k, key, label]) => (

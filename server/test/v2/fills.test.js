@@ -50,7 +50,7 @@ describe('reported fills', () => {
     await expect(recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 138, now: at('14:41') })).rejects.toMatchObject({ code: 'NOT_IN' })
     await expect(recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 13.84, now: at('14:41') })).rejects.toMatchObject({ code: 'PRICE_FAR_FROM_PLAN' })
     await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.4, now: at('14:41') })
-    await expect(recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 139, qty: 10, now: at('14:45') })).rejects.toMatchObject({ code: 'PARTIAL_EXIT' })
+    await expect(recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 139, qty: 100_000, now: at('14:45') })).rejects.toMatchObject({ code: 'OVER_SELL' })
     await recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 136, now: at('14:45') })
     const undone = await undoLastFill(db, { userId: U, eventId: nvda })
     expect(undone).toMatchObject({ state: 'in_trade', day: { realizedPnlCents: 0, consecutiveLosses: 0, cooldownUntil: null } })

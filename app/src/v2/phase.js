@@ -1,6 +1,6 @@
 // The four phases a trade moves through (L1) and the small helpers both Schedule and Live use to show only what
 // matters now: the phase, the quiet "Next:" line, the chase check on Copy order, and Open heat. Pure.
-import { positionOf } from '../../../server/src/v2/explain.js'
+import { positionOf, openRiskCents } from '../../../server/src/v2/position.js'
 
 export const PHASES = Object.freeze([['planned', 'Planned'], ['watching', 'Watching'], ['in_trade', 'In trade'], ['closed', 'Closed']])
 
@@ -60,9 +60,9 @@ export function openHeat(day) {
   for (const e of day?.events ?? []) {
     if (e.state !== 'in_trade' || !e.current) continue
     const pos = positionOf(e.fills ?? [])
-    if (!pos || pos.sell != null) continue
+    if (!pos || !(pos.openQty > 0)) continue
     trades += 1
-    cents += Math.max(0, Math.round((pos.buy - Number(e.current.stopPrice)) * pos.qty * 100))
+    cents += openRiskCents(pos, Number(e.current.stopPrice)) // shares still held × (average buy − get-out)
   }
   return { cents, trades, budgetLeftCents: day?.risk?.lossBudgetLeftCents ?? null }
 }

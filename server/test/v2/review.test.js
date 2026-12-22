@@ -15,7 +15,7 @@ describe('L2 review math', () => {
   it('measures planned vs actual slippage in cents per share and dollars', () => {
     const s = slippageOf({ entry: 100, stop: 99, goal: 102, buy: 100.06, sell: 98.95, qty: 100, riskPerShare: 1 })
     expect(s.entry).toEqual({ planned: 100, actual: 100.06, perShare: 0.06, cents: 600 })
-    expect(s.exit).toEqual({ planned: 99, actual: 98.95, perShare: 0.05, cents: 500 })
+    expect(s.exit).toEqual({ planned: 99, actual: 98.95, perShare: 0.05, cents: 500, shares: 100 })
     expect(slippageOf({ entry: 100, stop: 99, goal: 102, buy: 100, sell: 100.6, qty: 10, riskPerShare: 1 })).toMatchObject({ exitKind: 'manual', exit: null })
   })
   it('MFE/MAE come from the bars while the trade was open', () => {
