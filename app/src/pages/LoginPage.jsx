@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { submitTwoFactorLogin } from '../api/shellClient.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
@@ -24,8 +24,15 @@ export function LoginPage() {
   const [code, setCode] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const totpInputRef = useRef(null)
 
   const nextParam = params.get('next')
+
+  useEffect(() => {
+    if (challengeToken) {
+      totpInputRef.current?.focus()
+    }
+  }, [challengeToken])
 
   async function submitCredentials(e) {
     e.preventDefault()
@@ -83,15 +90,18 @@ export function LoginPage() {
             <label className="cd-field">
               <span className="cd-field-label">Verification code</span>
               <input
+                ref={totpInputRef}
                 type="text"
                 className="cd-input cd-totp-input"
                 autoComplete="one-time-code"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-totp-error' : undefined}
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
               />
             </label>
-            {error && <p className="cd-field-error" role="alert">{error}</p>}
+            {error && <p id="cd-totp-error" className="cd-field-error" role="alert">{error}</p>}
             <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
               {busy ? 'Checking…' : 'Verify and continue'}
             </button>
@@ -112,6 +122,8 @@ export function LoginPage() {
                 className="cd-input"
                 autoComplete="username"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-login-error' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
@@ -123,11 +135,13 @@ export function LoginPage() {
                 className="cd-input"
                 autoComplete="current-password"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-login-error' : undefined}
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
               />
             </label>
-            {error && <p className="cd-field-error" role="alert">{error}</p>}
+            {error && <p id="cd-login-error" className="cd-field-error" role="alert">{error}</p>}
             <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
               {busy ? 'Signing in…' : 'Sign in'}
             </button>

@@ -112,11 +112,15 @@ function moneyText(n) {
   return n.sizing.rewardCents != null ? `Risk ${money(n.sizing.riskCents)} to make ${money(n.sizing.rewardCents)}` : `Risk ${money(n.sizing.riskCents)}`
 }
 
-/** Live status while watching: time to the window, delayed prices, or the distance to the buy price. */
+/** Live status while watching: time to the window, feed state, or the distance to the buy price. */
 function liveStatus(n) {
   if (n.now < n.start) return { text: `Starts ${clock(n.start)}`, tone: 'muted' }
   if (n.now >= n.end) return { text: `Window closed ${clock(n.end)}`, tone: 'muted' }
-  if (!n.live || n.live.state !== 'LIVE' || n.live.price == null) return { text: 'Prices aren’t live — nothing will fire', tone: 'warn' }
+  if (n.live?.state === 'DELAYED') return { text: '15s delayed poll — alerts paused', tone: 'warn', pill: 'Delayed · 15s' }
+  if (n.live?.state === 'STALE') return { text: 'Feed is stale — not watching', tone: 'warn', pill: 'Stale feed' }
+  if (!n.live || n.live.state === 'NO_FEED' || n.live.state !== 'LIVE' || n.live.price == null) {
+    return { text: 'No live feed — not watching', tone: 'warn', pill: 'No feed' }
+  }
   const gap = n.entry - n.live.price
   if (gap > 0) return { text: `${money(Math.round(gap * 100))} away`, tone: 'live' }
   return { text: 'At the buy price', tone: 'live' }
@@ -188,7 +192,7 @@ export function explainBlock(input) {
     line1 = `Watching ${sym} for ${c.short}`
     const st = liveStatus(n)
     parts = [win, { key: 'status', text: st.text, tone: st.tone }, cash]
-    pill = st.tone === 'warn' ? { label: 'Prices delayed', tone: 'warn' } : { label: 'Watching', tone: 'live' }
+    pill = st.tone === 'warn' ? { label: st.pill ?? 'Prices delayed', tone: 'warn' } : { label: 'Watching', tone: 'live' }
   } else if (n.state === 'planned') {
     line1 = n.sizing.ok ? `${sym} · Ready: buy ${n.sizing.qty} shares on ${c.short}` : `${sym} · Plan: ${c.short}`
     pill = { label: 'Ready', tone: 'plain' }
@@ -291,7 +295,15 @@ export function headsUp(input) {
   const notes = []
   if (n.earlyClose && n.closeAt) notes.push(`Half day — the market closes at ${clock(n.closeAt)} ${zoneShortLabel()}.`)
   if (n.openAt && n.start < Date.parse(n.openAt) + 15 * 60_000) notes.push('Starts in the first 15 minutes after the open, when prices swing the most.')
-  if (n.marketOpen && n.live && n.live.state !== 'LIVE') notes.push('Prices are delayed right now — alerts won’t fire until they’re live.')
+  if (n.marketOpen && n.live && n.live.state !== 'LIVE') {
+    notes.push(
+      n.live.state === 'DELAYED'
+        ? '15-second delayed poll — alerts won’t fire until prices are live.'
+        : n.live.state === 'STALE'
+          ? 'Prices are stale right now — alerts won’t fire until they’re live.'
+          : 'No live price feed right now — alerts won’t fire until prices are live.'
+    )
+  }
   if (n.entry && n.stop && (n.entry - n.stop) / n.entry < 0.003) notes.push(`The get-out price is very close (${(((n.entry - n.stop) / n.entry) * 100).toFixed(1)}%) — normal wiggles can reach it.`)
   if (n.moving) notes.push('Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.')
   return notes

@@ -1,6 +1,7 @@
 import { setDisplayZone } from '../../../../server/src/v2/displayTime.js'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
+import { resetSessionCache } from '../../api/profileClient.js'
 import App from '../../App.jsx'
 
 const USER = { id: 'u1', email: 'owner@example.test', fullName: 'Owner' }
@@ -48,8 +49,8 @@ function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
   return calls
 }
 
-beforeEach(() => { window.history.replaceState(null, '', '/'); vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
-afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
+beforeEach(() => { resetSessionCache(); window.history.replaceState(null, '', '/'); vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
+afterEach(() => { resetSessionCache(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('v2 calendar shell', () => {
   it('shows sign-in when there is no session', async () => {
@@ -158,7 +159,7 @@ describe('v2 calendar shell', () => {
     fireEvent.click(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' }))
     const details = screen.getByRole('region', { name: 'Details' })
     expect(await within(details).findByText('SPY · Ready: buy 100 shares on a push back above Friday’s high, $600.00')).toBeInTheDocument()
-    expect(within(details).getByText('Buy at $600.00 · 100 shares')).toBeInTheDocument()
+    expect(within(details).getByText('Buy at $600.00 · 100 shares · 2.0R')).toBeInTheDocument()
     expect(within(details).getByRole('region', { name: 'Wait for this before you buy' })).toHaveTextContent('A trade above $600.00')
     expect(within(details).getByRole('region', { name: 'Why these numbers' })).toHaveTextContent('Why 100 shares?')
     fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))

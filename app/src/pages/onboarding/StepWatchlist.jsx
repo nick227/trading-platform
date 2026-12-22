@@ -27,6 +27,8 @@ export function StepWatchlist({
           className="cd-input cd-code-input"
           placeholder="Add symbol (e.g. COIN)"
           aria-label="Add symbol"
+          aria-invalid={Boolean(error)}
+          aria-describedby={error ? 'cd-watchlist-error' : undefined}
           value={newSymbol}
           onChange={(e) => setNewSymbol(e.target.value.toUpperCase())}
           onKeyDown={(e) => {
@@ -64,7 +66,7 @@ export function StepWatchlist({
         ))}
       </div>
 
-      <FeedbackNote tone="red" role="alert">{error}</FeedbackNote>
+      <FeedbackNote id="cd-watchlist-error" tone="red" role="alert">{error}</FeedbackNote>
 
       <div className="cd-row-between">
         <button type="button" className="cd-btn cd-btn-secondary" onClick={onBack}>

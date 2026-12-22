@@ -38,6 +38,8 @@ export function StepRiskCaps({
             max={50000}
             step={1}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={riskPerTrade}
             onChange={(e) => setRiskPerTrade(e.target.value)}
           />
@@ -51,6 +53,8 @@ export function StepRiskCaps({
             max={250000}
             step={1}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={dailyLossLimit}
             onChange={(e) => setDailyLossLimit(e.target.value)}
           />
@@ -63,6 +67,8 @@ export function StepRiskCaps({
             min={1}
             max={20}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={maxTradesPerDay}
             onChange={(e) => setMaxTradesPerDay(e.target.value)}
           />
@@ -75,6 +81,8 @@ export function StepRiskCaps({
             min={1}
             max={10}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={maxConsecutiveLosses}
             onChange={(e) => setMaxConsecutiveLosses(e.target.value)}
           />
@@ -87,6 +95,8 @@ export function StepRiskCaps({
             min={0}
             max={60}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={cooldownMinutes}
             onChange={(e) => setCooldownMinutes(e.target.value)}
           />
@@ -99,6 +109,8 @@ export function StepRiskCaps({
             min={0}
             max={60}
             required
+            aria-invalid={Boolean(error)}
+            aria-describedby={error ? 'cd-risk-error' : undefined}
             value={closeOutMinutes}
             onChange={(e) => setCloseOutMinutes(e.target.value)}
           />
@@ -106,7 +118,7 @@ export function StepRiskCaps({
       </div>
 
       <FeedbackNote tone="green">{summarySentence}</FeedbackNote>
-      <FeedbackNote tone="red" role="alert">{error}</FeedbackNote>
+      <FeedbackNote id="cd-risk-error" tone="red" role="alert">{error}</FeedbackNote>
 
       <div className="cd-row-between">
         <button type="button" className="cd-btn cd-btn-secondary" onClick={onBack}>

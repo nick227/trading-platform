@@ -12,7 +12,7 @@ import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 
 export function SettingsBillingPage() {
   usePageTitle('Billing')
-  const { data: summary, loading, error: loadError } = useShellQuery(getBillingSummary)
+  const { data: summary, loading, error: loadError, reload } = useShellQuery(getBillingSummary)
   const [selectedAttestation, setSelectedAttestation] = useState(null)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
@@ -77,7 +77,10 @@ export function SettingsBillingPage() {
           {loading ? (
             <p className="cd-muted cd-small tabular-nums">Loading…</p>
           ) : loadError && !summary ? (
-            <FeedbackNote tone="red" role="alert">{loadError}</FeedbackNote>
+            <div className="cd-stack-3">
+              <FeedbackNote tone="red" role="alert">{loadError}</FeedbackNote>
+              <div><button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => reload()}>Retry</button></div>
+            </div>
           ) : (
             <>
               <div className="cd-row-between">

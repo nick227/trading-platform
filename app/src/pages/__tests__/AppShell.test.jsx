@@ -1,7 +1,7 @@
-import { describe, it, expect, vi, afterEach } from 'vitest'
+import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
-import { logoutFromServer } from '../../api/profileClient.js'
+import { logoutFromServer, resetSessionCache } from '../../api/profileClient.js'
 import { buildApiUrl } from '../../api/shellClient.js'
 import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
@@ -62,7 +62,12 @@ function renderAt(path) {
   )
 }
 
+beforeEach(() => {
+  resetSessionCache()
+})
+
 afterEach(async () => {
+  resetSessionCache()
   await logoutFromServer().catch(() => {})
   window.localStorage.removeItem(WELCOME_DISMISSED_KEY)
   vi.restoreAllMocks()
@@ -589,5 +594,58 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
     renderAt('/schedule')
     expect(await screen.findByRole('banner')).toBeInTheDocument()
     await waitFor(() => expect(calls.filter((c) => c.key === 'POST /api/auth/welcome/dismiss').length).toBeGreaterThanOrEqual(1))
+  })
+})
+
+describe('audit cleanup polish', () => {
+  it('/status error fallback avoids alarming NO FEED default rows and offers Retry', async () => {
+    let fail = true
+    mockFetch({
+      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
+      'GET /api/public/status': () => (
+        fail
+          ? [{ error: 'Service down' }, 503]
+          : [{ data: { session: { date: '2026-12-22', state: 'Regular session' }, components: [{ name: 'Web App and API', state: 'Operational', note: 'Healthy' }], incidents: [] } }]
+      ),
+    })
+    renderAt('/status')
+    expect(await screen.findByText('Live status data could not be reached right now. Try again in a moment.')).toBeInTheDocument()
+    expect(screen.queryByText('NO FEED')).toBeNull()
+    expect(screen.getByText('US equity session (NYSE)')).toBeInTheDocument()
+    fail = false
+    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
+    expect(await screen.findByText('Operational')).toBeInTheDocument()
+  })
+
+  it('AccessDenied includes Back to desk and Sign out escape hatches', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ id: 'u-nonadmin', email: 'trader@example.test', fullName: 'Trader', role: 'USER', emailVerifiedAt: '2026-12-20T12:00:00Z', onboardingCompletedAt: '2026-12-20T12:05:00Z', welcomeDismissedAt: '2026-12-20T12:10:00Z' }] })
+    renderAt('/admin')
+    expect(await screen.findByRole('heading', { name: 'Access denied' })).toBeInTheDocument()
+    expect(screen.getByRole('link', { name: 'Back to desk' })).toHaveAttribute('href', '/schedule')
+    expect(screen.getByRole('button', { name: 'Sign out' })).toBeInTheDocument()
+  })
+
+  it('LoginPage auto-focuses the 2FA verification code input', async () => {
+    mockFetch({
+      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
+      'POST /api/auth/login': () => [{ requiresTwoFactor: true, challengeToken: 'tok-123' }],
+    })
+    renderAt('/login')
+    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'trader@example.test' } })
+    fireEvent.change(screen.getByLabelText('Password'), { target: { value: 'supersecret123' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Sign in' }))
+    const codeInput = await screen.findByLabelText('Verification code')
+    await waitFor(() => expect(codeInput).toHaveFocus())
+  })
+
+  it('PublicLayout mobile menu restores focus to Menu toggle on Escape', async () => {
+    mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
+    renderAt('/')
+    const toggle = await screen.findByRole('button', { name: 'Menu' })
+    fireEvent.click(toggle)
+    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull()
+    expect(toggle).toHaveFocus()
   })
 })

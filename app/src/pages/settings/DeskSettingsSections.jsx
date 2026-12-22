@@ -189,12 +189,16 @@ export function WatchlistSection({ settings, onSaved }) {
 export function DeskAlertToggles({ settings, onSaved }) {
   const p = settings.preferences
   const { busy, error, run } = useSave()
+  const notifBlocked = typeof window !== 'undefined' && window.Notification?.permission === 'denied'
   const save = async (changes) => { if (await run(() => putV2('/v2/settings/preferences', changes))) onSaved() }
   return (
     <section className="cd-section cd-stack-3" aria-label="While the desk is open">
       <h2 className="cd-section-title">While the desk is open</h2>
       <label className="cd-checkbox-row"><input type="checkbox" checked={p.soundEnabled} disabled={busy} onChange={(e) => save({ soundEnabled: e.target.checked })} /> <span>Chime when an alert fires</span></label>
-      <label className="cd-checkbox-row"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> <span>Browser notification when an alert fires</span></label>
+      <div className="cd-row-wrap">
+        <label className="cd-checkbox-row"><input type="checkbox" checked={p.browserNotifications} disabled={busy} onChange={(e) => save({ browserNotifications: e.target.checked })} /> <span>Browser notification when an alert fires</span></label>
+        {notifBlocked && <span className="cd-small cd-muted">Blocked in browser settings.</span>}
+      </div>
       {error && <p className="cd-field-error" role="alert">{error}</p>}
     </section>
   )

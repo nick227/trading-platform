@@ -28,6 +28,12 @@
   gap: var(--space-4);
 }
 
+.cd-lifecycle-scroll {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
 .cd-lifecycle-svg {
   width: 100%;
   height: auto;
@@ -77,5 +83,11 @@
 
   .cd-welcome-actions .cd-btn-primary {
     width: 100%;
+  }
+}
+
+@media (max-width: 640px) {
+  .cd-lifecycle-svg {
+    min-width: 520px;
   }
 }

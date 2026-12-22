@@ -54,11 +54,13 @@ export function ForgotPasswordPage() {
                 className="cd-input"
                 autoComplete="email"
                 required
+                aria-invalid={Boolean(error)}
+                aria-describedby={error ? 'cd-forgot-error' : undefined}
                 value={email}
                 onChange={(e) => setEmail(e.target.value)}
               />
             </label>
-            {error && <p className="cd-field-error" role="alert">{error}</p>}
+            {error && <p id="cd-forgot-error" className="cd-field-error" role="alert">{error}</p>}
             <button type="submit" className="cd-btn cd-btn-primary cd-btn-block" disabled={busy}>
               {busy ? 'Sending…' : 'Send reset link'}
             </button>

@@ -38,9 +38,9 @@ export function AboutPage() {
           </section>
 
           <section className="cd-section cd-stack-4" aria-labelledby="scope-heading">
-            <h2 id="scope-heading" className="cd-section-title">Scope and beta rollout</h2>
+            <h2 id="scope-heading" className="cd-section-title">Scope and closed beta</h2>
             <p className="cd-small">
-              Version 1 does not replace full charting platforms, display confidence percentages on setups or AI outputs, publish raw-dollar leaderboards, place live brokerage orders, or place core risk limits behind a paywall. Additional workflow features—including Process Calendar Dots (Clean, Minor slip, Rule break), the Tilt Tax Ledger, server-side push alerts (Web Push, Discord, or Telegram), and optional morning and evening check-ins—are rolling out during the closed beta.
+              Version 1 does not replace full charting platforms, display confidence percentages on setups or AI outputs, publish raw-dollar leaderboards, place live brokerage orders, or place core risk limits behind a paywall. Included in the closed beta: Process Calendar Dots (Clean, Minor slip, Rule break), the Tilt Tax Ledger, partial-exit fill tracking, server-side push and webhook alerts (Web Push, Discord, or Telegram), and optional morning and evening check-ins.
             </p>
             <div>
               <Link to="/request-access" className="cd-btn cd-btn-primary">

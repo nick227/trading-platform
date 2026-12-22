@@ -182,4 +182,119 @@ describe('held risk bar', () => {
     expect(container.textContent).toContain('+$13.20 locked in at $612.50')
     expect(container.textContent).toContain('Bought at $612.10 · 33 shares')
   })
+
+  it('shows R-multiple on planned RiskRewardBar', async () => {
+    const { RiskRewardBar } = await import('../DecisionSheet.jsx')
+    const { container } = render(<RiskRewardBar entry={100} stop={99} goal={102} riskCents={10000} />)
+    expect(container.textContent).toContain('Buy at $100.00 · 100 shares · 2.0R')
+  })
+})
+
+describe('Report #5 safety & honest failures', () => {
+  const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 100.4 } }
+  const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {} }
+
+  it('renders promoted non-note cautions above Copy order', () => {
+    const cautions = [
+      { key: 'earnings', source: 'earnings', level: 'high', text: 'Earnings tomorrow' },
+      { key: 'tight_stop', source: 'bars', level: 'watch', text: 'Stop is tight' },
+    ]
+    render(
+      <TradeSection
+        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
+        input={input}
+        day={day}
+        actions={{}}
+        cautions={cautions}
+      />
+    )
+    const banner = screen.getByRole('list', { name: 'Cautions before ordering' })
+    expect(banner).toHaveTextContent('Earnings tomorrow')
+    expect(banner).toHaveTextContent('Stop is tight')
+    const copyBtn = screen.getByRole('button', { name: 'Copy order' })
+    expect(banner.compareDocumentPosition(copyBtn) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+  })
+
+  it('renames Undo last entry to Undo buy/sale fill with inline two-step confirm', async () => {
+    const undoFill = vi.fn(async () => {})
+    const buyEvent = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
+    const { rerender } = render(<TradeSection event={buyEvent} input={input} day={day} actions={{ undoFill }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo buy fill' }))
+    expect(screen.getByRole('group', { name: 'Confirm undo buy fill' })).toHaveTextContent('Remove last buy fill (100 at $100.00)?')
+    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
+    expect(undoFill).not.toHaveBeenCalled()
+
+    const sellEvent = {
+      ...buyEvent,
+      state: 'done',
+      fills: [...buyEvent.fills, { side: 'sell', price: 102, qty: 100, filledAt: '2026-12-21T15:00:00Z' }],
+    }
+    rerender(<TradeSection event={sellEvent} input={input} day={day} actions={{ undoFill }} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Undo sale fill' }))
+    expect(screen.getByRole('group', { name: 'Confirm undo sale fill' })).toHaveTextContent('Remove last sale fill (100 at $102.00)?')
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove fill' })) })
+    expect(undoFill).toHaveBeenCalledWith('e1')
+  })
+
+  it('CopyButton shows honest failure message when clipboard write fails', async () => {
+    const { CopyButton } = await import('../alerts.jsx')
+    const orig = navigator.clipboard
+    Object.defineProperty(navigator, 'clipboard', {
+      configurable: true,
+      value: { writeText: vi.fn(async () => { throw new Error('denied') }) },
+    })
+    try {
+      render(<CopyButton text="BUY 10 SPY" label="Copy order" />)
+      await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Copy order' })) })
+      expect(screen.getByRole('button', { name: 'Copy failed — select text' })).toBeInTheDocument()
+    } finally {
+      Object.defineProperty(navigator, 'clipboard', { configurable: true, value: orig })
+    }
+  })
+
+  it('DecisionSheet confirms Pause watching near trigger and explains disabled Save changes', async () => {
+    const { DecisionSheet } = await import('../DecisionSheet.jsx')
+    const setState = vi.fn(async () => {})
+    const nearDay = {
+      ...day,
+      marketOpen: true,
+      feed: { symbols: [{ symbol: 'NVDA', state: 'LIVE', lastPrice: 99.8 }] },
+    }
+    const watchingEvent = {
+      id: 'e1',
+      symbol: 'NVDA',
+      kind: 'trade',
+      state: 'watching',
+      windowStartAt: '2026-12-21T14:35:00Z',
+      windowEndAt: '2026-12-21T16:30:00Z',
+      fills: [],
+      current: {
+        id: 'v1',
+        entryPrice: '100.00',
+        stopPrice: '99.00',
+        goalPrice: '102.00',
+        windowStartAt: '2026-12-21T14:35:00Z',
+        windowEndAt: '2026-12-21T16:30:00Z',
+        sizedQty: 100,
+        author: 'user',
+        version: 1,
+      },
+    }
+    const { unmount } = render(<DecisionSheet day={nearDay} event={watchingEvent} actions={{ setState }} showChart={false} showReview={false} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))
+    expect(screen.getByRole('group', { name: 'Confirm pause watching' })).toHaveTextContent('NVDA is near your buy price ($99.80). Pause watching?')
+    fireEvent.click(screen.getByRole('button', { name: 'Keep watching' }))
+    expect(setState).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pause' })) })
+    expect(setState).toHaveBeenCalledWith('e1', 'planned')
+    unmount()
+
+    const plannedEvent = { ...watchingEvent, state: 'planned' }
+    render(<DecisionSheet day={nearDay} event={plannedEvent} actions={{ edit: vi.fn() }} showChart={false} showReview={false} />)
+    fireEvent.change(screen.getByLabelText('Get out if it drops to'), { target: { value: '105' } })
+    const saveBtn = screen.getByRole('button', { name: 'Save changes' })
+    expect(saveBtn).toBeDisabled()
+    expect(screen.getByText('Get out price must be below the buy price')).toBeInTheDocument()
+  })
 })

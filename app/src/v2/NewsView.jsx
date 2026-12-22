@@ -21,6 +21,12 @@ function Backdrop({ day, backdrop }) {
     <section className="news-side" aria-label="Market backdrop">
       <h3>Market backdrop</h3>
       {backdrop.loading && !backdrop.data ? <p className="muted small">Loading…</p>
+        : backdrop.error && !backdrop.data ? (
+          <div className="retry-row">
+            <p className="muted small">Daily history isn’t available right now.</p>
+            <button type="button" className="btn ghost small" onClick={() => backdrop.reload()}>Retry</button>
+          </div>
+        )
         : !rows.some((r) => r.previousClose != null) ? <p className="muted small">Daily history isn’t available right now.</p>
           : (
             <table className="backdrop">
@@ -58,6 +64,12 @@ function Releases({ backdrop }) {
     <section className="news-side" aria-label="Scheduled releases">
       <h3>Scheduled releases</h3>
       {backdrop.loading && !backdrop.data ? <p className="muted small">Loading…</p>
+        : backdrop.error && !backdrop.data ? (
+          <div className="retry-row">
+            <p className="muted small">Couldn’t load the releases calendar.</p>
+            <button type="button" className="btn ghost small" onClick={() => backdrop.reload()}>Retry</button>
+          </div>
+        )
         : !macro?.items?.length ? <p className="muted small">Nothing scheduled in the next 45 days{macro ? '' : ' (couldn’t load the calendar)'}.</p>
           : (
             <ul className="earnings-list releases">
@@ -128,7 +140,12 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
       <div className="news-layout">
         <div className="news-body" aria-label="Headlines">
           {news.loading && !news.data ? <p className="muted">Checking headlines…</p>
-            : news.error && !news.data ? <p className="muted">Couldn’t check headlines just now.</p>
+            : news.error && !news.data ? (
+              <div className="retry-row">
+                <p className="muted">Couldn’t check headlines just now.</p>
+                <button type="button" className="btn ghost small" onClick={() => news.reload()}>Retry</button>
+              </div>
+            )
               : items.length === 0 ? <p className="empty-hint">No {scope === 'all' ? 'desk' : ticker} headlines in the last {hours} hours.</p>
                 : (
                   <ul className="news-reader">{items.map((n) => {

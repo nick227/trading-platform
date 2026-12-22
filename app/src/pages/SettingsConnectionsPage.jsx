@@ -42,7 +42,7 @@ function isExpiringSoon(iso) {
 
 export function SettingsConnectionsPage() {
   usePageTitle('Connections')
-  const { data, loading, error: loadError, setData } = useShellQuery(listConnections)
+  const { data, loading, error: loadError, reload, setData } = useShellQuery(listConnections)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [busyId, setBusyId] = useState(null)
@@ -161,7 +161,14 @@ export function SettingsConnectionsPage() {
         </div>
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
-        {(error || loadError) && <FeedbackNote tone="red" role="alert">{error || loadError}</FeedbackNote>}
+        {(error || loadError) && (
+          <div className="cd-stack-3">
+            <FeedbackNote tone="red" role="alert">{error || loadError}</FeedbackNote>
+            {loadError && !data && (
+              <div><button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => reload()}>Retry</button></div>
+            )}
+          </div>
+        )}
 
         <section className="cd-section cd-stack-2" aria-labelledby="quotes-heading">
           <h2 id="quotes-heading" className="cd-section-title">Live quotes (isolated per user)</h2>

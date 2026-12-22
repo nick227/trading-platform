@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Link, NavLink, useLocation, useNavigate } from 'react-router-dom'
 import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useShellAuth } from './shellAuthContext.js'
@@ -21,6 +21,21 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
   // Keying menu open state to the active pathname closes the drawer automatically on route changes.
   const [menuPath, setMenuPath] = useState(null)
   const menuOpen = menuPath === location.pathname
+  const toggleRef = useRef(null)
+  const navRef = useRef(null)
+  const wasOpenOnPathRef = useRef(null)
+
+  useEffect(() => {
+    if (menuOpen) {
+      wasOpenOnPathRef.current = location.pathname
+      navRef.current?.querySelector('a, button')?.focus()
+      return
+    }
+    if (wasOpenOnPathRef.current === location.pathname) {
+      toggleRef.current?.focus()
+    }
+    wasOpenOnPathRef.current = null
+  }, [menuOpen, location.pathname])
 
   useEffect(() => {
     if (!menuOpen) return undefined
@@ -68,6 +83,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
             )}
           </div>
           <button
+            ref={toggleRef}
             type="button"
             className="cd-btn cd-btn-secondary cd-btn-sm cd-nav-toggle"
             aria-expanded={menuOpen}
@@ -79,7 +95,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
         </div>
       </header>
       {menuOpen && (
-        <nav id="cd-mobile-nav" className="cd-mobile-menu" aria-label="Mobile navigation">
+        <nav ref={navRef} id="cd-mobile-nav" className="cd-mobile-menu" aria-label="Mobile navigation">
           {NAV_LINKS.map((item) => (
             <NavLink
               key={item.to}

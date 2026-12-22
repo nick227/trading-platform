@@ -43,8 +43,8 @@ export { SETUP_NAMES, setupName } from '../../../server/src/v2/copyTokens.js'
 export const FEED_LABEL = Object.freeze({ LIVE: 'LIVE', DELAYED: 'DELAYED', STALE: 'STALE', NO_FEED: 'NO FEED' })
 export const FEED_SENTENCE = Object.freeze({
   LIVE: 'Live prices',
-  DELAYED: 'Prices are a few seconds behind',
-  STALE: 'Prices are delayed — not watching',
+  DELAYED: '15-second delayed poll — not watching',
+  STALE: 'Prices are stale — not watching',
   NO_FEED: 'No live prices — not watching',
 })
 

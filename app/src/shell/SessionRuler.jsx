@@ -20,9 +20,10 @@ export function SessionRuler() {
 
   return (
     <figure className="cd-ruler" aria-label="Regular market session ruler from 9:30 to 16:00 Eastern Time">
+      <div className="cd-ruler-scroll">
       <svg
         className="cd-ruler-svg"
-        viewBox="0 0 480 220"
+        viewBox="0 0 480 226"
         role="img"
         aria-label="Session timeline showing an active window disc and a quiet sit-out band between 9:30 and 16:00 ET"
       >
@@ -98,11 +99,11 @@ export function SessionRuler() {
               />
               <text
                 x={x}
-                y="196"
+                y="198"
                 textAnchor="middle"
                 fill="var(--text-muted)"
                 fontFamily="var(--font-mono)"
-                fontSize="11"
+                fontSize="12"
               >
                 {tick.label}
               </text>
@@ -119,7 +120,7 @@ export function SessionRuler() {
           textAnchor="end"
           fill="var(--text-muted)"
           fontFamily="var(--font-mono)"
-          fontSize="10"
+          fontSize="11.5"
         >
           15:55 close-out
         </text>
@@ -131,7 +132,7 @@ export function SessionRuler() {
           textAnchor="middle"
           fill="var(--accent-green)"
           fontFamily="var(--font-mono)"
-          fontSize="11"
+          fontSize="12"
         >
           active window
         </text>
@@ -141,7 +142,7 @@ export function SessionRuler() {
           textAnchor="middle"
           fill="var(--state-amber)"
           fontFamily="var(--font-mono)"
-          fontSize="11"
+          fontSize="12"
         >
           sit out
         </text>
@@ -151,11 +152,12 @@ export function SessionRuler() {
           textAnchor="end"
           fill="var(--text-muted)"
           fontFamily="var(--font-mono)"
-          fontSize="11"
+          fontSize="12"
         >
           ET
         </text>
       </svg>
+      </div>
       <figcaption className="cd-ruler-legend">
         <span className="cd-status">
           <span className="cd-dot cd-dot-green" aria-hidden="true" />

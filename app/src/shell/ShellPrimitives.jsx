@@ -32,7 +32,7 @@ export function StatusBadge({ state, tone }) {
   )
 }
 
-export function FeedbackNote({ tone = 'neutral', role, children }) {
+export function FeedbackNote({ id, tone = 'neutral', role, children }) {
   if (!children) return null
   const cls =
     tone === 'green'
@@ -43,7 +43,7 @@ export function FeedbackNote({ tone = 'neutral', role, children }) {
           ? 'cd-note cd-note-red'
           : 'cd-note'
   return (
-    <p className={cls} role={role}>
+    <p id={id} className={cls} role={role}>
       {children}
     </p>
   )

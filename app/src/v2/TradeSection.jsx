@@ -2,6 +2,7 @@
 // record make the day's P&L, trade count, loss limit, losing streak and step-back true.
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
+import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { orderTicket, positionOf, money, price as px } from '../../../server/src/v2/explain.js'
 import { CopyButton } from './alerts.jsx'
 import { useAction } from './actionsUi.jsx'
@@ -130,8 +131,12 @@ function MoveStop({ event, pos, stop, actions }) {
   )
 }
 
-export function TradeSection({ event, input, day, actions, flash }) {
+export function TradeSection({ event, input, day, actions, flash, cautions = [] }) {
   const { busy, error, run } = useAction()
+  const fillsCount = (event?.fills ?? []).length
+  const undoKey = `${event?.id ?? ''}:${fillsCount}`
+  const [confirmUndoFor, setConfirmUndoFor] = useState(null)
+  const confirmUndo = confirmUndoFor === undoKey
   if (!event || event.kind !== 'trade') return null
   const today = day?.session === day?.today
   const pos = positionOf(event.fills ?? [], Number(input.entry), Number(input.riskStop ?? input.stop))
@@ -145,9 +150,18 @@ export function TradeSection({ event, input, day, actions, flash }) {
     : cooldownText
       ? `${cooldownText} — pause before placing a new order.`
       : null
-  const undo = (event.fills ?? []).length > 0 && today && (
-    <button type="button" className="btn ghost small" disabled={busy} onClick={() => run(() => actions.undoFill(event.id))}>Undo last entry</button>
-  )
+  const lastFill = (event.fills ?? []).at(-1)
+  const lastSide = lastFill?.side === 'sell' ? 'sale' : 'buy'
+  const undoLabel = `Undo ${lastSide} fill`
+  const undo = fillsCount > 0 && today && (confirmUndo ? (
+    <div className="inline-confirm" role="group" aria-label={`Confirm ${undoLabel.toLowerCase()}`}>
+      <span className="small">Remove last {lastSide} fill ({lastFill?.qty} at {px(lastFill?.price)})?</span>
+      <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmUndoFor(null)}>Keep</button>
+      <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.undoFill(event.id); setConfirmUndoFor(null) })}>Remove fill</button>
+    </div>
+  ) : (
+    <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmUndoFor(undoKey)}>{undoLabel}</button>
+  ))
   if (!canBuy && !pos) return null
   return (
     <section id="sheet-trade" className={`card trade-card${flash === 'trade' ? ' flash' : ''}`} aria-label="Your trade">
@@ -160,6 +174,16 @@ export function TradeSection({ event, input, day, actions, flash }) {
           })()}
           {practiceOnly && <p className="muted small practice-note">Practice only — Long Shot ideas stay off your broker. Record a practice buy here if you want to follow it.</p>}
           {lockBanner && <p className="budget-warn small" role="alert">{lockBanner}</p>}
+          {cautions.length > 0 && (
+            <ul className="caution-banner" aria-label="Cautions before ordering">
+              {cautions.map((c) => (
+                <li key={c.key} className={`caution-line caution-${c.level}`}>
+                  <span className="caution-source">{sourceLabel(c.source)}</span>{' '}
+                  <span>{c.text}</span>
+                </li>
+              ))}
+            </ul>
+          )}
           {ticket && !practiceOnly && (
             <div className="ticket">
               <pre>{ticket.text}</pre>

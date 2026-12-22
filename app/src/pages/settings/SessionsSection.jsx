@@ -3,7 +3,7 @@ import { listSessions, revokeSession, revokeOtherSessions } from '../../api/shel
 import { useShellQuery } from '../../shell/useShellHelpers.js'
 
 export function SessionsSection() {
-  const { data, loading, error, setData } = useShellQuery(listSessions)
+  const { data, loading, error, reload, setData } = useShellQuery(listSessions)
   const [actionError, setActionError] = useState(null)
   const sessions = Array.isArray(data?.sessions) ? data.sessions : Array.isArray(data) ? data : []
 
@@ -41,7 +41,14 @@ export function SessionsSection() {
           Sign out other devices
         </button>
       </div>
-      {(actionError || error) && <p className="cd-field-error" role="alert">{actionError || error}</p>}
+      {(actionError || error) && (
+        <div className="cd-row-wrap">
+          <p className="cd-field-error" role="alert">{actionError || error}</p>
+          {error && !data && (
+            <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => reload()}>Retry</button>
+          )}
+        </div>
+      )}
       <div className="cd-table-wrap">
         <table className="cd-table">
           <thead>

@@ -218,7 +218,11 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
       )}
       <form className="ai-input" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ message: text.trim() }) }}>
         <input placeholder="Ask or paste news…" value={text} onChange={(e) => setText(e.target.value)} disabled={!enabled || Boolean(sending)} aria-label="Ask or paste news" />
-        <button type="submit" className="btn ghost" disabled={!enabled || Boolean(sending) || !text.trim()} aria-label="Send">➤</button>
+        <button type="submit" className="btn ghost" disabled={!enabled || Boolean(sending) || !text.trim()} aria-label="Send">
+          <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M2.5 8h10.5M9 4l4 4-4 4" />
+          </svg>
+        </button>
       </form>
     </section>
   )
