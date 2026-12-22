@@ -1,18 +1,20 @@
 import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
+import { PageHeader } from '../shell/ShellPrimitives.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function DisclosuresPage() {
+  usePageTitle('Methodology')
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad">
         <article className="cd-container-640 cd-stack-8">
-          <header className="cd-stack-3">
-            <p className="cd-label-mono">Methodology and disclosures</p>
-            <h1 className="cd-page-title">How data, setups, and boundaries work.</h1>
-            <p className="cd-muted">
-              Plain-English description of what {BRAND.name} provides, what it does not provide, and which items remain under review by securities counsel prior to public launch.
-            </p>
-          </header>
+          <PageHeader
+            eyebrow="Methodology and disclosures"
+            title="How data, setups, and boundaries work."
+            description={`Plain-English description of what ${BRAND.name} provides, what it does not provide, and which items remain under review by securities counsel prior to public launch.`}
+            containerClassName="cd-stack-3"
+          />
 
           <nav className="cd-anchor-nav" aria-label="Page sections">
             <a href="#not">What it is not</a>

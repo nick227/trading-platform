@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react'
+import { useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import {
   getBillingSummary,
@@ -6,27 +6,19 @@ import {
   createCheckoutSession,
   createBillingPortal,
 } from '../api/shellClient.js'
+import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
+import { PageHeader, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 
 export function SettingsBillingPage() {
-  const [summary, setSummary] = useState(null)
-  const [attestation, setAttestation] = useState('none')
+  usePageTitle('Billing')
+  const { data: summary, loading } = useShellQuery(getBillingSummary)
+  const [selectedAttestation, setSelectedAttestation] = useState(null)
   const [message, setMessage] = useState(null)
   const [error, setError] = useState(null)
   const [busy, setBusy] = useState(false)
 
-  useEffect(() => {
-    let active = true
-    getBillingSummary()
-      .then((res) => {
-        if (!active) return
-        setSummary(res)
-        if (res?.marketDataAttestation) setAttestation(res.marketDataAttestation)
-      })
-      .catch(() => {})
-    return () => { active = false }
-  }, [])
-
+  const attestation = selectedAttestation ?? summary?.marketDataAttestation ?? 'none'
   const plan = summary?.plan ?? 'BETA'
   const isBeta = plan === 'BETA'
   const aiSpentCents = summary?.aiUsage?.spentCents ?? 0
@@ -73,55 +65,58 @@ export function SettingsBillingPage() {
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <header className="cd-stack-2">
-          <p className="cd-label-mono">Settings</p>
-          <h1 className="cd-page-title">Billing</h1>
-          <p className="cd-muted cd-small">
-            Plan details, Ask AI monthly usage cap, and market data subscriber status.
-          </p>
-        </header>
+        <PageHeader
+          eyebrow="Settings"
+          title="Billing"
+          description="Plan details, Ask AI monthly usage cap, and market data subscriber status."
+          containerClassName="cd-stack-2"
+        />
 
         <section className="cd-section cd-stack-4" aria-labelledby="plan-heading">
           <h2 id="plan-heading" className="cd-section-title">Current plan</h2>
-          <div className="cd-row-between">
-            <div className="cd-stack-2">
-              <p className="cd-price-figure">
-                {isBeta ? '$0 / month' : `${BRAND.plannedMonthlyPrice} / month`}
-              </p>
-              <p className="cd-small cd-muted">
-                {isBeta
-                  ? 'Closed beta access. No card is required.'
-                  : 'Flat monthly subscription. Access continues through the end of your billing period if cancelled.'}
-              </p>
-            </div>
-            <span className="cd-tag">{isBeta ? 'Closed beta' : 'Active'}</span>
-          </div>
-          {summary?.endsAt && (
-            <p className="cd-small cd-muted tabular-nums">
-              Current period ends: {summary.endsAt}
-            </p>
+          {loading ? (
+            <p className="cd-muted cd-small tabular-nums">Loading…</p>
+          ) : (
+            <>
+              <div className="cd-row-between">
+                <div className="cd-stack-2">
+                  <p className="cd-price-figure">
+                    {isBeta ? '$0 / month' : `${BRAND.plannedMonthlyPrice} / month`}
+                  </p>
+                  <p className="cd-small cd-muted">
+                    {isBeta
+                      ? 'Closed beta access. No card is required.'
+                      : 'Flat monthly subscription. Access continues through the end of your billing period if cancelled.'}
+                  </p>
+                </div>
+                <span className="cd-tag">{isBeta ? 'Closed beta' : 'Active'}</span>
+              </div>
+              {summary?.endsAt && (
+                <p className="cd-small cd-muted tabular-nums">Current period ends: {summary.endsAt}</p>
+              )}
+              <div className="cd-row">
+                {isBeta ? (
+                  <button type="button" className="cd-btn cd-btn-secondary" onClick={onOpenCheckout}>
+                    Manage future subscription
+                  </button>
+                ) : (
+                  <button type="button" className="cd-btn cd-btn-secondary" onClick={onOpenPortal}>
+                    Open billing portal
+                  </button>
+                )}
+              </div>
+            </>
           )}
-          <div className="cd-row">
-            {isBeta ? (
-              <button type="button" className="cd-btn cd-btn-secondary" onClick={onOpenCheckout}>
-                Manage future subscription
-              </button>
-            ) : (
-              <button type="button" className="cd-btn cd-btn-secondary" onClick={onOpenPortal}>
-                Open billing portal
-              </button>
-            )}
-          </div>
-          <p className="cd-note">
+          <FeedbackNote>
             Flat monthly software fee only. Zero commissions, zero payment for order flow, and zero per-trade fees.
-          </p>
+          </FeedbackNote>
         </section>
 
         <section className="cd-section cd-stack-3" aria-labelledby="ai-usage-heading">
           <div className="cd-row-between">
             <h2 id="ai-usage-heading" className="cd-section-title">Ask AI monthly usage</h2>
             <span className="tabular-nums cd-small">
-              ${(aiSpentCents / 100).toFixed(2)} / ${(aiCapCents / 100).toFixed(2)}
+              {loading ? '—' : `$${(aiSpentCents / 100).toFixed(2)} / $${(aiCapCents / 100).toFixed(2)}`}
             </span>
           </div>
           <div className="cd-meter-track" role="progressbar" aria-valuenow={aiPct} aria-valuemin={0} aria-valuemax={100}>
@@ -143,13 +138,17 @@ export function SettingsBillingPage() {
           <form className="cd-stack-4" onSubmit={onSaveAttestation}>
             <label className="cd-field">
               <span className="cd-field-label">Subscriber classification</span>
-              <select className="cd-select" value={attestation} onChange={(e) => setAttestation(e.target.value)}>
+              <select
+                className="cd-select"
+                value={attestation}
+                onChange={(e) => setSelectedAttestation(e.target.value)}
+              >
                 <option value="none">Not declared yet</option>
                 <option value="non_professional">Non-Professional (personal investing only)</option>
                 <option value="professional">Professional (commercial or registered use)</option>
               </select>
             </label>
-            {message && <p className="cd-note cd-note-green">{message}</p>}
+            <FeedbackNote tone="green">{message}</FeedbackNote>
             {error && <p className="cd-field-error" role="alert">{error}</p>}
             <div>
               <button type="submit" className="cd-btn cd-btn-secondary" disabled={busy}>

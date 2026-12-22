@@ -1,10 +1,13 @@
 import { useEffect, useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { verifyEmailToken, resendVerificationEmail } from '../api/shellClient.js'
-import { useShellAuth, isOnboardingComplete } from '../shell/shellAuth.jsx'
+import { useShellAuth } from '../shell/shellAuthContext.js'
+import { isOnboardingComplete } from '../shell/authUtils.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function VerifyEmailPage() {
+  usePageTitle('Verify email')
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { user, refreshUser } = useShellAuth()

@@ -2,6 +2,7 @@ import { useState } from 'react'
 import { Link } from 'react-router-dom'
 import { submitWaitlist } from '../api/shellClient.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 const BROKERS = [
   'Schwab / thinkorswim',
@@ -30,6 +31,7 @@ const HOURS = [
 ]
 
 export function RequestAccessPage() {
+  usePageTitle('Request access')
   const [email, setEmail] = useState('')
   const [primaryBroker, setPrimaryBroker] = useState('')
   const [topRuleHelp, setTopRuleHelp] = useState('')

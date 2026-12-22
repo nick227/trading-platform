@@ -1,5 +1,6 @@
 import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 const SECTIONS = [
   {
@@ -29,6 +30,7 @@ const SECTIONS = [
 ]
 
 export function PrivacyPage() {
+  usePageTitle('Privacy')
   return (
     <PublicLayout>
       <div className="cd-container-1120 cd-page-pad">

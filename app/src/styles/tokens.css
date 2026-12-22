@@ -4,7 +4,8 @@
  */
 
 :root,
-[data-theme="light"] {
+[data-theme="light"],
+[data-shell-theme="light"] {
   --bg-canvas: #F6F7F5;
   --bg-surface: #FFFFFF;
   --bg-subtle: #EEF0EC;
@@ -28,7 +29,7 @@
   --state-red-soft: rgba(153, 27, 27, 0.08);
 
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
-  --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, monospace;
+  --font-mono: 'IBM Plex Mono', 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
   --text-display: clamp(2.5rem, 5vw, 4.25rem);
   --text-title: clamp(1.75rem, 3vw, 2.25rem);
@@ -42,6 +43,7 @@
   --tracking-title: -0.03em;
   --tracking-h2: -0.015em;
   --tracking-label: 0.02em;
+  --tracking-mono: -0.01em;
 
   --leading-display: 1.04;
   --leading-title: 1.15;
@@ -79,7 +81,8 @@
   --container-420: 420px;
 }
 
-[data-theme="dark"] {
+[data-theme="dark"],
+[data-shell-theme="dark"] {
   --bg-canvas: #101211;
   --bg-surface: #161917;
   --bg-subtle: #1D211E;

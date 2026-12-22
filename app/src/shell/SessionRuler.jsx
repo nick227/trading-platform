@@ -1,14 +1,23 @@
-// Quiet geometric intraday ruler (9:30–16:00 ET). Uses CSS custom properties only (zero raw hex values).
-const TICKS = [
-  { label: '09:30', x: 30, major: true },
-  { label: '11:00', x: 130, major: true },
-  { label: '12:30', x: 230, major: true },
-  { label: '14:00', x: 330, major: true },
-  { label: '15:55', x: 420, major: false },
-  { label: '16:00', x: 450, major: true },
-]
+import {
+  TRACK_START_X,
+  TRACK_END_X,
+  MAJOR_TICKS,
+  MINOR_TICK_MINUTES,
+  CLOSE_OUT_MINUTE,
+  ACTIVE_WINDOW_MINUTE,
+  SIT_OUT_START_MINUTE,
+  SIT_OUT_END_MINUTE,
+  xForMinute,
+} from './sessionRulerMath.js'
 
+// Quiet geometric intraday ruler (09:30–16:00 ET). Linear scale, CSS custom properties only.
 export function SessionRuler() {
+  const activeX = xForMinute(ACTIVE_WINDOW_MINUTE)
+  const sitOutStartX = xForMinute(SIT_OUT_START_MINUTE)
+  const sitOutWidth = xForMinute(SIT_OUT_END_MINUTE) - sitOutStartX
+  const sitOutCenterX = sitOutStartX + sitOutWidth / 2
+  const closeOutX = xForMinute(CLOSE_OUT_MINUTE)
+
   return (
     <figure className="cd-ruler" aria-label="Regular market session ruler from 9:30 to 16:00 Eastern Time">
       <svg
@@ -37,14 +46,14 @@ export function SessionRuler() {
         </defs>
 
         {/* Quiet outer guides */}
-        <line x1="30" y1="36" x2="30" y2="176" stroke="var(--border-hairline)" strokeWidth="1" />
-        <line x1="450" y1="36" x2="450" y2="176" stroke="var(--border-hairline)" strokeWidth="1" />
+        <line x1={TRACK_START_X} y1="36" x2={TRACK_START_X} y2="176" stroke="var(--border-hairline)" strokeWidth="1" />
+        <line x1={TRACK_END_X} y1="36" x2={TRACK_END_X} y2="176" stroke="var(--border-hairline)" strokeWidth="1" />
 
-        {/* Sit out / quiet-hours hatched band (midday) */}
+        {/* Sit out / quiet-hours hatched band (12:00–13:30 ET) */}
         <rect
-          x="212"
+          x={sitOutStartX}
           y="72"
-          width="88"
+          width={sitOutWidth}
           height="72"
           fill="url(#cd-sitout-hatch)"
           stroke="var(--state-amber)"
@@ -53,54 +62,71 @@ export function SessionRuler() {
         />
 
         {/* Horizontal session axis */}
-        <line x1="30" y1="108" x2="450" y2="108" stroke="var(--border-strong)" strokeWidth="1" />
+        <line x1={TRACK_START_X} y1="108" x2={TRACK_END_X} y2="108" stroke="var(--border-strong)" strokeWidth="1" />
 
-        {/* Solid active trade window disc */}
-        <circle cx="112" cy="108" r="24" fill="var(--accent-green)" />
+        {/* Solid active trade window disc (centered at 10:30 ET) */}
+        <circle cx={activeX} cy="108" r="24" fill="var(--accent-green)" />
 
-        {/* Close-out marker at 15:55 */}
-        <line x1="420" y1="88" x2="420" y2="128" stroke="var(--border-strong)" strokeWidth="1" />
-
-        {/* Minor half-hour ticks */}
-        {[63, 96, 163, 196, 263, 296, 363, 396].map((x) => (
-          <line
-            key={x}
-            x1={x}
-            y1="104"
-            x2={x}
-            y2="112"
-            stroke="var(--border-hairline)"
-            strokeWidth="1"
-          />
-        ))}
-
-        {/* Major labeled ticks */}
-        {TICKS.map((tick) => (
-          <g key={tick.label}>
+        {/* True 30-minute minor ticks */}
+        {MINOR_TICK_MINUTES.map((mins) => {
+          const x = xForMinute(mins)
+          return (
             <line
-              x1={tick.x}
-              y1={tick.major ? 98 : 102}
-              x2={tick.x}
-              y2={tick.major ? 118 : 114}
-              stroke="var(--text-muted)"
+              key={mins}
+              x1={x}
+              y1="104"
+              x2={x}
+              y2="112"
+              stroke="var(--border-hairline)"
               strokeWidth="1"
             />
-            <text
-              x={tick.x}
-              y={tick.major ? 196 : 168}
-              textAnchor="middle"
-              fill="var(--text-muted)"
-              fontFamily="var(--font-mono)"
-              fontSize="11"
-            >
-              {tick.label}
-            </text>
-          </g>
-        ))}
+          )
+        })}
+
+        {/* Major labeled ticks */}
+        {MAJOR_TICKS.map((tick) => {
+          const x = xForMinute(tick.mins)
+          return (
+            <g key={tick.label}>
+              <line
+                x1={x}
+                y1="98"
+                x2={x}
+                y2="118"
+                stroke="var(--text-muted)"
+                strokeWidth="1"
+              />
+              <text
+                x={x}
+                y="196"
+                textAnchor="middle"
+                fill="var(--text-muted)"
+                fontFamily="var(--font-mono)"
+                fontSize="11"
+              >
+                {tick.label}
+              </text>
+            </g>
+          )
+        })}
+
+        {/* True 15:55 close-out tick with upper leader callout so it never collides with 16:00 */}
+        <line x1={closeOutX} y1="68" x2={closeOutX} y2="118" stroke="var(--border-strong)" strokeWidth="1" />
+        <line x1={closeOutX} y1="68" x2={closeOutX - 18} y2="68" stroke="var(--border-strong)" strokeWidth="1" />
+        <text
+          x={closeOutX - 22}
+          y="71"
+          textAnchor="end"
+          fill="var(--text-muted)"
+          fontFamily="var(--font-mono)"
+          fontSize="10"
+        >
+          15:55 close-out
+        </text>
 
         {/* Upper annotation labels */}
         <text
-          x="112"
+          x={activeX}
           y="58"
           textAnchor="middle"
           fill="var(--accent-green)"
@@ -110,7 +136,7 @@ export function SessionRuler() {
           active window
         </text>
         <text
-          x="256"
+          x={sitOutCenterX}
           y="58"
           textAnchor="middle"
           fill="var(--state-amber)"
@@ -120,7 +146,7 @@ export function SessionRuler() {
           sit out
         </text>
         <text
-          x="450"
+          x={TRACK_END_X}
           y="24"
           textAnchor="end"
           fill="var(--text-muted)"

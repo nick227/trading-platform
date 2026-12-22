@@ -1,7 +1,10 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import { AuthProvider } from './v2/auth.jsx'
 import { CalendarApp } from './v2/CalendarApp.jsx'
-import { ShellAuthProvider, useShellAuth, isEmailVerified, isOnboardingComplete } from './shell/shellAuth.jsx'
+import { ShellAuthProvider } from './shell/shellAuth.jsx'
+import { useShellAuth } from './shell/shellAuthContext.js'
+import { isEmailVerified, isOnboardingComplete } from './shell/authUtils.js'
+import { useDocumentShellTheme } from './shell/useShellHelpers.js'
 import { RequireAuth, RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
 import { HomePage } from './pages/HomePage.jsx'
 import { AboutPage } from './pages/AboutPage.jsx'
@@ -23,17 +26,20 @@ import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
 import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
 
+function RootLoading() {
+  useDocumentShellTheme('light')
+  return (
+    <div className="cd-shell" data-theme="light">
+      <div className="cd-auth-main">
+        <p className="cd-muted cd-small tabular-nums">Loading…</p>
+      </div>
+    </div>
+  )
+}
+
 function RootRoute() {
   const { user, loading } = useShellAuth()
-  if (loading) {
-    return (
-      <div className="cd-shell" data-theme="light">
-        <div className="cd-auth-main">
-          <p className="cd-muted cd-small tabular-nums">Loading…</p>
-        </div>
-      </div>
-    )
-  }
+  if (loading) return <RootLoading />
   if (!user) return <HomePage />
   if (!isEmailVerified(user)) return <Navigate to="/verify-email" replace />
   if (!isOnboardingComplete(user)) return <Navigate to="/onboarding" replace />
@@ -43,7 +49,6 @@ function RootRoute() {
 export function AppRoutes() {
   return (
     <Routes>
-      {/* Root: homepage when signed out, untouched v2 desk when signed in and onboarded */}
       <Route path="/" element={<RootRoute />} />
 
       {/* Public pages */}
@@ -134,7 +139,6 @@ export function AppRoutes() {
         }
       />
 
-      {/* Fallback */}
       <Route path="*" element={<Navigate to="/" replace />} />
     </Routes>
   )

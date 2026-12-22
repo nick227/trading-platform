@@ -2,8 +2,10 @@ import { useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { confirmPasswordReset } from '../api/shellClient.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 export function ResetPasswordPage() {
+  usePageTitle('Choose new password')
   const [params] = useSearchParams()
   const token = params.get('token') ?? ''
 

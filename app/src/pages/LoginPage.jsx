@@ -1,9 +1,10 @@
 import { useState } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { submitTwoFactorLogin } from '../api/shellClient.js'
-import { useShellAuth, isEmailVerified, isOnboardingComplete } from '../shell/shellAuth.jsx'
-import { safeNextPath } from '../shell/RouteGuards.jsx'
+import { useShellAuth } from '../shell/shellAuthContext.js'
+import { safeNextPath, isEmailVerified, isOnboardingComplete } from '../shell/authUtils.js'
 import { AuthLayout } from '../shell/AuthLayout.jsx'
+import { usePageTitle } from '../shell/useShellHelpers.js'
 
 function destinationFor(user, nextParam) {
   if (!isEmailVerified(user)) return '/verify-email'
@@ -12,6 +13,7 @@ function destinationFor(user, nextParam) {
 }
 
 export function LoginPage() {
+  usePageTitle('Sign in')
   const [params] = useSearchParams()
   const navigate = useNavigate()
   const { login, setShellUser } = useShellAuth()

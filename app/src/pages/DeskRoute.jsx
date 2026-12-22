@@ -1,27 +1,15 @@
-import { useEffect, useState } from 'react'
+import { Navigate, useLocation } from 'react-router-dom'
 import { CalendarApp } from '../v2/CalendarApp.jsx'
 
-function needsSync(view) {
-  if (!view || view === 'schedule' || typeof window === 'undefined') return false
-  return new URLSearchParams(window.location.search).get('view') !== view
-}
-
-// Renders the untouched v2 desk while syncing dedicated shell paths (/live, /news) to its ?view= query param.
+// Redirects /live and /news synchronously onto the desk's ?view= query param without double-rendering CalendarApp.
 export function DeskRoute({ view }) {
-  const [ready, setReady] = useState(() => !needsSync(view))
+  const location = useLocation()
+  const params = new URLSearchParams(location.search)
 
-  useEffect(() => {
-    if (!needsSync(view)) {
-      setReady(true)
-      return
-    }
-    const q = new URLSearchParams(window.location.search)
-    q.set('view', view)
-    const next = `${window.location.pathname}?${q.toString()}${window.location.hash}`
-    window.history.replaceState(null, '', next)
-    setReady(true)
-  }, [view])
+  if (view && view !== 'schedule' && params.get('view') !== view) {
+    params.set('view', view)
+    return <Navigate to={`${location.pathname}?${params.toString()}${location.hash}`} replace />
+  }
 
-  if (!ready) return null
   return <CalendarApp />
 }

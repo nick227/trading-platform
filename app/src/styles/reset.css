@@ -1,4 +1,28 @@
-/* reset.css — Minimal defaults scoped to .cd-shell so the existing v2 desk stylesheet stays unaffected. */
+/* reset.css — Minimal defaults scoped to .cd-shell and html[data-shell-theme] so the v2 desk stays unaffected. */
+
+html[data-shell-theme="light"] {
+  color-scheme: light;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  height: auto;
+  min-height: 100%;
+}
+
+html[data-shell-theme="dark"] {
+  color-scheme: dark;
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  height: auto;
+  min-height: 100%;
+}
+
+html[data-shell-theme] body,
+html[data-shell-theme] #root {
+  background-color: var(--bg-canvas);
+  color: var(--text-primary);
+  height: auto;
+  min-height: 100%;
+}
 
 .cd-shell {
   box-sizing: border-box;
@@ -68,10 +92,12 @@
 .tabular-nums {
   font-family: var(--font-mono);
   font-variant-numeric: tabular-nums;
+  letter-spacing: var(--tracking-mono);
 }
 
 .cd-mono {
   font-family: var(--font-mono);
+  letter-spacing: var(--tracking-mono);
 }
 
 .cd-sr-only {
