@@ -27,9 +27,26 @@ describe('reads', () => {
     expect(idea.sizing).toMatchObject({ shares: 54, risk_dollars: 98.28 })
     expect(reads[3].result.range_5_sessions.likely_80pct).toEqual([124.34, 159.8])
   })
-  it('says ETFs have no Alpha Engine range instead of inventing one', async () => {
-    const reads = await chooseReads(fixtureDay(), { message: 'how about SPY?', deps: fixtureDeps() })
-    expect(reads.find((r) => r.tool === 'ae_context').result.range_note).toMatch(/no production range for ETFs/)
+  it('gives ETFs measured past moves, labelled as history, never a forecast range', async () => {
+    const r = (await chooseReads(fixtureDay(), { message: 'how about SPY?', deps: fixtureDeps() })).find((x) => x.tool === 'ae_context').result
+    expect(r.range_5_sessions).toBeNull()
+    expect(r.range_reliability).toBeNull()
+    expect(r.range_note).toMatch(/history, not a forecast/)
+    expect(r.past_5_session_moves).toMatchObject({ label: 'History, not a forecast', within_pct_4_of_5_windows: 3.1, within_pct_half_of_windows: 1.4,
+      dollars_at_last_close_4_of_5: 22.65, largest_drop_pct: -6.9, independent_windows: 50, sessions: '2025-12-12 to 2026-12-18' })
+  })
+  it('says ETFs have no range when past moves can\'t be measured', async () => {
+    const reads = await chooseReads(fixtureDay(), { message: 'how about QQQ?', deps: fixtureDeps() })
+    const r = reads.find((x) => x.tool === 'ae_context').result
+    expect(r.past_5_session_moves).toBeNull()
+    expect(r.range_note).toMatch(/no production range for ETFs/)
+  })
+  it('shows the live record beside the backtest, flagged as early', async () => {
+    const reads = await chooseReads(fixtureDay(), { message: 'NVDA range?', deps: fixtureDeps() })
+    const rel = reads.find((x) => x.tool === 'ae_context' && x.args.symbol === 'NVDA').result.range_reliability
+    expect(rel.backtest).toEqual({ held_80pct_range_pct: 79.7, held_50pct_range_pct: 49.4, tests: 7111 })
+    expect(rel.live).toMatchObject({ held_80pct_range_pct: 76.3, held_50pct_range_pct: 45.9, forecast_dates: 11 })
+    expect(rel.live.note).toMatch(/Too few forecast dates.*11.*20/)
   })
 })
 

@@ -3,6 +3,7 @@ import { deskTurn, replyText, REPLY_SCHEMA } from './desk.js'
 import { chatJson } from './openai.js'
 import { newsFor } from '../marketContext.js'
 import { loadDay } from '../dayView.js'
+import { alpacaBarsFetcher, pastFiveSessionMoves } from '../chart.js'
 import { proposalProblem } from './desk.js'
 import { readDeskBrief } from './reads.js'
 import { planFromIdea, editBlock, EventError } from '../events.js'
@@ -37,7 +38,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
   let turn
   try {
     turn = await deskTurn({ day, message: text, action, selectedId, history, stances,
-      deps: { llm: (messages) => deps.llm(messages, deps.governor.model), fetchContext: deps.fetchContext, fetchNews: deps.fetchNews } })
+      deps: { llm: (messages) => deps.llm(messages, deps.governor.model), fetchContext: deps.fetchContext, fetchNews: deps.fetchNews, fetchPastMoves: deps.fetchPastMoves } })
   } catch (err) {
     await deps.governor.release(reservation, err?.code ?? 'failed')
     throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Ask AI isn’t configured' : 'Ask AI couldn’t answer just now — try again'), { statusCode: 502, cause: err })
@@ -54,12 +55,16 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
   return { turn: { id: saved.id, action, selectedId, message: text, reply: turn.reply, at: saved.createdAt }, stances: await currentStances(prisma, { userId, session }), usage: await deps.governor.usage() }
 }
 
+let barsFetcher
+const dailyBars = () => (barsFetcher === undefined ? (barsFetcher = alpacaBarsFetcher()) : barsFetcher)
+
 export function liveDeps({ governor }) {
   return {
     governor,
     llm: (messages, model) => chatJson({ model, messages, schema: REPLY_SCHEMA }),
     fetchContext: async (symbol, session) => (await import('../../clients/engine.js')).engineClient.getMarketResearchContext(symbol, session),
     fetchNews: (symbol) => newsFor(symbol),
+    fetchPastMoves: (symbol, through) => pastFiveSessionMoves({ symbol, through, fetchBars: dailyBars() }),
   }
 }
 

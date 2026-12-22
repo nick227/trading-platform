@@ -86,6 +86,48 @@ export async function typicalDailyRange({ symbol, session, fetchBars, sessions =
   return value
 }
 
+const movesCache = new Map() // `${symbol}:${through}` -> past 5-session moves | null
+
+const quantile = (sorted, q) => {
+  const i = (sorted.length - 1) * q
+  const lo = Math.floor(i)
+  return sorted[lo] + (sorted[Math.min(lo + 1, sorted.length - 1)] - sorted[lo]) * (i - lo)
+}
+
+/**
+ * Measured history, not a forecast: how far the close moved over every 5-session window in the last `sessions`
+ * sessions up to and including `through`, from daily closes. Windows overlap, so `windows` counts overlapping
+ * samples; `independent_windows` is the non-overlapping count. Raw closes (no dividend adjustment).
+ */
+export function fiveSessionMoves(closes, { horizon = 5 } = {}) {
+  if (closes.length < horizon + 60) return null
+  const moves = []
+  for (let i = horizon; i < closes.length; i++) moves.push(closes[i].c / closes[i - horizon].c - 1)
+  const abs = moves.map(Math.abs).sort((a, b) => a - b)
+  return {
+    within_80pct_of_windows: quantile(abs, 0.8), within_50pct_of_windows: quantile(abs, 0.5),
+    largest_drop: Math.min(...moves), largest_rise: Math.max(...moves),
+    windows: moves.length, independent_windows: Math.floor(moves.length / horizon),
+    first_session: closes[0].d, last_session: closes.at(-1).d, last_close: closes.at(-1).c,
+  }
+}
+
+export async function pastFiveSessionMoves({ symbol, through, fetchBars, sessions = 250 }) {
+  const key = `${symbol}:${through}`
+  if (movesCache.has(key)) return movesCache.get(key)
+  if (!fetchBars) return null
+  const end = new Date(Date.parse(`${through}T00:00:00Z`) + 86_400_000).toISOString()
+  const start = new Date(Date.parse(end) - 400 * 86_400_000).toISOString()
+  const days = (await fetchBars({ symbol, start, end, timeframe: '1Day' }))
+    .map((b) => ({ d: String(b.t).slice(0, 10), c: Number(b.c) }))
+    .filter((b) => b.d <= through && b.c > 0)
+    .slice(-(sessions + 5))
+  const value = fiveSessionMoves(days)
+  if (movesCache.size > 200) movesCache.clear()
+  movesCache.set(key, value)
+  return value
+}
+
 export async function loadChart(prisma, { symbol, session, now = new Date(), fetchBars = null }) {
   if (!UNIVERSE.includes(symbol)) { const e = new Error('Unknown stock'); e.statusCode = 400; throw e }
   const prev = previousSession(session)
