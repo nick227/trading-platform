@@ -48,9 +48,16 @@ export function engineInput(day, { prediction = null, event = null, measured = {
   }
 }
 
+const ORIGIN_TEXT = {
+  price_level: 'From the Idea Lab · Price Level — a plain level from yesterday’s or this morning’s bars. No test record.',
+  past_days: 'From the Idea Lab · Past Days — similar sessions from the last year of bars. Past days are examples, not a forecast.',
+  long_shot: 'From the Idea Lab · Long Shot — an untested idea, capped at $25 risk and kept to practice.',
+}
+
 /** Where an idea comes from, in one line, plus the exact rule when Alpha Engine published one. */
 export function originOf(day, { prediction = null, event = null } = {}) {
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null) ?? null
+  if (!p && event?.originTier && ORIGIN_TEXT[event.originTier]) return { kind: event.originTier, text: ORIGIN_TEXT[event.originTier], rule: null }
   if (!p) return { kind: 'user', text: 'Your own plan — TradeLoom only checks the prices and the risk.', rule: null }
   const published = p.publishedAt ? new Date(p.publishedAt) : null
   const when = published

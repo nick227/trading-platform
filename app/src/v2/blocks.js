@@ -18,6 +18,10 @@ function ideaBlock(day, p) {
 function eventBlock(day, e) {
   const v = e.current
   if (!v) return null
+  // A Sit Out block from the Idea Lab: a quiet band the user chose to keep clear, not a trade (L6).
+  if (e.kind === 'rule') {
+    return { id: `event:${e.id}`, kind: 'sitout', symbol: null, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt), title: e.title ?? 'Sit out', subtitle: 'No new trades', event: e }
+  }
   const live = e.state === 'watching' || e.state === 'in_trade'
   return {
     id: `event:${e.id}`, kind: e.state === 'skipped' ? 'skipped' : e.state === 'done' ? 'done' : live ? 'watching' : 'planned',

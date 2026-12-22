@@ -551,7 +551,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .tray-bar { display: flex; gap: 6px; align-items: center; width: 100%; text-align: left; background: none; border: 0; color: var(--muted);
   font-size: 12.5px; font-weight: 600; padding: 7px 16px; cursor: pointer; }
 .tray-bar:hover { color: var(--text); }
-.tray-body { max-height: 220px; overflow: auto; padding: 0 16px 8px; }
+.tray-body { max-height: 320px; overflow: auto; padding: 0 16px 8px; }
 .tray-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 6px; }
 .chip-filter { font-size: 11.5px; border: 1px solid var(--line); background: none; color: var(--muted); border-radius: 999px; padding: 1px 9px; cursor: pointer; }
 .chip-filter.on { color: var(--text); border-color: var(--text); }
@@ -603,3 +603,18 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .topbar { gap: 12px; }
 .topbar .settings-btn { font-size: 16px; line-height: 1; padding: 4px 8px; }
 .topbar .settings-btn.on { color: var(--text); }
+
+/* L6: Sit Out blocks placed from the Idea Lab */
+.block-sitout { background: repeating-linear-gradient(135deg, rgba(148, 163, 184, 0.14) 0 6px, rgba(148, 163, 184, 0.06) 6px 12px); border-color: rgba(148, 163, 184, 0.45); color: var(--muted); }
+.block-sitout strong { color: var(--text); font-weight: 500; }
+.idea-card .tray-text { display: grid; gap: 2px; }
+.tier-pill { justify-self: start; font-size: 11px; letter-spacing: 0.02em; padding: 1px 8px; border-radius: 999px; border: 1px solid var(--line); color: var(--muted); }
+.tier-sit_out .tier-pill { border-color: rgba(148, 163, 184, 0.5); }
+.tier-tested .tier-pill { border-color: var(--indigo); color: var(--indigo); }
+.tier-price_level .tier-pill { border-color: var(--emerald); color: var(--emerald); }
+.tier-past_days .tier-pill { border-color: rgba(233, 180, 76, 0.6); color: var(--amber); }
+.tier-long_shot .tier-pill { border-style: dashed; }
+.idea-why { display: grid; gap: 6px; padding: 6px 0 2px; }
+.idea-why ul { margin: 0; padding-left: 18px; display: grid; gap: 4px; font-size: 13px; }
+.idea-why .btn { justify-self: start; }
+.practice-note { border-left: 2px dashed var(--line); padding-left: 8px; }

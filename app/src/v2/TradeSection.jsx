@@ -74,6 +74,7 @@ export function TradeSection({ event, input, day, actions, flash }) {
   const today = day?.session === day?.today
   const pos = positionOf(event.fills ?? [], Number(input.entry), Number(input.riskStop ?? input.stop))
   const ticket = orderTicket(input)
+  const practiceOnly = Boolean(event.current?.sizingInputs?.practiceOnly)
   const canBuy = today && !pos && ['planned', 'watching', 'done'].includes(event.state)
   const livePrice = input.live?.state === 'LIVE' ? input.live.price : null
   const undo = (event.fills ?? []).length > 0 && today && (
@@ -89,13 +90,14 @@ export function TradeSection({ event, input, day, actions, flash }) {
             const chase = chaseCheck({ entry: input.entry, stop: input.stop, goal: input.goal, livePrice })
             return chase ? <p className="chase-line" role="note">{chase.text}</p> : null
           })()}
-          {ticket && (
+          {practiceOnly && <p className="muted small practice-note">Practice only — Long Shot ideas stay off your broker. Record a practice buy here if you want to follow it.</p>}
+          {ticket && !practiceOnly && (
             <div className="ticket">
               <pre>{ticket.text}</pre>
               <CopyButton text={ticket.text} label="Copy order" />
             </div>
           )}
-          <p className="muted small">TradeLoom doesn’t place orders. After you buy at your broker, record it here so your budget, trade count and limits stay true.</p>
+          {!practiceOnly && <p className="muted small">TradeLoom doesn’t place orders. After you buy at your broker, record it here so your budget, trade count and limits stay true.</p>}
           <FillForm label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} qtyEditable busy={busy}
             onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
         </>
