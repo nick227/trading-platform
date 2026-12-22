@@ -43,8 +43,8 @@ describe('card copy', () => {
     expect(t([{ kind: 'trigger', price: 141.9 }]).line1).toBe('NVDA hit $141.90 — your buy price')
     expect(t([{ kind: 'trigger', price: 141.9 }]).line2).toBe('Sell at $140.74 if it drops · goal $144.13')
     const goal = t([{ kind: 'trigger' }, { kind: 'goal', price: 144.2 }], 'done')
-    expect([goal.line1, goal.line2, goal.pill.label]).toEqual(['NVDA reached the goal, $144.13', '8:35 – 9:30 AM · would have made +$198.88', 'Hit goal'])
-    expect(t([{ kind: 'trigger' }, { kind: 'stop' }], 'done').line2).toBe('8:35 – 9:30 AM · would have lost −$99.44')
+    expect([goal.line1, goal.line2, goal.pill.label]).toEqual(['NVDA reached the goal, $144.13', '8:35 – 9:30 AM · would have made $198.88', 'Hit goal'])
+    expect(t([{ kind: 'trigger' }, { kind: 'stop' }], 'done').line2).toBe('8:35 – 9:30 AM · would have lost $99.44')
     const missed = t([{ kind: 'window_close' }], 'done')
     expect([missed.line1, missed.line2]).toEqual(['NVDA never pushed above $141.87', 'Window closed 9:30 AM · no trade, no loss'])
     expect(explainBlock({ ...BASE, kind: 'trade', state: 'skipped', skipReason: 'chop', now: at('15:00') }).line1).toBe('NVDA · Skipped (choppy)')
@@ -121,10 +121,12 @@ describe('the user’s own trade (B3)', () => {
   })
   it('a closed trade shows real dollars and R, not "would have"', () => {
     const done = explainBlock({ ...T, state: 'done', fills: [buy, { side: 'sell', price: 140.7, qty: 88, filledAt: '2026-12-21T14:52:00Z' }] })
-    expect(done).toMatchObject({ line1: 'NVDA: bought $142.05, sold $140.70', line2: 'lost −$118.80 (−1.2R)', pill: { label: 'Lost', tone: 'down' } })
+    expect(done).toMatchObject({ line1: 'NVDA: bought $142.05, sold $140.70', line2: 'lost $118.80 (−1.2R)', pill: { label: 'Lost', tone: 'down' } })
+    const even = explainBlock({ ...T, state: 'done', fills: [buy, { side: 'sell', price: 142.05, qty: 88, filledAt: '2026-12-21T14:52:00Z' }] })
+    expect(even).toMatchObject({ line1: 'NVDA: bought $142.05, sold $142.05', line2: 'broke even ($0) (+0.0R)', pill: { label: 'Even', tone: 'plain' } })
   })
-  it('order ticket: limit a hair above, bracket, only when the level is known', () => {
-    expect(orderTicket({ ...T, state: 'watching' }).text).toBe('BUY 88 NVDA LIMIT $141.94\nSTOP $140.74 · TARGET $144.13 (bracket / OCO)\nRisk $99.44 if filled at $141.87')
+  it('order ticket: limit a hair above, bracket, max risk at limit, only when the level is known', () => {
+    expect(orderTicket({ ...T, state: 'watching' }).text).toBe('BUY 88 NVDA LIMIT $141.94\nSTOP $140.74 · TARGET $144.13 (bracket / OCO)\nMax risk $105.60 at limit $141.94 ($99.44 at $141.87)')
     expect(orderTicket({ ...T, kind: 'idea', entry: null, now: '2026-12-21T14:00:00Z' })).toBeNull()
     expect(orderTicket({ ...T, setupId: 'vwap_reclaim' })).toBeNull()
   })

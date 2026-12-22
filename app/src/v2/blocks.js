@@ -22,9 +22,9 @@ function eventBlock(day, e) {
   if (e.kind === 'rule') {
     return { id: `event:${e.id}`, kind: 'sitout', symbol: null, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt), title: e.title ?? 'Sit out', subtitle: 'No new trades', event: e }
   }
-  const live = e.state === 'watching' || e.state === 'in_trade'
+  const kind = e.state === 'skipped' ? 'skipped' : e.state === 'done' ? 'done' : e.state === 'in_trade' ? 'in_trade' : e.state === 'watching' ? 'watching' : 'planned'
   return {
-    id: `event:${e.id}`, kind: e.state === 'skipped' ? 'skipped' : e.state === 'done' ? 'done' : live ? 'watching' : 'planned',
+    id: `event:${e.id}`, kind,
     symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
     ...card(explainBlock(engineInput(day, { event: e }))), event: e,
     // Closed with a sale: the block wears its result and check-in, so the day doubles as a process scorecard.

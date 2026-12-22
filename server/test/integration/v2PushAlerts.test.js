@@ -78,7 +78,7 @@ describe('dispatcher', () => {
     expect(webPush.sendNotification).toHaveBeenCalledTimes(1)
     const payload = JSON.parse(webPush.sendNotification.mock.calls[0][1])
     expect(payload).toMatchObject({ title: 'NVDA hit $141.90 — your buy price (Watching)', tag: 'ev1', url: 'https://app.example.test/live?ticker=NVDA&day=2026-12-22' })
-    expect(payload.body).toMatch(/^BUY \d+ NVDA LIMIT \$141\.\d\d · STOP \$140\.74 · TARGET \$144\.13\nRisk \$[\d.]+ if filled at \$141\.90 · Window closes 9:30 AM CT$/)
+    expect(payload.body).toMatch(/^BUY \d+ NVDA LIMIT \$141\.\d\d · STOP \$140\.74 · TARGET \$144\.13\nMax risk \$[\d.]+ at limit \$141\.\d\d \(\$[\d.]+ at \$141\.90\) · Window closes 9:30 AM CT$/)
     expect(fetchSpy).toHaveBeenCalledTimes(1)
     const [url, init] = fetchSpy.mock.calls[0]
     expect(url).toBe(DISCORD_URL)

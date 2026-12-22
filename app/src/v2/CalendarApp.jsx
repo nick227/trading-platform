@@ -171,10 +171,11 @@ export function CalendarApp() {
 
   return (
     <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
+      <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
         symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker} />
       <div className="columns">
-        <aside className="left">
+        <aside className="left" aria-label="Calendar and Ask AI">
           {view === 'schedule' && (
             <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
               error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} defaultMode={prefs?.defaultCalendarDots ?? 'process'} />
@@ -183,7 +184,7 @@ export function CalendarApp() {
             preview={preview} onPreview={onPreview} onChanged={reloadAll} request={aiRequest} />
         </aside>
         {view === 'schedule' && (
-          <main className="center">
+          <main id="main-content" className="center" tabIndex={-1}>
             <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
               error={viewingToday ? today.error : day.error} zoom={zoom} symbol={filter}
               selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
@@ -206,23 +207,23 @@ export function CalendarApp() {
           </main>
         )}
         {view === 'live' && (
-          <main className="center">
+          <main id="main-content" className="center" tabIndex={-1}>
             <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} actions={actions} />
           </main>
         )}
         {view === 'news' && (
-          <main className="center wide">
+          <main id="main-content" className="center wide" tabIndex={-1}>
             <NewsView day={dayData} ticker={ticker} onOpenLive={openLive}
               onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
           </main>
         )}
         {view === 'settings' && (
-          <main className="center wide">
+          <main id="main-content" className="center wide" tabIndex={-1}>
             <SettingsView settings={settings} onSaved={() => Promise.all([settings.reload(), reloadAll()])} />
           </main>
         )}
         {view !== 'news' && view !== 'settings' && (
-          <aside className="right">
+          <aside className="right" aria-label="Trade details">
             <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
               showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
           </aside>

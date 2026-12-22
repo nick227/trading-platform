@@ -155,7 +155,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
     const el = bodyRef.current?.querySelector(`#sheet-${target}`)
     const folded = el?.closest?.('details.more-plan')
     if (folded) folded.open = true
-    el?.scrollIntoView?.({ block: 'nearest', behavior: 'smooth' })
+    const reduced = window.matchMedia?.('(prefers-reduced-motion: reduce)')?.matches
+    el?.scrollIntoView?.({ block: 'nearest', behavior: reduced ? 'auto' : 'smooth' })
     const t1 = setTimeout(() => { setFlash(target); if (target === 'why') setHighlight('entry') }, 0)
     const t2 = setTimeout(() => { setFlash(null); setHighlight(null) }, 1600)
     return () => { clearTimeout(t1); clearTimeout(t2) }

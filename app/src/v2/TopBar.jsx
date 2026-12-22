@@ -1,7 +1,7 @@
-import { Link } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
-import { useAuth } from './auth.jsx'
+import { useShellAuth } from '../shell/shellAuthContext.js'
 import { VIEWS } from './urlState.js'
 
 const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
@@ -25,13 +25,20 @@ export function stepBackText(risk, now) {
 }
 
 export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol }) {
-  const { user, logout } = useAuth()
+  const { user, logout } = useShellAuth()
+  const location = useLocation()
+  const navigate = useNavigate()
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
   const pnl = risk?.realizedPnlCents ?? null
+  const manualFrom = `${location.pathname || '/'}${window.location.search || location.search || ''}`
+  async function handleLogout() {
+    await logout()
+    navigate('/login', { replace: true })
+  }
   return (
     <header className="topbar">
-      <div className="brand">{BRAND.name}</div>
+      <h1 className="brand">{BRAND.name}</h1>
       <nav className="segmented views" aria-label="View">
         {VIEWS.map(([k, label]) => (
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
@@ -62,10 +69,10 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
           <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
         </div>
       )}
-      <Link to="/welcome" className="btn ghost small manual-link">Manual</Link>
+      <Link to="/welcome" state={{ from: manualFrom }} className="btn ghost small manual-link">Manual</Link>
       <button type="button" className={`btn ghost small settings-btn${view === 'settings' ? ' on' : ''}`} aria-label="Settings" title="Settings: limits, time zone, watchlist"
         aria-pressed={view === 'settings'} onClick={() => onView(view === 'settings' ? 'schedule' : 'settings')}>⚙</button>
-      <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>
+      <button type="button" className="btn ghost small" onClick={handleLogout} title={user?.email}>Sign out</button>
     </header>
   )
 }

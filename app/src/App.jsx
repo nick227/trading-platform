@@ -28,6 +28,7 @@ import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
 import { SettingsAlertsPage } from './pages/SettingsAlertsPage.jsx'
 import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
+import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function RootLoading() {
   useDocumentShellTheme('light')
@@ -159,7 +160,7 @@ export function AppRoutes() {
         }
       />
 
-      <Route path="*" element={<Navigate to="/" replace />} />
+      <Route path="*" element={<NotFoundPage />} />
     </Routes>
   )
 }

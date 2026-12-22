@@ -63,6 +63,7 @@
   height: 10px;
   border: var(--border-1) solid var(--state-amber);
   background-color: var(--state-amber-soft);
+  background-image: repeating-linear-gradient(-45deg, var(--state-amber-hatch) 0 2px, transparent 2px 5px);
   flex-shrink: 0;
 }
 

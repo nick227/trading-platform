@@ -6,6 +6,7 @@ import { orderTicket, positionOf, money, price as px } from '../../../server/src
 import { CopyButton } from './alerts.jsx'
 import { useAction } from './actionsUi.jsx'
 import { chaseCheck } from './phase.js'
+import { budgetText, stepBackText } from './TopBar.jsx'
 
 export const WIDEN_PAUSE_S = 10
 
@@ -38,16 +39,23 @@ function MoveStop({ event, pos, stop, actions }) {
     const t = setTimeout(() => setLeft((n) => n - 1), 1000)
     return () => clearTimeout(t)
   }, [pending, left])
-  const lossAt = (v) => Math.max(0, Math.round((pos.buy - v) * pos.qty * 100))
+  const pnlAt = (v) => Math.round((v - pos.buy) * pos.qty * 100)
   const submit = (v) => {
     if (!(v > 0) || v === Number(stop)) return
-    if (v < Number(stop)) { setPending({ stop: v, lossCents: lossAt(v) }); setLeft(WIDEN_PAUSE_S); return }
+    if (v < Number(stop)) { setPending({ stop: v, pnlCents: pnlAt(v) }); setLeft(WIDEN_PAUSE_S); return }
     run(async () => { await actions.moveStop(event.id, { stopPrice: v }); setText('') })
   }
   if (pending) {
+    const curPnl = pnlAt(Number(stop))
     return (
       <div className="widen-pause" role="alertdialog" aria-label="Widen the get-out?">
-        <p>Widening your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(pending.lossCents)}</strong> at stake (now {money(lossAt(Number(stop)))}).</p>
+        {pending.pnlCents >= 0 ? (
+          <p>Lowering your get-out to <strong>{px(pending.stop)}</strong> keeps <strong>{money(pending.pnlCents)}</strong> locked in (now {money(curPnl)} locked in).</p>
+        ) : curPnl > 0 ? (
+          <p>Lowering your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(curPnl)} locked in).</p>
+        ) : (
+          <p>Widening your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(Math.abs(curPnl))}).</p>
+        )}
         <p className="muted small">{left > 0 ? `Confirmation unlocks in ${left}s.` : 'Confirm the widened stop below, or keep the existing level.'}</p>
         <div className="row-actions">
           <button type="button" className="btn ghost small" onClick={() => setPending(null)}>Keep {px(stop)}</button>
@@ -78,6 +86,12 @@ export function TradeSection({ event, input, day, actions, flash }) {
   const practiceOnly = Boolean(event.current?.sizingInputs?.practiceOnly)
   const canBuy = today && !pos && ['planned', 'watching', 'done'].includes(event.state)
   const livePrice = input.live?.state === 'LIVE' ? input.live.price : null
+  const cooldownText = stepBackText(day?.risk, day?.now)
+  const lockBanner = day?.risk?.locked
+    ? `${budgetText(day.risk)} — daily rule lock is active; do not place new orders.`
+    : cooldownText
+      ? `${cooldownText} — pause before placing a new order.`
+      : null
   const undo = (event.fills ?? []).length > 0 && today && (
     <button type="button" className="btn ghost small" disabled={busy} onClick={() => run(() => actions.undoFill(event.id))}>Undo last entry</button>
   )
@@ -92,10 +106,11 @@ export function TradeSection({ event, input, day, actions, flash }) {
             return chase ? <p className="chase-line" role="note">{chase.text}</p> : null
           })()}
           {practiceOnly && <p className="muted small practice-note">Practice only — Long Shot ideas stay off your broker. Record a practice buy here if you want to follow it.</p>}
+          {lockBanner && <p className="budget-warn small" role="alert">{lockBanner}</p>}
           {ticket && !practiceOnly && (
             <div className="ticket">
               <pre>{ticket.text}</pre>
-              <CopyButton text={ticket.text} label="Copy order" />
+              <CopyButton text={ticket.text} label="Copy order" className={lockBanner ? 'btn ghost small' : 'btn outline small'} />
             </div>
           )}
           {!practiceOnly && <p className="muted small">{BRAND.name} does not place orders. After executing at your broker, record the fill here to update your session budget, trade count, and review metrics.</p>}

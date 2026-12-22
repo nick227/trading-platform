@@ -3,9 +3,9 @@
 export const BRAND = Object.freeze({
   name: 'CadenceDesk',
   wordmark: 'cadencedesk.',
-  legalEntity: '[YOUR LEGAL ENTITY / LLC NAME]',
-  domain: '[https://cadencedesk.app]',
-  supportEmail: '[support@cadencedesk.app]',
+  legalEntity: 'CadenceDesk (closed beta; final legal entity details published before general availability)',
+  domain: 'https://cadencedesk.app',
+  supportEmail: 'support@cadencedesk.app',
   plannedMonthlyPrice: '$29',
   betaCohortRange: '30–50',
   status: 'closed_beta',

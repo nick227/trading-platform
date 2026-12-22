@@ -119,7 +119,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
                 style={{ top: y(b.start), height: cardPx(b),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
                 onClick={(ev) => onSelect(b, ev.target.closest?.('[data-focus]')?.dataset.focus ?? null)}>
-                <span className={`bdot ${b.kind === 'watching' ? 'filled' : ''}`} />
+                <span className={`bdot ${b.kind === 'watching' || b.kind === 'in_trade' ? 'filled' : ''}`} />
                 <span className="btext">
                   <strong data-focus="why">{b.title}</strong>
                   {b.parts?.length > 0 && (

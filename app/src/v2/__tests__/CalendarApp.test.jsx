@@ -208,7 +208,7 @@ describe('v2 calendar shell', () => {
     // L2: the Review replaces the old check-in row — 4 tags + optional note, a red-trade step-back cue, and the
     // block on the grid wears its result.
     const review = await within(screen.getByRole('region', { name: 'Details' })).findByRole('region', { name: 'Review' })
-    expect(review).toHaveTextContent('Lost −$110')
+    expect(review).toHaveTextContent('Lost $110')
     expect(review).toHaveTextContent('Post-loss cooldown: new watch alerts pause for 5 minutes.')
     expect(review).toHaveTextContent('10¢ worse') // bought 600.10 vs 600 planned
     fireEvent.click(within(review).getByRole('button', { name: 'Entered late' }))

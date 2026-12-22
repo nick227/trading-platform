@@ -157,6 +157,15 @@
   padding-bottom: var(--space-16);
 }
 
+.cd-settings-layout-wide {
+  grid-template-columns: 180px minmax(0, 1fr);
+}
+
+.cd-settings-content-wide {
+  width: 100%;
+  min-width: 0;
+}
+
 .cd-settings-nav {
   display: flex;
   flex-direction: column;
@@ -212,7 +221,8 @@
     gap: var(--space-2);
   }
 
-  .cd-settings-layout {
+  .cd-settings-layout,
+  .cd-settings-layout-wide {
     grid-template-columns: 1fr;
     gap: var(--space-6);
     padding-top: var(--space-6);

@@ -5,7 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
-import { setupName } from './format.js'
+import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
 
 const SOURCE = { measured: 'Measured', user: 'You said', opinion: 'Opinion · not backtested' }
@@ -39,9 +39,10 @@ function StanceCard({ u, label }) {
   )
 }
 
-function ProposalCard({ p, turnId, onPreview, previewing, onDecided, enabled }) {
+function ProposalCard({ p, turnId, riskLimitCents, onPreview, previewing, onDecided, enabled }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const limitCents = p.risk_limit_cents ?? riskLimitCents
   const decide = async (decision) => {
     setBusy(true); setError(null)
     try { await postV2(`/v2/ai/turns/${turnId}/proposal`, { decision }); await onDecided?.() } catch (e) { setError(e.message) } finally { setBusy(false) }
@@ -60,7 +61,7 @@ function ProposalCard({ p, turnId, onPreview, previewing, onDecided, enabled }) 
           {p.after.window_end_ct && <tr className="changed"><td>Window ends</td><td>{p.before.window_ct?.split('–')[1] ?? '—'}</td><td>{p.after.window_end_ct}</td></tr>}
         </tbody>
       </table>
-      <p className="small">Re-checked with your risk math: {p.shares} shares, still risks ${Number(p.risk_dollars).toFixed(2)} (limit $100).</p>
+      <p className="small">Re-checked with your risk math: {p.shares} shares, still risks ${Number(p.risk_dollars).toFixed(2)}{limitCents != null ? ` (limit ${dollars(limitCents)})` : ''}.</p>
       <Claims claims={[p.reason]} />
       {p.status === 'pending' ? (
         <div className="ai-actions">
@@ -108,7 +109,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
         <Claims claims={r.claims} />
         {r.impact && <ImpactCard impact={r.impact} />}
         {(r.stance_updates ?? []).map((u) => <StanceCard key={u.idea_id} u={u} label={labelFor(day, u.idea_id)} />)}
-        {r.proposal && <ProposalCard p={r.proposal} turnId={t.id} onPreview={onPreview} previewing={preview?.turnId === t.id} enabled={enabled}
+        {r.proposal && <ProposalCard p={r.proposal} turnId={t.id} riskLimitCents={day?.risk?.riskPerTradeCents ?? null} onPreview={onPreview} previewing={preview?.turnId === t.id} enabled={enabled}
           onDecided={async () => { onPreview(null); await Promise.all([onReload(), onChanged()]) }} />}
         {(r.removed?.length ?? 0) > 0 && <p className="muted tiny">{r.removed.length} statement{r.removed.length > 1 ? 's' : ''} removed — {r.removed.length > 1 ? 'they' : 'it'} used a number that is not present in {BRAND.name}’s data.</p>}
       </div>
@@ -152,6 +153,19 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
 
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
   const risk = day?.risk
+  const closeOutLabel = (() => {
+    if (day?.closeOutTimer?.closeOutAt) return `${ctTime(day.closeOutTimer.closeOutAt)} ${zoneLabel()}`
+    if (day?.calendar?.closeAt && risk?.closeOutMinutesBeforeClose != null) {
+      const at = new Date(Date.parse(day.calendar.closeAt) - risk.closeOutMinutesBeforeClose * 60_000)
+      return `${ctTime(at)} ${zoneLabel()}`
+    }
+    const mins = hhmmToMinutes(risk?.autoFlattenAtCt)
+    return mins != null ? `${minutesLabel(mins)} ${zoneLabel()}` : null
+  })()
+  const limitsSummary = [
+    risk?.riskPerTradeCents != null ? `${dollars(risk.riskPerTradeCents)} a trade` : null,
+    closeOutLabel ? `close-out ${closeOutLabel}` : null,
+  ].filter(Boolean).join(' · ')
   // A quiet one-tap chip for each block that is Watching. Never expands the panel or pops anything up.
   // After a close: one optional chip for a two-sentence debrief of the latest closed trade (until it's asked).
   const lastClosed = (day?.session === day?.today ? day?.events ?? [] : [])
@@ -175,7 +189,7 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
         <div className="ai-context" aria-label="Context">
           <span><b>{ideaId ? labelFor(day, ideaId) : 'No idea selected'}</b></span>
           {risk && <span>Budget left ${((risk.lossBudgetLeftCents ?? 0) / 100).toFixed(0)} · {risk.tradesLeft} trade{risk.tradesLeft === 1 ? '' : 's'} left{risk.locked ? ' · locked' : ''}</span>}
-          <span>$100 a trade · close-out 2:55 PM</span>
+          {limitsSummary && <span>{limitsSummary}</span>}
           {usage.data?.model && <span className="muted">{usage.data.model}</span>}
         </div>
       )}

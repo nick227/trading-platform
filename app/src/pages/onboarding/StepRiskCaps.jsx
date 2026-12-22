@@ -105,7 +105,7 @@ export function StepRiskCaps({
         </label>
       </div>
 
-      <FeedbackNote tone="green" role="status">{summarySentence}</FeedbackNote>
+      <FeedbackNote tone="green">{summarySentence}</FeedbackNote>
       <FeedbackNote tone="red" role="alert">{error}</FeedbackNote>
 
       <div className="cd-row-between">
