@@ -72,7 +72,7 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
@@ -132,7 +132,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
         <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
       </div>
       <div className="details-body" ref={bodyRef}>
-        <Section id="chart" className="chart-card">
+        {showChart && (<Section id="chart" className="chart-card">
           <div className="chart-controls">
             <label className="path-toggle">
               <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
@@ -154,7 +154,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             {showPath && <span><i className="sw fail-sw" /> If it fails</span>}
           </div>
           {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}
-        </Section>
+        </Section>)}
 
         <Section id="money" flash={flash}>
           <RiskRewardBar {...levels} riskCents={input.riskCents} livePrice={livePrice} />

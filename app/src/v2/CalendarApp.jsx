@@ -6,14 +6,22 @@ import { MonthCalendar } from './MonthCalendar.jsx'
 import { AskAiPanel } from './AskAiPanel.jsx'
 import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
+import { LiveView } from './LiveView.jsx'
+import { NewsView } from './NewsView.jsx'
+import { useUrlState } from './urlState.js'
+import { focusBlockFor, symbolOf } from './live.js'
 
 const FEED_POLL_MS = 5_000
 const DAY_POLL_MS = 30_000
 
+// The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
+// Ask AI panel that stays docked — and mounted — whichever view is showing.
 export function CalendarApp() {
+  const [url, setUrl] = useUrlState()
+  const view = url.view
   const today = usePolling('/v2/day', {}, FEED_POLL_MS)
   const todaySession = today.data?.today ?? null
-  const [picked, setPicked] = useState(null)
+  const picked = url.day && url.day !== todaySession ? url.day : null
   const session = picked ?? todaySession
   const viewingToday = session != null && session === todaySession
   const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, DAY_POLL_MS)
@@ -22,8 +30,10 @@ export function CalendarApp() {
   const shownMonth = month ?? session?.slice(0, 7) ?? null
   const monthState = usePolling(shownMonth ? '/v2/month' : null, { month: shownMonth }, 60_000)
   const [zoom, setZoom] = useState('hour')
-  const [symbol, setSymbol] = useState('ALL')
-  const [selected, setSelected] = useState(null)
+  // Schedule's grid filter ("All Stocks" or one) is separate from the active ticker, so clicking a card never hides
+  // the rest of the day; picking one stock in the filter does make it the active ticker.
+  const [filter, setFilter] = useState(() => url.ticker ?? 'ALL')
+  const [selected, setSelectedRaw] = useState(null)
   // Ask AI: docked by default; only the user widens it (button, Ctrl/Cmd+Shift+A). Alerts never expand it.
   const [aiExpanded, setAiExpanded] = useState(false)
   const [preview, setPreview] = useState(null)
@@ -72,32 +82,76 @@ export function CalendarApp() {
   }
 
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
+  const ticker = url.ticker ?? symbolOf(selected, dayData) ?? symbols[0] ?? null
+
+  // Selecting a card about one stock makes that stock the active ticker everywhere.
+  function setSelected(next) {
+    setSelectedRaw(next)
+    const sym = typeof next === 'function' ? null : symbolOf(next, dayData)
+    if (sym) setUrl({ ticker: sym })
+  }
+  function setView(v) { setUrl({ view: v }, { push: true }) }
+  function setTicker(sym) {
+    setUrl({ ticker: sym })
+    if (symbolOf(selected, dayData) !== sym) setSelectedRaw(view === 'schedule' ? null : focusBlockFor(dayData, sym))
+  }
+  function openLive(sym) {
+    const s = sym ?? ticker
+    setUrl({ view: 'live', ticker: s }, { push: true })
+    if (symbolOf(selected, dayData) !== s) setSelectedRaw(focusBlockFor(dayData, s))
+  }
+  function onFilter(v) { setFilter(v); if (v !== 'ALL') setTicker(v) }
+  // Arriving in Live with nothing about the ticker selected: follow its open trade / watching / planned block.
+  useEffect(() => {
+    if (view !== 'live' || !dayData || !ticker) return
+    if (symbolOf(selected, dayData) !== ticker) setSelectedRaw(focusBlockFor(dayData, ticker))
+  }, [view, ticker, dayData?.session]) // eslint-disable-line react-hooks/exhaustive-deps
+  // Previewing an AI proposal draws on the Schedule grid, so show it.
+  function onPreview(p) { setPreview(p); if (p && view !== 'schedule') setView('schedule') }
 
   function pickDay(date) {
-    setPicked(date === todaySession ? null : date)
-    setSelected(null)
+    setUrl({ day: date === todaySession ? null : date })
+    setSelectedRaw(null)
     setMonth(date.slice(0, 7))
   }
 
   return (
-    <div className={`app${aiExpanded ? ' ai-wide' : ''}`}>
-      <TopBar today={today.data} error={today.error} zoom={zoom} onZoom={setZoom} symbol={symbol} symbols={symbols} onSymbol={setSymbol} />
+    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`}>
+      <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
+        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker} />
       <div className="columns">
         <aside className="left">
-          <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
-            error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
+          {view === 'schedule' && (
+            <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
+              error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} />
+          )}
           <AskAiPanel selected={selected} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
-            preview={preview} onPreview={setPreview} onChanged={reloadAll} />
+            preview={preview} onPreview={onPreview} onChanged={reloadAll} />
         </aside>
-        <main className="center">
-          <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
-            error={viewingToday ? today.error : day.error} zoom={zoom} symbol={symbol}
-            selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
-            onShift={(d) => pickDay(d)} preview={preview} />
-        </main>
-        <aside className="right">
-          <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelected(null)} onSelect={setSelected} actions={actions} />
-        </aside>
+        {view === 'schedule' && (
+          <main className="center">
+            <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
+              error={viewingToday ? today.error : day.error} zoom={zoom} symbol={filter}
+              selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
+              onShift={(d) => pickDay(d)} preview={preview} />
+          </main>
+        )}
+        {view === 'live' && (
+          <main className="center">
+            <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} />
+          </main>
+        )}
+        {view === 'news' && (
+          <main className="center wide">
+            <NewsView ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive} />
+          </main>
+        )}
+        {view !== 'news' && (
+          <aside className="right">
+            <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
+              showChart={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
+          </aside>
+        )}
       </div>
       <AlertToasts toasts={toasts} onDismiss={dismiss} />
     </div>
