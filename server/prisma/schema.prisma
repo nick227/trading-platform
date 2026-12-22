@@ -1953,6 +1953,7 @@ model SessionRitual {
   readiness          String?   @db.VarChar(16) // rested | steady | rushed | tired | distracted
   riskOverrideCents  Int? // today-only lower risk per trade ("cut risk in half")
   eveningCompletedAt DateTime? @db.DateTime(3)
+  eveningSkippedAt   DateTime? @db.DateTime(3) // "Skip for today" on the wrap-up: stays dismissed on refresh
   sessionNote        String?   @db.VarChar(280)
   createdAt          DateTime  @default(now()) @db.DateTime(3)
   updatedAt          DateTime  @updatedAt @db.DateTime(3)

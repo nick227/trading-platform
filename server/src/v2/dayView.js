@@ -139,7 +139,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       events: shaped, now }),
     ritual: ritual ? { morningCompletedAt: ritual.morningCompletedAt, morningSkippedAt: ritual.morningSkippedAt, limitsConfirmedAt: ritual.limitsConfirmedAt,
       sitOutBandsPlaced: ritual.sitOutBandsPlaced, readiness: ritual.readiness, riskOverrideCents: ritual.riskOverrideCents,
-      eveningCompletedAt: ritual.eveningCompletedAt } : null,
+      eveningCompletedAt: ritual.eveningCompletedAt, eveningSkippedAt: ritual.eveningSkippedAt ?? null } : null,
   }
 }
 

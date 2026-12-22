@@ -53,6 +53,11 @@ async function storedBars(prisma, symbol, session) {
   return sip.length >= iex.length ? { rows: sip, feed: sip.length ? 'sip' : null } : { rows: iex, feed: 'iex' }
 }
 
+/** A session's stored regular-hours 1-minute bars (no fetching). For the rituals' trade review. */
+export async function sessionBars(prisma, symbol, session) {
+  return regular((await storedBars(prisma, symbol, session)).rows, simulationSession(session))
+}
+
 /** Fetch a finished session's SIP minute bars once and cache them. */
 async function ensureHistory(prisma, { symbol, session, now, fetchBars }) {
   const cal = simulationSession(session)
