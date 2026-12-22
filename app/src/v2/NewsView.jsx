@@ -4,11 +4,11 @@
 // "Triage in Ask AI" chip that sends it to the docked rail (never expands it).
 import { useState } from 'react'
 import { usePolling } from './api.js'
-import { price } from './format.js'
+import { price, ctTime, formatWhen, zoneLabel, minutesLabel } from './format.js'
 import { Gloss } from './Gloss.jsx'
 import { EARNINGS_AHEAD_DAYS, earningsList, scheduledByTicker } from './news.js'
 
-const ctWhen = (iso) => new Date(iso).toLocaleString('en-US', { timeZone: 'America/Chicago', weekday: 'short', hour: 'numeric', minute: '2-digit' })
+const ctWhen = (iso) => formatWhen(iso)
 const dayLabel = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const pct = (a, b) => (a != null && b ? (a / b - 1) * 100 : null)
 const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`)
@@ -50,7 +50,7 @@ function Backdrop({ day, backdrop }) {
   )
 }
 
-const ctClock = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+const ctClock = (iso) => ctTime(iso)
 
 function Releases({ backdrop }) {
   const macro = backdrop.data?.macro
@@ -64,12 +64,12 @@ function Releases({ backdrop }) {
               {macro.items.map((m) => (
                 <li key={m.id}>
                   <span className="sym">{dayLabel(m.date).replace(/^\w+, /, '')}</span>
-                  <span>{m.label}{m.at ? ` · ${ctClock(m.at)} CT` : ''}</span>
+                  <span>{m.label}{m.at ? ` · ${ctClock(m.at)} ${zoneLabel()}` : ''}</span>
                 </li>
               ))}
             </ul>
           )}
-      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual 1:00 PM CT statement. Options expiration is the third Friday.</p>
+      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual ${minutesLabel(780)} ${zoneLabel()} statement. Options expiration is the third Friday.</p>
     </section>
   )
 }
@@ -131,7 +131,7 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
                     return (
                       <li key={n.id} className={hit ? 'touches-plan' : ''}>
                         <span className="news-meta muted tiny">
-                          {ctWhen(n.publishedAt)} CT{n.source ? ` · ${n.source}` : ''}
+                          {ctWhen(n.publishedAt)} {zoneLabel()}{n.source ? ` · ${n.source}` : ''}
                           {tags.map((s) => (
                             <span key={s} className={`news-tag${scheduled.has(s) ? ` tag-${scheduled.get(s).state}` : ''}`} title={scheduled.has(s) ? `${STATE_LABEL[scheduled.get(s).state]} today` : undefined}>{s}</span>
                           ))}

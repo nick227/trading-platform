@@ -1889,8 +1889,35 @@ model RiskProfile {
   maxConcurrentPositions Int      @default(3)
   slippageBps            Int      @default(2)
   autoFlattenAtCt        String?  @default("14:55") @db.VarChar(5) // null = off
+  cooldownMinutes            Int     @default(5) // step back after a losing exit (L5)
+  closeOutMinutesBeforeClose Int     @default(5) // windows end and trades close this long before the bell (L5)
+  pendingChanges             Json? // looser limits queued during an active session (L5)
+  pendingEffectiveSession    String? @db.VarChar(10) // ET session date they take effect
   createdAt              DateTime @default(now()) @db.DateTime(3)
   updatedAt              DateTime @updatedAt @db.DateTime(3)
+}
+
+/// Display-only preferences (L5). Session logic never reads displayTimezone.
+model UserPreference {
+  id                   String   @id @default(cuid()) @db.VarChar(191)
+  userId               String   @unique @db.VarChar(191)
+  displayTimezone      String   @default("America/Chicago") @db.VarChar(64)
+  soundEnabled         Boolean  @default(true)
+  browserNotifications Boolean  @default(true)
+  defaultCalendarDots  String   @default("process") @db.VarChar(8) // process | pnl
+  updatedAt            DateTime @updatedAt @db.DateTime(3)
+}
+
+/// The tickers a user shows on their desk, in order (L5).
+model UserWatchlistItem {
+  id        String   @id @default(cuid()) @db.VarChar(191)
+  userId    String   @db.VarChar(191)
+  symbol    String   @db.VarChar(10)
+  sortOrder Int
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@unique([userId, symbol])
+  @@index([userId, sortOrder])
 }
 
 /// Risk state for one user and one XNYS session (resets at the ET session boundary, never UTC midnight).

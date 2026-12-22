@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { buildBlocks } from './blocks.js'
 import { previewTarget } from './askAi.js'
-import { ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
+import { zoneLabel, ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
 const PPM = { hour: 1.8, min: 5 }
@@ -69,7 +69,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
   else if (day && !day.calendar) notice = `Market closed — ${longDate(day.session)} is not a trading day.`
   else if (day && !day.plan.published) {
     notice = day.session < day.today ? 'No ideas were published for this day.'
-      : 'No ideas published for this day yet. Ideas arrive by 8:00 AM CT, before their windows open.'
+      : `No ideas published for this day yet. Ideas arrive by ${minutesLabel(480)} ${zoneLabel()}, before their windows open.`
   }
 
   return (
@@ -87,7 +87,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
       {tray}
       <div className="grid-scroll" ref={scrollRef}>
         <div className="grid" style={{ height: SPAN * ppm }}>
-          <div className="gutter-head">TIME CT</div>
+          <div className="gutter-head">TIME {zoneLabel()}</div>
           {day?.calendar && (
             <>
               <div className="outside-tint" style={{ top: 0, height: y(sessionStart) }} aria-hidden />
@@ -98,8 +98,8 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
             const from = ctMinutes(m.at)
             if (from < GRID_START_MIN || from > GRID_END_MIN) return null
             return (
-              <div key={m.id} className="macro-band" role="note" aria-label={`Sit out · ${m.label} · ${minutesLabel(from)} CT`}
-                title={`${m.label} at ${minutesLabel(from)} CT (source: ${m.source}).${m.note ? ` ${m.note}.` : ''} Shaded for ${m.sitOutMin} minutes.`}
+              <div key={m.id} className="macro-band" role="note" aria-label={`Sit out · ${m.label} · ${minutesLabel(from)} ${zoneLabel()}`}
+                title={`${m.label} at ${minutesLabel(from)} ${zoneLabel()} (source: ${m.source}).${m.note ? ` ${m.note}.` : ''} Shaded for ${m.sitOutMin} minutes.`}
                 style={{ top: y(from), height: Math.max(14, m.sitOutMin * ppm) }}>
                 <span>Sit out · {m.label} · {minutesLabel(from)}</span>
               </div>

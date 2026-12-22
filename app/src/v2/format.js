@@ -4,9 +4,9 @@ export const GRID_END_MIN = 16 * 60    // 4:00 PM CT
 export const SESSION_START_MIN = 8 * 60 + 30
 export const SESSION_END_MIN = 15 * 60
 
+import { formatClock, formatWhen, zoneShortLabel, zoneMinutesLabel } from '../../../server/src/v2/displayTime.js'
 const CT = 'America/Chicago'
 const ctParts = new Intl.DateTimeFormat('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
-const ctClock = new Intl.DateTimeFormat('en-US', { timeZone: CT, hour: 'numeric', minute: '2-digit' })
 
 /** Minutes after midnight CT for an instant. */
 export function ctMinutes(at) {
@@ -14,15 +14,12 @@ export function ctMinutes(at) {
   return Number(parts.hour) * 60 + Number(parts.minute)
 }
 
-export const ctTime = (at) => ctClock.format(new Date(at))
+/** Clock time in the display zone (L5); the grid geometry itself stays in CT minutes. */
+export const ctTime = (at) => formatClock(at)
+export { zoneShortLabel as zoneLabel, formatWhen }
 
-export function minutesLabel(min) {
-  const h = Math.floor(min / 60)
-  const m = min % 60
-  const suffix = h >= 12 ? 'PM' : 'AM'
-  const h12 = h % 12 === 0 ? 12 : h % 12
-  return m === 0 ? `${h12} ${suffix}` : `${h12}:${String(m).padStart(2, '0')} ${suffix}`
-}
+/** A CT minutes-after-midnight position, labelled in the display zone. */
+export function minutesLabel(min) { return zoneMinutesLabel(min) }
 
 /** "14:55" → minutes after midnight. */
 export function hhmmToMinutes(hhmm) {

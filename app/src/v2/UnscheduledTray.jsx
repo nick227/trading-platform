@@ -2,7 +2,8 @@
 // the 7 AM line; hidden when empty, collapsed by default. Only blocks placed on today's grid can watch or alert.
 import { useState } from 'react'
 import { TRAY_CHIPS, chipCounts, trayRow, trayTags, ctTimeToIso } from './tray.js'
-import { ctMinutes } from './format.js'
+import { ctMinutes, zoneLabel } from './format.js'
+import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 
 const dayShort = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const hhmm = (min) => `${String(Math.floor(min / 60)).padStart(2, '0')}:${String(min % 60).padStart(2, '0')}`
@@ -12,7 +13,8 @@ function defaultWindow(day) {
   const open = day?.calendar ? ctMinutes(day.calendar.openAt) : 510
   const now = day?.session === day?.today ? ctMinutes(day.now) : open
   const start = Math.max(open + 5, Math.ceil((now + 1) / 30) * 30)
-  return { start: hhmm(start), end: hhmm(start + 60) }
+  const shift = zoneShiftMin(day?.calendar?.openAt ?? Date.now()) // the inputs read in the display zone
+  return { start: hhmm(start + shift), end: hhmm(start + 60 + shift) }
 }
 
 function useRun() {
@@ -97,7 +99,7 @@ function TrayItem({ e, day, actions, onPlaced }) {
         <div className="tray-inline" role="group" aria-label={`Place ${e.symbol} on the grid`}>
           <label>From<input type="time" step={300} value={win.start} onChange={(x) => setWin({ ...win, start: x.target.value })} /></label>
           <label>To<input type="time" step={300} value={win.end} onChange={(x) => setWin({ ...win, end: x.target.value })} /></label>
-          <span className="muted tiny">CT · {dayShort(day.session)}</span>
+          <span className="muted tiny">{zoneLabel()} · {dayShort(day.session)}</span>
           <button type="button" className="btn ghost small" onClick={() => setMode(null)}>Cancel</button>
           <button type="button" className="btn primary small" disabled={busy} onClick={place}>Place</button>
         </div>

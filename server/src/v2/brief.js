@@ -3,6 +3,7 @@
 // deskBrief() runs the same functions, so both sides say the same thing by construction.
 import { explainBlock, evidenceLine, money, price, previousDayName, clock } from './explain.js'
 import { macroOverlaps } from './macro.js'
+import { zoneShortLabel, zoneMinutesLabel, formatWhen } from './displayTime.js'
 
 const SETUP_NAMES = { orb: 'Morning Breakout', pd_reclaim: "Back Above Yesterday's High", vwap_reclaim: "Back Above Today's Avg Price" }
 const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'
@@ -53,7 +54,7 @@ export function originOf(day, { prediction = null, event = null } = {}) {
   if (!p) return { kind: 'user', text: 'Your own plan — TradeLoom only checks the prices and the risk.', rule: null }
   const published = p.publishedAt ? new Date(p.publishedAt) : null
   const when = published
-    ? `${published.toLocaleDateString('en-US', { weekday: 'short', timeZone: 'America/Chicago' })} ${published.toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' })} CT`
+    ? `${formatWhen(published)} ${zoneShortLabel()}`
     : null
   const edited = event?.current && event.current.version > 1 ? ' You changed it after planning.' : ''
   return {
@@ -69,16 +70,16 @@ export function ruleText(p) {
   const typical = n(p?.staticLevels?.typicalRange)
   switch (p?.setupId) {
     case 'orb': return [
-      'Opening range = the highest and lowest prices from 8:30 to 8:35 CT.',
-      'Buy if the price trades 1¢ above that high before 9:30 CT.',
+      `Opening range = the highest and lowest prices from ${zoneMinutesLabel(510)} to ${zoneMinutesLabel(515)} ${zoneShortLabel()}.`,
+      `Buy if the price trades 1¢ above that high before ${zoneMinutesLabel(570)} ${zoneShortLabel()}.`,
       'Get out 1¢ below that low. Goal = buy price + 2 × the risk.',
     ]
     case 'pd_reclaim': return [
-      `Buy if the price trades 1¢ above the previous day’s high${prevHigh != null ? ` (${price(prevHigh)} + 1¢)` : ''} between 9 AM and 1:30 PM CT.`,
+      `Buy if the price trades 1¢ above the previous day’s high${prevHigh != null ? ` (${price(prevHigh)} + 1¢)` : ''} between ${zoneMinutesLabel(540)} and ${zoneMinutesLabel(810)} ${zoneShortLabel()}.`,
       `Get out a quarter of a typical day below the buy${typical != null ? ` (${price(typical / 4)} below)` : ''}. Goal = buy price + 2 × the risk.`,
     ]
     case 'vwap_reclaim': return [
-      'Between 9 AM and 1:30 PM CT, after a 1-minute close below today’s average price, buy at the first 1-minute close back above it.',
+      `Between ${zoneMinutesLabel(540)} and ${zoneMinutesLabel(810)} ${zoneShortLabel()}, after a 1-minute close below today’s average price, buy at the first 1-minute close back above it.`,
       'Get out a quarter of a typical day below the buy. Goal = buy price + 2 × the risk.',
     ]
     default: return null
@@ -114,7 +115,7 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
 
   // Scheduled releases (L4): stated, not forecast.
   for (const m of macroOverlaps(day?.macro?.items, input.windowStartAt, input.windowEndAt)) {
-    add('macro', 'watch', `${m.label} is scheduled at ${clock(m.at)} CT, inside this window.`, 'macro')
+    add('macro', 'watch', `${m.label} is scheduled at ${clock(m.at)} ${zoneShortLabel()}, inside this window.`, 'macro')
   }
   for (const m of (day?.macro?.items ?? []).filter((x) => x.allDay)) add('macro_day', 'note', `Today is ${m.label.toLowerCase()}.`, 'macro')
 

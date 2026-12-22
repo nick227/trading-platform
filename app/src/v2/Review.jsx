@@ -1,6 +1,7 @@
 // The Review (L2): what happened against the plan, after the exit is logged. Planned vs actual slippage, MFE / MAE
 // from the 1-minute bars while the trade was open, the 4-tag check-in with an optional one-line note, and the
 // step-back cue after a red trade. Shown in Live's bottom drawer and in the closed Details card on Schedule.
+import { ctTime, zoneLabel } from './format.js'
 import { useState } from 'react'
 import { reviewOf } from '../../../server/src/v2/review.js'
 import { money, price as px } from '../../../server/src/v2/explain.js'
@@ -9,7 +10,7 @@ import { Gloss } from './Gloss.jsx'
 
 export const CHECK_IN_TAGS = Object.freeze([['followed', 'Followed'], ['late', 'Entered late'], ['moved_stop', 'Moved my stop'], ['other', 'Other']])
 const NOTE_MAX = 140
-const ctClock = (iso) => new Date(iso).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
+const ctClock = (iso) => ctTime(iso)
 const perShare = (v) => `${Math.abs(Math.round(v * 100))}¢`
 const signedR = (r) => (r == null ? null : `${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}R`)
 
@@ -72,9 +73,9 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
         <span className="muted small">{rv.qty} shares · bought {px(rv.buy)} at {ctClock(rv.boughtAt)}, sold {px(rv.sell)} at {ctClock(rv.soldAt)}</span>
       </div>
 
-      {red && (
+      {red && (day?.risk?.cooldownMinutes ?? 5) > 0 && (
         <p className="step-back-cue" role="status">
-          Step back for 5 minutes before arming another block.{cooldown && <> New watching opens at {ctClock(cooldown)} CT.</>} <Gloss term="stepBack" />
+          Step back for {day?.risk?.cooldownMinutes ?? 5} minutes before arming another block.{cooldown && <> New watching opens at {ctClock(cooldown)} {zoneLabel()}.</>} <Gloss term="stepBack" />
         </p>
       )}
 

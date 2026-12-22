@@ -7,7 +7,7 @@ import { checklist, explainBlock, headsUp, whyLines, money, positionOf, price as
 import { engineInput } from './gamePlan.js'
 import { caseAgainst, originOf } from '../../../server/src/v2/brief.js'
 import { evidenceSentence, sizeLong } from './sizing.js'
-import { ctTime } from './format.js'
+import { ctTime, zoneLabel } from './format.js'
 import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { TradeSection } from './TradeSection.jsx'
@@ -82,7 +82,7 @@ function NewsSection({ symbol, news }) {
             : (
               <ul className="news-list">{items.slice(0, 5).map((n) => (
                 <li key={n.id}>
-                  <span className="muted tiny">{ctTime(n.publishedAt)} CT{n.source ? ` · ${n.source}` : ''}</span>
+                  <span className="muted tiny">{ctTime(n.publishedAt)} {zoneLabel()}{n.source ? ` · ${n.source}` : ''}</span>
                   {n.url ? <a href={n.url} target="_blank" rel="noreferrer noopener">{n.headline}</a> : <span>{n.headline}</span>}
                 </li>
               ))}</ul>
@@ -289,7 +289,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
         <details className="card"><summary>Technical details</summary>
           <dl>
             {p && <><dt>Setup</dt><dd>{p.setupId}/{p.setupVersion} · {p.source === 'live' ? 'live' : 'practice test (history)'}</dd></>}
-            {p?.publishedAt && <><dt>Published</dt><dd>{ctTime(p.publishedAt)} CT (frozen {ctTime(p.frozenAt)})</dd></>}
+            {p?.publishedAt && <><dt>Published</dt><dd>{ctTime(p.publishedAt)} {zoneLabel()} (frozen {ctTime(p.frozenAt)})</dd></>}
             {(() => { const s = sizeLong({ ...levels, riskCents: input.riskCents }); return s?.ok ? <><dt>Size</dt><dd>{s.qty} shares · {money(s.notionalCents)} of stock · reward {(s.rewardCents / s.riskCents).toFixed(2)}× risk</dd></> : null })()}
             {v && <><dt>Version</dt><dd>{v.version} · by {v.author}</dd></>}
             <dt>Trigger</dt><dd>{(v?.triggerMode ?? 'cross') === 'bar_close' ? 'a 1-minute candle closes above the buy price' : 'a trade at or above the buy price'}</dd>

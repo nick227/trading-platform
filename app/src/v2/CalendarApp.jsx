@@ -1,6 +1,8 @@
 import { useEffect, useMemo, useState } from 'react'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
+import { SettingsView } from './SettingsView.jsx'
+import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
 import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
 import { MonthCalendar } from './MonthCalendar.jsx'
@@ -23,6 +25,10 @@ export function CalendarApp() {
   const [url, setUrl] = useUrlState()
   const view = url.view
   const today = usePolling('/v2/day', {}, FEED_POLL_MS)
+  const settings = usePolling('/v2/settings', {}, 0)
+  const prefs = settings.data?.preferences
+  // Display only: every clock label reads the zone at render time; session math never does.
+  setDisplayZone(prefs?.displayTimezone ?? 'America/Chicago')
   const todaySession = today.data?.today ?? null
   const picked = url.day && url.day !== todaySession ? url.day : null
   const session = picked ?? todaySession
@@ -53,7 +59,7 @@ export function CalendarApp() {
   }, [])
 
   const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload()])
-  const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() } })
+  const { toasts, dismiss } = useAlerts({ onAlert: () => { today.reload() }, sound: prefs?.soundEnabled ?? true, notifications: prefs?.browserNotifications ?? true })
   const actions = {
     async plan(predictionId) {
       const r = await postV2('/v2/events', { predictionId })
@@ -68,7 +74,7 @@ export function CalendarApp() {
       await reloadAll()
     },
     async setState(eventId, state, reason) {
-      if (state === 'watching') askNotificationPermission()
+      if (state === 'watching' && prefs?.browserNotifications !== false) askNotificationPermission()
       await postV2(`/v2/events/${eventId}/state`, { state, reason })
       await reloadAll()
       if (state === 'skipped') setSelected(null)
@@ -184,7 +190,12 @@ export function CalendarApp() {
               onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
           </main>
         )}
-        {view !== 'news' && (
+        {view === 'settings' && (
+          <main className="center wide">
+            <SettingsView settings={settings} onSaved={() => Promise.all([settings.reload(), reloadAll()])} />
+          </main>
+        )}
+        {view !== 'news' && view !== 'settings' && (
           <aside className="right">
             <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={() => setSelectedRaw(null)} onSelect={setSelected} actions={actions}
               showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />

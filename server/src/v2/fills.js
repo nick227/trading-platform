@@ -2,6 +2,7 @@
 // reported fills are what make the day's P&L, trade count, loss limit, losing streak and step-back real.
 // RiskDayState is rebuilt from all of the session's fills on every change, so an undo is exact.
 import { EventError } from './events.js'
+import { loadRiskProfile } from './settings.js'
 import { RISK_DEFAULTS } from './risk.js'
 
 export const COOLDOWN_MS = 5 * 60_000 // step back 5 minutes after a losing exit before arming another block
@@ -49,7 +50,7 @@ export function riskDayFromFills(fills, profile, previous = null) {
   for (const t of closed) {
     realized += t.pnlCents
     streak = t.pnlCents < 0 ? streak + 1 : 0
-    if (t.pnlCents < 0) cooldownUntil = new Date(new Date(t.soldAt).getTime() + COOLDOWN_MS)
+    if (t.pnlCents < 0) cooldownUntil = new Date(new Date(t.soldAt).getTime() + (p.cooldownMinutes != null ? p.cooldownMinutes * 60_000 : COOLDOWN_MS))
     if (!lockedAt && realized <= -p.dailyLossLimitCents) { lockedAt = new Date(t.soldAt); lockReason = 'daily_loss' }
     if (!lockedAt && streak >= p.maxConsecutiveLosses) { lockedAt = new Date(t.soldAt); lockReason = 'consecutive_losses' }
   }
@@ -60,7 +61,7 @@ export function riskDayFromFills(fills, profile, previous = null) {
 async function rebuildDay(prisma, userId, session) {
   const [fills, profile, previous] = await Promise.all([
     prisma.tradeFill.findMany({ where: { userId, session } }),
-    prisma.riskProfile.findUnique({ where: { userId } }),
+    loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
   const data = riskDayFromFills(fills, profile, previous)
@@ -149,7 +150,7 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
   if (widening) {
     if (!confirmWiden) throw new EventError(`Widening puts ${dollars(lossCents)} at stake. Confirm to continue`, 'CONFIRM_WIDEN', 409)
     const [profile, dayState] = await Promise.all([
-      prisma.riskProfile.findUnique({ where: { userId } }),
+      loadRiskProfile(prisma, userId),
       prisma.riskDayState.findUnique({ where: { userId_session: { userId, session: event.session } } }),
     ])
     const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }

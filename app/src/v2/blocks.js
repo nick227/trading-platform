@@ -54,12 +54,12 @@ function groupIdeas(day, ideas) {
   })
 }
 
-/** Rule: "Close all open trades at 2:55 PM"; on half days it moves to five minutes before the close. */
+/** Rule: "Close all open trades at 2:55 PM": the close-out setting's minutes before the bell (half days too). */
 export function flattenRule(day) {
   const at = hhmmToMinutes(day?.risk?.autoFlattenAtCt)
   if (!day?.calendar || at == null) return null
   const closeMin = ctMinutes(day.calendar.closeAt)
-  const min = Math.min(at, closeMin - 5)
+  const min = closeMin - (day.risk?.closeOutMinutesBeforeClose ?? 5)
   const at2 = new Date(Date.parse(day.calendar.closeAt) - (closeMin - min) * 60_000)
   const copy = explainCloseOut({ at: at2 })
   return { id: 'rule:flatten', kind: 'rule', symbol: null, start: min, end: min + 10, title: copy.line1,

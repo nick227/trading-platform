@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 
 export const VIEWS = Object.freeze([['schedule', 'Schedule'], ['live', 'Live'], ['news', 'News']])
-const VIEW_IDS = VIEWS.map(([id]) => id)
+const VIEW_IDS = [...VIEWS.map(([id]) => id), 'settings'] // Settings opens from the top bar, not the switcher
 
 export function readUrl(search = typeof window === 'undefined' ? '' : window.location.search) {
   const q = new URLSearchParams(search)

@@ -36,11 +36,13 @@ function notify(alert) {
  * Polls /v2/alerts. Worker alerts (not the user's own start/pause/skip log) become toasts, a chime and a
  * browser notification. `onAlert` lets the app refresh the day when something fires.
  */
-export function useAlerts({ enabled = true, onAlert } = {}) {
+export function useAlerts({ enabled = true, onAlert, sound = true, notifications = true } = {}) {
   const [toasts, setToasts] = useState([])
   const since = useRef(null)
   const onAlertRef = useRef(onAlert)
   onAlertRef.current = onAlert
+  const prefs = useRef({ sound, notifications })
+  useEffect(() => { prefs.current = { sound, notifications } }, [sound, notifications])
 
   useEffect(() => {
     if (!enabled) return undefined
@@ -53,7 +55,7 @@ export function useAlerts({ enabled = true, onAlert } = {}) {
         since.current = res.alerts?.length ? res.alerts[res.alerts.length - 1].firedAt : (since.current ?? res.now)
         if (fresh.length) {
           setToasts((t) => [...t, ...fresh].slice(-4))
-          fresh.forEach((a) => { chime(a.kind); notify(a) })
+          fresh.forEach((a) => { if (prefs.current.sound) chime(a.kind); if (prefs.current.notifications) notify(a) })
           onAlertRef.current?.(fresh)
         }
       } catch { /* the feed pill already reports connection trouble */ }

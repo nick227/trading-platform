@@ -8,6 +8,7 @@ import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
 import { macroFor } from './macro.js'
+import { loadRiskProfile, loadWatchlist } from './settings.js'
 
 export { RISK_DEFAULTS }
 
@@ -33,6 +34,8 @@ export function riskBudget(profile, day) {
   return {
     riskPerTradeCents: p.riskPerTradeCents, dailyLossLimitCents: p.dailyLossLimitCents, maxTradesPerDay: p.maxTradesPerDay,
     maxConsecutiveLosses: p.maxConsecutiveLosses, autoFlattenAtCt: p.autoFlattenAtCt,
+    cooldownMinutes: p.cooldownMinutes, closeOutMinutesBeforeClose: p.closeOutMinutesBeforeClose,
+    pendingEffectiveSession: profile?.pendingEffectiveSession ?? null,
     realizedPnlCents: realized, lossBudgetLeftCents: Math.max(0, p.dailyLossLimitCents - lossUsed),
     tradesTaken, tradesLeft: Math.max(0, p.maxTradesPerDay - tradesTaken),
     consecutiveLosses: day?.consecutiveLosses ?? 0, locked: Boolean(day?.lockedAt), lockReason: day?.lockReason ?? null,
@@ -53,7 +56,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     prisma.calendarEvent.findMany({
       where: { userId, state: { not: 'cancelled' }, OR: [{ session }, ...(session === todaySession(now) ? [{ session: { lt: session }, state: 'unscheduled' }] : [])] },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
-    prisma.riskProfile.findUnique({ where: { userId } }),
+    loadRiskProfile(prisma, userId, now),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
   const fired = events.length
@@ -72,14 +75,17 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const fills = events.length
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
     : []
-  const [earnings, journal, opens, loggedTrades] = await Promise.all([
+  const [earnings, journal, opens, loggedTrades, watchlist] = await Promise.all([
     loadEarnings({ now }),
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
     prisma.tradeFill.count({ where: { userId, side: 'sell' } }), // all-time closed trades: the guide strip's default
+    loadWatchlist(prisma, userId),
   ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
-  const symbols = (instruments.length ? instruments.map((i) => i.symbol) : [...UNIVERSE]).map((symbol) => {
+  // The user's watchlist decides which tickers the desk shows, and in what order (L5).
+  const desk = new Set(instruments.length ? instruments.map((i) => i.symbol) : UNIVERSE)
+  const symbols = watchlist.filter((s) => desk.has(s)).map((symbol) => {
     const row = bySymbol.get(symbol) ?? null
     const { state, ageMs } = classifyFeed(row, t)
     return { symbol, state, ageMs, lastPrice: row?.lastPrice != null ? Number(row.lastPrice) : null,
@@ -95,7 +101,8 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
     marketOpen,
     feed: { overall: overallFeedState(symbols.map((s) => s.state)), symbols },
-    plan: { published: predictions.length > 0, predictions },
+    plan: { published: predictions.length > 0, predictions: predictions.filter((p) => watchlist.includes(p.symbol)) },
+    watchlist,
     earnings, journal, opens, loggedTrades,
     events: events.filter((e) => e.state !== 'unscheduled').map(shape),
     // Oldest day first, so ideas carried over from earlier days lead the tray.
