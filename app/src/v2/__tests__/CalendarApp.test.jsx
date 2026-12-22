@@ -253,7 +253,8 @@ describe('L0 shell — Schedule · Live · News', () => {
     const calls = mockApi()
     render(<App />)
     const live = await screen.findByRole('region', { name: 'Live' })
-    expect(within(live).getByRole('tab', { name: /QQQ/ })).toHaveAttribute('aria-selected', 'true')
+    // The old /?view=live link takes two redirects (/ → /schedule → /live); the tabs fill in once the day loads.
+    expect(await within(live).findByRole('tab', { name: /QQQ/ })).toHaveAttribute('aria-selected', 'true')
     await vi.waitFor(() => expect(calls).toContain('/api/v2/chart?symbol=QQQ&session=2026-12-21'))
   })
 
