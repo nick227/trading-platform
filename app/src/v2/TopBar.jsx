@@ -22,7 +22,7 @@ export function stepBackText(risk, now) {
   return `Step back · new watching at ${new Date(until).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })}`
 }
 
-export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol }) {
+export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoom, onZoom, symbol, symbols, onSymbol, guideOn = false, onToggleGuide = null }) {
   const { user, logout } = useAuth()
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
@@ -59,6 +59,9 @@ export function TopBar({ today, error, view = 'schedule', onView = () => {}, zoo
         <div className={`feed-pill feed-${feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
           <span className="dot" />{error ? 'OFFLINE' : FEED_LABEL[feed]}
         </div>
+      )}
+      {onToggleGuide && (
+        <button type="button" className={`btn ghost small guide-toggle${guideOn ? ' on' : ''}`} aria-pressed={guideOn} onClick={onToggleGuide}>{guideOn ? 'Hide guide' : 'Show guide'}</button>
       )}
       <button type="button" className="btn ghost small" onClick={logout} title={user?.email}>Sign out</button>
     </header>

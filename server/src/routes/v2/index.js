@@ -73,9 +73,9 @@ export default async function v2Routes(fastify) {
       return { data: await moveStop(prisma, { userId: userId(request), eventId: request.params.id, stopPrice: b.stopPrice, confirmWiden: b.confirmWiden === true }) }
     } catch (err) { return fail(reply, err) }
   })
-  // { answer: 'followed' | 'late' | 'moved_stop' | 'other' }
+  // { answer: 'followed' | 'late' | 'moved_stop' | 'other', note?: one line, ≤ 140 characters }
   fastify.post('/events/:id/check-in', async (request, reply) => {
-    try { return { data: await checkIn(prisma, { userId: userId(request), eventId: request.params.id, answer: request.body?.answer }) } } catch (err) { return fail(reply, err) }
+    try { return { data: await checkIn(prisma, { userId: userId(request), eventId: request.params.id, answer: request.body?.answer, note: request.body?.note ?? null }) } } catch (err) { return fail(reply, err) }
   })
   // Candles + levels for the Details chart: ?symbol=NVDA&session=YYYY-MM-DD
   // The desk brief: the same read the calendar renders, for anything that reads the day whole (Ask AI later).

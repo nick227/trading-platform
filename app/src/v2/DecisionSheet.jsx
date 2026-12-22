@@ -12,11 +12,12 @@ import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { TradeSection } from './TradeSection.jsx'
 import { PHASES, phaseOf, nextStep } from './phase.js'
+import { Review } from './Review.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Buy if it hits'], ['stopPrice', 'stop', 'Get out if it drops to'], ['goalPrice', 'goal', 'Goal']]
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
-const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist', trade: 'trade' }
+const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist', trade: 'trade', review: 'review' }
 const ROW_STATE = { waiting: 'Waiting', met: 'Done', broken: 'Broken', unknown: 'No record' }
 
 /**
@@ -100,7 +101,7 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
@@ -172,6 +173,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
         )}
       </div>
       <div className="details-body" ref={bodyRef}>
+        {showReview && phase === 'closed' && <Review event={event} day={day} bars={chart.data?.bars ?? null} feed={chart.data?.feed ?? null} actions={actions} />}
         {showChart && (<Section id="chart" className="chart-card">
           <div className="chart-controls">
             <label className="path-toggle">

@@ -4,6 +4,7 @@
 import { briefFor, caseAgainst } from '../brief.js'
 import { sizeLong } from '../risk.js'
 import { clock } from '../explain.js'
+import { reviewOf } from '../review.js'
 
 const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100)
 const pct = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 10)
@@ -80,6 +81,19 @@ export function readIdea(day, id) {
       breakeven_hit_rate_pct: ev.forward?.baseline != null ? pct(ev.forward.baseline) : null,
     } : null,
     case_against: caseAgainst(day, found).map((c) => ({ level: c.level, source: c.source, text: c.text })),
+    ...(found.event ? { your_trade: tradeResult(found.event) } : {}),
+  }
+}
+
+/** The user's own reported trade on this block, for a debrief: fills, result, slippage and the check-in. */
+function tradeResult(event) {
+  const rv = reviewOf(event)
+  if (!rv) return null
+  const s = rv.slippage
+  return {
+    shares: rv.qty, bought: r2(rv.buy), sold: r2(rv.sell), closed: rv.closed, pnl_dollars: dollars(rv.pnlCents), r_multiple: rv.r,
+    entry_slippage_per_share: s.entry?.perShare ?? null, exit: s.exitKind, exit_slippage_per_share: s.exit?.perShare ?? null,
+    planned_stop: r2(rv.planned.riskStop), stop_at_exit: r2(rv.planned.stop), check_in: rv.checkIn, note: rv.note,
   }
 }
 

@@ -40,7 +40,7 @@ export function spreadPills(pills, top, bottom) {
  * Geometry for one session. Reference levels far from today's action don't squash the candles: they become
  * pills pinned to the top or bottom edge with an arrow. Plan lines always fit.
  */
-export function liveChartModel({ chart, plan = null, width, height, minutes = null, nowMs = null, showPath = false, lastPrice = null }) {
+export function liveChartModel({ chart, plan = null, width, height, minutes = null, nowMs = null, showPath = false, lastPrice = null, fills = [] }) {
   const cal = chart?.calendar
   if (!chart || !cal || !(width > 200) || !(height > 120)) return null
   const open = Date.parse(cal.openAt)
@@ -66,6 +66,7 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
   for (const v of Object.values(planValues)) if (v != null) core.push(v)
   if (path) core.push(...path.main.map((p) => p.p), ...path.fail.map((p) => p.p))
   if (lastPrice != null) core.push(lastPrice)
+  for (const f of fills ?? []) core.push(Number(f.price))
   if (!core.length) for (const v of Object.values(refValues)) if (v != null) core.push(v)
   if (!core.length) return { empty: true }
   let lo = Math.min(...core)
@@ -111,6 +112,9 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
     window: winStart != null && winEnd != null ? { x0: x(Math.max(winStart, open)), x1: x(Math.min(winEnd, tEnd)) } : null,
     pills: spreadPills(pills, PAD.top, PAD.top + plotH),
     path,
+    // Your reported buy and sale, where they happened.
+    fills: (fills ?? []).map((f) => ({ side: f.side, price: Number(f.price), t: Date.parse(f.filledAt) }))
+      .filter((f) => f.t >= open && f.t <= tEnd).map((f) => ({ ...f, x: x(f.t), y: y(f.price) })),
     now: nowMs != null && nowMs > open && nowMs < tEnd ? x(nowMs) : null,
   }
 }

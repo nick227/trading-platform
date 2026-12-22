@@ -8,7 +8,6 @@ import { chaseCheck } from './phase.js'
 
 export const WIDEN_PAUSE_S = 10
 
-const CHECK_INS = [['followed', 'Yes'], ['late', 'Entered late'], ['moved_stop', 'Moved my stop'], ['other', 'Other']]
 const cleanPrice = (v) => v.replace(/[^0-9.]/g, '')
 
 function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, onSubmit, busy }) {
@@ -113,19 +112,7 @@ export function TradeSection({ event, input, day, actions, flash }) {
       )}
       {pos && pos.sell != null && (
         <>
-          <p><strong className={pos.pnlCents >= 0 ? 'up' : 'down'}>{pos.pnlCents >= 0 ? 'Made' : 'Lost'} {money(pos.pnlCents, { signed: true })}</strong>
-            {' '}· bought {px(pos.buy)}, sold {px(pos.sell)}{pos.r != null ? ` · ${pos.r >= 0 ? '+' : '−'}${Math.abs(pos.r).toFixed(1)}R` : ''}</p>
-          {event.checkIn
-            ? <p className="muted small">Check-in: {CHECK_INS.find(([k]) => k === event.checkIn)?.[1] === 'Yes' ? 'followed the plan' : CHECK_INS.find(([k]) => k === event.checkIn)?.[1]}</p>
-            : (
-              <div className="check-in" role="group" aria-label="Was the plan followed?">
-                <span>Was the plan followed?</span>
-                {CHECK_INS.map(([k, label]) => <button key={k} type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.checkIn(event.id, k))}>{label}</button>)}
-              </div>
-            )}
-          {pos.pnlCents < 0 && day?.risk?.cooldownUntil && Date.parse(day.risk.cooldownUntil) > Date.parse(day.now) && (
-            <p className="muted small">Take ten minutes. New watching opens at {new Date(day.risk.cooldownUntil).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })} CT.</p>
-          )}
+          <p className="muted small">Sold {pos.qty} at {px(pos.sell)}. The review has the details.</p>
           {undo}
         </>
       )}

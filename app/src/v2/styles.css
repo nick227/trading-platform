@@ -461,3 +461,57 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ai-chip { cursor: pointer; border: 1px dashed var(--muted); background: transparent; color: var(--muted); border-radius: 999px; padding: 3px 10px; font-size: 12px; }
 .ai-chip:hover:not(:disabled) { color: var(--text); border-color: var(--muted); }
 .context-strip dd .sub { display: block; font-size: 11.5px; }
+
+/* L2 — training wheels: glosses, guide strip, instructive empty states */
+.app.with-guide { grid-template-rows: 60px auto 1fr; }
+.guide-strip { margin: 0; padding: 7px 20px; font-size: 13px; color: var(--muted); border-bottom: 1px solid var(--line-soft); background: var(--panel); }
+.guide-toggle.on { color: var(--text); }
+.gloss { position: relative; display: inline-flex; vertical-align: middle; text-transform: none; letter-spacing: 0; }
+.gloss-btn { width: 15px; height: 15px; padding: 0; border-radius: 50%; border: 1px solid var(--line); background: transparent; color: var(--muted); font-size: 10px; line-height: 13px; cursor: help; }
+.gloss-btn:hover, .gloss-btn:focus-visible { color: var(--text); border-color: var(--muted); }
+.gloss-tip { position: absolute; z-index: 20; top: 20px; left: -8px; width: 240px; padding: 8px 10px; border-radius: 6px; background: var(--panel-2); border: 1px solid var(--line); color: var(--text); font-size: 12px; font-weight: 400; line-height: 1.4; white-space: normal; box-shadow: 0 6px 18px rgba(0, 0, 0, 0.35); }
+.context-strip > div { overflow: visible; }
+.context-strip { overflow: visible; }
+.empty-hint { margin: 0; padding: 10px 12px; border: 1px dashed var(--line); border-radius: 8px; color: var(--muted); font-size: 13px; }
+.live-foot.empty-hint { margin: 0 16px 12px; }
+
+/* L2 — Review */
+.review { display: grid; gap: 10px; }
+.review-head { display: flex; flex-wrap: wrap; align-items: baseline; gap: 8px 12px; }
+.review-head strong { font-size: 17px; font-variant-numeric: tabular-nums; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 10px; }
+.review-block { border: 1px solid var(--line-soft); border-radius: 8px; padding: 10px 12px; display: grid; gap: 6px; align-content: start; }
+.review-block h4 { margin: 0; font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: 0.04em; font-weight: 600; }
+.review-block p { margin: 0; }
+.slip { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; font-size: 12.5px; }
+.slip th, .slip td { text-align: right; padding: 3px 4px; }
+.slip th:first-child, .slip thead th { color: var(--muted); font-weight: 500; }
+.slip th[scope=row] { text-align: left; }
+.slip td.muted { text-align: left; }
+.excursions { display: grid; gap: 4px; margin: 0; font-variant-numeric: tabular-nums; }
+.excursions div { display: flex; justify-content: space-between; gap: 8px; }
+.excursions dt { color: var(--muted); }
+.excursions dd { margin: 0; }
+.step-back-cue { margin: 0; padding: 8px 10px; border-left: 3px solid var(--amber); background: rgba(233, 180, 76, 0.08); font-size: 13px; }
+.review-checkin { display: grid; gap: 8px; }
+.review-checkin .tags { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.review-checkin .tags > span { margin-right: 4px; }
+.review-checkin .btn.on { background: var(--text); color: var(--bg); border-color: var(--text); }
+.review-checkin .note-row { display: flex; gap: 8px; }
+.review-checkin .note-row input { flex: 1; min-width: 0; }
+.review-checkin.done { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
+.review-drawer { flex: none; border-top: 1px solid var(--line); padding: 0 16px 12px; max-height: 46%; overflow: auto; background: var(--panel); }
+.review-drawer .drawer-handle { display: block; margin: 0 auto 8px; border: 0; background: transparent; color: var(--muted); font-size: 12px; padding: 6px 10px; }
+.review-drawer .drawer-handle::before { content: ''; display: block; width: 36px; height: 3px; border-radius: 2px; background: var(--line); margin: 0 auto 4px; }
+
+/* L2 — Schedule stamps and chart fill marks */
+.stamp { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: 999px; border: 1px solid var(--line); white-space: nowrap; font-variant-numeric: tabular-nums; }
+.stamp-up { color: var(--emerald); border-color: var(--emerald); }
+.stamp-down { color: var(--coral); border-color: var(--coral); }
+.stamp.needs { border-style: dashed; }
+.live-svg .fill-mark circle { stroke: var(--bg); stroke-width: 1.5; }
+.live-svg .fill-buy circle { fill: var(--indigo); }
+.live-svg .fill-sell circle { fill: var(--amber); }
+.live-svg .fill-mark text { fill: var(--text); font-size: 10px; font-weight: 700; }
+.slip td { white-space: nowrap; }
+.context-strip > div:nth-child(n+3) .gloss-tip { left: auto; right: -8px; }

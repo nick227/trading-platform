@@ -112,7 +112,9 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
                     ))}</small>
                   )}
                 </span>
-                {b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
+                {b.stamp
+                  ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>
+                  : b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
               </button>
             ))}
             {(() => {

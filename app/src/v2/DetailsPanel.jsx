@@ -82,6 +82,9 @@ function GamePlan({ day, today, onSelect, actions }) {
         <span className="muted small">{rows.length ? `${ideas} idea${ideas === 1 ? '' : 's'} · ${planned} planned` : 'Nothing proposed'}</span>
       </div>
       <div className="details-body">
+        {viewingToday && d.calendar && Date.parse(d.now) >= Date.parse(d.calendar.closeAt) - 5 * 60_000 && (
+          <p className="empty-hint">Session closed. Review any logged trades below—tomorrow’s setups appear after the nightly run.</p>
+        )}
         {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
         {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
           : rows.length === 0 ? <div className="card"><p>No ideas published for this day yet.</p></div>
@@ -185,13 +188,13 @@ function ReportDetails({ block, day }) {
   )
 }
 
-export function DetailsPanel({ selected, day, today, onClose, onSelect, actions, showChart = true, onOpenLive = null }) {
+export function DetailsPanel({ selected, day, today, onClose, onSelect, actions, showChart = true, showReview = true, onOpenLive = null }) {
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
   if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} />
-  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} />
+  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} />
   else if (selected.group) body = <GroupDetails key={selected.id} block={selected} day={day ?? today} onSelect={onSelect} actions={actions} />
-  else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} />
+  else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
   else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>

@@ -33,10 +33,10 @@ function Pill({ p, width }) {
   )
 }
 
-export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, showPath = false, lastPrice = null, loading = false, error = null }) {
+export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, showPath = false, lastPrice = null, fills = [], loading = false, error = null }) {
   const wrap = useRef(null)
   const { width, height } = useSize(wrap)
-  const m = liveChartModel({ chart, plan, width, height, minutes, nowMs, showPath, lastPrice })
+  const m = liveChartModel({ chart, plan, width, height, minutes, nowMs, showPath, lastPrice, fills })
   const empty = !m || m.empty
   const describe = chart ? `${chart.symbol} price chart${plan ? `, with Goal ${price(plan.goal)}, Buy ${price(plan.entry)}, Get out ${price(plan.stop)}` : ''}` : 'Price chart'
   return (
@@ -79,6 +79,13 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
               <path d={smoothPath(m.path.fail.map((p) => [m.x(p.t), m.y(p.p)]))} className="fail" />
             </g>
           )}
+          {m.fills.map((f) => (
+            <g key={`${f.side}${f.t}`} className={`fill-mark fill-${f.side}`}>
+              <title>{f.side === 'buy' ? 'You bought' : 'You sold'} at {price(f.price)}</title>
+              <circle cx={f.x} cy={f.y} r="4.5" />
+              <text x={f.x} y={f.side === 'buy' ? f.y + 17 : f.y - 9} textAnchor="middle">{f.side === 'buy' ? 'B' : 'S'}</text>
+            </g>
+          ))}
           {m.now != null && <line className="now" x1={m.now} x2={m.now} y1={PAD.top} y2={PAD.top + m.plotH} />}
           {m.pills.map((p) => <Pill key={p.k} p={p} width={m.width} />)}
           <text x={PAD.left + 4} y={PAD.top + 12} className="axis-label">{m.size}-minute candles · CT</text>

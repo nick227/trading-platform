@@ -186,7 +186,7 @@ describe('v2 calendar shell', () => {
           event = { ...event, state: body.side === 'buy' ? 'in_trade' : 'done', fills: [...event.fills, fill] }
           return [{ data: { state: event.state } }]
         },
-        'POST /api/v2/events/e1/check-in': (body) => { event = { ...event, checkIn: body.answer }; return [{ data: event }] },
+        'POST /api/v2/events/e1/check-in': (body) => { event = { ...event, checkIn: body.answer, checkInNote: body.note }; return [{ data: event }] },
         'GET /api/v2/alerts': () => [{ data: { alerts: [], now: '2026-12-21T15:21:00.000Z' } }],
       },
     })
@@ -202,8 +202,17 @@ describe('v2 calendar shell', () => {
     fireEvent.click(within(held).getByRole('button', { name: 'Record sale' }))
     expect((await screen.findAllByText('SPY: bought $600.10, sold $599.00')).length).toBe(2)
     expect(bodies).toEqual([{ side: 'buy', price: 600.1, qty: 100 }, { side: 'sell', price: 599, qty: 100 }])
-    fireEvent.click(within(screen.getByRole('group', { name: 'Was the plan followed?' })).getByRole('button', { name: 'Yes' }))
-    expect(await screen.findByText('Check-in: followed the plan')).toBeInTheDocument()
+    // L2: the Review replaces the old check-in row — 4 tags + optional note, a red-trade step-back cue, and the
+    // block on the grid wears its result.
+    const review = await within(screen.getByRole('region', { name: 'Details' })).findByRole('region', { name: 'Review' })
+    expect(review).toHaveTextContent('Lost −$110')
+    expect(review).toHaveTextContent('Step back for 5 minutes before arming another block.')
+    expect(review).toHaveTextContent('10¢ worse') // bought 600.10 vs 600 planned
+    fireEvent.click(within(review).getByRole('button', { name: 'Entered late' }))
+    fireEvent.change(within(review).getByRole('textbox', { name: 'Note (optional)' }), { target: { value: 'chased the cross' } })
+    fireEvent.click(within(review).getByRole('button', { name: 'Save' }))
+    expect(await within(review).findByText(/Check-in:/)).toHaveTextContent('Check-in: Entered late · “chased the cross”')
+    expect(await screen.findByText('−1.1R · Late')).toBeInTheDocument()
   })
 })
 
@@ -281,5 +290,68 @@ describe('L0 shell — Schedule · Live · News', () => {
     await screen.findByRole('region', { name: 'Live' })
     window.history.back()
     expect(await screen.findByRole('group', { name: 'Zoom' })).toBeInTheDocument()
+  })
+})
+
+describe('L2 training wheels', () => {
+  beforeEach(() => {
+    window.localStorage.clear()
+    vi.spyOn(HTMLElement.prototype, 'clientWidth', 'get').mockReturnValue(900)
+    vi.spyOn(HTMLElement.prototype, 'clientHeight', 'get').mockReturnValue(420)
+  })
+
+  it('shows the one-line guide for the current view until 3 logged trades, and remembers the toggle', async () => {
+    mockApi({ day: { loggedTrades: 0 } })
+    const { unmount } = render(<App />)
+    expect(await screen.findByRole('note', { name: 'Guide for schedule' })).toHaveTextContent('Schedule: plan and size today’s setups.')
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Live' }))
+    expect(await screen.findByRole('note', { name: 'Guide for live' })).toHaveTextContent('let it breathe')
+    fireEvent.click(screen.getByRole('button', { name: 'Hide guide' }))
+    expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
+    expect(window.localStorage.getItem('tradeloom.guide')).toBe('off')
+    unmount()
+  })
+
+  it('keeps the guide off after 3 logged trades unless turned on', async () => {
+    mockApi({ day: { loggedTrades: 3 } })
+    render(<App />)
+    const show = await screen.findByRole('button', { name: 'Show guide' })
+    expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
+    fireEvent.click(show)
+    expect(await screen.findByRole('note', { name: 'Guide for schedule' })).toBeInTheDocument()
+  })
+
+  it('Live says what to do when nothing is armed, and explains terms in one sentence', async () => {
+    window.history.replaceState(null, '', '/?view=live&ticker=SPY')
+    mockApi({ day: { loggedTrades: 9 } })
+    render(<App />)
+    const live = await screen.findByRole('region', { name: 'Live' })
+    expect(await within(live).findByText('Nothing armed yet. Pick a setup from Schedule and click Open in Live, or choose a ticker above to inspect levels.')).toBeInTheDocument()
+    const q = within(live).getByRole('button', { name: /What is this\? Open heat is/ })
+    fireEvent.click(q)
+    expect(within(live).getByRole('tooltip')).toHaveTextContent('Open heat is what your open trades lose if every get-out hits at once.')
+  })
+
+  it('Schedule says the session is closed after the close-out', async () => {
+    mockApi({ day: { loggedTrades: 9, now: '2026-12-21T20:56:00.000Z', marketOpen: false } })
+    render(<App />)
+    expect(await screen.findByText(/Session closed. Review any logged trades below/)).toBeInTheDocument()
+  })
+
+  it('offers one quiet debrief chip after a close (only when Ask AI is on)', async () => {
+    const version = { id: 'v1', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: '600', stopPrice: '599', goalPrice: '602',
+      windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', sizedQty: 100 }
+    const event = { id: 'e1', kind: 'trade', symbol: 'SPY', state: 'done', current: version, alerts: [], checkIn: 'followed',
+      fills: [{ id: 'f1', side: 'buy', price: 600, qty: 100, filledAt: '2026-12-21T15:22:00Z' }, { id: 'f2', side: 'sell', price: 601.2, qty: 100, filledAt: '2026-12-21T15:40:00Z' }] }
+    const turns = []
+    mockApi({ day: { loggedTrades: 9, events: [event] }, routes: {
+      'GET /api/v2/ai/usage': () => [{ data: { enabled: true, model: 'gpt-5.4-mini', budgetCents: 2500, spentCents: 0 } }],
+      'POST /api/v2/ai/turn': (body) => { turns.push(body); return [{ data: { ok: true } }] },
+    } })
+    render(<App />)
+    expect(await screen.findByText('+1.2R · Followed')).toBeInTheDocument()
+    fireEvent.click(await screen.findByRole('button', { name: 'Debrief my SPY trade' }))
+    await vi.waitFor(() => expect(turns).toHaveLength(1))
+    expect(turns[0]).toMatchObject({ selectedId: 'e1', action: 'chat', message: expect.stringContaining('two sentences') })
   })
 })

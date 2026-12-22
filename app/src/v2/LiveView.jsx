@@ -7,6 +7,8 @@ import { LiveChart } from './LiveChart.jsx'
 import { dollars, price } from './format.js'
 import { planFor } from './live.js'
 import { nextEarnings, openHeat } from './phase.js'
+import { Gloss } from './Gloss.jsx'
+import { Review } from './Review.jsx'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -52,10 +54,10 @@ export function ContextStrip({ day, ticker, levels }) {
   return (
     <dl className="context-strip" aria-label="Context">
       <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
-        <dt>5 days</dt><dd>{five ? `${price(five.low)} – ${price(five.high)}` : '—'}</dd>
+        <dt>5 days <Gloss term="fiveDay" /></dt><dd>{five ? `${price(five.low)} – ${price(five.high)}` : '—'}</dd>
       </div>
       <div title={levels?.typicalSessions ? `Average high-to-low over the last ${levels.typicalSessions} sessions` : 'Needs daily history'}>
-        <dt>Typical day</dt><dd>{levels?.typicalRange != null ? `${price(levels.typicalRange)} high-to-low` : '—'}</dd>
+        <dt>Typical day <Gloss term="typicalDay" /></dt><dd>{levels?.typicalRange != null ? `${price(levels.typicalRange)} high-to-low` : '—'}</dd>
       </div>
       <div title="Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given">
         <dt>Earnings</dt>
@@ -64,7 +66,7 @@ export function ContextStrip({ day, ticker, levels }) {
         </dd>
       </div>
       <div title="What your open trades lose if every get-out hits, against today’s loss budget left">
-        <dt>Open heat</dt>
+        <dt>Open heat <Gloss term="openHeat" /></dt>
         <dd className={heat.budgetLeftCents != null && heat.cents > heat.budgetLeftCents ? 'warn' : ''}>
           {heat.trades ? `${dollars(heat.cents)} at stake` : 'No open trades'}
           {heat.budgetLeftCents != null && <span className="sub muted">{heat.trades ? `${heat.trades} open · ` : ''}{dollars(heat.budgetLeftCents)} loss budget left</span>}
@@ -74,7 +76,12 @@ export function ContextStrip({ day, ticker, levels }) {
   )
 }
 
-export function LiveView({ day, ticker, onTicker, selected }) {
+/** The block Live follows, as a full event (with fills), or null. */
+function followedEvent(day, selected) {
+  return selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) ?? null : null
+}
+
+export function LiveView({ day, ticker, onTicker, selected, actions }) {
   const session = day?.session
   const live = Boolean(day?.marketOpen && session === day?.today)
   const chart = usePolling(ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
@@ -82,6 +89,10 @@ export function LiveView({ day, ticker, onTicker, selected }) {
   const [showPath, setShowPath] = useState(false)
   const plan = planFor(day, selected)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === ticker)
+  const event = followedEvent(day, selected)
+  const closed = event && event.state === 'done' && (event.fills ?? []).some((f) => f.side === 'sell')
+  const [drawerOpen, setDrawerOpen] = useState(true)
+  const armed = (day?.session === day?.today ? day?.events ?? [] : []).some((e) => ['watching', 'in_trade'].includes(e.state))
   return (
     <section className="panel live" aria-label="Live">
       <TickerTabs day={day} ticker={ticker} onTicker={onTicker} />
@@ -102,8 +113,17 @@ export function LiveView({ day, ticker, onTicker, selected }) {
       <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} />
       <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
-        loading={chart.loading} error={chart.error} />
-      {!plan && <p className="muted small live-foot">No plan for {ticker} today. Pick a block on Schedule, or plan one of its ideas on the right.</p>}
+        fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />
+      {!plan && !armed && <p className="muted small live-foot empty-hint">Nothing armed yet. Pick a setup from Schedule and click Open in Live, or choose a ticker above to inspect levels.</p>}
+      {!plan && armed && <p className="muted small live-foot">No plan for {ticker} today. Your armed blocks have a dot in the tabs above.</p>}
+      {closed && (
+        <div className={`review-drawer${drawerOpen ? ' open' : ''}`}>
+          <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen((x) => !x)}>
+            {drawerOpen ? 'Hide review' : 'Show review'}
+          </button>
+          {drawerOpen && <Review event={event} day={day} bars={chart.data?.bars ?? null} feed={chart.data?.feed ?? null} actions={actions} />}
+        </div>
+      )}
       {showPath && plan && <p className="muted small live-foot">Dashed path is an illustrative shape, not a forecast.</p>}
     </section>
   )
