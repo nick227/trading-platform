@@ -6,14 +6,6 @@ import { buildApiUrl } from '../../api/shellClient.js'
 import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
 import { safeNextPath } from '../../shell/authUtils.js'
-import {
-  TRACK_START_X,
-  TRACK_END_X,
-  TRACK_WIDTH,
-  SESSION_MINUTES,
-  CLOSE_OUT_MINUTE,
-  xForMinute,
-} from '../../shell/sessionRulerMath.js'
 import { closeOutExample } from '../onboarding/onboardingUtils.js'
 import {
   FIRST_STAGE_X,
@@ -75,13 +67,6 @@ afterEach(async () => {
 })
 
 describe('CadenceDesk app shell polish utilities', () => {
-  it('computes true linear SessionRuler coordinates including 15:55 close-out', () => {
-    expect(xForMinute(0)).toBe(TRACK_START_X)
-    expect(xForMinute(SESSION_MINUTES)).toBe(TRACK_END_X)
-    expect(xForMinute(CLOSE_OUT_MINUTE)).toBeCloseTo(TRACK_END_X - (5 / SESSION_MINUTES) * TRACK_WIDTH, 5)
-    expect(xForMinute(195)).toBeCloseTo(TRACK_START_X + TRACK_WIDTH / 2, 5)
-  })
-
   it('computes DST-safe closeOutExample for EST, EDT, and non-DST America/Phoenix', () => {
     const winter = new Date('2026-12-22T15:00:00Z') // EST (-05:00)
     const summer = new Date('2026-07-15T15:00:00Z') // EDT (-04:00)
@@ -112,69 +97,36 @@ describe('CadenceDesk app shell polish utilities', () => {
 })
 
 describe('CadenceDesk app shell', () => {
-  it('renders homepage with brand, linear ruler, skip link, theme sync, and Escape mobile menu close', async () => {
+  it('renders the one-page homepage: brand, three steps, skip link, theme sync, no extra tabs', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     const { unmount } = renderAt('/')
-    expect(await screen.findByRole('heading', { name: /A calmer way\s*to day trade\./i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `${BRAND.name} recommends day trades and helps you plan, watch, and review them.` })).toBeInTheDocument()
     await waitFor(() => {
       expect(document.documentElement.dataset.shellTheme).toBe('light')
       expect(document.title).toBe(BRAND.name)
     })
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content')
-    expect(screen.getByText('A daily planner built around the market session.')).toBeInTheDocument()
-    expect(screen.getByText(/No trade recommendations\./)).toBeInTheDocument()
+    for (const step of ['Plan', 'Watch', 'Review']) expect(screen.getByText(step)).toBeInTheDocument()
+    expect(screen.getByText('Free during the beta.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: BRAND.name })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Sign in' })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /9:30 and 16:00 ET/i })).toBeInTheDocument()
-
-    // Mobile menu opens and closes cleanly on Escape
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
-    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull()
+    expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
+    expect(document.querySelector('.cd-ruler')).toBeNull()
+    const header = document.querySelector('header.cd-topnav')
+    for (const gone of ['How it works', 'Methodology', 'Pricing', 'Status']) {
+      expect(within(header).queryByRole('link', { name: gone })).toBeNull()
+    }
 
     unmount()
     expect(document.documentElement.dataset.shellTheme).toBeUndefined()
   })
 
-  it('redirects /methodology to /disclosures and updates document.title', async () => {
-    mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
-    renderAt('/methodology')
-    expect(await screen.findByRole('heading', { name: 'How data, setups, and boundaries work.' })).toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe(`Methodology · ${BRAND.name}`))
-    expect(screen.getByText(/Matches your rules \/ Check caution \/ Conflicts with your rules/)).toBeInTheDocument()
-    expect(screen.getAllByText(/Pending securities counsel review/).length).toBeGreaterThanOrEqual(2)
-  })
-
-  it('shows Loading state on /status before resolving data and sets route title', async () => {
-    let resolveStatus
-    mockFetch({
-      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
-      'GET /api/public/status': () =>
-        new Promise((resolve) => {
-          resolveStatus = () =>
-            resolve([{
-              data: {
-                session: { date: '2026-12-22', state: 'Regular session', nextOpen: '2026-12-23 09:30' },
-                components: [{ name: 'Web App and API', state: 'Operational', note: 'Healthy' }],
-                incidents: [],
-              },
-            }])
-        }),
-    })
-
-    const { unmount } = renderAt('/pricing')
-    expect(await screen.findByText(`${BRAND.plannedMonthlyPrice} / month`)).toBeInTheDocument()
-    await waitFor(() => expect(document.title).toBe(`Pricing · ${BRAND.name}`))
-    unmount()
-
-    renderAt('/status')
-    expect(await screen.findByRole('heading', { name: 'Service and market session status' })).toBeInTheDocument()
-    expect(screen.getAllByText('Loading…').length).toBeGreaterThanOrEqual(1)
-    resolveStatus()
-    expect(await screen.findByText(/2026-12-22 · Regular session/)).toBeInTheDocument()
-    expect(screen.getByText('Operational')).toBeInTheDocument()
-    expect(screen.getByText('No active incidents.')).toBeInTheDocument()
+  it('sends the old intro pages to the homepage', async () => {
+    for (const path of ['/about', '/pricing', '/disclosures', '/methodology', '/status']) {
+      mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
+      const { unmount } = renderAt(path)
+      expect(await screen.findByRole('heading', { name: `${BRAND.name} recommends day trades and helps you plan, watch, and review them.` })).toBeInTheDocument()
+      unmount()
+    }
   })
 
   it('redirects /request-access to /signup and rejects unsafe next redirects', async () => {
@@ -489,7 +441,7 @@ describe('CadenceDesk app shell', () => {
         onboardingCompletedAt: '2026-12-21T00:00:00Z',
       }],
     })
-    const { unmount } = renderAt('/pricing')
+    const { unmount } = renderAt('/terms')
     expect(await screen.findByRole('link', { name: 'Open desk' })).toHaveAttribute('href', '/schedule')
     expect(within(document.querySelector('header.cd-topnav')).queryByRole('link', { name: 'Request access' })).toBeNull()
     unmount()
@@ -604,25 +556,6 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
 })
 
 describe('audit cleanup polish', () => {
-  it('/status error fallback avoids alarming NO FEED default rows and offers Retry', async () => {
-    let fail = true
-    mockFetch({
-      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
-      'GET /api/public/status': () => (
-        fail
-          ? [{ error: 'Service down' }, 503]
-          : [{ data: { session: { date: '2026-12-22', state: 'Regular session' }, components: [{ name: 'Web App and API', state: 'Operational', note: 'Healthy' }], incidents: [] } }]
-      ),
-    })
-    renderAt('/status')
-    expect(await screen.findByText('Live status data could not be reached right now. Try again in a moment.')).toBeInTheDocument()
-    expect(screen.queryByText('NO FEED')).toBeNull()
-    expect(screen.getByText('US equity session (NYSE)')).toBeInTheDocument()
-    fail = false
-    fireEvent.click(screen.getByRole('button', { name: 'Retry' }))
-    expect(await screen.findByText('Operational')).toBeInTheDocument()
-  })
-
   it('AccessDenied includes Back to desk and Sign out escape hatches', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ id: 'u-nonadmin', email: 'trader@example.test', fullName: 'Trader', role: 'USER', emailVerifiedAt: '2026-12-20T12:00:00Z', onboardingCompletedAt: '2026-12-20T12:05:00Z', welcomeDismissedAt: '2026-12-20T12:10:00Z' }] })
     renderAt('/admin')
@@ -644,14 +577,4 @@ describe('audit cleanup polish', () => {
     await waitFor(() => expect(codeInput).toHaveFocus())
   })
 
-  it('PublicLayout mobile menu restores focus to Menu toggle on Escape', async () => {
-    mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
-    renderAt('/')
-    const toggle = await screen.findByRole('button', { name: 'Menu' })
-    fireEvent.click(toggle)
-    expect(screen.getByRole('navigation', { name: 'Mobile navigation' })).toBeInTheDocument()
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('navigation', { name: 'Mobile navigation' })).toBeNull()
-    expect(toggle).toHaveFocus()
-  })
 })

@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { SETUP_NAMES, setupName, SOURCE_LABELS, sourceLabel, DISCLOSURES } from '../../src/v2/copyTokens.js'
+import { SETUP_NAMES, setupName, SOURCE_LABELS, sourceLabel } from '../../src/v2/copyTokens.js'
 import { SETUP_NAMES as FROM_EXPLAIN } from '../../src/v2/explain.js'
 import { readFileSync } from 'node:fs'
 
@@ -16,9 +16,6 @@ describe('copyTokens', () => {
     }
     expect(sourceLabel('macro')).toBe('Economic calendar')
     expect(sourceLabel('internal_thing')).toBe('Note')
-  })
-  it('names /disclosures per the shell spec: Methodology in nav, Disclosures in the footer', () => {
-    expect(DISCLOSURES).toMatchObject({ path: '/disclosures', navLabel: 'Methodology', footerLabel: 'Disclosures' })
   })
   it('every source key the brief and the why-rows emit has a label', () => {
     const read = (f) => readFileSync(new URL(`../../src/v2/${f}`, import.meta.url), 'utf8')

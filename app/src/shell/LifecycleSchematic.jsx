@@ -9,7 +9,7 @@ import {
   xForStage,
 } from './lifecycleSchematicMath.js'
 
-// Quiet geometric trade-block lifecycle trace extending SessionRuler's 1px hairline grammar.
+// Geometric trade-block lifecycle trace.
 // Uses CSS custom properties only (zero raw hex or rgba literals).
 export function LifecycleSchematic() {
   const watchingX = xForStage(2)

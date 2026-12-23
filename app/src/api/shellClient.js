@@ -33,7 +33,6 @@ export { getSessionUser, loginWithCredentials, logoutFromServer }
 
 // Public
 export const submitWaitlist = (payload) => call(() => post('/public/waitlist', payload), 'Could not submit waitlist request.')
-export const getPublicStatus = () => call(() => get('/public/status'), 'Status data is unavailable right now.')
 
 // Auth & Invite
 export const validateInviteCode = (code) => call(() => get('/auth/invites/validate', { code }), 'Invite code is not valid.')
