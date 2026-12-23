@@ -5,6 +5,7 @@ import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { ProfileSection } from './settings/ProfileSection.jsx'
+import { MemberProfileSettingsSection } from './settings/MemberProfileSettingsSection.jsx'
 import { PasswordSection } from './settings/PasswordSection.jsx'
 import { TwoFactorSection } from './settings/TwoFactorSection.jsx'
 import { SessionsSection } from './settings/SessionsSection.jsx'
@@ -34,6 +35,7 @@ export function SettingsAccountPage() {
           containerClassName="cd-stack-2"
         />
         <ProfileSection />
+        <MemberProfileSettingsSection />
         <PasswordSection />
         <TwoFactorSection enabled={twoFactorEnabled} onStatusChange={setLocalTfaOverride} />
         <SessionsSection />
