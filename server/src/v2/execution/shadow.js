@@ -6,11 +6,10 @@ import { evaluateGates } from './gates.js'
 import { bracketClientOrderIds, assertSameIdentity, ClientOrderIdError } from './clientOrderId.js'
 import { ORDER_STATUS, assertTransition } from './orderStatus.js'
 import { executionMode, shadowGuardAdapter } from './ExecutionAdapter.js'
-import { computeRiskBudget, RISK_DEFAULTS } from '../risk.js'
-import { rebuildDay } from '../ledger.js'
+import { canAddExposure } from '../risk.js'
+import { loadExposure } from '../ledger.js'
 import { loadRiskProfile } from '../settings.js'
 import { simulationSession, simulationSessionDateAt } from '../../execution/simulation/calendar.js'
-import { groupBy } from '../group.js'
 
 export class ExecutionRefusal extends Error {
   constructor(reason, detail = {}) { super(reason); this.code = reason; this.reason = reason; this.detail = detail }
@@ -81,13 +80,17 @@ export async function loadGateContext(prisma, { userId, eventId, intent, now = n
   }
 }
 
-export async function openTradeRiskCents(tx, { userId, session, profile, day }) {
-  const events = await tx.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: 'in_trade' }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
-  if (!events.length) return 0
-  const fills = await tx.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } })
-  const fillsByEvent = groupBy(fills, 'eventId')
-  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: (fillsByEvent.get(e.id) ?? []).map((f) => ({ ...f, price: Number(f.price), qty: Number(f.qty) })) }))
-  return computeRiskBudget({ profile, day, events: shaped }).openTradeRiskCents
+/**
+ * §5.4 budget check, shared by SHADOW and Paper (inside the per-user transaction): refuses a locked day, then asks
+ * the loss budget (risk.canAddExposure) whether this intent's risk fits on top of realized loss, open-trade risk and
+ * reserved risk. Returns the figures it checked; throws ExecutionRefusal otherwise.
+ */
+export async function checkBudget(tx, { userId, session, profile, intentCents }) {
+  const { day, budget } = await loadExposure(tx, { userId, session, profile })
+  if (day?.lockedAt) throw new ExecutionRefusal('DAY_LOCKED', { lockReason: day.lockReason ?? null })
+  const figures = { reservedCents: budget.reservedRiskCents, openCents: budget.openTradeRiskCents, intentCents, remainingCents: budget.remainingLossBudgetCents }
+  if (!canAddExposure(budget, intentCents).ok) throw new ExecutionRefusal('BUDGET_RESERVATION_EXCEEDED', figures)
+  return figures
 }
 
 /**
@@ -115,17 +118,7 @@ export async function reserveShadowIntent(prisma, { userId, ctx, gate, now = new
     })
 
     const session = e.session
-    const profile = { ...RISK_DEFAULTS, ...(ctx.profile ?? {}) }
-    const day = await rebuildDay(tx, userId, session)
-    if (day?.lockedAt) throw new ExecutionRefusal('DAY_LOCKED', { lockReason: day.lockReason ?? null })
-    const realizedLossCents = Math.max(0, -(day?.realizedPnlCents ?? 0))
-    const remaining = Math.max(0, profile.dailyLossLimitCents - realizedLossCents)
-    const held = await tx.brokerOrder.findMany({ where: { userId, session, leg: 'entry', reservationReleasedAt: null } })
-    const reservedCents = held.reduce((a, r) => a + (r.reservedRiskCents ?? 0), 0)
-    const openCents = await openTradeRiskCents(tx, { userId, session, profile, day })
-    if (reservedCents + openCents + gate.riskCents > remaining) {
-      throw new ExecutionRefusal('BUDGET_RESERVATION_EXCEEDED', { reservedCents, openCents, intentCents: gate.riskCents, remainingCents: remaining })
-    }
+    const { reservedCents, openCents, remainingCents: remaining } = await checkBudget(tx, { userId, session, profile: ctx.profile, intentCents: gate.riskCents })
 
     const request = {
       userId, brokerConnectionId: ctx.connection.id, planId: e.id, planVersion, symbol: e.symbol, qty: gate.qty,

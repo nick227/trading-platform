@@ -23,10 +23,8 @@ import {
   executionMode,
 } from './ExecutionAdapter.js'
 import { createAlpacaPaperAdapter } from './alpacaPaperAdapter.js'
-import { withUserLock, loadGateContext, executionConnection, openTradeRiskCents, ExecutionRefusal } from './shadow.js'
+import { withUserLock, loadGateContext, executionConnection, checkBudget, ExecutionRefusal } from './shadow.js'
 import { decrypt } from '../../utils/encryption.js'
-import { RISK_DEFAULTS } from '../risk.js'
-import { rebuildDay } from '../ledger.js'
 
 const num = (v) => (v == null ? null : Number(v))
 const inTx = (prisma, fn) => (typeof prisma.$transaction === 'function'
@@ -134,17 +132,7 @@ export async function runPaperOneClick(prisma, {
           return { duplicate: true, entry: existing }
         }
         const session = ctx.event.session
-        const profile = { ...RISK_DEFAULTS, ...(ctx.profile ?? {}) }
-        const day = await rebuildDay(tx, userId, session)
-        if (day?.lockedAt) throw new ExecutionRefusal('DAY_LOCKED', { lockReason: day.lockReason ?? null })
-        const realizedLossCents = Math.max(0, -(day?.realizedPnlCents ?? 0))
-        const remaining = Math.max(0, profile.dailyLossLimitCents - realizedLossCents)
-        const held = await tx.brokerOrder.findMany({ where: { userId, session, leg: 'entry', reservationReleasedAt: null } })
-        const reservedCents = held.reduce((a, r) => a + (r.reservedRiskCents ?? 0), 0)
-        const openCents = await openTradeRiskCents(tx, { userId, session, profile, day })
-        if (reservedCents + openCents + gate.riskCents > remaining) {
-          throw new ExecutionRefusal('BUDGET_RESERVATION_EXCEEDED', { reservedCents, openCents, intentCents: gate.riskCents, remainingCents: remaining })
-        }
+        await checkBudget(tx, { userId, session, profile: ctx.profile, intentCents: gate.riskCents })
 
         const request = {
           userId,

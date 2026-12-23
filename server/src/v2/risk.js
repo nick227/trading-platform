@@ -10,6 +10,16 @@ export const RISK_DEFAULTS = Object.freeze({
 export const TICK = 0.01
 
 /**
+ * The risk profile that applies: the user's saved values over RISK_DEFAULTS, plus `usingDefaults` (true when
+ * nothing is saved). Pure and idempotent, so it is safe on an already effective profile, a partial one (tests,
+ * the web app's previews) or null. settings.loadRiskProfile always returns one.
+ */
+export function effectiveRiskProfile(profile) {
+  if (profile && typeof profile.usingDefaults === 'boolean') return profile
+  return { ...RISK_DEFAULTS, ...(profile ?? {}), usingDefaults: !profile }
+}
+
+/**
  * qty = floor(min(risk ÷ (entry − stop), buyingPower ÷ entry)). Money in cents, prices in dollars.
  * @returns {{ok: boolean, qty: number, perShare: number|null, riskCents: number, rewardCents: number|null, notionalCents: number, reasons: string[]}}
  */
@@ -41,7 +51,7 @@ export function sizeLong({ entry, stop, goal = null, riskCents, buyingPowerCents
 
 /** May a new trade start watching? Planning is always allowed; watching respects the day's lock. */
 export function canEnter({ day, profile, activeCount = 0, now = new Date() }) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  const p = effectiveRiskProfile(profile)
   if (day?.lockedAt) return { ok: false, reason: day.lockReason ?? 'locked' }
   if (day?.cooldownUntil && new Date(now) < new Date(day.cooldownUntil)) return { ok: false, reason: 'cooldown', until: new Date(day.cooldownUntil) }
   if ((day?.tradesTaken ?? 0) >= p.maxTradesPerDay) return { ok: false, reason: 'max_trades' }
@@ -56,6 +66,16 @@ export const PRACTICE_BLOCKS_MAX = 2
 
 const num = (v) => (v == null ? null : Number(v))
 const isPractice = (e) => Boolean(e.current?.sizingInputs?.practiceOnly)
+/**
+ * What a held block has at stake in the budget: shares still open × (average buy − its current get-out), never
+ * below 0. Practice-only blocks are counted apart from real dollars, so they add 0. `stopPrice` overrides the
+ * block's get-out (moveStop asks what a new one would put at stake).
+ */
+export function blockOpenRiskCents(e, { stopPrice = e?.current?.stopPrice } = {}) {
+  if (!e || isPractice(e)) return 0
+  return openRiskCents(positionOf(e.fills ?? []), num(stopPrice))
+}
+
 /** A block's planned risk: the sized risk it was planned with, else shares × (buy − get-out). */
 function blockRiskCents(e) {
   const v = e.current
@@ -66,11 +86,14 @@ function blockRiskCents(e) {
 }
 
 /**
- * dayCtx: { profile, day (RiskDayState), events: [{ state, current, fills: [{ side, price, qty }] }], limitsConfirmed }.
+ * dayCtx: { profile, day (RiskDayState), events: [{ state, current, fills: [{ side, price, qty }] }], limitsConfirmed,
+ * reservedCents (execution reservations not yet released) }.
  * Only trade blocks on the grid count; ideas, Sit Out rules and drafts don't.
+ * exposureHeadroomCents is what more can be put at stake now: the limit less realized loss, open-trade risk and
+ * reserved risk. canAddExposure() is the yes / no on it.
  */
-export function computeRiskBudget({ profile = null, day = null, events = [], limitsConfirmed = false } = {}) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+export function computeRiskBudget({ profile = null, day = null, events = [], limitsConfirmed = false, reservedCents = 0 } = {}) {
+  const p = effectiveRiskProfile(profile)
   const limit = p.dailyLossLimitCents
   const realizedLossCents = Math.max(0, -(day?.realizedPnlCents ?? 0))
   const remainingLossBudgetCents = Math.max(0, limit - realizedLossCents)
@@ -81,19 +104,31 @@ export function computeRiskBudget({ profile = null, day = null, events = [], lim
     if (isPractice(e)) { practiceBlocksUsed += 1; continue }
     if (e.state === 'in_trade') {
       // Shares still open × (average buy − current stop): selling half at 1R halves what's at stake.
-      openTradeRiskCents += openRiskCents(positionOf(e.fills ?? []), num(e.current?.stopPrice))
+      openTradeRiskCents += blockOpenRiskCents(e)
     } else if (e.state === 'watching') watchingRiskCents += blockRiskCents(e)
     else if (e.state === 'planned') plannedRiskCents += blockRiskCents(e)
   }
   const simultaneousExposureCents = openTradeRiskCents + watchingRiskCents
   const totalPlannedExposureCents = realizedLossCents + openTradeRiskCents + watchingRiskCents + plannedRiskCents
+  const reservedRiskCents = Math.max(0, Math.round(Number(reservedCents) || 0))
   return {
     dailyLossLimitCents: limit, realizedLossCents, remainingLossBudgetCents, openTradeRiskCents, watchingRiskCents, plannedRiskCents,
+    reservedRiskCents, exposureHeadroomCents: Math.max(0, remainingLossBudgetCents - openTradeRiskCents - reservedRiskCents),
     simultaneousExposureCents, totalPlannedExposureCents,
     plannedOverCapCents: Math.max(0, totalPlannedExposureCents - limit),
     simultaneousOverCapCents: Math.max(0, simultaneousExposureCents - remainingLossBudgetCents),
     practiceBlocksUsed, practiceBlocksMax: PRACTICE_BLOCKS_MAX, limitsConfirmed: Boolean(limitsConfirmed),
   }
+}
+
+/**
+ * "Can I add `addCents` of exposure?" against a computeRiskBudget() result: realized loss + open-trade risk +
+ * reserved risk + addCents must stay within the daily loss limit.
+ */
+export function canAddExposure(budget, addCents) {
+  const add = Math.max(0, Math.round(Number(addCents) || 0))
+  const overCents = Math.max(0, budget.openTradeRiskCents + budget.reservedRiskCents + add - budget.remainingLossBudgetCents)
+  return { ok: overCents === 0, headroomCents: budget.exposureHeadroomCents, overCents }
 }
 
 const usd = (c) => `$${Math.round(c / 100).toLocaleString('en-US')}`

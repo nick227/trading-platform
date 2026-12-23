@@ -1,7 +1,7 @@
 // Calendar block writes (Slice A). Every content change is a new immutable CalendarEventVersion;
 // state changes (watching, paused, skipped) are logged as AlertFire rows (kind armed/paused/skipped, feed 'user').
 import { riskPerTradeFor } from './riskOverride.js'
-import { sizeLong, canEnter, RISK_DEFAULTS } from './risk.js'
+import { sizeLong, canEnter } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
 import { knownSymbol } from './symbols.js'
@@ -38,8 +38,8 @@ async function riskContext(prisma, userId, session) {
     loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
   ])
-  const riskCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents })
-  return { profile, day, riskCents, closeOutMin: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose }
+  const riskCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: profile.riskPerTradeCents })
+  return { profile, day, riskCents, closeOutMin: profile.closeOutMinutesBeforeClose }
 }
 
 function sizeFor(levels, riskCents) {

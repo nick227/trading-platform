@@ -3,7 +3,7 @@
 // The mid-session ratchet: while a session is active (the market is open and you have traded or are watching
 // today, or the day is locked), a change that makes a limit stricter applies at once, and one that loosens it
 // waits for the next XNYS session. Session dates are always ET; the display time zone never touches them.
-import { RISK_DEFAULTS } from './risk.js'
+import { effectiveRiskProfile } from './risk.js'
 import { UNIVERSE } from './feedState.js'
 import { validateSymbol, requestBackfill, capabilitiesFor, normalize, DAILY_NEW_BACKFILLS } from './symbols.js'
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
@@ -45,15 +45,18 @@ export function nextTradingSession(session) {
   }
   return null
 }
-const pick = (p) => Object.fromEntries(RISK_KEYS.map((k) => [k, p?.[k] ?? RISK_DEFAULTS[k]]))
+const pick = (p) => { const e = effectiveRiskProfile(p); return Object.fromEntries(RISK_KEYS.map((k) => [k, e[k]])) }
 
-/** The user's risk profile, promoting queued changes once their session has started. */
+/**
+ * The user's effective risk profile (risk.effectiveRiskProfile: saved values over the defaults, with usingDefaults),
+ * promoting queued changes once their session has started. Never null.
+ */
 export async function loadRiskProfile(prisma, userId, now = new Date()) {
   const p = await prisma.riskProfile.findUnique({ where: { userId } })
   if (p?.pendingEffectiveSession && p.pendingEffectiveSession <= today(now)) {
-    return prisma.riskProfile.update({ where: { userId }, data: { ...(p.pendingChanges ?? {}), pendingChanges: null, pendingEffectiveSession: null } })
+    return effectiveRiskProfile(await prisma.riskProfile.update({ where: { userId }, data: { ...(p.pendingChanges ?? {}), pendingChanges: null, pendingEffectiveSession: null } }))
   }
-  return p
+  return effectiveRiskProfile(p)
 }
 
 /** Is today's session "active" for the ratchet? Open market with trades or watching today, or a locked day. */

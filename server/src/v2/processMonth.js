@@ -3,7 +3,7 @@
 import { classifyProcessDay, formatCalendarTooltip, widenFigures, reasonPhrases, LIMITS } from './discipline.js'
 import { tradesFromFills } from './fills.js'
 import { riskDayFromFills } from './ledger.js'
-import { RISK_DEFAULTS } from './risk.js'
+import { effectiveRiskProfile } from './risk.js'
 import { macroFor } from './macro.js'
 import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 import { groupBy, indexBy } from './group.js'
@@ -28,7 +28,7 @@ async function gapThrough(prisma, { symbol, from, to, stop, floor }) {
 
 /** Facts and dots for every day of a month: { [date]: { processState, processReasons, ..., tooltipProcess, tooltipPnl } }. */
 export async function processMonth(prisma, { userId, first, last, today, now = new Date(), profile = null, earnings = null, watchlist = [] }) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  const p = effectiveRiskProfile(profile)
   const events = await prisma.calendarEvent.findMany({
     where: { userId, kind: 'trade', session: { gte: first, lte: last }, state: { notIn: ['unscheduled', 'cancelled', 'archived'] } },
     include: { versions: { orderBy: { version: 'asc' } } },

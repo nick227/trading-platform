@@ -5,7 +5,7 @@
 //
 // Honesty rules: a "why" line only claims a level is measured when it matches the measured value; a moving
 // level is never shown as a fixed trigger; nothing says TradeLoom buys or sells while it only sends alerts.
-import { sizeLong } from './risk.js'
+import { sizeLong, effectiveRiskProfile } from './risk.js'
 import { positionOf } from './position.js'
 import { formatClock, zoneShortLabel } from './displayTime.js'
 
@@ -350,7 +350,7 @@ export function dayVerdict({ events = [], risk = null, sessionOver = false }) {
   const missedSignals = events.filter((e) => !e.fills?.length && (e.alerts ?? []).some((a) => a.kind === 'trigger'))
   const notFollowed = events.filter((e) => e.checkIn && e.checkIn !== 'followed')
   const pnl = closed.reduce((a, p) => a + p.pnlCents, 0)
-  const limit = risk?.dailyLossLimitCents ?? 25_000
+  const limit = effectiveRiskProfile(risk).dailyLossLimitCents // the day's risk view, or the defaults before one exists
   if (!trades.length) {
     if (!sessionOver) return null
     if (missedSignals.length) {

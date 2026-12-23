@@ -2,7 +2,8 @@
 // these levels are measured from our live IEX bars at 8:35 CT and labelled that way (Alpha Engine's full-market
 // bars arrive 16 minutes late). Same rule as the engine: high + 1¢, low − 1¢, goal = 2 × risk.
 import { riskPerTradeFor } from './riskOverride.js'
-import { sizeLong, RISK_DEFAULTS } from './risk.js'
+import { sizeLong } from './risk.js'
+import { loadRiskProfile } from './settings.js'
 
 const round2 = (v) => Math.round(v * 100) / 100
 export const OR_MINUTES = 5
@@ -42,8 +43,8 @@ export async function fillOrbBlocks(prisma, { now = new Date(), openAtFor }) {
     if (!openAt) continue
     const lv = await resolveOrb(prisma, { symbol: e.symbol, session: e.session, openAt })
     if (lv.entry == null || lv.goal == null) continue
-    const profile = await prisma.riskProfile.findUnique({ where: { userId: e.userId } })
-    const riskCents = await riskPerTradeFor(prisma, { userId: e.userId, session: e.session, profileRiskCents: (profile ?? RISK_DEFAULTS).riskPerTradeCents })
+    const profile = await loadRiskProfile(prisma, e.userId, now)
+    const riskCents = await riskPerTradeFor(prisma, { userId: e.userId, session: e.session, profileRiskCents: profile.riskPerTradeCents })
     const sizing = sizeLong({ entry: lv.entry, stop: lv.stop, goal: lv.goal, riskCents })
     if (!sizing.ok) continue
     const next = await prisma.calendarEventVersion.create({ data: {

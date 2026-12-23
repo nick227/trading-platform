@@ -2,7 +2,7 @@
 // Nothing here invents data: absent rows are reported as absent (empty lists, nulls, explicit flags).
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
 import { classifyFeed, overallFeedState, UNIVERSE } from './feedState.js'
-import { RISK_DEFAULTS } from './risk.js'
+import { RISK_DEFAULTS, effectiveRiskProfile, computeRiskBudget, closeOutTimer } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
@@ -12,7 +12,6 @@ import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
-import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
 import { isSchwabEnabledForUser, PENDING_ACCOUNT_SYNC_STATUS, SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
@@ -36,22 +35,21 @@ export function parseSession(value, now = new Date()) {
   return value
 }
 
-/** Risk budget left for a session, from the profile (or defaults) and that session's state (or none yet). */
+/** Risk budget left for a session, from the effective profile and that session's state (or none yet). */
 export function riskBudget(profile, day) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  const p = effectiveRiskProfile(profile)
   const realized = day?.realizedPnlCents ?? 0
-  const lossUsed = Math.max(0, -realized)
   const tradesTaken = day?.tradesTaken ?? 0
   return {
     riskPerTradeCents: p.riskPerTradeCents, dailyLossLimitCents: p.dailyLossLimitCents, maxTradesPerDay: p.maxTradesPerDay,
     maxConsecutiveLosses: p.maxConsecutiveLosses, autoFlattenAtCt: p.autoFlattenAtCt,
     cooldownMinutes: p.cooldownMinutes, closeOutMinutesBeforeClose: p.closeOutMinutesBeforeClose,
-    pendingEffectiveSession: profile?.pendingEffectiveSession ?? null,
-    realizedPnlCents: realized, lossBudgetLeftCents: Math.max(0, p.dailyLossLimitCents - lossUsed),
+    pendingEffectiveSession: p.pendingEffectiveSession ?? null,
+    realizedPnlCents: realized, lossBudgetLeftCents: computeRiskBudget({ profile: p, day }).remainingLossBudgetCents,
     tradesTaken, tradesLeft: Math.max(0, p.maxTradesPerDay - tradesTaken),
     consecutiveLosses: day?.consecutiveLosses ?? 0, locked: Boolean(day?.lockedAt), lockReason: day?.lockReason ?? null,
     cooldownUntil: day?.cooldownUntil ?? null,
-    usingDefaults: !profile,
+    usingDefaults: p.usingDefaults,
   }
 }
 
@@ -167,7 +165,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     risk,
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
     riskBudget: computeRiskBudget({ profile, day, events: shaped, limitsConfirmed: Boolean(ritual?.limitsConfirmedAt) }),
-    closeOutTimer: closeOutTimer({ closeAt: cal?.closeAt ?? null, closeOutMinutes: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose,
+    closeOutTimer: closeOutTimer({ closeAt: cal?.closeAt ?? null, closeOutMinutes: profile.closeOutMinutesBeforeClose,
       events: shaped,
     broker, now }),
     ritual: ritual ? { morningCompletedAt: ritual.morningCompletedAt, morningSkippedAt: ritual.morningSkippedAt, limitsConfirmedAt: ritual.limitsConfirmedAt,
