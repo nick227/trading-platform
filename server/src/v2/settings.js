@@ -149,6 +149,7 @@ const prefView = (p) => Object.fromEntries(Object.keys(PREF_DEFAULTS).map((k) =>
 const writes = new Map() // userId -> recent write times (per process)
 function rateLimit(userId, now) {
   const t = now.getTime()
+  for (const [id, times] of writes) if (t - times.at(-1) >= WATCHLIST_WRITES.windowMs) writes.delete(id) // idle users drop out
   const recent = (writes.get(userId) ?? []).filter((x) => t - x < WATCHLIST_WRITES.windowMs)
   if (recent.length >= WATCHLIST_WRITES.max) throw new SettingsError('Too many watchlist changes — try again in a few minutes', 'RATE_LIMITED', 429)
   writes.set(userId, [...recent, t])

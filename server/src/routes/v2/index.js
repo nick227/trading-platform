@@ -274,7 +274,7 @@ export default async function v2Routes(fastify) {
 
   fastify.get('/news', async (request, reply) => {
     try {
-      const hours = Math.min(48, Math.max(1, Number(request.query?.hours) || 48))
+      const hours = Math.min(48, Math.max(1, Math.round(Number(request.query?.hours)) || 48))
       const symbol = normalize(request.query?.symbol)
       const desk = await loadWatchlist(prisma, userId(request))
       if (symbol !== 'ALL' && !desk.includes(symbol) && !(await knownSymbol(prisma, symbol))) throw new NewsError('Unknown stock', 'UNKNOWN_SYMBOL', 400)

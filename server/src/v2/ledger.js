@@ -84,14 +84,15 @@ export function riskDayFromFills(fills, profile, previous = null) {
 /**
  * Rebuilds the session's RiskDayState from every fill that still counts (superseded manual fills never do).
  * `onLockChange(previous, next)` is told when the lock appears, clears or changes reason (broker sync logs it).
- * Read-only callers (the execution gates) also use it to get the day as the fills have it.
+ * Read-only callers (the execution gates) also use it to get the day as the fills have it. Pass `profile` /
+ * `isolation` when the caller already loaded them (loadExposure does).
  */
-export async function rebuildDay(prisma, userId, session, { onLockChange = null } = {}) {
+export async function rebuildDay(prisma, userId, session, { onLockChange = null, profile: knownProfile = null, isolation: knownIsolation = null } = {}) {
   const [fills, profile, previous, isolation] = await Promise.all([
     prisma.tradeFill.findMany({ where: { userId, session, supersededById: null } }),
-    loadRiskProfile(prisma, userId),
+    knownProfile ?? loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
-    loadPaperIsolation(prisma, userId),
+    knownIsolation ?? loadPaperIsolation(prisma, userId),
   ])
   const data = riskDayFromFills(filterRiskFills(fills, isolation), profile, previous)
   const was = { locked: Boolean(previous?.lockedAt), lockReason: previous?.lockReason ?? null }
@@ -108,12 +109,14 @@ export async function rebuildDay(prisma, userId, session, { onLockChange = null 
  * @returns {Promise<{ profile, day, events, budget }>}
  */
 export async function loadExposure(db, { userId, session, profile = null }) {
-  const [p, day, rows, held, isolation] = await Promise.all([
+  const [p, isolation] = await Promise.all([
     profile ? effectiveRiskProfile(profile) : loadRiskProfile(db, userId),
-    rebuildDay(db, userId, session),
+    loadPaperIsolation(db, userId),
+  ])
+  const [day, rows, held] = await Promise.all([
+    rebuildDay(db, userId, session, { profile: p, isolation }),
     db.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: { notIn: ['cancelled', 'archived'] } }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } }),
     db.brokerOrder.findMany({ where: { userId, session, leg: 'entry', reservationReleasedAt: null } }),
-    loadPaperIsolation(db, userId),
   ])
   const rawFills = rows.length ? await db.tradeFill.findMany({ where: { eventId: { in: rows.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : []
   const fills = filterRiskFills(rawFills, isolation)

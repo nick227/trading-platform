@@ -4,6 +4,33 @@ import { UNIVERSE } from './feedState.js'
 import { previousSession } from './chart.js'
 
 const HOUR = 3_600_000
+
+/**
+ * A per-process TTL cache with a hard size cap. Keys come from request input (a user's desk, the news window), so a
+ * plain Map would grow for the life of the process: expired entries are dropped on write, and past `max` the oldest
+ * entry goes (Map keeps insertion order).
+ */
+export function ttlCache({ max = 200 } = {}) {
+  const map = new Map()
+  return {
+    get(key, nowMs, ttlMs) {
+      const hit = map.get(key)
+      if (!hit) return undefined
+      if (nowMs - hit.at < ttlMs) return hit.value
+      map.delete(key)
+      return undefined
+    },
+    set(key, value, nowMs, ttlMs) {
+      map.delete(key)
+      for (const [k, v] of map) if (nowMs - v.at >= ttlMs) map.delete(k)
+      while (map.size >= max) map.delete(map.keys().next().value)
+      map.set(key, { at: nowMs, value })
+    },
+    clear: () => map.clear(),
+    get size() { return map.size },
+  }
+}
+
 let earningsCache = { at: 0, value: null }
 
 export async function universeEarnings({ now = new Date(), fetchEarnings = null, ttlMs = HOUR, log = console } = {}) {
@@ -24,7 +51,8 @@ export async function universeEarnings({ now = new Date(), fetchEarnings = null,
 export function resetEarningsCache() { earningsCache = { at: 0, value: null } }
 
 const NEWS_URL = 'https://data.alpaca.markets/v1beta1/news'
-const newsCache = new Map()
+const newsCache = ttlCache({ max: 200 })
+export function resetNewsCache() { newsCache.clear() }
 
 export class NewsError extends Error {
   constructor(message, code, statusCode) { super(message); this.code = code; this.statusCode = statusCode }
@@ -36,8 +64,8 @@ export async function newsFor(symbol, { now = new Date(), hours = 48, limit = 8,
   if (!all && !desk.includes(symbol)) throw new NewsError('Unknown stock', 'UNKNOWN_SYMBOL', 400)
   if (all) limit = 50 // Alpaca's page size; one call covers the whole desk
   const key = `${symbol}:${hours}:${limit}:${all ? [...desk].sort().join(',') : ''}`
-  const hit = newsCache.get(key)
-  if (hit && now.getTime() - hit.at < ttlMs) return hit.value
+  const hit = newsCache.get(key, now.getTime(), ttlMs)
+  if (hit) return hit
   const creds = credentials ?? (await import('../../../worker/src/market/marketCredentials.js')).getMarketDataCredentials()
   if (!creds) throw new NewsError('News isn’t connected', 'NO_CREDENTIALS', 503)
   const start = new Date(now.getTime() - hours * HOUR).toISOString()
@@ -59,14 +87,14 @@ export async function newsFor(symbol, { now = new Date(), hours = 48, limit = 8,
       symbols: (x.symbols ?? []).filter((s) => desk.includes(s)),
     })),
   }
-  newsCache.set(key, { at: now.getTime(), value })
+  newsCache.set(key, value, now.getTime(), ttlMs)
   return value
 }
 
 // ── Alpha Engine multi-session backdrop (price_range, base_rate_table, market_regime) ──────────────────────
 const AE_CONTEXT_TTL_MS = 15 * 60_000
 const AE_CONTEXT_TIMEOUT_MS = 4_000
-const aeContextCache = new Map()
+const aeContextCache = ttlCache({ max: 100 }) // core 10 × a few sessions
 
 export function resetAeContextCache() { aeContextCache.clear() }
 
@@ -221,6 +249,15 @@ export function buildRegimeTag({ status, reason = null, regime = null, marketSta
   }
 }
 
+/** The backdrop with nothing in it: not covered, or AE couldn't answer. */
+function emptyContext(symbol, session, { covered = true, status = 'unavailable', reason }) {
+  return {
+    symbol, session, asOfSession: null, covered, status, reason,
+    priceRange: null, baseRate: null, regime: null, marketState: null,
+    regimeTag: buildRegimeTag(covered ? { status, reason } : { status }),
+  }
+}
+
 /**
  * Multi-session Alpha Engine backdrop for the /live ContextStrip (price_range, base_rate_table, market_regime).
  * Core 10 only; expanded tickers return covered: false without contacting AE. Errors and timeouts resolve cleanly
@@ -229,40 +266,16 @@ export function buildRegimeTag({ status, reason = null, regime = null, marketSta
 export async function aeContextFor(rawSymbol, { session, now = new Date(), fetchContext = null, timeoutMs = AE_CONTEXT_TIMEOUT_MS, ttlMs = AE_CONTEXT_TTL_MS, log = console } = {}) {
   const symbol = String(rawSymbol ?? '').trim().toUpperCase()
   if (!UNIVERSE.includes(symbol)) {
-    return {
-      symbol,
-      session,
-      asOfSession: null,
-      covered: false,
-      status: 'not_covered',
-      reason: 'core_10_only',
-      priceRange: null,
-      baseRate: null,
-      regime: null,
-      marketState: null,
-      regimeTag: buildRegimeTag({ status: 'not_covered' }),
-    }
+    return emptyContext(symbol, session, { covered: false, status: 'not_covered', reason: 'core_10_only' })
   }
   const key = `${symbol}:${session}`
-  const hit = aeContextCache.get(key)
-  if (hit && now.getTime() - hit.at < ttlMs) return hit.value
+  const hit = aeContextCache.get(key, now.getTime(), ttlMs)
+  if (hit) return hit
   const fetcher = fetchContext ?? (process.env.ENGINE_URL
     ? async (sym, sess) => (await import('../clients/engine.js')).engineClient.getMarketResearchContext(sym, sess)
     : null)
   if (!fetcher) {
-    return {
-      symbol,
-      session,
-      asOfSession: null,
-      covered: true,
-      status: 'unavailable',
-      reason: 'engine_not_configured',
-      priceRange: null,
-      baseRate: null,
-      regime: null,
-      marketState: null,
-      regimeTag: buildRegimeTag({ status: 'unavailable', reason: 'engine_not_configured' }),
-    }
+    return emptyContext(symbol, session, { reason: 'engine_not_configured' })
   }
   try {
     const res = await withTimeout(fetcher(symbol, session), timeoutMs)
@@ -308,23 +321,11 @@ export async function aeContextFor(rawSymbol, { session, now = new Date(), fetch
       marketState,
       regimeTag: buildRegimeTag({ status, reason, regime, marketState, baseRate, asOfSession }),
     }
-    if (hasAny) aeContextCache.set(key, { at: now.getTime(), value })
+    if (hasAny) aeContextCache.set(key, value, now.getTime(), ttlMs)
     return value
   } catch (err) {
     const reason = err?.code === 'TIMEOUT' ? 'timeout' : 'upstream_error'
     log.warn?.({ symbol, session, err: String(err?.message ?? err) }, 'v2_ae_context_unavailable')
-    return {
-      symbol,
-      session,
-      asOfSession: null,
-      covered: true,
-      status: 'unavailable',
-      reason,
-      priceRange: null,
-      baseRate: null,
-      regime: null,
-      marketState: null,
-      regimeTag: buildRegimeTag({ status: 'unavailable', reason }),
-    }
+    return emptyContext(symbol, session, { reason })
   }
 }

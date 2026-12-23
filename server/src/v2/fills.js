@@ -6,6 +6,7 @@ import { EventError } from './events.js'
 import { blockOpenRiskCents, canAddExposure } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
 import { settle, loadExposure } from './ledger.js'
+import { groupBy } from './group.js'
 
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
@@ -15,15 +16,6 @@ const dollars = (c) => `$${(Math.abs(c) / 100).toFixed(2)}`
 
 const byTime = (a, b) => new Date(a.filledAt) - new Date(b.filledAt)
 
-function groupByEvent(fills) {
-  const byEvent = new Map()
-  for (const f of trackedFills(fills).sort(byTime)) {
-    const list = byEvent.get(f.eventId) ?? []
-    list.push(f)
-    byEvent.set(f.eventId, list)
-  }
-  return byEvent
-}
 
 /**
  * One trade per idea, average cost (position.js): closed once every share is sold, otherwise open with the
@@ -32,7 +24,7 @@ function groupByEvent(fills) {
 export function tradesFromFills(fills) {
   const closed = []
   const open = []
-  for (const [eventId, list] of groupByEvent(fills)) {
+  for (const [eventId, list] of groupBy(trackedFills(fills).sort(byTime), 'eventId')) {
     const pos = positionOf(list)
     if (!pos) continue
     if (pos.closed) {
