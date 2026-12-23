@@ -224,6 +224,9 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
     <section id="sheet-trade" className={`card trade-card${flash === 'trade' ? ' flash' : ''}`} aria-label="Your trade">
       <h3>Your trade{sync && <span className={`sync-badge sync-${sync.key}`}>{sync.text}</span>}</h3>
       <BrokerBanner position={event.brokerPosition} actions={actions} />
+      {(event.fills ?? []).some((f) => f.paperIsolated) && (
+        <p className="muted small" role="note">Paper test fill — excluded from your live daily loss limit and trade count.</p>
+      )}
       {event.shortUntracked && <p className="budget-warn small" role="note">{SHORT_CAVEAT}</p>}
       {sync?.key === 'untracked' && <p className="muted small" role="note">{UNTRACKED_EXIT}</p>}
       {sync?.key === 'check' && <p className="small">Your broker fill fit more than one block. It’s on this one — move it if that’s wrong.</p>}

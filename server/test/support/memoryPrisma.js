@@ -47,7 +47,7 @@ function matchValue(actual, cond) {
 export function matches(row, where = {}) {
   for (const [key, cond] of Object.entries(where)) {
     if (cond === undefined) continue
-    if (key === 'symbol_session_modelVersion' || key === 'botId_evaluationKind_session_symbolScope') { if (!matches(row, cond)) return false; continue }
+    if (key === 'symbol_session_modelVersion' || key === 'botId_evaluationKind_session_symbolScope' || key === 'userId_session') { if (!matches(row, cond)) return false; continue }
     if (key === 'OR') { if (!cond.some((w) => matches(row, w))) return false; continue }
     if (key === 'AND') { if (!cond.every((w) => matches(row, w))) return false; continue }
     if (key === 'NOT') { if (matches(row, cond)) return false; continue }

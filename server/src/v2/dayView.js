@@ -16,6 +16,8 @@ import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
 import { isSchwabEnabledForUser, SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
 import { LEGACY_SYNC_STATUS, PENDING_ACCOUNT_SYNC_STATUS } from './brokers/adapter.js'
+import { paperIsolationFromConnections } from './brokers/registry.js'
+import { isPaperIsolatedFill } from './ledger.js'
 import { executionMode } from './execution/ExecutionAdapter.js'
 import { paperOrderView } from './execution/paper.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
@@ -102,12 +104,17 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       : [],
     loadBroker(prisma, { userId, now, events }),
     prisma.brokerConnection?.findMany
-      ? prisma.brokerConnection.findMany({ where: { userId }, select: { id: true, provider: true } })
+      ? prisma.brokerConnection.findMany({
+          where: { userId },
+          select: { id: true, provider: true, authMode: true, environment: true, status: true, syncStatus: true },
+        })
       : [],
     // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
     cal ? resolveOrbLevels(prisma, { predictions, session, openAt: cal.openAt, now }) : null,
   ])
   const providerByConnId = new Map((connRows ?? []).map((c) => [c.id, c.provider]))
+  const isolation = paperIsolationFromConnections(connRows ?? [])
+  const brokerWithIsolation = { ...broker, paperRiskIsolated: Boolean(isolation.hasLiveBroker && broker.alpaca?.connected) }
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
   const byBackfill = new Map(backfills.map((r) => [r.symbol, r]))
@@ -131,6 +138,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
         id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
         source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null,
         brokerProvider: f.source === 'broker' ? (providerByConnId.get(f.brokerConnectionId) ?? broker.provider ?? 'alpaca') : null,
+        paperIsolated: isPaperIsolatedFill(f, isolation),
       })),
       // Slice 1: a broker short the long-only desk can't track (counted toward trades; its P&L is invisible to the lock).
       shortUntracked: own.some((f) => f.matchStatus === 'short_untracked'),
@@ -156,7 +164,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     watchlist,
     earnings, journal, opens, loggedTrades,
     events: shaped,
-    broker,
+    broker: brokerWithIsolation,
     // Oldest day first, so ideas carried over from earlier days lead the tray.
     unscheduled: events.filter((e) => e.state === 'unscheduled').sort((a, b) => a.session.localeCompare(b.session))
       .map((e) => ({ ...shape(e), carried: e.session < session,
@@ -165,10 +173,15 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     macro: macroFor(session),
     risk,
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
-    riskBudget: computeRiskBudget({ profile, day, events: shaped, limitsConfirmed: Boolean(ritual?.limitsConfirmedAt) }),
+    riskBudget: computeRiskBudget({
+      profile,
+      day,
+      events: isolation.hasLiveBroker ? shaped.map((e) => ({ ...e, fills: e.fills.filter((f) => !f.paperIsolated) })) : shaped,
+      limitsConfirmed: Boolean(ritual?.limitsConfirmedAt),
+    }),
     closeOutTimer: closeOutTimer({ closeAt: cal?.closeAt ?? null, closeOutMinutes: profile.closeOutMinutesBeforeClose,
       events: shaped,
-    broker, now }),
+    broker: brokerWithIsolation, now }),
     ritual: ritual ? { morningCompletedAt: ritual.morningCompletedAt, morningSkippedAt: ritual.morningSkippedAt, limitsConfirmedAt: ritual.limitsConfirmedAt,
       sitOutBandsPlaced: ritual.sitOutBandsPlaced, readiness: ritual.readiness, riskOverrideCents: ritual.riskOverrideCents,
       eveningCompletedAt: ritual.eveningCompletedAt, eveningSkippedAt: ritual.eveningSkippedAt ?? null } : null,

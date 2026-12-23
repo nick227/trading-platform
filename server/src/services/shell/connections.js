@@ -10,7 +10,9 @@ import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
 import { keyEnvironmentsFor } from '../../v2/brokers/connect.js'
 import { PENDING_ACCOUNT_SYNC_STATUS } from '../../v2/brokers/adapter.js'
-import { syncEligibility } from '../../v2/brokers/registry.js'
+import { LIVE_BROKER_ENVIRONMENTS, syncEligibility } from '../../v2/brokers/registry.js'
+import { simulationSessionDateAt } from '../../execution/simulation/calendar.js'
+import { rebuildDay } from '../../v2/ledger.js'
 import { buildSchwabAuthorizeUrl, isSchwabConfigured, isSchwabEnabledForUser } from '../../v2/brokers/schwabOAuth.js'
 import { syncBrokerConnection } from '../../v2/brokers/sync.js'
 import { loadHealthSummary } from '../../v2/healthSummary.js'
@@ -150,6 +152,9 @@ export async function disconnectConnection(db, userId, id, { log = null, ipAddre
   })
   // The sync's view of the broker goes with the keys: no stale positions or stop banners after a disconnect.
   if (db.brokerPosition?.deleteMany) await db.brokerPosition.deleteMany({ where: { brokerConnectionId: row.id } })
+  if (LIVE_BROKER_ENVIRONMENTS.includes(row.environment) && db?.riskDayState?.upsert && db?.tradeFill?.findMany) {
+    try { await rebuildDay(db, userId, simulationSessionDateAt(now)) } catch { /* best-effort recalibration */ }
+  }
   const stream = await closeUserStream(userId, row.id)
   await logAdminAction({
     adminId: userId, action: 'user_disconnect_connection', targetType: 'broker_connection', targetId: row.id,

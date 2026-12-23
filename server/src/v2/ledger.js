@@ -9,11 +9,28 @@ import { effectiveRiskProfile, computeRiskBudget } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
 import { rollupSessions } from './tradeMetricRollup.js'
 import { stateAfterFills, assertBlockTransition } from './blockState.js'
+import { loadPaperIsolation } from './brokers/registry.js'
 import { groupBy } from './group.js'
 
 export const COOLDOWN_MS = 10 * 60_000 // step back 10 minutes after a losing exit before arming another block
 
 const time = (f) => new Date(f.filledAt).getTime()
+
+/** True when an Alpaca Paper fill must be excluded from live RiskDayState and exposure budgets. Pure. */
+export function isPaperIsolatedFill(fill, isolation) {
+  return Boolean(
+    isolation?.hasLiveBroker
+    && fill?.source === 'broker'
+    && fill?.brokerConnectionId
+    && isolation?.paperConnectionIds?.has(fill.brokerConnectionId),
+  )
+}
+
+/** Filters out paper-isolated broker fills whenever the user has an active live broker connection. Pure. */
+export function filterRiskFills(fills, isolation) {
+  if (!isolation?.hasLiveBroker || !isolation?.paperConnectionIds?.size) return fills
+  return fills.filter((f) => !isPaperIsolatedFill(f, isolation))
+}
 
 /**
  * Every sale across the day in time order, from each block's own average cost (positionOf): what it realized,
@@ -70,12 +87,13 @@ export function riskDayFromFills(fills, profile, previous = null) {
  * Read-only callers (the execution gates) also use it to get the day as the fills have it.
  */
 export async function rebuildDay(prisma, userId, session, { onLockChange = null } = {}) {
-  const [fills, profile, previous] = await Promise.all([
+  const [fills, profile, previous, isolation] = await Promise.all([
     prisma.tradeFill.findMany({ where: { userId, session, supersededById: null } }),
     loadRiskProfile(prisma, userId),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
+    loadPaperIsolation(prisma, userId),
   ])
-  const data = riskDayFromFills(fills, profile, previous)
+  const data = riskDayFromFills(filterRiskFills(fills, isolation), profile, previous)
   const was = { locked: Boolean(previous?.lockedAt), lockReason: previous?.lockReason ?? null }
   const now = { locked: Boolean(data.lockedAt), lockReason: data.lockReason ?? null }
   if (onLockChange && (was.locked !== now.locked || was.lockReason !== now.lockReason)) onLockChange(was, now)
@@ -90,16 +108,19 @@ export async function rebuildDay(prisma, userId, session, { onLockChange = null 
  * @returns {Promise<{ profile, day, events, budget }>}
  */
 export async function loadExposure(db, { userId, session, profile = null }) {
-  const [p, day, rows, held] = await Promise.all([
+  const [p, day, rows, held, isolation] = await Promise.all([
     profile ? effectiveRiskProfile(profile) : loadRiskProfile(db, userId),
     rebuildDay(db, userId, session),
     db.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: { notIn: ['cancelled', 'archived'] } }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } }),
     db.brokerOrder.findMany({ where: { userId, session, leg: 'entry', reservationReleasedAt: null } }),
+    loadPaperIsolation(db, userId),
   ])
-  const fills = rows.length ? await db.tradeFill.findMany({ where: { eventId: { in: rows.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : []
+  const rawFills = rows.length ? await db.tradeFill.findMany({ where: { eventId: { in: rows.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : []
+  const fills = filterRiskFills(rawFills, isolation)
   const byEvent = groupBy(fills, 'eventId')
   const events = rows.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: (byEvent.get(e.id) ?? []).map((f) => ({ ...f, price: Number(f.price), qty: Number(f.qty) })) }))
-  const reservedCents = held.reduce((a, r) => a + (r.reservedRiskCents ?? 0), 0)
+  const activeHeld = isolation.hasLiveBroker ? held.filter((r) => r.mode !== 'paper') : held
+  const reservedCents = activeHeld.reduce((a, r) => a + (r.reservedRiskCents ?? 0), 0)
   return { profile: p, day, events, budget: computeRiskBudget({ profile: p, day, events, reservedCents }) }
 }
 

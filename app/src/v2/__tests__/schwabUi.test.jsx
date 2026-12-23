@@ -5,6 +5,7 @@ import { TopBar } from '../TopBar.jsx'
 import { brokerPill, syncBadge } from '../brokerSync.js'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
 import { DetailsPanel } from '../DetailsPanel.jsx'
+import { TradeSection } from '../TradeSection.jsx'
 import { SettingsConnectionsPage } from '../../pages/SettingsConnectionsPage.jsx'
 
 const mockListConnections = vi.fn()
@@ -251,5 +252,51 @@ describe('Schwab UI', () => {
     expect(disclosure).not.toHaveAttribute('open')
     expect(within(disclosure).getByText('Tradier Partner OAuth')).toBeInTheDocument()
     expect(within(disclosure).getByText('SnapTrade (20+ retail brokers)')).toBeInTheDocument()
+  })
+
+  it('shows Paper isolation copy in TopBar and TradeSection when Schwab Live is active', () => {
+    const dualDay = {
+      ...BASE_DAY,
+      today: '2026-12-22',
+      session: '2026-12-22',
+      broker: {
+        connected: true,
+        provider: 'schwab',
+        paperRiskIsolated: true,
+        positions: [],
+        alpaca: { connected: true, account: { equity: 25000 } },
+        schwab: { connected: true, configured: true, account: { equity: 72000 } },
+      },
+    }
+    const { unmount } = render(
+      <MemoryRouter>
+        <TopBar today={dualDay} view="schedule" onView={() => {}} />
+      </MemoryRouter>,
+    )
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Closed.*Schwab/ }))
+    const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
+    expect(drawer).toHaveTextContent('Paper isolated from live limits · Routing disabled')
+    unmount()
+
+    render(
+      <MemoryRouter>
+        <TradeSection
+          event={{
+            id: 'e_paper',
+            symbol: 'SPY',
+            kind: 'trade',
+            state: 'done',
+            current: { id: 'v1', version: 1, entryPrice: 500, stopPrice: 495, goalPrice: 510, sizedQty: 20 },
+            fills: [
+              { id: 'f1', side: 'buy', price: 500, qty: 20, filledAt: '2026-12-22T14:40:00Z', source: 'broker', brokerProvider: 'alpaca', paperIsolated: true },
+            ],
+          }}
+          input={{ symbol: 'SPY', entry: 500, stop: 495, goal: 510, qty: 20 }}
+          day={dualDay}
+          actions={{}}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.getByText('Paper test fill — excluded from your live daily loss limit and trade count.')).toBeInTheDocument()
   })
 })
