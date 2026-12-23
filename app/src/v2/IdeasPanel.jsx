@@ -6,6 +6,7 @@ import { ctMinutes, ctTime, dollars, longDate, price, setupName } from './format
 import { sizeLong } from './sizing.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { defaultPlanWindow, sessionTimeToIso } from './PlanTradeModal.jsx'
+import { DRAG_MIME } from './dragMath.js'
 import { TRAY_CHIPS, trayRow } from './tray.js'
 import { explainBlock } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
@@ -52,7 +53,7 @@ function sizingLine(levels, riskCents) {
   return { parts, riskPart, sizing: s }
 }
 
-function PredictionCard({ p, day, onHoverIdea, onQuickSchedule, onEditIdea, actions, onInspect }) {
+function PredictionCard({ p, day, onHoverIdea, draggingId, onDragItem, onQuickSchedule, onEditIdea, actions, onInspect }) {
   const [skipping, setSkipping] = useState(false)
   const [showWhy, setShowWhy] = useState(false)
   const { busy, error, run } = useAction()
@@ -61,6 +62,9 @@ function PredictionCard({ p, day, onHoverIdea, onQuickSchedule, onEditIdea, acti
   const { parts, riskPart } = sizingLine(lv, riskCents)
   const copy = explainBlock(engineInput(day, { prediction: p }))
   const canSchedule = !isPastDay(day) && Date.parse(day?.now ?? 0) < Date.parse(p.windowEndAt)
+  const canDrag = Boolean(canSchedule && onDragItem && !skipping)
+  const dragId = `pred:${p.id}`
+  const durationMin = Math.max(15, (ctMinutes(p.windowEndAt) - ctMinutes(p.windowStartAt)) || 60)
   const winLabel = windowClock(p.windowStartAt, p.windowEndAt)
   const ghost = () => onHoverIdea?.({
     symbol: p.symbol,
@@ -70,13 +74,25 @@ function PredictionCard({ p, day, onHoverIdea, onQuickSchedule, onEditIdea, acti
   })
   return (
     <li
-      className="idea-ticket source-system"
+      className={`idea-ticket source-system${draggingId === dragId ? ' is-dragging' : ''}`}
+      draggable={canDrag}
+      onDragStart={canDrag ? (ev) => {
+        const payload = { id: dragId, kind: 'idea_prediction', prediction: p, symbol: p.symbol, durationMin }
+        try {
+          ev.dataTransfer?.setData(DRAG_MIME, JSON.stringify({ id: dragId, kind: payload.kind, symbol: p.symbol, durationMin }))
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+        } catch { /* ignore */ }
+        onHoverIdea?.(null)
+        onDragItem?.(payload)
+      } : undefined}
+      onDragEnd={canDrag ? () => onDragItem?.(null) : undefined}
       onMouseEnter={ghost}
       onMouseLeave={() => onHoverIdea?.(null)}
       onFocus={ghost}
       onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) onHoverIdea?.(null) }}
     >
       <div className="idea-ticket-top">
+        {canDrag && <span className="drag-grip" aria-hidden="true" title="Drag onto timeline">⋮⋮</span>}
         <strong className="tabular-nums">{p.symbol}</strong>
         <span className="badge pill-idea">System</span>
         {winLabel && <span className="muted tiny tabular-nums">{winLabel}</span>}
@@ -115,12 +131,17 @@ function PredictionCard({ p, day, onHoverIdea, onQuickSchedule, onEditIdea, acti
   )
 }
 
-function LabIdeaCard({ c, day, onHoverIdea, onQuickPromote, onEditIdea, actions }) {
+function LabIdeaCard({ c, day, onHoverIdea, draggingId, onDragItem, onQuickPromote, onEditIdea, actions }) {
   const [showWhy, setShowWhy] = useState(false)
   const [result, setResult] = useState(null)
   const { busy, error, run } = useAction()
   const rule = c.kind === 'rule'
   const canSchedule = Boolean(day?.calendar && day.session >= day.today)
+  const canDrag = Boolean(canSchedule && onDragItem && !result)
+  const dragId = `card:${c.id}`
+  const durationMin = c.suggestedWindow?.startAt && c.suggestedWindow?.endAt
+    ? Math.max(15, ctMinutes(c.suggestedWindow.endAt) - ctMinutes(c.suggestedWindow.startAt))
+    : 60
   const winLabel = windowClock(c.suggestedWindow?.startAt, c.suggestedWindow?.endAt)
   const riskCents = c.practiceOnly ? Math.min(c.riskCapCents ?? 2500, day?.risk?.riskPerTradeCents ?? 10_000) : (day?.risk?.riskPerTradeCents ?? 10_000)
   const { riskPart } = !rule ? sizingLine(c.levels, riskCents) : { riskPart: null }
@@ -158,13 +179,26 @@ function LabIdeaCard({ c, day, onHoverIdea, onQuickPromote, onEditIdea, actions 
 
   return (
     <li
-      className={`idea-ticket source-system tier-${c.tier}`}
+      className={`idea-ticket source-system tier-${c.tier}${draggingId === dragId ? ' is-dragging' : ''}`}
+      draggable={canDrag}
+      onDragStart={canDrag ? (ev) => {
+        const symbol = c.symbol || 'Sit out'
+        const payload = { id: dragId, kind: 'idea_card', card: c, symbol, durationMin }
+        try {
+          ev.dataTransfer?.setData(DRAG_MIME, JSON.stringify({ id: dragId, kind: payload.kind, symbol, durationMin }))
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+        } catch { /* ignore */ }
+        onHoverIdea?.(null)
+        onDragItem?.(payload)
+      } : undefined}
+      onDragEnd={canDrag ? () => onDragItem?.(null) : undefined}
       onMouseEnter={ghost}
       onMouseLeave={() => onHoverIdea?.(null)}
       onFocus={ghost}
       onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) onHoverIdea?.(null) }}
     >
       <div className="idea-ticket-top">
+        {canDrag && <span className="drag-grip" aria-hidden="true" title="Drag onto timeline">⋮⋮</span>}
         <strong className="tabular-nums">{c.symbol || 'Sit out'}</strong>
         <span className="tier-pill">{c.tierLabel}</span>
         {winLabel && <span className="muted tiny tabular-nums">{winLabel}</span>}
@@ -200,7 +234,7 @@ function LabIdeaCard({ c, day, onHoverIdea, onQuickPromote, onEditIdea, actions 
   )
 }
 
-function CustomIdeaCard({ e, day, onHoverIdea, onQuickScheduleDraft, onEditIdea, actions }) {
+function CustomIdeaCard({ e, day, onHoverIdea, draggingId, onDragItem, onQuickScheduleDraft, onEditIdea, actions }) {
   const [confirmDelete, setConfirmDelete] = useState(false)
   const { busy, error, run } = useAction()
   const v = e.current ?? {}
@@ -210,6 +244,11 @@ function CustomIdeaCard({ e, day, onHoverIdea, onQuickScheduleDraft, onEditIdea,
   const row = trayRow(e, riskCents)
   const hasContent = row.draft === false || Boolean(e.thesis) || Boolean(e.title)
   const canSchedule = Boolean(day?.calendar && day.session >= day.today)
+  const canDrag = Boolean(canSchedule && onDragItem && !confirmDelete)
+  const dragId = `draft:${e.id}`
+  const durationMin = v.windowStartAt && v.windowEndAt
+    ? Math.max(15, ctMinutes(v.windowEndAt) - ctMinutes(v.windowStartAt))
+    : 60
   const winDefault = defaultPlanWindow(day, null, day?.session)
   const winStartIso = v.windowStartAt ?? sessionTimeToIso(day?.session, winDefault.start, day)
   const winEndIso = v.windowEndAt ?? sessionTimeToIso(day?.session, winDefault.end, day)
@@ -227,13 +266,25 @@ function CustomIdeaCard({ e, day, onHoverIdea, onQuickScheduleDraft, onEditIdea,
 
   return (
     <li
-      className="idea-ticket source-mine"
+      className={`idea-ticket source-mine${draggingId === dragId ? ' is-dragging' : ''}`}
+      draggable={canDrag}
+      onDragStart={canDrag ? (ev) => {
+        const payload = { id: dragId, kind: hasLevels ? 'idea_draft' : 'idea_draft_incomplete', event: e, symbol: e.symbol, durationMin }
+        try {
+          ev.dataTransfer?.setData(DRAG_MIME, JSON.stringify({ id: dragId, kind: payload.kind, symbol: e.symbol, durationMin }))
+          if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+        } catch { /* ignore */ }
+        onHoverIdea?.(null)
+        onDragItem?.(payload)
+      } : undefined}
+      onDragEnd={canDrag ? () => onDragItem?.(null) : undefined}
       onMouseEnter={ghost}
       onMouseLeave={() => onHoverIdea?.(null)}
       onFocus={ghost}
       onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) onHoverIdea?.(null) }}
     >
       <div className="idea-ticket-top">
+        {canDrag && <span className="drag-grip" aria-hidden="true" title="Drag onto timeline">⋮⋮</span>}
         <strong className="tabular-nums">{e.symbol}</strong>
         <span className="badge pill-plain">Mine</span>
         {winLabel && <span className="muted tiny tabular-nums">{winLabel}</span>}
@@ -356,6 +407,8 @@ export function IdeasPanel({
   ideas = null,
   actions,
   onHoverIdea = null,
+  draggingId = null,
+  onDragItem = null,
   onAddIdea,
   onEditIdea,
   onQuickSchedulePrediction,
@@ -424,6 +477,8 @@ export function IdeasPanel({
               p={p}
               day={day}
               onHoverIdea={onHoverIdea}
+              draggingId={draggingId}
+              onDragItem={onDragItem}
               onQuickSchedule={onQuickSchedulePrediction}
               onEditIdea={onEditIdea}
               actions={actions}
@@ -436,6 +491,8 @@ export function IdeasPanel({
               c={c}
               day={day}
               onHoverIdea={onHoverIdea}
+              draggingId={draggingId}
+              onDragItem={onDragItem}
               onQuickPromote={onQuickPromoteCard}
               onEditIdea={onEditIdea}
               actions={actions}
@@ -447,6 +504,8 @@ export function IdeasPanel({
               e={e}
               day={day}
               onHoverIdea={onHoverIdea}
+              draggingId={draggingId}
+              onDragItem={onDragItem}
               onQuickScheduleDraft={onQuickScheduleDraft}
               onEditIdea={onEditIdea}
               actions={actions}

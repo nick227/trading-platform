@@ -149,6 +149,9 @@ export function PlanTradeModal({
   })()
 
   const initialWindow = (() => {
+    if (initial?.dropWindow?.startMin != null && initial?.dropWindow?.endMin != null) {
+      return windowPreset(initialSession, day, initial.dropWindow.startMin, initial.dropWindow.endMin)
+    }
     if (kind === 'prediction' && initial.prediction?.windowStartAt && initial.prediction?.windowEndAt) {
       return { start: isoToClockInput(initial.prediction.windowStartAt), end: isoToClockInput(initial.prediction.windowEndAt) }
     }

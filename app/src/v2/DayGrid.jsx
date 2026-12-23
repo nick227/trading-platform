@@ -1,6 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { buildBlocks } from './blocks.js'
 import { previewTarget } from './askAi.js'
+import { DRAG_MIME, clampDragWindow, ctMinutesToSessionIso, yToCtMinutes } from './dragMath.js'
 import { zoneLabel, ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
@@ -44,13 +45,19 @@ export function DayGrid({
   preview = null,
   ghostBlock = null,
   pulseEventId = null,
+  dragItem = null,
+  onDragItem = null,
+  onDropIdea = null,
+  onRescheduleBlock = null,
   headAction = null,
   banner = null,
   budget = null,
   ritual = null,
 }) {
   const scrollRef = useRef(null)
+  const laneRef = useRef(null)
   const [fit, setFit] = useState(1)
+  const [dropPreview, setDropPreview] = useState(null)
   const now = useNow()
   useLayoutEffect(() => {
     const el = scrollRef.current
@@ -73,6 +80,23 @@ export function DayGrid({
   const showNow = nowMin != null && nowMin >= GRID_START_MIN && nowMin <= GRID_END_MIN
   const sessionEnd = day?.calendar ? ctMinutes(day.calendar.closeAt) : null
   const sessionStart = day?.calendar ? ctMinutes(day.calendar.openAt) : SESSION_START_MIN
+  const closeOutMin = sessionEnd != null ? sessionEnd - (day?.risk?.closeOutMinutesBeforeClose ?? 5) : 895
+  const canDrop = Boolean(day?.calendar && day.session >= day.today && dragItem)
+
+  const resolveDropWindow = (ev, fallbackStartMin = null) => {
+    const rect = laneRef.current?.getBoundingClientRect?.()
+    const rawMin = rect && rect.height > 0 && ev.clientY > 0
+      ? yToCtMinutes({ clientY: ev.clientY, containerTop: rect.top, ppm, gridStartMin: GRID_START_MIN })
+      : (fallbackStartMin != null ? fallbackStartMin : sessionStart)
+    const minEndMin = isToday && nowMin != null ? nowMin + 5 : null
+    return clampDragWindow({
+      startMin: rawMin,
+      durationMin: dragItem?.durationMin ?? 60,
+      sessionStartMin: sessionStart,
+      closeOutMin,
+      minEndMin,
+    })
+  }
 
   useEffect(() => {
     if (zoom === 'day' || !scrollRef.current) return
@@ -155,11 +179,43 @@ export function DayGrid({
           {ticks.map((m) => (
             <div key={m} className="tick" style={{ top: y(m) }}><span>{minutesLabel(m)}</span></div>
           ))}
-          <div className="lane-area">
+          <div
+            ref={laneRef}
+            className={`lane-area${canDrop ? ' is-drop-active' : ''}`}
+            onDragOver={canDrop ? (ev) => {
+              ev.preventDefault()
+              if (ev.dataTransfer) ev.dataTransfer.dropEffect = 'move'
+              const slotMin = ev.target?.closest?.('[data-hour-min]')?.dataset.hourMin
+              const w = resolveDropWindow(ev, slotMin != null ? Number(slotMin) : null)
+              setDropPreview({ ...w, symbol: dragItem.symbol || 'Sit out', kind: dragItem.kind })
+            } : undefined}
+            onDragLeave={canDrop ? (ev) => {
+              if (!ev.currentTarget.contains(ev.relatedTarget)) setDropPreview(null)
+            } : undefined}
+            onDrop={canDrop ? (ev) => {
+              ev.preventDefault()
+              const slotMin = ev.target?.closest?.('[data-hour-min]')?.dataset.hourMin
+              const w = resolveDropWindow(ev, slotMin != null ? Number(slotMin) : null)
+              const windowStartAt = ctMinutesToSessionIso(day.session, w.start, day)
+              const windowEndAt = ctMinutesToSessionIso(day.session, w.end, day)
+              const currentDrag = dragItem
+              setDropPreview(null)
+              onDragItem?.(null)
+              if (!windowStartAt || !windowEndAt) return
+              if (currentDrag.kind === 'reschedule_event') {
+                if (w.start !== currentDrag.origStart || w.end !== currentDrag.origEnd) {
+                  onRescheduleBlock?.(currentDrag.event, { startMin: w.start, endMin: w.end, windowStartAt, windowEndAt })
+                }
+              } else {
+                onDropIdea?.(currentDrag, { startMin: w.start, endMin: w.end, windowStartAt, windowEndAt })
+              }
+            } : undefined}
+          >
             {onPickHour && day?.calendar && day.session >= day.today && hours.filter((m) => m >= sessionStart && m < sessionEnd).map((m) => (
               <button
                 key={`slot-${m}`}
                 type="button"
+                data-hour-min={m}
                 className="hour-slot"
                 style={{ top: y(m), height: Math.max(24, Math.min(60, sessionEnd - m) * ppm) }}
                 aria-label={`Schedule trade at ${minutesLabel(m)}`}
@@ -168,7 +224,20 @@ export function DayGrid({
                 <span className="hour-slot-hint">+ Schedule {minutesLabel(m)}</span>
               </button>
             ))}
-            {ghostBlock && (
+            {dropPreview ? (
+              <div
+                className="block-drop-preview"
+                role="status"
+                aria-live="polite"
+                style={{
+                  top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, dropPreview.start))),
+                  height: Math.max(cardPx(), Math.max(15, dropPreview.end - dropPreview.start) * ppm),
+                }}
+              >
+                <strong>Drop · {dropPreview.symbol}</strong>
+                <span>{minutesLabel(dropPreview.start)} – {minutesLabel(dropPreview.end)}</span>
+              </div>
+            ) : ghostBlock && (
               <div
                 className="block-ghost"
                 aria-hidden="true"
@@ -186,26 +255,45 @@ export function DayGrid({
                 style={{ top: y(b.windowStart), height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }} />
             ))}
-            {blocks.map((b) => (
-              <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}`}
-                style={{ top: y(b.start), height: cardPx(b),
-                  left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
-                onClick={(ev) => onSelect(b, ev.target.closest?.('[data-focus]')?.dataset.focus ?? null)}>
-                <span className={`bdot ${b.kind === 'watching' || b.kind === 'in_trade' ? 'filled' : ''}`} />
-                <span className="btext">
-                  <strong data-focus="why">{b.title}</strong>
-                  {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
-                  {b.parts?.length > 0 && (
-                    <small>{b.parts.map((p, i) => (
-                      <span key={p.key}>{i > 0 && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>
-                    ))}</small>
-                  )}
-                </span>
-                {b.stamp
-                  ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>
-                  : b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
-              </button>
-            ))}
+            {blocks.map((b) => {
+              const isDraggable = Boolean(onRescheduleBlock && day?.calendar && day.session >= day.today && b.event && b.event.kind === 'trade' && b.event.state === 'planned')
+              return (
+                <button
+                  key={b.id}
+                  type="button"
+                  draggable={isDraggable}
+                  title={isDraggable ? 'Click to inspect · Drag to reschedule' : undefined}
+                  className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
+                  style={{ top: y(b.start), height: cardPx(b),
+                    left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
+                  onDragStart={isDraggable ? (ev) => {
+                    const durationMin = Math.max(15, b.windowEnd - b.windowStart)
+                    const payload = { id: b.id, kind: 'reschedule_event', event: b.event, symbol: b.symbol, durationMin, origStart: b.windowStart, origEnd: b.windowEnd }
+                    try {
+                      ev.dataTransfer?.setData(DRAG_MIME, JSON.stringify({ id: b.id, kind: payload.kind, symbol: b.symbol, durationMin }))
+                      if (ev.dataTransfer) ev.dataTransfer.effectAllowed = 'move'
+                    } catch { /* ignore */ }
+                    onDragItem?.(payload)
+                  } : undefined}
+                  onDragEnd={isDraggable ? () => { setDropPreview(null); onDragItem?.(null) } : undefined}
+                  onClick={(ev) => onSelect(b, ev.target.closest?.('[data-focus]')?.dataset.focus ?? null)}
+                >
+                  <span className={`bdot ${b.kind === 'watching' || b.kind === 'in_trade' ? 'filled' : ''}`} />
+                  <span className="btext">
+                    <strong data-focus="why">{b.title}</strong>
+                    {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
+                    {b.parts?.length > 0 && (
+                      <small>{b.parts.map((p, i) => (
+                        <span key={p.key}>{i > 0 && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>
+                      ))}</small>
+                    )}
+                  </span>
+                  {b.stamp
+                    ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>
+                    : b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
+                </button>
+              )
+            })}
             {(() => {
               const b = previewTarget(blocks, preview)
               if (!b) return null

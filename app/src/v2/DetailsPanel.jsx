@@ -162,6 +162,8 @@ function RightRailHome({
   onOpenLive,
   onPickSession,
   onHoverIdea,
+  draggingId,
+  onDragItem,
   onAddIdea,
   onEditIdea,
   onQuickSchedulePrediction,
@@ -238,6 +240,8 @@ function RightRailHome({
             ideas={ideas}
             actions={actions}
             onHoverIdea={onHoverIdea}
+            draggingId={draggingId}
+            onDragItem={onDragItem}
             onAddIdea={onAddIdea}
             onEditIdea={onEditIdea}
             onQuickSchedulePrediction={onQuickSchedulePrediction}
@@ -354,6 +358,8 @@ export function DetailsPanel({
   onOpenLive = null,
   onPickSession = null,
   onHoverIdea = null,
+  draggingId = null,
+  onDragItem = null,
   onAddIdea = null,
   onEditIdea = null,
   onQuickSchedulePrediction = null,
@@ -376,6 +382,8 @@ export function DetailsPanel({
         onOpenLive={onOpenLive}
         onPickSession={onPickSession}
         onHoverIdea={onHoverIdea}
+        draggingId={draggingId}
+        onDragItem={onDragItem}
         onAddIdea={onAddIdea}
         onEditIdea={onEditIdea}
         onQuickSchedulePrediction={onQuickSchedulePrediction}
