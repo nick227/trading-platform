@@ -195,7 +195,9 @@ describe('loadAgenda window', () => {
     expect(read).toBeLessThan(70) // 31 ahead + 30 behind + today's 1, not all 77
     expect(res.upcoming).toHaveLength(30)
     expect(res.upcoming.at(-1).session).toBe(day(30))
-    expect(res.past).toHaveLength(30)
-    expect(res.past.at(-1).session).toBe(day(-30))
+    // Past blocks without fills are separated into pastReminders (never mixed into past executions).
+    expect(res.past).toHaveLength(0)
+    expect(res.pastReminders).toHaveLength(30)
+    expect(res.pastReminders.at(-1).session).toBe(day(-30))
   })
 })

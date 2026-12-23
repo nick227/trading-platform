@@ -112,7 +112,7 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null, onDuplicate = null }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null, onDuplicate = null, onOpenSchedule = null }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
@@ -198,6 +198,11 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           <span className={`badge pill-${copy.pill.tone}`}>{copy.pill.label}</span>
         </div>
         <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
+        {onOpenSchedule && event?.session && event.hasCalendarEvent !== false && (
+          <button type="button" className="btn ghost small sheet-open-schedule" onClick={() => onOpenSchedule(event.session, event.id)}>
+            View on Schedule →
+          </button>
+        )}
       </div>
       <div className="details-body" ref={bodyRef}>
         {showReview && phase === 'closed' && <Review event={event} day={day} bars={chartData?.bars ?? null} feed={chartData?.feed ?? null} actions={actions} />}

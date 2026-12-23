@@ -104,4 +104,28 @@ describe('buildReconciliationReport', () => {
     })
     expect(report()).toEqual(report({}))
   })
+
+  it('reconciles exact fractional micro-shares without rounding thresholds', () => {
+    // 0.1 + 0.2 - 0.3 = 0 closes cleanly (no phantom open symbol).
+    const closed = report({
+      qtyScale: 1_000_000,
+      brokerOpenSymbols: [],
+      brokerRealizedPnlCents: 300,
+      fills: [
+        fill('buy', 100_000, 10_000, 1),
+        fill('buy', 200_000, 10_000, 2),
+        fill('sell', 300_000, 11_000, 3),
+      ],
+    })
+    expect(closed).toMatchObject({ deskRealizedPnlCents: 300, pnlDriftCents: 0, isExactMatch: true, untrackedBrokerPositions: [] })
+
+    // 0.0001 share (100 micro-shares) remains open and matches brokerOpenSymbols.
+    const tiny = report({
+      qtyScale: 1_000_000,
+      brokerOpenSymbols: ['NVDA'],
+      brokerRealizedPnlCents: 0,
+      fills: [fill('buy', 100, 50_000, 1)],
+    })
+    expect(tiny).toMatchObject({ deskRealizedPnlCents: 0, isExactMatch: true, untrackedBrokerPositions: [] })
+  })
 })

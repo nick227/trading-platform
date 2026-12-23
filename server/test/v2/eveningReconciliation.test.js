@@ -57,4 +57,34 @@ describe('evening reconciliation', () => {
     const { reconciliation } = await eveningView(db, { userId: U, session: S, now: at('21:10') })
     expect(reconciliation.report).toMatchObject({ unplannedCount: 1, unplannedSymbols: ['NVDA'] })
   })
+
+  it('reconciles fractional quantities accurately without closing legitimate tiny holdings', async () => {
+    const db = memoryPrisma()
+    const conn = await connect(db)
+    const ev1 = await plannedTrade(db)
+    // 0.1 + 0.2 bought @ 100, 0.3 sold @ 110 => exact $3.00 realized P&L, closed cleanly
+    await db.tradeFill.create({ data: { userId: U, eventId: ev1.id, session: S, side: 'buy', price: 100, qty: 0.1, filledAt: at('14:40'), source: 'broker', brokerConnectionId: conn.id } })
+    await db.tradeFill.create({ data: { userId: U, eventId: ev1.id, session: S, side: 'buy', price: 100, qty: 0.2, filledAt: at('14:41'), source: 'broker', brokerConnectionId: conn.id } })
+    await db.tradeFill.create({ data: { userId: U, eventId: ev1.id, session: S, side: 'sell', price: 110, qty: 0.3, filledAt: at('14:45'), source: 'broker', brokerConnectionId: conn.id } })
+    // 0.0001 share (micro-position) stays open and matches open broker position
+    const ev2 = await db.calendarEvent.create({ data: { userId: U, symbol: 'AMZN', session: S, kind: 'trade', state: 'in_trade', origin: 'planned' } })
+    await db.calendarEventVersion.create({ data: { eventId: ev2.id, version: 1, entryPrice: 200 } })
+    await db.tradeFill.create({ data: { userId: U, eventId: ev2.id, session: S, side: 'buy', price: 200, qty: 0.0001, filledAt: at('14:50'), source: 'broker', brokerConnectionId: conn.id } })
+    await db.brokerPosition.create({ data: { userId: U, brokerConnectionId: conn.id, symbol: 'AMZN', qty: 0.0001, protection: 'none' } })
+    // Partial fractional exit: buy 1.4, sell 0.7 @ +$10 => $7.00 realized, still open
+    const ev3 = await db.calendarEvent.create({ data: { userId: U, symbol: 'MSFT', session: S, kind: 'trade', state: 'in_trade', origin: 'planned' } })
+    await db.calendarEventVersion.create({ data: { eventId: ev3.id, version: 1, entryPrice: 400 } })
+    await db.tradeFill.create({ data: { userId: U, eventId: ev3.id, session: S, side: 'buy', price: 400, qty: 1.4, filledAt: at('14:52'), source: 'broker', brokerConnectionId: conn.id } })
+    await db.tradeFill.create({ data: { userId: U, eventId: ev3.id, session: S, side: 'sell', price: 410, qty: 0.7, filledAt: at('14:55'), source: 'broker', brokerConnectionId: conn.id } })
+    await db.brokerPosition.create({ data: { userId: U, brokerConnectionId: conn.id, symbol: 'MSFT', qty: 0.7, protection: 'none' } })
+
+    const { reconciliation } = await eveningView(db, { userId: U, session: S, now: at('21:10') })
+    expect(reconciliation.connected).toBe(true)
+    expect(reconciliation.report).toMatchObject({
+      deskRealizedPnlCents: 1000, // $3.00 + $7.00
+      pnlDriftCents: 0,
+      isExactMatch: true,
+      untrackedBrokerPositions: [],
+    })
+  })
 })

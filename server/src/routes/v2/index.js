@@ -1,6 +1,7 @@
 // v2 Daily Trading Calendar API. Mounted at /api/v2 behind authenticate.
 import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../../v2/dayView.js'
+import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
@@ -81,6 +82,41 @@ export default async function v2Routes(fastify) {
   // Multi-day trade agenda: upcoming scheduled trades and recent past executions.
   fastify.get('/events/agenda', async (request, reply) => {
     try { return { data: await loadAgenda(prisma, { userId: userId(request) }) } } catch (err) { return fail(reply, err) }
+  })
+  // Unified Portfolio & Trade History read APIs (MR 3).
+  fastify.get('/portfolio', async (request, reply) => {
+    try {
+      const q = request.query ?? {}
+      return {
+        data: await loadPortfolio(prisma, {
+          userId: userId(request),
+          environment: q.environment ?? null,
+          verification: q.verification ?? null,
+        }),
+      }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.get('/trades', async (request, reply) => {
+    try {
+      const q = request.query ?? {}
+      return {
+        data: await loadTradeHistory(prisma, {
+          userId: userId(request),
+          verification: q.verification ?? 'all',
+          environment: q.environment ?? 'all',
+          symbol: q.symbol ?? null,
+          from: q.from ?? null,
+          to: q.to ?? null,
+          page: q.page ?? 1,
+          pageSize: q.pageSize ?? 25,
+        }),
+      }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.get('/trades/:id', async (request, reply) => {
+    try {
+      return { data: await loadTradeDetail(prisma, { userId: userId(request), eventId: request.params.id }) }
+    } catch (err) { return fail(reply, err) }
   })
   // L9 Archive drawer: stale drafts, newest first; Restore brings one back to today's tray.
   fastify.get('/events/archived', async (request, reply) => {

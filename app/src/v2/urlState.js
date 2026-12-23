@@ -4,7 +4,7 @@
 import { useCallback, useLayoutEffect, useMemo, useRef } from 'react'
 import { useLocation, useNavigate } from 'react-router-dom'
 
-export const VIEWS = Object.freeze([['schedule', 'Schedule'], ['live', 'Live'], ['news', 'News']])
+export const VIEWS = Object.freeze([['schedule', 'Schedule'], ['live', 'Live'], ['portfolio', 'Portfolio'], ['news', 'News']])
 export const DESK_VIEWS = Object.freeze(VIEWS.map(([id]) => id))
 
 const VALID_FOCUS = new Set(['trade', 'review', 'why', 'money', 'window', 'status'])

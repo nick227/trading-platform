@@ -1,7 +1,7 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { startConnectionOAuth } from '../api/shellClient.js'
-import { usePolling, postV2, delV2 } from './api.js'
+import { usePolling, getV2, postV2, delV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, nextTradingDay } from './format.js'
 import { formatDurationShort } from './dragMath.js'
@@ -25,6 +25,7 @@ import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
+import { PortfolioView } from './PortfolioView.jsx'
 import { urlFor, useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { countIdeasForDay } from './IdeasPanel.jsx'
@@ -107,6 +108,10 @@ export function CalendarApp() {
   const [pulseEventId, setPulseEventId] = useState(null)
   const pulseTimerRef = useRef(null)
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
+  const [portfolioRevision, setPortfolioRevision] = useState(0)
+  const [portfolioSelection, setPortfolioSelection] = useState(null) // { id, session, symbol, kind }
+  const [selectedBrokerPosition, setSelectedBrokerPosition] = useState(null)
+  const [tradeDetailState, setTradeDetailState] = useState({ id: null, data: null, error: null, loading: false })
   const triggerPulse = useCallback((eventId) => {
     if (!eventId) return
     if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
@@ -146,7 +151,34 @@ export function CalendarApp() {
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
-  const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
+  const reloadAll = () => {
+    setPortfolioRevision((n) => n + 1)
+    return Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
+  }
+  useEffect(() => {
+    const id = view === 'portfolio' ? portfolioSelection?.id ?? null : null
+    if (!id) {
+      setTradeDetailState({ id: null, data: null, error: null, loading: false })
+      return undefined
+    }
+    let active = true
+    setTradeDetailState((prev) => ({
+      id,
+      data: prev.id === id ? prev.data : null,
+      error: null,
+      loading: true,
+    }))
+    getV2(`/v2/trades/${encodeURIComponent(id)}`)
+      .then((data) => {
+        if (!active) return
+        setTradeDetailState({ id, data, error: null, loading: false })
+      })
+      .catch((err) => {
+        if (!active) return
+        setTradeDetailState({ id, data: null, error: err?.message ?? 'Could not load trade details.', loading: false })
+      })
+    return () => { active = false }
+  }, [view, portfolioSelection?.id, portfolioRevision])
   const soundEnabled = prefs?.soundEnabled ?? true
   const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({
     onAlert: () => { today.reload() },
@@ -336,6 +368,11 @@ export function CalendarApp() {
     if (sym) setUrl({ ticker: sym })
   }
   function closeDetails() {
+    if (view === 'portfolio') {
+      setPortfolioSelection(null)
+      setSelectedBrokerPosition(null)
+      return
+    }
     setSelectedRaw(null)
     requestAnimationFrame(() => {
       const target = lastSelectedTriggerRef.current
@@ -346,6 +383,13 @@ export function CalendarApp() {
       }
       lastSelectedTriggerRef.current = null
     })
+  }
+  function openScheduleTrade(targetSession, eventId) {
+    if (sampleMode) exitSampleMode()
+    const nextDay = targetSession && targetSession !== todaySession ? targetSession : null
+    setUrl({ view: 'schedule', day: nextDay }, { push: true })
+    if (targetSession) setMonth(targetSession.slice(0, 7))
+    if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
   }
   function setView(v) {
     setUrl({ view: v }, { push: true })
@@ -893,6 +937,27 @@ export function CalendarApp() {
             />
           </main>
         )}
+        {view === 'portfolio' && (
+          <main id="main-content" className="center" tabIndex={-1}>
+            <PortfolioView
+              selectedTradeId={portfolioSelection?.id ?? null}
+              selectedPositionId={selectedBrokerPosition?.id ?? null}
+              onSelectTrade={(item) => {
+                setSelectedBrokerPosition(null)
+                setPortfolioSelection(item)
+                if (item?.symbol) setUrl({ ticker: item.symbol })
+              }}
+              onSelectPosition={(pos) => {
+                setPortfolioSelection(null)
+                setSelectedBrokerPosition(pos)
+                if (pos?.symbol) setUrl({ ticker: pos.symbol })
+              }}
+              onOpenLive={openLive}
+              onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})}
+              revision={portfolioRevision}
+            />
+          </main>
+        )}
         {view === 'news' && (
           <main id="main-content" className="center wide" tabIndex={-1}>
             <NewsView day={activeDay} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
@@ -902,7 +967,11 @@ export function CalendarApp() {
         {view !== 'news' && (
           <aside className="right" aria-label="Trade details">
             <DetailsPanel
-              selected={selected}
+              selected={view === 'portfolio'
+                ? (portfolioSelection
+                  ? { id: `event:${portfolioSelection.id}`, kind: portfolioSelection.kind === 'closed' ? 'done' : 'in_trade', focus: portfolioSelection.kind === 'closed' ? 'review' : null }
+                  : null)
+                : selected}
               day={activeDay}
               today={sampleDay ?? today.data}
               ideas={activeIdeas}
@@ -913,7 +982,13 @@ export function CalendarApp() {
               actions={actions}
               showChart={view !== 'live'}
               showReview={view !== 'live'}
-              onOpenLive={view === 'schedule' ? openLive : null}
+              onOpenLive={view === 'schedule' || view === 'portfolio' ? openLive : null}
+              onOpenSchedule={openScheduleTrade}
+              portfolioMode={view === 'portfolio'}
+              selectedBrokerPosition={view === 'portfolio' ? selectedBrokerPosition : null}
+              tradeDetail={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.data : null}
+              tradeDetailLoading={tradeDetailState.id === portfolioSelection?.id && tradeDetailState.loading}
+              tradeDetailError={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.error : null}
               onHoverIdea={setHoveredIdea}
               draggingId={dragItem?.id ?? null}
               onDragItem={setDragItem}

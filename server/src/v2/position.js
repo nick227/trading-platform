@@ -23,41 +23,53 @@ export const trackedFills = (fills = []) => (fills ?? []).filter(isTrackedFill)
  * Each sale: { qty, price, filledAt, fillId, realizedCents (that sale), closes (it sold the last share),
  * tradePnlCents (realized since the position was last flat, on the closing sale; else null) }.
  */
+// Exact micro-shares (6 decimal places, matching TradeFill.qty Decimal(18, 6)) eliminate float drift
+// (e.g. 0.1 + 0.2 - 0.3 === 0) without introducing any threshold that could close real fractional holdings.
+const QTY_SCALE = 1_000_000
+const toMicros = (q) => Math.round(Number(q) * QTY_SCALE)
+const fromMicros = (m) => m / QTY_SCALE
+
 export function positionOf(fills = [], entry = null, stop = null) {
   const ordered = trackedFills(fills).sort((a, b) => at(a) - at(b))
   const buys = ordered.filter((f) => f.side === 'buy')
   if (!buys.length) return null
-  let held = 0; let cost = 0; let bought = 0; let buyValue = 0
-  let sold = 0; let sellValue = 0; let realized = 0; let sinceFlat = 0
+  let heldM = 0; let cost = 0; let boughtM = 0; let buyValue = 0
+  let soldM = 0; let sellValue = 0; let realized = 0; let sinceFlat = 0
   const sells = []
   for (const f of ordered) {
-    const p = Number(f.price); const q = Number(f.qty)
+    const p = Number(f.price); const qM = toMicros(f.qty); const q = fromMicros(qM)
+    if (qM <= 0) continue
     if (f.side === 'buy') {
-      cost = (cost * held + p * q) / (held + q)
-      held += q; bought += q; buyValue += p * q
-    } else if (f.side === 'sell' && held > 0) {
-      const s = Math.min(q, held)
+      cost = (cost * heldM + p * qM) / (heldM + qM)
+      heldM += qM; boughtM += qM; buyValue += p * q
+    } else if (f.side === 'sell' && heldM > 0) {
+      const sM = Math.min(qM, heldM)
+      const s = fromMicros(sM)
       const r = (p - cost) * s
       realized += r; sinceFlat += r
-      held -= s; sold += s; sellValue += p * s
-      const closes = held === 0
+      heldM -= sM; soldM += sM; sellValue += p * s
+      const closes = heldM === 0
       sells.push({ qty: s, price: p, filledAt: f.filledAt, fillId: f.id ?? null, realizedCents: Math.round(r * 100), closes,
         tradePnlCents: closes ? Math.round(sinceFlat * 100) : null })
       if (closes) sinceFlat = 0
     }
   }
+  if (boughtM === 0) return null
+  const bought = fromMicros(boughtM)
+  const held = fromMicros(heldM)
+  const sold = fromMicros(soldM)
   const per = entry != null && stop != null ? Number(entry) - Number(stop) : null
-  const closed = held === 0 && sold > 0
-  const avgSell = sold ? sellValue / sold : null
+  const closed = heldM === 0 && soldM > 0
+  const avgSell = soldM > 0 ? sellValue / sold : null
   const realizedCents = Math.round(realized * 100)
-  const realizedR = sold && per > 0 ? realized / (per * bought) : null
+  const realizedR = soldM > 0 && per > 0 ? realized / (per * bought) : null
   const lastSoldAt = sells.at(-1)?.filledAt ?? null
   return {
     qty: bought, openQty: held, soldQty: sold, closed,
     buy: buyValue / bought, avgSell, sell: closed ? avgSell : null,
     boughtAt: buys[0].filledAt, soldAt: closed ? lastSoldAt : null, lastSoldAt,
     realizedCents, realizedR, pnlCents: closed ? realizedCents : null, r: closed ? realizedR : null,
-    buys: buys.map((f) => ({ qty: Number(f.qty), price: Number(f.price), filledAt: f.filledAt })), sells,
+    buys: buys.map((f) => ({ qty: fromMicros(toMicros(f.qty)), price: Number(f.price), filledAt: f.filledAt })), sells,
   }
 }
 

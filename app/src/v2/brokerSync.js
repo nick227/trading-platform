@@ -1,4 +1,5 @@
 // Read-only broker sync on the desk (Slice 1): badges, the TopBar pill, the short caveat. Pure; tested.
+import { ENVIRONMENT, ENVIRONMENT_LABEL, VERIFICATION, VERIFICATION_LABEL, verificationOf } from '../../../server/src/v2/tradeClassification.js'
 
 export const SHORT_CAVEAT = 'Short — not tracked. It counts toward your trade limit, but the daily loss lock can’t see this trade’s P&L.'
 export const UNTRACKED_EXIT = 'Sold shares bought before sync started — not tracked in today’s P&L or limits.'
@@ -47,4 +48,25 @@ export function brokerPill(broker, now = new Date()) {
   if (broker.syncStatus === 'error') return { text: `${label} · sync error`, tone: 'down', title: `Last error: ${broker.lastError ?? 'unknown'}. Click to retry.` }
   if (unprotected) return { text: `${label} · ${unprotected} without stop`, tone: 'warn', title: 'A broker position has no full stop order. Click to refresh.' }
   return { text: `${label} · ${ago(broker.lastSyncedAt, now)}`, tone: 'plain', title: 'Read-only fill sync. Click to refresh now.' }
+}
+
+/**
+ * Simple verification badge for tracked trades (Confirmed | Partially confirmed | Self-logged),
+ * or null for reminders with no tracked fills.
+ */
+export function verificationBadge(eventOrItem) {
+  const v = eventOrItem?.verification !== undefined
+    ? eventOrItem.verification
+    : verificationOf(eventOrItem?.fills ?? [])
+  if (!v) return null
+  if (v === VERIFICATION.CONFIRMED) return { key: v, text: VERIFICATION_LABEL[v], tone: 'up' }
+  if (v === VERIFICATION.PARTIALLY_CONFIRMED) return { key: v, text: VERIFICATION_LABEL[v], tone: 'warn' }
+  return { key: VERIFICATION.SELF_LOGGED, text: VERIFICATION_LABEL[VERIFICATION.SELF_LOGGED], tone: 'muted' }
+}
+
+/** Subtle environment tag for Live or Paper trades/accounts; null when unspecified. */
+export function environmentBadge(env) {
+  if (env === ENVIRONMENT.LIVE) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'up' }
+  if (env === ENVIRONMENT.PAPER) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'warn' }
+  return null
 }

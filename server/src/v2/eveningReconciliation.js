@@ -2,8 +2,15 @@
 import { buildReconciliationReport } from './reconciliationReport.js'
 import { loadBroker } from './dayView.js'
 
+// Exact micro-shares (6 decimal places, matching TradeFill.qty Decimal(18, 6)).
+// Avoids rounding legitimate fractional holdings down to zero or inflating them to whole shares.
+const QTY_SCALE = 1_000_000
 const cents = (dollars) => Math.round(Number(dollars) * 100)
-const shares = (qty) => Math.round(Number(qty))
+const microShares = (qty) => {
+  const n = Number(qty)
+  if (!Number.isFinite(n) || n <= 0) return 0
+  return Math.round(n * QTY_SCALE)
+}
 
 function plannedEvent(event) {
   const entry = event.versions?.[0]?.entryPrice
@@ -19,7 +26,7 @@ function reportFill(fill, symbol) {
     eventId: fill.eventId,
     symbol,
     side: fill.side,
-    qty: shares(fill.qty),
+    qty: microShares(fill.qty),
     priceCents: cents(fill.price),
     filledAt: fill.filledAt,
     supersededById: fill.supersededById ?? null,
@@ -43,12 +50,13 @@ export async function eveningReconciliation(prisma, { userId, session }) {
     : []
   const byId = new Map(events.map((e) => [e.id, e]))
   const plannedEvents = events.map(plannedEvent)
-  const mapped = fills.map((f) => reportFill(f, byId.get(f.eventId).symbol))
-  const brokerFills = mapped.filter((_, i) => fills[i].source === 'broker')
-  const brokerRealizedPnlCents = buildReconciliationReport({ plannedEvents, fills: brokerFills }).deskRealizedPnlCents
-  const brokerOpenSymbols = broker.positions.filter((p) => p.qty !== 0).map((p) => p.symbol)
+  const validFills = fills.filter((f) => byId.get(f.eventId)?.symbol && microShares(f.qty) > 0)
+  const mapped = validFills.map((f) => reportFill(f, byId.get(f.eventId).symbol))
+  const brokerFills = mapped.filter((_, i) => validFills[i].source === 'broker')
+  const brokerRealizedPnlCents = buildReconciliationReport({ plannedEvents, fills: brokerFills, qtyScale: QTY_SCALE }).deskRealizedPnlCents
+  const brokerOpenSymbols = broker.positions.filter((p) => Number(p.qty) !== 0).map((p) => p.symbol)
   return {
     connected: true,
-    report: buildReconciliationReport({ plannedEvents, fills: mapped, brokerRealizedPnlCents, brokerOpenSymbols }),
+    report: buildReconciliationReport({ plannedEvents, fills: mapped, brokerRealizedPnlCents, brokerOpenSymbols, qtyScale: QTY_SCALE }),
   }
 }

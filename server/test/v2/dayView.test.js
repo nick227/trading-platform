@@ -89,6 +89,7 @@ describe('loadAgenda', () => {
     const events = [
       { id: 'u1', session: '2026-12-22', symbol: 'NVDA', state: 'planned', title: 'Breakout', versions: [{ entryPrice: '141.72', stopPrice: '139', goalPrice: '144.45', sizedQty: 36, windowStartAt: '2026-12-22T15:00:00Z', windowEndAt: '2026-12-22T16:00:00Z' }] },
       { id: 'u2', session: '2026-12-23', symbol: 'AAPL', state: 'planned', versions: [{ entryPrice: '230', stopPrice: '228', goalPrice: '234', sizedQty: 50, windowStartAt: '2026-12-23T14:35:00Z', windowEndAt: '2026-12-23T15:30:00Z' }] },
+      { id: 'r1', session: '2026-12-17', symbol: 'MSFT', state: 'planned', versions: [{ entryPrice: '420', stopPrice: '415', goalPrice: '430', sizedQty: 20, windowStartAt: '2026-12-17T14:35:00Z', windowEndAt: '2026-12-17T15:30:00Z' }] },
       { id: 'p1', session: '2026-12-18', symbol: 'SPY', state: 'done', checkIn: 'followed', versions: [{ entryPrice: '600', stopPrice: '599', goalPrice: '602', sizedQty: 100, windowStartAt: '2026-12-18T14:35:00Z', windowEndAt: '2026-12-18T15:30:00Z' }] },
       { id: 't1', session: '2026-12-21', symbol: 'QQQ', state: 'done', checkIn: 'late', versions: [{ entryPrice: '500', stopPrice: '498', goalPrice: '504', sizedQty: 50, windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z' }] },
     ]
@@ -109,7 +110,9 @@ describe('loadAgenda', () => {
     expect(res.today).toBe('2026-12-21')
     expect(res.upcoming.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-22:NVDA', '2026-12-23:AAPL'])
     expect(res.past.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-21:QQQ', '2026-12-18:SPY'])
+    expect(res.pastReminders.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-17:MSFT'])
     expect(res.past[0].position).toMatchObject({ pnlCents: -5000, r: -0.5 })
+    expect(res.past[0]).toMatchObject({ lifecycle: 'closed', verification: 'self_logged', environment: 'unspecified' })
     expect(res.past[1].position).toMatchObject({ pnlCents: 20000, r: 2 })
   })
 })
