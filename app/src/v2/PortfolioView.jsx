@@ -3,14 +3,14 @@
 // under one primary navigation item with strict independence between lifecycle,
 // verification, and environment axes.
 import { useEffect, useMemo, useState } from 'react'
-import { Link } from 'react-router-dom'
+import { Link, useSearchParams } from 'react-router-dom'
 import { getV2 } from './api.js'
 import { dollars, price } from './format.js'
 import { environmentBadge, verificationBadge } from './brokerSync.js'
 import { Gloss } from './Gloss.jsx'
 
 const SUB_TABS = Object.freeze([
-  ['portfolio', 'Portfolio'],
+  ['portfolio', 'Open positions'],
   ['history', 'Trade History'],
 ])
 
@@ -20,6 +20,13 @@ const formatExactUsd = (amount) => {
   if (amount == null || !Number.isFinite(Number(amount))) return null
   const n = Number(amount)
   return `${n < 0 ? '−' : ''}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
+}
+
+const formatExactSignedCents = (cents) => {
+  if (cents == null || !Number.isFinite(Number(cents))) return '—'
+  const n = Number(cents) / 100
+  const sign = n > 0 ? '+' : n < 0 ? '−' : ''
+  return `${sign}$${Math.abs(n).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`
 }
 
 const formatSignedCents = (cents) => {
@@ -64,7 +71,7 @@ const formatSyncAge = (iso, nowIso) => {
 // Account type labels — strictly distinct from verification (Self-logged is NOT an account type).
 const ENV_TAB_LABEL = {
   live: 'Real money',
-  paper: 'Practice',
+  paper: 'Paper practice',
   unspecified: 'Not set',
 }
 
@@ -80,11 +87,24 @@ function describeAccount(account) {
     .replace(/^\b(paper|practice|live|real[- ]money)\b\s*/i, '')
     .trim()
   const typePhrase = account.environment === 'paper'
-    ? 'practice account'
+    ? 'paper practice account'
     : account.environment === 'live'
       ? 'real-money account'
       : 'account'
   return cleanedLabel ? `${provider} ${typePhrase} (${cleanedLabel})` : `${provider} ${typePhrase}`
+}
+
+function practiceHistoryNote(verifyFilter) {
+  if (verifyFilter === 'confirmed') {
+    return 'Showing completed trades confirmed by your paper practice account.'
+  }
+  if (verifyFilter === 'self_logged') {
+    return 'Showing completed trades you recorded yourself.'
+  }
+  if (verifyFilter === 'partially_confirmed') {
+    return 'Showing completed trades with both brokerage-confirmed and self-logged activity.'
+  }
+  return 'Showing completed trades from your paper practice account and any trades you recorded yourself.'
 }
 
 function SourceCell({ verification, environment, showEnvTag }) {
@@ -202,15 +222,19 @@ export function PortfolioView({
   onSelectPosition = null,
   onOpenLive = null,
   onBrokerRefresh = null,
+  onClearSelection = null,
   revision = 0,
 }) {
-  const [subTab, setSubTab] = useState('portfolio')
+  const [searchParams, setSearchParams] = useSearchParams()
+  const subTab = searchParams.get('tab') === 'history' ? 'history' : 'portfolio'
   const [envFilter, setEnvFilter] = useState('all')
   const [portfolioVerifyFilter, setPortfolioVerifyFilter] = useState('all')
   const [verifyFilter, setVerifyFilter] = useState('all')
   const [symbolFilter, setSymbolFilter] = useState('')
   const [page, setPage] = useState(1)
   const [manualReload, setManualReload] = useState(0)
+  const [refreshing, setRefreshing] = useState(false)
+  const [refreshError, setRefreshError] = useState(null)
 
   const reloadKey = `${revision}:${manualReload}`
 
@@ -271,9 +295,35 @@ export function PortfolioView({
     effectiveHistory?.availableEnvironments?.includes('paper') && !hasLiveAndPaper,
   )
 
+  const changeSubTab = (next) => {
+    if (next === subTab) return
+    onClearSelection?.()
+    setPage(1)
+    setRefreshError(null)
+    const nextParams = new URLSearchParams(searchParams)
+    if (next === 'history') nextParams.set('tab', 'history')
+    else nextParams.delete('tab')
+    setSearchParams(nextParams, { replace: false })
+  }
+
   const changeEnv = (next) => {
+    if (next !== envFilter) onClearSelection?.()
     setEnvFilter(next)
     setPage(1)
+  }
+
+  const handleRefresh = async () => {
+    if (!onBrokerRefresh || refreshing) return
+    setRefreshing(true)
+    setRefreshError(null)
+    try {
+      await onBrokerRefresh()
+      setManualReload((n) => n + 1)
+    } catch {
+      setRefreshError('We could not refresh your brokerage data right now. Please try again in a moment.')
+    } finally {
+      setRefreshing(false)
+    }
   }
 
   const changeVerify = (next) => {
@@ -317,8 +367,9 @@ export function PortfolioView({
     if (!effectivePortfolio) return null
 
     const { account, summary, positions, brokerConnected, countsByVerification, now } = effectivePortfolio
-    const showEquity = account != null && account.equity != null
-    const showCash = account != null && account.cash != null
+    const showBrokerBalances = portfolioVerifyFilter !== 'self_logged'
+    const showEquity = showBrokerBalances && account != null && account.equity != null
+    const showCash = showBrokerBalances && account != null && account.cash != null
     const openPnl = summary?.mixedLiveAndPaper ? null : summary?.openPnlCents
     const pnlClass = openPnl == null ? '' : openPnl > 0 ? 'up' : openPnl < 0 ? 'down' : ''
     const hasMultipleVerifyLevels = Boolean(
@@ -360,7 +411,7 @@ export function PortfolioView({
           <div className="metric-card">
             <span className="metric-label">Open profit / loss <Gloss term="openPnl" /></span>
             <strong className={`metric-value tabular-nums ${pnlClass}`}>
-              {summary?.mixedLiveAndPaper ? '—' : formatSignedCents(openPnl)}
+              {summary?.mixedLiveAndPaper ? '—' : formatExactSignedCents(openPnl)}
             </strong>
           </div>
         </div>
@@ -374,9 +425,15 @@ export function PortfolioView({
 
         {brokerConnected && account && <SyncStatusLine account={account} nowIso={now} />}
 
+        {refreshError && (
+          <p className="sync-status-banner tone-down small refresh-error-banner" role="alert">
+            {refreshError}
+          </p>
+        )}
+
         {summary?.mixedLiveAndPaper && (
           <p className="muted small portfolio-hint">
-            Real-money and practice accounts are never combined. Choose Real money or Practice above to view your totals.
+            Real-money and paper practice accounts are never combined. Choose Real money or Paper practice above to view your totals.
           </p>
         )}
 
@@ -400,7 +457,15 @@ export function PortfolioView({
                 </div>
               )}
               {brokerConnected && onBrokerRefresh && (
-                <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Update from broker</button>
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  disabled={refreshing}
+                  aria-busy={refreshing || undefined}
+                  onClick={handleRefresh}
+                >
+                  {refreshing ? 'Updating…' : 'Update from broker'}
+                </button>
               )}
             </div>
           </div>
@@ -409,6 +474,7 @@ export function PortfolioView({
             <div className="card empty-table-card">
               <p>You do not have any open positions right now.</p>
               <p className="muted small">Scheduled reminders stay on your calendar and only appear here after you record a purchase or your brokerage confirms one.</p>
+              <Link to="/schedule" className="btn outline small empty-table-action">Go to Schedule</Link>
             </div>
           ) : (
             <div className="table-wrap">
@@ -420,6 +486,7 @@ export function PortfolioView({
                     <th scope="col" className="num">Avg. buy price</th>
                     <th scope="col" className="num">Open profit / loss</th>
                     <th scope="col"><span className="th-with-gloss">Verification <Gloss term="verification" /></span></th>
+                    <th scope="col" className="row-chevron-col" aria-label="Details" />
                   </tr>
                 </thead>
                 <tbody>
@@ -461,6 +528,7 @@ export function PortfolioView({
                             showEnvTag={showPortfolioEnvTag}
                           />
                         </td>
+                        <td className="row-chevron-col" aria-hidden="true">›</td>
                       </tr>
                     )
                   })}
@@ -505,7 +573,7 @@ export function PortfolioView({
           <div className="metric-card">
             <span className="metric-label">Completed profit / loss <Gloss term="realizedPnl" /></span>
             <strong className={`metric-value tabular-nums ${pnlClass}`}>
-              {mixed ? '—' : summary?.closedTrades > 0 ? formatSignedCents(realized) : '—'}
+              {mixed ? '—' : summary?.closedTrades > 0 ? formatExactSignedCents(realized) : '—'}
             </strong>
           </div>
           <div className="metric-card">
@@ -522,13 +590,13 @@ export function PortfolioView({
 
         {mixed && (
           <p className="muted small portfolio-hint">
-            Real-money and practice accounts are never combined. Choose Real money or Practice above to view your totals.
+            Real-money and paper practice accounts are never combined. Choose Real money or Paper practice above to view your totals.
           </p>
         )}
 
         {showSinglePracticeHistoryNote && (
           <p className="muted small portfolio-hint">
-            Showing completed trades from your practice account and any trades you recorded yourself.
+            {practiceHistoryNote(verifyFilter)}
           </p>
         )}
 
@@ -572,6 +640,7 @@ export function PortfolioView({
                   <th scope="col" className="num">Shares</th>
                   <th scope="col" className="num">Profit / loss</th>
                   <th scope="col"><span className="th-with-gloss">Verification <Gloss term="verification" /></span></th>
+                  <th scope="col" className="row-chevron-col" aria-label="Details" />
                 </tr>
               </thead>
               <tbody>
@@ -605,6 +674,7 @@ export function PortfolioView({
                           showEnvTag={showHistoryEnvTag}
                         />
                       </td>
+                      <td className="row-chevron-col" aria-hidden="true">›</td>
                     </tr>
                   )
                 })}
@@ -613,29 +683,41 @@ export function PortfolioView({
           </div>
         )}
 
-        {pagination && pagination.totalPages > 1 && (
-          <nav className="pagination-bar" aria-label="Trade history pagination">
-            <button
-              type="button"
-              className="btn ghost small"
-              disabled={pagination.page <= 1}
-              onClick={() => setPage((p) => Math.max(1, p - 1))}
-            >
-              Previous
-            </button>
-            <span className="muted tiny tabular-nums">
-              Page {pagination.page} of {pagination.totalPages}
-            </span>
-            <button
-              type="button"
-              className="btn ghost small"
-              disabled={pagination.page >= pagination.totalPages}
-              onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
-            >
-              Next
-            </button>
-          </nav>
-        )}
+        {pagination && pagination.total > 0 && (() => {
+          const start = (pagination.page - 1) * pagination.pageSize + 1
+          const end = Math.min(pagination.total, start + items.length - 1)
+          const countText = pagination.totalPages > 1
+            ? `Showing ${start}–${end} of ${pagination.total} completed trades`
+            : `Showing ${pagination.total} completed ${pagination.total === 1 ? 'trade' : 'trades'}`
+          return (
+            <div className="pagination-bar">
+              <p className="muted tiny tabular-nums pagination-meta">{countText}</p>
+              {pagination.totalPages > 1 && (
+                <nav className="portfolio-head-actions" aria-label="Trade history pagination">
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    disabled={pagination.page <= 1}
+                    onClick={() => setPage((p) => Math.max(1, p - 1))}
+                  >
+                    Previous
+                  </button>
+                  <span className="muted tiny tabular-nums">
+                    Page {pagination.page} of {pagination.totalPages}
+                  </span>
+                  <button
+                    type="button"
+                    className="btn ghost small"
+                    disabled={pagination.page >= pagination.totalPages}
+                    onClick={() => setPage((p) => Math.min(pagination.totalPages, p + 1))}
+                  >
+                    Next
+                  </button>
+                </nav>
+              )}
+            </div>
+          )
+        })()}
       </div>
     )
   }
@@ -653,7 +735,7 @@ export function PortfolioView({
                 role="tab"
                 aria-selected={subTab === k}
                 className={subTab === k ? 'on' : ''}
-                onClick={() => { setSubTab(k); setPage(1) }}
+                onClick={() => changeSubTab(k)}
               >
                 {label}
               </button>
@@ -661,8 +743,8 @@ export function PortfolioView({
           </div>
           <p className="muted small portfolio-subcopy">
             {subTab === 'portfolio'
-              ? 'View your current open positions and connected brokerage balances.'
-              : 'Review completed trades where all shares have been closed.'}
+              ? 'View your current open positions and connected brokerage balances. Select any row to inspect details.'
+              : 'Review completed trades where all shares have been closed. Select any row to inspect the full review.'}
           </p>
         </div>
         <EnvSwitcher

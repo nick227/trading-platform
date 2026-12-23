@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { usePolling } from './api.js'
 import { dollars, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
@@ -212,6 +213,22 @@ function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewW
   )
 }
 
+function HistoryLink() {
+  const inRouter = useInRouterContext()
+  if (inRouter) {
+    return (
+      <Link to="/portfolio?tab=history" className="btn ghost small agenda-history-link">
+        View all completed trades in Trade History →
+      </Link>
+    )
+  }
+  return (
+    <a href="/portfolio?tab=history" className="btn ghost small agenda-history-link">
+      View all completed trades in Trade History →
+    </a>
+  )
+}
+
 function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, onReviewWeek, onPickSession }) {
   const card = <WeeklyReviewCard data={weekly} reviewDays={reviewDays} onChangeDays={onChangeDays} onReviewWeek={onReviewWeek} />
   const reminderList = reminders.length > 0 && (
@@ -242,6 +259,7 @@ function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, o
         <div className="card">
           <p>You do not have any completed scheduled trades here yet.</p>
           <p className="muted small">Scheduled trades appear here after you record a buy or sell, or after your brokerage confirms one.</p>
+          <HistoryLink />
         </div>
         {reminderList}
       </>
@@ -287,6 +305,7 @@ function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, o
           )
         })}
       </ul>
+      <HistoryLink />
       {reminderList}
     </>
   )
@@ -502,20 +521,6 @@ function ReportDetails({ block, day }) {
   )
 }
 
-function PortfolioEmptyDetails() {
-  return (
-    <>
-      <div className="panel-head"><h2>Trade review</h2></div>
-      <div className="details-body">
-        <div className="card">
-          <p>Select an open position or completed trade to inspect its plan, fills, and review.</p>
-          <p className="muted small">Original recommendations, scheduled windows, recorded fills, notes, and outcomes open here.</p>
-        </div>
-      </div>
-    </>
-  )
-}
-
 function BrokerPositionDetails({ position, onOpenLive }) {
   const eb = environmentBadge(position.environment)
   const pnl = position.unrealizedPnlCents
@@ -526,7 +531,7 @@ function BrokerPositionDetails({ position, onOpenLive }) {
     : position.protection === 'partial' ? 'Stop order covers part of these shares'
       : position.protection === 'wider' ? 'Stop order is wider than your plan'
         : 'None set at your broker'
-  const accountTypePrefix = eb?.key === 'paper' ? 'Practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
+  const accountTypePrefix = eb?.key === 'paper' ? 'Paper practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
   return (
     <>
       <div className="panel-head stacked sheet-head">
@@ -570,7 +575,7 @@ function UnplannedTradeReview({ detail, onOpenLive }) {
   const pos = positionOf(ev.fills ?? [])
   const vb = verificationBadge({ verification: detail.classification?.verification, fills: ev.fills })
   const eb = environmentBadge(detail.classification?.environment)
-  const accountTypePrefix = eb?.key === 'paper' ? 'Practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
+  const accountTypePrefix = eb?.key === 'paper' ? 'Paper practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
   const fillSourceText = (source) => {
     if (source === 'broker') return 'Confirmed by broker'
     if (source === 'paper') return 'Practice account'
@@ -660,7 +665,7 @@ export function DetailsPanel({
     if (selectedBrokerPosition) {
       body = <BrokerPositionDetails position={selectedBrokerPosition} onOpenLive={onOpenLive} />
     } else if (!selected) {
-      body = <PortfolioEmptyDetails />
+      body = null
     } else if (tradeDetailLoading && !tradeDetail) {
       body = <div className="panel-empty">Loading trade review…</div>
     } else if (tradeDetailError && !tradeDetail) {
@@ -687,7 +692,7 @@ export function DetailsPanel({
     } else if (tradeDetail?.event) {
       body = <UnplannedTradeReview detail={tradeDetail} onOpenLive={onOpenLive} />
     } else {
-      body = <PortfolioEmptyDetails />
+      body = null
     }
   } else {
     const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null

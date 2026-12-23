@@ -67,6 +67,6 @@ export function verificationBadge(eventOrItem) {
 /** Subtle account-type tag for real-money or practice trades/accounts; null when unspecified. */
 export function environmentBadge(env) {
   if (env === ENVIRONMENT.LIVE) return { key: env, text: 'Real money', tone: 'up' }
-  if (env === ENVIRONMENT.PAPER) return { key: env, text: 'Practice', tone: 'warn' }
+  if (env === ENVIRONMENT.PAPER) return { key: env, text: 'Paper practice', tone: 'warn' }
   return null
 }
