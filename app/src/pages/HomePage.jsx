@@ -6,7 +6,7 @@ import { usePageTitle } from '../shell/useShellHelpers.js'
 const STEPS = [
   {
     title: 'Plan',
-    text: 'Before the market opens, add each trade to your schedule with an entry, a stop, and a target. The app sets the share count from your risk limit.',
+    text: 'Each morning, the app recommends trades, each with an entry, a stop, a target, and a time window. Add the ones you want to your schedule. The app sets the share count from your risk limit.',
   },
   {
     title: 'Watch',
@@ -23,7 +23,7 @@ export function HomePage() {
   return (
     <PublicLayout mainClassName="cd-home-main">
       <section className="cd-container-1120 cd-home-copy" aria-label="Introduction">
-        <h1 className="cd-display">{BRAND.name} helps you plan and review your day trades.</h1>
+        <h1 className="cd-display">{BRAND.name} recommends day trades and helps you plan, watch, and review them.</h1>
         <ol className="cd-home-steps">
           {STEPS.map((step) => (
             <li key={step.title}>

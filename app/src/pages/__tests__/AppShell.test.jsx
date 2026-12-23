@@ -100,7 +100,7 @@ describe('CadenceDesk app shell', () => {
   it('renders the one-page homepage: brand, three steps, skip link, theme sync, no extra tabs', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     const { unmount } = renderAt('/')
-    expect(await screen.findByRole('heading', { name: `${BRAND.name} helps you plan and review your day trades.` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `${BRAND.name} recommends day trades and helps you plan, watch, and review them.` })).toBeInTheDocument()
     await waitFor(() => {
       expect(document.documentElement.dataset.shellTheme).toBe('light')
       expect(document.title).toBe(BRAND.name)
@@ -124,7 +124,7 @@ describe('CadenceDesk app shell', () => {
     for (const path of ['/about', '/pricing', '/disclosures', '/methodology', '/status']) {
       mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
       const { unmount } = renderAt(path)
-      expect(await screen.findByRole('heading', { name: `${BRAND.name} helps you plan and review your day trades.` })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: `${BRAND.name} recommends day trades and helps you plan, watch, and review them.` })).toBeInTheDocument()
       unmount()
     }
   })
