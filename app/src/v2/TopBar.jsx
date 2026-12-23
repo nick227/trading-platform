@@ -332,7 +332,7 @@ export function TopBar({
           aria-expanded={aiOpen}
           onClick={onToggleAi}
         >
-          Ask AI
+          Partner
         </button>
       )}
       <div className="topbar-popover-wrap" ref={alertsWrapRef}>

@@ -24,6 +24,7 @@ import { morningView, saveMorning, eveningView, saveEvening } from '../../v2/rit
 import { aeContextFor, newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
+import { loadFeed, askCanned, dismissMessage } from '../../v2/deskFeed.js'
 import { stripLiveIexFromChart, userMayUseSharedIex } from '../../v2/sharedIex.js'
 import { errorResponse } from '../../v2/deskError.js'
 
@@ -301,6 +302,22 @@ export default async function v2Routes(fastify) {
       const b = request.body ?? {}
       return { data: await runDeskTurn(prisma, { userId: userId(request), session: parseSession(b.session), message: b.message, action: b.action ?? 'chat', selectedId: b.selectedId ?? null, days: b.days }, liveDeps({ governor })) }
     } catch (err) { return aiFail(reply, err) }
+  })
+
+  // Partner panel feed: system messages (no AI) and Ask AI turns in one timeline. Works with AI off.
+  fastify.get('/feed', async (request, reply) => {
+    try {
+      return { data: await loadFeed(prisma, { userId: userId(request), session: parseSession(request.query?.session) }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/feed/qa', async (request, reply) => {
+    try {
+      const b = request.body ?? {}
+      return { data: await askCanned(prisma, { userId: userId(request), session: parseSession(b.session), key: b.key }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/feed/:id/dismiss', async (request, reply) => {
+    try { return { data: await dismissMessage(prisma, { userId: userId(request), id: request.params.id }) } } catch (err) { return fail(reply, err) }
   })
 
   fastify.post('/ai/turns/:id/proposal', async (request, reply) => {

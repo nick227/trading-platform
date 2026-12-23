@@ -43,7 +43,7 @@ function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
     if (url.pathname === '/api/v2/chart') return json({ data: { symbol: url.searchParams.get('symbol'), calendar: { openAt: '2026-12-21T14:30:00Z', closeAt: '2026-12-21T21:00:00Z' }, bars: [], prior: [{ t: '2026-12-18T14:30:00Z', o: 599, h: 601, l: 598, c: 600, v: 10 }], levels: { previousClose: 600 } } })
     if (url.pathname === '/api/v2/alerts') return json({ data: { alerts: [], now: '2026-12-21T15:15:00.000Z' } })
     if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false, model: 'gpt-5.4-mini', budgetCents: 2500, spentCents: 0 } })
-    if (url.pathname === '/api/v2/ai/thread') return json({ data: { turns: [], stances: {} } })
+    if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {} } })
     return json({ error: 'not found' }, 404)
   })
   return calls
@@ -66,7 +66,7 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
     expect(within(banner).getByText('$250 left · 3 trades')).toBeInTheDocument()
     expect(within(banner).getByText('NO FEED')).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(within(banner).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('Next: Schedule your first trade')
     expect(screen.getByRole('region', { name: 'Start here' })).toHaveTextContent('No trades scheduled for Mon, Dec 21')
     const details = screen.getByRole('region', { name: 'Details' })
@@ -80,19 +80,21 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByLabelText('Legend')).toHaveTextContent('Clean')
     fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
-    expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Review today’s plan' })).toBeDisabled()
-    expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
-    expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Suggests edits · never trades')
-    expect(screen.getByRole('region', { name: 'Ask AI' })).not.toHaveTextContent('$0.00 / $25 this month')
-    expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Ask AI is off right now')
+    // AI off: the AI starters are gone, the feed and its common questions still work.
+    expect(screen.getByPlaceholderText('AI is off · pick a question above')).toBeEnabled()
+    expect(screen.queryByRole('button', { name: 'Review today’s plan' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Stress-test SPY' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
+    expect(screen.getByRole('region', { name: 'Partner' })).toHaveTextContent('Suggests edits · never trades')
+    expect(screen.getByRole('region', { name: 'Partner' })).not.toHaveTextContent('$0.00 / $25 this month')
+    expect(screen.getByRole('region', { name: 'Partner' })).toHaveTextContent('AI is off right now')
   })
 
   it('Ask AI widens only when asked (Ctrl/Cmd+Shift+A or the button), Esc docks it, and an alert never widens it', async () => {
     let alerts = []
     mockApi({ routes: { 'GET /api/v2/alerts': () => [{ data: { alerts, now: '2026-12-21T15:21:00.000Z' } }] } })
     const { container } = render(<App />)
-    await screen.findByRole('region', { name: 'Ask AI' })
+    await screen.findByRole('region', { name: 'Partner' })
     const app = () => container.querySelector('.app')
     expect(app()).not.toHaveClass('ai-wide')
     fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
@@ -100,9 +102,9 @@ describe('v2 calendar shell', () => {
     expect(screen.getByLabelText('Context')).toHaveTextContent('Budget left $250 · 3 trades left')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(app()).not.toHaveClass('ai-wide')
-    fireEvent.click(screen.getByRole('button', { name: 'Expand Ask AI' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Expand Partner' }))
     expect(app()).toHaveClass('ai-wide')
-    fireEvent.click(screen.getByRole('button', { name: 'Dock Ask AI' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dock Partner' }))
     alerts = [{ id: 'a9', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price' }]
     await vi.advanceTimersByTimeAsync(2_100)
     expect(await screen.findByText('SPY hit $600.05 — your buy price')).toBeInTheDocument()
@@ -140,7 +142,7 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Skip' })).toBeEnabled()
     expect(within(details).getByRole('button', { name: '+ Schedule' })).toBeEnabled()
-    expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: 'Stress-test SPY' })).toBeNull() // AI off
   })
 
   it('1-click schedules an idea with Undo toast and auto-watch, pauses to edit, re-arms, and shows a fired alert', async () => {
@@ -261,16 +263,16 @@ describe('L0 shell — Schedule · Live · News', () => {
     render(<App />)
     const nav = await screen.findByRole('navigation', { name: 'View' })
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
-    const ai = screen.getByRole('region', { name: 'Ask AI' })
+    const ai = screen.getByRole('region', { name: 'Partner' })
     fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
     await vi.waitFor(() => expect(window.location.pathname).toBe('/live'))
     expect(window.location.search).not.toContain('view=')
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Ask AI' })).toBe(ai)
+    expect(screen.getByRole('region', { name: 'Partner' })).toBe(ai)
     expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
     fireEvent.click(within(nav).getByRole('button', { name: 'News' }))
     expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Ask AI' })).toBe(ai)
+    expect(screen.getByRole('region', { name: 'Partner' })).toBe(ai)
     expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
   })
 
@@ -418,7 +420,7 @@ describe('L3 News reader', () => {
     expect(await within(news).findByText('Chip stocks rally')).toBeInTheDocument()
     expect(urls).toContain('/api/v2/news?symbol=ALL&hours=48')
     expect(within(news).getByRole('button', { name: 'Open NVDA in Live' })).toBeInTheDocument()
-    expect(within(news).queryByRole('button', { name: 'Triage in Ask AI' })).toBeNull() // AI off
+    expect(within(news).queryByRole('button', { name: 'Triage with AI' })).toBeNull() // AI off
     const earn = within(news).getByRole('region', { name: 'Upcoming earnings' })
     expect(earn).toHaveTextContent('NVDA')
     expect(earn).toHaveTextContent('3 days')
@@ -436,11 +438,11 @@ describe('L3 News reader', () => {
     mockApi({ day, routes: routes(true) })
     render(<App />)
     const news = await screen.findByRole('region', { name: 'News' })
-    fireEvent.click(await within(news).findByRole('button', { name: 'Triage in Ask AI' }))
+    fireEvent.click(await within(news).findByRole('button', { name: 'Triage with AI' }))
     await vi.waitFor(() => expect(calls).toHaveLength(1))
     expect(calls[0]).toMatchObject({ action: 'news', selectedId: 'e9', message: 'Triage this headline for NVDA: “Chip stocks rally”' })
-    expect(screen.getByRole('region', { name: 'Ask AI' })).not.toHaveClass('expanded')
-    expect(within(news).getAllByRole('button', { name: 'Triage in Ask AI' })).toHaveLength(1) // SPY headline isn't scheduled
+    expect(screen.getByRole('region', { name: 'Partner' })).not.toHaveClass('expanded')
+    expect(within(news).getAllByRole('button', { name: 'Triage with AI' })).toHaveLength(1) // SPY headline isn't scheduled
   })
 })
 
@@ -650,7 +652,7 @@ describe('L5 Settings and display time zone', () => {
     expect(await screen.findByRole('region', { name: 'Start Day' })).toHaveTextContent('No scheduled releases today.')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Start Day' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Dock Ask AI' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Dock Partner' })).toBeInTheDocument()
   })
 
   it('Phase 2: restores Live on settings close, shows closeOutTimer & alert history, per-symbol feed status, and roving tabIndex', async () => {

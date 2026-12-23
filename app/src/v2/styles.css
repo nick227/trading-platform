@@ -985,3 +985,22 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .weekly-review-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .paper-order-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--buy); }
 .paper-order-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel-2); }
+
+/* Partner feed: system messages, the getting-started checklist and canned questions (deskTemplates.js). */
+.desk-card { border-left: 3px solid var(--ai); }
+.desk-card-row { display: flex; align-items: flex-start; gap: 6px; }
+.desk-card-row .desk-body { flex: 1; }
+.desk-body { margin: 0; line-height: 1.45; }
+.desk-dismiss { padding: 0 6px; line-height: 1.4; color: var(--muted); }
+.desk-actions { margin-top: 2px; }
+.desk-checklist { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 6px; font-size: 13px; }
+.desk-checklist li { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.desk-checklist .desk-step-label { flex: 1 1 140px; min-width: 0; }
+.desk-checklist li.done .desk-step-label { color: var(--muted); }
+.desk-checklist .desk-actions { margin-top: 0; }
+.desk-check { flex: none; width: 16px; height: 16px; border: 1px solid var(--line); border-radius: var(--radius); display: inline-flex; align-items: center; justify-content: center; font-size: 11px; color: var(--emerald); }
+.desk-checklist li.done .desk-check { border-color: var(--emerald); }
+.desk-questions { display: flex; flex-wrap: wrap; gap: 6px; }
+.desk-questions-label { flex-basis: 100%; margin: 0; }
+.desk-question { text-align: left; }
+.desk-more { padding: 2px 8px; }

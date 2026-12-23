@@ -1,11 +1,14 @@
-// Ask AI — the desk partner (C2). Docked in the left rail by default; ⤢ widens it (Ctrl/Cmd+Shift+A, Esc docks).
-// Replies are typed cards: the message (each statement tagged with its source), view changes, a Before → After
+// Partner — the desk's message feed. Docked in the left rail by default; ⤢ widens it (Ctrl/Cmd+Shift+A, Esc docks).
+// Most of it costs no AI call: the welcome, the getting-started checklist (ticked off from account facts) and canned
+// answers come from server/src/v2/deskTemplates.js, and their buttons are declarative (client handler, page, or an AI
+// prompt that only runs on a click). It works with AI off. Ask AI replies are typed cards: the message (each statement tagged with its source), view changes, a Before → After
 // proposal (Preview on grid · Apply · Ignore) and a news/catalyst impact card. Nothing here changes a trade by
 // itself: Apply goes through the server's guardrails and saves a version marked AI-proposed, user-approved.
 import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
+import { PROMPTS, QA, allowedActions } from '../../../server/src/v2/deskTemplates.js'
 import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
 
@@ -101,6 +104,62 @@ function ImpactCard({ impact }) {
   )
 }
 
+function ActionButtons({ actions, enabled, busy, onAction, onPrompt }) {
+  const list = allowedActions(actions)
+  if (!list.length) return null
+  return (
+    <div className="ai-actions desk-actions">
+      {list.map((a) => {
+        if (a.type === 'prompt') {
+          return (
+            <button key={a.id ?? a.label} type="button" className="btn outline small" disabled={!enabled || busy} title={enabled ? undefined : 'AI is off'} onClick={() => onPrompt(a.prompt)}>
+              {a.label}{enabled ? '' : ' · AI is off'}
+            </button>
+          )
+        }
+        return <button key={a.id ?? a.label} type="button" className={`btn ${a.primary ? 'primary' : 'outline'} small`} onClick={() => onAction(a)}>{a.label}</button>
+      })}
+    </div>
+  )
+}
+
+function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
+  const dismiss = m.dismissible && !String(m.id).startsWith('local:')
+    ? <button type="button" className="btn ghost small desk-dismiss" aria-label={`Dismiss ${m.title ?? m.question ?? 'message'}`} onClick={() => onDismiss(m.id)}>×</button>
+    : null
+  if (m.question) {
+    return (
+      <li className="ai-turn desk-msg desk-qa">
+        <div className="ai-user">{m.question}</div>
+        <div className="ai-reply">
+          <div className="desk-card-row"><p className="small desk-body">{m.body}</p>{dismiss}</div>
+          <ActionButtons actions={m.actions} enabled={enabled} busy={busy} onAction={onAction} onPrompt={onPrompt} />
+        </div>
+      </li>
+    )
+  }
+  return (
+    <li className={`ai-turn desk-msg desk-${m.templateKey}`}>
+      <div className="ai-card desk-card">
+        <div className="ai-card-head"><strong>{m.title}</strong>{dismiss}</div>
+        {m.body && <p className="small desk-body">{m.body}</p>}
+        {m.checklist && (
+          <ol className="desk-checklist" aria-label="Getting started steps">
+            {m.checklist.map((step) => (
+              <li key={step.key} className={step.done ? 'done' : ''}>
+                <span className="desk-check" aria-hidden="true">{step.done ? '✓' : ''}</span>
+                <span className="desk-step-label">{step.label}<span className="sr-only">{step.done ? ' (done)' : ' (to do)'}</span></span>
+                {step.action && <ActionButtons actions={[step.action]} enabled={enabled} busy={busy} onAction={onAction} onPrompt={onPrompt} />}
+              </li>
+            ))}
+          </ol>
+        )}
+        <ActionButtons actions={m.actions} enabled={enabled} busy={busy} onAction={onAction} onPrompt={onPrompt} />
+      </div>
+    </li>
+  )
+}
+
 function labelFor(day, id) {
   const p = day?.plan?.predictions?.find((x) => x.id === id)
   if (p) return `${p.symbol} · ${setupName(p.setupId)}`
@@ -125,18 +184,41 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function AskAiPanel({ selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
+export function PartnerPanel({ onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
-  const th = usePolling(session ? '/v2/ai/thread' : null, { session }, 0)
+  const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(null)
   const [error, setError] = useState(null)
   const listRef = useRef(null)
   const enabled = Boolean(usage.data?.enabled)
   const ideaId = selectedIdeaId(selected)
-  const turns = th.data?.turns ?? []
+  const [local, setLocal] = useState([]) // answers shown before the server has them, and AI-off notes
+  const [moreQuestions, setMoreQuestions] = useState(false)
+  const items = [...(th.data?.items ?? []), ...local.filter((l) => l.session === session)]
+  const turns = items.filter((i) => i.type === 'ai')
 
-  useEffect(() => { listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight }) }, [turns.length, sending])
+  useEffect(() => { listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight }) }, [items.length, sending])
+
+  // A canned question: the answer shows at once from the template; the server keeps it in today's feed.
+  async function ask(key) {
+    const q = QA.find((x) => x.key === key)
+    if (!q) return
+    setLocal((l) => [...l.filter((x) => x.id !== `local:${key}`), { type: 'system', id: `local:${key}`, templateKey: `qa.${key}`, question: q.question, body: q.answer, actions: q.actions, session, at: new Date().toISOString() }])
+    try {
+      await postV2('/v2/feed/qa', { session, key })
+      await th.reload()
+      setLocal((l) => l.filter((x) => x.id !== `local:${key}`))
+    } catch { /* the answer stays on screen; it just isn't kept */ }
+  }
+  async function dismiss(id) {
+    setError(null)
+    try { await postV2(`/v2/feed/${id}/dismiss`, {}); await th.reload() } catch (e) { setError(e.message) }
+  }
+  const asked = new Set(items.filter((i) => i.question && String(i.templateKey).startsWith('qa.')).map((i) => i.templateKey.slice(3)))
+  const questions = (th.data?.questions ?? QA.map(({ key, question }) => ({ key, question }))).filter((q) => !asked.has(q.key))
+  const prompt = (key) => { const p = PROMPTS[key]; if (p) send({ message: p.message, action: p.action, days: p.days }) }
+
 
   async function send({ message = '', action = 'chat', selectedId = ideaId, days = undefined }) {
     if (!enabled || sending) return
@@ -187,9 +269,9 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
   const watching = [...new Set((day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'watching').map((e) => e.symbol))].slice(0, 2)
   if (collapsed && !expanded) {
     return (
-      <section className="panel ai ai-collapsed" aria-label="Ask AI">
+      <section className="panel ai ai-collapsed" aria-label="Partner">
         <button type="button" className="ai-collapsed-bar" aria-expanded={false} onClick={() => onToggleCollapse?.(false)}>
-          <strong>Ask AI</strong>
+          <strong>Partner</strong>
           <span className="muted tiny">Suggests edits · never trades</span>
           <span className="ai-collapsed-caret" aria-hidden="true">▴</span>
         </button>
@@ -197,15 +279,15 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
     )
   }
   return (
-    <section className={`panel ai${expanded ? ' expanded' : ''}`} aria-label="Ask AI">
+    <section className={`panel ai${expanded ? ' expanded' : ''}`} aria-label="Partner">
       <div className="panel-head stacked">
         <div className="ai-title">
-          <h2>Ask AI</h2>
+          <h2>Partner</h2>
           <div className="ai-head-actions">
             {onToggleCollapse && !expanded && (
-              <button type="button" className="btn ghost small" aria-label="Collapse Ask AI" onClick={() => onToggleCollapse(true)}>▾</button>
+              <button type="button" className="btn ghost small" aria-label="Collapse Partner" onClick={() => onToggleCollapse(true)}>▾</button>
             )}
-            <button type="button" className="btn ghost small expand" aria-keyshortcuts="Control+Shift+A Meta+Shift+A" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Ask AI' : 'Expand Ask AI'}>
+            <button type="button" className="btn ghost small expand" aria-keyshortcuts="Control+Shift+A Meta+Shift+A" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Partner' : 'Expand Partner'}>
               {expanded ? '⤡ Dock' : '⤢ Expand'}
             </button>
           </div>
@@ -221,16 +303,34 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
         </div>
       )}
       <div className="ai-body" ref={listRef}>
-        {!enabled && !usage.loading && <p className="muted small">Ask AI is off right now.</p>}
-        {turns.length > 0 && <ol className="ai-thread">{turns.map((t) => <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />)}</ol>}
+        {items.length > 0 && (
+          <ol className="ai-thread">
+            {items.map((t) => (t.type === 'ai'
+              ? <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />
+              : <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={onAction} onPrompt={prompt} onDismiss={dismiss} />))}
+          </ol>
+        )}
         {sending && <p className="ai-user pending">{sending}</p>}
         {sending && <p className="muted small" role="status">Reading the plan and checking the numbers…</p>}
-        <div className="starters">
-          <button type="button" className="starter strong" disabled={!enabled || Boolean(sending)} onClick={() => send({ action: 'desk_view' })}>Review today’s plan</button>
-          {starterPrompts(selected, activeTicker).map((t) => (
-            <button key={t} type="button" className="starter" disabled={!enabled || Boolean(sending)} onClick={() => starter(t)}>{t}</button>
-          ))}
-        </div>
+        {enabled ? (
+          <div className="starters">
+            <button type="button" className="starter strong" disabled={Boolean(sending)} onClick={() => send({ action: 'desk_view' })}>Review today’s plan</button>
+            {starterPrompts(selected, activeTicker).map((t) => (
+              <button key={t} type="button" className="starter" disabled={Boolean(sending)} onClick={() => starter(t)}>{t}</button>
+            ))}
+          </div>
+        ) : (!usage.loading && <p className="muted small">AI is off right now. Setup steps and common questions still work.</p>)}
+        {questions.length > 0 && (
+          <div className="desk-questions" aria-label="Common questions">
+            <p className="muted tiny desk-questions-label">Common questions</p>
+            {(moreQuestions ? questions : questions.slice(0, 3)).map((q) => (
+              <button key={q.key} type="button" className="ai-chip desk-question" onClick={() => ask(q.key)}>{q.question}</button>
+            ))}
+            {!moreQuestions && questions.length > 3 && (
+              <button type="button" className="btn ghost small desk-more" onClick={() => setMoreQuestions(true)}>More questions</button>
+            )}
+          </div>
+        )}
         {error && <p className="error small" role="alert">{error}</p>}
       </div>
       {enabled && (watching.length > 0 || (debriefText && !debriefAsked) || (day?.loggedTrades ?? 0) > 0) && (
@@ -257,9 +357,16 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
           ))}
         </div>
       )}
-      <form className="ai-input" onSubmit={(e) => { e.preventDefault(); if (text.trim()) send({ message: text.trim() }) }}>
-        <input placeholder="Ask or paste news…" value={text} onChange={(e) => setText(e.target.value)} disabled={!enabled || Boolean(sending)} aria-label="Ask or paste news" />
-        <button type="submit" className="btn ghost" disabled={!enabled || Boolean(sending) || !text.trim()} aria-label="Send">
+      <form className="ai-input" onSubmit={(e) => {
+        e.preventDefault()
+        const msg = text.trim()
+        if (!msg) return
+        if (enabled) { send({ message: msg }); return }
+        setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'AI is off right now, so I can’t answer free-text questions. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
+        setText('')
+      }}>
+        <input placeholder={enabled ? 'Ask or paste news…' : 'AI is off · pick a question above'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
+        <button type="submit" className="btn ghost" disabled={Boolean(sending) || !text.trim()} aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.5 8h10.5M9 4l4 4-4 4" />
           </svg>

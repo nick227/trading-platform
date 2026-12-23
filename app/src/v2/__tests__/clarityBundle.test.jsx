@@ -125,7 +125,7 @@ describe('Phase 1 Clarity Bundle', () => {
     expect(await screen.findByRole('region', { name: 'Start here' })).toBeInTheDocument()
   })
 
-  it('keeps the 3-column left rail open by default on desktop with clean MonthCalendar & Ask AI, and persists collapse', async () => {
+  it('keeps the 3-column left rail open by default on desktop with clean MonthCalendar & Partner, and persists collapse', async () => {
     mockApi()
     const { container, unmount } = render(<App />)
     const banner = await screen.findByRole('banner')
@@ -138,11 +138,11 @@ describe('Phase 1 Clarity Bundle', () => {
     expect(await within(left).findByText('December 2026')).toBeInTheDocument()
     expect(within(left).queryByRole('group', { name: 'Calendar dots' })).toBeNull()
     expect(within(left).queryByLabelText('Legend')).toBeNull()
-    const ai = within(left).getByRole('region', { name: 'Ask AI' })
+    const ai = within(left).getByRole('region', { name: 'Partner' })
     expect(ai).toHaveTextContent('Suggests edits · never trades')
-    expect(within(ai).getByRole('button', { name: 'Review today’s plan' })).toBeInTheDocument()
-    expect(within(ai).getByRole('button', { name: 'Stress-test SPY' })).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(await within(ai).findByText('AI is off right now. Setup steps and common questions still work.')).toBeInTheDocument()
+    expect(within(ai).getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open month calendar' })).toBeNull()
 
     // Collapse left rail -> persists in localStorage, surfaces date popover + TopBar Ask AI slide-over drawer.
@@ -161,7 +161,7 @@ describe('Phase 1 Clarity Bundle', () => {
     // Slide-over Ask AI drawer toggles from TopBar button when collapsed.
     const drawerShell = container.querySelector('.ai-drawer-shell')
     expect(drawerShell).not.toHaveClass('open')
-    fireEvent.click(within(banner).getByRole('button', { name: 'Ask AI' }))
+    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
     expect(drawerShell).toHaveClass('open')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(drawerShell).not.toHaveClass('open')
@@ -176,7 +176,7 @@ describe('Phase 1 Clarity Bundle', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
     expect(remount.container.querySelector('.app')).not.toHaveClass('left-collapsed')
     expect(remount.container.querySelector('aside.left')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('0')
   })
 
