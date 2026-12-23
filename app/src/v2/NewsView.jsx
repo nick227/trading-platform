@@ -1,7 +1,7 @@
 // News (L3): a calm reader for the last 24–48 hours of Alpaca headlines across the desk's tickers (or just the
 // active one), with upcoming earnings dates and a measured market backdrop beside it. Headlines are listed, not
 // judged. Each one can jump to Live for its ticker; a headline touching a scheduled ticker gets a quiet
-// "Triage in Ask AI" chip that sends it to the docked rail (never expands it).
+// "Triage with AI" chip that sends it to the docked rail (never expands it).
 import { useState } from 'react'
 import { usePolling } from './api.js'
 import { price, ctTime, formatWhen, zoneLabel, minutesLabel } from './format.js'
@@ -174,7 +174,7 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
                             <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} in Live</button>
                           ))}
                           {hit && aiOn && (
-                            <button type="button" className="ai-chip" onClick={() => onTriage({ symbol: hit, eventId: scheduled.get(hit).eventId, headline: n.headline })}>Triage in Ask AI</button>
+                            <button type="button" className="ai-chip" onClick={() => onTriage({ symbol: hit, eventId: scheduled.get(hit).eventId, headline: n.headline })}>Triage with AI</button>
                           )}
                         </div>
                       </li>

@@ -20,7 +20,7 @@ import {
   useDeskToasts,
 } from './utils/deskNotifications.js'
 import { MonthCalendar } from './MonthCalendar.jsx'
-import { AskAiPanel } from './AskAiPanel.jsx'
+import { PartnerPanel } from './PartnerPanel.jsx'
 import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
@@ -40,7 +40,7 @@ const DAY_POLL_MS = 30_000
 const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
 
 // The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
-// Ask AI panel that stays docked — and mounted — whichever view is showing.
+// Partner panel that stays docked — and mounted — whichever view is showing.
 export function CalendarApp() {
   const navigate = useNavigate()
   const location = useLocation()
@@ -73,7 +73,7 @@ export function CalendarApp() {
   const [filter, setFilter] = useState(() => url.ticker ?? 'ALL')
   const [selected, setSelectedRaw] = useState(null)
   const lastSelectedTriggerRef = useRef(null)
-  // Left rail: 3-column desktop default (MonthCalendar + Ask AI open), collapsible and persisted in localStorage.
+  // Left rail: 3-column desktop default (MonthCalendar + Partner open), collapsible and persisted in localStorage.
   const [leftRailCollapsed, setLeftRailCollapsed] = useState(() => {
     try { return window.localStorage?.getItem(LEFT_RAIL_STORAGE_KEY) === '1' } catch { return false }
   })
@@ -656,6 +656,27 @@ export function CalendarApp() {
     }
   }
 
+  // A button in the Partner feed (deskTemplates.js). Only these handlers and in-app pages; none touches a trade.
+  function handleDeskAction(action) {
+    if (!action) return
+    if (useSlideOverAi) setAiOpen(false)
+    if (action.type === 'route') { navigate(action.to); return }
+    if (action.type !== 'client') return
+    if (action.handler === 'start_sample_day') {
+      setView('schedule')
+      if (!sampleMode && todaySession) enterSampleMode()
+    } else if (action.handler === 'open_composer') {
+      setView('schedule')
+      openComposer(null)
+    } else if (action.handler === 'open_ideas') {
+      setView('schedule')
+      switchRailTab('ideas')
+    } else if (action.handler === 'open_evening_review') {
+      setView('schedule')
+      setRitual('evening')
+    }
+  }
+
   function handleReviewWeek(days = 7) {
     if (useSlideOverAi) setAiOpen(true)
     const msg = days === 30
@@ -749,7 +770,7 @@ export function CalendarApp() {
       </div>
       <div className="columns">
         {!useSlideOverAi && (
-          <aside className="left" aria-label="Calendar and Ask AI">
+          <aside className="left" aria-label="Calendar and Partner">
             {view === 'schedule' && (
               <MonthCalendar
                 month={shownMonth}
@@ -764,7 +785,8 @@ export function CalendarApp() {
                 )}
               />
             )}
-            <AskAiPanel
+            <PartnerPanel
+              onAction={handleDeskAction}
               selected={selected}
               activeTicker={filter !== 'ALL' ? filter : ticker}
               day={activeDay}
@@ -910,7 +932,8 @@ export function CalendarApp() {
       </div>
       {useSlideOverAi && (
         <div className={`ai-drawer-shell${aiOpen ? ' open' : ''}${aiExpanded ? ' wide' : ''}`} aria-hidden={!aiOpen && !aiExpanded}>
-          <AskAiPanel
+          <PartnerPanel
+            onAction={handleDeskAction}
             selected={selected}
             activeTicker={filter !== 'ALL' ? filter : ticker}
             day={activeDay}

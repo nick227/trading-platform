@@ -12,7 +12,7 @@ function matches(row, where = {}) {
       if ('in' in cond) return cond.in.includes(v)
       if ('notIn' in cond) return !cond.notIn.includes(v)
       if ('startsWith' in cond) return String(v).startsWith(cond.startsWith)
-      if ('not' in cond) return v !== cond.not
+      if ('not' in cond) return cond.not === null ? v != null : v !== cond.not
       if ('gt' in cond) return v > cond.gt
       if ('gte' in cond || 'lt' in cond || 'lte' in cond) return (!('gte' in cond) || v >= cond.gte) && (!('lt' in cond) || v < cond.lt) && (!('lte' in cond) || v <= cond.lte)
       return false
@@ -108,6 +108,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     symbolBackfillRequest: table([], 'sbr'),
     aiDeskTurn: table([], 'turn'),
     aiStance: table([], 'stance'),
+    deskMessage: table([], 'dmsg', { key: ['userId', 'dedupeKey'], defaults: { kind: 'system', session: null, dismissedAt: null } }),
     userPreference: table([], 'pref', { key: ['userId'] }),
     sessionRitual: table([], 'rit', { key: ['userId', 'session'], defaults: { sitOutBandsPlaced: false, riskOverrideCents: null, limitsConfirmedAt: null, sessionNote: null } }),
     userWatchlistItem: table([], 'wl'),

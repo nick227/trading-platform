@@ -7,7 +7,7 @@ import { PlanTradeModal } from '../PlanTradeModal.jsx'
 import { DetailsPanel } from '../DetailsPanel.jsx'
 import { DayGrid } from '../DayGrid.jsx'
 import { TradeSection } from '../TradeSection.jsx'
-import { AskAiPanel } from '../AskAiPanel.jsx'
+import { PartnerPanel } from '../PartnerPanel.jsx'
 import { nextTradingDay } from '../format.js'
 import { SettingsAccountPage } from '../../pages/SettingsAccountPage.jsx'
 
@@ -168,10 +168,10 @@ describe('clarity & deduplication pass', () => {
     expect(screen.getByLabelText('Exit price')).toHaveValue('139.00')
   })
 
-  it('AskAiPanel renders compact collapsed bar and calls onToggleCollapse', () => {
+  it('PartnerPanel renders compact collapsed bar and calls onToggleCollapse', () => {
     const onToggleCollapse = vi.fn()
-    render(<AskAiPanel collapsed onToggleCollapse={onToggleCollapse} session="2026-12-22" />)
-    fireEvent.click(screen.getByRole('button', { name: /Ask AI/ }))
+    render(<PartnerPanel collapsed onToggleCollapse={onToggleCollapse} session="2026-12-22" />)
+    fireEvent.click(screen.getByRole('button', { name: /Partner/ }))
     expect(onToggleCollapse).toHaveBeenCalledWith(false)
   })
 

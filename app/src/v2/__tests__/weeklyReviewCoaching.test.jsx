@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { DetailsPanel } from '../DetailsPanel.jsx'
-import { AskAiPanel } from '../AskAiPanel.jsx'
+import { PartnerPanel } from '../PartnerPanel.jsx'
 
 const DAY = {
   session: '2026-12-22',
@@ -93,15 +93,15 @@ describe('Post-Trade Review & Coaching Loop UI', () => {
     expect(onReviewWeek).toHaveBeenCalledWith(30)
   })
 
-  it('AskAiPanel shows Review my week chip only when loggedTrades > 0 and sends action=weekly_review', async () => {
+  it('PartnerPanel shows Review my week chip only when loggedTrades > 0 and sends action=weekly_review', async () => {
     const sent = []
     globalThis.fetch = vi.fn(async (input, init = {}) => {
       const url = new URL(String(input), 'http://localhost')
       if (url.pathname === '/api/v2/ai/usage') {
         return { ok: true, status: 200, json: async () => ({ data: { enabled: true, model: 'test', budgetCents: 2500, spentCents: 0 } }) }
       }
-      if (url.pathname === '/api/v2/ai/thread') {
-        return { ok: true, status: 200, json: async () => ({ data: { turns: [], stances: {} } }) }
+      if (url.pathname === '/api/v2/feed') {
+        return { ok: true, status: 200, json: async () => ({ data: { items: [], stances: {} } }) }
       }
       if (url.pathname === '/api/v2/ai/turn') {
         sent.push(JSON.parse(init.body))
@@ -111,11 +111,11 @@ describe('Post-Trade Review & Coaching Loop UI', () => {
     })
 
     const { rerender } = render(
-      <AskAiPanel day={{ ...DAY, loggedTrades: 0 }} session="2026-12-22" />,
+      <PartnerPanel day={{ ...DAY, loggedTrades: 0 }} session="2026-12-22" />,
     )
     expect(screen.queryByRole('button', { name: 'Review my week' })).toBeNull()
 
-    rerender(<AskAiPanel day={DAY} session="2026-12-22" />)
+    rerender(<PartnerPanel day={DAY} session="2026-12-22" />)
     const chip = await screen.findByRole('button', { name: 'Review my week' })
     fireEvent.click(chip)
     await waitFor(() => expect(sent[0]).toMatchObject({

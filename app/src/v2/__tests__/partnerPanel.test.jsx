@@ -1,0 +1,184 @@
+import { describe, it, expect, vi, afterEach } from 'vitest'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
+import { BRAND } from '../../config/brand.js'
+import { PartnerPanel } from '../PartnerPanel.jsx'
+import { selectedIdeaId, previewTarget } from '../askAi.js'
+
+const PROPOSAL = { idea_id: 'p1', symbol: 'NVDA', before: { entry: 141.72, stop: 139.9, goal: 145.36, window_ct: '9:00 AM–1:30 PM' },
+  after: { entry: 141.72, stop: 139.9, goal: 144.5, window_end_ct: '12:30 PM' }, shares: 54, risk_dollars: 98.28,
+  reason: { text: 'A closer goal fits the typical day better.', source: 'opinion' }, status: 'pending' }
+const TURN = { id: 't1', action: 'chat', message: 'Tighten the goal?', at: '2026-12-21T15:00:00Z', reply: {
+  claims: [{ text: 'NVDA usually moves $7.28 high-to-low.', source: 'measured' }],
+  stance_updates: [{ idea_id: 'p1', stance: 'skip', from: 'take', cause: 'Earnings moved to tonight.', reasons: [{ text: 'That is earnings risk.', source: 'user' }], condition: null }],
+  proposal: PROPOSAL,
+  impact: { symbol: 'NVDA', headline: 'Chip export package passes', level: 'watch', relevance_today: 'Could add volatility.', conflicts_with_plan: null, action: 'hold_steady', source: 'user' },
+  removed: [{ where: 'claim', numbers: [7.5] }],
+} }
+const DAY = { plan: { predictions: [{ id: 'p1', symbol: 'NVDA', setupId: 'pd_reclaim' }] }, events: [], risk: { riskPerTradeCents: 10000, autoFlattenAtCt: '14:55', lossBudgetLeftCents: 25000, tradesLeft: 3, locked: false } }
+
+function mockApi({ enabled = true, decide } = {}) {
+  const calls = []
+  globalThis.fetch = vi.fn(async (input, init = {}) => {
+    const url = new URL(String(input), 'http://localhost')
+    calls.push(`${init.method ?? 'GET'} ${url.pathname}`)
+    const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+    if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini', budgetCents: 2500, spentCents: 7 } })
+    if (url.pathname === '/api/v2/feed') return json({ data: { items: [{ type: 'ai', ...TURN }], stances: {} } })
+    if (url.pathname === '/api/v2/ai/turns/t1/proposal') return decide ? decide(JSON.parse(init.body)) : json({ data: { proposal: { ...PROPOSAL, status: 'applied' } } })
+    return json({ error: 'not found' }, 404)
+  })
+  return calls
+}
+afterEach(() => vi.restoreAllMocks())
+
+describe('Ask AI panel', () => {
+  it('renders the typed cards: sources, view change with its cause, Before → After, impact meter, removed note', async () => {
+    mockApi()
+    render(<PartnerPanel day={DAY} session="2026-12-21" />)
+    const panel = await screen.findByRole('region', { name: 'Partner' })
+    await screen.findByText('NVDA usually moves $7.28 high-to-low.')
+    expect(panel).toHaveTextContent('Measured')
+    expect(panel).toHaveTextContent('Matches your rules → Conflicts with your rules')
+    expect(panel).toHaveTextContent('Rule check: Hold steady — no change')
+    expect(panel).toHaveTextContent('Changed because: Earnings moved to tonight.')
+    expect(panel).toHaveTextContent('NVDA · Back Above Yesterday’s High')
+    expect(panel).toHaveTextContent('NVDA · Move target $145.36 → $144.50 · Window end → 12:30 PM')
+    expect(panel).toHaveTextContent('54 shares · $98.28 risk')
+    expect(panel).toHaveTextContent('Suggestion only — not backtested')
+    expect(screen.getByLabelText('Impact: Watch')).toBeInTheDocument()
+    expect(panel).toHaveTextContent(`From text you pasted — ${BRAND.name} cannot verify it.`)
+    expect(panel).toHaveTextContent('1 statement removed')
+    expect(panel).not.toHaveTextContent('$0.07 / $25 this month')
+    expect(panel).toHaveTextContent('Suggests edits · never trades')
+  })
+
+  it('Preview hands the proposal to the grid; Apply posts the decision and reloads', async () => {
+    const calls = mockApi()
+    const onPreview = vi.fn()
+    render(<PartnerPanel day={DAY} session="2026-12-21" onPreview={onPreview} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Preview' }))
+    expect(onPreview).toHaveBeenCalledWith(expect.objectContaining({ idea_id: 'p1', turnId: 't1' }))
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    await waitFor(() => expect(calls).toContain('POST /api/v2/ai/turns/t1/proposal'))
+    expect(calls.filter((c) => c === 'GET /api/v2/feed').length).toBeGreaterThan(1)
+  })
+
+  it('shows the server’s refusal when Apply no longer fits, and disables everything when off', async () => {
+    mockApi({ decide: () => ({ ok: false, status: 409, statusText: '', json: async () => ({ error: { code: 'AI_ERROR', message: 'Can’t apply it now: no trades left today' } }) }) })
+    render(<PartnerPanel day={DAY} session="2026-12-21" />)
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Apply' })).toBeEnabled())
+    fireEvent.click(screen.getByRole('button', { name: 'Apply' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('no trades left today')
+  })
+
+  it('expanded view pins the context strip', async () => {
+    mockApi()
+    render(<PartnerPanel day={DAY} session="2026-12-21" expanded selected={{ id: 'idea:p1', kind: 'idea', symbol: 'NVDA' }} />)
+    const ctx = await screen.findByLabelText('Context')
+    expect(within(ctx).getByText('NVDA · Back Above Yesterday’s High')).toBeInTheDocument()
+    expect(ctx).toHaveTextContent('Budget left $250 · 3 trades left')
+    expect(ctx).toHaveTextContent('$100 a trade · close-out 2:55 PM CT')
+    expect(screen.getByRole('button', { name: 'Dock Partner' })).toBeInTheDocument()
+  })
+
+  it('uses live riskPerTradeCents and closeOutAt instead of hardcoded $100 / 2:55 PM', async () => {
+    mockApi()
+    const customDay = {
+      ...DAY,
+      closeOutTimer: { closeOutAt: '2026-11-27T17:55:00.000Z' },
+      risk: { ...DAY.risk, riskPerTradeCents: 5000, lossBudgetLeftCents: 12500 },
+    }
+    render(<PartnerPanel day={customDay} session="2026-11-27" expanded />)
+    const ctx = await screen.findByLabelText('Context')
+    expect(ctx).toHaveTextContent('$50 a trade · close-out 11:55 AM CT')
+    const panel = screen.getByRole('region', { name: 'Partner' })
+    expect(panel).toHaveTextContent('54 shares · $98.28 risk')
+  })
+})
+
+describe('helpers', () => {
+  it('finds the idea id behind a selection and the grid block behind a preview', () => {
+    expect(selectedIdeaId({ id: 'idea:p1' })).toBe('p1')
+    expect(selectedIdeaId({ id: 'event:e9' })).toBe('e9')
+    expect(selectedIdeaId({ id: 'group:x' })).toBeNull()
+    const blocks = [{ id: 'group:orb', group: [{ id: 'p1' }, { id: 'p2' }] }, { id: 'event:e9' }]
+    expect(previewTarget(blocks, { idea_id: 'p2' }).id).toBe('group:orb')
+    expect(previewTarget(blocks, { idea_id: 'e9' }).id).toBe('event:e9')
+    expect(previewTarget(blocks, null)).toBeNull()
+  })
+})
+
+describe('Partner feed (no AI)', () => {
+  const WELCOME = { type: 'system', id: 'm1', templateKey: 'welcome', title: 'Welcome to the desk', body: 'This panel is where the desk talks to you.', dismissible: true, at: '2026-12-23T14:00:00Z',
+    actions: [{ id: 'sample', label: 'Try a sample day', type: 'client', handler: 'start_sample_day', primary: true }, { id: 'risk', label: 'Set risk limits', type: 'route', to: '/settings/risk' },
+      { id: 'bad', label: 'Buy now', type: 'client', handler: 'place_order' }, { id: 'wk', label: 'Review my week', type: 'prompt', prompt: 'review_week' }] }
+  const LIST = { type: 'system', id: 'm2', templateKey: 'getting_started', title: 'Getting started', body: 'Each step ticks itself off.', dismissible: true, complete: false, at: '2026-12-23T14:00:01Z', actions: [],
+    checklist: [{ key: 'risk', label: 'Risk limits saved', done: true, action: null }, { key: 'scheduled', label: 'Schedule your first trade', done: false, action: { id: 's', label: 'Schedule a trade', type: 'client', handler: 'open_composer' } }] }
+
+  function feedApi({ enabled = false } = {}) {
+    const calls = []
+    const asked = []
+    globalThis.fetch = vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), 'http://localhost')
+      calls.push(`${init.method ?? 'GET'} ${url.pathname}${init.body ? ` ${init.body}` : ''}`)
+      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini' } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [WELCOME, LIST, ...asked], stances: {}, questions: [{ key: 'sizing', question: 'How is my position size worked out?' }, { key: 'lock', question: 'What happens when I hit my daily loss limit?' }] } })
+      if (url.pathname === '/api/v2/feed/qa') {
+        asked.push({ type: 'system', id: 'q1', templateKey: 'qa.sizing', question: 'How is my position size worked out?', body: 'Shares = your risk per trade ÷ (entry − stop).', actions: [], dismissible: true, at: '2026-12-23T14:05:00Z' })
+        return json({ data: {} })
+      }
+      if (url.pathname === '/api/v2/feed/m1/dismiss') return json({ data: { id: 'm1' } })
+      return json({ error: 'not found' }, 404)
+    })
+    return calls
+  }
+
+  it('shows the welcome and checklist with AI off; buttons go to the desk, unknown ones are dropped, AI ones say off', async () => {
+    feedApi()
+    const onAction = vi.fn()
+    render(<PartnerPanel session="2026-12-23" onAction={onAction} />)
+    const panel = await screen.findByRole('region', { name: 'Partner' })
+    await screen.findByText('Welcome to the desk')
+    expect(panel).toHaveTextContent('AI is off right now. Setup steps and common questions still work.')
+    expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Review my week · AI is off' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Try a sample day' }))
+    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'client', handler: 'start_sample_day' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Set risk limits' }))
+    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'route', to: '/settings/risk' }))
+    const steps = screen.getByRole('list', { name: 'Getting started steps' })
+    expect(steps).toHaveTextContent('Risk limits saved (done)')
+    expect(steps).toHaveTextContent('Schedule your first trade (to do)')
+    fireEvent.click(within(steps).getByRole('button', { name: 'Schedule a trade' }))
+    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ handler: 'open_composer' }))
+  })
+
+  it('answers a common question at once and keeps it; dismiss posts; free text with AI off gets a plain note', async () => {
+    const calls = feedApi()
+    render(<PartnerPanel session="2026-12-23" />)
+    fireEvent.click(await screen.findByRole('button', { name: 'How is my position size worked out?' }))
+    await screen.findByText(/Shares = your risk per trade/) // at once, from the template
+    await waitFor(() => expect(calls).toContain('POST /api/v2/feed/qa {"session":"2026-12-23","key":"sizing"}'))
+    await waitFor(() => expect(screen.getAllByText(/Shares = your risk per trade/)).toHaveLength(1)) // the kept copy replaces it
+    expect(screen.queryByRole('button', { name: 'How is my position size worked out?' })).toBeNull() // asked today
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Welcome to the desk' }))
+    await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/feed/m1/dismiss'))).toBe(true))
+    const input = screen.getByLabelText('Ask or paste news')
+    expect(input).toBeEnabled()
+    fireEvent.change(input, { target: { value: 'should I buy TSLA?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByText(/AI is off right now, so I can’t answer/)).toBeInTheDocument()
+    expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn'))).toBe(false)
+  })
+
+  it('an AI prompt button sends its fixed question when AI is on', async () => {
+    const calls = feedApi({ enabled: true })
+    render(<PartnerPanel session="2026-12-23" />)
+    const btn = await screen.findByRole('button', { name: 'Review my week' })
+    await waitFor(() => expect(btn).toBeEnabled())
+    fireEvent.click(btn)
+    await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn') && c.includes('"action":"weekly_review"') && c.includes('"days":7'))).toBe(true))
+  })
+})
