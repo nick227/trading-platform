@@ -4,10 +4,10 @@ import { sizeLong as sizeRule } from '../../../server/src/v2/risk.js'
 import { dollars } from './format.js'
 
 const REASON_TEXT = {
-  NOT_LONG: 'Get out price must be below the buy price',
-  STOP_TOO_TIGHT: 'Get out price is too close to the buy price',
-  ZERO_QTY: 'Get out price is too far away for the risk per trade',
-  GOAL_NOT_ABOVE_ENTRY: 'Goal must be above the buy price',
+  NOT_LONG: 'Stop must be below entry',
+  STOP_TOO_TIGHT: 'Stop is too close to entry',
+  ZERO_QTY: 'Stop is too far from entry for your risk per trade',
+  GOAL_NOT_ABOVE_ENTRY: 'Target must be above entry',
 }
 
 export function sizeLong({ entry, stop, goal, riskCents, buyingPowerCents }) {

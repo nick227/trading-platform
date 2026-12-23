@@ -2,7 +2,7 @@
 // matters now: the phase, the quiet "Next:" line, the chase check on Copy order, and Open heat. Pure.
 import { positionOf, openRiskCents } from '../../../server/src/v2/position.js'
 
-export const PHASES = Object.freeze([['planned', 'Planned'], ['watching', 'Watching'], ['in_trade', 'In trade'], ['closed', 'Closed']])
+export const PHASES = Object.freeze([['planned', 'Planned'], ['watching', 'Armed'], ['in_trade', 'In trade'], ['closed', 'Closed']])
 
 /** planned (also an unplanned idea) → watching → in_trade → closed (sold, skipped or the window ran out). */
 export function phaseOf(event) {
@@ -29,7 +29,7 @@ export function nextStep({ phase, event = null, input = {}, idea = false, window
     case 'watching':
       return 'Copy the bracket to your broker. Log your fill once triggered.'
     case 'in_trade':
-      return `Let the bracket work. Log your sale when it fills: get-out ${px(input.stop)}, goal ${px(input.goal)}.`
+      return `Let the bracket work. Log your sale when it fills: stop ${px(input.stop)}, target ${px(input.goal)}.`
     case 'closed':
       if (!fills.some((f) => f.side === 'sell')) return null
       return event?.checkIn ? 'Done. The result is on this block in your Schedule.' : 'Answer the check-in so your record stays honest.'
@@ -48,7 +48,7 @@ export function chaseCheck({ entry, stop, goal, livePrice }) {
   const past = Math.round((p - e) * 100) / 100
   if (past < 0.01) return null
   const planned = (g - e) / (e - s)
-  if (p >= g) return { past, plannedR: planned, nowR: 0, text: `Price is ${px(past)} past your planned entry and already at the goal. There’s no reward left in this plan.` }
+  if (p >= g) return { past, plannedR: planned, nowR: 0, text: `Price is ${px(past)} past your planned entry and already at the target. There’s no reward left in this plan.` }
   const nowR = (g - p) / (p - s)
   return { past, plannedR: planned, nowR, text: `Price is ${px(past)} past your planned entry. Entering here cuts reward-to-risk from ${planned.toFixed(1)}R to ${nowR.toFixed(1)}R.` }
 }

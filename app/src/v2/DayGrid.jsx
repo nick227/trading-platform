@@ -25,7 +25,29 @@ function ClockIcon() {
 
 const m2 = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
-export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId, onSelect, onShift, preview = null, headAction = null, tray = null, budget = null, ritual = null }) {
+const ZOOMS = [['day', 'Day'], ['hour', 'Hour']]
+
+export function DayGrid({
+  session,
+  day,
+  loading,
+  error,
+  zoom,
+  onZoom = null,
+  symbol,
+  symbols = [],
+  onSymbol = null,
+  selectedId,
+  onSelect,
+  onShift,
+  onPickHour = null,
+  preview = null,
+  headAction = null,
+  banner = null,
+  tray = null,
+  budget = null,
+  ritual = null,
+}) {
   const scrollRef = useRef(null)
   const [fit, setFit] = useState(1)
   const now = useNow()
@@ -74,15 +96,34 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
 
   return (
     <section className="panel day" aria-label="Trading day">
-      <div className="panel-head">
-        <h2>{session ? longDate(session) : '—'}{day?.calendar?.earlyClose && <span className="chip">Half day</span>}
-          {(day?.macro?.items ?? []).filter((m) => m.allDay).map((m) => <span key={m.id} className="chip chip-macro" title={`Source: ${m.source}`}>{m.label}</span>)}</h2>
-        {headAction}
-        <div className="nav">
-          <button type="button" aria-label="Previous day" disabled={!session} onClick={() => onShift(shiftDay(session, -1))}>‹</button>
-          <button type="button" aria-label="Next day" disabled={!session} onClick={() => onShift(shiftDay(session, 1))}>›</button>
+      <div className="panel-head day-toolbar">
+        <div className="day-date-nav">
+          <button type="button" className="nav-arrow" aria-label="Previous day" disabled={!session} onClick={() => onShift(shiftDay(session, -1))}>←</button>
+          <h2>{session ? longDate(session) : '—'}{day?.calendar?.earlyClose && <span className="chip">Half day</span>}
+            {(day?.macro?.items ?? []).filter((m) => m.allDay).map((m) => <span key={m.id} className="chip chip-macro" title={`Source: ${m.source}`}>{m.label}</span>)}</h2>
+          <button type="button" className="nav-arrow" aria-label="Next day" disabled={!session} onClick={() => onShift(shiftDay(session, 1))}>→</button>
+        </div>
+        <div className="day-controls">
+          {onSymbol && (
+            <label className="select">
+              <span className="sr-only">Stock</span>
+              <select value={symbol ?? 'ALL'} onChange={(e) => onSymbol(e.target.value)} aria-label="Stock">
+                <option value="ALL">All Stocks</option>
+                {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+              </select>
+            </label>
+          )}
+          {onZoom && (
+            <div className="segmented toolbar-zoom" role="group" aria-label="Zoom">
+              {ZOOMS.map(([k, label]) => (
+                <button key={k} type="button" className={zoom === k ? 'on' : ''} aria-pressed={zoom === k} onClick={() => onZoom(k)}>{label}</button>
+              ))}
+            </div>
+          )}
+          {headAction}
         </div>
       </div>
+      {banner}
       {notice && <div className="notice" role="status">{notice}</div>}
       {ritual}
       {tray}
@@ -114,6 +155,18 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
             <div key={m} className="tick" style={{ top: y(m) }}><span>{minutesLabel(m)}</span></div>
           ))}
           <div className="lane-area">
+            {onPickHour && day?.calendar && day.session >= day.today && hours.filter((m) => m >= sessionStart && m < sessionEnd).map((m) => (
+              <button
+                key={`slot-${m}`}
+                type="button"
+                className="hour-slot"
+                style={{ top: y(m), height: Math.max(24, Math.min(60, sessionEnd - m) * ppm) }}
+                aria-label={`Plan trade at ${minutesLabel(m)}`}
+                onClick={() => onPickHour(m)}
+              >
+                <span className="hour-slot-hint">+ Plan</span>
+              </button>
+            ))}
             {blocks.map((b) => b.windowEnd > b.windowStart && (
               <div key={`track-${b.id}`} className={`block-track block-track-${b.kind}`} aria-hidden="true"
                 style={{ top: y(b.windowStart), height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
@@ -142,7 +195,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
             {(() => {
               const b = previewTarget(blocks, preview)
               if (!b) return null
-              const changed = [['Buy', 'entry'], ['Out', 'stop'], ['Goal', 'goal']].filter(([, k]) => preview.before[k] !== preview.after[k])
+              const changed = [['Entry', 'entry'], ['Stop', 'stop'], ['Target', 'goal']].filter(([, k]) => preview.before[k] !== preview.after[k])
               return (
                 <div className="ai-preview" role="note" aria-label="Proposed change preview"
                   style={{ top: y(b.start) + cardPx(b) + 4, left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}>

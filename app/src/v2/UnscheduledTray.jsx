@@ -32,9 +32,9 @@ function useRun() {
 function LevelInputs({ v, set }) {
   return (
     <>
-      <label>Buy if it hits<input inputMode="decimal" value={v.entryPrice} onChange={(e) => set({ ...v, entryPrice: e.target.value })} placeholder="$" /></label>
-      <label>Get out<input inputMode="decimal" value={v.stopPrice} onChange={(e) => set({ ...v, stopPrice: e.target.value })} placeholder="$" /></label>
-      <label>Goal<input inputMode="decimal" value={v.goalPrice} onChange={(e) => set({ ...v, goalPrice: e.target.value })} placeholder="$" /></label>
+      <label>Entry<input inputMode="decimal" value={v.entryPrice} onChange={(e) => set({ ...v, entryPrice: e.target.value })} placeholder="$" /></label>
+      <label>Stop<input inputMode="decimal" value={v.stopPrice} onChange={(e) => set({ ...v, stopPrice: e.target.value })} placeholder="$" /></label>
+      <label>Target<input inputMode="decimal" value={v.goalPrice} onChange={(e) => set({ ...v, goalPrice: e.target.value })} placeholder="$" /></label>
     </>
   )
 }
@@ -62,9 +62,9 @@ export function NewIdeaForm({ symbols, defaultSymbol, onCreate, onClose }) {
       <label>Note <span className="muted">(optional)</span><textarea rows={2} maxLength={500} value={v.thesis} onChange={(e) => setV({ ...v, thesis: e.target.value })} placeholder="What you’re waiting for, in a sentence." /></label>
       {error && <p className="form-error" role="alert">{error}</p>}
       <div className="tray-form-actions">
-        <span className="muted tiny">{v.symbol === OTHER ? 'A ticker off your watchlist gets daily levels only — add it to the watchlist for history and live prices.' : 'Prices can wait. It stays in Unscheduled until you place it on the grid.'}</span>
+        <span className="muted tiny">{v.symbol === OTHER ? 'A ticker off your watchlist gets daily levels only — add it to the watchlist for history and live prices.' : 'Prices can wait. It stays in Drafts until you schedule it.'}</span>
         <button type="button" className="btn ghost small" onClick={onClose}>Cancel</button>
-        <button type="submit" className="btn primary small" disabled={busy}>Save to Unscheduled</button>
+        <button type="submit" className="btn primary small" disabled={busy}>Save draft</button>
       </div>
     </form>
   )
@@ -282,20 +282,20 @@ export function UnscheduledTray({ day, ideas = null, actions, composing, onClose
   const active = counts[chip] ? chip : 'all'
   const shownCards = active === 'all' ? cards : cards.filter((c) => c.tier === active)
   return (
-    <section className={`tray${open ? ' open' : ''}`} aria-label="Unscheduled ideas">
+    <section className={`tray${open ? ' open' : ''}`} aria-label="Drafts">
       {composing && <NewIdeaForm symbols={symbols} defaultSymbol={defaultSymbol} onCreate={async (body) => { await actions.createIdea({ ...body, session: day?.session }); setOpen(true) }} onClose={onCloseCompose} />}
       {(total > 0 || archived > 0) && (() => {
         const tierSummary = TRAY_CHIPS.filter((c) => c.key !== 'all' && counts[c.key] > 0)
           .map((c) => `${counts[c.key]} ${c.label}`).join(' · ')
         return (
           <button type="button" className="tray-bar" aria-expanded={open} onClick={() => setOpen(!open)}>
-            Unscheduled Ideas · {total}{!open && tierSummary ? ` (${tierSummary})` : ''} <span aria-hidden>{open ? '▾' : '▸'}</span>
+            Drafts · {total}{!open && tierSummary ? ` (${tierSummary})` : ''} <span aria-hidden>{open ? '▾' : '▸'}</span>
           </button>
         )
       })()}
       {open && (total > 0 || archived > 0) && (
         <div className="tray-body">
-          <div className="tray-chips" role="group" aria-label="Filter unscheduled ideas">
+          <div className="tray-chips" role="group" aria-label="Filter drafts">
             {TRAY_CHIPS.filter((c) => c.key === 'all' || counts[c.key]).map((c) => (
               <button key={c.key} type="button" title={c.gloss} aria-pressed={active === c.key} className={`chip-filter${active === c.key ? ' on' : ''}`}
                 onClick={() => setChip(c.key)}>

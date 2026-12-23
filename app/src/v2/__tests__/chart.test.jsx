@@ -43,9 +43,9 @@ describe('CandleChart', () => {
   }
   it('draws the three plan lines with short tags, dash classes, and the dashed path only when asked', () => {
     const { container, rerender } = render(<CandleChart chart={chart} plan={PLAN} showPath />)
-    expect(screen.getByRole('img', { name: /Goal \$102.00, Buy if it hits \$100.00, Get out if it drops to \$99.00, and a dashed illustrative path/ })).toBeInTheDocument()
+    expect(screen.getByRole('img', { name: /Target \$102.00, Entry \$100.00, Stop \$99.00, and a dashed illustrative path/ })).toBeInTheDocument()
     const labels = [...container.querySelectorAll('.level-label')].map((n) => n.textContent)
-    expect(labels).toEqual(['Goal $102.00', 'Buy $100.00', 'Out $99.00'])
+    expect(labels).toEqual(['Target $102.00', 'Entry $100.00', 'Stop $99.00'])
     expect(container.querySelector('.level-goal')).not.toBeNull()
     expect(container.querySelector('.level-stop')).not.toBeNull()
     expect(container.querySelector('.expected-path')).not.toBeNull()
@@ -69,7 +69,7 @@ describe('game plan rows', () => {
       events: [{ id: 'e1', kind: 'trade', state: 'watching', predictionId: 'a', current: { entryPrice: '138.4', stopPrice: '137.4', goalPrice: '141.4', windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z' } }],
     }
     const rows = gamePlanRows(day)
-    expect(rows.map((r) => `${r.symbol} ${r.name} ${r.status}`)).toEqual(['NVDA Morning Breakout Watching', 'SPY Back Above Today’s Avg Price Idea'])
+    expect(rows.map((r) => `${r.symbol} ${r.name} ${r.status}`)).toEqual(['NVDA Morning Breakout Armed', 'SPY Back Above Today’s Avg Price Idea'])
     expect(rows[0].sizing.sentence).toBe('Risk $100 to make $300 · 100 shares')
     expect(rows[1].sizing.sentence).toBe('Risk $100 to make $200 · 100 shares')
   })

@@ -12,7 +12,7 @@ const ctWhen = (iso) => formatWhen(iso)
 const dayLabel = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const pct = (a, b) => (a != null && b ? (a / b - 1) * 100 : null)
 const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`)
-const STATE_LABEL = { in_trade: 'In trade', watching: 'Watching', planned: 'Planned' }
+const STATE_LABEL = { in_trade: 'In trade', watching: 'Armed', planned: 'Planned' }
 function Backdrop({ day, backdrop }) {
   const rows = backdrop.data?.symbols ?? []
   const feed = new Map((day?.feed?.symbols ?? []).map((s) => [s.symbol, s]))
@@ -109,7 +109,7 @@ function Earnings({ day, scheduled }) {
   )
 }
 
-export function NewsView({ day, ticker, onOpenLive, onTriage }) {
+export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLive, onTriage }) {
   const [scope, setScope] = useState('all')
   const [hours, setHours] = useState(48)
   const sym = scope === 'all' ? 'ALL' : ticker
@@ -127,6 +127,14 @@ export function NewsView({ day, ticker, onOpenLive, onTriage }) {
           <button type="button" aria-pressed={scope === 'all'} className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All tickers</button>
           <button type="button" aria-pressed={scope === 'one'} className={scope === 'one' ? 'on' : ''} onClick={() => setScope('one')} disabled={!ticker}>{ticker ?? 'Ticker'}</button>
         </div>
+        {symbols.length > 0 && onTicker && (
+          <label className="select">
+            <span className="sr-only">Stock</span>
+            <select value={ticker ?? ''} onChange={(e) => { onTicker(e.target.value); setScope('one') }} aria-label="Stock">
+              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+            </select>
+          </label>
+        )}
         <div className="seg small" role="group" aria-label="How far back">
           {[24, 48].map((h) => <button key={h} type="button" aria-pressed={hours === h} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{h}h</button>)}
         </div>
