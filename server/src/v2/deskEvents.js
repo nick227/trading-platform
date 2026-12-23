@@ -1,21 +1,19 @@
-// The desk's event messages for the Partner feed: market open, missing stop, loss lock, Schwab sign-in, end of day.
+// The desk's event messages for the Partner feed: missing stop, loss lock, Schwab sign-in, end of day. (Today's
+// money and trades left are the pinned budget card, rendered by the app from the day it polls: deskTemplates.budgetCardMessage.)
 // No new trigger: each one comes from state the desk already keeps, the same state the alerts and banners use.
 //   stop_guard        BrokerPosition.alertedAt — set by the guard step (brokers/guard.js) that writes the push alert
 //   loss_lock         RiskDayState.lockedAt / lockReason — written by the ledger
 //   eod_summary       RiskDayState after the session's close
 //   schwab_reconnect  BrokerConnection.refreshExpiresAt — the desk banner's 24-hour rule
-//   market_open       the day's risk budget (risk.computeRiskBudget) and today's scheduled trades
 // A message row is written once per dedupeKey when the feed is read; its text is rendered from live state each
 // read (deskTemplates.js EVENT_RENDERERS), so numbers stay current and a resolved issue shrinks to one line.
 import { simulationSession, simulationSessionDateAt } from '../execution/simulation/calendar.js'
-import { computeRiskBudget } from './risk.js'
 import { loadRiskProfile } from './settings.js'
 import { stopOrderTicket } from './brokers/guard.js'
 import { SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
 import { EVENT_RENDERERS } from './deskTemplates.js'
 
 export const SCHWAB_WARN_MS = 24 * 60 * 60 * 1000 // same as the desk banner's RECONNECT_URGENT_MS (dayView.js)
-const WINDOW_STATES = ['planned', 'watching']
 const ms = (d) => (d == null ? null : new Date(d).getTime())
 
 /** Everything the event messages read, for one user and session. Null for a future session. */
@@ -23,10 +21,9 @@ export async function deskEventState(prisma, { userId, session, now = new Date()
   const today = simulationSessionDateAt(now)
   if (session > today) return null
   const isToday = session === today
-  const [day, profile, windows, positions, schwab] = await Promise.all([
+  const [day, profile, positions, schwab] = await Promise.all([
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
     loadRiskProfile(prisma, userId, now),
-    isToday ? prisma.calendarEvent.count({ where: { userId, session, kind: 'trade', state: { in: WINDOW_STATES } } }) : 0,
     isToday ? prisma.brokerPosition.findMany({ where: { userId } }) : [],
     prisma.brokerConnection.findMany({ where: { userId, provider: 'schwab', authMode: 'oauth2', status: 'active' } }),
   ])
@@ -36,7 +33,7 @@ export async function deskEventState(prisma, { userId, session, now = new Date()
     : []
   const planStops = new Map()
   for (const v of versions) if (!planStops.has(v.eventId)) planStops.set(v.eventId, v.stopPrice == null ? null : Number(v.stopPrice))
-  return { userId, session, today, isToday, now, calendar: simulationSession(session), day, profile, windows, positions, planStops, schwab }
+  return { userId, session, today, isToday, now, calendar: simulationSession(session), day, profile, positions, planStops, schwab }
 }
 
 const schwabState = (conn, now) => {
@@ -51,9 +48,6 @@ export function deskEvents(state) {
   const { session, isToday, now, calendar, day, positions, schwab } = state
   const out = []
   const closed = calendar ? now.getTime() >= ms(calendar.closeAt) : true
-  if (isToday && calendar && !closed) {
-    out.push({ dedupeKey: `market_open:${session}`, templateKey: 'market_open', session, createdAt: now, params: {} })
-  }
   for (const p of positions) {
     if (!p.alertedAt || simulationSessionDateAt(new Date(p.alertedAt)) !== session) continue
     out.push({ dedupeKey: `stop_guard:${session}:${p.brokerConnectionId}:${p.symbol}`, templateKey: 'stop_guard', session, createdAt: new Date(p.alertedAt),
@@ -94,18 +88,12 @@ export async function emitDeskEvents(prisma, { userId, rows, events }) {
 
 /** { title, body, actions } or { resolved, resolvedText } for one event row, from live state. Null hides the row. */
 export function renderEvent(row, state) {
+  // market_open rows (written before the pinned budget card replaced them) have no renderer, so they stay hidden.
   const render = EVENT_RENDERERS[row.templateKey]
   if (!render || !state) return null
   const params = row.params ?? {}
   const { day, profile, now, calendar, isToday } = state
   switch (row.templateKey) {
-    case 'market_open': {
-      if (!isToday) return null
-      const phase = !calendar ? 'closed' : now < new Date(calendar.openAt) ? 'pre' : now < new Date(calendar.closeAt) ? 'open' : 'closed'
-      return render({ phase, lossBudgetLeftCents: computeRiskBudget({ profile, day }).remainingLossBudgetCents,
-        tradesLeft: Math.max(0, profile.maxTradesPerDay - (day?.tradesTaken ?? 0)), maxTradesPerDay: profile.maxTradesPerDay,
-        windows: state.windows, locked: Boolean(day?.lockedAt) })
-    }
     case 'stop_guard': {
       if (!isToday) return { resolved: true, resolvedText: `The desk flagged a missing stop on your ${params.symbol} position that day.` }
       const p = state.positions.find((x) => x.brokerConnectionId === params.connectionId && x.symbol === params.symbol) ?? null

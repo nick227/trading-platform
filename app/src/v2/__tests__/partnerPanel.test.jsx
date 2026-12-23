@@ -228,3 +228,52 @@ describe('Partner event cards', () => {
     expect(within(line).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Dismiss message'])
   })
 })
+
+describe('pinned budget card', () => {
+  const today = (over = {}) => ({
+    session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00.000Z',
+    calendar: { openAt: '2026-12-21T14:30:00.000Z', closeAt: '2026-12-21T21:00:00.000Z' },
+    risk: { lossBudgetLeftCents: 25000, riskPerTradeCents: 10000, tradesTaken: 0, maxTradesPerDay: 3, tradesLeft: 3, locked: false },
+    events: [], broker: { positions: [] }, ...over,
+  })
+  function quietApi() {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      return json({ error: 'not found' }, 404)
+    })
+  }
+
+  it('sits at the top and updates in place as the day changes, without adding cards', async () => {
+    quietApi()
+    const { rerender } = render(<PartnerPanel session="2026-12-21" day={today()} />)
+    const card = screen.getByRole('region', { name: 'Today’s limits' })
+    expect(card).toHaveTextContent('Market open')
+    expect(card).toHaveTextContent('You can lose up to $250.00 more today before the desk locks trading. You have taken 0 of 3 trades today and you have no open positions.')
+    expect(card).toHaveClass('desk-budget-normal')
+    rerender(<PartnerPanel session="2026-12-21" day={today({
+      risk: { lossBudgetLeftCents: 6000, riskPerTradeCents: 10000, tradesTaken: 2, maxTradesPerDay: 3, tradesLeft: 1, locked: false },
+      events: [{ id: 'e1', symbol: 'NVDA', state: 'in_trade' }], broker: { positions: [{ symbol: 'NVDA', qty: 50 }, { symbol: 'AAPL', qty: 10 }] },
+    })} />)
+    const again = screen.getAllByRole('region', { name: 'Today’s limits' })
+    expect(again).toHaveLength(1)
+    expect(again[0]).toBe(card)
+    expect(card).toHaveTextContent('You can lose up to $60.00 more today before the desk locks trading, which is less than one full trade’s planned loss. You have taken 2 of 3 trades today and you have 2 open positions.')
+    expect(card).toHaveClass('desk-budget-near')
+    rerender(<PartnerPanel session="2026-12-21" day={today({ risk: { lossBudgetLeftCents: 0, riskPerTradeCents: 10000, tradesTaken: 3, maxTradesPerDay: 3, tradesLeft: 0, locked: true } })} />)
+    expect(card).toHaveClass('desk-budget-locked')
+    expect(card).toHaveTextContent('Trading is locked for the rest of today')
+  })
+
+  it('says when the market opens beforehand, and is gone after the close or on another day', () => {
+    quietApi()
+    const { rerender } = render(<PartnerPanel session="2026-12-21" day={today({ now: '2026-12-21T13:00:00.000Z' })} />)
+    expect(screen.getByRole('region', { name: 'Today’s limits' })).toHaveTextContent(/Market opens at 8:30 AM/)
+    rerender(<PartnerPanel session="2026-12-21" day={today({ now: '2026-12-21T21:05:00.000Z' })} />)
+    expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
+    rerender(<PartnerPanel session="2026-12-18" day={today({ session: '2026-12-18' })} />)
+    expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
+  })
+})

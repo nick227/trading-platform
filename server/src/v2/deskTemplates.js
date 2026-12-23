@@ -1,5 +1,5 @@
 // The Partner panel's system messages: welcome, the getting-started checklist, canned answers and the desk's event
-// messages (market open, missing stop, loss lock, Schwab sign-in, end of day). Written here, not generated, so they
+// messages (missing stop, loss lock, Schwab sign-in, end of day) and the pinned budget card. Written here, not generated, so they
 // cost nothing and read the same every time. The missing-stop push alert uses the same sentences (alertDispatcher.js).
 // The app imports this file directly (the answers show before the server replies), so keep it free of server-only
 // imports, like copyTokens.js.
@@ -121,20 +121,24 @@ const usd = (cents) => `$${(Math.abs(Number(cents) || 0) / 100).toFixed(2)}`
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const sharesOf = (qty) => { const n = Math.abs(Number(qty) || 0); return plural(n, 'share') }
 
-/** Market open (or before it): the money and trades left today, and what is scheduled. */
-export function marketOpenMessage({ phase, lossBudgetLeftCents, tradesLeft, maxTradesPerDay, windows, locked }) {
-  if (phase === 'closed') return { resolved: true, resolvedText: 'The market is closed for today.' }
-  const title = phase === 'pre' ? 'Before the market opens' : 'The market is open'
+/**
+ * The pinned budget card at the top of the Partner feed (today, while the market is not yet closed). The app renders
+ * it from the day it already polls, so it updates in place and is never stored. Null once there is nothing to show.
+ * tone: 'locked' (trading is locked), 'near' (close to a limit) or 'normal'.
+ */
+export function budgetCardMessage({ phase, lossBudgetLeftCents, riskPerTradeCents, tradesTaken, maxTradesPerDay, openPositions, locked }) {
+  if (phase !== 'pre' && phase !== 'open') return null
+  const tradesLeft = Math.max(0, maxTradesPerDay - tradesTaken)
+  const thin = lossBudgetLeftCents < riskPerTradeCents
   const money = locked
     ? 'Trading is locked for the rest of today, so no new trade can start watching.'
-    : `You can lose up to ${usd(lossBudgetLeftCents)} more today before the desk locks trading, and you have ${tradesLeft} of ${maxTradesPerDay} trades left.`
-  const plan = windows > 0
-    ? `You have ${plural(windows, 'trade')} on today’s schedule.`
-    : 'You have no trades on today’s schedule yet.'
-  const actions = windows > 0
-    ? [{ id: 'risk', label: 'Review risk limits', type: 'route', to: '/settings/risk' }]
-    : [{ id: 'ideas', label: 'Open Ideas', type: 'client', handler: 'open_ideas', primary: true }, { id: 'risk', label: 'Review risk limits', type: 'route', to: '/settings/risk' }]
-  return { title, body: `${money} ${plan}`, actions }
+    : `You can lose up to ${usd(lossBudgetLeftCents)} more today before the desk locks trading${thin ? ', which is less than one full trade’s planned loss' : ''}.`
+  const open = openPositions > 0 ? `${plural(openPositions, 'open position')}` : 'no open positions'
+  const trades = tradesLeft === 0 && !locked
+    ? `You have taken ${tradesTaken} of ${maxTradesPerDay} trades today, which is your limit, and you have ${open}.`
+    : `You have taken ${tradesTaken} of ${maxTradesPerDay} trades today and you have ${open}.`
+  const tone = locked ? 'locked' : thin || tradesLeft <= 1 ? 'near' : 'normal'
+  return { title: 'Today’s limits', body: `${money} ${trades}`, tone }
 }
 
 /** The missing-stop sentence, shared by the Partner card and the push / webhook alert. */
@@ -206,7 +210,6 @@ export function endOfDayMessage({ tradesTaken, realizedPnlCents, locked, isToday
 }
 
 export const EVENT_RENDERERS = Object.freeze({
-  market_open: marketOpenMessage,
   stop_guard: stopGuardMessage,
   loss_lock: lossLockMessage,
   schwab_reconnect: schwabReconnectMessage,
