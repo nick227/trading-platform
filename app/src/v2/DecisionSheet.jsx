@@ -354,7 +354,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               <p className="budget-warn small" role="note">{watchWarning(day, event)}</p>
             )}
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
-              <button type="button" className="btn primary" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
+              <button type="button" className="btn go" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
                 onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
             )}
             {event.state === 'watching' && (confirmPause ? (

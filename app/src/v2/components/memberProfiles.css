@@ -352,14 +352,15 @@
 }
 
 .mp-btn-primary {
-  background: var(--accent-green);
-  border-color: var(--accent-green);
-  color: var(--text-on-accent);
+  background: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
 }
 
 .mp-btn-primary:hover:not(:disabled) {
-  background: var(--accent-green-hover);
-  border-color: var(--accent-green-hover);
+  background: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+  color: var(--btn-primary-text);
 }
 
 .mp-btn-secondary {

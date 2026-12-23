@@ -85,7 +85,7 @@ export function WelcomePage() {
 
           <footer className="cd-section cd-welcome-actions">
             <p className="cd-small cd-muted">You can reopen this manual anytime from the desk header.</p>
-            <button type="button" className="cd-btn cd-btn-primary" onClick={openDesk}>
+            <button type="button" className="cd-btn cd-btn-go" onClick={openDesk}>
               Open the desk
             </button>
           </footer>

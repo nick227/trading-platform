@@ -20,7 +20,7 @@ export function NotFoundPage() {
           </div>
           <div className="cd-row-wrap">
             {user && (
-              <Link to="/schedule" className="cd-btn cd-btn-primary">
+              <Link to="/schedule" className="cd-btn cd-btn-go">
                 Open the desk
               </Link>
             )}

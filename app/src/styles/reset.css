@@ -81,6 +81,11 @@ html[data-shell-theme] #root {
 .cd-shell select,
 .cd-shell textarea {
   font: inherit;
+}
+
+.cd-shell input,
+.cd-shell select,
+.cd-shell textarea {
   color: inherit;
 }
 

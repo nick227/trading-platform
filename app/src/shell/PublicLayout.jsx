@@ -68,7 +68,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
           </nav>
           <div className="cd-nav-actions">
             {user ? (
-              <Link to="/schedule" className="cd-btn cd-btn-primary">
+              <Link to="/schedule" className="cd-btn cd-btn-go">
                 Open desk
               </Link>
             ) : (
@@ -110,7 +110,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
           {user ? (
             <Link
               to="/schedule"
-              className="cd-btn cd-btn-primary"
+              className="cd-btn cd-btn-go"
               onClick={() => setMenuPath(null)}
             >
               Open desk
