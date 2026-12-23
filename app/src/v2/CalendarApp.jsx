@@ -21,6 +21,8 @@ import {
 } from './utils/deskNotifications.js'
 import { MonthCalendar } from './MonthCalendar.jsx'
 import { PartnerPanel } from './PartnerPanel.jsx'
+import { CommandPalette } from './CommandPalette.jsx'
+import { PROMPTS } from '../../../server/src/v2/deskTemplates.js'
 import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
@@ -99,6 +101,7 @@ export function CalendarApp() {
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
+  const [paletteOpen, setPaletteOpen] = useState(false) // Ctrl/Cmd + K
   const [composer, setComposer] = useState(null) // null | { mode?, startMin?, kind?, prediction?, card?, event?, targetSession?, focusLevels? }
   const composing = composer != null
   const [railTab, setRailTab] = useState('schedule') // 'schedule' | 'ideas'
@@ -129,7 +132,10 @@ export function CalendarApp() {
   }, [])
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
+      if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
+        e.preventDefault()
+        setPaletteOpen((o) => !o)
+      } else if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault()
         if (useSlideOverAi) setAiOpen(true)
         setAiExpanded((x) => !x)
@@ -724,6 +730,20 @@ export function CalendarApp() {
     return undefined
   }
 
+  // A palette row: the same handlers as the Partner feed's buttons. Questions, prompts and free text go to Partner.
+  function runPaletteCommand(row) {
+    if (!row) return
+    const toPartner = (req) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), ...req }) }
+    if (row.qaKey) { toPartner({ qaKey: row.qaKey }); return }
+    if (row.ask) { toPartner({ message: row.ask, action: 'chat' }); return }
+    if (row.action?.type === 'prompt') {
+      const p = PROMPTS[row.action.prompt]
+      if (p) toPartner({ message: p.message, action: p.action, ...(p.days != null ? { days: p.days } : {}) })
+      return
+    }
+    Promise.resolve(handleDeskAction(row.action)).catch(() => {})
+  }
+
   function handleReviewWeek(days = 7) {
     if (useSlideOverAi) setAiOpen(true)
     const msg = days === 30
@@ -1027,6 +1047,7 @@ export function CalendarApp() {
           />
         </div>
       )}
+      {paletteOpen && <CommandPalette session={session} onClose={() => setPaletteOpen(false)} onRun={runPaletteCommand} />}
       {composing && dayData?.calendar && (
         <PlanTradeModal
           key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? composer?.dropWindow?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}

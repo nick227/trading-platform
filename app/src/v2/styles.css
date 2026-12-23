@@ -1068,3 +1068,17 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .card dl.detail-kv dd { margin: 0; font-weight: 500; text-align: right; }
 .pagination-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-top: 4px; }
 .env-seg { width: fit-content; }
+
+/* Command palette (Ctrl/Cmd + K): CommandPalette.jsx. */
+.palette-backdrop { position: fixed; inset: 0; z-index: 60; display: flex; justify-content: center; align-items: flex-start; padding-top: 12vh; background: color-mix(in srgb, var(--bg) 72%, transparent); }
+.palette { width: min(560px, calc(100vw - 32px)); max-height: 70vh; display: flex; flex-direction: column; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); overflow: hidden; }
+.palette-input { border: 0; border-bottom: 1px solid var(--line); background: transparent; color: var(--text); font-size: 15px; padding: 12px 14px; outline: none; }
+.palette-list { list-style: none; margin: 0; padding: 6px; overflow-y: auto; flex: 1; min-height: 0; }
+.palette-group { padding: 8px 8px 4px; text-transform: none; }
+.palette-row { display: flex; flex-direction: column; gap: 2px; padding: 7px 10px; border-radius: var(--radius); cursor: pointer; }
+.palette-row.active { background: var(--ai-bg); }
+.palette-row.disabled { cursor: default; opacity: .6; }
+.palette-label { font-size: 14px; color: var(--text); }
+.palette-note { color: var(--muted); }
+.palette-desc { line-height: 1.35; }
+.palette-foot { margin: 0; padding: 6px 14px 8px; border-top: 1px solid var(--line-soft); }

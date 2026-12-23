@@ -59,6 +59,21 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
+  it('Ctrl/Cmd + K opens the command palette; a command runs the desk’s own handler and closes it', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByRole('banner')
+    fireEvent.keyDown(window, { key: 'k', ctrlKey: true })
+    const input = await screen.findByRole('combobox', { name: 'Type a command or a question' })
+    fireEvent.change(input, { target: { value: 'trade ideas' } })
+    fireEvent.keyDown(input, { key: 'Enter' })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
+    expect(await within(screen.getByRole('region', { name: 'Details' })).findByRole('tab', { name: /Ideas/, selected: true })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'K', metaKey: true })
+    fireEvent.keyDown(await screen.findByRole('combobox', { name: 'Type a command or a question' }), { key: 'Escape' })
+    expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
+  })
+
   it('renders the three-column shell with Start Here empty state and clean left rail', async () => {
     mockApi()
     render(<App />)

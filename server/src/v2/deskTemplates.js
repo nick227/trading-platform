@@ -86,32 +86,78 @@ export function checklistSteps(facts = {}) {
 
 /** Canned questions: instant, written answers. Free text goes to AI (when it is on). */
 export const QA = Object.freeze([
-  { key: 'sizing', question: 'How is my position size worked out?',
+  { key: 'sizing', keywords: 'position size shares how many risk per trade sizing', question: 'How is my position size worked out?',
     answer: 'The desk divides the amount you are willing to lose on one trade by the distance between your entry price and your stop price, then rounds down to whole shares. If the stop is hit, you lose about that amount. You can change it in Settings → Risk.',
     actions: [{ id: 'risk', label: 'Open risk settings', type: 'route', to: '/settings/risk' }] },
-  { key: 'ideas', question: 'Where do trade ideas come from?',
+  { key: 'ideas', keywords: 'ideas setups rules where come from watchlist', question: 'Where do trade ideas come from?',
     answer: 'Each morning the desk applies a few fixed rules to the stocks on your watchlist and fills in an entry price, a stop price, a target and a time window for each idea. Each card shows how that rule has done before, and most have not been proven with real trades yet, so treat them as practice. You can also add your own ideas.',
     actions: [{ id: 'ideas', label: 'Open Ideas', type: 'client', handler: 'open_ideas' }] },
-  { key: 'lock', question: 'What happens when I hit my daily loss limit?',
+  { key: 'lock', keywords: 'lock locked daily loss limit stop trading losses', question: 'What happens when I hit my daily loss limit?',
     answer: 'The desk locks the rest of the day. You can still plan and edit trades, but none of them can start watching for an entry until the next trading day. The same happens after your set number of losing trades in a row, and gains earlier in the day do not raise the limit.',
     actions: [{ id: 'risk', label: 'Review risk limits', type: 'route', to: '/settings/risk' }] },
-  { key: 'stepback', question: 'Why are alerts paused after a loss?',
+  { key: 'stepback', keywords: 'pause paused wait after loss alerts break', question: 'Why are alerts paused after a loss?',
     answer: 'After a losing trade, the desk waits a short time before any new trade can start watching, and entry alerts pause during that time. The wait is 10 minutes unless you changed it in Settings → Risk, and it is there to stop a rushed trade right after a loss.',
     actions: [] },
-  { key: 'orders', question: 'Does the desk place trades for me?',
+  { key: 'orders', keywords: 'orders place trade broker buy sell automatic execute', question: 'Does the desk place trades for me?',
     answer: 'No. Copy order gives you a ready-made order to place at your broker yourself. Your fills come back when you tap Log fill, or on their own once Alpaca Paper or Schwab is connected, and an AI suggestion only changes a plan after you click Apply.',
     actions: [{ id: 'alpaca', label: 'Connect a broker', type: 'route', to: '/settings/connections' }] },
-  { key: 'closeout', question: 'What is close-out?',
+  { key: 'closeout', keywords: 'close-out closeout close end bell market closes', question: 'What is close-out?',
     answer: 'Your trade windows end a few minutes before the market closes, 5 minutes unless you changed it, so that day trades are planned to be finished before the closing bell. You can change it in Settings → Risk.',
     actions: [] },
-  { key: 'sample', question: 'What is the sample day?',
+  { key: 'sample', keywords: 'sample demo example practice try', question: 'What is the sample day?',
     answer: 'The sample day is a made-up trading day with example trades that are waiting, open and finished, so you can try every button. Nothing is saved to your account, and Exit sample brings back your real day.',
     actions: [{ id: 'sample', label: 'Try a sample day', type: 'client', handler: 'start_sample_day' }] },
-  { key: 'schwab', question: 'Why does Schwab need reconnecting every week?',
+  { key: 'schwab', keywords: 'schwab reconnect sign in expire token week connection', question: 'Why does Schwab need reconnecting every week?',
     answer: 'Schwab ends the desk’s sign-in 7 days after you connect. The desk tells you during the last day, and signing in again in Settings → Connections keeps your trades syncing.',
     actions: [{ id: 'connections', label: 'Open connections', type: 'route', to: '/settings/connections' }] },
 ])
 export const qaByKey = (key) => QA.find((q) => q.key === key) ?? null
+
+const STOP_WORDS = new Set(['the', 'and', 'for', 'are', 'how', 'what', 'why', 'does', 'can', 'you', 'your', 'when', 'with', 'this', 'that', 'into', 'from', 'about', 'have', 'there', 'will', 'should'])
+const words = (text) => String(text ?? '').toLowerCase().split(/[^a-z0-9-]+/).filter((w) => w.length >= 3 && !STOP_WORDS.has(w))
+
+/** Canned questions that share words with what was typed, best first. Used when AI is off, and by the palette. */
+export function matchQuestions(text, limit = 3) {
+  const typed = words(text)
+  if (!typed.length) return []
+  return QA.map((q) => {
+    const hay = new Set(words(`${q.question} ${q.keywords}`))
+    const score = typed.filter((w) => hay.has(w) || [...hay].some((h) => h.startsWith(w) || w.startsWith(h))).length
+    return { q, score }
+  }).filter((x) => x.score > 0).sort((a, b) => b.score - a.score).slice(0, limit).map((x) => x.q)
+}
+
+// ─── Command palette (Ctrl/Cmd + K) ──────────────────────────────────────────
+// The same buttons the feed uses, with a plain description each; they run through allowedActions and the same
+// handlers. The palette also lists the open feed cards' buttons and the canned questions above.
+export const PALETTE_COMMANDS = Object.freeze([
+  { id: 'schedule_trade', group: 'Do', label: 'Schedule a trade', description: 'Open the form to plan a new trade with an entry, stop and target.', keywords: 'new plan add trade',
+    action: { id: 'schedule_trade', label: 'Schedule a trade', type: 'client', handler: 'open_composer' } },
+  { id: 'open_ideas', group: 'Do', label: 'Open trade ideas', description: 'Show today’s trade ideas so you can pick one to schedule.', keywords: 'ideas setups pick',
+    action: { id: 'open_ideas', label: 'Open trade ideas', type: 'client', handler: 'open_ideas' } },
+  { id: 'day_review', group: 'Do', label: 'Open the day’s review', description: 'See the day’s trades and how each one went against its plan.', keywords: 'review wrap-up fills trades results evening',
+    action: { id: 'day_review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review' } },
+  { id: 'sample_day', group: 'Do', label: 'Try a sample day', description: 'Open a made-up trading day to try every button. Nothing is saved to your account.', keywords: 'sample demo practice example',
+    action: { id: 'sample_day', label: 'Try a sample day', type: 'client', handler: 'start_sample_day' } },
+  { id: 'go_schedule', group: 'Go to', label: 'Go to Schedule', description: 'Show today’s timeline of planned trades.', keywords: 'schedule timeline calendar today',
+    action: { id: 'go_schedule', label: 'Go to Schedule', type: 'route', to: '/schedule' } },
+  { id: 'go_live', group: 'Go to', label: 'Go to Live', description: 'Follow the price of a stock during its trade window.', keywords: 'live chart price watch',
+    action: { id: 'go_live', label: 'Go to Live', type: 'route', to: '/live' } },
+  { id: 'go_news', group: 'Go to', label: 'Go to News', description: 'Read today’s headlines for the stocks on your desk.', keywords: 'news headlines',
+    action: { id: 'go_news', label: 'Go to News', type: 'route', to: '/news' } },
+  { id: 'risk_settings', group: 'Go to', label: 'Open risk settings', description: 'Change how much you are willing to lose on one trade and in one day.', keywords: 'risk limits loss settings daily per trade',
+    action: { id: 'risk_settings', label: 'Open risk settings', type: 'route', to: '/settings/risk' } },
+  { id: 'connections', group: 'Go to', label: 'Open broker connections', description: 'Connect Alpaca Paper or Charles Schwab, or sign in to Schwab again.', keywords: 'broker connect alpaca schwab reconnect sync',
+    action: { id: 'connections', label: 'Open broker connections', type: 'route', to: '/settings/connections' } },
+  { id: 'alert_settings', group: 'Go to', label: 'Open alert settings', description: 'Choose which alerts reach your phone or your chat apps.', keywords: 'alerts notifications push phone discord telegram',
+    action: { id: 'alert_settings', label: 'Open alert settings', type: 'route', to: '/settings/alerts' } },
+  { id: 'manual', group: 'Go to', label: 'Read the desk manual', description: 'Open the five-step guide to how a trading day works on the desk.', keywords: 'manual help guide welcome how',
+    action: { id: 'manual', label: 'Read the desk manual', type: 'route', to: '/welcome' } },
+  { id: 'review_today', group: 'Ask AI', label: 'Review today’s plan', description: 'Ask AI to check today’s plan against your rules.', keywords: 'ai review plan check',
+    action: { id: 'review_today', label: 'Review today’s plan', type: 'prompt', prompt: 'review_today' } },
+  { id: 'review_week', group: 'Ask AI', label: 'Review my week', description: 'Ask AI to compare the days you followed your plan with the days you did not.', keywords: 'ai review week habits',
+    action: { id: 'review_week', label: 'Review my week', type: 'prompt', prompt: 'review_week' } },
+])
 
 // ─── Event messages ──────────────────────────────────────────────────────────
 // Each renderer takes the current state and returns { title, body, actions } while the issue is open, or
