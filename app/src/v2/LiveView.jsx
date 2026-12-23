@@ -2,6 +2,8 @@
 // Context strip of the facts affecting this trade right now. The trade itself is managed in the right rail (the
 // same morphing Details card as Schedule). Spread stays hidden until full-market (SIP) quotes are wired.
 import { useEffect, useRef, useState } from 'react'
+import { BrokerBanner } from './BrokerBanner.jsx'
+import { SHORT_CAVEAT } from './brokerSync.js'
 import { usePolling } from './api.js'
 import { LiveChart } from './LiveChart.jsx'
 import { dollars, price } from './format.js'
@@ -216,6 +218,10 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
           ))}
         </div>
       </div>
+      {(day?.broker?.positions ?? []).filter((p) => p.symbol === ticker && p.banner).map((p) => (
+        <BrokerBanner key={p.id} position={p} actions={actions} />
+      ))}
+      {event?.shortUntracked && <p className="budget-warn small live-foot" role="note">{SHORT_CAVEAT}</p>}
       <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
       <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}

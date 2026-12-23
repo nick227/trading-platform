@@ -33,8 +33,8 @@ export async function processMonth(prisma, { userId, first, last, today, now = n
   })
   const ids = events.map((e) => e.id)
   const [fills, alerts, riskDays] = await Promise.all([
-    ids.length ? prisma.tradeFill.findMany({ where: { eventId: { in: ids } }, orderBy: { filledAt: 'asc' } }) : [],
-    ids.length ? prisma.alertFire.findMany({ where: { eventId: { in: ids }, kind: { in: ['trigger', 'stop_widened'] } } }) : [],
+    ids.length ? prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : [],
+    ids.length ? prisma.alertFire.findMany({ where: { eventId: { in: ids }, kind: { in: ['trigger', 'stop_widened', 'mental_stop'] } } }) : [],
     prisma.riskDayState.findMany({ where: { userId, session: { gte: first, lte: last } } }),
   ])
   const out = {}
@@ -56,7 +56,8 @@ export async function processMonth(prisma, { userId, first, last, today, now = n
       e.versions = [...e.versions].sort((x, y) => x.version - y.version)
       const v = versionAt(e.versions, t.boughtAt)
       const riskStop = n(v.sizingInputs?.riskStop ?? e.versions[0].stopPrice)
-      const plannedEntry = n(v.entryPrice)
+      // An unplanned broker trade has no planned get-out: no chase / size / exit checks without one.
+      const plannedEntry = riskStop == null ? null : n(v.entryPrice)
       const widens = alerts.filter((a) => a.eventId === e.id && a.kind === 'stop_widened')
       const sd = plannedEntry - riskStop
       const floor = riskStop - Math.max(LIMITS.chaseMinDollars, LIMITS.exitSlack * sd)
@@ -68,14 +69,17 @@ export async function processMonth(prisma, { userId, first, last, today, now = n
         windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, holdThroughClose: Boolean(v.holdThroughClose),
         firstVersionAt: e.versions[0].createdAt,
         buy: { price: t.buy, qty: t.qty, at: t.boughtAt }, sell: t.sell == null ? null : { price: t.sell, at: t.soldAt },
-        widened: widens.length > 0, checkIn: e.checkIn ?? null, gapThroughStop: gap,
+        widened: widens.length > 0, mentalStop: alerts.some((a) => a.eventId === e.id && a.kind === 'mental_stop'),
+        checkIn: e.checkIn ?? null, gapThroughStop: gap,
       })
       money.push(widenFigures({ buy: { price: t.buy, qty: t.qty }, riskStop, widestStop: widens.length ? Math.min(...widens.map((w) => Number(w.price))) : null, pnlCents: t.pnlCents }))
     }
     const traded = new Set(dayFills.filter((f) => f.side === 'buy').map((f) => f.eventId))
     const fired = new Set(alerts.filter((a) => a.kind === 'trigger').map((a) => a.eventId))
     const missed = dayEvents.filter((e) => fired.has(e.id) && !traded.has(e.id) && !e.skipReason).length
-    const armed = dayEvents.filter((e) => ['watching', 'in_trade', 'done'].includes(e.state) || fired.has(e.id) || (e.state === 'skipped' && e.skipReason)).length
+    // A synthetic block for an untracked broker short / exit was never armed by the user.
+    const armed = dayEvents.filter((e) => (e.origin !== 'unplanned_broker' || traded.has(e.id))
+      && (['watching', 'in_trade', 'done'].includes(e.state) || fired.has(e.id) || (e.state === 'skipped' && e.skipReason))).length
     const { state, reasons } = classifyProcessDay({
       trades, armedCount: armed, missedSignalCount: missed, isFuture: session > today || (session === today && !armed && !missed && !sessionOver(session, now)), scheduledCount: dayEvents.length,
       closeAt: cal?.closeAt ?? null, closeOutMin: p.closeOutMinutesBeforeClose, cooldowns, lockedAt: rd.lockedAt,

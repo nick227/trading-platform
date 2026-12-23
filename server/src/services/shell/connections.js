@@ -8,6 +8,8 @@
  */
 import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
+import { isKeySyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
+import { syncBrokerConnection } from '../../v2/brokers/sync.js'
 
 export const PROVIDERS = Object.freeze({
   tradier: { kind: 'quotes', envKey: 'TRADIER_OAUTH_CLIENT_ID', revokeUrl: null },
@@ -32,12 +34,17 @@ export async function closeUserStream(_userId, _connectionId) {
 
 const iso = (d) => (d ? new Date(d).toISOString() : null)
 
+const num = (v) => (v == null ? null : Number(v))
+
 export function connectionView(row, now = new Date()) {
   const refresh = row.refreshExpiresAt ? new Date(row.refreshExpiresAt) : null
+  // Slice 1: Alpaca API keys are read-only fill sync (the OAuth "quotes" connection is a different thing).
+  const keySync = row.provider === 'alpaca' && (row.authMode ?? 'api_key') === 'api_key'
+  const snap = row.accountSnapshot ?? null
   return {
     id: row.id,
     provider: row.provider,
-    kind: PROVIDERS[row.provider]?.kind ?? null,
+    kind: keySync ? 'sync' : PROVIDERS[row.provider]?.kind ?? null,
     authMode: row.authMode ?? 'api_key',
     authLabel: (row.authMode ?? 'api_key') === 'oauth2' ? 'OAuth' : 'API key (legacy)',
     environment: row.environment ?? null,
@@ -51,6 +58,10 @@ export function connectionView(row, now = new Date()) {
     disconnectedAt: iso(row.disconnectedAt),
     revokedAt: iso(row.revokedAt),
     createdAt: iso(row.createdAt),
+    sync: keySync ? {
+      status: row.syncStatus ?? 'idle', lastSyncedAt: iso(row.lastSyncedAt), lastError: row.lastError ?? null,
+      account: snap ? { equity: num(snap.equity), buyingPower: num(snap.buyingPower), cash: num(snap.cash), currency: snap.currency ?? 'USD', at: snap.at ?? null } : null,
+    } : null,
   }
 }
 
@@ -58,6 +69,7 @@ export function connectionView(row, now = new Date()) {
 const SAFE_SELECT = {
   id: true, provider: true, authMode: true, environment: true, status: true, scopes: true, accessExpiresAt: true,
   refreshExpiresAt: true, lastVerifiedAt: true, disconnectedAt: true, revokedAt: true, createdAt: true,
+  syncStatus: true, lastSyncedAt: true, lastError: true, accountSnapshot: true,
 }
 
 export async function listConnections(db, userId, { now = new Date(), env = process.env } = {}) {
@@ -65,6 +77,8 @@ export async function listConnections(db, userId, { now = new Date(), env = proc
   return {
     connections: rows.map((r) => connectionView(r, now)),
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, kind: p.kind, enabled: providerEnabled(id, env) })),
+    // Read-only fill sync with pasted API keys: paper always; live only for allowlisted users (off by default).
+    keySync: { alpaca: { enabled: true, environments: keyEnvironmentsFor(userId, env) } },
   }
 }
 
@@ -79,8 +93,19 @@ async function ownConnection(db, userId, id) {
   return row
 }
 
-export async function syncConnection(db, userId, id) {
+/** "Refresh now". Key-sync connections sync at once (at most every 5 s); OAuth sync providers aren't live yet. */
+export const REFRESH_MIN_MS = 5_000
+export async function syncConnection(db, userId, id, { now = new Date(), log = null, sync = syncBrokerConnection } = {}) {
   const row = await ownConnection(db, userId, id)
+  if (isKeySyncConnection(row)) {
+    if (row.lastSyncedAt && now.getTime() - new Date(row.lastSyncedAt).getTime() < REFRESH_MIN_MS) {
+      return { ok: true, throttled: true, connection: connectionView(row, now) }
+    }
+    const result = await sync(db, row.id, { now, ...(log ? { log } : {}) })
+    const after = await db.brokerConnection.findFirst({ where: { id: row.id, userId }, select: SAFE_SELECT })
+    return { ok: result.ok, imported: result.imported ?? 0, error: result.error ?? null, skipped: result.skipped ?? null, connection: connectionView(after, now) }
+  }
+  if (row.status !== 'active') throw new ConnectionError('Reconnect first.', 'NOT_CONNECTED', 409)
   if (PROVIDERS[row.provider]?.kind !== 'sync') throw new ConnectionError('This connection streams quotes; it has no fill sync.', 'NOT_SYNC_PROVIDER', 400)
   throw new ConnectionError('Fill sync is not active in this environment yet.', 'SYNC_NOT_ENABLED', 409)
 }
@@ -101,6 +126,8 @@ export async function disconnectConnection(db, userId, id, { log = null, ipAddre
       status: 'disconnected', ...(row.revokedAt ? {} : { revokedAt: now }), ...(row.disconnectedAt ? {} : { disconnectedAt: now }),
     },
   })
+  // The sync's view of the broker goes with the keys: no stale positions or stop banners after a disconnect.
+  if (db.brokerPosition?.deleteMany) await db.brokerPosition.deleteMany({ where: { brokerConnectionId: row.id } })
   const stream = await closeUserStream(userId, row.id)
   await logAdminAction({
     adminId: userId, action: 'user_disconnect_connection', targetType: 'broker_connection', targetId: row.id,

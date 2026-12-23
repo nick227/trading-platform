@@ -3,6 +3,7 @@ import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes, se
 import { explainBlock, explainCloseOut, money } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 import { scheduleStamp } from '../../../server/src/v2/review.js'
+import { syncBadge } from './brokerSync.js'
 
 function card(copy) {
   return { title: copy.line1, parts: copy.parts, subtitle: copy.line2, badge: copy.pill.label, tone: copy.pill.tone }
@@ -23,12 +24,19 @@ function eventBlock(day, e) {
     return { id: `event:${e.id}`, kind: 'sitout', symbol: null, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt), title: e.title ?? 'Sit out', subtitle: 'No new trades', event: e }
   }
   const kind = e.state === 'skipped' ? 'skipped' : e.state === 'done' ? 'done' : e.state === 'in_trade' ? 'in_trade' : e.state === 'watching' ? 'watching' : 'planned'
+  const sync = syncBadge(e)
+  // A synthetic block for a broker fill that matched no plan: there is no plan to explain (Slice 1).
+  if (e.origin === 'unplanned_broker') {
+    return { id: `event:${e.id}`, kind, symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
+      title: e.title ?? `Unplanned ${e.symbol}`, parts: [], subtitle: 'From your broker', event: e, sync, stamp: e.shortUntracked ? null : scheduleStamp(e) }
+  }
   return {
     id: `event:${e.id}`, kind,
     symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
     ...card(explainBlock(engineInput(day, { event: e }))), event: e,
     // Closed with a sale: the block wears its result and check-in, so the day doubles as a process scorecard.
     stamp: scheduleStamp(e),
+    sync,
   }
 }
 

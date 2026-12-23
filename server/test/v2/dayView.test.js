@@ -58,7 +58,7 @@ describe('loadDay', () => {
     const events = [{ id: 'e1', kind: 'idea', versions: [{ version: 2, mode: 'watching' }] }]
     const d = await loadDay(fakePrisma({ feed, events }), { userId: 'u1', session: '2026-12-21', now: OPEN_MON })
     expect(d.feed.symbols[0]).toMatchObject({ symbol: 'SPY', state: 'LIVE', lastPrice: 600.12, ageMs: 2000 })
-    expect(d.events).toEqual([{ id: 'e1', kind: 'idea', current: { version: 2, mode: 'watching' }, alerts: [], fills: [] }])
+    expect(d.events).toEqual([{ id: 'e1', kind: 'idea', current: { version: 2, mode: 'watching' }, alerts: [], fills: [], shortUntracked: false, brokerPosition: null }])
   })
 
   it('knows weekends and half-days from the pinned calendar', async () => {

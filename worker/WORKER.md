@@ -9,6 +9,12 @@ The worker is a long-running Node.js process that sits beside the API server. It
 > - **Why:** the Alpaca market-data plan allows **one** stream connection per account. With `WORKER_ORDER_PROCESSING` unset (the normal legacy mode), `main()` starts the legacy `market/dataStream.js` socket. `startV2LiveFeed` then refuses to start (`healthState.v2LiveFeed = 'blocked_by_legacy_stream'`, log `v2_live_feed_skipped`), and the desk's IEX stream, alert loop and push alerts all go dark.
 > - **`disabled` mode is not a safe alternative either:** it skips the v2 feed too.
 > - **Broker sync (CadenceDesk Slice 1 onward)** lives in `server/src/v2/brokers/` and its own worker loop. It must not use `broker/clientCache.js`, `queues/orderWorker.js` or `simulationConfig()`: in simulated mode those hand back the internal simulator, not the user's broker.
+>   - Loop: `worker/src/v2/brokerSyncLoop.js`, on only with `V2_BROKER_SYNC_ENABLED=true`. It runs regardless of order-processing mode and opens **no** stream: REST GETs only, to each user's own Alpaca account, with keys the user saved in Settings → Connections (encrypted with `ENCRYPTION_KEY`).
+>   - Cadence: a 5 s tick checks each connection. It syncs every 15 s while a block is watching or in trade or a broker position is open, and every 60 s otherwise during market hours. It adds one sweep 10 min before the open and one 15 min after the close. A DB lease (`syncLeaseUntil`) stops the loop and **Refresh now** from syncing the same connection at once.
+>   - After a credential failure (401/403) a connection waits 15 min before the next attempt; after any other failure it waits 1 min. The error code lands on `BrokerConnection.lastError`.
+>   - Paper accounts only. A live account syncs only for user ids listed in `V2_BROKER_LIVE_READ_USER_IDS` (off by default). Connection rows made before Slice 1 are `syncStatus='legacy'` and never sync until the user connects again.
+>   - Missing-stop alerts are `AlertFire` rows (`feed='broker'`, kinds `no_stop` / `stop_removed` / `no_stop_reminder`), delivered by the same alert dispatcher (started here if `ALERT_DISPATCH_ENABLED` didn't already).
+>   - Check it with `WorkerStatus.health.v2BrokerSync` (`started` / `disabled`) and `v2BrokerSyncStats`.
 > - **How to check in prod:** `WorkerStatus.health.v2LiveFeed` should read `started`.
 
 ---
@@ -563,6 +569,8 @@ That's the complete surface area for a new rule. The worker picks it up on the n
 |---|---|---|---|
 | `DATABASE_URL` | Yes | — | MySQL connection string (`mysql://user:pass@host:3306/db`) |
 | `ALLOW_LIVE_TRADING` | No | `false` | Set to `true` to allow non-paper Alpaca accounts |
+| `V2_BROKER_SYNC_ENABLED` | No | `false` | Starts the CadenceDesk read-only broker sync loop |
+| `V2_BROKER_LIVE_READ_USER_IDS` | No | — | Comma-separated user ids allowed to sync a live Alpaca account (read-only). Empty = paper only. Needed on api and worker |
 | `ENGINE_URL` | For research bots | `http://localhost:8090` | Alpha Engine internal read API (same value as the API server) |
 | `INTERNAL_READ_KEY` | For research bots | — | Alpha Engine internal key (same value as the API server). Without it research bots fail closed (`research_unavailable`) |
 | `BOT_RESEARCH_RECHECK_MS` | No | `60000` | How long a verified trace is reused per (bot, ticker) before Alpha Engine is consulted again |

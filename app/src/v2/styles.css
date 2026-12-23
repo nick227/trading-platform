@@ -724,3 +724,18 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 @media (max-width: 500px) {
   .fill-form, .fill-form:has(.qty-shortcuts) { grid-template-columns: 1fr; }
 }
+
+/* Slice 1: read-only broker sync */
+.broker-pill { font: inherit; font-size: 12px; font-weight: 600; padding: 3px 10px; border-radius: var(--radius); border: 1px solid var(--line); background: transparent; color: var(--muted); cursor: pointer; white-space: nowrap; }
+.broker-pill.broker-warn { color: var(--amber); border-color: currentColor; }
+.broker-pill.broker-down { color: var(--down); border-color: currentColor; }
+.sync-badge { display: inline-block; margin-left: 8px; padding: 1px 6px; border-radius: var(--radius); border: 1px solid var(--line); font-size: 11px; font-weight: 600; color: var(--muted); vertical-align: middle; }
+.sync-badge.sync-check, .sync-badge.sync-unplanned, .sync-badge.sync-short { color: var(--amber); border-color: currentColor; }
+.block .sync-badge { margin-left: 6px; font-size: 10px; }
+.broker-banner { border: 1px solid var(--amber); border-radius: var(--radius); padding: 8px 10px; margin: 6px 0 8px; }
+.broker-banner p { margin: 0 0 4px; }
+.broker-banner.muted { border-color: var(--line); }
+.reassign-fill { display: flex; flex-wrap: wrap; gap: 8px; align-items: flex-end; margin: 4px 0 8px; }
+.reassign-fill label { display: flex; flex-direction: column; gap: 2px; }
+.manual-fills { margin: 6px 0; }
+.manual-fills summary { cursor: pointer; color: var(--muted); }

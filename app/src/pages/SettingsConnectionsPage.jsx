@@ -4,6 +4,7 @@ import {
   startConnectionOAuth,
   syncConnectionNow,
   revokeConnection,
+  connectAlpacaKeys,
 } from '../api/shellClient.js'
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
@@ -35,6 +36,97 @@ const SYNC_PROVIDERS = [
   },
 ]
 
+const ENV_LABEL = { alpaca_paper: 'Paper', alpaca_live: 'Live (read-only, allowlisted)' }
+const SYNC_STATE = {
+  idle: ['Waiting for first sync', 'muted'], syncing: ['Syncing…', 'muted'], ok: ['Synced', 'green'],
+  error: ['Sync error', 'red'], legacy: ['Connected before sync — reconnect to start', 'amber'],
+}
+const usd = (n) => (n == null ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))
+const when = (iso) => (iso ? new Date(iso).toLocaleString([], { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' }) : 'never')
+
+/** Slice 1: read-only fill sync from Alpaca with the user's own API keys (paper only unless allowlisted). */
+function AlpacaKeySync({ connections, environments, busyId, onSync, onRevoke, onConnected, setError, setMessage }) {
+  const conns = connections.filter((c) => c.provider === 'alpaca' && c.kind === 'sync' && c.status === 'active')
+  const [form, setForm] = useState({ apiKey: '', apiSecret: '', environment: environments[0] ?? 'alpaca_paper' })
+  const [saving, setSaving] = useState(false)
+  const [open, setOpen] = useState(false)
+  async function submit(e) {
+    e.preventDefault()
+    setSaving(true); setError(null); setMessage(null)
+    try {
+      const res = await connectAlpacaKeys(form)
+      setForm((f) => ({ ...f, apiKey: '', apiSecret: '' }))
+      setOpen(false)
+      onConnected(res)
+      setMessage('Alpaca connected. Fills sync within a minute during market hours, or click Refresh now.')
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setSaving(false)
+    }
+  }
+  return (
+    <div className="cd-connection-row cd-stack-3" data-testid="alpaca-key-sync">
+      <div className="cd-stack-2">
+        <div className="cd-row">
+          <strong>Alpaca (API keys)</strong>
+          <StatusBadge state={conns.length ? 'Connected' : 'Not connected'} tone={conns.length ? 'green' : 'muted'} />
+        </div>
+        <p className="cd-small cd-muted">Imports your fills, open positions and stop orders every 15–60 seconds while the market is open, plus one sweep before the open and one after the close. Paper accounts only for now.</p>
+        <p className="cd-small cd-muted">Alpaca keys can also place orders. CadenceDesk only ever reads with them, and stores them encrypted.</p>
+      </div>
+      {conns.map((c) => {
+        const [label, tone] = SYNC_STATE[c.sync?.status] ?? SYNC_STATE.idle
+        return (
+          <div key={c.id} className="cd-stack-2">
+            <div className="cd-row-wrap">
+              <span className="cd-small">{ENV_LABEL[c.environment] ?? c.environment}</span>
+              <StatusBadge state={label} tone={tone} />
+              <span className="cd-small cd-muted">Last synced {when(c.sync?.lastSyncedAt)}</span>
+              {c.sync?.lastError && <span className="cd-small cd-muted">({c.sync.lastError})</span>}
+            </div>
+            {c.sync?.account && (
+              <p className="cd-small">Equity <strong>{usd(c.sync.account.equity)}</strong> · Buying power <strong>{usd(c.sync.account.buyingPower)}</strong></p>
+            )}
+            <div className="cd-row-wrap">
+              {c.sync?.status !== 'legacy' && (
+                <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === c.id} onClick={() => onSync(c)}>Refresh now</button>
+              )}
+              <button type="button" className="cd-btn cd-btn-danger cd-btn-sm" disabled={busyId === c.id} onClick={() => onRevoke(c)}>Disconnect</button>
+            </div>
+          </div>
+        )
+      })}
+      {!open ? (
+        <div><button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => setOpen(true)}>{conns.length ? 'Replace keys' : 'Connect Alpaca paper'}</button></div>
+      ) : (
+        <form className="cd-stack-3" onSubmit={submit} aria-label="Connect Alpaca with API keys">
+          <label className="cd-field">
+            <span className="cd-field-label">API key ID</span>
+            <input className="cd-input" autoComplete="off" spellCheck={false} value={form.apiKey} onChange={(e) => setForm({ ...form, apiKey: e.target.value.trim() })} required />
+          </label>
+          <label className="cd-field">
+            <span className="cd-field-label">Secret key</span>
+            <input className="cd-input" type="password" autoComplete="off" value={form.apiSecret} onChange={(e) => setForm({ ...form, apiSecret: e.target.value.trim() })} required />
+          </label>
+          {environments.length > 1 && (
+            <label className="cd-field">
+              <span className="cd-field-label">Account</span>
+              <select className="cd-input" value={form.environment} onChange={(e) => setForm({ ...form, environment: e.target.value })}>
+                {environments.map((x) => <option key={x} value={x}>{ENV_LABEL[x] ?? x}</option>)}
+              </select>
+            </label>
+          )}
+          <div className="cd-row-wrap">
+            <button type="submit" className="cd-btn cd-btn-primary cd-btn-sm" disabled={saving || !form.apiKey || !form.apiSecret}>{saving ? 'Checking keys…' : 'Connect'}</button>
+            <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={() => setOpen(false)}>Cancel</button>
+          </div>
+        </form>
+      )}
+    </div>
+  )
+}
+
 function isExpiringSoon(iso) {
   if (!iso) return false
   return new Date(iso).getTime() - Date.now() <= 48 * 60 * 60 * 1000
@@ -48,7 +140,9 @@ export function SettingsConnectionsPage() {
   const [busyId, setBusyId] = useState(null)
 
   const connections = Array.isArray(data?.connections) ? data.connections : Array.isArray(data) ? data : []
-  const byProvider = (id) => connections.find((c) => c.provider === id && c.status === 'active')
+  // Key-sync rows (Alpaca API keys) have their own card; the provider rows are the OAuth connections.
+  const byProvider = (id) => connections.find((c) => c.provider === id && c.status === 'active' && !(c.provider === 'alpaca' && c.kind === 'sync'))
+  const keyEnvironments = data?.keySync?.alpaca?.environments ?? ['alpaca_paper']
 
   async function onConnect(provider) {
     setBusyId(provider)
@@ -70,8 +164,13 @@ export function SettingsConnectionsPage() {
     setMessage(null)
     setError(null)
     try {
-      await syncConnectionNow(conn.id)
-      setMessage(`Fill sync requested for ${conn.provider}.`)
+      const res = await syncConnectionNow(conn.id)
+      if (res?.connection) {
+        setData((prev) => ({ ...(prev ?? {}), connections: (prev?.connections ?? []).map((c) => (c.id === conn.id ? res.connection : c)) }))
+      }
+      if (res?.throttled) setMessage('Synced a moment ago — try again in a few seconds.')
+      else if (res && res.ok === false) setError(`Sync failed (${res.error ?? 'unknown'}). Check your keys or try again.`)
+      else setMessage(res?.imported ? `Imported ${res.imported} new fill${res.imported === 1 ? '' : 's'}.` : 'Up to date — no new fills.')
     } catch (err) {
       setError(err.message)
     } finally {
@@ -87,7 +186,7 @@ export function SettingsConnectionsPage() {
       await revokeConnection(conn.id)
       setData((prev) => {
         const list = Array.isArray(prev?.connections) ? prev.connections : Array.isArray(prev) ? prev : []
-        return { connections: list.map((c) => (c.id === conn.id ? { ...c, status: 'disconnected' } : c)) }
+        return { ...(prev ?? {}), connections: list.map((c) => (c.id === conn.id ? { ...c, status: 'disconnected' } : c)) }
       })
       setMessage(`Disconnected ${conn.provider}. Tokens cleared and live stream closed.`)
     } catch (err) {
@@ -155,7 +254,7 @@ export function SettingsConnectionsPage() {
         />
 
         <div className="cd-note cd-stack-2">
-          <p>Read-only access in version 1. No live brokerage orders can be placed, modified, or cancelled.</p>
+          <p>Read-only access in version 1. CadenceDesk places, modifies and cancels no orders.</p>
           <p>We never see or store your broker password. OAuth tokens are encrypted at rest and isolated to your account.</p>
           <p>Quotes from your connection are never pooled or shared with other users.</p>
         </div>
@@ -177,6 +276,8 @@ export function SettingsConnectionsPage() {
 
         <section className="cd-section cd-stack-2" aria-labelledby="sync-heading">
           <h2 id="sync-heading" className="cd-section-title">Read-only fill sync</h2>
+          {!loading && data && <AlpacaKeySync connections={connections} environments={keyEnvironments} busyId={busyId} onSync={onSync} onRevoke={onRevoke}
+            onConnected={(res) => (res?.connections ? setData(res) : reload())} setError={setError} setMessage={setMessage} />}
           {SYNC_PROVIDERS.map((p) => renderProvider(p, true))}
         </section>
       </div>

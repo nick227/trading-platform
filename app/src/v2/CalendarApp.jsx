@@ -105,6 +105,19 @@ export function CalendarApp() {
       await postV2(`/v2/events/${eventId}/stop`, body)
       await reloadAll()
     },
+    // Slice 1 read-only broker sync.
+    async brokerRefresh() {
+      await postV2('/v2/broker/refresh', {})
+      await reloadAll()
+    },
+    async reassignFill(fillId, eventId) {
+      await postV2(`/v2/broker/fills/${encodeURIComponent(fillId)}/reassign`, { eventId })
+      await reloadAll()
+    },
+    async mentalStop(positionId) {
+      await postV2(`/v2/broker/positions/${encodeURIComponent(positionId)}/mental-stop`, {})
+      await reloadAll()
+    },
     // L4: the user's own blocks and the Unscheduled tray.
     async createIdea(body) {
       await postV2('/v2/events', body)
@@ -202,7 +215,8 @@ export function CalendarApp() {
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
         symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
-        alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert} />
+        alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert}
+        onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})} />
       <div className="columns">
         <aside className="left" aria-label="Calendar and Ask AI">
           {view === 'schedule' && (

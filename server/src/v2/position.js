@@ -7,13 +7,22 @@
 const at = (f) => new Date(f.filledAt).getTime()
 
 /**
+ * Fills that count toward positions, P&L, risk, Review and the process dots. Two kinds never do (Slice 1):
+ * a manual fill superseded by the broker's own record, and a broker short or pre-existing holding the long-only
+ * desk can't track ("short — not tracked", "untracked exit"). Pure.
+ */
+export const UNTRACKED_MATCH = Object.freeze(['short_untracked', 'untracked_exit'])
+export const isTrackedFill = (f) => !f?.supersededById && !UNTRACKED_MATCH.includes(f?.matchStatus)
+export const trackedFills = (fills = []) => (fills ?? []).filter(isTrackedFill)
+
+/**
  * Held, partly sold, or closed. Fields kept from the single-fill version:
  *   qty (shares bought in total), buy (average buy), sell (average sale, only once closed), boughtAt, soldAt (last
  *   sale, only once closed), pnlCents (only once closed), r (only once closed).
  * Added for scale-outs: openQty, soldQty, avgSell, realizedCents, realizedR, lastSoldAt, closed, buys, sells.
  */
 export function positionOf(fills = [], entry = null, stop = null) {
-  const ordered = [...(fills ?? [])].sort((a, b) => at(a) - at(b))
+  const ordered = trackedFills(fills).sort((a, b) => at(a) - at(b))
   const buys = ordered.filter((f) => f.side === 'buy')
   if (!buys.length) return null
   let held = 0; let cost = 0; let bought = 0; let buyValue = 0
