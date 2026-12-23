@@ -59,8 +59,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .error { color: var(--coral); margin: 0; }
 
 /* ── Shell ───────────────────────────────────────────────── */
-.app { display: grid; grid-template-rows: 60px 1fr; height: 100%; min-height: 640px; }
-.topbar { display: flex; align-items: center; gap: 12px; padding: 0 20px; border-bottom: 1px solid var(--line); }
+.app { display: grid; grid-template-rows: auto 1fr; height: 100%; min-height: 640px; }
+.topbar-wrap { display: flex; flex-direction: column; min-width: 0; }
+.topbar { display: flex; align-items: center; gap: 12px; min-height: 60px; padding: 0 20px; border-bottom: 1px solid var(--line); }
 .brand { font-size: 20px; font-weight: 700; letter-spacing: -0.01em; margin-right: 24px; }
 .segmented { display: flex; background: var(--panel-2); border: 1px solid var(--line); border-radius: var(--radius); padding: 3px; }
 .segmented button { border: 0; background: transparent; padding: 5px 14px; border-radius: var(--radius); color: var(--muted); }
@@ -689,6 +690,10 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .unread-count { display: inline-flex; align-items: center; justify-content: center; margin-left: 5px; min-width: 17px; height: 17px; padding: 0 5px; border-radius: var(--radius); background: var(--amber); color: var(--bg); font-size: 10.5px; font-weight: 700; font-variant-numeric: tabular-nums; }
 .alert-drawer { width: min(360px, 90vw); max-height: 420px; overflow: auto; padding: 10px; gap: 8px; }
 .alert-drawer-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding-bottom: 6px; border-bottom: 1px solid var(--line-soft); font-size: 13px; }
+.alert-drawer-head-actions { display: inline-flex; align-items: center; gap: 6px; }
+.sound-toggle-btn { display: inline-flex; align-items: center; justify-content: center; width: 32px; height: 32px; padding: 0; color: var(--muted); }
+.sound-toggle-btn:hover, .sound-toggle-btn:focus-visible { color: var(--text); }
+.sound-toggle-btn.is-muted { color: var(--coral); }
 .alert-empty { margin: 4px 0; }
 .alert-history-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
 .alert-history-item { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel-2); }
