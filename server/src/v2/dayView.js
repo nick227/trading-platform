@@ -15,6 +15,8 @@ import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
+import { executionMode } from './execution/ExecutionAdapter.js'
+import { paperOrderView } from './execution/paper.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
 import { groupBy, indexBy } from './group.js'
 
@@ -232,9 +234,19 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
       coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue }
     return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: planStop(p.eventId) }) : null }
   })
+  const paperExecutionEnabled = executionMode().mode === 'paper' && conn.environment === 'alpaca_paper'
+  const paperRows = prisma.brokerOrder?.findMany && conn.environment === 'alpaca_paper'
+    ? await prisma.brokerOrder.findMany({
+        where: { userId, session: todaySession(now), mode: 'paper', leg: 'entry' },
+        orderBy: { createdAt: 'desc' },
+        take: 25,
+      })
+    : []
   return {
     connected: true, provider: 'alpaca', environment: conn.environment, syncStatus: conn.syncStatus ?? 'idle',
     lastSyncedAt: conn.lastSyncedAt ?? null, lastError: conn.lastError ?? null,
+    paperExecutionEnabled,
+    paperOrders: paperRows.map(paperOrderView),
     account: snap ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) } : null,
     positions,
   }

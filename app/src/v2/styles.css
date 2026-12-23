@@ -961,3 +961,5 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .weekly-review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .weekly-review-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
 .weekly-review-win { margin: 2px 0 0; }
+.paper-order-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--buy); }
+.paper-order-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel-2); }

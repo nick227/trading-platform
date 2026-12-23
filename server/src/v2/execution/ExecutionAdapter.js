@@ -44,7 +44,12 @@ export function executionMode(env = process.env) {
   if (!enabled) return { mode: 'off', requested, reason: 'EXECUTION_OFF' }
   if (requested === 'shadow') return { mode: 'shadow', requested, reason: null }
   if (requested === 'live') return { mode: 'off', requested, reason: 'LIVE_DISABLED' }
-  if (requested === 'paper') return { mode: 'off', requested, reason: 'PAPER_NOT_AVAILABLE' }
+  if (requested === 'paper') {
+    const paperArmed = String(env.V2_PAPER_EXECUTION_ENABLED ?? '').toLowerCase() === 'true'
+    return paperArmed
+      ? { mode: 'paper', requested, reason: null }
+      : { mode: 'off', requested, reason: 'PAPER_NOT_AVAILABLE' }
+  }
   return { mode: 'off', requested, reason: 'EXECUTION_OFF' }
 }
 

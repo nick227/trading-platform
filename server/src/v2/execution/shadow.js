@@ -81,7 +81,7 @@ export async function loadGateContext(prisma, { userId, eventId, intent, now = n
   }
 }
 
-async function openTradeRiskCents(tx, { userId, session, profile, day }) {
+export async function openTradeRiskCents(tx, { userId, session, profile, day }) {
   const events = await tx.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: 'in_trade' }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
   if (!events.length) return 0
   const fills = await tx.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } })

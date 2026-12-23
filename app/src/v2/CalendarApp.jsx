@@ -252,6 +252,18 @@ export function CalendarApp() {
       await postV2(`/v2/broker/positions/${encodeURIComponent(positionId)}/mental-stop`, {})
       await reloadAll()
     },
+    async submitPaperOrder(eventId, planVersion) {
+      if (sampleMode) { notifySampleReadOnly(); return null }
+      const r = await postV2('/v2/execution/one-click', { planId: eventId, planVersion })
+      await reloadAll()
+      return r
+    },
+    async cancelPaperOrder(brokerOrderId) {
+      if (sampleMode) { notifySampleReadOnly(); return null }
+      const r = await postV2('/v2/execution/paper/cancel', { brokerOrderId })
+      await reloadAll()
+      return r
+    },
     // L4: the user's own blocks and the Unscheduled tray.
     async createIdea(body) {
       if (sampleMode) { notifySampleReadOnly(); return }
