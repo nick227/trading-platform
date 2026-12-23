@@ -6,16 +6,27 @@ import jwt from '@fastify/jwt'
 import cookie from '@fastify/cookie'
 
 const users = new Map()
-vi.mock('../../src/loaders/prisma.js', async () => ({
-  default: {
+vi.mock('../../src/loaders/prisma.js', async () => {
+  const db = {
     user: {
       // MariaDB's default collation compares emails case-insensitively; mirror that.
-      findUnique: async ({ where }) => [...users.values()].find((u) => u.email.toLowerCase() === where.email.toLowerCase()) ?? null,
-      create: async ({ data }) => { const u = { id: `u${users.size + 1}`, ...data }; users.set(u.id, u); return u },
+      findUnique: async ({ where }) => [...users.values()].find((u) => (where.email ? u.email.toLowerCase() === where.email.toLowerCase() : u.id === where.id)) ?? null,
+      create: async ({ data }) => {
+        const { subscription, ...rest } = data
+        const u = { id: `u${users.size + 1}`, createdAt: new Date(), ...rest, subscription: subscription?.create ?? null }
+        users.set(u.id, u)
+        return u
+      },
     },
+    riskProfile: { create: async () => ({}) },
+    userPreference: { create: async () => ({}) },
+    userWatchlistItem: { createMany: async () => ({ count: 10 }) },
+    waitlistEntry: { updateMany: async () => ({ count: 0 }) },
     session: (await import('../support/authFixture.js')).fixtureSessionModel,
-  },
-}))
+  }
+  db.$transaction = async (fn) => fn(db)
+  return { default: db }
+})
 
 const { default: authRoutes } = await import('../../src/routes/auth.js')
 const { AuthThrottle, LIMITS, trustProxyFromEnv } = await import('../../src/middleware/authThrottle.js')
@@ -104,10 +115,9 @@ describe('login throttling behind the trusted Railway hops (TRUST_PROXY=2)', () 
 
 describe('registration throttling', () => {
   let app
-  // The old open /register is off unless ALLOW_OPEN_REGISTRATION=true (CadenceDesk signs up by invite).
-  beforeAll(async () => { process.env.ALLOW_OPEN_REGISTRATION = 'true'; app = await build({ trustProxy: false }) })
-  afterAll(() => { delete process.env.ALLOW_OPEN_REGISTRATION; return app.close() })
-  const register = (email) => app.inject({ method: 'POST', url: '/api/auth/register', payload: { email, password: 'Pass-word-1', fullName: 'N' }, remoteAddress: '10.0.0.5' })
+  beforeAll(async () => { app = await build({ trustProxy: false }) })
+  afterAll(() => app.close())
+  const register = (email) => app.inject({ method: 'POST', url: '/api/auth/register', payload: { email, password: 'Pass-word-12', fullName: 'N', acceptedDisclosures: true }, remoteAddress: '10.0.0.5' })
 
   it('limits repeated attempts for one email, not sign-ups in general', { timeout: 30_000 }, async () => {
     expect((await register('new@example.test')).statusCode).toBe(201)

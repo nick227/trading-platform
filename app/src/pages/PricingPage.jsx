@@ -19,10 +19,10 @@ export function PricingPage() {
         <section className="cd-section cd-split-two" aria-label="Plans">
           <div className="cd-stack-6">
             <div className="cd-stack-2">
-              <p className="cd-label-mono">Closed beta · Invite only</p>
+              <p className="cd-label-mono">Closed beta</p>
               <p className="cd-price-figure">$0 / month</p>
               <p className="cd-small cd-muted">
-                Open to the first {BRAND.betaCohortRange} active US stock and ETF day traders.
+                Free during beta. Create an account to open the desk.
               </p>
             </div>
             <div className="cd-stack-3">
@@ -32,8 +32,8 @@ export function PricingPage() {
               </p>
             </div>
             <div>
-              <Link to="/request-access" className="cd-btn cd-btn-primary">
-                Request access
+              <Link to="/signup" className="cd-btn cd-btn-primary">
+                Create account
               </Link>
             </div>
           </div>

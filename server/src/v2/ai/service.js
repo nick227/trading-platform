@@ -7,6 +7,7 @@ import { alpacaBarsFetcher, pastFiveSessionMoves } from '../chart.js'
 import { proposalProblem } from './desk.js'
 import { readDeskBrief } from './reads.js'
 import { planFromIdea, editBlock, EventError } from '../events.js'
+import { loadSharedIexAccess } from '../sharedIex.js'
 
 const ACTIONS = new Set(['chat', 'desk_view', 'news'])
 
@@ -30,7 +31,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
   const text = String(message ?? '').trim().slice(0, 2000)
   if (action === 'chat' && !text) throw Object.assign(new Error('Write a message first'), { statusCode: 400 })
   deps.governor.assertEnabled()
-  const day = await loadDay(prisma, { userId, session, now: deps.now?.() ?? new Date() })
+  const day = await loadDay(prisma, { userId, session, now: deps.now?.() ?? new Date(), sharedIex: await loadSharedIexAccess(prisma, userId) })
   const prior = await prisma.aiDeskTurn.findMany({ where: { userId, session }, orderBy: { createdAt: 'desc' }, take: 6 })
   const history = prior.reverse().filter((t) => t.action === 'chat').map((t) => ({ message: t.message, replyText: replyText(t.reply) }))
   const stances = await currentStances(prisma, { userId, session })
@@ -95,7 +96,7 @@ export async function decideProposal(prisma, { userId, turnId, decision, now = n
     return { proposal: reply.proposal }
   }
   if (decision !== 'apply') throw Object.assign(new Error('decision must be apply or ignore'), { statusCode: 400 })
-  const day = await loadDay(prisma, { userId, session: t.session, now })
+  const day = await loadDay(prisma, { userId, session: t.session, now, sharedIex: await loadSharedIexAccess(prisma, userId) })
   const brief = readDeskBrief(day)
   const open = new Map([...brief.ideas, ...brief.trades].map((i) => [i.id, i]))
   const asRaw = { idea_id: p.idea_id, entry: p.after.entry, stop: p.after.stop, goal: p.after.goal, window_end_ct: p.after.window_end_ct ?? null }

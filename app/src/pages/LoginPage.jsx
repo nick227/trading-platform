@@ -73,7 +73,7 @@ export function LoginPage() {
   }
 
   return (
-    <AuthLayout topLink={{ to: '/request-access', label: 'Request access' }}>
+    <AuthLayout topLink={{ to: '/signup', label: 'Create account' }}>
       <div className="cd-container-420 cd-stack-6">
         <header className="cd-stack-2">
           <p className="cd-label-mono">{challengeToken ? 'Two-factor check' : 'Account'}</p>
@@ -147,7 +147,7 @@ export function LoginPage() {
             </button>
             <div className="cd-auth-footer-links">
               <Link to="/forgot-password" className="cd-link">Reset password</Link>
-              <Link to="/signup" className="cd-link">Have an invite code?</Link>
+              <Link to="/signup" className="cd-link">Create account</Link>
             </div>
           </form>
         )}

@@ -26,7 +26,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
   const createdUserIds = []
 
   beforeAll(async () => {
-    process.env.ALLOW_OPEN_REGISTRATION = 'true' // this suite exercises the legacy open /register
+    process.env.SKIP_EMAIL_VERIFICATION = 'true'
     app = Fastify()
     await app.register(cookie)
     await app.register(jwt, {
@@ -41,7 +41,7 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
   })
 
   afterAll(async () => {
-    delete process.env.ALLOW_OPEN_REGISTRATION
+    delete process.env.SKIP_EMAIL_VERIFICATION
     for (const uid of createdUserIds) {
       await prisma.aiUsageCall.deleteMany({ where: { botId: `bot_personal_ai_${uid}` } }).catch(() => {})
       await prisma.aiUsageBucket.deleteMany({ where: { id: { startsWith: `user_trader:${uid}:` } } }).catch(() => {})
@@ -64,7 +64,8 @@ describe('MR 2 — Default Simulated Paper Portfolio & Personal AI Trader', () =
       payload: {
         email: uniqueEmail,
         password: 'StrongPassword!123',
-        fullName: 'Lazy Investor'
+        fullName: 'Lazy Investor',
+        acceptedDisclosures: true
       }
     })
     expect(regRes.statusCode).toBe(201)

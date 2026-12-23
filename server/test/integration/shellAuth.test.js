@@ -27,12 +27,17 @@ const PASSWORD = 'correct-horse-battery'
 const NEW_PASSWORD = 'another-long-password'
 
 beforeAll(async () => {
+  process.env.SKIP_EMAIL_VERIFICATION = 'false'
   h.db = createMemoryPrisma()
   app = await createApp()
   await registerRoutes(app)
   await app.ready()
 })
-afterAll(async () => { await app.close() })
+afterAll(async () => {
+  delete process.env.SKIP_EMAIL_VERIFICATION
+  delete process.env.ALLOW_OPEN_REGISTRATION
+  return app.close()
+})
 beforeEach(() => {
   h.db.reset()
   h.outbox.length = 0
@@ -153,7 +158,7 @@ describe('sessions: JWT sid + Session row', () => {
   })
 })
 
-describe('invite-gated signup', () => {
+describe('signup', () => {
   it('validate says valid/invalid only, never the note or uses', async () => {
     await h.db.inviteCode.create({ data: { code: 'CD-GOOD-0001', maxUses: 3, usesCount: 1, note: 'secret cohort' } })
     const ok = await call('GET', '/api/auth/invites/validate?code=cd-good-0001')
@@ -214,12 +219,39 @@ describe('invite-gated signup', () => {
     expect((await h.db.inviteCode.findUnique({ where: { code: 'CD-TEST-0001' } })).usesCount).toBe(0)
   })
 
-  it('needs a 12-character password and the disclosure checkbox; the old open /register is off', async () => {
+  it('needs a 12-character password and the disclosure checkbox', async () => {
     await seedInvite()
     expect((await call('POST', '/api/auth/signup', { payload: signupBody({ password: 'short-pass1' }) })).json().error.code).toBe('PASSWORD_WEAK')
     expect((await call('POST', '/api/auth/signup', { payload: signupBody({ acceptedDisclosures: false }) })).json().error.code).toBe('DISCLOSURES_REQUIRED')
-    const reg = await call('POST', '/api/auth/register', { payload: { email: 'x@example.test', password: PASSWORD, fullName: 'X' } })
+  })
+
+  it('creates a self-serve account without an invite and keeps shared IEX off', async () => {
+    const res = await call('POST', '/api/auth/signup', { payload: signupBody({ inviteCode: undefined, email: 'open@example.test' }) })
+    expect(res.statusCode).toBe(201)
+    const user = await h.db.user.findUnique({ where: { email: 'open@example.test' } })
+    expect(user.inviteCodeId).toBeNull()
+    expect(user.sharedIexFeed).toBe(false)
+  })
+
+  it('ALLOW_OPEN_REGISTRATION=false pauses signup without an invite and still allows /register to 403', async () => {
+    process.env.ALLOW_OPEN_REGISTRATION = 'false'
+    const closed = await call('POST', '/api/auth/signup', { payload: signupBody({ inviteCode: '', email: 'paused@example.test' }) })
+    expect(closed.statusCode).toBe(403)
+    expect(closed.json().error.code).toBe('REGISTRATION_CLOSED')
+    const reg = await call('POST', '/api/auth/register', { payload: { email: 'x@example.test', password: PASSWORD, fullName: 'X', acceptedDisclosures: true } })
     expect(reg.statusCode).toBe(403)
+    delete process.env.ALLOW_OPEN_REGISTRATION
+  })
+
+  it('SKIP_EMAIL_VERIFICATION leaves a new account usable without a confirmation email', async () => {
+    process.env.SKIP_EMAIL_VERIFICATION = 'true'
+    const res = await call('POST', '/api/auth/signup', { payload: signupBody({ inviteCode: '', email: 'skip@example.test' }) })
+    expect(res.statusCode).toBe(201)
+    expect(res.json().emailVerifiedAt).toEqual(expect.any(String))
+    expect(h.outbox).toEqual([])
+    const cookie = cookieOf(res)
+    expect((await call('GET', '/api/v2/events/archived', { cookie })).statusCode).toBe(200)
+    process.env.SKIP_EMAIL_VERIFICATION = 'false'
   })
 })
 

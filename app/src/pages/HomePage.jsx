@@ -18,8 +18,8 @@ export function HomePage() {
           <p className="cd-note cd-home-note">
             Plan your trades before the open and track whether you followed your rules. No trade recommendations.
           </p>
-          <Link to="/request-access" className="cd-btn cd-btn-primary">
-            Request access
+          <Link to="/signup" className="cd-btn cd-btn-primary">
+            Create account
           </Link>
         </div>
         <div className="cd-home-visual">

@@ -11,6 +11,8 @@ import { AuthError, checkPassword, looksLikeEmail, normalizeEmail, randomToken, 
 import { redeemInvite } from './invites.js'
 import { revokeAllSessions } from './sessions.js'
 import { sendEmail, templates } from './email.js'
+import { emailIsVerified, openRegistrationEnabled, skipEmailVerification } from './betaFlags.js'
+import { userMayUseSharedIex } from '../../v2/sharedIex.js'
 
 const MIN = 60_000
 const HOUR = 60 * MIN
@@ -40,7 +42,7 @@ export function userView(user) {
     status: user.status || 'active',
     plan: user.subscription?.plan,
     subscriptionStatus: user.subscription?.status,
-    emailVerifiedAt: iso(user.emailVerifiedAt),
+    emailVerifiedAt: iso(user.emailVerifiedAt) ?? (emailIsVerified(user) ? iso(user.createdAt ?? new Date()) : null),
     onboardingCompletedAt: iso(user.onboardingCompletedAt),
     welcomeDismissedAt: iso(user.welcomeDismissedAt),
     twoFactorEnabled: Boolean(user.twoFactorEnabled),
@@ -110,14 +112,14 @@ export async function resendVerification(db, user, { now = new Date(), mail = se
 // ── Signup ───────────────────────────────────────────────────────────────────
 
 /**
- * POST /api/auth/signup. One transaction: take an invite use (row-locked), check the email, create the
- * user with a 90-day beta subscription and default desk settings. The caller then signs the user in and
- * sends the verification email.
+ * POST /api/auth/signup. Invite is optional while open registration is on. Creates a 90-day beta
+ * subscription and default desk settings. Shared IEX stays off unless the email is allowlisted.
  */
-export async function signupWithInvite(db, body = {}, { now = new Date() } = {}) {
+export async function signupAccount(db, body = {}, { now = new Date(), env = process.env } = {}) {
   const email = normalizeEmail(body.email)
   const fullName = String(body.fullName ?? '').trim().slice(0, 120)
   const password = String(body.password ?? '')
+  const inviteCode = String(body.inviteCode ?? '').trim()
   if (!fullName) throw new AuthError('Enter your full name.', 'NAME_REQUIRED', 400)
   if (!looksLikeEmail(email)) throw new AuthError('Enter a valid email address.', 'EMAIL_INVALID', 400)
   const weak = checkPassword(password)
@@ -125,13 +127,16 @@ export async function signupWithInvite(db, body = {}, { now = new Date() } = {})
   if (body.acceptedDisclosures !== true) {
     throw new AuthError('Please acknowledge the terms and non-advisory notice before continuing.', 'DISCLOSURES_REQUIRED', 400)
   }
+  if (!inviteCode && !openRegistrationEnabled(env)) {
+    throw new AuthError('Sign-up is paused. Use an invite code or try again later.', 'REGISTRATION_CLOSED', 403)
+  }
   const displayTimezone = validZone(body.displayTimezone) ? body.displayTimezone : 'America/Chicago'
-  // Hash before the transaction: bcrypt takes ~250 ms and must not hold the invite row lock.
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST)
+  const verifiedAt = skipEmailVerification(env) ? now : null
 
   try {
     return await db.$transaction(async (tx) => {
-      const invite = await redeemInvite(tx, body.inviteCode, now)
+      const invite = inviteCode ? await redeemInvite(tx, inviteCode, now) : null
       if (await tx.user.findUnique({ where: { email } })) {
         throw new AuthError('An account with this email already exists. Sign in instead.', 'EMAIL_TAKEN', 409)
       }
@@ -142,9 +147,10 @@ export async function signupWithInvite(db, body = {}, { now = new Date() } = {})
           fullName,
           role: 'user',
           status: 'active',
-          inviteCodeId: invite.id,
-          emailVerifiedAt: null,
+          inviteCodeId: invite?.id ?? null,
+          emailVerifiedAt: verifiedAt,
           onboardingCompletedAt: null,
+          sharedIexFeed: userMayUseSharedIex({ email, role: 'user', sharedIexFeed: false }, env),
           subscription: { create: { status: 'ACTIVE', plan: 'BETA', endsAt: new Date(now.getTime() + BETA_DAYS * 24 * HOUR) } },
         },
         include: { subscription: true },
@@ -161,10 +167,12 @@ export async function signupWithInvite(db, body = {}, { now = new Date() } = {})
   }
 }
 
+export const signupWithInvite = signupAccount
+
 // ── Onboarding ───────────────────────────────────────────────────────────────
 
 export async function completeOnboarding(db, user, { now = new Date() } = {}) {
-  if (!user.emailVerifiedAt) throw new AuthError('Verify your email first.', 'EMAIL_UNVERIFIED', 403)
+  if (!emailIsVerified(user)) throw new AuthError('Verify your email first.', 'EMAIL_UNVERIFIED', 403)
   if (user.onboardingCompletedAt) return user
   return db.user.update({ where: { id: user.id }, data: { onboardingCompletedAt: now }, include: { subscription: true } })
 }

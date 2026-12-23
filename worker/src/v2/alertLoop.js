@@ -4,6 +4,7 @@ import { step, stateFromHistory } from '../../../server/src/v2/alerts.js'
 import { MOVING_LEVEL_SETUPS } from '../../../server/src/v2/events.js'
 import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
+import { userMayUseSharedIex } from '../../../server/src/v2/sharedIex.js'
 
 const CLOSE_OUT_DEFAULT_MIN = 5
 const CLOSE_OUT_WARNING_MS = 10 * 60_000
@@ -47,6 +48,9 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const profiles = userIds.length && prisma.riskProfile?.findMany
       ? new Map((await prisma.riskProfile.findMany({ where: { userId: { in: userIds } }, select: { userId: true, closeOutMinutesBeforeClose: true } })).map((p) => [p.userId, p.closeOutMinutesBeforeClose]))
       : new Map()
+    const iexAccess = userIds.length && prisma.user?.findMany
+      ? new Map((await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, role: true, sharedIexFeed: true } })).map((u) => [u.id, userMayUseSharedIex(u)]))
+      : null
     const next = new Map()
     for (const e of events) {
       const v = e.versions[0]
@@ -55,7 +59,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
       next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, held: e.state === 'in_trade', session: e.session,
         entry: n(v.entryPrice), stop: n(v.stopPrice), goal: n(v.goalPrice), holdThroughClose: v.holdThroughClose,
         triggerMode: v.triggerMode, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, startBufferAt: v.startBufferAt,
-        closeOutMin: profiles.get(e.userId) ?? CLOSE_OUT_DEFAULT_MIN })
+        closeOutMin: profiles.get(e.userId) ?? CLOSE_OUT_DEFAULT_MIN, iex: !iexAccess || iexAccess.get(e.userId) !== false })
     }
     // A block the user reports holding is triggered by definition, even if our checker never saw the cross.
     const fresh = [...next.keys()].filter((id) => !states.has(id) || (next.get(id).held && states.get(id).phase === 'armed'))
@@ -96,7 +100,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     // A polled (DELAYED) price is never live: it can't fire a trigger on its own (L7).
     const live = !obs.delayed && ageMs <= LIVE_MAX_AGE_MS + (obs.kind === 'bar' ? 60_000 : 0)
     if (live) lastObsAt.set(obs.symbol, now().getTime())
-    const mine = [...blocks.values()].filter((b) => b.symbol === obs.symbol)
+    const mine = [...blocks.values()].filter((b) => b.iex && b.symbol === obs.symbol)
     if (!mine.length) return
     enqueue(async () => { for (const b of mine) await apply(b, { ...obs, live }) })
   }
@@ -106,7 +110,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const at = now()
     enqueue(async () => {
       for (const b of blocks.values()) {
-        await apply(b, { kind: 'tick', at, live: true })
+        if (b.iex) await apply(b, { kind: 'tick', at, live: true })
         // Still holding at close-out (2:55 PM CT on a normal day): remind once, alerts-only.
         const closeOutAt = closeOutFor(b.session, b.closeOutMin)
         // Ten minutes before close-out: one quiet warning (L9). Skipped when close-out has already passed.
@@ -122,7 +126,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
         }
         const last = lastObsAt.get(b.symbol)
         const stale = last == null || at.getTime() - last > STALE_AFTER_MS
-        if (stale) await apply(b, { kind: 'trade', price: null, at, live: false })
+        if (b.iex && stale) await apply(b, { kind: 'trade', price: null, at, live: false })
       }
     })
   }

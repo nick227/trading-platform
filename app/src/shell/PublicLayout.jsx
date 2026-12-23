@@ -76,8 +76,8 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
                 <button type="button" className="cd-btn cd-btn-ghost" onClick={goSignIn}>
                   Sign in
                 </button>
-                <Link to="/request-access" className="cd-btn cd-btn-primary">
-                  Request access
+                <Link to="/signup" className="cd-btn cd-btn-primary">
+                  Create account
                 </Link>
               </>
             )}
@@ -121,11 +121,11 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
                 Sign in
               </button>
               <Link
-                to="/request-access"
+                to="/signup"
                 className="cd-btn cd-btn-primary"
                 onClick={() => setMenuPath(null)}
               >
-                Request access
+                Create account
               </Link>
             </>
           )}

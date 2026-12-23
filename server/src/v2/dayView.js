@@ -14,6 +14,7 @@ import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { sweepStaleDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
+import { stripLiveIexFromDay } from './sharedIex.js'
 
 export { RISK_DEFAULTS }
 
@@ -49,7 +50,7 @@ export function riskBudget(profile, day) {
   }
 }
 
-export async function loadDay(prisma, { userId, session, now = new Date(), loadEarnings = universeEarnings }) {
+export async function loadDay(prisma, { userId, session, now = new Date(), loadEarnings = universeEarnings, sharedIex = true }) {
   const cal = simulationSession(session)
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
@@ -123,7 +124,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     risk.profileRiskPerTradeCents = risk.riskPerTradeCents
     risk.riskPerTradeCents = ritual.riskOverrideCents
   }
-  return {
+  const dayView = {
     session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
     marketOpen,
@@ -150,6 +151,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       sitOutBandsPlaced: ritual.sitOutBandsPlaced, readiness: ritual.readiness, riskOverrideCents: ritual.riskOverrideCents,
       eveningCompletedAt: ritual.eveningCompletedAt, eveningSkippedAt: ritual.eveningSkippedAt ?? null } : null,
   }
+  return sharedIex ? dayView : stripLiveIexFromDay(dayView)
 }
 
 export async function loadMonth(prisma, { userId, month, now = new Date(), loadEarnings = universeEarnings }) {

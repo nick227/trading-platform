@@ -12,7 +12,6 @@ import { DisclosuresPage } from './pages/DisclosuresPage.jsx'
 import { TermsPage } from './pages/TermsPage.jsx'
 import { PrivacyPage } from './pages/PrivacyPage.jsx'
 import { StatusPage } from './pages/StatusPage.jsx'
-import { RequestAccessPage } from './pages/RequestAccessPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
@@ -66,7 +65,7 @@ export function AppRoutes() {
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/status" element={<StatusPage />} />
-      <Route path="/request-access" element={<RequestAccessPage />} />
+      <Route path="/request-access" element={<Navigate to="/signup" replace />} />
       <Route path="/profiles/:handle" element={<MemberProfilePage />} />
 
       {/* Auth & onboarding */}
