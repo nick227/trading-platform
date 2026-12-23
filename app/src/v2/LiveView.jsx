@@ -82,13 +82,68 @@ function TickerTabs({ day, ticker, onTicker }) {
 
 const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
 
+/** Plain-language summary of Alpha Engine's multi-session backdrop (range + base rate + regime). */
+function aeBackdropView({ sym, aeContext, aeError, aeLoading }) {
+  const covered = !(sym && (sym.tier ? sym.tier !== 'core' : sym.earningsChecked === false))
+    && aeContext?.covered !== false
+    && aeContext?.status !== 'not_covered'
+  if (!covered) {
+    return { main: 'Not checked · Core 10 only', sub: null, title: 'Alpha Engine backdrop covers the core 10 symbols only' }
+  }
+  if (aeLoading && !aeContext && !aeError) {
+    return { main: '—', sub: null, title: 'Loading Alpha Engine multi-session backdrop' }
+  }
+  if (aeError || aeContext?.status === 'unavailable') {
+    return {
+      main: 'Couldn’t check',
+      sub: aeContext?.reason === 'timeout' ? 'Timed out' : null,
+      title: 'Alpha Engine multi-session backdrop couldn’t be reached right now',
+    }
+  }
+  if (!aeContext) {
+    return { main: '—', sub: null, title: 'Alpha Engine multi-session backdrop (validated range and historical base rate)' }
+  }
+  const pr = aeContext.priceRange
+  const br = aeContext.baseRate
+  const reg = aeContext.regime
+  if (!pr && !br && !reg) {
+    return { main: 'Couldn’t check', sub: null, title: 'Alpha Engine multi-session backdrop has no data for this session' }
+  }
+  let main
+  let sub = null
+  if (pr?.lower80 != null && pr?.upper80 != null) {
+    main = `5d 80%: ${price(pr.lower80)} – ${price(pr.upper80)}`
+    if (br?.pctUp != null) sub = `Base rate: ${br.pctUp}% up (5d, n=${br.episodes})`
+    else if (br?.insufficient) sub = `Base rate: low sample (n=${br.episodes})`
+    else if (reg?.label) sub = `Regime: ${reg.label}`
+    else if (pr.width80Pct != null) sub = `±${(pr.width80Pct / 2).toFixed(1)}% width`
+  } else if (br?.pctUp != null) {
+    main = `Base rate: ${br.pctUp}% up (5d)`
+    sub = `n=${br.episodes}${reg?.label ? ` · ${reg.label}` : ''}`
+  } else if (br?.insufficient) {
+    main = `Low sample (n=${br.episodes})`
+    sub = reg?.label ? `Regime: ${reg.label}` : 'No 5d ETF range'
+  } else {
+    main = `Regime: ${reg.label}`
+    sub = 'Multi-session daily bars'
+  }
+  const title = [
+    aeContext.asOfSession ? `As of ${shortDate(aeContext.asOfSession)}` : null,
+    pr?.coverage80Pct != null ? `historical 80% range held ${pr.coverage80Pct}% across stocks` : null,
+    br?.summary ?? null,
+    'Multi-session Alpha Engine backdrop — separate from intraday IEX levels',
+  ].filter(Boolean).join('. ')
+  return { main, sub, title }
+}
+
 /** Measured facts only — each stat says where it comes from in its tooltip. */
-export function ContextStrip({ day, ticker, levels }) {
+export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = null, aeLoading = false }) {
   const five = levels?.fiveDay
   const earn = nextEarnings(day, ticker)
   const heat = openHeat(day)
   const sym = day?.feed?.symbols?.find((s) => s.symbol === ticker)
   const earningsCovered = !sym || sym.earningsChecked !== false
+  const ae = aeBackdropView({ sym, aeContext, aeError, aeLoading })
   return (
     <dl className="context-strip" aria-label="Context">
       <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
@@ -110,6 +165,13 @@ export function ContextStrip({ day, ticker, levels }) {
           {heat.budgetLeftCents != null && <span className="sub muted">{heat.trades ? `${heat.trades} open · ` : ''}{dollars(heat.budgetLeftCents)} loss budget left</span>}
         </dd>
       </div>
+      <div title={ae.title} data-testid="context-ae-backdrop">
+        <dt>Backdrop (AE) <Gloss term="aeBackdrop" /></dt>
+        <dd>
+          {ae.main}
+          {ae.sub && <> <span className="sub muted">{ae.sub}</span></>}
+        </dd>
+      </div>
     </dl>
   )
 }
@@ -127,6 +189,8 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
   const [showPath, setShowPath] = useState(false)
   const plan = planFor(day, selected)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === ticker)
+  const aeCovered = !feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false)
+  const ae = usePolling(ticker && session && aeCovered ? '/v2/market-context' : null, { symbol: ticker, session }, 0)
   const event = followedEvent(day, selected)
   const closed = event && event.state === 'done' && (event.fills ?? []).some((f) => f.side === 'sell')
   const [drawerOpen, setDrawerOpen] = useState(true)
@@ -152,7 +216,7 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
           ))}
         </div>
       </div>
-      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} />
+      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
       <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
         fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />

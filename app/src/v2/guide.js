@@ -11,4 +11,5 @@ export const GLOSS = Object.freeze({
   stepBack: 'After a losing exit is recorded, new watch alerts pause for the cooldown duration configured in Settings.',
   budget: 'Realized reflects today’s recorded losses; Active covers open and watching risk; Planned covers remaining scheduled windows. The daily loss limit is fixed per session and is not expanded by realized gains.',
   tilt: 'Tilt Tax records the portion of a realized loss that exceeds the trade’s original planned risk after widening a stop.',
+  aeBackdrop: 'Multi-session Alpha Engine backdrop: validated 5-session 80% move range and historical base rate from daily bars (not a direction call). Separate from intraday IEX chart levels.',
 })
