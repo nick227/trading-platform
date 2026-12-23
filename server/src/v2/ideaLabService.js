@@ -178,13 +178,26 @@ export async function promoteCard(prisma, { userId, cardId, body = {}, now = new
       chaseCheck: null, pairedWarning: null }
   }
 
+  const targetSession = body.session && /^\d{4}-\d{2}-\d{2}$/.test(String(body.session)) ? String(body.session) : session
+  if (targetSession !== session && targetSession < simulationSessionDateAt(now)) {
+    throw new EventError('That day is already over', 'PAST_SESSION')
+  }
   const profile = await loadRiskProfile(prisma, userId, now)
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
-  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: p.riskPerTradeCents })
-  const window = checkWindow(session, startAt, endAt, now, p.closeOutMinutesBeforeClose)
+  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session: targetSession, profileRiskCents: p.riskPerTradeCents })
+  const window = checkWindow(targetSession, startAt, endAt, now, p.closeOutMinutesBeforeClose)
   const L = c.levels ?? {}
   const num = (v, d) => (v == null || v === '' ? d : Number(v))
   const levels = { entryPrice: num(body.entryPrice, L.entryPrice), stopPrice: num(body.stopPrice, L.stopPrice), goalPrice: num(body.goalPrice, L.goalPrice) }
+  const cleanText = (val, max, label) => {
+    if (val == null) return null
+    const t = String(val).trim().replace(/\s+/g, ' ')
+    if (t.length > max) throw new EventError(`${label} can be at most ${max} characters`, 'TOO_LONG')
+    return t || null
+  }
+  const defaultTitle = c.tier === 'tested' ? null : c.headline.replace(`${c.symbol} · `, '')
+  const title = 'title' in (body ?? {}) ? cleanText(body.title, 80, 'The title') : defaultTitle
+  const thesis = 'thesis' in (body ?? {}) ? cleanText(body.thesis, 500, 'The note') : null
   const riskCents = c.tier === 'long_shot' ? Math.min(LONG_SHOT_RISK_CAP_CENTS, p.riskPerTradeCents) : p.riskPerTradeCents
   const awaitingOrb = c.tier === 'tested' && c.ruleId === 'orb' && levels.entryPrice == null
   let sizing = null
@@ -193,8 +206,8 @@ export async function promoteCard(prisma, { userId, cardId, body = {}, now = new
     if (!sizing.ok) throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
   }
   const event = await prisma.calendarEvent.create({
-    data: { userId, session, symbol: c.symbol, kind: 'trade', state: 'planned', predictionId: c.sourcePredictionId ?? null,
-      title: c.tier === 'tested' ? null : c.headline.replace(`${c.symbol} · `, ''), originTier: c.tier, originRuleId: c.ruleId, originCardId: c.id,
+    data: { userId, session: targetSession, symbol: c.symbol, kind: 'trade', state: 'planned', predictionId: c.sourcePredictionId ?? null,
+      title, thesis, originTier: c.tier, originRuleId: c.ruleId, originCardId: c.id,
       versions: { create: [{ version: 1, author: 'user', ...levels, windowStartAt: window.start, windowEndAt: window.end, sizedQty: sizing?.qty ?? null,
         sizingInputs: { riskCents, riskStop: levels.stopPrice, practiceOnly: c.practiceOnly, tier: c.tier, reasons: sizing?.reasons ?? [] } }] } },
     include: { versions: true },

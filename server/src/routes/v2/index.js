@@ -66,7 +66,7 @@ export default async function v2Routes(fastify) {
         return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
       }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
-      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip }) }
+      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides: request.body ?? null }) }
     } catch (err) { return fail(reply, err) }
   })
   // Edit levels / trigger / timing: a new version.

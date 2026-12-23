@@ -42,9 +42,10 @@ export function DayGrid({
   onShift,
   onPickHour = null,
   preview = null,
+  ghostBlock = null,
+  pulseEventId = null,
   headAction = null,
   banner = null,
-  tray = null,
   budget = null,
   ritual = null,
 }) {
@@ -127,7 +128,6 @@ export function DayGrid({
       {banner}
       {notice && <div className="notice" role="status">{notice}</div>}
       {ritual}
-      {tray}
       {budget}
       <div className="grid-scroll" ref={scrollRef}>
         <div className="grid" style={{ height: SPAN * ppm }}>
@@ -162,19 +162,32 @@ export function DayGrid({
                 type="button"
                 className="hour-slot"
                 style={{ top: y(m), height: Math.max(24, Math.min(60, sessionEnd - m) * ppm) }}
-                aria-label={`Plan trade at ${minutesLabel(m)}`}
+                aria-label={`Schedule trade at ${minutesLabel(m)}`}
                 onClick={() => onPickHour(m)}
               >
-                <span className="hour-slot-hint">+ Plan</span>
+                <span className="hour-slot-hint">+ Schedule {minutesLabel(m)}</span>
               </button>
             ))}
+            {ghostBlock && (
+              <div
+                className="block-ghost"
+                aria-hidden="true"
+                style={{
+                  top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, ghostBlock.start))),
+                  height: Math.max(cardPx(), Math.max(15, ghostBlock.end - ghostBlock.start) * ppm),
+                }}
+              >
+                <strong>Preview · {ghostBlock.symbol || 'Sit out'}</strong>
+                {ghostBlock.label && <span>{ghostBlock.label}</span>}
+              </div>
+            )}
             {blocks.map((b) => b.windowEnd > b.windowStart && (
               <div key={`track-${b.id}`} className={`block-track block-track-${b.kind}`} aria-hidden="true"
                 style={{ top: y(b.windowStart), height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }} />
             ))}
             {blocks.map((b) => (
-              <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}`}
+              <button key={b.id} type="button" className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}`}
                 style={{ top: y(b.start), height: cardPx(b),
                   left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
                 onClick={(ev) => onSelect(b, ev.target.closest?.('[data-focus]')?.dataset.focus ?? null)}>

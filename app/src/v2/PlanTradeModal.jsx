@@ -57,10 +57,67 @@ export function defaultPlanWindow(day, startMinCt = null, targetSession = null) 
   return { start: hhmm(start + shift), end: hhmm(Math.max(start + 5, end) + shift) }
 }
 
-function windowPreset(session, day, startCtMin, endCtMin) {
+export function windowPreset(session, day, startCtMin, endCtMin) {
   const openIso = session ? sessionOpenIso(session, day) : (day?.calendar?.openAt ?? Date.now())
   const shift = zoneShiftMin(openIso)
   return { start: hhmm(startCtMin + shift), end: hhmm(endCtMin + shift) }
+}
+
+/** Convert an ISO timestamp to "HH:MM" in the user's display timezone for `<input type="time">`. */
+export function isoToClockInput(iso) {
+  if (!iso) return ''
+  const ms = Date.parse(iso)
+  if (!Number.isFinite(ms)) return ''
+  const min = ctMinutes(ms) + zoneShiftMin(iso)
+  return hhmm(min)
+}
+
+function initialValuesFrom(initial, symbols, defaultSymbol) {
+  const fallbackSym = symbols.includes(defaultSymbol) ? defaultSymbol : (symbols[0] ?? '')
+  if (initial?.kind === 'prediction' && initial.prediction) {
+    const p = initial.prediction
+    const lv = p.resolved ?? p.rules ?? {}
+    return {
+      symbol: p.symbol || fallbackSym,
+      title: '',
+      thesis: '',
+      entryPrice: lv.entry != null ? String(Number(lv.entry)) : '',
+      stopPrice: lv.stop != null ? String(Number(lv.stop)) : '',
+      goalPrice: lv.goal != null ? String(Number(lv.goal)) : '',
+    }
+  }
+  if (initial?.kind === 'card' && initial.card) {
+    const c = initial.card
+    const lv = c.levels ?? {}
+    return {
+      symbol: c.symbol || fallbackSym,
+      title: c.tier === 'tested' ? '' : String(c.headline ?? '').replace(`${c.symbol} · `, '').slice(0, 80),
+      thesis: (c.whyLines ?? []).map((w) => w.text).join(' ').slice(0, 500),
+      entryPrice: lv.entryPrice != null ? String(Number(lv.entryPrice)) : '',
+      stopPrice: lv.stopPrice != null ? String(Number(lv.stopPrice)) : '',
+      goalPrice: lv.goalPrice != null ? String(Number(lv.goalPrice)) : '',
+    }
+  }
+  if ((initial?.kind === 'draft' || initial?.kind === 'duplicate') && initial.event) {
+    const e = initial.event
+    const v = e.current ?? {}
+    return {
+      symbol: e.symbol || fallbackSym,
+      title: e.title ?? '',
+      thesis: e.thesis ?? '',
+      entryPrice: v.entryPrice != null ? String(Number(v.entryPrice)) : '',
+      stopPrice: v.stopPrice != null ? String(Number(v.stopPrice)) : '',
+      goalPrice: v.goalPrice != null ? String(Number(v.goalPrice)) : '',
+    }
+  }
+  return {
+    symbol: fallbackSym,
+    title: '',
+    thesis: '',
+    entryPrice: '',
+    stopPrice: '',
+    goalPrice: '',
+  }
 }
 
 export function PlanTradeModal({
@@ -68,36 +125,68 @@ export function PlanTradeModal({
   symbols = [],
   defaultSymbol = '',
   initialStartMin = null,
+  initial = null,
   onSchedule,
   onSaveDraft,
   onClose,
 }) {
+  const kind = initial?.kind ?? null
+  const isIdeaMode = initial?.mode === 'idea' && !kind
+  const isSystemFork = kind === 'prediction' || kind === 'card'
+  const isDraftEdit = kind === 'draft'
+  const isDuplicate = kind === 'duplicate'
   const todayStr = day?.today ?? day?.session ?? ''
   const tomorrowStr = todayStr ? nextTradingDay(todayStr) : ''
-  const initialSession = initialStartMin == null && day?.session === todayStr && day && !day.marketOpen && tomorrowStr
-    ? tomorrowStr
-    : (day?.session ?? todayStr)
+
+  const initialSession = (() => {
+    if (isDuplicate && initial.targetSession) return initial.targetSession
+    if (kind === 'prediction' && initial.prediction?.session) return initial.prediction.session
+    if (kind === 'card' && initial.card?.session) return initial.card.session
+    if (initialStartMin == null && !isDraftEdit && !isIdeaMode && day?.session === todayStr && day && !day.marketOpen && tomorrowStr) {
+      return tomorrowStr
+    }
+    return day?.session ?? todayStr
+  })()
+
+  const initialWindow = (() => {
+    if (kind === 'prediction' && initial.prediction?.windowStartAt && initial.prediction?.windowEndAt) {
+      return { start: isoToClockInput(initial.prediction.windowStartAt), end: isoToClockInput(initial.prediction.windowEndAt) }
+    }
+    if (kind === 'card' && initial.card?.suggestedWindow?.startAt && initial.card?.suggestedWindow?.endAt) {
+      return { start: isoToClockInput(initial.card.suggestedWindow.startAt), end: isoToClockInput(initial.card.suggestedWindow.endAt) }
+    }
+    if ((isDraftEdit || isDuplicate) && initial.event?.current?.windowStartAt && initial.event?.current?.windowEndAt) {
+      return { start: isoToClockInput(initial.event.current.windowStartAt), end: isoToClockInput(initial.event.current.windowEndAt) }
+    }
+    return defaultPlanWindow(day, initialStartMin, initialSession)
+  })()
 
   const [targetSession, setTargetSession] = useState(initialSession)
-  const [v, setV] = useState(() => ({
-    symbol: symbols.includes(defaultSymbol) ? defaultSymbol : (symbols[0] ?? ''),
-    title: '',
-    thesis: '',
-    entryPrice: '',
-    stopPrice: '',
-    goalPrice: '',
-  }))
-  const [other, setOther] = useState('')
-  const [win, setWin] = useState(() => defaultPlanWindow(day, initialStartMin, initialSession))
+  const [v, setV] = useState(() => {
+    const init = initialValuesFrom(initial, symbols, defaultSymbol)
+    if (init.symbol && !symbols.includes(init.symbol)) {
+      return { ...init, symbol: OTHER }
+    }
+    return init
+  })
+  const [other, setOther] = useState(() => {
+    const init = initialValuesFrom(initial, symbols, defaultSymbol)
+    return init.symbol && !symbols.includes(init.symbol) ? init.symbol : ''
+  })
+  const [win, setWin] = useState(initialWindow)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const firstInputRef = useRef(null)
+  const entryInputRef = useRef(null)
 
   useEffect(() => {
-    firstInputRef.current?.focus?.()
-  }, [])
+    if (initial?.focusLevels) entryInputRef.current?.focus?.()
+    else firstInputRef.current?.focus?.()
+  }, [initial?.focusLevels])
 
-  const riskCents = day?.risk?.riskPerTradeCents ?? 10_000
+  const riskCents = initial?.kind === 'card' && initial.card?.practiceOnly
+    ? Math.min(initial.card.riskCapCents ?? 2500, day?.risk?.riskPerTradeCents ?? 10_000)
+    : (day?.risk?.riskPerTradeCents ?? 10_000)
   const entry = v.entryPrice === '' ? null : Number(v.entryPrice)
   const stop = v.stopPrice === '' ? null : Number(v.stopPrice)
   const goal = v.goalPrice === '' ? null : Number(v.goalPrice)
@@ -121,6 +210,14 @@ export function PlanTradeModal({
   const canSchedule = Boolean(targetSession && targetSession >= todayStr && win.start && win.end && (!sizing || sizing.ok))
   const resolvedSymbol = v.symbol === OTHER ? other.trim().toUpperCase() : (v.symbol || symbols[0] || '')
   const alpacaConnected = Boolean(day?.broker?.connected)
+  const modalTitle = isIdeaMode
+    ? 'Add idea'
+    : isSystemFork || isDraftEdit
+      ? `${initial?.mode === 'idea' ? 'Edit idea' : 'Edit & schedule'} · ${resolvedSymbol || 'Trade'}`
+      : isDuplicate
+        ? `Duplicate to ${longDate(targetSession)} · ${resolvedSymbol || 'Trade'}`
+        : `Schedule trade${targetSession ? ` · ${longDate(targetSession)}` : ''}`
+  const saveIdeaLabel = isSystemFork ? 'Save as my idea' : 'Save to Ideas'
 
   async function submitSchedule(e) {
     e.preventDefault()
@@ -139,7 +236,7 @@ export function PlanTradeModal({
         session: targetSession,
         windowStartAt,
         windowEndAt,
-      }))
+      }), { kind, initial })
       onClose()
     } catch (err) {
       setError(err?.message ?? 'Could not schedule this trade.')
@@ -158,10 +255,10 @@ export function PlanTradeModal({
         custom: true,
         state: 'unscheduled',
         session: targetSession || day?.session,
-      }))
+      }), { kind, initial })
       onClose()
     } catch (err) {
-      setError(err?.message ?? 'Could not save this draft.')
+      setError(err?.message ?? 'Could not save this idea.')
     } finally {
       setBusy(false)
     }
@@ -171,10 +268,10 @@ export function PlanTradeModal({
     <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="plan-trade-title">
         <div className="modal-head">
-          <h2 id="plan-trade-title">Schedule trade{targetSession ? ` · ${longDate(targetSession)}` : ''}</h2>
+          <h2 id="plan-trade-title">{modalTitle}</h2>
           <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}>×</button>
         </div>
-        <form className="plan-modal-form" onSubmit={submitSchedule}>
+        <form className="plan-modal-form" onSubmit={isIdeaMode || initial?.mode === 'idea' ? (e) => { e.preventDefault(); submitDraft() } : submitSchedule}>
           <div className="tray-form-row plan-date-row">
             <div className="preset-row" role="group" aria-label="Quick date">
               {todayStr && (
@@ -193,7 +290,7 @@ export function PlanTradeModal({
           <div className="tray-form-row">
             <label>
               Ticker
-              <select ref={firstInputRef} value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })} aria-label="Ticker">
+              <select ref={firstInputRef} disabled={isSystemFork || isDraftEdit} value={v.symbol} onChange={(e) => setV({ ...v, symbol: e.target.value })} aria-label="Ticker">
                 {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
                 <option value={OTHER}>Other…</option>
               </select>
@@ -201,7 +298,7 @@ export function PlanTradeModal({
             {v.symbol === OTHER && (
               <label>
                 Symbol
-                <input value={other} maxLength={8} required placeholder="COIN" onChange={(e) => setOther(e.target.value.toUpperCase())} />
+                <input value={other} disabled={isSystemFork || isDraftEdit} maxLength={8} required placeholder="COIN" onChange={(e) => setOther(e.target.value.toUpperCase())} />
               </label>
             )}
             <label className="grow">
@@ -213,7 +310,7 @@ export function PlanTradeModal({
           <div className="tray-form-row plan-levels-row">
             <label>
               Entry
-              <input inputMode="decimal" aria-label="Entry" value={v.entryPrice} onChange={(e) => setV({ ...v, entryPrice: e.target.value })} placeholder="$" />
+              <input ref={entryInputRef} inputMode="decimal" aria-label="Entry" value={v.entryPrice} onChange={(e) => setV({ ...v, entryPrice: e.target.value })} placeholder="$" />
             </label>
             <label>
               Stop
@@ -298,8 +395,17 @@ export function PlanTradeModal({
 
           <div className="plan-modal-actions">
             <button type="button" className="btn ghost small" onClick={onClose}>Cancel</button>
-            <button type="button" className="btn outline small" disabled={busy} onClick={submitDraft}>Save draft</button>
-            <button type="submit" className="btn primary small" disabled={busy || !canSchedule}>Schedule</button>
+            {isIdeaMode || initial?.mode === 'idea' ? (
+              <>
+                <button type="button" className="btn outline small" disabled={busy || !canSchedule} onClick={submitSchedule}>Schedule</button>
+                <button type="submit" className="btn primary small" disabled={busy}>{saveIdeaLabel}</button>
+              </>
+            ) : (
+              <>
+                <button type="button" className="btn outline small" disabled={busy} onClick={submitDraft}>{saveIdeaLabel}</button>
+                <button type="submit" className="btn primary small" disabled={busy || !canSchedule}>Schedule</button>
+              </>
+            )}
           </div>
         </form>
       </div>

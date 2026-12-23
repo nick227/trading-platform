@@ -3,9 +3,10 @@ import { BRAND } from '../config/brand.js'
 import { usePolling } from './api.js'
 import { dollars, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
 import { stepBackText } from './TopBar.jsx'
-import { gamePlanRows } from './gamePlan.js'
+import { scheduledRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { DecisionSheet } from './DecisionSheet.jsx'
+import { IdeasPanel, countIdeasForDay } from './IdeasPanel.jsx'
 import { dayVerdict, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
@@ -149,34 +150,68 @@ function AgendaPast({ items, onPickSession }) {
   )
 }
 
-/** Right rail: Scheduled Trades with Today | Upcoming | Past agenda switcher. */
-function GamePlan({ day, today, onSelect, actions, onOpenLive, onPickSession }) {
-  const [tab, setTab] = useState('today')
-  const agenda = usePolling(tab !== 'today' ? '/v2/events/agenda' : null, {}, 0)
+/** Right rail: Schedule | Ideas switcher (Schedule keeps Today | Upcoming | Past agenda). */
+function RightRailHome({
+  day,
+  today,
+  ideas,
+  railTab,
+  onRailTab,
+  onSelect,
+  actions,
+  onOpenLive,
+  onPickSession,
+  onHoverIdea,
+  onAddIdea,
+  onEditIdea,
+  onQuickSchedulePrediction,
+  onQuickPromoteCard,
+  onQuickScheduleDraft,
+}) {
+  const [agendaTab, setAgendaTab] = useState('today')
+  const agenda = usePolling(railTab === 'schedule' && agendaTab !== 'today' ? '/v2/events/agenda' : null, {}, 0)
   const d = day ?? today
   if (!d) return <div className="panel-empty">Loading…</div>
-  const viewingToday = d.session === d.today
-  const rows = gamePlanRows(d)
+  const rows = scheduledRows(d)
+  const ideasCount = countIdeasForDay(d, ideas)
   const hasLoggedTrades = (d.events ?? []).some((e) => (e.fills ?? []).length > 0)
   const showResults = Boolean(d.calendar && (isPastDay(d) || (sessionOver(d) && hasLoggedTrades)))
   return (
     <>
       <div className="panel-head stacked agenda-head">
-        <h2>{tab === 'today' ? (viewingToday ? 'Scheduled Trades' : `Scheduled · ${longDate(d.session)}`) : 'Scheduled Trades'}</h2>
-        <div className="seg small agenda-tabs" role="tablist" aria-label="Trade agenda">
-          {[['today', 'Today'], ['upcoming', 'Upcoming'], ['past', 'Past']].map(([k, label]) => (
-            <button key={k} type="button" role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setTab(k)}>{label}</button>
-          ))}
+        <div className="seg rail-tabs" role="tablist" aria-label="Right rail view">
+          <button type="button" role="tab" aria-selected={railTab === 'schedule'} className={railTab === 'schedule' ? 'on' : ''} onClick={() => onRailTab('schedule')}>
+            Schedule ({rows.length})
+          </button>
+          <button type="button" role="tab" aria-selected={railTab === 'ideas'} className={railTab === 'ideas' ? 'on' : ''} onClick={() => onRailTab('ideas')}>
+            Ideas ({ideasCount})
+          </button>
         </div>
+        {railTab === 'schedule' && (
+          <div className="seg small agenda-tabs" role="tablist" aria-label="Trade agenda">
+            {[['today', 'Today'], ['upcoming', 'Upcoming'], ['past', 'Past']].map(([k, label]) => (
+              <button key={k} type="button" role="tab" aria-selected={agendaTab === k} className={agendaTab === k ? 'on' : ''} onClick={() => setAgendaTab(k)}>{label}</button>
+            ))}
+          </div>
+        )}
       </div>
       <div className="details-body">
-        {tab === 'today' && (
+        {railTab === 'schedule' && agendaTab === 'today' && (
           <>
             {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
               : rows.length === 0 ? (
                 <div className="card">
                   <p>No trades scheduled for this day yet.</p>
-                  <p className="muted small">Click + Schedule trade or any hour on the timeline to add one.</p>
+                  <p className="muted small">
+                    {ideasCount > 0
+                      ? 'Pick an idea to schedule in one click, or click any hour on the timeline.'
+                      : 'Click + Schedule trade or any hour on the timeline to add one.'}
+                  </p>
+                  {ideasCount > 0 && (
+                    <button type="button" className="btn primary small" onClick={() => onRailTab('ideas')}>
+                      Browse Ideas ({ideasCount}) →
+                    </button>
+                  )}
                 </div>
               )
                 : <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={d} onSelect={onSelect} actions={actions} onOpenLive={onOpenLive} />)}</ul>}
@@ -187,15 +222,29 @@ function GamePlan({ day, today, onSelect, actions, onOpenLive, onPickSession }) 
             )}
           </>
         )}
-        {tab === 'upcoming' && (
+        {railTab === 'schedule' && agendaTab === 'upcoming' && (
           agenda.loading && !agenda.data
             ? <p className="muted small">Loading upcoming trades…</p>
             : <AgendaUpcoming items={agenda.data?.upcoming ?? []} onPickSession={onPickSession} />
         )}
-        {tab === 'past' && (
+        {railTab === 'schedule' && agendaTab === 'past' && (
           agenda.loading && !agenda.data
             ? <p className="muted small">Loading past executions…</p>
             : <AgendaPast items={agenda.data?.past ?? []} onPickSession={onPickSession} />
+        )}
+        {railTab === 'ideas' && (
+          <IdeasPanel
+            day={d}
+            ideas={ideas}
+            actions={actions}
+            onHoverIdea={onHoverIdea}
+            onAddIdea={onAddIdea}
+            onEditIdea={onEditIdea}
+            onQuickSchedulePrediction={onQuickSchedulePrediction}
+            onQuickPromoteCard={onQuickPromoteCard}
+            onQuickScheduleDraft={onQuickScheduleDraft}
+            onInspect={onSelect}
+          />
         )}
       </div>
     </>
@@ -209,21 +258,6 @@ function sessionOver(d) {
   const now = Date.parse(d.now)
   const lastWindow = Math.max(0, ...(d.plan?.predictions ?? []).map((p) => Date.parse(p.windowEndAt)))
   return now >= Date.parse(d.calendar.closeAt) || (lastWindow > 0 && now >= lastWindow && !(d.events ?? []).some((e) => ['watching', 'in_trade'].includes(e.state)))
-}
-
-/** A grouped card: the same setup and window on several stocks, one row each. */
-function GroupDetails({ block, day, onSelect, actions }) {
-  const ids = new Set(block.group.map((p) => p.id))
-  const rows = gamePlanRows(day).filter((r) => ids.has(r.key))
-  return (
-    <>
-      <div className="panel-head stacked"><h2>{block.title}</h2><span className="muted small">{block.subtitle}</span></div>
-      <div className="details-body">
-        <p className="muted small pad-x">Same rule, different stocks. Review one to see its chart, prices and record — you have room for {day?.risk?.tradesLeft ?? 3} more trade{day?.risk?.tradesLeft === 1 ? '' : 's'} today.</p>
-        <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={day} onSelect={onSelect} actions={actions} />)}</ul>
-      </div>
-    </>
-  )
 }
 
 function SitOutDetails({ event, actions }) {
@@ -305,20 +339,65 @@ function ReportDetails({ block, day }) {
   )
 }
 
-export function DetailsPanel({ selected, day, today, onClose, onSelect, actions, showChart = true, showReview = true, onOpenLive = null, onPickSession = null }) {
+export function DetailsPanel({
+  selected,
+  day,
+  today,
+  ideas = null,
+  railTab = 'schedule',
+  onRailTab = () => {},
+  onClose,
+  onSelect,
+  actions,
+  showChart = true,
+  showReview = true,
+  onOpenLive = null,
+  onPickSession = null,
+  onHoverIdea = null,
+  onAddIdea = null,
+  onEditIdea = null,
+  onQuickSchedulePrediction = null,
+  onQuickPromoteCard = null,
+  onQuickScheduleDraft = null,
+  onDuplicate = null,
+}) {
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
-  if (!selected) body = <GamePlan day={day} today={today} onSelect={onSelect} actions={actions} onOpenLive={onOpenLive} onPickSession={onPickSession} />
-  else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />
-  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} />
-  else if (selected.group) body = <GroupDetails key={selected.id} block={selected} day={day ?? today} onSelect={onSelect} actions={actions} />
+  if (!selected) {
+    body = (
+      <RightRailHome
+        day={day}
+        today={today}
+        ideas={ideas}
+        railTab={railTab}
+        onRailTab={onRailTab}
+        onSelect={onSelect}
+        actions={actions}
+        onOpenLive={onOpenLive}
+        onPickSession={onPickSession}
+        onHoverIdea={onHoverIdea}
+        onAddIdea={onAddIdea}
+        onEditIdea={onEditIdea}
+        onQuickSchedulePrediction={onQuickSchedulePrediction}
+        onQuickPromoteCard={onQuickPromoteCard}
+        onQuickScheduleDraft={onQuickScheduleDraft}
+      />
+    )
+  } else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />
+  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} onDuplicate={onDuplicate} />
   else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} />
   else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
   else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
   else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>
   return (
     <section className="panel details" aria-label="Details">
-      {selected && <button type="button" className="close" aria-label="Back to Scheduled Trades" onClick={onClose}>×</button>}
+      {selected && (
+        <div className="sheet-back-bar">
+          <button type="button" className="btn ghost small sheet-back-btn" aria-label="Back to Schedule" onClick={onClose}>
+            ← Back to Schedule
+          </button>
+        </div>
+      )}
       {body}
     </section>
   )

@@ -44,34 +44,27 @@ const DAY = {
 }
 
 describe('blocks', () => {
-  it('writes compact time-anchored blocks without share or risk prose', () => {
+  it('renders committed trades only and excludes unscheduled system ideas', () => {
     const { blocks, rule } = buildBlocks(DAY)
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
-    expect(by['idea:p1']).toMatchObject({ kind: 'idea', badge: 'Idea', start: 8 * 60 + 35, windowEnd: 9 * 60 + 30,
-      title: 'NVDA · Morning Breakout', subtitle: '8:35 – 9:30 AM' })
-    expect(by['idea:p2']).toMatchObject({ title: 'SPY · Back Above Today’s Avg Price', subtitle: '9 AM – 1:30 PM' })
+    expect(by['idea:p1']).toBeUndefined()
+    expect(by['idea:p2']).toBeUndefined()
     expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Armed',
       title: 'AMD · Buy @ $164.20', subtitle: '10 – 11 AM' })
     expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window'])
     expect(rule).toMatchObject({ title: '2:55 PM · Close-out time', subtitle: 'Sell anything you bought for today’s ideas — we don’t hold overnight', start: 14 * 60 + 55 })
   })
-  it('shows an idea once when a trade was planned from it, and lays cards out by their visual height', () => {
+  it('shows a planned trade once without duplicating its prediction and lays cards out by visual height', () => {
     const planned = { ...DAY, events: [{ ...DAY.events[0], predictionId: 'p1' }] }
-    expect(buildBlocks(planned).blocks.map((b) => b.id).sort()).toEqual(['event:e1', 'idea:p2'])
+    expect(buildBlocks(planned).blocks.map((b) => b.id)).toEqual(['event:e1'])
     const { blocks } = buildBlocks(DAY, { visualMinutes: 20 })
-    expect(blocks.every((b) => b.lanes === 1)).toBe(true) // 8:35, 9:00, 10:00 do not collide at 20 min tall
+    expect(blocks.every((b) => b.lanes === 1)).toBe(true)
   })
 
-  it('shows the entry price once a breakout level exists', () => {
-    const day = { ...DAY, now: '2026-12-21T14:40:00.000Z', risk: { ...DAY.risk, riskPerTradeCents: 10000 },
-      plan: { published: true, predictions: [{ ...DAY.plan.predictions[0], rules: { entry: 138.4, stop: 136.9, goal: 141.4 } }] } }
-    expect(buildBlocks(day).blocks.find((b) => b.id === 'idea:p1')).toMatchObject({
-      title: 'NVDA · Buy @ $138.40', subtitle: '8:35 – 9:30 AM' })
-  })
-
-  it('filters by stock and keeps the rule', () => {
-    const { blocks, rule } = buildBlocks(DAY, { symbol: 'NVDA' })
-    expect(blocks.map((b) => b.symbol)).toEqual(['NVDA'])
+  it('filters committed trades by stock and keeps the close-out rule', () => {
+    expect(buildBlocks(DAY, { symbol: 'NVDA' }).blocks).toEqual([])
+    const { blocks, rule } = buildBlocks(DAY, { symbol: 'AMD' })
+    expect(blocks.map((b) => b.symbol)).toEqual(['AMD'])
     expect(rule).not.toBeNull()
   })
   it('moves the close-all rule before a half-day close and drops it on closed days', () => {

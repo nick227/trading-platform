@@ -30,3 +30,32 @@ export function gamePlanRows(day) {
   }
   return rows.sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
 }
+
+/** Committed trades only for the right-rail Schedule tab (no unscheduled system ideas). */
+export function scheduledRows(day) {
+  if (!day) return []
+  const riskCents = day.risk?.riskPerTradeCents ?? 10_000
+  const preds = day.plan?.predictions ?? []
+  return (day.events ?? [])
+    .filter((e) => e.kind === 'trade' && e.current)
+    .map((e) => {
+      const v = e.current
+      const p = e.predictionId ? preds.find((x) => x.id === e.predictionId) ?? null : null
+      const lv = { entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice }
+      return {
+        key: e.id,
+        symbol: e.symbol,
+        name: e.title || (p ? setupName(p.setupId) : 'My plan'),
+        start: v.windowStartAt,
+        end: v.windowEndAt,
+        prediction: p,
+        event: e,
+        levels: lv,
+        sizing: sizeLong({ ...lv, riskCents: v.sizingInputs?.riskCents ?? riskCents }),
+        status: STATE_LABEL[e.state] ?? e.state,
+        copy: explainBlock(engineInput(day, { prediction: p, event: e })),
+        cautions: caseAgainst(day, { prediction: p, event: e }),
+      }
+    })
+    .sort((a, b) => Date.parse(a.start) - Date.parse(b.start))
+}

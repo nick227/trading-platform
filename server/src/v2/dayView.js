@@ -13,7 +13,7 @@ import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
-import { sweepStaleDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
+import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
 
@@ -56,15 +56,13 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
   const watchlist = await loadWatchlist(prisma, userId)
-  // L9 fallback for a missed nightly sweep: archive this user's stale drafts on the first read of a new day.
-  if (session === todaySession(now)) await sweepStaleDrafts(prisma, { userId, now }).catch(() => null)
   const [feedRows, backfills, predictions, events, profile, day] = await Promise.all([
     prisma.marketFeedState.findMany({ where: { symbol: { in: watchlist } } }),
     prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: watchlist.filter((s) => !UNIVERSE.includes(s)) } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
-    // Today's tray also carries unscheduled blocks saved on earlier days ("Past days").
+    // Personal unscheduled ideas remain visible on today and future sessions (never auto-expired on load).
     prisma.calendarEvent.findMany({
-      where: { userId, state: { notIn: ['cancelled', 'archived'] }, OR: [{ session }, ...(session === todaySession(now) ? [{ session: { lt: session }, state: 'unscheduled' }] : [])] },
+      where: { userId, state: { notIn: ['cancelled', 'archived'] }, OR: [{ session }, ...(session >= todaySession(now) ? [{ state: 'unscheduled' }] : [])] },
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
     loadRiskProfile(prisma, userId, now),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
