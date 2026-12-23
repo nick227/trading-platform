@@ -1,9 +1,21 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { useNavigate } from 'react-router-dom'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
-import { useAlerts, AlertToasts, askNotificationPermission } from './alerts.jsx'
+import { useAlerts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
+import { DeskToastStack } from './components/DeskToastStack.jsx'
+import { LiveActivityPill } from './components/LiveActivityPill.jsx'
+import { initDeskAudioUnlock } from './utils/deskAudio.js'
+import {
+  adaptWorkerAlert,
+  brokerLabelForDay,
+  buildFillSyncedToastsBySymbol,
+  deriveDeskConditions,
+  extractNewBrokerFills,
+  useDeskToasts,
+} from './utils/deskNotifications.js'
 import { MonthCalendar } from './MonthCalendar.jsx'
 import { AskAiPanel } from './AskAiPanel.jsx'
 import { DayGrid } from './DayGrid.jsx'
@@ -23,6 +35,7 @@ const DAY_POLL_MS = 30_000
 // The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
 // Ask AI panel that stays docked — and mounted — whichever view is showing.
 export function CalendarApp() {
+  const navigate = useNavigate()
   const [url, setUrl] = useUrlState()
   const view = url.view
   const today = usePolling('/v2/day', {}, FEED_POLL_MS)
@@ -73,7 +86,41 @@ export function CalendarApp() {
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
   const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
-  const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({ onAlert: () => { today.reload() }, sound: prefs?.soundEnabled ?? true, notifications: prefs?.browserNotifications ?? true })
+  const soundEnabled = prefs?.soundEnabled ?? true
+  const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({ onAlert: () => { today.reload() }, sound: soundEnabled, notifications: prefs?.browserNotifications ?? true })
+  const { toasts: deskToasts, pushToast, reconcileConditions, dismissToast } = useDeskToasts({ soundEnabled })
+  const seenFillIdsRef = useRef(null)
+  const seenUnprotectedAtRef = useRef(new Map())
+
+  useEffect(() => initDeskAudioUnlock(), [])
+
+  const { conditionToasts, liveActivities } = useMemo(
+    () => deriveDeskConditions(today.data, { seenUnprotectedAt: seenUnprotectedAtRef.current }),
+    [today.data],
+  )
+
+  useEffect(() => {
+    if (!today.data) return
+    reconcileConditions(conditionToasts)
+  }, [today.data, conditionToasts, reconcileConditions])
+
+  useEffect(() => {
+    if (!today.data) return
+    const freshFills = extractNewBrokerFills(today.data, seenFillIdsRef)
+    if (freshFills.length === 0) return
+    const fillToasts = buildFillSyncedToastsBySymbol(freshFills, { brokerLabel: brokerLabelForDay(today.data) })
+    fillToasts.forEach((t) => pushToast(t))
+  }, [today.data, pushToast])
+
+  const combinedToasts = useMemo(() => {
+    const workerAdapted = toasts.map((a) => adaptWorkerAlert(a, dayData)).filter(Boolean)
+    return [...deskToasts, ...workerAdapted]
+  }, [deskToasts, toasts, dayData])
+
+  const dismissAnyToast = useCallback((id) => {
+    dismissToast(id)
+    dismiss(id)
+  }, [dismissToast, dismiss])
   const actions = {
     async plan(predictionId) {
       const r = await postV2('/v2/events', { predictionId })
@@ -210,13 +257,46 @@ export function CalendarApp() {
     setMonth(date.slice(0, 7))
   }
 
+  function handleToastAction(action) {
+    if (!action) return
+    if (action.kind === 'open_symbol') {
+      if (action.symbol) openLive(action.symbol)
+      const ev = action.eventId ? dayData?.events?.find((e) => e.id === action.eventId) : null
+      if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
+    } else if (action.kind === 'mental_stop' && action.positionId) {
+      actions.mentalStop(action.positionId).catch(() => {})
+    } else if (action.kind === 'review_day') {
+      setView('schedule')
+      setRitual('evening')
+    } else if (action.kind === 'sync_health') {
+      navigate('/settings/connections')
+    }
+  }
+
+  function handleLiveActivitySelect(item) {
+    if (!item) return
+    if (item.eventType === 'loss_lock_trip') {
+      setView('schedule')
+      setRitual('evening')
+    } else if (item.eventType === 'feed_degraded') {
+      navigate('/settings/connections')
+    } else if (item.symbol) {
+      openLive(item.symbol)
+      const ev = item.eventId ? dayData?.events?.find((e) => e.id === item.eventId) : null
+      if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
+    }
+  }
+
   return (
     <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
-      <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
-        symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
-        alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert}
-        onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})} />
+      <div className="topbar-wrap">
+        <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
+          symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
+          alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert}
+          onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})} />
+        <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
+      </div>
       <div className="columns">
         <aside className="left" aria-label="Calendar and Ask AI">
           {view === 'schedule' && (
@@ -267,7 +347,7 @@ export function CalendarApp() {
           </aside>
         )}
       </div>
-      <AlertToasts toasts={toasts} onDismiss={dismiss} />
+      <DeskToastStack toasts={combinedToasts} onDismiss={dismissAnyToast} onAction={handleToastAction} />
     </div>
   )
 }

@@ -29,6 +29,24 @@
   --state-red: #991B1B;
   --state-red-soft: rgba(153, 27, 27, 0.08);
 
+  --desk-danger: #B42318;
+  --desk-danger-fill: rgba(180, 35, 24, 0.08);
+  --desk-danger-border: rgba(180, 35, 24, 0.28);
+  --desk-amber: #B45309;
+  --desk-amber-fill: rgba(180, 83, 9, 0.08);
+  --desk-amber-border: rgba(180, 83, 9, 0.28);
+  --desk-green: #0F766E;
+  --desk-green-fill: rgba(15, 118, 110, 0.08);
+  --desk-green-border: rgba(15, 118, 110, 0.28);
+  --desk-steel: #2563EB;
+  --desk-steel-fill: rgba(37, 99, 235, 0.08);
+  --desk-steel-border: rgba(37, 99, 235, 0.25);
+  --desk-muted: #5B615E;
+  --desk-canvas: #F6F7F5;
+  --desk-surface: #FFFFFF;
+  --desk-surface-frosted: rgba(255, 255, 255, 0.92);
+  --desk-border: #E2E4E0;
+
   --font-sans: 'Inter Variable', 'Inter', system-ui, -apple-system, sans-serif;
   --font-mono: 'JetBrains Mono', 'IBM Plex Mono', ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 
@@ -113,4 +131,23 @@ html:not([data-shell-theme]),
   --desk-buy: #5B9BD5;
   --desk-ai: #9A9FE6;
   --desk-ai-soft: rgba(154, 159, 230, 0.10);
+
+  /* Flat-dark semantic notification language (90% obsidian / 10% semantic accent). */
+  --desk-danger: #F04438;
+  --desk-danger-fill: rgba(240, 68, 56, 0.10);
+  --desk-danger-border: rgba(240, 68, 56, 0.35);
+  --desk-amber: #F59E0B;
+  --desk-amber-fill: rgba(245, 158, 11, 0.10);
+  --desk-amber-border: rgba(245, 158, 11, 0.32);
+  --desk-green: #10B981;
+  --desk-green-fill: rgba(16, 185, 129, 0.10);
+  --desk-green-border: rgba(16, 185, 129, 0.30);
+  --desk-steel: #60A5FA;
+  --desk-steel-fill: rgba(96, 165, 250, 0.08);
+  --desk-steel-border: rgba(96, 165, 250, 0.25);
+  --desk-muted: #94A3B8;
+  --desk-canvas: #0B0E14;
+  --desk-surface: #12151B;
+  --desk-surface-frosted: rgba(18, 21, 27, 0.92);
+  --desk-border: #1F2633;
 }

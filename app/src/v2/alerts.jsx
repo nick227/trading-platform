@@ -1,37 +1,28 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { get } from '../api/client.js'
+import { playAlertSound, unlockDeskAudio } from './utils/deskAudio.js'
 
 const POLL_MS = 2_000
 const INITIAL_LOOKBACK_MS = 60_000
 const MAX_HISTORY = 20
 const LOUD = new Set(['trigger', 'stop', 'goal'])
+const WARNING_KINDS = new Set(['stale_feed', 'close_out', 'close_out_warning'])
+
+function severityForAlertKind(kind) {
+  if (kind === 'stop') return 'urgent'
+  if (WARNING_KINDS.has(kind)) return 'warning'
+  return 'info'
+}
 
 /** Resume or create Web Audio context on user gesture so chimes aren't silently blocked. */
 export function unlockAudio() {
-  try {
-    const Ctx = window.AudioContext || window.webkitAudioContext
-    if (!Ctx) return null
-    const ctx = chime.ctx ?? (chime.ctx = new Ctx())
-    if (ctx.state === 'suspended') ctx.resume?.().catch?.(() => {})
-    return ctx
-  } catch { return null }
+  return unlockDeskAudio()
 }
 
-/** Short two-tone chime with Web Audio (no asset). Louder kinds get the higher tone. */
+/** Synthesized Web Audio chime (zero .mp3 assets), delegated to deskAudio.js. */
 export function chime(kind) {
-  try {
-    const ctx = unlockAudio()
-    if (!ctx) return
-    const tones = LOUD.has(kind) ? [880, 1320] : [660]
-    tones.forEach((hz, i) => {
-      const o = ctx.createOscillator(); const g = ctx.createGain()
-      o.frequency.value = hz; o.connect(g); g.connect(ctx.destination)
-      const t = ctx.currentTime + i * 0.16
-      g.gain.setValueAtTime(0.0001, t); g.gain.exponentialRampToValueAtTime(0.25, t + 0.02); g.gain.exponentialRampToValueAtTime(0.0001, t + 0.14)
-      o.start(t); o.stop(t + 0.15)
-    })
-  } catch { /* sound is best-effort */ }
+  return playAlertSound(severityForAlertKind(kind))
 }
 
 /** Ask once, from a click (browsers require a user gesture). */
@@ -81,7 +72,14 @@ export function useAlerts({ enabled = true, onAlert, sound = true, notifications
         const fresh = (res.alerts ?? []).filter((a) => a.feed !== 'user')
         since.current = res.alerts?.length ? res.alerts[res.alerts.length - 1].firedAt : (since.current ?? res.now)
         if (fresh.length) {
-          setToasts((t) => [...t, ...fresh].slice(-4))
+          setToasts((t) => {
+            const seen = new Set()
+            return [...t, ...fresh].filter((a) => {
+              if (!a?.id || seen.has(a.id)) return false
+              seen.add(a.id)
+              return true
+            }).slice(-4)
+          })
           setHistory((h) => {
             const seen = new Set()
             return [...[...fresh].reverse(), ...h].filter((a) => {

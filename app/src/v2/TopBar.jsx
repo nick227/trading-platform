@@ -8,6 +8,7 @@ import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
 import { CopyButton } from './alerts.jsx'
 import { VIEWS } from './urlState.js'
+import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
 
 const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
 
@@ -51,16 +52,36 @@ export function TopBar({
   onOpenAlerts = () => {},
   onSelectAlert = null,
   onBrokerRefresh = null,
+  soundMuted: soundMutedProp,
+  onToggleSound = null,
 }) {
   const { user, logout } = useShellAuth()
   const location = useLocation()
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [soundMutedState, setSoundMutedState] = useState(() => isSoundMuted())
   const menuWrapRef = useRef(null)
   const menuBtnRef = useRef(null)
   const alertsWrapRef = useRef(null)
   const alertsBtnRef = useRef(null)
+
+  const soundMuted = typeof soundMutedProp === 'boolean' ? soundMutedProp : soundMutedState
+
+  useEffect(() => {
+    if (typeof soundMutedProp === 'boolean') return undefined
+    setSoundMutedState(isSoundMuted())
+    return subscribeSoundMuted(setSoundMutedState)
+  }, [soundMutedProp])
+
+  function handleToggleSound() {
+    unlockDeskAudio()
+    if (typeof onToggleSound === 'function') {
+      onToggleSound(!soundMuted)
+      return
+    }
+    setSoundMutedState(toggleSoundMuted())
+  }
 
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
@@ -154,6 +175,28 @@ export function TopBar({
           <button type="button" className={`broker-pill broker-${pill.tone}`} title={pill.title} onClick={() => onBrokerRefresh?.()}>{pill.text}</button>
         ) : null
       })()}
+      <button
+        type="button"
+        className={`btn ghost small sound-toggle-btn${soundMuted ? ' is-muted' : ''}`}
+        aria-label={soundMuted ? 'Unmute desk alert sounds' : 'Mute desk alert sounds'}
+        aria-pressed={soundMuted}
+        title={soundMuted ? 'Alert sounds muted — click to unmute' : 'Alert sounds on — click to mute'}
+        onClick={handleToggleSound}
+      >
+        {soundMuted ? (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <line x1="22" y1="9" x2="16" y2="15" />
+            <line x1="16" y1="9" x2="22" y2="15" />
+          </svg>
+        ) : (
+          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
+            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
+            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
+          </svg>
+        )}
+      </button>
       <div className="topbar-popover-wrap" ref={alertsWrapRef}>
         <button
           ref={alertsBtnRef}
@@ -170,7 +213,16 @@ export function TopBar({
           <section id="topbar-alert-history" className="topbar-popover alert-drawer" aria-label="Alert history">
             <div className="alert-drawer-head">
               <strong>Recent alerts</strong>
-              {alertsError && <span className="down tiny">{alertsError}</span>}
+              <div className="alert-drawer-head-actions">
+                <button
+                  type="button"
+                  className="btn ghost small"
+                  onClick={() => playAlertSound('info', { force: true })}
+                >
+                  Test chime
+                </button>
+                {alertsError && <span className="down tiny">{alertsError}</span>}
+              </div>
             </div>
             {alertHistory.length === 0 ? (
               <p className="muted tiny alert-empty">{alertsError ? 'Can’t reach /v2/alerts right now.' : 'No worker alerts fired this session yet.'}</p>

@@ -1,0 +1,397 @@
+/*
+ * deskToasts.css — Flat-dark semantic notification stack & Live Activity pill.
+ * Uses tokens.css variables exclusively (zero raw hex or rgba color literals).
+ * 90% obsidian surface + crisp hairline; 10% semantic accent strictly on 3px left bar, 6px dot, and primary action label.
+ */
+
+@keyframes deskPulse {
+  0%, 100% { opacity: 1; transform: scale(1); }
+  50% { opacity: 0.38; transform: scale(0.88); }
+}
+
+/* ── Scoped semantic accent tokens ────────────────────────── */
+.desk-accent[data-accent="danger"] {
+  --cd-accent: var(--desk-danger);
+  --cd-accent-fill: var(--desk-danger-fill);
+  --cd-accent-border: var(--desk-danger-border);
+}
+
+.desk-accent[data-accent="amber"] {
+  --cd-accent: var(--desk-amber);
+  --cd-accent-fill: var(--desk-amber-fill);
+  --cd-accent-border: var(--desk-amber-border);
+}
+
+.desk-accent[data-accent="green"] {
+  --cd-accent: var(--desk-green);
+  --cd-accent-fill: var(--desk-green-fill);
+  --cd-accent-border: var(--desk-green-border);
+}
+
+.desk-accent[data-accent="steel"] {
+  --cd-accent: var(--desk-steel);
+  --cd-accent-fill: var(--desk-steel-fill);
+  --cd-accent-border: var(--desk-steel-border);
+}
+
+.desk-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: var(--radius-dot);
+  background: var(--cd-accent, var(--desk-muted));
+  flex: 0 0 6px;
+}
+
+.desk-dot[data-pulsing="true"] {
+  animation: deskPulse 1.8s ease-in-out infinite;
+}
+
+.desk-mono {
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Toast Stack Container (Desktop > 640px default) ──────── */
+.desk-toast-stack {
+  position: fixed;
+  right: var(--space-4);
+  bottom: var(--space-4);
+  width: 360px;
+  max-width: calc(100vw - 32px);
+  z-index: 60;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  pointer-events: none;
+  font-family: var(--font-sans);
+}
+
+.desk-toast-group {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.desk-toast-group:empty {
+  display: none;
+}
+
+/* ── Toast Card ───────────────────────────────────────────── */
+.desk-toast-card {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  padding: 12px 12px 12px 15px;
+  border-radius: var(--radius-md);
+  border: var(--border-1) solid var(--desk-border);
+  background: var(--desk-surface);
+  color: var(--text-primary);
+  box-shadow: none;
+  overflow: hidden;
+  pointer-events: auto;
+  touch-action: pan-y;
+  user-select: none;
+  transition: transform 0.2s ease, opacity 0.2s ease, border-color 0.15s ease;
+}
+
+.desk-toast-card::before {
+  content: '';
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 3px;
+  background: var(--cd-accent, var(--desk-muted));
+}
+
+.desk-toast-card[data-accent="danger"] {
+  border-color: var(--desk-danger-border);
+}
+
+.desk-toast-card[data-accent="amber"] {
+  border-color: var(--desk-amber-border);
+}
+
+.desk-toast-card.desk-toast-dragging {
+  transition: none;
+}
+
+.desk-toast-card.desk-toast-snapback {
+  transition: transform 0.22s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+.desk-toast-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.desk-toast-title-wrap {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.desk-toast-title {
+  font-size: var(--text-xs);
+  font-weight: 700;
+  letter-spacing: 0.04em;
+  line-height: 1.25;
+  color: var(--text-primary);
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.desk-toast-body {
+  margin: 0;
+  font-size: var(--text-sm);
+  line-height: 1.38;
+  color: var(--desk-muted);
+  overflow-wrap: anywhere;
+}
+
+.desk-toast-dismiss {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--desk-muted);
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.desk-toast-dismiss:hover,
+.desk-toast-dismiss:focus-visible {
+  color: var(--text-primary);
+  background: var(--bg-subtle);
+}
+
+.desk-toast-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 2px;
+}
+
+.desk-toast-action-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: var(--border-1) solid var(--desk-border);
+  background: transparent;
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  line-height: 1.2;
+  cursor: pointer;
+}
+
+.desk-toast-action-btn:hover,
+.desk-toast-action-btn:focus-visible {
+  background: var(--bg-subtle);
+}
+
+.desk-toast-action-btn.primary {
+  color: var(--cd-accent, var(--text-primary));
+  border-color: var(--cd-accent-border, var(--desk-border));
+  background: var(--cd-accent-fill, transparent);
+}
+
+.desk-toast-copy-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  padding: 4px 10px;
+  border-radius: var(--radius-md);
+  border: var(--border-1) solid var(--desk-border);
+  background: transparent;
+  color: var(--text-primary);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.desk-toast-tap-area {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  min-width: 0;
+  flex: 1 1 auto;
+  text-align: left;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  cursor: default;
+}
+
+.desk-stack-more-pill {
+  align-self: flex-end;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  height: 28px;
+  padding: 0 12px;
+  border-radius: var(--radius-dot);
+  border: var(--border-1) solid var(--desk-border);
+  background: var(--desk-surface);
+  color: var(--desk-muted);
+  font-family: var(--font-mono);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+  pointer-events: auto;
+  cursor: pointer;
+}
+
+.desk-stack-more-pill:hover,
+.desk-stack-more-pill:focus-visible {
+  color: var(--text-primary);
+}
+
+/* ── Live Activity Pill Bar (beneath TopBar) ──────────────── */
+.desk-live-activity-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: 6px 20px;
+  border-bottom: var(--border-1) solid var(--desk-border);
+  background: var(--desk-canvas);
+}
+
+.desk-live-pill {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 12px;
+  border-radius: var(--radius-dot);
+  border: var(--border-1) solid var(--cd-accent-border, var(--desk-border));
+  background: var(--desk-surface);
+  color: var(--text-primary);
+  font-family: var(--font-sans);
+  font-size: var(--text-xs);
+  font-weight: 600;
+  letter-spacing: 0.03em;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  box-shadow: none;
+}
+
+.desk-live-pill:hover,
+.desk-live-pill:focus-visible {
+  background: var(--cd-accent-fill, var(--bg-subtle));
+}
+
+.desk-live-pill-metric {
+  color: var(--cd-accent, var(--desk-muted));
+  font-family: var(--font-mono);
+  font-variant-numeric: tabular-nums;
+}
+
+/* ── Mobile Native Stack (<= 640px or data-mobile="true") ─── */
+.desk-toast-stack[data-mobile="true"] {
+  top: 0;
+  bottom: auto;
+  left: 50%;
+  right: auto;
+  transform: translateX(-50%);
+  width: calc(100vw - 24px);
+  max-width: calc(100vw - 24px);
+  padding-top: max(12px, env(safe-area-inset-top));
+  gap: 6px;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-card {
+  border-radius: 14px;
+  background: var(--desk-surface-frosted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+  padding: 8px 8px 8px 14px;
+  gap: 4px;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-tap-area {
+  cursor: pointer;
+  min-height: 36px;
+  justify-content: center;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-dismiss {
+  min-width: 44px;
+  min-height: 44px;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-action-btn,
+.desk-toast-stack[data-mobile="true"] .desk-toast-copy-btn {
+  min-width: 44px;
+  min-height: 44px;
+  padding: 0 12px;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-card.desk-toast-peek {
+  margin-top: -40px;
+  transform: scale(0.96) translateY(8px);
+  opacity: 0.72;
+  pointer-events: none;
+  z-index: 0;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-toast-card:not(.desk-toast-peek) {
+  z-index: 1;
+}
+
+.desk-toast-stack[data-mobile="true"] .desk-stack-more-pill {
+  align-self: center;
+  min-width: 44px;
+  min-height: 44px;
+  height: auto;
+  padding: 0 16px;
+  background: var(--desk-surface-frosted);
+  backdrop-filter: blur(12px);
+  -webkit-backdrop-filter: blur(12px);
+}
+
+@media (max-width: 640px) {
+  .desk-live-activity-bar {
+    justify-content: center;
+    padding: 6px 12px;
+  }
+
+  .desk-live-pill::after {
+    content: '';
+    position: absolute;
+    inset: -6px -4px;
+    min-width: 44px;
+    min-height: 44px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .desk-dot[data-pulsing="true"] {
+    animation: none;
+  }
+  .desk-toast-card,
+  .desk-toast-card.desk-toast-snapback {
+    transition: none;
+  }
+}
