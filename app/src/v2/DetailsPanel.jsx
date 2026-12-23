@@ -110,7 +110,24 @@ function AgendaUpcoming({ items, onPickSession }) {
   )
 }
 
-function WeeklyReviewCard({ data }) {
+function formatScorecardRow(bucket, label, toneClass) {
+  if (!bucket || !(bucket.trades > 0)) return null
+  const rText = bucket.avgR != null ? `${bucket.avgR > 0 ? '+' : ''}${bucket.avgR}R` : null
+  const wrText = bucket.winRatePct != null ? `${bucket.winRatePct}% win` : null
+  return (
+    <div className="scorecard-row">
+      <span className={`scorecard-label ${toneClass}`}>{label}</span>
+      <span className="scorecard-metrics muted tiny tabular-nums">
+        {bucket.trades}t{wrText ? ` · ${wrText}` : ''}{rText ? ` · ${rText}` : ''}
+      </span>
+      <span className={`tabular-nums small ${bucket.pnlCents >= 0 ? 'up' : 'down'}`}>
+        {dollars(bucket.pnlCents, { signed: true })}
+      </span>
+    </div>
+  )
+}
+
+function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewWeek = null }) {
   if (!data || !(data.totalTrades > 0)) return null
   const adhText = data.adherence?.pct != null ? `${data.adherence.pct}% adherence` : 'No check-ins yet'
   const slipCents = data.avgEntrySlippageCents
@@ -121,13 +138,31 @@ function WeeklyReviewCard({ data }) {
       : `${slipCents > 0 ? '+' : '−'}$${(Math.abs(slipCents) / 100).toFixed(2)}/sh`
   const sortedWindows = [...(data.byWindow ?? [])].sort((a, b) => b.pnlCents - a.pnlCents)
   const bestWin = sortedWindows[0] ?? null
+  const sc = data.disciplineScorecard ?? null
+  const followed = sc?.followed ?? null
+  const broke = sc?.broke ?? null
+  const unplannedCount = sc?.unplanned?.trades ?? 0
+  const unratedCount = sc?.unrated?.trades ?? 0
+  const showScorecard = Boolean(sc && ((followed?.trades ?? 0) > 0 || (broke?.trades ?? 0) > 0))
+  const reviewBtnLabel = reviewDays === 30 ? 'Review 30 days' : 'Review my week'
   return (
     <section className="card weekly-review-card" role="region" aria-label="Weekly review">
       <div className="weekly-review-head">
         <strong>{data.windowDays}-day review</strong>
-        <span className={`tabular-nums small ${data.realizedPnlCents >= 0 ? 'up' : 'down'}`}>
-          {dollars(data.realizedPnlCents, { signed: true })}
-        </span>
+        <div className="weekly-review-head-right">
+          {onChangeDays && (
+            <div className="seg small weekly-range-toggle" role="group" aria-label="Review window">
+              {[7, 30].map((d) => (
+                <button key={d} type="button" className={reviewDays === d ? 'on' : ''} aria-pressed={reviewDays === d} onClick={() => onChangeDays(d)}>
+                  {d}d
+                </button>
+              ))}
+            </div>
+          )}
+          <span className={`tabular-nums small ${data.realizedPnlCents >= 0 ? 'up' : 'down'}`}>
+            {dollars(data.realizedPnlCents, { signed: true })}
+          </span>
+        </div>
       </div>
       <div className="weekly-review-stats muted small tabular-nums">
         <span>{data.totalTrades} trade{data.totalTrades === 1 ? '' : 's'}</span>
@@ -135,18 +170,45 @@ function WeeklyReviewCard({ data }) {
         <span>{adhText}</span>
         <span>·</span>
         <span>Slip {slipText}</span>
+        {data.avgHoldMinutes != null && (
+          <>
+            <span>·</span>
+            <span>Hold {data.avgHoldMinutes}m</span>
+          </>
+        )}
       </div>
+      {showScorecard && (
+        <div className="scorecard-grid" aria-label="Discipline vs outcome">
+          {formatScorecardRow(followed, 'Followed plan', 'tone-followed')}
+          {formatScorecardRow(broke, 'Rule breaks', 'tone-broke')}
+          {(unplannedCount > 0 || unratedCount > 0) && (
+            <p className="muted tiny scorecard-footnote">
+              {[
+                unplannedCount > 0 ? `${unplannedCount} unplanned` : null,
+                unratedCount > 0 ? `${unratedCount} unrated` : null,
+              ].filter(Boolean).join(' · ')}
+            </p>
+          )}
+        </div>
+      )}
       {bestWin && (
         <p className="muted tiny weekly-review-win tabular-nums">
           Best window: {bestWin.label} ({dollars(bestWin.pnlCents, { signed: true })})
         </p>
       )}
+      {onReviewWeek && (
+        <div className="weekly-review-actions">
+          <button type="button" className="btn outline small" onClick={() => onReviewWeek(reviewDays)}>
+            {reviewBtnLabel}
+          </button>
+        </div>
+      )}
     </section>
   )
 }
 
-function AgendaPast({ items, weekly, onPickSession }) {
-  const card = <WeeklyReviewCard data={weekly} />
+function AgendaPast({ items, weekly, reviewDays, onChangeDays, onReviewWeek, onPickSession }) {
+  const card = <WeeklyReviewCard data={weekly} reviewDays={reviewDays} onChangeDays={onChangeDays} onReviewWeek={onReviewWeek} />
   if (!items.length) {
     return (
       <>
@@ -211,10 +273,12 @@ function RightRailHome({
   onQuickSchedulePrediction,
   onQuickPromoteCard,
   onQuickScheduleDraft,
+  onReviewWeek = null,
 }) {
   const [agendaTab, setAgendaTab] = useState('today')
+  const [reviewDays, setReviewDays] = useState(7)
   const agenda = usePolling(railTab === 'schedule' && agendaTab !== 'today' ? '/v2/events/agenda' : null, {}, 0)
-  const weekly = usePolling(railTab === 'schedule' && agendaTab === 'past' ? '/v2/review/weekly' : null, { days: 7 }, 0)
+  const weekly = usePolling(railTab === 'schedule' && agendaTab === 'past' ? '/v2/review/weekly' : null, { days: reviewDays }, 0)
   const d = day ?? today
   if (!d) return <div className="panel-empty">Loading…</div>
   const rows = scheduledRows(d)
@@ -275,7 +339,16 @@ function RightRailHome({
         {railTab === 'schedule' && agendaTab === 'past' && (
           agenda.loading && !agenda.data
             ? <p className="muted small">Loading past executions…</p>
-            : <AgendaPast items={agenda.data?.past ?? []} weekly={weekly.data} onPickSession={onPickSession} />
+            : (
+              <AgendaPast
+                items={agenda.data?.past ?? []}
+                weekly={weekly.data}
+                reviewDays={reviewDays}
+                onChangeDays={setReviewDays}
+                onReviewWeek={onReviewWeek}
+                onPickSession={onPickSession}
+              />
+            )
         )}
         {railTab === 'ideas' && (
           <IdeasPanel
@@ -413,6 +486,7 @@ export function DetailsPanel({
   onQuickPromoteCard = null,
   onQuickScheduleDraft = null,
   onDuplicate = null,
+  onReviewWeek = null,
 }) {
   let body
   const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
@@ -436,6 +510,7 @@ export function DetailsPanel({
         onQuickSchedulePrediction={onQuickSchedulePrediction}
         onQuickPromoteCard={onQuickPromoteCard}
         onQuickScheduleDraft={onQuickScheduleDraft}
+        onReviewWeek={onReviewWeek}
       />
     )
   } else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />

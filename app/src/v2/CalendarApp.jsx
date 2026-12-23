@@ -639,6 +639,14 @@ export function CalendarApp() {
     }
   }
 
+  function handleReviewWeek(days = 7) {
+    if (useSlideOverAi) setAiOpen(true)
+    const msg = days === 30
+      ? 'Review my past 30 days: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.'
+      : 'Review my week: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.'
+    setAiRequest({ id: Date.now(), action: 'weekly_review', days, message: msg })
+  }
+
   function handleDuplicate(event) {
     if (!event) return
     const baseSession = event.session || session || todaySession
@@ -873,6 +881,7 @@ export function CalendarApp() {
               onQuickPromoteCard={quickPromoteCard}
               onQuickScheduleDraft={quickScheduleDraft}
               onDuplicate={handleDuplicate}
+              onReviewWeek={handleReviewWeek}
               onPickSession={(targetSession, eventId) => {
                 if (sampleMode) exitSampleMode()
                 if (targetSession && targetSession !== session) pickDay(targetSession)

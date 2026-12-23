@@ -138,23 +138,28 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
 
   useEffect(() => { listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight }) }, [turns.length, sending])
 
-  async function send({ message = '', action = 'chat', selectedId = ideaId }) {
+  async function send({ message = '', action = 'chat', selectedId = ideaId, days = undefined }) {
     if (!enabled || sending) return
-    setSending(action === 'desk_view' ? 'Review today’s plan' : message); setError(null)
+    const pendingLabel = action === 'desk_view'
+      ? 'Review today’s plan'
+      : action === 'weekly_review' && !message
+        ? (days === 30 ? 'Review past 30 days' : 'Review my week')
+        : message
+    setSending(pendingLabel); setError(null)
     try {
-      await postV2('/v2/ai/turn', { session, message, action, selectedId })
+      await postV2('/v2/ai/turn', { session, message, action, selectedId, ...(days != null ? { days } : {}) })
       setText('')
       await Promise.all([th.reload(), usage.reload()])
       onChanged()
     } catch (e) { setError(e.message) } finally { setSending(null) }
   }
 
-  // A request from another view (News triage): send it once, quietly.
+  // A request from another view (News triage, Weekly review): send it once, quietly.
   const handled = useRef(null)
   useEffect(() => {
     if (!request || handled.current === request.id || !enabled) return
     handled.current = request.id
-    send({ message: request.message, action: request.action, selectedId: request.selectedId })
+    send({ message: request.message, action: request.action, selectedId: request.selectedId, days: request.days })
   }, [request, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
@@ -228,8 +233,22 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
         </div>
         {error && <p className="error small" role="alert">{error}</p>}
       </div>
-      {enabled && (watching.length > 0 || (debriefText && !debriefAsked)) && (
+      {enabled && (watching.length > 0 || (debriefText && !debriefAsked) || (day?.loggedTrades ?? 0) > 0) && (
         <div className="ai-chips">
+          {(day?.loggedTrades ?? 0) > 0 && (
+            <button
+              type="button"
+              className="ai-chip"
+              disabled={Boolean(sending)}
+              onClick={() => send({
+                action: 'weekly_review',
+                days: 7,
+                message: 'Review my week: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.',
+              })}
+            >
+              Review my week
+            </button>
+          )}
           {debriefText && !debriefAsked && (
             <button type="button" className="ai-chip" disabled={Boolean(sending)} onClick={() => send({ message: debriefText, selectedId: lastClosed.id })}>Debrief my {lastClosed.symbol} trade</button>
           )}

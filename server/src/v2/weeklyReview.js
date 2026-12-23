@@ -58,6 +58,19 @@ export function summarizeWeeklyReview(events = [], { days = 7, now = new Date() 
   let slipTotalCents = 0
   let slipBpsCount = 0
   let slipBpsSum = 0
+  let totalRSum = 0
+  let totalRCount = 0
+  let holdMinutesSum = 0
+  let holdMinutesCount = 0
+
+  const emptyBucket = () => ({ trades: 0, closed: 0, wins: 0, losses: 0, scratches: 0, pnlCents: 0, rSum: 0, rCount: 0 })
+  const scorecardRaw = {
+    followed: emptyBucket(),
+    broke: emptyBucket(),
+    unplanned: emptyBucket(),
+    unrated: emptyBucket(),
+  }
+  const checkInBreakdown = { followed: 0, late: 0, moved_stop: 0, other: 0, unplanned: 0, unrated: 0 }
 
   const symMap = new Map()
   const winMap = new Map(WINDOWS.map((w) => [w.id, { id: w.id, label: w.label, trades: 0, pnlCents: 0 }]))
@@ -75,6 +88,13 @@ export function summarizeWeeklyReview(events = [], { days = 7, now = new Date() 
     totalTrades += 1
     const adh = adherenceOf(ev)
     adherence[adh] = (adherence[adh] ?? 0) + 1
+    if (adh === 'unplanned') checkInBreakdown.unplanned += 1
+    else if (adh === 'unrated') checkInBreakdown.unrated += 1
+    else if (adh === 'followed') checkInBreakdown.followed += 1
+    else if (ev.checkIn === 'late' || ev.checkIn === 'moved_stop' || ev.checkIn === 'other') checkInBreakdown[ev.checkIn] += 1
+    else checkInBreakdown.other += 1
+    const bucket = scorecardRaw[adh] ?? scorecardRaw.unrated
+    bucket.trades += 1
 
     const slip = entrySlippageOf({ plannedEntry, avgBuy: pos.buy, qty: pos.qty })
     if (slip.entrySlippageCents != null) {
@@ -98,17 +118,53 @@ export function summarizeWeeklyReview(events = [], { days = 7, now = new Date() 
       closedTrades += 1
       realizedPnlCents += pos.realizedCents
       sRow.pnlCents += pos.realizedCents
+      bucket.closed += 1
+      bucket.pnlCents += pos.realizedCents
       if (wRow) wRow.pnlCents += pos.realizedCents
       if (pos.realizedCents > 0) {
         wins += 1
         sRow.wins += 1
+        bucket.wins += 1
       } else if (pos.realizedCents < 0) {
         losses += 1
+        bucket.losses += 1
       } else {
         scratches += 1
+        bucket.scratches += 1
+      }
+      if (pos.r != null && Number.isFinite(pos.r)) {
+        totalRSum += pos.r
+        totalRCount += 1
+        bucket.rSum += pos.r
+        bucket.rCount += 1
+      }
+      if (pos.boughtAt && pos.soldAt) {
+        const ms = new Date(pos.soldAt).getTime() - new Date(pos.boughtAt).getTime()
+        if (Number.isFinite(ms) && ms >= 0) {
+          holdMinutesSum += ms / 60_000
+          holdMinutesCount += 1
+        }
       }
     }
     symMap.set(sym, sRow)
+  }
+
+  const finalizeBucket = (b) => ({
+    trades: b.trades,
+    closed: b.closed,
+    wins: b.wins,
+    losses: b.losses,
+    scratches: b.scratches,
+    winRatePct: b.closed > 0 ? Math.round((b.wins / b.closed) * 100) : null,
+    pnlCents: b.pnlCents,
+    avgR: b.rCount > 0 ? Math.round((b.rSum / b.rCount) * 100) / 100 : null,
+    expectancyCents: b.closed > 0 ? Math.round(b.pnlCents / b.closed) : null,
+  })
+  const disciplineScorecard = {
+    followed: finalizeBucket(scorecardRaw.followed),
+    broke: finalizeBucket(scorecardRaw.broke),
+    unplanned: finalizeBucket(scorecardRaw.unplanned),
+    unrated: finalizeBucket(scorecardRaw.unrated),
   }
 
   const rated = adherence.followed + adherence.broke
@@ -123,8 +179,13 @@ export function summarizeWeeklyReview(events = [], { days = 7, now = new Date() 
     wins,
     losses,
     scratches,
+    winRatePct: closedTrades > 0 ? Math.round((wins / closedTrades) * 100) : null,
+    avgR: totalRCount > 0 ? Math.round((totalRSum / totalRCount) * 100) / 100 : null,
+    avgHoldMinutes: holdMinutesCount > 0 ? Math.round(holdMinutesSum / holdMinutesCount) : null,
     realizedPnlCents,
     adherence,
+    checkInBreakdown,
+    disciplineScorecard,
     avgEntrySlippageCents: slipShareCount > 0 ? Math.round(slipTotalCents / slipShareCount) : null,
     avgEntrySlippageBps: slipBpsCount > 0 ? Math.round((slipBpsSum / slipBpsCount) * 100) / 100 : null,
     bySymbol: [...symMap.values()].sort((a, b) => b.pnlCents - a.pnlCents || b.trades - a.trades).slice(0, 5),

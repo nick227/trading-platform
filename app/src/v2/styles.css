@@ -969,9 +969,19 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .left > .panel.month { flex: none; }
 .left > .panel.ai { min-height: 0; }
 .sample-mode-actions { display: inline-flex; align-items: center; gap: 6px; }
-.weekly-review-card { display: grid; gap: 4px; margin-bottom: 10px; }
+.weekly-review-card { display: grid; gap: 6px; margin-bottom: 10px; }
 .weekly-review-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
+.weekly-review-head-right { display: inline-flex; align-items: center; gap: 8px; }
+.weekly-range-toggle { gap: 0; }
 .weekly-review-stats { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.scorecard-grid { display: grid; gap: 4px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.scorecard-row { display: grid; grid-template-columns: auto 1fr auto; align-items: center; gap: 8px; font-size: 12px; }
+.scorecard-label { font-weight: 600; color: var(--text); }
+.scorecard-label.tone-followed { color: var(--emerald); }
+.scorecard-label.tone-broke { color: var(--amber); }
+.scorecard-metrics { text-align: right; }
+.scorecard-footnote { margin: 2px 0 0; }
 .weekly-review-win { margin: 2px 0 0; }
+.weekly-review-actions { display: flex; align-items: center; gap: 6px; margin-top: 2px; }
 .paper-order-status { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 12px; font-weight: 600; color: var(--buy); }
 .paper-order-confirm { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; padding: 6px 8px; border: 1px solid var(--line-control); border-radius: var(--radius); background: var(--panel-2); }

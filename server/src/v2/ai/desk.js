@@ -33,14 +33,20 @@ Source labels in claims and reasons: "measured" = a fact or number straight from
 For a desk view (input_kind desk_view) give one stance per idea in the desk brief, each with 1–3 reasons.
 Use request_reads only when a needed read is missing; otherwise return it empty.
 
-When the user pastes or asks about a headline, a note or a level, fill impact (otherwise null): which stock, the headline in a few words, level (noise = nothing for today's window; watch = could matter, keep the plan but stay alert; high_risk = it changes today's risk), whether it matters for today's window, whether it conflicts with the plan's rule or prices, and the action (hold_steady, wait, skip_today, or propose_change with a proposal). source = user for pasted text, news_read for a headline from the news read. A pasted headline is user-supplied: weigh it, but you cannot verify it.`
+When the user pastes or asks about a headline, a note or a level, fill impact (otherwise null): which stock, the headline in a few words, level (noise = nothing for today's window; watch = could matter, keep the plan but stay alert; high_risk = it changes today's risk), whether it matters for today's window, whether it conflicts with the plan's rule or prices, and the action (hold_steady, wait, skip_today, or propose_change with a proposal). source = user for pasted text, news_read for a headline from the news read. A pasted headline is user-supplied: weigh it, but you cannot verify it.
+For a weekly_review turn (or when a weekly_review read is present), compare outcomes when the user followed the plan vs. broke rules (citing exact trade counts, win rates, P&L, R-multiple, and slippage from the read) and suggest one concrete habit to focus on next.`
 
 const MENTION = new RegExp(`\\b(${UNIVERSE.join('|')})\\b`, 'g')
 const NEWSY = /\b(news|headline|headlines|story|report(ed|s)?|rumou?r|announce|downgrad|upgrad)\w*/i
+const WEEKLY_REVIEW_RE = /\b(review my week|weekly review|past 30 days|this week|past 7 days|adherence|discipline|rule breaks?|slippage|coaching)\b/i
 
 /** The reads the server chooses before the model speaks. */
-export async function chooseReads(day, { message = '', action = 'chat', selectedId = null, deps }) {
+export async function chooseReads(day, { message = '', action = 'chat', selectedId = null, days = 7, deps }) {
   const reads = [{ tool: 'desk_brief', args: {}, result: readDeskBrief(day) }]
+  if ((action === 'weekly_review' || WEEKLY_REVIEW_RE.test(message)) && typeof deps?.fetchWeeklyReview === 'function') {
+    const review = await deps.fetchWeeklyReview(days)
+    reads.push({ tool: 'weekly_review', args: { days: review?.windowDays ?? days }, result: review })
+  }
   const symbols = new Set()
   const ideas = new Set()
   if (selectedId) ideas.add(selectedId)
@@ -181,8 +187,8 @@ export function proposalProblem(p, { day, open }) {
  * One turn. deps: { llm(messages) → { json, usage, model }, fetchContext(symbol, session), fetchNews(symbol) }.
  * history: [{ message, replyText }]; stances: { ideaId: { stance, reasons } }.
  */
-export async function deskTurn({ day, message = '', action = 'chat', selectedId = null, history = [], stances = {}, deps }) {
-  let reads = await chooseReads(day, { message, action, selectedId, deps })
+export async function deskTurn({ day, message = '', action = 'chat', selectedId = null, days = 7, history = [], stances = {}, deps }) {
+  let reads = await chooseReads(day, { message, action, selectedId, days, deps })
   let res = await deps.llm(messagesFor({ reads, stances, history, message, action }))
   let usage = res.usage
   let rounds = 1
