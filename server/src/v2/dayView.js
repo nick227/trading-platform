@@ -380,13 +380,33 @@ async function loadOpens(prisma, { session, openAt }) {
 }
 
 /** Multi-day trade agenda: upcoming scheduled trades and recent past executions (zero schema changes). */
+const AGENDA_SIZE = 30
+const AGENDA_VERSIONS = { versions: { orderBy: { version: 'desc' }, take: 1 } }
+
+/**
+ * The first `n` trade blocks in session order from `where` (dir 'asc' or 'desc'), plus every other block of the
+ * last session reached: the agenda orders within a session by window start, which lives on the version, so a
+ * session cut in half by `take` could keep the wrong blocks.
+ */
+async function agendaWindow(prisma, where, dir, n = AGENDA_SIZE) {
+  const rows = await prisma.calendarEvent.findMany({ where, include: AGENDA_VERSIONS, orderBy: { session: dir }, take: n })
+  if (rows.length < n) return rows
+  const rest = await prisma.calendarEvent.findMany({
+    where: { ...where, session: rows.at(-1).session, id: { notIn: rows.map((r) => r.id) } }, include: AGENDA_VERSIONS,
+  })
+  return [...rows, ...rest]
+}
+
 export async function loadAgenda(prisma, { userId, now = new Date() }) {
   const today = todaySession(now)
-  const events = await prisma.calendarEvent.findMany({
-    where: { userId, kind: 'trade', state: { notIn: ['cancelled', 'archived', 'unscheduled'] } },
-    include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
-    orderBy: [{ session: 'asc' }, { createdAt: 'asc' }],
-  })
+  // Bounded: the next 30 blocks, the last 30 and today's finished ones (each window completes its edge session).
+  const base = { userId, kind: 'trade', state: { notIn: ['cancelled', 'archived', 'unscheduled'] } }
+  const windows = await Promise.all([
+    agendaWindow(prisma, { ...base, session: { gt: today } }, 'asc'),
+    agendaWindow(prisma, { ...base, session: { lt: today } }, 'desc'),
+    prisma.calendarEvent.findMany({ where: { ...base, session: today, state: 'done' }, include: AGENDA_VERSIONS }),
+  ])
+  const events = windows.flat()
   const ids = events.map((e) => e.id)
   const allFills = ids.length && prisma.tradeFill?.findMany
     ? await prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } })

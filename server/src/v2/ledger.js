@@ -146,12 +146,28 @@ async function settleBlock(prisma, userId, eventId) {
  * @returns {Promise<{ states: Record<string, string>, day: object, metrics: { session, upserted?, removed?, error? } }>}
  */
 export async function settle(prisma, { userId, session, eventIds = [], now = new Date(), log = console, onLockChange = null }) {
+  const states = await settleBlocks(prisma, userId, eventIds)
+  const { day, metrics } = await settleSession(prisma, { userId, session, now, log, onLockChange })
+  return { states, day, metrics }
+}
+
+/** settle()'s first half: each named block's state from its fills. @returns {Promise<Record<string, string>>} */
+export async function settleBlocks(prisma, userId, eventIds = []) {
   const states = {}
   for (const id of new Set(eventIds.filter(Boolean))) {
     const state = await settleBlock(prisma, userId, id)
     if (state) states[id] = state
   }
+  return states
+}
+
+/**
+ * settle()'s second half: the session's RiskDayState and TradeMetricFacts. A batch of fill changes (a broker sync)
+ * settles its blocks as it goes and calls this once per session at the end, so `onLockChange` sees the batch's
+ * net lock transition, not every intermediate fill's.
+ */
+export async function settleSession(prisma, { userId, session, now = new Date(), log = console, onLockChange = null }) {
   const day = await rebuildDay(prisma, userId, session, { onLockChange })
   const [metrics] = await rollupSessions(prisma, { userId, sessions: [session], now, log })
-  return { states, day, metrics }
+  return { day, metrics }
 }

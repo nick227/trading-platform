@@ -3,8 +3,8 @@
 import { describe, expect, it, vi } from 'vitest'
 import { memoryPrisma } from './support/memoryPrisma.js'
 import { normalizeFill } from '../../src/v2/brokers/adapter.js'
-import { syncBrokerConnection } from '../../src/v2/brokers/sync.js'
-import { loadDay } from '../../src/v2/dayView.js'
+import { syncBrokerConnection, runGuard } from '../../src/v2/brokers/sync.js'
+import { loadDay, loadAgenda } from '../../src/v2/dayView.js'
 import { loadExposure } from '../../src/v2/ledger.js'
 import { ttlCache } from '../../src/v2/marketContext.js'
 import { createBrokerSyncLoop } from '../../../worker/src/v2/brokerSyncLoop.js'
@@ -107,5 +107,95 @@ describe('desk reads', () => {
     expect(budget).toBeTruthy()
     expect(profile).toHaveBeenCalledTimes(1)
     expect(conns).toHaveBeenCalledTimes(1)
+  })
+})
+
+async function tradeBlock(db, { symbol = 'NVDA', session = S, state = 'watching', entry = 140, stop = 137, createdAt = new Date() } = {}) {
+  const e = await db.calendarEvent.create({
+    data: { userId: U, session, symbol, kind: 'trade', state, createdAt, versions: { create: [{ version: 1, author: 'user', entryPrice: entry, stopPrice: stop, goalPrice: entry + 5,
+      windowStartAt: at('14:35'), windowEndAt: at('15:35'), sizedQty: 100, sizingInputs: { riskCents: 30_000, riskStop: stop } }] } },
+    include: { versions: true },
+  })
+  await db.calendarEvent.update({ where: { id: e.id }, data: { currentVersionId: e.versions[0].id } })
+  return e
+}
+
+describe('broker sync settles once per batch', () => {
+  const fill = (id, side, price, time) => normalizeFill({ externalFillId: id, externalOrderId: `o_${id}`, symbol: 'NVDA', side, qty: 50, price, filledAt: at(time) })
+  const adapter = (fills) => () => ({
+    getAccount: async () => ({ equity: 1, buyingPower: 1, cash: 1, currency: 'USD', status: 'ACTIVE' }),
+    listFills: async () => fills, listPositions: async () => [], listOpenOrders: async () => [],
+  })
+
+  it('rebuilds the day once and logs only the net lock transition', async () => {
+    const db = await setup()
+    await tradeBlock(db)
+    const upsert = vi.spyOn(db.riskDayState, 'upsert')
+    const info = vi.fn()
+    const fills = [fill('f1', 'buy', 140, '15:00'), fill('f2', 'buy', 140, '15:01'), fill('f3', 'sell', 137, '15:10'), fill('f4', 'sell', 137, '15:11')]
+    const r = await syncBrokerConnection(db, 'bcn_1', { now: at('15:15'), log: { ...quiet, info }, makeAdapter: adapter(fills) })
+    expect(r).toMatchObject({ ok: true, imported: 4, sessions: [S] })
+    expect(upsert).toHaveBeenCalledTimes(1)
+    expect(db.riskDayState.rows[0]).toMatchObject({ lockReason: 'daily_loss', tradesTaken: 1 })
+    const locks = info.mock.calls.filter(([, msg]) => msg === 'v2_broker_lock_changed')
+    expect(locks).toHaveLength(1)
+    expect(locks[0][0]).toMatchObject({ session: S, was: { locked: false }, now: { locked: true, lockReason: 'daily_loss' } })
+    expect(db.calendarEvent.rows[0].state).toBe('done') // blocks still settle fill by fill
+  })
+
+  it('still settles the day for fills imported before a failure', async () => {
+    const db = await setup()
+    await tradeBlock(db)
+    const create = db.tradeFill.create.bind(db.tradeFill)
+    let n = 0
+    db.tradeFill.create = async (args) => { if (++n === 2) throw new Error('db hiccup'); return create(args) }
+    const r = await syncBrokerConnection(db, 'bcn_1', { now: at('15:15'), log: quiet, makeAdapter: adapter([fill('f1', 'buy', 140, '15:00'), fill('f2', 'sell', 137, '15:10')]) })
+    expect(r.ok).toBe(false)
+    expect(db.riskDayState.rows[0]).toMatchObject({ tradesTaken: 1 })
+  })
+})
+
+describe('runGuard', () => {
+  it('reads blocks for every position in one query and matches longs and shorts as before', async () => {
+    const db = await setup()
+    const conn = db.brokerConnection.rows[0]
+    const older = await tradeBlock(db, { symbol: 'NVDA', state: 'in_trade', createdAt: new Date('2026-12-21T14:00:00Z') })
+    const newer = await tradeBlock(db, { symbol: 'NVDA', state: 'in_trade', createdAt: new Date('2026-12-21T14:30:00Z') })
+    await tradeBlock(db, { symbol: 'AMD', state: 'watching' }) // not in a trade: no block for the AMD position
+    const shortBlock = await tradeBlock(db, { symbol: 'TSLA', state: 'in_trade' })
+    await db.tradeFill.create({ data: { userId: U, eventId: shortBlock.id, session: S, side: 'sell', price: 400, qty: 10, filledAt: at('15:00'), source: 'broker', matchStatus: 'short_untracked' } })
+    const events = vi.spyOn(db.calendarEvent, 'findMany')
+    const fills = vi.spyOn(db.tradeFill, 'findMany')
+    const positions = [
+      { symbol: 'NVDA', qty: 100, avgEntryPrice: 140 },
+      { symbol: 'AMD', qty: 10, avgEntryPrice: 250 },
+      { symbol: 'TSLA', qty: -10, avgEntryPrice: 400 },
+    ]
+    await runGuard(db, { connection: conn, positions, openOrders: [], now: at('15:30') })
+    expect(events).toHaveBeenCalledTimes(1)
+    expect(fills).toHaveBeenCalledTimes(1)
+    const bySymbol = Object.fromEntries(db.brokerPosition.rows.map((p) => [p.symbol, p.eventId]))
+    expect(bySymbol).toEqual({ NVDA: newer.id, AMD: null, TSLA: shortBlock.id })
+    expect(older.id).not.toBe(newer.id)
+  })
+})
+
+describe('loadAgenda window', () => {
+  it('reads only the blocks it shows, and keeps a session the 30-row cut would split', async () => {
+    const db = memoryPrisma()
+    const day = (offset) => new Date(Date.UTC(2026, 11, 21) + offset * 86_400_000).toISOString().slice(0, 10)
+    for (let i = 1; i <= 45; i++) await tradeBlock(db, { session: day(-i), state: 'done' })
+    for (let i = 1; i <= 29; i++) await tradeBlock(db, { session: day(i), state: 'planned' })
+    await tradeBlock(db, { session: day(30), state: 'planned' })
+    await tradeBlock(db, { session: day(30), state: 'planned' }) // a second block on the 30th session ahead
+    await tradeBlock(db, { session: day(0), state: 'done' })
+    const findMany = vi.spyOn(db.calendarEvent, 'findMany')
+    const res = await loadAgenda(db, { userId: U, now: at('15:00') })
+    const read = (await Promise.all(findMany.mock.results.map((r) => r.value))).flat().length
+    expect(read).toBeLessThan(70) // 31 ahead + 30 behind + today's 1, not all 77
+    expect(res.upcoming).toHaveLength(30)
+    expect(res.upcoming.at(-1).session).toBe(day(30))
+    expect(res.past).toHaveLength(30)
+    expect(res.past.at(-1).session).toBe(day(-30))
   })
 })
