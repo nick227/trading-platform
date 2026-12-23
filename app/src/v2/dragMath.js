@@ -32,6 +32,43 @@ export function clampDragWindow({
   return { start, end }
 }
 
+/** Format a minute duration cleanly (e.g. 15m, 1h, 1h 30m). */
+export function formatDurationShort(minutes) {
+  const total = Math.max(0, Math.round(Number(minutes) || 0))
+  const h = Math.floor(total / 60)
+  const m = total % 60
+  if (h > 0 && m > 0) return `${h}h ${m}m`
+  if (h > 0) return `${h}h`
+  return `${m}m`
+}
+
+/**
+ * Clamp a resized trade window edge ('start' or 'end') inside the session open and close-out,
+ * preserving at least `minDurationMin` (default 15m) and avoiding ending before `minEndMin` today.
+ */
+export function clampResizeWindow({
+  edge = 'end',
+  targetMin,
+  origStart,
+  origEnd,
+  sessionStartMin = 510,
+  closeOutMin = 895,
+  minEndMin = null,
+  minDurationMin = SNAP_MIN,
+  step = SNAP_MIN,
+} = {}) {
+  const snapped = snapMinutes(targetMin, step)
+  if (edge === 'start') {
+    const maxStart = Math.max(sessionStartMin, origEnd - minDurationMin)
+    const start = Math.max(sessionStartMin, Math.min(maxStart, snapped))
+    return { start, end: origEnd }
+  }
+  const minEnd = Math.max(origStart + minDurationMin, minEndMin != null ? Math.ceil(minEndMin / step) * step : 0)
+  const clampedMinEnd = Math.min(closeOutMin, minEnd)
+  const end = Math.max(clampedMinEnd, Math.min(closeOutMin, snapped))
+  return { start: origStart, end }
+}
+
 /** Convert a pointer Y coordinate relative to the lane container into CT minutes. */
 export function yToCtMinutes({ clientY, containerTop, ppm, gridStartMin }) {
   if (!Number.isFinite(ppm) || ppm <= 0) return gridStartMin

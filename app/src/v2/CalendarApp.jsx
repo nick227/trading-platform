@@ -4,6 +4,7 @@ import { startConnectionOAuth } from '../api/shellClient.js'
 import { usePolling, postV2, delV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, nextTradingDay } from './format.js'
+import { formatDurationShort } from './dragMath.js'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
 import { useAlerts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
@@ -605,7 +606,7 @@ export function CalendarApp() {
     }
   }
 
-  async function handleRescheduleBlock(event, { windowStartAt, windowEndAt }) {
+  async function handleRescheduleBlock(event, { windowStartAt, windowEndAt, startMin, endMin, action }) {
     if (!event?.id) return
     const prevStart = event.current?.windowStartAt ?? null
     const prevEnd = event.current?.windowEndAt ?? null
@@ -613,17 +614,22 @@ export function CalendarApp() {
       await actions.edit(event.id, { windowStartAt, windowEndAt })
       triggerPulse(event.id)
       const winText = `${ctTime(windowStartAt)}–${ctTime(windowEndAt)}`
+      const isResize = action === 'resize'
+      const durMin = Number.isFinite(startMin) && Number.isFinite(endMin)
+        ? endMin - startMin
+        : (Date.parse(windowEndAt) - Date.parse(windowStartAt)) / 60_000
+      const durText = isResize && durMin > 0 ? formatDurationShort(durMin) : null
       pushToast({
         id: `rescheduled:${event.id}`,
-        eventType: 'trade_rescheduled',
+        eventType: isResize ? 'trade_resized' : 'trade_rescheduled',
         severity: 'info',
         accent: 'green',
         sticky: false,
         autoDismissMs: 6000,
         symbol: event.symbol,
         eventId: event.id,
-        title: `RESCHEDULED · ${event.symbol}`,
-        body: `Moved to ${winText}.`,
+        title: `${isResize ? 'RESIZED' : 'RESCHEDULED'} · ${event.symbol}`,
+        body: isResize ? `Window set to ${winText}${durText ? ` (${durText})` : ''}.` : `Moved to ${winText}.`,
         actions: prevStart && prevEnd
           ? [{ label: 'Undo', kind: 'undo_reschedule', eventId: event.id, prevStart, prevEnd, primary: true }]
           : [],
