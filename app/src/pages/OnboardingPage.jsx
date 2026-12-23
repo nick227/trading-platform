@@ -13,7 +13,7 @@ import { BrandWordmark, ShellFooter } from '../shell/ShellChrome.jsx'
 import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js'
 import { shouldShowWelcome } from '../shell/welcomeState.js'
 import { withNext, recallNext, rememberNext, safeNextPath } from '../shell/authUtils.js'
-import { MAX_WATCHLIST, closeOutExample, detectedZone, isZone } from './onboarding/onboardingUtils.js'
+import { MAX_WATCHLIST, ONBOARDING_STEPS, closeOutExample, detectedZone, isZone } from './onboarding/onboardingUtils.js'
 import { StepTimezone } from './onboarding/StepTimezone.jsx'
 import { StepRiskCaps } from './onboarding/StepRiskCaps.jsx'
 import { StepWatchlist } from './onboarding/StepWatchlist.jsx'
@@ -121,13 +121,47 @@ export function OnboardingPage() {
     }
   }
 
+  function applyRiskPreset(preset) {
+    setError(null)
+    setRiskPerTrade(preset.riskPerTrade)
+    setDailyLossLimit(preset.dailyLossLimit)
+    setMaxTradesPerDay(preset.maxTradesPerDay)
+    setMaxConsecutiveLosses(preset.maxConsecutiveLosses)
+    setCooldownMinutes(preset.cooldownMinutes)
+    setCloseOutMinutes(preset.closeOutMinutes)
+  }
+
+  function addSymbolValue(raw) {
+    const cleaned = String(raw ?? '').trim().toUpperCase()
+    if (!cleaned) return false
+    if (!/^[A-Z]{1,5}(\.[AB])?$/.test(cleaned)) {
+      setError('Enter a valid US stock or ETF symbol.')
+      return false
+    }
+    if (symbols.includes(cleaned)) {
+      setError(`${cleaned} is already in your watchlist.`)
+      return false
+    }
+    if (symbols.length >= MAX_WATCHLIST) {
+      setError(`Watchlist is limited to ${MAX_WATCHLIST} symbols.`)
+      return false
+    }
+    setError(null)
+    setSymbols((prev) => [...prev, cleaned])
+    return true
+  }
+
   function addSymbol() {
-    const cleaned = newSymbol.trim().toUpperCase()
-    if (!cleaned) return
-    if (!/^[A-Z]{1,5}(\.[AB])?$/.test(cleaned)) return setError('Enter a valid US stock or ETF symbol.')
-    if (symbols.includes(cleaned)) return setError(`${cleaned} is already in your watchlist.`)
-    if (symbols.length >= MAX_WATCHLIST) return setError(`Watchlist is limited to ${MAX_WATCHLIST} symbols.`)
-    setError(null); setSymbols((prev) => [...prev, cleaned]); setNewSymbol('')
+    if (addSymbolValue(newSymbol)) setNewSymbol('')
+  }
+
+  function quickAddSymbol(sym) {
+    addSymbolValue(sym)
+  }
+
+  function resetCoreWatchlist() {
+    setError(null)
+    setSymbols([...BRAND.coreUniverse])
   }
 
   function removeSymbol(sym) {
@@ -178,11 +212,34 @@ export function OnboardingPage() {
       </header>
       <main id="main-content" className="cd-onboarding-main" tabIndex={-1}>
         <div className="cd-container-560 cd-stack-6">
-          <div className="cd-step-bar" aria-hidden="true">
-            {[1, 2, 3].map((n) => (
-              <div key={n} className={n <= step ? 'cd-step-segment cd-step-segment-active' : 'cd-step-segment'} />
-            ))}
-          </div>
+          <ol className="cd-step-roadmap" aria-label="Setup steps">
+            {ONBOARDING_STEPS.map((item) => {
+              const active = item.step === step
+              const done = item.step < step
+              const cls = active
+                ? 'cd-step-item cd-step-item-active'
+                : (done ? 'cd-step-item cd-step-item-done' : 'cd-step-item')
+              return (
+                <li key={item.step} className={cls} aria-current={active ? 'step' : undefined}>
+                  <span
+                    className={item.step <= step ? 'cd-step-segment cd-step-segment-active' : 'cd-step-segment'}
+                    aria-hidden="true"
+                  />
+                  {done ? (
+                    <button
+                      type="button"
+                      className="cd-step-btn"
+                      onClick={() => { setError(null); setStep(item.step) }}
+                    >
+                      {item.step}. {item.label}
+                    </button>
+                  ) : (
+                    <span className="cd-step-label">{item.step}. {item.label}</span>
+                  )}
+                </li>
+              )
+            })}
+          </ol>
           {step === 1 && (
             <StepTimezone
               displayTimezone={displayTimezone} setDisplayTimezone={setDisplayTimezone}
@@ -199,6 +256,7 @@ export function OnboardingPage() {
               maxConsecutiveLosses={maxConsecutiveLosses} setMaxConsecutiveLosses={setMaxConsecutiveLosses}
               cooldownMinutes={cooldownMinutes} setCooldownMinutes={setCooldownMinutes}
               closeOutMinutes={closeOutMinutes} setCloseOutMinutes={setCloseOutMinutes}
+              onApplyPreset={applyRiskPreset}
               summarySentence={summarySentence} busy={busy} error={error}
               onBack={() => { setError(null); setStep(1) }} onSubmit={submitStep2}
             />
@@ -206,7 +264,8 @@ export function OnboardingPage() {
           {step === 3 && (
             <StepWatchlist
               symbols={symbols} newSymbol={newSymbol} setNewSymbol={setNewSymbol}
-              onAddSymbol={addSymbol} onRemoveSymbol={removeSymbol}
+              onAddSymbol={addSymbol} onQuickAddSymbol={quickAddSymbol} onResetCore={resetCoreWatchlist}
+              onRemoveSymbol={removeSymbol}
               busy={busy} error={error}
               onBack={() => { setError(null); setStep(2) }} onSubmit={submitStep3}
             />

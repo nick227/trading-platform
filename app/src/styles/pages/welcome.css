@@ -20,6 +20,14 @@
   align-items: center;
   justify-content: space-between;
   gap: var(--space-4);
+  flex-wrap: wrap;
+}
+
+.cd-welcome-btn-row {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
 }
 
 @media (max-width: 768px) {
@@ -33,7 +41,14 @@
     align-items: flex-start;
   }
 
+  .cd-welcome-btn-row {
+    width: 100%;
+    flex-direction: column;
+    align-items: stretch;
+  }
+
   .cd-welcome-actions .cd-btn-primary,
+  .cd-welcome-actions .cd-btn-secondary,
   .cd-welcome-actions .cd-btn-go {
     width: 100%;
   }
