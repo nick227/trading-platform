@@ -69,6 +69,7 @@ export function CalendarApp() {
   const composing = composer != null
   const [railTab, setRailTab] = useState('schedule') // 'schedule' | 'ideas'
   const [hoveredIdea, setHoveredIdea] = useState(null)
+  const [dragItem, setDragItem] = useState(null)
   const [pulseEventId, setPulseEventId] = useState(null)
   const pulseTimerRef = useRef(null)
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
@@ -293,6 +294,11 @@ export function CalendarApp() {
         dismissAnyToast(`scheduled:${action.eventId}`)
         setRailTab('ideas')
       }).catch(() => {})
+    } else if (action.kind === 'undo_reschedule' && action.eventId && action.prevStart && action.prevEnd) {
+      actions.edit(action.eventId, { windowStartAt: action.prevStart, windowEndAt: action.prevEnd }).then(() => {
+        dismissAnyToast(`rescheduled:${action.eventId}`)
+        triggerPulse(action.eventId)
+      }).catch(() => {})
     } else if (action.kind === 'open_symbol') {
       if (action.symbol) openLive(action.symbol)
       const ev = action.eventId ? dayData?.events?.find((e) => e.id === action.eventId) : null
@@ -370,6 +376,77 @@ export function CalendarApp() {
     return r
   }
 
+  function notifyDragError(symbol, err) {
+    pushToast({
+      id: `drag_error:${symbol ?? 'trade'}:${Date.now()}`,
+      eventType: 'drag_error',
+      severity: 'warning',
+      accent: 'amber',
+      sticky: false,
+      autoDismissMs: 6000,
+      symbol: symbol ?? null,
+      title: `COULD NOT SCHEDULE · ${symbol ?? 'TRADE'}`,
+      body: err?.message ?? 'That time window is not available — try another slot.',
+      actions: [],
+    })
+  }
+
+  async function handleDropIdea(payload, { startMin, endMin, windowStartAt, windowEndAt }) {
+    if (!payload) return
+    setHoveredIdea(null)
+    if (payload.kind === 'idea_draft_incomplete') {
+      openComposer({ kind: 'draft', event: payload.event, dropWindow: { startMin, endMin }, focusLevels: true })
+      return
+    }
+    try {
+      let r
+      if (payload.kind === 'idea_prediction' && payload.prediction?.id) {
+        r = await postV2('/v2/events', {
+          predictionId: payload.prediction.id,
+          session,
+          windowStartAt,
+          windowEndAt,
+        })
+        await reloadAll()
+      } else if (payload.kind === 'idea_card' && payload.card?.id) {
+        r = await actions.promote(payload.card.id, { session, windowStartAt, windowEndAt })
+      } else if (payload.kind === 'idea_draft' && payload.event?.id) {
+        r = await actions.schedule(payload.event.id, { windowStartAt, windowEndAt })
+      }
+      if (r?.event?.id) notifyScheduled(r.event, r.current, payload.symbol)
+    } catch (err) {
+      notifyDragError(payload.symbol, err)
+    }
+  }
+
+  async function handleRescheduleBlock(event, { windowStartAt, windowEndAt }) {
+    if (!event?.id) return
+    const prevStart = event.current?.windowStartAt ?? null
+    const prevEnd = event.current?.windowEndAt ?? null
+    try {
+      await actions.edit(event.id, { windowStartAt, windowEndAt })
+      triggerPulse(event.id)
+      const winText = `${ctTime(windowStartAt)}–${ctTime(windowEndAt)}`
+      pushToast({
+        id: `rescheduled:${event.id}`,
+        eventType: 'trade_rescheduled',
+        severity: 'info',
+        accent: 'green',
+        sticky: false,
+        autoDismissMs: 6000,
+        symbol: event.symbol,
+        eventId: event.id,
+        title: `RESCHEDULED · ${event.symbol}`,
+        body: `Moved to ${winText}.`,
+        actions: prevStart && prevEnd
+          ? [{ label: 'Undo', kind: 'undo_reschedule', eventId: event.id, prevStart, prevEnd, primary: true }]
+          : [],
+      })
+    } catch (err) {
+      notifyDragError(event.symbol, err)
+    }
+  }
+
   function handleDuplicate(event) {
     if (!event) return
     const baseSession = event.session || session || todaySession
@@ -433,6 +510,10 @@ export function CalendarApp() {
                 preview={preview}
                 ghostBlock={hoveredIdea}
                 pulseEventId={pulseEventId}
+                dragItem={dragItem}
+                onDragItem={setDragItem}
+                onDropIdea={handleDropIdea}
+                onRescheduleBlock={handleRescheduleBlock}
                 banner={banner}
                 headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
                   <span className="head-actions">
@@ -476,6 +557,8 @@ export function CalendarApp() {
               showReview={view !== 'live'}
               onOpenLive={view === 'schedule' ? openLive : null}
               onHoverIdea={setHoveredIdea}
+              draggingId={dragItem?.id ?? null}
+              onDragItem={setDragItem}
               onAddIdea={() => openComposer({ mode: 'idea' })}
               onEditIdea={(opts) => openComposer(opts)}
               onQuickSchedulePrediction={quickSchedulePrediction}
@@ -492,7 +575,7 @@ export function CalendarApp() {
       </div>
       {composing && dayData?.calendar && (
         <PlanTradeModal
-          key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}
+          key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? composer?.dropWindow?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}
           day={dayData}
           symbols={symbols}
           defaultSymbol={filter !== 'ALL' ? filter : ticker}
