@@ -671,6 +671,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ritual-actions { display: flex; gap: 6px; justify-content: flex-end; }
 .ritual-note { display: grid; gap: 4px; font-size: 12px; }
 .ritual-note textarea { width: 100%; }
+.ritual-closeout-ops { display: flex; flex-wrap: wrap; gap: 8px; align-items: stretch; }
+.ritual-closeout-ops > * { flex: 1 1 220px; }
 .archives-tonight { margin-left: 6px; }
 .archive { margin-top: 6px; }
 .link-btn { background: none; border: 0; padding: 0; text-decoration: underline; cursor: pointer; }

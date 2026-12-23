@@ -9,6 +9,7 @@ import { carryDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { tradeDigest } from './review.js'
 import { sessionBars } from './chart.js'
 import { eveningReconciliation } from './eveningReconciliation.js'
+import { loadLockEvents } from './lockEvents.js'
 
 export class RitualError extends Error {
   constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
@@ -135,6 +136,7 @@ export async function eveningView(prisma, { userId, session, now = new Date() })
       id: e.id, symbol: e.symbol, title: e.title ?? null, ...draftAge(e, { today, after }),
     })),
     reconciliation: await eveningReconciliation(prisma, { userId, session }),
+    lockEvents: await loadLockEvents(prisma, { userId, session, now }),
   }
 }
 

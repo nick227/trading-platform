@@ -66,6 +66,22 @@ describe('wrap-up review', () => {
     expect(screen.getByRole('region', { name: 'Broker reconciliation' })).toBeTruthy()
     expect(screen.getByRole('status')).toHaveTextContent('Exact match')
     expect(screen.queryByText('No broker connected')).toBeNull()
+    expect(screen.getByRole('region', { name: 'Lock and risk events today' })).toHaveTextContent('No lock or risk events today.')
+  })
+
+  it('renders today lock-change events next to the close-out review', () => {
+    api.data = {
+      ...EVENING,
+      lockEvents: [
+        { kind: 'lock', at: '2026-12-22T20:50:00.000Z', locked: true, lockReason: 'consecutive_losses' },
+        { kind: 'mental_stop', at: '2026-12-22T21:10:00.000Z', symbol: 'NVDA' },
+      ],
+    }
+    render(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    const feed = screen.getByRole('region', { name: 'Lock and risk events today' })
+    expect(feed).toHaveTextContent('Desk locked · losses in a row')
+    expect(feed).toHaveTextContent('Mental stop noted · NVDA')
   })
 
   it('the budget bar stops offering "Wrap up today" once it was skipped', () => {

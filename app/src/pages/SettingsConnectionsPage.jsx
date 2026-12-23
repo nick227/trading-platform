@@ -9,6 +9,8 @@ import {
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
+import { SyncFeedHealthCard } from './settings/SyncFeedHealthCard.jsx'
+import './settings/SyncFeedHealthCard.css'
 
 const QUOTE_PROVIDERS = [
   {
@@ -268,6 +270,8 @@ export function SettingsConnectionsPage() {
             )}
           </div>
         )}
+
+        <SyncFeedHealthCard health={data?.health} loading={loading} />
 
         <section className="cd-section cd-stack-2" aria-labelledby="quotes-heading">
           <h2 id="quotes-heading" className="cd-section-title">Live quotes (isolated per user)</h2>
