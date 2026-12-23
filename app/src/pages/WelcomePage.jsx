@@ -9,7 +9,7 @@ import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js
 const STEPS = [
   {
     title: 'Pick your trades',
-    text: <>Each morning, new trade ideas appear in the <b>Unscheduled</b> tray. Each one has an entry, a stop, and a target. Click <b>Add to schedule</b> on the ones you want.</>,
+    text: <>Each morning, new trade ideas appear in the <b>Ideas</b> tab. Each one has an entry, a stop, and a target. Click <b>+ Schedule</b> on the ones you want.</>,
   },
   {
     title: 'Start watching',
