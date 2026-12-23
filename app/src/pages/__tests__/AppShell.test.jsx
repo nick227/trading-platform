@@ -7,13 +7,6 @@ import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
 import { safeNextPath } from '../../shell/authUtils.js'
 import { closeOutExample } from '../onboarding/onboardingUtils.js'
-import {
-  FIRST_STAGE_X,
-  STAGE_STEP_X,
-  BROKER_BOUNDARY_X,
-  LIFECYCLE_STAGES,
-  xForStage,
-} from '../../shell/lifecycleSchematicMath.js'
 import { WELCOME_DISMISSED_KEY } from '../../shell/welcomeState.js'
 import { BRAND } from '../../config/brand.js'
 import { AppRoutes } from '../../App.jsx'
@@ -83,17 +76,7 @@ describe('CadenceDesk app shell polish utilities', () => {
     expect(buildApiUrl('account')).toBe('https://api.example.test/api/account')
   })
 
-  it('computes even LifecycleSchematic stage coordinates and midpoint broker boundary', () => {
-    expect(LIFECYCLE_STAGES).toHaveLength(5)
-    expect(LIFECYCLE_STAGES.map((_, i) => xForStage(i))).toEqual([
-      FIRST_STAGE_X,
-      FIRST_STAGE_X + STAGE_STEP_X,
-      FIRST_STAGE_X + STAGE_STEP_X * 2,
-      FIRST_STAGE_X + STAGE_STEP_X * 3,
-      FIRST_STAGE_X + STAGE_STEP_X * 4,
-    ])
-    expect(BROKER_BOUNDARY_X).toBe((xForStage(2) + xForStage(3)) / 2)
-  })
+
 })
 
 describe('CadenceDesk app shell', () => {
@@ -246,8 +229,8 @@ describe('CadenceDesk app shell', () => {
     expect(riskCall?.body?.riskPerTradeCents).toBe(10000)
 
     fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
-    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
-    expect(screen.getByRole('img', { name: /Five-stage lifecycle trace/i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'Pick your trades' })).toBeInTheDocument()
 
     fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
     expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
@@ -274,7 +257,7 @@ describe('CadenceDesk app shell', () => {
     unmount()
 
     renderAt('/welcome')
-    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
   })
 
   it('shows Schwab 48h expiry warning and revokes connection on /settings/connections', async () => {
@@ -424,7 +407,7 @@ describe('CadenceDesk app shell', () => {
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
     const manual = await screen.findByRole('menuitem', { name: 'Manual' })
     fireEvent.click(manual)
-    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
     fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     window.history.replaceState(null, '', '/')
@@ -521,14 +504,14 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
   it('/welcome shows on /live too (not only /schedule) and is skipped once the account remembers it', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: null }] })
     const { unmount } = renderAt('/live?ticker=SPY')
-    expect(await screen.findByRole('heading', { name: `How ${BRAND.name} operates` })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
     unmount()
     await logoutFromServer().catch(() => {})
 
     mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: '2026-12-22T13:00:00Z' }] })
     renderAt('/live?ticker=SPY')
     expect(await screen.findByRole('banner')).toBeInTheDocument()
-    expect(screen.queryByRole('heading', { name: `How ${BRAND.name} operates` })).toBeNull()
+    expect(screen.queryByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeNull()
   })
 
   it('Open the desk saves the dismissal to the account and returns to the deep link', async () => {

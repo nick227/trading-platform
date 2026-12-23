@@ -1,4 +1,4 @@
-/* pages/welcome.css — Editorial column and lifecycle schematic for /welcome. */
+/* pages/welcome.css — Welcome steps for /welcome. */
 
 .cd-welcome-main {
   flex: 1 0 auto;
@@ -12,55 +12,7 @@
   max-width: var(--container-640);
   display: flex;
   flex-direction: column;
-}
-
-.cd-welcome-figure {
-  margin-top: var(--space-8);
-  padding-top: var(--space-8);
-  padding-bottom: var(--space-8);
-  border-top: var(--border-1) solid var(--border-hairline);
-}
-
-.cd-lifecycle {
-  width: 100%;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cd-lifecycle-scroll {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.cd-lifecycle-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.cd-lifecycle-legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  flex-wrap: wrap;
-  gap: var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.cd-welcome-prose {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cd-welcome-prose p {
-  font-size: var(--text-body);
-  line-height: 1.65;
-  color: var(--text-primary);
+  gap: var(--space-8);
 }
 
 .cd-welcome-actions {
@@ -87,8 +39,74 @@
   }
 }
 
-@media (max-width: 640px) {
-  .cd-lifecycle-svg {
-    min-width: 520px;
-  }
+.cd-shell .cd-welcome-steps,
+.cd-shell .cd-welcome-limits {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.cd-welcome-steps {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-6);
+}
+
+.cd-welcome-steps li {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: var(--space-4);
+  align-items: start;
+}
+
+.cd-welcome-step-num {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 2rem;
+  height: 2rem;
+  border-radius: 50%;
+  border: var(--border-1) solid var(--border-hairline);
+  font-weight: 600;
+  font-size: var(--text-sm);
+  color: var(--text-primary);
+}
+
+.cd-welcome-step-title {
+  font-size: var(--text-body);
+  font-weight: 600;
+  color: var(--text-primary);
+  margin: 0;
+  line-height: 2rem;
+}
+
+.cd-welcome-steps p {
+  margin: 0;
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.cd-welcome-limits {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  color: var(--text-muted);
+  line-height: 1.55;
+}
+
+.cd-welcome-limits li {
+  position: relative;
+  padding-left: var(--space-4);
+}
+
+.cd-welcome-limits li::before {
+  content: '•';
+  position: absolute;
+  left: 0;
+  color: var(--text-primary);
+}
+
+.cd-welcome-steps b {
+  font-weight: 600;
+  color: var(--text-primary);
 }
