@@ -15,7 +15,7 @@ import { adapterForConnection, syncEligibility, SYNC_CONNECTION_WHERE, SYNC_ELIG
 import { matchFill, openShortQty } from './match.js'
 import { protectionOf, guardStep, GUARD_KINDS } from './guard.js'
 import { sessionStart } from './cadence.js'
-import { settle } from '../ledger.js'
+import { settle, settleBlocks, settleSession } from '../ledger.js'
 import { UNTRACKED_MATCH } from '../position.js'
 import { EventError } from '../events.js'
 import { groupBy } from '../group.js'
@@ -58,10 +58,11 @@ async function createSyntheticEvent(prisma, { userId, session, fill, matchStatus
 }
 
 /**
- * Imports one normalized broker fill, then settles its block, day and metric facts (ledger.settle), so the next
- * fill of the same sync is matched against the block's new state. Returns null if it was already imported.
+ * Imports one normalized broker fill, then settles its block (so the next fill of the same sync is matched against
+ * the block's new state) and, unless `settleDay: false`, its session's day and metric facts (ledger.settle). A sync
+ * passes `settleDay: false` and settles each touched session once after the batch. Returns null if already imported.
  */
-export async function importFill(prisma, { connection, fill, brokerShortSymbols = new Set(), now = new Date(), log = console, onLockChange = null }) {
+export async function importFill(prisma, { connection, fill, brokerShortSymbols = new Set(), now = new Date(), log = console, onLockChange = null, settleDay = true }) {
   const { userId } = connection
   const dup = await prisma.tradeFill.findFirst({ where: { brokerConnectionId: connection.id, externalFillId: fill.externalFillId } })
   if (dup) return null
@@ -88,32 +89,50 @@ export async function importFill(prisma, { connection, fill, brokerShortSymbols 
     throw err
   }
   const superseded = UNTRACKED_MATCH.includes(m.matchStatus) ? [] : await supersedeManual(prisma, { eventId, side, brokerFillId: row.id })
-  const { states } = await settle(prisma, { userId, session, eventIds: [eventId], now, log, onLockChange: onLockChange && ((was, next) => onLockChange(session, was, next)) })
+  const states = settleDay
+    ? (await settle(prisma, { userId, session, eventIds: [eventId], now, log, onLockChange: onLockChange && ((was, next) => onLockChange(session, was, next)) })).states
+    : await settleBlocks(prisma, userId, [eventId])
   return { fill: row, eventId, session, matchStatus: m.matchStatus, candidates: m.candidates, synthetic: m.synthetic, superseded, state: states[eventId] ?? null }
 }
 
-/** The desk block a broker position belongs to (today's session), with its current version. */
-async function blockForPosition(prisma, { userId, symbol, short, session }) {
+/**
+ * The desk block each broker position belongs to (today's session), with its current version: two reads for all
+ * positions, not one or two per position. A long goes to the newest in_trade block of its symbol; a short to the
+ * newest block still holding a short. @returns {Map<symbol, event|null>}
+ */
+async function blocksForPositions(prisma, { userId, positions, session }) {
+  const symbols = [...new Set(positions.map((p) => p.symbol))]
+  if (!symbols.length) return new Map()
   const events = await prisma.calendarEvent.findMany({
-    where: { userId, session, symbol, kind: 'trade', state: { notIn: ['cancelled', 'archived'] } },
+    where: { userId, session, symbol: { in: symbols }, kind: 'trade', state: { notIn: ['cancelled', 'archived'] } },
     include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'desc' },
   })
-  if (!events.length) return null
-  if (short) {
-    const fills = await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null } })
-    return events.find((e) => openShortQty(fills.filter((f) => f.eventId === e.id)) > 0) ?? null
-  }
-  return events.find((e) => e.state === 'in_trade') ?? null
+  const shortSymbols = new Set(positions.filter((p) => p.qty < 0).map((p) => p.symbol))
+  const shortEventIds = events.filter((e) => shortSymbols.has(e.symbol)).map((e) => e.id)
+  const fillsByEvent = groupBy(shortEventIds.length
+    ? await prisma.tradeFill.findMany({ where: { eventId: { in: shortEventIds }, supersededById: null } })
+    : [], 'eventId')
+  const bySymbol = groupBy(events, 'symbol')
+  return new Map(positions.map((p) => {
+    const list = bySymbol.get(p.symbol) ?? []
+    const event = p.qty < 0
+      ? list.find((e) => openShortQty(fillsByEvent.get(e.id) ?? []) > 0)
+      : list.find((e) => e.state === 'in_trade')
+    return [p.symbol, event ?? null]
+  }))
 }
 
 /** Checks every broker position for a protective stop; writes guard state and AlertFire rows. */
 export async function runGuard(prisma, { connection, positions, openOrders, now = new Date(), onFire = null }) {
   const session = simulationSessionDateAt(now)
-  const existing = await prisma.brokerPosition.findMany({ where: { brokerConnectionId: connection.id } })
+  const [existing, blocks] = await Promise.all([
+    prisma.brokerPosition.findMany({ where: { brokerConnectionId: connection.id } }),
+    blocksForPositions(prisma, { userId: connection.userId, positions, session }),
+  ])
   const alerts = []
   for (const p of positions) {
     const short = p.qty < 0
-    const event = await blockForPosition(prisma, { userId: connection.userId, symbol: p.symbol, short, session })
+    const event = blocks.get(p.symbol)
     const current = event?.versions?.[0] ?? null
     const planStop = !short && current?.stopPrice != null ? Number(current.stopPrice) : null
     const prot = protectionOf(p, openOrders, { planStop })
@@ -177,10 +196,18 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
         })).map((r) => r.externalFillId))
       : new Set()
     const imported = []
-    for (const fill of fills) {
-      if (known.has(fill.externalFillId)) continue
-      const r = await importFill(prisma, { connection, fill, brokerShortSymbols, now, log, onLockChange })
-      if (r) imported.push(r)
+    try {
+      for (const fill of fills) {
+        if (known.has(fill.externalFillId)) continue
+        const r = await importFill(prisma, { connection, fill, brokerShortSymbols, now, log, settleDay: false })
+        if (r) imported.push(r)
+      }
+    } finally {
+      // Day and metric facts once per touched session, so the lock log reports the batch's net transition. In a
+      // finally: fills imported before a failure are skipped as known next time, so their day must settle now.
+      for (const session of new Set(imported.map((r) => r.session))) {
+        await settleSession(prisma, { userId: connection.userId, session, now, log, onLockChange: (was, next) => onLockChange(session, was, next) })
+      }
     }
     const sessions = [...new Set(imported.map((r) => r.session))]
     const alerts = await runGuard(prisma, { connection, positions, openOrders, now, onFire })

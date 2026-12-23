@@ -1,4 +1,5 @@
 import { describe, it, expect } from 'vitest'
+import { memoryPrisma } from './support/memoryPrisma.js'
 import { loadDay, loadMonth, loadAgenda, parseSession, riskBudget, RISK_DEFAULTS } from '../../src/v2/dayView.js'
 
 function fakePrisma({ feed = [], profile = null, day = null, events = [], predictions = [], states = [] } = {}) {
@@ -98,8 +99,12 @@ describe('loadAgenda', () => {
       { eventId: 't1', side: 'sell', price: 499, qty: 50, filledAt: '2026-12-21T14:55:00Z' },
       { eventId: 't1', side: 'sell', price: 498, qty: 50, filledAt: '2026-12-21T14:56:00Z', supersededById: 'newer' },
     ]
-    const db = fakePrisma({ events })
-    db.tradeFill.findMany = async () => fills
+    // memoryPrisma honours `where`, `take` and `orderBy`: loadAgenda reads bounded windows, not every row.
+    const db = memoryPrisma()
+    for (const { versions, ...e } of events) {
+      await db.calendarEvent.create({ data: { ...e, userId: 'u1', kind: 'trade', versions: { create: versions.map((v) => ({ version: 1, ...v })) } } })
+    }
+    for (const f of fills) await db.tradeFill.create({ data: { ...f, userId: 'u1' } })
     const res = await loadAgenda(db, { userId: 'u1', now: OPEN_MON })
     expect(res.today).toBe('2026-12-21')
     expect(res.upcoming.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-22:NVDA', '2026-12-23:AAPL'])
