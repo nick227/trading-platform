@@ -1,7 +1,6 @@
 // "Your trade" (B3): copy the order to your broker, then record the fill in the desk. The fills you
 // record make the day's P&L, trade count, loss limit, losing streak and step-back true.
 import { useEffect, useRef, useState } from 'react'
-import { BRAND } from '../config/brand.js'
 import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { orderTicket, positionOf, money, price as px } from '../../../server/src/v2/explain.js'
 import { CopyButton } from './alerts.jsx'
@@ -16,7 +15,7 @@ export const WIDEN_PAUSE_S = 10
 
 const cleanPrice = (v) => v.replace(/[^0-9.]/g, '')
 
-function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePrice = null, maxQty = null, shortcuts = false, onSubmit, busy }) {
+function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePrice = null, presets = [], maxQty = null, shortcuts = false, onSubmit, busy }) {
   const [priceText, setPrice] = useState(defaultPrice != null ? Number(defaultPrice).toFixed(2) : '')
   const [qtyText, setQty] = useState(defaultQty != null ? String(defaultQty) : '')
   const q = Number(qtyText)
@@ -24,6 +23,15 @@ function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePr
   const ok = Number(priceText) > 0 && q > 0 && !tooMany
   return (
     <form className="fill-form" onSubmit={(e) => { e.preventDefault(); if (ok) onSubmit({ price: Number(priceText), qty: q }) }}>
+      {presets.length > 0 && (
+        <div className="preset-row fill-presets" role="group" aria-label="Quick price presets">
+          {presets.map((p) => (
+            <button key={p.label} type="button" className="preset-chip" onClick={() => setPrice(Number(p.price).toFixed(2))}>
+              {p.label} {px(p.price)}
+            </button>
+          ))}
+        </div>
+      )}
       <label>
         <span>{label}</span>
         <input inputMode="decimal" aria-label={label} value={priceText} onChange={(e) => setPrice(cleanPrice(e.target.value))} />
@@ -35,8 +43,8 @@ function FillForm({ label, button, defaultPrice, defaultQty, qtyEditable, livePr
           <button type="button" className="btn ghost small" onClick={() => setQty(String(maxQty))}>All</button>
         </span>
       )}
-      <button type="submit" className="btn outline small" disabled={busy || !ok}>{button}</button>
-      {livePrice != null && (
+      <button type="submit" className="btn primary small" disabled={busy || !ok}>{button}</button>
+      {livePrice != null && presets.length === 0 && (
         <button type="button" className="btn ghost small fill-use-live" onClick={() => setPrice(Number(livePrice).toFixed(2))}>
           Use live {px(livePrice)}
         </button>
@@ -230,11 +238,13 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
           {ticket && !practiceOnly && (
             <div className="ticket">
               <pre>{ticket.text}</pre>
-              <CopyButton text={ticket.text} label="Copy order" className={lockBanner ? 'btn ghost small' : 'btn outline small'} />
+              <div className="ticket-actions">
+                <CopyButton text={ticket.text} label="Copy order" className={lockBanner ? 'btn ghost small' : 'btn outline small'} />
+                <button type="button" className="btn ghost small btn-broker-disabled" disabled title="Alpaca & Schwab live order routing is disabled during beta">Send to broker · Soon</button>
+              </div>
             </div>
           )}
-          {!practiceOnly && <p className="muted small">{BRAND.name} does not place orders. After executing at your broker, record the fill here to update your session budget, trade count, and review metrics.</p>}
-          {connected && <p className="muted small">Your broker reports fills here automatically after you place the order.</p>}
+          {connected && <p className="muted small">Alpaca sync connected — fills import automatically.</p>}
           <ManualFills connected={connected}>
             <FillForm key={`buy:${event.id}:${event.current?.id ?? ''}:${event.current?.sizedQty ?? ''}:${input.entry ?? ''}`}
               label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
@@ -254,9 +264,18 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
           <ManualFills connected={connected}>
             <FillForm key={`sell:${event.id}:${pos.openQty}`}
-              label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice} qtyEditable maxQty={pos.openQty} shortcuts busy={busy}
+              label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice}
+              presets={[
+                input.goal != null ? { label: 'Target', price: input.goal } : null,
+                input.stop != null ? { label: 'Stop', price: input.stop } : null,
+                livePrice != null ? { label: 'Live', price: livePrice } : null,
+              ].filter(Boolean)}
+              qtyEditable maxQty={pos.openQty} shortcuts busy={busy}
               onSubmit={(b) => run(() => actions.fill(event.id, { side: 'sell', ...b }))} />
           </ManualFills>
+          {!practiceOnly && (
+            <button type="button" className="btn ghost small btn-broker-disabled" disabled title="Alpaca & Schwab live order routing is disabled during beta">Close at broker · Soon</button>
+          )}
           {today && !connected && pos.soldQty === 0 && pos.qty < (event.current?.sizedQty ?? 0) && (
             <details className="split-fill">
               <summary className="small">Your order filled in pieces? Record another buy fill</summary>

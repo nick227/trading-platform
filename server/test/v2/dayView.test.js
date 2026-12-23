@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest'
-import { loadDay, loadMonth, parseSession, riskBudget, RISK_DEFAULTS } from '../../src/v2/dayView.js'
+import { loadDay, loadMonth, loadAgenda, parseSession, riskBudget, RISK_DEFAULTS } from '../../src/v2/dayView.js'
 
 function fakePrisma({ feed = [], profile = null, day = null, events = [], predictions = [], states = [] } = {}) {
   return {
@@ -80,5 +80,31 @@ describe('loadMonth', () => {
     expect(by['2026-12-21']).toMatchObject({ isToday: true, ideas: 4, trades: 2, realizedPnlCents: -5000 })
     expect(by['2026-12-22']).toMatchObject({ isPast: false, ideas: 0, trades: 0, realizedPnlCents: null })
     await expect(loadMonth(fakePrisma(), { userId: 'u1', month: '2026-13' })).rejects.toThrow(/outside/)
+  })
+})
+
+describe('loadAgenda', () => {
+  it('partitions upcoming scheduled trades and past executions with computed position P&L and R', async () => {
+    const events = [
+      { id: 'u1', session: '2026-12-22', symbol: 'NVDA', state: 'planned', title: 'Breakout', versions: [{ entryPrice: '141.72', stopPrice: '139', goalPrice: '144.45', sizedQty: 36, windowStartAt: '2026-12-22T15:00:00Z', windowEndAt: '2026-12-22T16:00:00Z' }] },
+      { id: 'u2', session: '2026-12-23', symbol: 'AAPL', state: 'planned', versions: [{ entryPrice: '230', stopPrice: '228', goalPrice: '234', sizedQty: 50, windowStartAt: '2026-12-23T14:35:00Z', windowEndAt: '2026-12-23T15:30:00Z' }] },
+      { id: 'p1', session: '2026-12-18', symbol: 'SPY', state: 'done', checkIn: 'followed', versions: [{ entryPrice: '600', stopPrice: '599', goalPrice: '602', sizedQty: 100, windowStartAt: '2026-12-18T14:35:00Z', windowEndAt: '2026-12-18T15:30:00Z' }] },
+      { id: 't1', session: '2026-12-21', symbol: 'QQQ', state: 'done', checkIn: 'late', versions: [{ entryPrice: '500', stopPrice: '498', goalPrice: '504', sizedQty: 50, windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z' }] },
+    ]
+    const fills = [
+      { eventId: 'p1', side: 'buy', price: 600, qty: 100, filledAt: '2026-12-18T14:40:00Z' },
+      { eventId: 'p1', side: 'sell', price: 602, qty: 100, filledAt: '2026-12-18T15:10:00Z' },
+      { eventId: 't1', side: 'buy', price: 500, qty: 50, filledAt: '2026-12-21T14:40:00Z' },
+      { eventId: 't1', side: 'sell', price: 499, qty: 50, filledAt: '2026-12-21T14:55:00Z' },
+      { eventId: 't1', side: 'sell', price: 498, qty: 50, filledAt: '2026-12-21T14:56:00Z', supersededById: 'newer' },
+    ]
+    const db = fakePrisma({ events })
+    db.tradeFill.findMany = async () => fills
+    const res = await loadAgenda(db, { userId: 'u1', now: OPEN_MON })
+    expect(res.today).toBe('2026-12-21')
+    expect(res.upcoming.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-22:NVDA', '2026-12-23:AAPL'])
+    expect(res.past.map((x) => `${x.session}:${x.symbol}`)).toEqual(['2026-12-21:QQQ', '2026-12-18:SPY'])
+    expect(res.past[0].position).toMatchObject({ pnlCents: -5000, r: -0.5 })
+    expect(res.past[1].position).toMatchObject({ pnlCents: 20000, r: 2 })
   })
 })

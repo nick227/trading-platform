@@ -7,6 +7,7 @@ import { resolveOrb } from './orbLevels.js'
 import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
+import { positionOf } from './position.js'
 import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
@@ -248,4 +249,57 @@ async function loadOpens(prisma, { session, openAt }) {
   const t0 = new Date(openAt)
   const bars = await prisma.intradayBar.findMany({ where: { feed: 'iex', session, ts: { gte: t0, lt: new Date(t0.getTime() + 60_000) } } })
   return Object.fromEntries(bars.map((b) => [b.symbol, Number(b.open)]))
+}
+
+/** Multi-day trade agenda: upcoming scheduled trades and recent past executions (zero schema changes). */
+export async function loadAgenda(prisma, { userId, now = new Date() }) {
+  const today = todaySession(now)
+  const events = await prisma.calendarEvent.findMany({
+    where: { userId, kind: 'trade', state: { notIn: ['cancelled', 'archived', 'unscheduled'] } },
+    include: { versions: { orderBy: { version: 'desc' }, take: 1 } },
+    orderBy: [{ session: 'asc' }, { createdAt: 'asc' }],
+  })
+  const ids = events.map((e) => e.id)
+  const allFills = ids.length && prisma.tradeFill?.findMany
+    ? (await prisma.tradeFill.findMany({ where: { eventId: { in: ids } }, orderBy: { filledAt: 'asc' } }))
+      .filter((f) => f.supersededById == null)
+    : []
+  const fillsByEvent = new Map()
+  for (const f of allFills) {
+    fillsByEvent.set(f.eventId, [...(fillsByEvent.get(f.eventId) ?? []), f])
+  }
+  const items = events.map((e) => {
+    const v = e.versions?.[0] ?? null
+    const fills = fillsByEvent.get(e.id) ?? []
+    const entry = v?.entryPrice != null ? Number(v.entryPrice) : null
+    const riskStop = v?.sizingInputs?.riskStop != null
+      ? Number(v.sizingInputs.riskStop)
+      : (v?.stopPrice != null ? Number(v.stopPrice) : null)
+    const position = positionOf(fills, entry, riskStop)
+    return {
+      id: e.id,
+      session: e.session,
+      symbol: e.symbol,
+      state: e.state,
+      title: e.title ?? null,
+      checkIn: e.checkIn ?? null,
+      entryPrice: entry,
+      stopPrice: v?.stopPrice != null ? Number(v.stopPrice) : null,
+      goalPrice: v?.goalPrice != null ? Number(v.goalPrice) : null,
+      sizedQty: v?.sizedQty ?? null,
+      windowStartAt: v?.windowStartAt ?? null,
+      windowEndAt: v?.windowEndAt ?? null,
+      fillsCount: fills.length,
+      position,
+    }
+  })
+  const upcoming = items
+    .filter((i) => i.session > today)
+    .sort((a, b) => a.session.localeCompare(b.session) || (Date.parse(a.windowStartAt ?? 0) - Date.parse(b.windowStartAt ?? 0)))
+    .slice(0, 30)
+  const past = items
+    .filter((i) => i.session < today || (i.session === today && i.state === 'done' && i.fillsCount > 0))
+    .sort((a, b) => b.session.localeCompare(a.session) || (Date.parse(b.windowStartAt ?? 0) - Date.parse(a.windowStartAt ?? 0)))
+    .slice(0, 30)
+  return { today, upcoming, past }
 }

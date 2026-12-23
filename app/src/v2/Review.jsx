@@ -81,36 +81,46 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
         </p>
       )}
 
-      <div className="review-grid">
-        <div className="review-block">
-          <h4>Slippage <Gloss term="slippage" /></h4>
-          <table className="slip">
-            <thead><tr><th /><th>Planned</th><th>Got</th><th>Per share</th><th>Cost</th></tr></thead>
-            <tbody>
-              <SlipRow label="Entry" s={s.entry} worseWord="worse" />
-              {s.exit ? <SlipRow label={s.exitKind === 'goal' ? 'Target' : 'Stop'} s={s.exit} worseWord="worse" />
-                : <tr><th scope="row">Exit</th><td colSpan={4} className="muted">By hand at {px(rv.sell)} — no planned exit price to compare</td></tr>}
-            </tbody>
-          </table>
-        </div>
-        <div className="review-block">
-          <h4>Best and worst while you held <Gloss term="mfeMae" /></h4>
-          {x ? (
-            <>
-              <dl className="excursions">
-                <div><dt>MFE (best)</dt><dd className="up">{px(x.best)} · +{money(x.mfe.cents)}{x.mfe.r != null ? ` · ${x.mfe.r.toFixed(1)}R` : ''}</dd></div>
-                <div><dt>MAE (worst)</dt><dd className="down">{px(x.worst)} · −{money(x.mae.cents)}{x.mae.r != null ? ` · ${x.mae.r.toFixed(1)}R` : ''}</dd></div>
-              </dl>
-              {x.captured == null ? <p className="small muted">Price never went above your buy while you held.</p>
-                : x.captured < 0 ? <p className="small">It was up as much as {money(x.mfe.cents)} before it turned and you sold below your buy.</p>
-                  : <p className="small">You kept {Math.round(x.captured * 100)}% of the best move{x.gaveBack && x.gaveBack.cents > 0 ? ` and gave back ${money(x.gaveBack.cents)}` : ''}.</p>}
-              <p className="muted tiny">From {x.minutes} one-minute bar{x.minutes === 1 ? '' : 's'} ({feed === 'sip' ? 'full-market prices' : 'IEX prices; full-market prices replace them after the close'}).</p>
-            </>
-          ) : <p className="muted small">{bars ? 'No recorded minute prices while you held.' : 'Loading minute prices…'}</p>}
-        </div>
-      </div>
+      {s.entry && (
+        <p className="muted small tabular-nums">
+          Entry slippage: {s.entry.perShare === 0 ? 'on plan' : `${perShare(s.entry.perShare)} ${s.entry.perShare > 0 ? 'worse' : 'better'}`}
+          {s.exit ? ` · Exit: ${s.exit.perShare === 0 ? 'on plan' : `${perShare(s.exit.perShare)} ${s.exit.perShare > 0 ? 'worse' : 'better'}`}` : ''}
+        </p>
+      )}
 
       <CheckIn key={`${event.id}:${rv.checkIn}:${rv.note}`} event={event} rv={rv} actions={actions} />
+
+      <details className="review-stats">
+        <summary>Execution stats</summary>
+        <div className="review-grid">
+          <div className="review-block">
+            <h4>Slippage <Gloss term="slippage" /></h4>
+            <table className="slip">
+              <thead><tr><th /><th>Planned</th><th>Got</th><th>Per share</th><th>Cost</th></tr></thead>
+              <tbody>
+                <SlipRow label="Entry" s={s.entry} worseWord="worse" />
+                {s.exit ? <SlipRow label={s.exitKind === 'goal' ? 'Target' : 'Stop'} s={s.exit} worseWord="worse" />
+                  : <tr><th scope="row">Exit</th><td colSpan={4} className="muted">By hand at {px(rv.sell)} — no planned exit price to compare</td></tr>}
+              </tbody>
+            </table>
+          </div>
+          <div className="review-block">
+            <h4>Best and worst while you held <Gloss term="mfeMae" /></h4>
+            {x ? (
+              <>
+                <dl className="excursions">
+                  <div><dt>MFE (best)</dt><dd className="up">{px(x.best)} · +{money(x.mfe.cents)}{x.mfe.r != null ? ` · ${x.mfe.r.toFixed(1)}R` : ''}</dd></div>
+                  <div><dt>MAE (worst)</dt><dd className="down">{px(x.worst)} · −{money(x.mae.cents)}{x.mae.r != null ? ` · ${x.mae.r.toFixed(1)}R` : ''}</dd></div>
+                </dl>
+                {x.captured == null ? <p className="small muted">Price never went above your buy while you held.</p>
+                  : x.captured < 0 ? <p className="small">It was up as much as {money(x.mfe.cents)} before it turned and you sold below your buy.</p>
+                    : <p className="small">You kept {Math.round(x.captured * 100)}% of the best move{x.gaveBack && x.gaveBack.cents > 0 ? ` and gave back ${money(x.gaveBack.cents)}` : ''}.</p>}
+                <p className="muted tiny">From {x.minutes} one-minute bar{x.minutes === 1 ? '' : 's'} ({feed === 'sip' ? 'full-market prices' : 'IEX prices; full-market prices replace them after the close'}).</p>
+              </>
+            ) : <p className="muted small">{bars ? 'No recorded minute prices while you held.' : 'Loading minute prices…'}</p>}
+          </div>
+        </div>
+      </details>
     </section>
   )
 }
