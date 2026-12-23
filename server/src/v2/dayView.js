@@ -13,6 +13,7 @@ import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { sweepStaleDrafts, draftAge, ARCHIVE_DEFAULT } from './drafts.js'
+import { GUARD, guardBanner } from './brokers/guard.js'
 
 export { RISK_DEFAULTS }
 
@@ -84,14 +85,16 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       }
     }
   }
+  // Manual fills the broker superseded are kept for the record but are no longer this day's fills.
   const fills = events.length
-    ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) } }, orderBy: { filledAt: 'asc' } })
+    ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } })
     : []
+  const broker = await loadBroker(prisma, { userId, now, events })
   const [earnings, journal, opens, loggedTrades] = await Promise.all([
     loadEarnings({ now }),
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
-    prisma.tradeFill.count({ where: { userId, side: 'sell' } }), // all-time closed trades: the guide strip's default
+    prisma.tradeFill.count({ where: { userId, side: 'sell', supersededById: null } }), // all-time closed trades: the guide strip's default
   ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
@@ -107,7 +110,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const shape = ({ versions, ...e }) => ({
     ...e, current: versions[0] ?? null,
     alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
-    fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })),
+    fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
+      source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null })),
+    // Slice 1: a broker short the long-only desk can't track (counted toward trades; its P&L is invisible to the lock).
+    shortUntracked: fills.some((f) => f.eventId === e.id && f.matchStatus === 'short_untracked'),
+    brokerPosition: broker.positions.find((p) => p.eventId === e.id) ?? null,
   })
   const shaped = events.filter((e) => e.state !== 'unscheduled').map(shape)
   const archiveAfter = prefs?.draftArchiveAfterSessions ?? ARCHIVE_DEFAULT
@@ -126,6 +133,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     watchlist,
     earnings, journal, opens, loggedTrades,
     events: shaped,
+    broker,
     // Oldest day first, so ideas carried over from earlier days lead the tray.
     unscheduled: events.filter((e) => e.state === 'unscheduled').sort((a, b) => a.session.localeCompare(b.session))
       .map((e) => ({ ...shape(e), carried: e.session < session,
@@ -136,7 +144,8 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
     riskBudget: computeRiskBudget({ profile, day, events: shaped, limitsConfirmed: Boolean(ritual?.limitsConfirmedAt) }),
     closeOutTimer: closeOutTimer({ closeAt: cal?.closeAt ?? null, closeOutMinutes: profile?.closeOutMinutesBeforeClose ?? RISK_DEFAULTS.closeOutMinutesBeforeClose,
-      events: shaped, now }),
+      events: shaped,
+    broker, now }),
     ritual: ritual ? { morningCompletedAt: ritual.morningCompletedAt, morningSkippedAt: ritual.morningSkippedAt, limitsConfirmedAt: ritual.limitsConfirmedAt,
       sitOutBandsPlaced: ritual.sitOutBandsPlaced, readiness: ritual.readiness, riskOverrideCents: ritual.riskOverrideCents,
       eveningCompletedAt: ritual.eveningCompletedAt, eveningSkippedAt: ritual.eveningSkippedAt ?? null } : null,
@@ -175,11 +184,48 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
   return { month, today, days: out }
 }
 
+/**
+ * Read-only broker sync state for the desk: connection status, account figures and each broker position with its
+ * missing-stop banner (shown once the 90 s grace has passed). { connected: false } without a key connection.
+ */
+export async function loadBroker(prisma, { userId, now = new Date(), events = [] }) {
+  if (!prisma.brokerConnection?.findFirst) return { connected: false, positions: [] }
+  const conn = await prisma.brokerConnection.findFirst({
+    where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } },
+    select: { id: true, environment: true, syncStatus: true, lastSyncedAt: true, lastError: true, accountSnapshot: true },
+    orderBy: { createdAt: 'desc' },
+  })
+  if (!conn) return { connected: false, positions: [] }
+  const rows = await prisma.brokerPosition.findMany({ where: { userId, brokerConnectionId: conn.id } })
+  const planStop = (eventId) => {
+    const e = events.find((x) => x.id === eventId)
+    const v = e?.versions?.[0] ?? e?.current ?? null
+    return v?.stopPrice == null ? null : Number(v.stopPrice)
+  }
+  const snap = conn.accountSnapshot ?? null
+  const positions = rows.map((p) => {
+    const qty = Number(p.qty)
+    const unprotected = p.protection !== 'protected'
+    const bannerDue = unprotected && p.unprotectedSince != null && now - new Date(p.unprotectedSince) >= GUARD.graceMs
+    const view = { id: p.id, symbol: p.symbol, qty, short: qty < 0, avgEntryPrice: p.avgEntryPrice == null ? null : Number(p.avgEntryPrice),
+      eventId: p.eventId ?? null, protection: p.protection, stopPrice: p.stopPrice == null ? null : Number(p.stopPrice),
+      coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue }
+    return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: planStop(p.eventId) }) : null }
+  })
+  return {
+    connected: true, provider: 'alpaca', environment: conn.environment, syncStatus: conn.syncStatus ?? 'idle',
+    lastSyncedAt: conn.lastSyncedAt ?? null, lastError: conn.lastError ?? null,
+    account: snap ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) } : null,
+    positions,
+  }
+}
+
 const JOURNAL_DAYS = 45
 
 /** Your closed trades over the last 45 days, oldest first: what the Case against reads as "your record". */
 export async function loadJournal(prisma, { userId, now = new Date() }) {
-  const fills = await prisma.tradeFill.findMany({ where: { userId, filledAt: { gte: new Date(now.getTime() - JOURNAL_DAYS * 86_400_000) } }, orderBy: { filledAt: 'asc' } })
+  const fills = (await prisma.tradeFill.findMany({ where: { userId, filledAt: { gte: new Date(now.getTime() - JOURNAL_DAYS * 86_400_000) } }, orderBy: { filledAt: 'asc' } }))
+    .filter((f) => f.supersededById == null) // a manual fill the broker replaced is not a trade
   if (!fills.length) return []
   const { closed } = tradesFromFills(fills)
   const ids = [...new Set(closed.map((c) => c.eventId))]

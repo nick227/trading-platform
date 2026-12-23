@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { brokerPill } from './brokerSync.js'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
@@ -49,6 +50,7 @@ export function TopBar({
   unreadAlerts = 0,
   onOpenAlerts = () => {},
   onSelectAlert = null,
+  onBrokerRefresh = null,
 }) {
   const { user, logout } = useShellAuth()
   const location = useLocation()
@@ -146,6 +148,12 @@ export function TopBar({
           {feedDetail && <span className="feed-detail">{feedDetail}</span>}
         </div>
       )}
+      {(() => {
+        const pill = brokerPill(today?.broker, today?.now ?? new Date())
+        return pill ? (
+          <button type="button" className={`broker-pill broker-${pill.tone}`} title={pill.title} onClick={() => onBrokerRefresh?.()}>{pill.text}</button>
+        ) : null
+      })()}
       <div className="topbar-popover-wrap" ref={alertsWrapRef}>
         <button
           ref={alertsBtnRef}

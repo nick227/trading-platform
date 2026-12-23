@@ -14,7 +14,7 @@ export const STATE_LABEL = Object.freeze({
 export const REASON = Object.freeze({
   widened: 'Widened stop', below_stop: 'Exited below get-out', cooldown: 'Entered in cooldown', locked: 'Entered while locked',
   unplanned: 'Unplanned entry', oversized: 'Oversized', chased: 'Chased entry', window: 'Outside window',
-  close_out: 'Held past close-out', check_in: 'Missing check-in',
+  close_out: 'Held past close-out', check_in: 'Missing check-in', mental_stop: 'Mental stop, no broker stop',
 })
 export const LIMITS = Object.freeze({ sizeMild: 1.05, sizeSevere: 1.25, chaseMinDollars: 0.05, chaseMild: 0.10, chaseSevere: 0.25, exitSlack: 0.15 })
 
@@ -23,7 +23,7 @@ const ms = (v) => (v == null ? null : new Date(v).getTime())
 /**
  * One trade's facts, no P&L. Prices in dollars.
  * { plannedEntry, riskStop, riskCents, windowStartAt, windowEndAt, holdThroughClose, firstVersionAt,
- *   buy: { price, qty, at }, sell: { price, at } | null, widened, checkIn, gapThroughStop }
+ *   buy: { price, qty, at }, sell: { price, at } | null, widened, mentalStop, checkIn, gapThroughStop }
  */
 export function tradeChecks(t, { closeAt = null, closeOutMin = 5, cooldowns = [], lockedAt = null } = {}) {
   const breaks = []
@@ -40,6 +40,8 @@ export function tradeChecks(t, { closeAt = null, closeOutMin = 5, cooldowns = []
     else if (size > LIMITS.sizeMild) slips.push('oversized')
   }
   if (t.widened) breaks.push('widened')
+  // Slice 1: the user chose "I use a mental stop" for a broker position with no stop order.
+  if (t.mentalStop) breaks.push('mental_stop')
   const exitedBelow = Boolean(t.sell && sd > 0 && t.sell.price < t.riskStop - Math.max(LIMITS.chaseMinDollars, LIMITS.exitSlack * sd) && !t.gapThroughStop)
   if (exitedBelow) breaks.push('below_stop')
   if (cooldowns.some((w) => buyAt >= ms(w.from) && buyAt < ms(w.to))) breaks.push('cooldown')

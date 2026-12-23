@@ -95,6 +95,7 @@ export const listConnections = () => call(() => get('/connections'), 'Could not 
 export const startConnectionOAuth = (provider) => call(() => post(`/connections/${encodeURIComponent(provider)}/start`, {}), 'Could not start connection.')
 export const syncConnectionNow = (id) => call(() => post(`/connections/${encodeURIComponent(id)}/sync`, {}), 'Could not refresh fills.')
 export const revokeConnection = (id) => call(() => del(`/connections/${encodeURIComponent(id)}`), 'Could not disconnect provider.')
+export const connectAlpacaKeys = (body) => call(() => post('/connections/alpaca/keys', body), 'Could not connect Alpaca.')
 
 // Admin ops
 export const getAdminOverview = () => call(() => get('/admin/overview'), 'Could not load admin overview.')

@@ -127,6 +127,7 @@ export function DayGrid({ session, day, loading, error, zoom, symbol, selectedId
                 <span className={`bdot ${b.kind === 'watching' || b.kind === 'in_trade' ? 'filled' : ''}`} />
                 <span className="btext">
                   <strong data-focus="why">{b.title}</strong>
+                  {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
                   {b.parts?.length > 0 && (
                     <small>{b.parts.map((p, i) => (
                       <span key={p.key}>{i > 0 && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>

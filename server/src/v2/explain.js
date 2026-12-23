@@ -333,6 +333,10 @@ export function alertSentence(kind, { symbol, price: px, entry, stop, goal }) {
     case 'close_out_warning': return `Close-out in 10 min — ${symbol} is still open`
     case 'close_out': return `Close-out time — sell your ${symbol} shares`
     case 'cooldown_ended': return `Step-back over — you can start watching again`
+    case 'no_stop': return `${symbol}: no full stop order at your broker`
+    case 'stop_removed': return `${symbol}: your stop order is gone — the position is unprotected`
+    case 'no_stop_reminder': return `Reminder: ${symbol} still has no full stop at your broker`
+    case 'mental_stop': return `${symbol}: mental stop noted — no stop order at your broker`
     case 'filled_buy': return `Recorded: bought ${symbol} at ${price(px)}`
     case 'filled_sell': return `Recorded: sold ${symbol} at ${price(px)}`
     default: return `${symbol}: ${kind}`
