@@ -14,7 +14,7 @@ import { stepBackText } from './TopBar.jsx'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { watchWarning } from './budgetCopy.js'
 import { TradeSection } from './TradeSection.jsx'
-import { PHASES, phaseOf, nextStep } from './phase.js'
+import { phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Entry'], ['stopPrice', 'stop', 'Stop'], ['goalPrice', 'goal', 'Target']]
@@ -110,7 +110,7 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
@@ -182,47 +182,24 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   return (
     <>
       <div className="panel-head stacked sheet-head">
-        <h2>{copy.headline}</h2>
+        <div className="sheet-title-row">
+          <h2>{copy.headline}</h2>
+          <span className={`badge pill-${copy.pill.tone}`}>{copy.pill.label}</span>
+        </div>
         <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
-        {event && (
-          <ol className="phase-steps" aria-label="Phase">
-            {PHASES.map(([k, label]) => (
-              <li key={k} className={k === phase ? 'on' : PHASES.findIndex(([x]) => x === k) < PHASES.findIndex(([x]) => x === phase) ? 'past' : ''} aria-current={k === phase ? 'step' : undefined}>{label}</li>
-            ))}
-          </ol>
-        )}
       </div>
       <div className="details-body" ref={bodyRef}>
         {showReview && phase === 'closed' && <Review event={event} day={day} bars={chart.data?.bars ?? null} feed={chart.data?.feed ?? null} actions={actions} />}
-        {showChart && (<Section id="chart" className="chart-card">
-          <div className="chart-controls">
-            <label className="path-toggle">
-              <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
-              Show illustrative path
-            </label>
-            <div className="seg small" role="group" aria-label="Candle size">
-              {[[null, 'Auto'], [1, '1m'], [5, '5m']].map(([v, label]) => (
-                <button key={label} type="button" aria-pressed={minutes === v} className={minutes === v ? 'on' : ''} onClick={() => setMinutes(v)}>{label}</button>
-              ))}
-            </div>
-          </div>
-          <CandleChart chart={chart.data} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
-            loading={chart.loading} error={chart.error}
-            plan={{ setupId: p?.setupId, ...levels, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }} />
-          <div className="chart-legend">
-            <span><i className="sw candle-sw" /> Recorded price</span>
-            <span><i className="sw box-sw" /> Where and when the idea is valid</span>
-            {showPath && <span><i className="sw path-sw" /> Illustrative path</span>}
-            {showPath && <span><i className="sw fail-sw" /> If it fails</span>}
-          </div>
-          {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}
-        </Section>)}
+
+        {phase !== 'closed' && (phase === 'watching' || phase === 'in_trade') && (
+          <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} cautions={importantCautions} />
+        )}
 
         {phase !== 'closed' && <Section id="money" flash={flash}>
           <RiskRewardBar {...levels} riskCents={input.riskCents} livePrice={livePrice}
             held={(() => { const pos = phase === 'in_trade' ? positionOf(event?.fills ?? []) : null; return pos && pos.openQty > 0 ? { buy: pos.buy, qty: pos.openQty } : null })()} />
           {editable && (
-            <div className="levels">
+            <div className="levels levels-grid">
               {LEVEL_FIELDS.map(([k, key, label]) => (
                 <label key={k} className="level" onMouseEnter={() => setHighlight(key)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(key)} onBlur={() => setHighlight(null)}>
                   <span>{label}</span>
@@ -230,7 +207,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                 </label>
               ))}
               {dirty && (
-                <div className="details-actions inline">
+                <div className="details-actions inline levels-grid-actions">
                   <button type="button" className="btn ghost small" disabled={busy} onClick={() => setForm(Object.fromEntries(LEVEL_FIELDS.map(([f]) => [f, num(v?.[f])])))}>Undo</button>
                   <button type="button" className="btn outline small" disabled={busy || !sizingCheck?.ok}
                     aria-describedby={saveDisabledReason ? 'sheet-levels-error' : undefined}
@@ -243,132 +220,164 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
           {event?.state === 'watching' && <p className="muted small">Pause watching to change the prices.</p>}
         </Section>}
 
-        <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} cautions={importantCautions} />
-
-        {!(event?.fills ?? []).length && <Section id="checklist" title="Wait for this before you buy" flash={flash}>
-          <ul className="checklist">
-            {rows.map((r) => (
-              <li key={r.id} className={`check-${r.state} row-${r.id}`}>
-                <span className="mark" aria-hidden>{r.state === 'met' ? '✓' : r.state === 'broken' ? '✗' : r.state === 'unknown' ? '–' : '○'}</span>
-                <span>{r.text}</span>
-                <span className="check-state">{r.id === 'walkaway' && r.state === 'broken' ? 'Walk away' : ROW_STATE[r.state]}</span>
-              </li>
+        {/* Primary action zone sits right above the fold */}
+        {!event && p && (Date.parse(day?.now ?? Date.now()) >= Date.parse(p.windowEndAt) || isPastDay(day)
+          ? <p className="muted small pad-x">This idea’s window has closed.</p>
+          : skipping
+            ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.skipIdea(p.id, reason))} />
+            : (
+              <div className="details-actions primary-action-row">
+                <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => actions.plan(p.id))}>+ Plan this trade</button>
+                <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip this idea</button>
+              </div>
             ))}
-          </ul>
-        </Section>}
-
-        {(() => { const reference = (<>
-        {why.length > 0 && (
-          <Section id="why" title="Why these numbers" flash={flash}>
-            <dl className="why">
-              {why.map((w) => (
-                <div key={w.key} className={`why-row${highlight === w.key ? ' hl' : ''}`} tabIndex={0} onMouseEnter={() => setHighlight(w.key)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(w.key)} onBlur={() => setHighlight(null)}>
-                  <dt>{w.label}<span className="why-source">{sourceLabel(w.source)}</span></dt>
-                  <dd>{w.text}</dd>
-                </div>
-              ))}
-            </dl>
-          </Section>
-        )}
-
-        <Section id="case" title="Case against this trade" className="case-against">
-          {cautions.length ? (
-            <ul>{cautions.map((c) => (
-              <li key={c.key} className={`caution caution-${c.level}`}>
-                <span className="caution-source">{sourceLabel(c.source)}</span>
-                <span>{c.text}</span>
-              </li>
-            ))}</ul>
-          ) : <p className="muted">Nothing measured stands against it today.</p>}
-          <p className="muted tiny">Fixed checks against measured prices, dates and your own record. They flag what deserves a second look; none has been tested as a reason to skip.</p>
-        </Section>
-
-        <Section id="origin" title="Where this comes from">
-          <p>{origin.text}</p>
-          {event?.title && <p className="small"><strong>{event.title}</strong></p>}
-          {event?.thesis && <p className="small muted">{event.thesis}</p>}
-          {origin.rule && (
-            <details className="exact-rule"><summary>The exact rule</summary>
-              <ol>{origin.rule.map((t) => <li key={t}>{t}</li>)}</ol>
-            </details>
-          )}
-        </Section>
-
-        {symbol && <NewsSection symbol={symbol} news={news} />}
-
-        {p && (
-          <Section id="evidence" title="Track record">
-            <p>{evidenceSentence(p.evidence)}</p>
-          </Section>
-        )}
-
-        {notes.length > 0 && (
-          <Section id="headsup" title="Heads-up" className="headsup">
-            <ul>{notes.map((t) => <li key={t}>{t}</li>)}</ul>
-          </Section>
-        )}
-
-        <details className="card"><summary>Technical details</summary>
-          <dl>
-            {p && <><dt>Setup</dt><dd>{p.setupId}/{p.setupVersion} · {p.source === 'live' ? 'live' : 'practice test (history)'}</dd></>}
-            {p?.publishedAt && <><dt>Published</dt><dd>{ctTime(p.publishedAt)} {zoneLabel()} (frozen {ctTime(p.frozenAt)})</dd></>}
-            {(() => { const s = sizeLong({ ...levels, riskCents: input.riskCents }); return s?.ok ? <><dt>Size</dt><dd>{s.qty} shares · {money(s.notionalCents)} of stock · reward {(s.rewardCents / s.riskCents).toFixed(2)}× risk</dd></> : null })()}
-            {v && <><dt>Version</dt><dd>{v.version} · by {v.author}</dd></>}
-            <dt>Trigger</dt><dd>{(v?.triggerMode ?? 'cross') === 'bar_close' ? 'a 1-minute candle closes above the buy price' : 'a trade at or above the buy price'}</dd>
-            <dt>Mode</dt><dd>Alerts and tracking only — {BRAND.name} does not place or route brokerage orders.</dd>
-          </dl>
-        </details>
-        </>)
-        return phase === 'planned' ? reference : <details className="more-plan"><summary>About this plan</summary><div className="more-plan-body">{reference}</div></details> })()}
-      </div>
-
-      {next && <p className="next-line"><span>Next:</span> {next}</p>}
-      {!event && p && (Date.parse(day?.now ?? Date.now()) >= Date.parse(p.windowEndAt) || isPastDay(day)
-        ? <p className="muted small pad">This idea’s window has closed.</p>
-        : skipping
-          ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.skipIdea(p.id, reason))} />
+        {event && (skipping
+          ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.setState(event.id, 'skipped', reason))} />
           : (
-            <div className="details-actions">
-              <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip this idea</button>
-              <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => actions.plan(p.id))}>+ Plan this trade</button>
+            <div className="details-actions primary-action-row">
+              {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && moving && (
+                <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
+              )}
+              {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && stepBack && (
+                <p className="muted small">{stepBack}</p>
+              )}
+              {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && watchWarning(day, event) && (
+                <p className="budget-warn small" role="note">{watchWarning(day, event)}</p>
+              )}
+              {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
+                <button type="button" className="btn go" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
+                  onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
+              )}
+              {event.state === 'watching' && (confirmPause ? (
+                <div className="inline-confirm" role="group" aria-label="Confirm pause watching">
+                  <span className="small">{symbol} is near your entry ({px(livePrice)}). Pause watching?</span>
+                  <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmPause(false)}>Keep watching</button>
+                  <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.setState(event.id, 'planned'); setConfirmPause(false) })}>Pause</button>
+                </div>
+              ) : (
+                <button type="button" className="btn outline" disabled={busy} onClick={() => (nearTrigger ? setConfirmPause(true) : run(() => actions.setState(event.id, 'planned')))}>Pause watching</button>
+              ))}
+              {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
+              )}
+              {event.state === 'planned' && !isPastDay(day) && actions.toTray && (
+                <button type="button" className="btn ghost small" disabled={busy} title="Move back to Drafts. The plan is kept; it won’t watch or alert until you place it again."
+                  onClick={() => run(() => actions.toTray(event.id))}>Move to Drafts</button>
+              )}
             </div>
           ))}
-      {event && (skipping
-        ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.setState(event.id, 'skipped', reason))} />
-        : (
-          <div className="details-actions">
-            {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
-              <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
-            )}
-            {event.state === 'planned' && !isPastDay(day) && actions.toTray && (
-              <button type="button" className="btn ghost" disabled={busy} title="Move back to Drafts. The plan is kept; it won’t watch or alert until you place it again."
-                onClick={() => run(() => actions.toTray(event.id))}>Unschedule</button>
-            )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && moving && (
-              <p className="muted small">Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.</p>
-            )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && stepBack && (
-              <p className="muted small">{stepBack}</p>
-            )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && watchWarning(day, event) && (
-              <p className="budget-warn small" role="note">{watchWarning(day, event)}</p>
-            )}
-            {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
-              <button type="button" className="btn go" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
-                onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
-            )}
-            {event.state === 'watching' && (confirmPause ? (
-              <div className="inline-confirm" role="group" aria-label="Confirm pause watching">
-                <span className="small">{symbol} is near your buy price ({px(livePrice)}). Pause watching?</span>
-                <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmPause(false)}>Keep watching</button>
-                <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.setState(event.id, 'planned'); setConfirmPause(false) })}>Pause</button>
+        {onOpenLive && symbol && (
+          <button type="button" className="btn outline small sheet-open-live" onClick={() => onOpenLive(symbol)}>Open {symbol} in Live</button>
+        )}
+        {error && <p className="error small" role="alert">{error}</p>}
+        {next && <p className="next-line sheet-next"><span>Next:</span> {next}</p>}
+
+        {phase !== 'closed' && phase !== 'watching' && phase !== 'in_trade' && (
+          <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} cautions={importantCautions} />
+        )}
+
+        <details className="more-plan">
+          <summary>Details, chart &amp; rules</summary>
+          <div className="more-plan-body">
+            {showChart && (<Section id="chart" className="chart-card">
+              <div className="chart-controls">
+                <label className="path-toggle">
+                  <input type="checkbox" checked={showPath} onChange={(e) => setPathOverride({ forDefault: defaultPath, value: e.target.checked })} />
+                  Show illustrative path
+                </label>
+                <div className="seg small" role="group" aria-label="Candle size">
+                  {[[null, 'Auto'], [1, '1m'], [5, '5m']].map(([v, label]) => (
+                    <button key={label} type="button" aria-pressed={minutes === v} className={minutes === v ? 'on' : ''} onClick={() => setMinutes(v)}>{label}</button>
+                  ))}
+                </div>
               </div>
-            ) : (
-              <button type="button" className="btn outline" disabled={busy} onClick={() => (nearTrigger ? setConfirmPause(true) : run(() => actions.setState(event.id, 'planned')))}>Pause watching</button>
-            ))}
+              <CandleChart chart={chart.data} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
+                loading={chart.loading} error={chart.error}
+                plan={{ setupId: p?.setupId, ...levels, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }} />
+              <div className="chart-legend">
+                <span><i className="sw candle-sw" /> Recorded price</span>
+                <span><i className="sw box-sw" /> Where and when the idea is valid</span>
+                {showPath && <span><i className="sw path-sw" /> Illustrative path</span>}
+                {showPath && <span><i className="sw fail-sw" /> If it fails</span>}
+              </div>
+              {showPath && <p className="muted small">Dashed path is an illustrative shape, not a forecast.</p>}
+            </Section>)}
+
+            {!(event?.fills ?? []).length && <Section id="checklist" title="Wait for this before you buy" flash={flash}>
+              <ul className="checklist">
+                {rows.map((r) => (
+                  <li key={r.id} className={`check-${r.state} row-${r.id}`}>
+                    <span className="mark" aria-hidden>{r.state === 'met' ? '✓' : r.state === 'broken' ? '✗' : r.state === 'unknown' ? '–' : '○'}</span>
+                    <span>{r.text}</span>
+                    <span className="check-state">{r.id === 'walkaway' && r.state === 'broken' ? 'Walk away' : ROW_STATE[r.state]}</span>
+                  </li>
+                ))}
+              </ul>
+            </Section>}
+
+            {why.length > 0 && (
+              <Section id="why" title="Why these numbers" flash={flash}>
+                <dl className="why">
+                  {why.map((w) => (
+                    <div key={w.key} className={`why-row${highlight === w.key ? ' hl' : ''}`} tabIndex={0} onMouseEnter={() => setHighlight(w.key)} onMouseLeave={() => setHighlight(null)} onFocus={() => setHighlight(w.key)} onBlur={() => setHighlight(null)}>
+                      <dt>{w.label}<span className="why-source">{sourceLabel(w.source)}</span></dt>
+                      <dd>{w.text}</dd>
+                    </div>
+                  ))}
+                </dl>
+              </Section>
+            )}
+
+            <Section id="case" title="Case against this trade" className="case-against">
+              {cautions.length ? (
+                <ul>{cautions.map((c) => (
+                  <li key={c.key} className={`caution caution-${c.level}`}>
+                    <span className="caution-source">{sourceLabel(c.source)}</span>
+                    <span>{c.text}</span>
+                  </li>
+                ))}</ul>
+              ) : <p className="muted">Nothing measured stands against it today.</p>}
+              <p className="muted tiny">Fixed checks against measured prices, dates and your own record.</p>
+            </Section>
+
+            <Section id="origin" title="Where this comes from">
+              <p>{origin.text}</p>
+              {event?.title && <p className="small"><strong>{event.title}</strong></p>}
+              {event?.thesis && <p className="small muted">{event.thesis}</p>}
+              {origin.rule && (
+                <details className="exact-rule"><summary>The exact rule</summary>
+                  <ol>{origin.rule.map((t) => <li key={t}>{t}</li>)}</ol>
+                </details>
+              )}
+            </Section>
+
+            {symbol && <NewsSection symbol={symbol} news={news} />}
+
+            {p && (
+              <Section id="evidence" title="Track record">
+                <p>{evidenceSentence(p.evidence)}</p>
+              </Section>
+            )}
+
+            {notes.length > 0 && (
+              <Section id="headsup" title="Heads-up" className="headsup">
+                <ul>{notes.map((t) => <li key={t}>{t}</li>)}</ul>
+              </Section>
+            )}
+
+            <details className="card"><summary>Technical details</summary>
+              <dl>
+                {p && <><dt>Setup</dt><dd>{p.setupId}/{p.setupVersion} · {p.source === 'live' ? 'live' : 'practice test (history)'}</dd></>}
+                {p?.publishedAt && <><dt>Published</dt><dd>{ctTime(p.publishedAt)} {zoneLabel()} (frozen {ctTime(p.frozenAt)})</dd></>}
+                {(() => { const s = sizeLong({ ...levels, riskCents: input.riskCents }); return s?.ok ? <><dt>Size</dt><dd>{s.qty} shares · {money(s.notionalCents)} of stock · reward {(s.rewardCents / s.riskCents).toFixed(2)}× risk</dd></> : null })()}
+                {v && <><dt>Version</dt><dd>{v.version} · by {v.author}</dd></>}
+                <dt>Trigger</dt><dd>{(v?.triggerMode ?? 'cross') === 'bar_close' ? 'a 1-minute candle closes above the entry price' : 'a trade at or above the entry price'}</dd>
+                <dt>Mode</dt><dd>Reminders and tracking only — {BRAND.name} does not place or route brokerage orders during beta.</dd>
+              </dl>
+            </details>
           </div>
-        ))}
-      {error && <p className="error small pad" role="alert">{error}</p>}
+        </details>
+      </div>
     </>
   )
 }

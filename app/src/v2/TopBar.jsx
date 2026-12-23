@@ -61,6 +61,7 @@ export function TopBar({
   const [menuOpen, setMenuOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
   const [feedOpen, setFeedOpen] = useState(false)
+  const [brokerOpen, setBrokerOpen] = useState(false)
   const [soundMutedState, setSoundMutedState] = useState(() => isSoundMuted())
   const menuWrapRef = useRef(null)
   const menuBtnRef = useRef(null)
@@ -68,6 +69,8 @@ export function TopBar({
   const alertsBtnRef = useRef(null)
   const feedWrapRef = useRef(null)
   const feedBtnRef = useRef(null)
+  const brokerWrapRef = useRef(null)
+  const brokerBtnRef = useRef(null)
 
   const soundMuted = typeof soundMutedProp === 'boolean' ? soundMutedProp : soundMutedState
 
@@ -93,11 +96,12 @@ export function TopBar({
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
 
   useEffect(() => {
-    if (!menuOpen && !alertsOpen && !feedOpen) return undefined
+    if (!menuOpen && !alertsOpen && !feedOpen && !brokerOpen) return undefined
     const onPointerDown = (e) => {
       if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(e.target)) setMenuOpen(false)
       if (alertsOpen && alertsWrapRef.current && !alertsWrapRef.current.contains(e.target)) setAlertsOpen(false)
       if (feedOpen && feedWrapRef.current && !feedWrapRef.current.contains(e.target)) setFeedOpen(false)
+      if (brokerOpen && brokerWrapRef.current && !brokerWrapRef.current.contains(e.target)) setBrokerOpen(false)
     }
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
@@ -116,6 +120,11 @@ export function TopBar({
         e.stopPropagation()
         setFeedOpen(false)
         feedBtnRef.current?.focus()
+      } else if (brokerOpen) {
+        e.preventDefault()
+        e.stopPropagation()
+        setBrokerOpen(false)
+        brokerBtnRef.current?.focus()
       }
     }
     window.addEventListener('pointerdown', onPointerDown)
@@ -124,7 +133,7 @@ export function TopBar({
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [menuOpen, alertsOpen, feedOpen])
+  }, [menuOpen, alertsOpen, feedOpen, brokerOpen])
 
   async function handleLogout() {
     setMenuOpen(false)
@@ -136,6 +145,7 @@ export function TopBar({
     const next = !alertsOpen
     setMenuOpen(false)
     setFeedOpen(false)
+    setBrokerOpen(false)
     setAlertsOpen(next)
     if (next) onOpenAlerts()
   }
@@ -143,7 +153,15 @@ export function TopBar({
   function handleToggleFeed() {
     setMenuOpen(false)
     setAlertsOpen(false)
+    setBrokerOpen(false)
     setFeedOpen((o) => !o)
+  }
+
+  function handleToggleBroker() {
+    setMenuOpen(false)
+    setAlertsOpen(false)
+    setFeedOpen(false)
+    setBrokerOpen((o) => !o)
   }
 
   return (
@@ -215,9 +233,68 @@ export function TopBar({
       </div>
       {(() => {
         const pill = brokerPill(today?.broker, today?.now ?? new Date())
-        return pill ? (
-          <button type="button" className={`broker-pill broker-${pill.tone}`} title={pill.title} onClick={() => onBrokerRefresh?.()}>{pill.text}</button>
-        ) : null
+        const connected = Boolean(today?.broker?.connected)
+        const account = today?.broker?.account ?? null
+        return (
+          <div className="topbar-popover-wrap" ref={brokerWrapRef}>
+            <button
+              ref={brokerBtnRef}
+              type="button"
+              className={`broker-pill${pill ? ` broker-${pill.tone}` : ''}${brokerOpen ? ' on' : ''}`}
+              aria-expanded={brokerOpen}
+              aria-controls="topbar-broker-drawer"
+              title={pill?.title ?? 'Reminders active · Alpaca & Schwab order routing disabled in beta'}
+              onClick={handleToggleBroker}
+            >
+              {pill ? pill.text : 'Broker: Reminders'}
+            </button>
+            {brokerOpen && (
+              <section id="topbar-broker-drawer" className="topbar-popover broker-drawer" aria-label="Broker and reminders">
+                <div className="alert-drawer-head">
+                  <strong>Execution &amp; reminders</strong>
+                </div>
+                <ul className="broker-drawer-list">
+                  <li>
+                    <div>
+                      <strong>Reminders</strong>
+                      <span className="muted tiny">Desk, push &amp; webhooks</span>
+                    </div>
+                    <div className="broker-drawer-right">
+                      <span className="badge pill-live">Active</span>
+                      <Link to="/settings/alerts" className="tiny" onClick={() => setBrokerOpen(false)}>Alerts</Link>
+                    </div>
+                  </li>
+                  <li>
+                    <div>
+                      <strong>Alpaca</strong>
+                      <span className="muted tiny">
+                        {connected
+                          ? `${account?.equity != null ? `Equity $${Math.round(account.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                          : 'Paper fill sync ready · Routing disabled'}
+                      </span>
+                    </div>
+                    <div className="broker-drawer-right">
+                      {connected && onBrokerRefresh && (
+                        <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
+                      )}
+                      <span className="badge pill-muted">Beta</span>
+                      <Link to="/settings/connections" className="tiny" onClick={() => setBrokerOpen(false)}>{connected ? 'Manage' : 'Connect'}</Link>
+                    </div>
+                  </li>
+                  <li className="is-disabled">
+                    <div>
+                      <strong>Charles Schwab</strong>
+                      <span className="muted tiny">Commercial OAuth pending · Routing disabled</span>
+                    </div>
+                    <div className="broker-drawer-right">
+                      <span className="badge pill-muted">Soon</span>
+                    </div>
+                  </li>
+                </ul>
+              </section>
+            )}
+          </div>
+        )
       })()}
       <button
         type="button"
@@ -301,7 +378,7 @@ export function TopBar({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title={user?.email}
-          onClick={() => { setAlertsOpen(false); setFeedOpen(false); setMenuOpen((o) => !o) }}
+          onClick={() => { setAlertsOpen(false); setFeedOpen(false); setBrokerOpen(false); setMenuOpen((o) => !o) }}
         >
           Account <span aria-hidden="true">▾</span>
         </button>

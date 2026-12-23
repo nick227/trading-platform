@@ -60,8 +60,9 @@ export function CalendarApp() {
   const [filter, setFilter] = useState(() => url.ticker ?? 'ALL')
   const [selected, setSelectedRaw] = useState(null)
   const lastSelectedTriggerRef = useRef(null)
-  // Ask AI: docked by default; only the user widens it (button, Ctrl/Cmd+Shift+A). Alerts never expand it.
+  // Ask AI: collapsed to a quiet bottom-left bar by default on Schedule so the timeline leads.
   const [aiExpanded, setAiExpanded] = useState(false)
+  const [aiCollapsed, setAiCollapsed] = useState(true)
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
@@ -85,7 +86,7 @@ export function CalendarApp() {
   }, [])
   useEffect(() => {
     const onKey = (e) => {
-      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
+      if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiCollapsed(false); setAiExpanded((x) => !x) }
       else if (e.key === 'Escape') {
         if (e.defaultPrevented) return
         if (ritual) { e.preventDefault(); setRitual(null) }
@@ -320,7 +321,9 @@ export function CalendarApp() {
             <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
               error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} defaultMode={prefs?.defaultCalendarDots ?? 'process'} />
           )}
-          <AskAiPanel selected={selected} activeTicker={filter !== 'ALL' ? filter : ticker} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
+          <AskAiPanel selected={selected} activeTicker={filter !== 'ALL' ? filter : ticker} day={dayData} session={session}
+            expanded={aiExpanded} onToggleExpand={() => { setAiCollapsed(false); setAiExpanded((x) => !x) }}
+            collapsed={view === 'schedule' && aiCollapsed && !aiExpanded} onToggleCollapse={(c) => setAiCollapsed(c)}
             preview={preview} onPreview={onPreview} onChanged={reloadAll} request={aiRequest} />
         </aside>
         {view === 'schedule' && (() => {
@@ -360,7 +363,7 @@ export function CalendarApp() {
                     {session === dayData.today && !morningDone && (
                       <button type="button" className="btn ghost small" aria-keyshortcuts="Alt+P" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Start Day</button>
                     )}
-                    <button type="button" className="btn primary small new-idea" aria-expanded={composing} onClick={() => openComposer(null)}>+ Plan trade</button>
+                    <button type="button" className="btn primary small new-idea" aria-expanded={composing} onClick={() => openComposer(null)}>+ Schedule trade</button>
                   </span>
                 )}
                 budget={<BudgetBar day={dayData} onWrapUp={() => setRitual('evening')} />}
@@ -381,13 +384,17 @@ export function CalendarApp() {
         {view === 'news' && (
           <main id="main-content" className="center wide" tabIndex={-1}>
             <NewsView day={dayData} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
-              onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
+              onTriage={({ symbol, eventId, headline }) => { setAiCollapsed(false); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
         {view !== 'news' && (
           <aside className="right" aria-label="Trade details">
             <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={closeDetails} onSelect={setSelected} actions={actions}
-              showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null} />
+              showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null}
+              onPickSession={(targetSession, eventId) => {
+                if (targetSession && targetSession !== session) pickDay(targetSession)
+                if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
+              }} />
           </aside>
         )}
       </div>
@@ -401,6 +408,7 @@ export function CalendarApp() {
           onClose={closeComposer}
           onSchedule={async (body) => {
             const r = await postV2('/v2/events', body)
+            if (body.session && body.session !== session) pickDay(body.session)
             await reloadAll()
             if (r?.event?.id) setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })
           }}

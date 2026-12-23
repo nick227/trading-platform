@@ -89,9 +89,10 @@ export function DayGrid({
   if (error && !day) notice = 'Couldn’t load this day. Retrying…'
   else if (loading) notice = 'Loading…'
   else if (day && !day.calendar) notice = `Market closed — ${longDate(day.session)} is not a trading day.`
-  else if (day && !day.plan.published) {
-    notice = day.session < day.today ? 'No ideas were published for this day.'
-      : `No ideas published for this day yet. Ideas arrive by ${minutesLabel(480)} ${zoneLabel()}, before their windows open.`
+  else if (day && blocks.length === 0) {
+    notice = day.session < day.today
+      ? `No trades recorded for ${longDate(day.session)}.`
+      : `No trades scheduled for ${longDate(day.session)}. Click any hour to schedule a trade.`
   }
 
   return (
