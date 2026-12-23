@@ -899,3 +899,17 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .lane-area.is-drop-active { outline: 1px dashed var(--line-control); outline-offset: -2px; }
 .block-drop-preview { position: absolute; left: 2px; width: calc(100% - 4px); border: 1.5px dashed var(--emerald); background: var(--emerald-bg); border-radius: var(--radius); padding: 4px 8px; display: flex; align-items: center; gap: 8px; pointer-events: none; z-index: 6; color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; }
 .block-drop-preview span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+
+/* Live Monitoring clarity & direct-action plan strip — tokens only */
+.ticker-tab-state { font-size: 10px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }
+.ticker-tab-state.state-in_trade { color: var(--emerald); }
+.ticker-tab-state.state-watching { color: var(--amber); }
+.ticker-tab-state.state-planned { color: var(--steel); }
+.live-plan-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 12px; margin: 0 12px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.live-plan-metrics { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12.5px; }
+.live-plan-prox { font-size: 12px; font-weight: 600; }
+.live-plan-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.live-empty-bar { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; margin: 0 12px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.live-empty-copy { display: grid; gap: 6px; min-width: 0; font-size: 12.5px; }
+.live-empty-jumps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.live-empty-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

@@ -33,3 +33,29 @@ export function planFor(day, selected) {
   const p = prediction ?? day.plan?.predictions?.find((x) => x.id === event?.predictionId)
   return { setupId: p?.setupId ?? null, entry: input.entry, stop: input.stop, goal: input.goal, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }
 }
+
+const ACTIVE_PRIORITY = { in_trade: 0, watching: 1, planned: 2 }
+
+/** Committed active/scheduled trade symbols sorted by priority (in_trade → watching → planned), deduplicated. */
+export function activeTradeSymbols(day) {
+  if (!day?.events?.length) return []
+  const bySymbol = new Map()
+  for (const e of day.events) {
+    if (e.kind !== 'trade' || !e.symbol || !(e.state in ACTIVE_PRIORITY)) continue
+    const prev = bySymbol.get(e.symbol)
+    if (!prev || ACTIVE_PRIORITY[e.state] < ACTIVE_PRIORITY[prev.state]) {
+      bySymbol.set(e.symbol, { symbol: e.symbol, state: e.state, event: e })
+    }
+  }
+  return [...bySymbol.values()].sort((a, b) => ACTIVE_PRIORITY[a.state] - ACTIVE_PRIORITY[b.state])
+}
+
+/** Float tickers with active/scheduled trades to the front while preserving watchlist order within each tier. */
+export function sortLiveTickers(symbols = [], day = null) {
+  if (!symbols?.length || !day?.events?.length) return symbols ?? []
+  const rankOf = new Map(activeTradeSymbols(day).map((x) => [x.symbol, ACTIVE_PRIORITY[x.state]]))
+  return symbols
+    .map((s, idx) => ({ s, idx, rank: rankOf.has(s.symbol) ? rankOf.get(s.symbol) : 99 }))
+    .sort((a, b) => a.rank - b.rank || a.idx - b.idx)
+    .map((x) => x.s)
+}

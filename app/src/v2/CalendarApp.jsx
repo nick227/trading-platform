@@ -24,7 +24,7 @@ import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { useUrlState } from './urlState.js'
-import { focusBlockFor, symbolOf } from './live.js'
+import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { BudgetBar, MorningCheckIn, CloseOutRitual } from './Rituals.jsx'
 
 /** Keyboard shortcuts never fire while the user is typing in a field. */
@@ -229,7 +229,8 @@ export function CalendarApp() {
   }
 
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
-  const ticker = url.ticker ?? symbolOf(selected, dayData) ?? symbols[0] ?? null
+  const defaultActiveTicker = activeTradeSymbols(dayData)[0]?.symbol ?? symbols[0] ?? null
+  const ticker = url.ticker ?? symbolOf(selected, dayData) ?? defaultActiveTicker
 
   // Selecting a card about one stock makes that stock the active ticker everywhere.
   function setSelected(next) {
@@ -532,7 +533,16 @@ export function CalendarApp() {
         })()}
         {view === 'live' && (
           <main id="main-content" className="center" tabIndex={-1}>
-            <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} actions={actions} />
+            <LiveView
+              day={dayData}
+              ticker={ticker}
+              onTicker={setTicker}
+              selected={selected}
+              actions={actions}
+              onScheduleTicker={(sym) => openComposer({ mode: 'schedule', defaultSymbol: sym })}
+              onGoSchedule={() => setView('schedule')}
+              onFocusTrade={(ev) => setSelected({ id: `event:${ev.id}`, kind: ev.state, focus: 'trade', at: Date.now() })}
+            />
           </main>
         )}
         {view === 'news' && (
@@ -578,7 +588,7 @@ export function CalendarApp() {
           key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? composer?.dropWindow?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}
           day={dayData}
           symbols={symbols}
-          defaultSymbol={filter !== 'ALL' ? filter : ticker}
+          defaultSymbol={composer?.defaultSymbol ?? (filter !== 'ALL' ? filter : ticker)}
           initialStartMin={composer?.startMin ?? null}
           initial={composer}
           onClose={closeComposer}

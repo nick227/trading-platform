@@ -6,12 +6,15 @@ import { BrokerBanner } from './BrokerBanner.jsx'
 import { SHORT_CAVEAT } from './brokerSync.js'
 import { usePolling } from './api.js'
 import { LiveChart } from './LiveChart.jsx'
-import { dollars, price } from './format.js'
-import { planFor } from './live.js'
+import { ctTime, dollars, price } from './format.js'
+import { activeTradeSymbols, planFor, sortLiveTickers } from './live.js'
 import { nextEarnings, openHeat } from './phase.js'
 import { Gloss } from './Gloss.jsx'
 import { Review } from './Review.jsx'
 import { RegimeBackdropTag } from './components/RegimeBackdropTag.jsx'
+import { stepBackText } from './TopBar.jsx'
+import { useAction } from './actionsUi.jsx'
+import { money, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -33,10 +36,10 @@ function sessionNote(day, live) {
   return s > day.today ? `Upcoming · ${dayName(s)} — no prices yet` : `Replay · ${dayName(s)}`
 }
 
-const STATE_LABEL = { in_trade: 'In trade', watching: 'Watching', planned: 'Planned' }
+const STATE_LABEL = { in_trade: 'In trade', watching: 'Armed', planned: 'Planned' }
 
 function TickerTabs({ day, ticker, onTicker }) {
-  const symbols = day?.feed?.symbols ?? []
+  const symbols = sortLiveTickers(day?.feed?.symbols ?? [], day)
   const stateOf = (sym) => {
     const states = (day?.events ?? []).filter((e) => e.symbol === sym).map((e) => e.state)
     return ['in_trade', 'watching', 'planned'].find((s) => states.includes(s)) ?? null
@@ -73,7 +76,7 @@ function TickerTabs({ day, ticker, onTicker }) {
             {st && (
               <>
                 <span className={`state-dot state-${st}`} title={STATE_LABEL[st]} aria-hidden="true" />
-                <span className="sr-only">{STATE_LABEL[st]}</span>
+                <span className={`ticker-tab-state state-${st}`}>{STATE_LABEL[st]}</span>
               </>
             )}
           </button>
@@ -205,7 +208,110 @@ function followedEvent(day, selected) {
   return selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) ?? null : null
 }
 
-export function LiveView({ day, ticker, onTicker, selected, actions }) {
+const PLAN_PILL = {
+  planned: { label: 'Planned', tone: 'plain' },
+  watching: { label: 'Armed', tone: 'warn' },
+  in_trade: { label: 'In trade', tone: 'live' },
+  done: { label: 'Closed', tone: 'plain' },
+}
+
+/** Compact above-the-chart trade plan & 1-click primary action strip for LiveView. */
+function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTrade }) {
+  const { busy, error, run } = useAction()
+  const v = event?.current ?? null
+  const isPast = Boolean(day?.session && day?.today && day.session < day.today)
+  const livePrice = live && feed?.state === 'LIVE' && feed?.lastPrice != null ? Number(feed.lastPrice) : null
+  const stepBack = stepBackText(day?.risk, day?.now)
+
+  if (event && v) {
+    const pill = PLAN_PILL[event.state] ?? { label: event.state, tone: 'plain' }
+    const entry = v.entryPrice != null ? Number(v.entryPrice) : null
+    const stop = v.stopPrice != null ? Number(v.stopPrice) : null
+    const goal = v.goalPrice != null ? Number(v.goalPrice) : null
+    const winLabel = v.windowStartAt ? `${ctTime(v.windowStartAt)}${v.windowEndAt ? `–${ctTime(v.windowEndAt)}` : ''}` : null
+    const pos = event.state === 'in_trade' ? positionOf(event.fills ?? [], entry, stop) : null
+    const p = event.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null
+    const moving = p ? MOVING_LEVEL.has(p.setupId) : false
+    const windowOpen = v.windowEndAt ? Date.parse(day?.now ?? 0) < Date.parse(v.windowEndAt) : true
+    const canArm = event.state === 'planned' && !isPast && windowOpen && !moving && !stepBack && Boolean(v.sizedQty)
+    const proxText = livePrice != null && entry != null && ['planned', 'watching'].includes(event.state)
+      ? (livePrice >= entry ? 'At/above entry' : `${price(entry - livePrice)} away`)
+      : null
+    const unrealized = pos && pos.openQty > 0 && livePrice != null
+      ? Math.round((livePrice - pos.buy) * pos.openQty * 100)
+      : null
+
+    return (
+      <div className="live-plan-strip" role="region" aria-label="Active trade plan">
+        <div className="live-plan-metrics tabular-nums">
+          <span className={`badge pill-${pill.tone}`}>{pill.label}</span>
+          {winLabel && <span className="muted small">{winLabel}</span>}
+          {entry != null && <span>Entry <strong>{price(entry)}</strong></span>}
+          {proxText && <span className={`live-plan-prox${livePrice >= entry ? ' up' : ' muted'}`}>{proxText}</span>}
+          {stop != null && <span className="muted">Stop {price(stop)}</span>}
+          {goal != null && <span className="muted">Target {price(goal)}</span>}
+          {unrealized != null
+            ? <strong className={unrealized >= 0 ? 'up' : 'down'}>{money(unrealized, { signed: true })}</strong>
+            : v.sizedQty != null && <span className="muted">{v.sizedQty} sh</span>}
+        </div>
+        <div className="live-plan-actions">
+          {canArm && actions?.setState && (
+            <button type="button" className="btn go small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
+          )}
+          {event.state === 'watching' && (
+            <>
+              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Record buy</button>
+              {actions?.setState && (
+                <button type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause</button>
+              )}
+            </>
+          )}
+          {event.state === 'in_trade' && (
+            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Record exit</button>
+          )}
+        </div>
+        {error && <p className="error small" role="alert">{error}</p>}
+      </div>
+    )
+  }
+
+  if (!event && prediction) {
+    const lv = prediction.resolved ?? prediction.rules ?? {}
+    const entry = lv.entry != null ? Number(lv.entry) : null
+    const stop = lv.stop != null ? Number(lv.stop) : null
+    const goal = lv.goal != null ? Number(lv.goal) : null
+    const winLabel = prediction.windowStartAt ? `${ctTime(prediction.windowStartAt)}${prediction.windowEndAt ? `–${ctTime(prediction.windowEndAt)}` : ''}` : null
+    return (
+      <div className="live-plan-strip" role="region" aria-label="Active trade plan">
+        <div className="live-plan-metrics tabular-nums">
+          <span className="badge pill-idea">Idea</span>
+          {winLabel && <span className="muted small">{winLabel}</span>}
+          {entry != null && <span>Entry <strong>{price(entry)}</strong></span>}
+          {stop != null && <span className="muted">Stop {price(stop)}</span>}
+          {goal != null && <span className="muted">Target {price(goal)}</span>}
+        </div>
+        {actions?.plan && (
+          <div className="live-plan-actions">
+            <button type="button" className="btn primary small" disabled={busy} onClick={() => run(() => actions.plan(prediction.id))}>+ Schedule</button>
+          </div>
+        )}
+        {error && <p className="error small" role="alert">{error}</p>}
+      </div>
+    )
+  }
+  return null
+}
+
+export function LiveView({
+  day,
+  ticker,
+  onTicker,
+  selected,
+  actions,
+  onScheduleTicker = null,
+  onGoSchedule = null,
+  onFocusTrade = null,
+}) {
   const session = day?.session
   const live = Boolean(day?.marketOpen && session === day?.today)
   const chart = usePolling(ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
@@ -216,9 +322,11 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
   const aeCovered = !feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false)
   const ae = usePolling(ticker && session && aeCovered ? '/v2/market-context' : null, { symbol: ticker, session }, 0)
   const event = followedEvent(day, selected)
+  const prediction = !event ? (selected?.prediction ?? null) : null
   const closed = event && event.state === 'done' && (event.fills ?? []).some((f) => f.side === 'sell')
   const [drawerOpen, setDrawerOpen] = useState(true)
-  const armed = (day?.session === day?.today ? day?.events ?? [] : []).some((e) => ['watching', 'in_trade'].includes(e.state))
+  const activeSymbols = activeTradeSymbols(day)
+  const canScheduleHere = Boolean(onScheduleTicker && ticker && day?.calendar && day.session >= day.today)
   const feedBadge = feedStatusBadge(feed, live)
   const priceStale = live && feed?.state !== 'LIVE'
   return (
@@ -244,12 +352,36 @@ export function LiveView({ day, ticker, onTicker, selected, actions }) {
         <BrokerBanner key={p.id} position={p} actions={actions} />
       ))}
       {event?.shortUntracked && <p className="budget-warn small live-foot" role="note">{SHORT_CAVEAT}</p>}
-      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
+      <LivePlanStrip day={day} event={event} prediction={prediction} feed={feed} live={live} actions={actions} onFocusTrade={onFocusTrade} />
+      {!plan && !event && (
+        <div className="live-empty-bar" role="status">
+          <div className="live-empty-copy">
+            <strong>{activeSymbols.length > 0 ? `No trade scheduled for ${ticker || 'this stock'} yet.` : 'No trades scheduled for this session yet.'}</strong>
+            {activeSymbols.length > 0 && (
+              <div className="live-empty-jumps">
+                <span className="muted small">Active today:</span>
+                {activeSymbols.map((item) => (
+                  <button key={item.symbol} type="button" className="preset-chip" onClick={() => onTicker(item.symbol)}>
+                    {item.symbol} · {STATE_LABEL[item.state]}
+                  </button>
+                ))}
+              </div>
+            )}
+          </div>
+          <div className="live-empty-actions">
+            {canScheduleHere && (
+              <button type="button" className="btn primary small" onClick={() => onScheduleTicker(ticker)}>+ Schedule {ticker}</button>
+            )}
+            {onGoSchedule && (
+              <button type="button" className="btn outline small" onClick={onGoSchedule}>Open Schedule →</button>
+            )}
+          </div>
+        </div>
+      )}
       <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
         fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />
-      {!plan && !armed && <p className="muted small live-foot empty-hint">No active block is selected for this session. Choose a setup in Schedule and select Open in Live, or switch tickers above to inspect price levels.</p>}
-      {!plan && armed && <p className="muted small live-foot">No trade block is planned for {ticker} in this session. Symbols with active blocks are marked in the ticker tabs above.</p>}
+      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
       {closed && (
         <div className={`review-drawer${drawerOpen ? ' open' : ''}`}>
           <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen((x) => !x)}>
