@@ -16,6 +16,7 @@ import { watchWarning } from './budgetCopy.js'
 import { TradeSection } from './TradeSection.jsx'
 import { phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
+import { isoToClockInput, sessionTimeToIso, windowPreset } from './PlanTradeModal.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Entry'], ['stopPrice', 'stop', 'Stop'], ['goalPrice', 'goal', 'Target']]
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
@@ -110,13 +111,15 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null, onDuplicate = null }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
   const live = day?.marketOpen && day?.session === day?.today
   const chart = usePolling(symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
   const [form, setForm] = useState(() => Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])])))
+  const initWin = { start: isoToClockInput(v?.windowStartAt), end: isoToClockInput(v?.windowEndAt) }
+  const [win, setWin] = useState(() => initWin)
   const [highlight, setHighlight] = useState(null)
   const [flash, setFlash] = useState(null)
   const [pathOverride, setPathOverride] = useState(null)
@@ -144,7 +147,10 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The stop price is very close')))
   const origin = originOf(day, { prediction: p, event })
   const news = usePolling(symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
-  const dirty = event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
+  const levelsDirty = Boolean(event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k])))
+  const windowDirty = Boolean(event && (win.start !== initWin.start || win.end !== initWin.end))
+  const dirty = levelsDirty || windowDirty
+  const winValid = !windowDirty || (Boolean(win.start && win.end) && win.end > win.start)
   const defaultPath = !event || event.state === 'planned'
   const showPath = pathOverride && pathOverride.forDefault === defaultPath ? pathOverride.value : defaultPath
   const feed = day?.feed?.symbols?.find((s) => s.symbol === symbol)
@@ -155,7 +161,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   )
   const sizingCheck = editable ? sizeLong({ ...levels, riskCents: input.riskCents }) : null
   const saveDisabledReason = editable && dirty
-    ? (!sizingCheck ? 'Enter valid entry and stop prices.' : !sizingCheck.ok ? sizingCheck.sentence : null)
+    ? (!winValid ? 'End time must be after start time.'
+      : levelsDirty && !sizingCheck ? 'Enter valid entry and stop prices.'
+        : levelsDirty && !sizingCheck.ok ? sizingCheck.sentence : null)
     : null
   const moving = p?.setupId === 'vwap_reclaim'
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(input.windowEndAt)
@@ -206,12 +214,37 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                   <input inputMode="decimal" value={form[k]} aria-label={label} onChange={(e) => setForm((f) => ({ ...f, [k]: e.target.value.replace(/[^0-9.]/g, '') }))} />
                 </label>
               ))}
+              <div className="window-edit-row">
+                <label>
+                  <span>From</span>
+                  <input type="time" step={300} aria-label="Window start" value={win.start} onChange={(e) => setWin((w) => ({ ...w, start: e.target.value }))} />
+                </label>
+                <label>
+                  <span>To</span>
+                  <input type="time" step={300} aria-label="Window end" value={win.end} onChange={(e) => setWin((w) => ({ ...w, end: e.target.value }))} />
+                </label>
+                <div className="preset-row window-edit-presets" role="group" aria-label="Window presets">
+                  <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(event.session, day, 515, 570))}>Open</button>
+                  <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(event.session, day, 540, 660))}>Morning</button>
+                  <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(event.session, day, 515, 895))}>Session</button>
+                </div>
+              </div>
               {dirty && (
                 <div className="details-actions inline levels-grid-actions">
-                  <button type="button" className="btn ghost small" disabled={busy} onClick={() => setForm(Object.fromEntries(LEVEL_FIELDS.map(([f]) => [f, num(v?.[f])])))}>Undo</button>
-                  <button type="button" className="btn outline small" disabled={busy || !sizingCheck?.ok}
+                  <button type="button" className="btn ghost small" disabled={busy} onClick={() => {
+                    setForm(Object.fromEntries(LEVEL_FIELDS.map(([f]) => [f, num(v?.[f])])))
+                    setWin(initWin)
+                  }}>Undo</button>
+                  <button type="button" className="btn outline small" disabled={busy || !winValid || (levelsDirty && !sizingCheck?.ok)}
                     aria-describedby={saveDisabledReason ? 'sheet-levels-error' : undefined}
-                    onClick={() => run(() => actions.edit(event.id, form))}>Save changes</button>
+                    onClick={() => run(() => {
+                      const payload = { ...form }
+                      if (windowDirty) {
+                        payload.windowStartAt = sessionTimeToIso(event.session, win.start, day)
+                        payload.windowEndAt = sessionTimeToIso(event.session, win.end, day)
+                      }
+                      return actions.edit(event.id, payload)
+                    })}>Save changes</button>
                   {saveDisabledReason && <p id="sheet-levels-error" className="error small" role="status">{saveDisabledReason}</p>}
                 </div>
               )}
@@ -261,8 +294,11 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                 <button type="button" className="btn ghost small" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
               )}
               {event.state === 'planned' && !isPastDay(day) && actions.toTray && (
-                <button type="button" className="btn ghost small" disabled={busy} title="Move back to Drafts. The plan is kept; it won’t watch or alert until you place it again."
-                  onClick={() => run(() => actions.toTray(event.id))}>Move to Drafts</button>
+                <button type="button" className="btn ghost small" disabled={busy} title="Move back to Ideas. The plan is kept; it won’t watch or alert until you schedule it again."
+                  onClick={() => run(() => actions.toTray(event.id))}>Move to Ideas</button>
+              )}
+              {onDuplicate && event.kind === 'trade' && v?.entryPrice != null && (
+                <button type="button" className="btn ghost small" disabled={busy} onClick={() => onDuplicate(event)}>Duplicate to tomorrow</button>
               )}
             </div>
           ))}

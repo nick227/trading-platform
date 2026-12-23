@@ -1,25 +1,11 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
-import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes, setupName, price } from './format.js'
+import { ctMinutes, hhmmToMinutes, GRID_START_MIN, GRID_END_MIN, layoutLanes, price } from './format.js'
 import { explainBlock, explainCloseOut, money, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 import { scheduleStamp } from '../../../server/src/v2/review.js'
 import { syncBadge } from './brokerSync.js'
 
 const windowPart = (copy) => copy.parts.find((x) => x.key === 'window') ?? null
-
-function ideaBlock(day, p) {
-  const copy = explainBlock(engineInput(day, { prediction: p }))
-  const win = windowPart(copy)
-  const lv = p.resolved ?? p.rules ?? {}
-  const entry = lv.entry != null ? Number(lv.entry) : null
-  const levelKnown = entry != null && !(p.setupId === 'orb' && Date.parse(day?.now ?? Date.now()) < Date.parse(p.windowStartAt))
-  const title = levelKnown ? `${p.symbol} · Buy @ ${price(entry)}` : `${p.symbol} · ${setupName(p.setupId)}`
-  const parts = win ? [win] : []
-  return {
-    id: `idea:${p.id}`, kind: 'idea', symbol: p.symbol, start: ctMinutes(p.windowStartAt), end: ctMinutes(p.windowEndAt),
-    title, parts, subtitle: win?.text ?? '', badge: 'Idea', tone: 'idea', prediction: p,
-  }
-}
 
 function eventBlock(day, e) {
   const v = e.current
@@ -74,32 +60,6 @@ function eventBlock(day, e) {
   }
 }
 
-/**
- * Ideas that share a setup and a window become one compact chip ("SPY · QQQ · NVDA"), so a menu of
- * several stocks stays readable; a lone idea keeps its own chip.
- */
-function groupIdeas(day, ideas) {
-  const groups = new Map()
-  for (const p of ideas) {
-    const key = `${p.setupId}|${p.windowStartAt}|${p.windowEndAt}`
-    groups.set(key, [...(groups.get(key) ?? []), p])
-  }
-  return [...groups.values()].map((members) => {
-    if (members.length === 1) return ideaBlock(day, members[0])
-    const [first] = members
-    const one = explainBlock(engineInput(day, { prediction: first }))
-    const win = windowPart(one)
-    return {
-      id: `group:${first.setupId}:${first.windowStartAt}`, kind: 'idea', group: members, symbol: null,
-      start: ctMinutes(first.windowStartAt), end: ctMinutes(first.windowEndAt),
-      title: members.map((m) => m.symbol).join(' · '),
-      parts: win ? [win] : [],
-      subtitle: win?.text ?? '',
-      badge: `${members.length} ideas`, tone: 'idea',
-    }
-  })
-}
-
 /** Rule: "Close all open trades at 2:55 PM": the close-out setting's minutes before the bell (half days too). */
 export function flattenRule(day) {
   const at = hhmmToMinutes(day?.risk?.autoFlattenAtCt)
@@ -113,19 +73,15 @@ export function flattenRule(day) {
 }
 
 /**
- * Blocks are compact sentences anchored at their window's start (the window is in the subtitle), so lanes
- * split only when cards would visually collide. `visualMinutes` is the card height in grid minutes.
- * An idea that already has a planned trade is shown once, as the trade.
+ * Committed trades only: the timeline shows what the user scheduled (plus sit-out rules and the close-out
+ * safety line). Unscheduled ideas live exclusively in the right-rail Ideas tab.
  */
 export function buildBlocks(day, { symbol = 'ALL', visualMinutes = 30 } = {}) {
   if (!day) return { blocks: [], rule: null }
-  const planned = new Set((day.events ?? []).map((e) => e.predictionId).filter(Boolean))
-  const ideas = (day.plan?.predictions ?? []).filter((p) => !planned.has(p.id))
-    .filter((p) => symbol === 'ALL' || p.symbol === symbol)
-  const items = [
-    ...groupIdeas(day, ideas),
-    ...(day.events ?? []).map((e) => eventBlock(day, e)).filter(Boolean),
-  ].filter((b) => symbol === 'ALL' || b.group || b.symbol === symbol)
+  const items = (day.events ?? [])
+    .map((e) => eventBlock(day, e))
+    .filter(Boolean)
+    .filter((b) => symbol === 'ALL' || b.symbol == null || b.symbol === symbol)
     .map((b) => {
       const start = Math.min(Math.max(GRID_START_MIN, b.start), GRID_END_MIN - visualMinutes)
       return { ...b, windowStart: b.start, windowEnd: b.end, start, end: start + visualMinutes }

@@ -250,15 +250,64 @@ describe('clarity & deduplication pass', () => {
       goalPrice: '144.45',
       windowStartAt: '2026-12-22T16:00:00.000Z',
       windowEndAt: '2026-12-22T17:00:00.000Z',
-    })))
+    }), expect.anything()))
   })
 
-  it('DayGrid exposes clickable empty hour slots that pass the hour to onPickHour', () => {
-    const onPickHour = vi.fn()
+  it('PlanTradeModal supports Edit & Schedule fork with Save as my idea', async () => {
+    const onSchedule = vi.fn(async () => {})
+    const onSaveDraft = vi.fn(async () => {})
     render(
+      <MemoryRouter>
+        <PlanTradeModal
+          day={DAY}
+          symbols={['NVDA', 'SPY']}
+          defaultSymbol="NVDA"
+          initial={{
+            kind: 'prediction',
+            prediction: {
+              id: 'p1',
+              session: '2026-12-22',
+              symbol: 'NVDA',
+              setupId: 'pd_reclaim',
+              windowStartAt: '2026-12-22T15:30:00.000Z',
+              windowEndAt: '2026-12-22T17:00:00.000Z',
+              rules: { entry: 140, stop: 138, goal: 144 },
+            },
+          }}
+          onSchedule={onSchedule}
+          onSaveDraft={onSaveDraft}
+          onClose={() => {}}
+        />
+      </MemoryRouter>,
+    )
+    const dialog = screen.getByRole('dialog', { name: /Edit & schedule · NVDA/ })
+    expect(within(dialog).getByLabelText('Entry')).toHaveValue('140')
+    expect(within(dialog).getByLabelText('From')).toHaveValue('09:30')
+    fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '141' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save as my idea' }))
+    await waitFor(() => expect(onSaveDraft).toHaveBeenCalledWith(expect.objectContaining({
+      custom: true,
+      state: 'unscheduled',
+      symbol: 'NVDA',
+      entryPrice: '141',
+    }), expect.objectContaining({ kind: 'prediction' })))
+  })
+
+  it('DayGrid exposes clickable empty hour slots, ghost preview, and pulse class', () => {
+    const onPickHour = vi.fn()
+    const { container } = render(
       <DayGrid
         session="2026-12-22"
-        day={DAY}
+        day={{
+          ...DAY,
+          events: [{
+            id: 'e9',
+            symbol: 'NVDA',
+            kind: 'trade',
+            state: 'planned',
+            current: { entryPrice: '140', stopPrice: '138', goalPrice: '144', sizedQty: 50, windowStartAt: '2026-12-22T15:30:00.000Z', windowEndAt: '2026-12-22T16:30:00.000Z' },
+          }],
+        }}
         loading={false}
         error={null}
         zoom="hour"
@@ -267,10 +316,14 @@ describe('clarity & deduplication pass', () => {
         onSelect={() => {}}
         onShift={() => {}}
         onPickHour={onPickHour}
+        ghostBlock={{ symbol: 'SPY', label: '10 – 11 AM', start: 600, end: 660 }}
+        pulseEventId="e9"
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Plan trade at 10 AM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Schedule trade at 10 AM' }))
     expect(onPickHour).toHaveBeenCalledWith(600)
+    expect(container.querySelector('.block-ghost')).toHaveTextContent('Preview · SPY')
+    expect(container.querySelector('.block-pulse')).toBeInTheDocument()
   })
 
   it('nextTradingDay advances Friday to Monday', () => {

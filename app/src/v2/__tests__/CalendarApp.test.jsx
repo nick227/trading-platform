@@ -69,7 +69,8 @@ describe('v2 calendar shell', () => {
     expect(screen.getByRole('button', { name: /2:55 PM · Close-out time/ })).toBeInTheDocument()
     expect(screen.getByText('NOW · 9:15 AM')).toBeInTheDocument()
     const details = screen.getByRole('region', { name: 'Details' })
-    expect(within(details).getByText('Scheduled Trades')).toBeInTheDocument()
+    expect(within(details).getByRole('tab', { name: /Schedule \(0\)/ })).toBeInTheDocument()
+    expect(within(details).getByRole('tab', { name: /Ideas \(0\)/ })).toBeInTheDocument()
     expect(within(details).getByText('No trades scheduled for this day yet.')).toBeInTheDocument()
     expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
     expect(within(details).queryByRole('heading', { name: 'Budget' })).toBeNull()
@@ -125,13 +126,18 @@ describe('v2 calendar shell', () => {
     expect(calls).toContain('/api/v2/day?session=2026-12-20')
   })
 
-  it('opens idea details with plain-English evidence', async () => {
+  it('opens idea details with plain-English evidence from the Ideas tab', async () => {
     mockApi({ day: { plan: { published: true, predictions: [{ id: 'p1', symbol: 'SPY', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
       rules: {}, evidence: { n: 14, validated: false } }] } } })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /SPY · Morning Breakout/ }))
-    const details = screen.getByRole('region', { name: 'Details' })
+    const details = await screen.findByRole('region', { name: 'Details' })
+    // Unscheduled system ideas do NOT clutter the timeline grid.
+    expect(screen.queryByRole('button', { name: /SPY · Morning Breakout/ })).toBeNull()
+    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Why' }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Open full breakdown' }))
+    expect(within(details).getByRole('button', { name: 'Back to Schedule' })).toBeInTheDocument()
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Skip this idea' })).toBeEnabled()
     expect(within(details).getByRole('button', { name: '+ Plan this trade' })).toBeEnabled()
@@ -139,7 +145,7 @@ describe('v2 calendar shell', () => {
     expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
   })
 
-  it('plans an idea, then starts watching, and shows a fired alert', async () => {
+  it('1-click schedules an idea with Undo toast, then starts watching and shows a fired alert', async () => {
     const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
       rules: { entry: 600, stop: 599, goal: 602 }, evidence: { n: 14, validated: false } }
@@ -156,22 +162,33 @@ describe('v2 calendar shell', () => {
       },
     })
     render(<App />)
-    const plan = await screen.findByRole('region', { name: 'Details' })
-    expect(await within(plan).findByText('SPY · 100 sh @ $600.00')).toBeInTheDocument()
-    expect(within(plan).getByText('Stop $599.00 · Target $602.00 · Risk $100 → +$200')).toBeInTheDocument()
-    fireEvent.click(within(plan).getByRole('button', { name: 'Review' }))
-    const toggle = await within(screen.getByRole('region', { name: 'Details' })).findByRole('checkbox', { name: 'Show illustrative path' })
-    expect(toggle).toBeChecked()
-    expect(await screen.findByText('Dashed path is an illustrative shape, not a forecast.')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' }))
-    const details = screen.getByRole('region', { name: 'Details' })
+    const details = await screen.findByRole('region', { name: 'Details' })
+    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
+    expect(within(details).getByText('Entry $600.00 · Stop $599.00 · Target $602.00')).toBeInTheDocument()
+    expect(within(details).getByText(/100 sh · Risk \$100 → \+\$200/)).toBeInTheDocument()
+    // Hovering previews a dashed ghost block on the timeline.
+    const card = within(details).getByText('Entry $600.00 · Stop $599.00 · Target $602.00').closest('li')
+    fireEvent.mouseEnter(card)
+    expect(document.querySelector('.block-ghost')).toHaveTextContent('Preview · SPY')
+    fireEvent.mouseLeave(card)
+    expect(document.querySelector('.block-ghost')).toBeNull()
+    // 1-click schedule puts it on the grid and shows Undo toast.
+    fireEvent.click(within(card).getByRole('button', { name: '+ Schedule' }))
+    expect(await screen.findByText('SCHEDULED · SPY')).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
+    // Switch to Schedule tab and open the scheduled trade.
+    fireEvent.click(within(details).getByRole('tab', { name: /Schedule \(1\)/ }))
+    fireEvent.click(await within(details).findByRole('button', { name: 'Review' }))
     expect(await within(details).findByText('SPY · Planned: buy 100 shares on a push back above Friday’s high, $600.00')).toBeInTheDocument()
     expect(within(details).getByText('Buy at $600.00 · 100 shares · 2.0R')).toBeInTheDocument()
+    expect(within(details).getByLabelText('Window start')).toBeInTheDocument()
+    expect(within(details).getByLabelText('Window end')).toBeInTheDocument()
+    expect(within(details).getByRole('button', { name: 'Move to Ideas' })).toBeInTheDocument()
+    expect(within(details).getByRole('button', { name: 'Duplicate to tomorrow' })).toBeInTheDocument()
     expect(within(details).getByRole('region', { name: 'Wait for this before you buy' })).toHaveTextContent('A trade above $600.00')
     expect(within(details).getByRole('region', { name: 'Why these numbers' })).toHaveTextContent('Why 100 shares?')
     fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))
     expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
-    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('checkbox', { name: 'Show illustrative path' })).not.toBeChecked()
     expect(calls).toContain('POST /api/v2/events/e1/state')
     alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price',
       ticket: 'BUY 100 SPY LIMIT $600.30' }]
@@ -271,9 +288,11 @@ describe('L0 shell — Schedule · Live · News', () => {
   it('selecting a card makes its stock the active ticker; Open in Live follows that idea', async () => {
     mockApi({ day: PLAN })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: /SPY · Buy @ \$601\.00/ }))
+    const details = await screen.findByRole('region', { name: 'Details' })
+    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Why' }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Open full breakdown' }))
     expect(window.location.search).toContain('ticker=SPY')
-    const details = screen.getByRole('region', { name: 'Details' })
     fireEvent.click(within(details).getByRole('button', { name: 'Open SPY in Live' }))
     const live = await screen.findByRole('region', { name: 'Live' })
     expect(within(live).getByRole('heading', { name: 'SPY' })).toBeInTheDocument()
@@ -448,30 +467,29 @@ describe('L4 macro strip and Unscheduled tray', () => {
     expect(screen.queryByRole('region', { name: 'Drafts' })).toBeNull() // hidden at zero
   })
 
-  it('the tray is collapsed by default; drafts stay plain rows that place and delete', async () => {
+  it('personal ideas live in the Ideas tab (All | System | Mine) with 1-click schedule, Set levels fallback, and no Archives tonight badge', async () => {
     mockApi({ day: { macro: MACRO, unscheduled: tray }, routes })
     render(<App />)
-    const region = await screen.findByRole('region', { name: 'Drafts' })
-    const bar = within(region).getByRole('button', { name: /Drafts · 2/ })
-    expect(bar).toHaveAttribute('aria-expanded', 'false')
-    expect(within(region).queryByText(/AAPL ·/)).toBeNull()
-    fireEvent.click(bar)
-    expect(within(region).getByText('AAPL · Buy if it hits $228.50 · Risk $99 to make $297')).toBeInTheDocument()
-    expect(within(region).getByText('NVDA · Levels not set yet')).toBeInTheDocument()
-    expect(within(region).getByText('Pullback hold · Saved Fri, Dec 18')).toBeInTheDocument()
-    expect(within(region).queryByRole('button', { name: /Past Days/ })).toBeNull() // carried drafts aren't Past Days; empty tiers hide
-    const aapl = within(region).getByText(/AAPL · Buy if it hits/).closest('li')
-    fireEvent.click(within(aapl).getByRole('button', { name: 'Place on grid' }))
-    fireEvent.change(within(region).getByLabelText('From'), { target: { value: '09:30' } })
-    fireEvent.change(within(region).getByLabelText('To'), { target: { value: '10:15' } })
-    fireEvent.click(within(region).getByRole('button', { name: 'Place' }))
-    await vi.waitFor(() => expect(calls[0]).toEqual(['schedule', { windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T16:15:00.000Z' }]))
-    const nvda = within(region).getByText('NVDA · Levels not set yet').closest('li')
-    fireEvent.click(within(nvda).getByRole('button', { name: 'Delete' })) // nothing to lose: no confirm
+    expect(await screen.findByRole('region', { name: 'Details' })).toBeInTheDocument()
+    // No collapsed Drafts bar above the grid.
+    expect(screen.queryByRole('region', { name: 'Drafts' })).toBeNull()
+    const details = screen.getByRole('region', { name: 'Details' })
+    fireEvent.click(within(details).getByRole('tab', { name: /Ideas \(2\)/ }))
+    expect(within(details).getByRole('button', { name: 'Mine (2)' })).toBeInTheDocument()
+    expect(within(details).queryByText('Archives tonight')).toBeNull()
+    expect(within(details).getByText('Entry $228.50 · Stop $227.00 · Target $233.00')).toBeInTheDocument()
+    expect(within(details).getByText('Levels not set yet')).toBeInTheDocument()
+    expect(within(details).getByText('Pullback hold · Saved Fri, Dec 18')).toBeInTheDocument()
+    const aapl = within(details).getByText('Entry $228.50 · Stop $227.00 · Target $233.00').closest('li')
+    fireEvent.click(within(aapl).getByRole('button', { name: '+ Schedule' }))
+    await vi.waitFor(() => expect(calls[0]?.[0]).toBe('schedule'))
+    const nvda = within(details).getByText('Levels not set yet').closest('li')
+    expect(within(nvda).getByRole('button', { name: 'Set levels & Schedule' })).toBeInTheDocument()
+    fireEvent.click(within(nvda).getByRole('button', { name: 'Delete NVDA' }))
     await vi.waitFor(() => expect(calls.at(-1)).toEqual(['delete']))
   })
 
-  it('L6: Idea Lab cards filter by tier, carry no jargon, and promotion reports the chase check', async () => {
+  it('L6: Idea Lab cards live inside Ideas tab, filter by tier, carry no jargon, and 1-click schedule reports chase check', async () => {
     const card = (over) => ({ session: '2026-12-21', kind: 'trade', side: 'long', whyLines: [{ text: 'Friday high was $601.00.', source: 'Measured from daily bars' }],
       suggestedWindow: { startAt: '2026-12-21T16:00:00.000Z', endAt: '2026-12-21T18:00:00.000Z' }, practiceOnly: false, riskCapCents: null, ...over })
     const ideas = { session: '2026-12-21', feedState: 'LIVE', countsByTier: { sit_out: 1, tested: 0, price_level: 1, past_days: 1, long_shot: 1 }, cards: [
@@ -483,40 +501,38 @@ describe('L4 macro strip and Unscheduled tray', () => {
     const promoted = []
     mockApi({ day: { macro: MACRO, unscheduled: [] }, routes: {
       'GET /api/v2/ideas/tray': () => [{ data: ideas }],
-      'POST /api/v2/ideas/tray/il%3Ap1/promote': (b) => { promoted.push(b); return [{ data: { event: { id: 'e77' }, current: {}, chaseCheck: { chased: true, message: 'Already $0.45 above your planned buy price — reward drops from $200 to $118 per $100 risked.' }, pairedWarning: null, overlappingEvents: [] } }] },
+      'POST /api/v2/ideas/tray/il%3Ap1/promote': (b) => { promoted.push(b); return [{ data: { event: { id: 'e77', symbol: 'SPY' }, current: {}, chaseCheck: { chased: true, message: 'Already $0.45 above your planned buy price — reward drops from $200 to $118 per $100 risked.' }, pairedWarning: null, overlappingEvents: [] } }] },
     } })
     render(<App />)
-    const region = await screen.findByRole('region', { name: 'Drafts' })
-    const bar = within(region).getByRole('button', { name: /Drafts · 4/ })
-    expect(bar).toHaveTextContent('(1 Sit Out · 1 Price Level · 1 Past Days · 1 Long Shot)')
-    fireEvent.click(bar)
-    const chips = within(region).getAllByRole('button').filter((x) => x.classList.contains('chip-filter')).map((x) => x.textContent)
+    const details = await screen.findByRole('region', { name: 'Details' })
+    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(4\)/ }))
+    const region = within(details).getByLabelText('Ideas')
+    const tierGroup = within(region).getByRole('group', { name: 'Filter system ideas by type' })
+    const chips = within(tierGroup).getAllByRole('button').map((x) => x.textContent)
     expect(chips).toEqual(['All', 'Sit Out · 1', 'Price Level · 1', 'Past Days · 1', 'Long Shot · 1']) // priority order; Tested (0) hidden
     expect(region.textContent).not.toMatch(/\b(PDH|PDL|ORH|ORL|VWAP|ATR|R:R|1R|IQR)\b/)
     expect(within(region).getByText(/Past days are examples, not a forecast\./)).toBeInTheDocument()
     expect(within(region).getByText('Practice only · risk capped at $25')).toBeInTheDocument()
-    fireEvent.click(within(region).getByRole('button', { name: 'Past Days · 1' }))
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Past Days · 1' }))
     expect(within(region).queryByText(/SPY · Push above/)).toBeNull()
-    fireEvent.click(within(region).getByRole('button', { name: 'Price Level · 1' }))
+    fireEvent.click(within(tierGroup).getByRole('button', { name: 'Price Level · 1' }))
     const spy = within(region).getByText(/SPY · Push above/).closest('li')
     fireEvent.click(within(spy).getByRole('button', { name: 'Why' }))
     expect(within(spy).getByText(/Friday high was \$601\.00\./)).toBeInTheDocument()
     fireEvent.click(within(spy).getByRole('button', { name: 'Close' }))
-    fireEvent.click(within(spy).getByRole('button', { name: 'Place on grid' }))
-    expect(within(region).getByLabelText('From')).toHaveValue('10:00')
-    fireEvent.click(within(region).getByRole('button', { name: 'Place' }))
+    fireEvent.click(within(spy).getByRole('button', { name: '+ Schedule' }))
     await vi.waitFor(() => expect(promoted).toEqual([{ windowStartAt: '2026-12-21T16:00:00.000Z', windowEndAt: '2026-12-21T18:00:00.000Z' }]))
     expect(await within(region).findByText('Already $0.45 above your planned buy price — reward drops from $200 to $118 per $100 risked.')).toBeInTheDocument()
   })
 
-  it('+ Schedule trade modal saves a draft or schedules directly onto the grid', async () => {
+  it('+ Schedule trade modal saves to Ideas or schedules directly onto the grid', async () => {
     mockApi({ day: { macro: { covered: true, items: [] }, unscheduled: [] }, routes })
     render(<App />)
     fireEvent.click(await screen.findByRole('button', { name: '+ Schedule trade' }))
     const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
     fireEvent.change(within(dialog).getByLabelText('Ticker'), { target: { value: 'QQQ' } })
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '228.50' } })
-    fireEvent.click(within(dialog).getByRole('button', { name: 'Save draft' }))
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save to Ideas' }))
     await vi.waitFor(() => expect(calls[0]).toEqual(['create', expect.objectContaining({ custom: true, state: 'unscheduled', session: '2026-12-21', symbol: 'QQQ', entryPrice: '228.50', stopPrice: null, title: null })]))
   })
 })

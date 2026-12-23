@@ -174,4 +174,31 @@ describe('L6 promotion contract', () => {
     expect(chaseCheck({ feedState: 'LIVE', livePrice: 135, entryPrice: 136.4, stopPrice: 135.2, goalPrice: 138.8, riskCents: 10_000 })).toMatchObject({ alreadyBroken: true })
     expect(chaseCheck({ feedState: 'STALE', livePrice: 140, entryPrice: 136.4, stopPrice: 135.2, goalPrice: 138.8, riskCents: 10_000 })).toBeNull()
   })
+
+  it('promoteCard applies optional level, window, title, thesis, and future-session overrides', async () => {
+    const d = db()
+    await updateWatchlist(d, { userId: U, symbols: ['SPY'] })
+    const tray = await loadTray(d, { userId: U, session: S, now: at(60), fetchBars })
+    const card = tray.cards.find((c) => c.tier === 'price_level')
+    const r = await promoteCard(d, {
+      userId: U,
+      cardId: card.id,
+      body: {
+        session: '2026-12-22',
+        entryPrice: 602,
+        stopPrice: 600,
+        goalPrice: 606,
+        windowStartAt: '2026-12-22T15:30:00Z',
+        windowEndAt: '2026-12-22T17:00:00Z',
+        title: 'Tomorrow SPY break',
+        thesis: 'Hold above Friday high',
+      },
+      now: at(60),
+      fetchBars,
+    })
+    expect(r.event).toMatchObject({ session: '2026-12-22', title: 'Tomorrow SPY break', thesis: 'Hold above Friday high', state: 'planned' })
+    expect(r.current).toMatchObject({ entryPrice: 602, stopPrice: 600, goalPrice: 606, sizedQty: 50 })
+    expect(new Date(r.current.windowStartAt).toISOString()).toBe('2026-12-22T15:30:00.000Z')
+    expect(new Date(r.current.windowEndAt).toISOString()).toBe('2026-12-22T17:00:00.000Z')
+  })
 })

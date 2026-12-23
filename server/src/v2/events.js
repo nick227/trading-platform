@@ -59,30 +59,83 @@ async function logState(prisma, event, versionId, kind) {
 }
 
 /** "+ Plan this trade" (or "Skip this idea") from a published idea. One block per idea per user. */
-export async function planFromIdea(prisma, { userId, predictionId, skip = null, now = new Date() }) {
+export async function planFromIdea(prisma, { userId, predictionId, skip = null, overrides = null, now = new Date() }) {
   const p = await prisma.setupPrediction.findUnique({ where: { id: predictionId } })
   if (!p) throw new EventError('Idea not found', 'NOT_FOUND', 404)
-  if (now >= new Date(p.windowEndAt)) throw new EventError('This idea’s window has already closed', 'WINDOW_CLOSED', 409)
-  const existing = await prisma.calendarEvent.findFirst({ where: { userId, predictionId } })
-  if (existing) {
-    if (skip) return setState(prisma, { userId, eventId: existing.id, state: 'skipped', reason: skip })
-    return loadOwned(prisma, userId, existing.id)
-  }
   if (skip && !SKIP_REASONS.has(skip)) throw new EventError('Pick a reason: news, chop, late or other', 'BAD_REASON')
+
+  const ov = overrides && typeof overrides === 'object' ? overrides : null
+  const hasLevelOv = Boolean(ov && LEVEL_KEYS.some((k) => k in ov && ov[k] !== undefined))
+  const hasWindowOv = Boolean(ov && (ov.windowStartAt != null || ov.windowEndAt != null))
+  const hasOverrides = Boolean(hasLevelOv || hasWindowOv || (ov && (ov.session || 'title' in ov || 'thesis' in ov)))
+
+  const targetSession = ov?.session || p.session
+  if (!skip && ov?.session) {
+    tradingSession(targetSession)
+    if (targetSession < todaySession(now)) throw new EventError('That day is already over', 'PAST_SESSION')
+  }
+  const { riskCents, closeOutMin } = await riskContext(prisma, userId, targetSession)
+  let window
+  if (!skip && hasWindowOv) {
+    window = checkWindow(targetSession, ov.windowStartAt ?? p.windowStartAt, ov.windowEndAt ?? p.windowEndAt, now, closeOutMin)
+  } else {
+    if (now >= new Date(p.windowEndAt)) throw new EventError('This idea’s window has already closed', 'WINDOW_CLOSED', 409)
+    window = { start: p.windowStartAt, end: p.windowEndAt }
+  }
+
   let rules = p.rules ?? {}
   if (p.setupId === 'orb' && rules.entry == null && now >= new Date(p.windowStartAt)) {
     const openAt = simulationSession(p.session)?.openAt
     const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt }) : {}
     if (lv.entry != null && lv.goal != null) rules = lv
   }
-  const levels = { entryPrice: n(rules.entry), stopPrice: n(rules.stop), goalPrice: n(rules.goal) }
-  const { riskCents } = await riskContext(prisma, userId, p.session)
+  const baseLevels = { entryPrice: n(rules.entry), stopPrice: n(rules.stop), goalPrice: n(rules.goal) }
+  const levels = hasLevelOv ? levelsFrom(ov, baseLevels) : baseLevels
+  const title = ov && 'title' in ov ? text(ov.title, TITLE_MAX, 'The title') : null
+  const thesis = ov && 'thesis' in ov ? text(ov.thesis, THESIS_MAX, 'The note') : null
+
+  const existing = await prisma.calendarEvent.findFirst({ where: { userId, predictionId } })
+  if (existing) {
+    if (skip) return setState(prisma, { userId, eventId: existing.id, state: 'skipped', reason: skip })
+    if (existing.state === 'unscheduled') {
+      return scheduleBlock(prisma, {
+        userId,
+        eventId: existing.id,
+        body: {
+          windowStartAt: window.start,
+          windowEndAt: window.end,
+          ...levels,
+          ...(ov && 'title' in ov ? { title } : {}),
+          ...(ov && 'thesis' in ov ? { thesis } : {}),
+        },
+        now,
+      })
+    }
+    if (existing.state === 'planned' && hasOverrides) {
+      return editBlock(prisma, {
+        userId,
+        eventId: existing.id,
+        changes: {
+          ...levels,
+          windowStartAt: window.start,
+          windowEndAt: window.end,
+          ...(ov && 'title' in ov ? { title } : {}),
+          ...(ov && 'thesis' in ov ? { thesis } : {}),
+        },
+      })
+    }
+    return loadOwned(prisma, userId, existing.id)
+  }
+
   const { qty, sizing } = sizeFor(levels, riskCents)
+  if (hasLevelOv && sizing && !sizing.ok) {
+    throw new EventError('These levels don’t size within your risk per trade', 'BAD_LEVELS', 400, sizing.reasons)
+  }
   const event = await prisma.calendarEvent.create({
     data: {
-      userId, session: p.session, symbol: p.symbol, kind: 'trade', predictionId: p.id,
-      state: skip ? 'skipped' : 'planned', skipReason: skip,
-      versions: { create: [{ version: 1, author: 'user', ...levels, windowStartAt: p.windowStartAt, windowEndAt: p.windowEndAt,
+      userId, session: targetSession, symbol: p.symbol, kind: 'trade', predictionId: p.id,
+      state: skip ? 'skipped' : 'planned', skipReason: skip, title, thesis,
+      versions: { create: [{ version: 1, author: 'user', ...levels, windowStartAt: window.start, windowEndAt: window.end,
         sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined }] },
     },
     include: { versions: true },
@@ -113,12 +166,18 @@ export async function editBlock(prisma, { userId, eventId, changes, author = 'us
   if (event.state === 'unscheduled') eventData.lastTouchedSession = simulationSessionDateAt(new Date())
   if (changes && 'title' in changes) eventData.title = text(changes.title, TITLE_MAX, 'The title')
   if (changes && 'thesis' in changes) eventData.thesis = text(changes.thesis, THESIS_MAX, 'The note')
-  if (changes && 'windowEndAt' in changes && changes.windowEndAt != null) {
-    const end = new Date(changes.windowEndAt)
+  if (changes && ('windowStartAt' in changes || 'windowEndAt' in changes)) {
+    const start = changes.windowStartAt != null ? new Date(changes.windowStartAt) : new Date(current.windowStartAt)
+    const end = changes.windowEndAt != null ? new Date(changes.windowEndAt) : new Date(current.windowEndAt)
+    if (!Number.isFinite(start.getTime()) || !Number.isFinite(end.getTime())) {
+      throw new EventError('Pick a start and an end time', 'WINDOW_REQUIRED')
+    }
     const { closeOutMin } = await riskContext(prisma, userId, event.session)
-    const closeOut = simulationSession(event.session) ? Date.parse(simulationSession(event.session).closeAt) - closeOutMin * 60_000 : null
-    if (!(end > new Date(current.windowStartAt))) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
-    if (closeOut != null && end.getTime() > closeOut) throw new EventError('The window can’t run past the close-out', 'BAD_WINDOW')
+    const cal = simulationSession(event.session)
+    if (!(end > start)) throw new EventError('The window must end after it starts', 'BAD_WINDOW')
+    if (cal && start.getTime() < Date.parse(cal.openAt)) throw new EventError('The window has to start after the open', 'WINDOW_OUTSIDE_SESSION')
+    if (cal && end.getTime() > Date.parse(cal.closeAt) - closeOutMin * 60_000) throw new EventError('The window can’t run past the close-out', 'BAD_WINDOW')
+    data.windowStartAt = start
     data.windowEndAt = end
   }
   const levels = { entryPrice: n(current?.entryPrice), stopPrice: n(current?.stopPrice), goalPrice: n(current?.goalPrice), ...pick(data, LEVEL_KEYS) }
@@ -285,7 +344,9 @@ export async function scheduleBlock(prisma, { userId, eventId, body = {}, now = 
       ...levels, sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined,
     },
   })
-  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'planned', session, currentVersionId: next.id } })
+  const titlePatch = 'title' in (body ?? {}) ? { title: text(body.title, TITLE_MAX, 'The title') } : {}
+  const thesisPatch = 'thesis' in (body ?? {}) ? { thesis: text(body.thesis, THESIS_MAX, 'The note') } : {}
+  const updated = await prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'planned', session, currentVersionId: next.id, ...titlePatch, ...thesisPatch } })
   await logState(prisma, event, next.id, 'scheduled')
   return { event: updated, current: next }
 }

@@ -81,4 +81,52 @@ describe('Slice A block writes', () => {
     expect(alerts.map((a) => a.sentence)).toEqual(['NVDA hit $138.50 — your entry price'])
     expect((await listAlerts(db, { userId: 'other' })).alerts).toEqual([])
   })
+
+  it('supports atomic level, window, and future-session overrides on planFromIdea and rejects bad sizing', async () => {
+    const db = memoryPrisma({ predictions: [NVDA] })
+    const { event, current } = await planFromIdea(db, {
+      userId: U,
+      predictionId: 'p_nvda',
+      overrides: {
+        entryPrice: 139,
+        stopPrice: 138,
+        goalPrice: 141,
+        windowStartAt: '2026-12-22T15:00:00Z',
+        windowEndAt: '2026-12-22T16:30:00Z',
+        session: '2026-12-22',
+        title: 'Custom NVDA',
+        thesis: 'My tweak',
+      },
+      now: BEFORE,
+    })
+    expect(event).toMatchObject({ session: '2026-12-22', state: 'planned', title: 'Custom NVDA', thesis: 'My tweak' })
+    expect(current).toMatchObject({ entryPrice: 139, stopPrice: 138, goalPrice: 141, sizedQty: 100 })
+    expect(new Date(current.windowStartAt).toISOString()).toBe('2026-12-22T15:00:00.000Z')
+    expect(new Date(current.windowEndAt).toISOString()).toBe('2026-12-22T16:30:00.000Z')
+
+    const db2 = memoryPrisma({ predictions: [NVDA] })
+    await expect(planFromIdea(db2, {
+      userId: U,
+      predictionId: 'p_nvda',
+      overrides: { entryPrice: 139, stopPrice: 140 },
+      now: BEFORE,
+    })).rejects.toMatchObject({ code: 'BAD_LEVELS' })
+  })
+
+  it('editBlock updates both windowStartAt and windowEndAt inside the session', async () => {
+    const db = memoryPrisma({ predictions: [NVDA] })
+    const { event } = await planned(db)
+    const { current } = await editBlock(db, {
+      userId: U,
+      eventId: event.id,
+      changes: { windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T16:30:00Z' },
+    })
+    expect(new Date(current.windowStartAt).toISOString()).toBe('2026-12-21T15:00:00.000Z')
+    expect(new Date(current.windowEndAt).toISOString()).toBe('2026-12-21T16:30:00.000Z')
+    await expect(editBlock(db, {
+      userId: U,
+      eventId: event.id,
+      changes: { windowStartAt: '2026-12-21T16:30:00Z', windowEndAt: '2026-12-21T16:00:00Z' },
+    })).rejects.toMatchObject({ code: 'BAD_WINDOW' })
+  })
 })

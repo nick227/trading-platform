@@ -66,8 +66,9 @@ describe('L4 custom blocks', () => {
     const fri = new Date('2026-12-18T14:00:00Z')
     const { event } = await createCustom(db, { userId: U, body: AAPL, now: fri })
     expect(event.session).toBe('2026-12-18')
-    const placed = await scheduleBlock(db, { userId: U, eventId: event.id, body: W, now: MON })
+    const placed = await scheduleBlock(db, { userId: U, eventId: event.id, body: { ...W, title: 'Edited title', thesis: 'Edited note' }, now: MON })
     expect(placed.event.session).toBe('2026-12-21')
+    expect(placed.event).toMatchObject({ title: 'Edited title', thesis: 'Edited note' })
     await expect(scheduleBlock(db, { userId: U, eventId: (await createCustom(db, { userId: U, body: AAPL, now: MON })).event.id,
       body: { windowStartAt: '2026-12-18T15:00:00Z', windowEndAt: '2026-12-18T16:00:00Z' }, now: MON })).rejects.toMatchObject({ code: 'PAST_SESSION' })
   })

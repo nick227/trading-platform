@@ -1,9 +1,8 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePolling, postV2, delV2 } from './api.js'
-import { UnscheduledTray } from './UnscheduledTray.jsx'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
-import { nextTradingDay } from './format.js'
+import { ctTime, nextTradingDay } from './format.js'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
 import { useAlerts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
@@ -66,19 +65,30 @@ export function CalendarApp() {
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
-  const [composing, setComposing] = useState(false) // "+ Plan trade" modal open
-  const [composeStartMin, setComposeStartMin] = useState(null)
+  const [composer, setComposer] = useState(null) // null | { mode?, startMin?, kind?, prediction?, card?, event?, targetSession?, focusLevels? }
+  const composing = composer != null
+  const [railTab, setRailTab] = useState('schedule') // 'schedule' | 'ideas'
+  const [hoveredIdea, setHoveredIdea] = useState(null)
+  const [pulseEventId, setPulseEventId] = useState(null)
+  const pulseTimerRef = useRef(null)
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
   const [loopDismissed, setLoopDismissed] = useState(() => {
     try { return window.localStorage?.getItem('cd_core_loop_dismissed') === '1' } catch { return false }
   })
-  const openComposer = useCallback((startMin = null) => {
-    setComposeStartMin(startMin)
-    setComposing(true)
+  const triggerPulse = useCallback((eventId) => {
+    if (!eventId) return
+    if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
+    setPulseEventId(eventId)
+    pulseTimerRef.current = setTimeout(() => setPulseEventId(null), 1600)
+  }, [])
+  useEffect(() => () => { if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current) }, [])
+  const openComposer = useCallback((opts = null) => {
+    if (typeof opts === 'number') setComposer({ mode: 'schedule', startMin: opts })
+    else if (opts && typeof opts === 'object') setComposer(opts)
+    else setComposer({ mode: 'schedule', startMin: null })
   }, [])
   const closeComposer = useCallback(() => {
-    setComposing(false)
-    setComposeStartMin(null)
+    setComposer(null)
   }, [])
   const dismissLoop = useCallback(() => {
     setLoopDismissed(true)
@@ -278,7 +288,12 @@ export function CalendarApp() {
 
   function handleToastAction(action) {
     if (!action) return
-    if (action.kind === 'open_symbol') {
+    if (action.kind === 'undo_schedule' && action.eventId) {
+      actions.toTray(action.eventId).then(() => {
+        dismissAnyToast(`scheduled:${action.eventId}`)
+        setRailTab('ideas')
+      }).catch(() => {})
+    } else if (action.kind === 'open_symbol') {
       if (action.symbol) openLive(action.symbol)
       const ev = action.eventId ? dayData?.events?.find((e) => e.id === action.eventId) : null
       if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
@@ -304,6 +319,65 @@ export function CalendarApp() {
       const ev = item.eventId ? dayData?.events?.find((e) => e.id === item.eventId) : null
       if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
     }
+  }
+
+  function notifyScheduled(event, current, fallbackSymbol = null) {
+    if (!event?.id) return
+    const sym = event.symbol ?? fallbackSymbol ?? 'TRADE'
+    const winStart = current?.windowStartAt ?? null
+    const winEnd = current?.windowEndAt ?? null
+    const winText = winStart ? `${ctTime(winStart)}${winEnd ? `–${ctTime(winEnd)}` : ''}` : 'Scheduled'
+    triggerPulse(event.id)
+    pushToast({
+      id: `scheduled:${event.id}`,
+      eventType: 'trade_scheduled',
+      severity: 'info',
+      accent: 'green',
+      sticky: false,
+      autoDismissMs: 6000,
+      symbol: sym,
+      eventId: event.id,
+      title: `SCHEDULED · ${sym}`,
+      body: `Added to your schedule (${winText}).`,
+      actions: event.kind === 'rule'
+        ? []
+        : [{ label: 'Undo', kind: 'undo_schedule', eventId: event.id, primary: true }],
+    })
+  }
+
+  async function quickSchedulePrediction(p) {
+    const r = await postV2('/v2/events', { predictionId: p.id })
+    await reloadAll()
+    setHoveredIdea(null)
+    notifyScheduled(r?.event, r?.current, p.symbol)
+    return r
+  }
+
+  async function quickPromoteCard(c) {
+    const r = await actions.promote(c.id, {
+      windowStartAt: c.suggestedWindow?.startAt,
+      windowEndAt: c.suggestedWindow?.endAt,
+    })
+    setHoveredIdea(null)
+    notifyScheduled(r?.event, r?.current, c.symbol ?? 'Sit out')
+    return r
+  }
+
+  async function quickScheduleDraft(e, winBody) {
+    const r = await actions.schedule(e.id, winBody)
+    setHoveredIdea(null)
+    notifyScheduled(r?.event, r?.current, e.symbol)
+    return r
+  }
+
+  function handleDuplicate(event) {
+    if (!event) return
+    const baseSession = event.session || session || todaySession
+    openComposer({
+      kind: 'duplicate',
+      event,
+      targetSession: baseSession ? nextTradingDay(baseSession) : undefined,
+    })
   }
 
   return (
@@ -357,6 +431,8 @@ export function CalendarApp() {
                 onShift={(d) => pickDay(d)}
                 onPickHour={dayData?.calendar && session >= (dayData?.today ?? '') ? (m) => openComposer(m) : null}
                 preview={preview}
+                ghostBlock={hoveredIdea}
+                pulseEventId={pulseEventId}
                 banner={banner}
                 headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
                   <span className="head-actions">
@@ -369,10 +445,7 @@ export function CalendarApp() {
                 budget={<BudgetBar day={dayData} onWrapUp={() => setRitual('evening')} />}
                 ritual={dayData?.calendar && ritual === 'morning' ? <MorningCheckIn key={`m${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} />
                   : dayData?.calendar && ritual === 'evening' ? <CloseOutRitual key={`e${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} onSelect={setSelected} />
-                    : null}
-                tray={<UnscheduledTray key={session} day={dayData} ideas={ideas.data} actions={actions} composing={false} onCloseCompose={closeComposer}
-                  symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
-                  onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />
+                    : null} />
             </main>
           )
         })()}
@@ -389,31 +462,102 @@ export function CalendarApp() {
         )}
         {view !== 'news' && (
           <aside className="right" aria-label="Trade details">
-            <DetailsPanel selected={selected} day={dayData} today={today.data} onClose={closeDetails} onSelect={setSelected} actions={actions}
-              showChart={view !== 'live'} showReview={view !== 'live'} onOpenLive={view === 'schedule' ? openLive : null}
+            <DetailsPanel
+              selected={selected}
+              day={dayData}
+              today={today.data}
+              ideas={ideas.data}
+              railTab={railTab}
+              onRailTab={(t) => { setRailTab(t); setHoveredIdea(null) }}
+              onClose={closeDetails}
+              onSelect={setSelected}
+              actions={actions}
+              showChart={view !== 'live'}
+              showReview={view !== 'live'}
+              onOpenLive={view === 'schedule' ? openLive : null}
+              onHoverIdea={setHoveredIdea}
+              onAddIdea={() => openComposer({ mode: 'idea' })}
+              onEditIdea={(opts) => openComposer(opts)}
+              onQuickSchedulePrediction={quickSchedulePrediction}
+              onQuickPromoteCard={quickPromoteCard}
+              onQuickScheduleDraft={quickScheduleDraft}
+              onDuplicate={handleDuplicate}
               onPickSession={(targetSession, eventId) => {
                 if (targetSession && targetSession !== session) pickDay(targetSession)
                 if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
-              }} />
+              }}
+            />
           </aside>
         )}
       </div>
       {composing && dayData?.calendar && (
         <PlanTradeModal
-          key={`${session}:${composeStartMin ?? 'default'}`}
+          key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}
           day={dayData}
           symbols={symbols}
           defaultSymbol={filter !== 'ALL' ? filter : ticker}
-          initialStartMin={composeStartMin}
+          initialStartMin={composer?.startMin ?? null}
+          initial={composer}
           onClose={closeComposer}
-          onSchedule={async (body) => {
-            const r = await postV2('/v2/events', body)
+          onSchedule={async (body, meta) => {
+            let r
+            if (meta?.kind === 'prediction' && meta.initial?.prediction?.id) {
+              r = await postV2('/v2/events', {
+                predictionId: meta.initial.prediction.id,
+                session: body.session,
+                entryPrice: body.entryPrice,
+                stopPrice: body.stopPrice,
+                goalPrice: body.goalPrice,
+                windowStartAt: body.windowStartAt,
+                windowEndAt: body.windowEndAt,
+                title: body.title,
+                thesis: body.thesis,
+              })
+              await reloadAll()
+            } else if (meta?.kind === 'card' && meta.initial?.card?.id) {
+              r = await actions.promote(meta.initial.card.id, {
+                session: body.session,
+                entryPrice: body.entryPrice,
+                stopPrice: body.stopPrice,
+                goalPrice: body.goalPrice,
+                windowStartAt: body.windowStartAt,
+                windowEndAt: body.windowEndAt,
+                title: body.title,
+                thesis: body.thesis,
+              })
+            } else if (meta?.kind === 'draft' && meta.initial?.event?.id) {
+              r = await actions.schedule(meta.initial.event.id, {
+                entryPrice: body.entryPrice,
+                stopPrice: body.stopPrice,
+                goalPrice: body.goalPrice,
+                windowStartAt: body.windowStartAt,
+                windowEndAt: body.windowEndAt,
+                title: body.title,
+                thesis: body.thesis,
+              })
+            } else {
+              r = await postV2('/v2/events', body)
+              await reloadAll()
+            }
             if (body.session && body.session !== session) pickDay(body.session)
-            await reloadAll()
-            if (r?.event?.id) setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })
+            if (r?.event?.id) {
+              setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })
+              notifyScheduled(r.event, r.current, body.symbol)
+            }
           }}
-          onSaveDraft={async (body) => {
-            await actions.createIdea(body)
+          onSaveDraft={async (body, meta) => {
+            if (meta?.kind === 'draft' && meta.initial?.event?.id) {
+              await actions.edit(meta.initial.event.id, {
+                entryPrice: body.entryPrice,
+                stopPrice: body.stopPrice,
+                goalPrice: body.goalPrice,
+                title: body.title,
+                thesis: body.thesis,
+              })
+            } else {
+              await actions.createIdea(body)
+            }
+            setRailTab('ideas')
           }}
         />
       )}
