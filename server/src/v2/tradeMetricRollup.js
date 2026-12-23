@@ -12,6 +12,7 @@
 // Idempotent: every value is recomputed from the fills; re-running a session upserts the same rows and removes the
 // facts of blocks that no longer have a tracked buy (a fill reassigned away).
 import { positionOf, trackedFills } from './position.js'
+import { groupBy } from './group.js'
 
 export const V2_EVENT_TYPE = 'v2_trade'
 export const V2_SOURCE_TYPE = 'V2_TRADE'
@@ -120,10 +121,11 @@ export async function rollupSession(prisma, { userId, session, now = new Date() 
   const events = eventIds.length
     ? await prisma.calendarEvent.findMany({ where: { id: { in: eventIds } }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
     : []
+  const fillsByEvent = groupBy(fills, 'eventId')
   const facts = []
   for (const e of events) {
     if (e.userId !== userId || e.kind !== 'trade') continue
-    const fact = tradeMetricOf({ ...e, session, current: e.versions?.[0] ?? null }, fills.filter((f) => f.eventId === e.id), { now })
+    const fact = tradeMetricOf({ ...e, session, current: e.versions?.[0] ?? null }, fillsByEvent.get(e.id) ?? [], { now })
     if (fact) facts.push(fact)
   }
   for (const fact of facts) {
