@@ -69,7 +69,7 @@ describe('game plan rows', () => {
       events: [{ id: 'e1', kind: 'trade', state: 'watching', predictionId: 'a', current: { entryPrice: '138.4', stopPrice: '137.4', goalPrice: '141.4', windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z' } }],
     }
     const rows = gamePlanRows(day)
-    expect(rows.map((r) => `${r.symbol} ${r.name} ${r.status}`)).toEqual(['NVDA Morning Breakout Armed', 'SPY Back Above Today’s Avg Price Idea'])
+    expect(rows.map((r) => `${r.symbol} ${r.name} ${r.status}`)).toEqual(['NVDA Morning Breakout Watching', 'SPY Back Above Today’s Avg Price Idea'])
     expect(rows[0].sizing.sentence).toBe('Risk $100 to make $300 · 100 shares')
     expect(rows[1].sizing.sentence).toBe('Risk $100 to make $200 · 100 shares')
   })

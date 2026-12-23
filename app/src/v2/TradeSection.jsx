@@ -242,12 +242,13 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
                 <CopyButton text={ticket.text} label="Copy order" className={lockBanner ? 'btn ghost small' : 'btn outline small'} />
                 <button type="button" className="btn ghost small btn-broker-disabled" disabled title="Alpaca & Schwab live order routing is disabled during beta">Send to broker · Soon</button>
               </div>
+              <p className="muted tiny ticket-hint">1. Place at your broker → 2. Tap <strong>Log buy fill</strong> below.</p>
             </div>
           )}
           {connected && <p className="muted small">Alpaca sync connected — fills import automatically.</p>}
           <ManualFills connected={connected}>
             <FillForm key={`buy:${event.id}:${event.current?.id ?? ''}:${event.current?.sizedQty ?? ''}:${input.entry ?? ''}`}
-              label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
+              label="Entry price" button="Log buy fill" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
               onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
           </ManualFills>
         </>
@@ -264,7 +265,7 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
           <ManualFills connected={connected}>
             <FillForm key={`sell:${event.id}:${pos.openQty}`}
-              label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice}
+              label="Exit price" button="Log exit fill" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice}
               presets={[
                 input.goal != null ? { label: 'Target', price: input.goal } : null,
                 input.stop != null ? { label: 'Stop', price: input.stop } : null,

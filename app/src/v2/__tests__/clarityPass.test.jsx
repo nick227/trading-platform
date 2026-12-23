@@ -63,12 +63,12 @@ describe('clarity & deduplication pass', () => {
 
     const feedBtn = within(banner).getByRole('button', { name: /LIVE/ })
     fireEvent.click(feedBtn)
-    const drawer = screen.getByRole('region', { name: 'Live prices' })
+    const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(within(drawer).getByText('NVDA')).toBeInTheDocument()
     expect(within(drawer).getByText('$141.50')).toBeInTheDocument()
 
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('region', { name: 'Live prices' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Feed and broker status' })).toBeNull()
     expect(feedBtn).toHaveFocus()
   })
 
@@ -126,7 +126,7 @@ describe('clarity & deduplication pass', () => {
     expect(within(details).queryByText(/Live prices/)).toBeNull()
     expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
 
-    fireEvent.click(within(details).getByRole('button', { name: 'Arm' }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Watch' }))
     expect(setState).toHaveBeenCalledWith('e1', 'watching')
     expect(within(details).getByRole('button', { name: 'Review' })).toBeInTheDocument()
   })
@@ -138,16 +138,16 @@ describe('clarity & deduplication pass', () => {
       </MemoryRouter>,
     )
     const banner = screen.getByRole('banner')
-    const brokerBtn = within(banner).getByRole('button', { name: 'Broker: Reminders' })
+    const brokerBtn = within(banner).getByRole('button', { name: /LIVE.*Reminders/ })
     fireEvent.click(brokerBtn)
-    const drawer = screen.getByRole('region', { name: 'Broker and reminders' })
+    const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(drawer).toHaveTextContent('Reminders')
     expect(drawer).toHaveTextContent('Active')
     expect(drawer).toHaveTextContent('Alpaca')
     expect(drawer).toHaveTextContent('Charles Schwab')
     expect(drawer).toHaveTextContent('Routing disabled')
     fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('region', { name: 'Broker and reminders' })).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Feed and broker status' })).toBeNull()
     expect(brokerBtn).toHaveFocus()
   })
 
@@ -163,9 +163,9 @@ describe('clarity & deduplication pass', () => {
     render(<TradeSection event={heldEvent} input={input} day={DAY} actions={{}} />)
     expect(screen.getByRole('button', { name: 'Close at broker · Soon' })).toBeDisabled()
     fireEvent.click(screen.getByRole('button', { name: 'Target $144.45' }))
-    expect(screen.getByLabelText('I got out at')).toHaveValue('144.45')
+    expect(screen.getByLabelText('Exit price')).toHaveValue('144.45')
     fireEvent.click(screen.getByRole('button', { name: 'Stop $139.00' }))
-    expect(screen.getByLabelText('I got out at')).toHaveValue('139.00')
+    expect(screen.getByLabelText('Exit price')).toHaveValue('139.00')
   })
 
   it('AskAiPanel renders compact collapsed bar and calls onToggleCollapse', () => {

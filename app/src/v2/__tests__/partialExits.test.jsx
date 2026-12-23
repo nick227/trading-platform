@@ -24,9 +24,9 @@ describe('trade card with scale-outs', () => {
     expect(shares.value).toBe('44')
     fireEvent.change(shares, { target: { value: '45' } })
     expect(screen.getByText('You hold 44 shares.')).toBeTruthy()
-    expect(screen.getByRole('button', { name: 'Record sale' }).disabled).toBe(true)
+    expect(screen.getByRole('button', { name: 'Log exit fill' }).disabled).toBe(true)
     fireEvent.change(shares, { target: { value: '22' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Record sale' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Log exit fill' }))
     await waitFor(() => expect(fill).toHaveBeenCalledWith('e1', { side: 'sell', price: 101, qty: 22 }))
   })
 

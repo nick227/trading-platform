@@ -53,12 +53,31 @@ export function DayGrid({
   banner = null,
   budget = null,
   ritual = null,
+  calendarPopover = null,
+  ideasCount = 0,
+  onScheduleNew = null,
+  onOpenIdeas = null,
+  onTrySample = null,
+  canTrySample = false,
 }) {
   const scrollRef = useRef(null)
   const laneRef = useRef(null)
+  const calWrapRef = useRef(null)
   const [fit, setFit] = useState(1)
   const [dropPreview, setDropPreview] = useState(null)
+  const [calOpen, setCalOpen] = useState(false)
   const now = useNow()
+  useEffect(() => {
+    if (!calOpen) return undefined
+    const onDown = (e) => { if (calWrapRef.current && !calWrapRef.current.contains(e.target)) setCalOpen(false) }
+    const onKey = (e) => { if (e.key === 'Escape') setCalOpen(false) }
+    window.addEventListener('pointerdown', onDown)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointerdown', onDown)
+      window.removeEventListener('keydown', onKey)
+    }
+  }, [calOpen])
   useLayoutEffect(() => {
     const el = scrollRef.current
     if (!el) return undefined
@@ -110,11 +129,13 @@ export function DayGrid({
   const ticks = []
   if (zoom === 'min') for (let m = GRID_START_MIN; m < GRID_END_MIN; m += 15) if (m % 60) ticks.push(m)
 
+  const hasTimedMacro = (day?.macro?.items ?? []).some((m) => m.at)
+  const showStartHere = Boolean(day?.calendar && !loading && blocks.length === 0 && !hasTimedMacro && day.session >= day.today && !dragItem && !ghostBlock)
   let notice = null
   if (error && !day) notice = 'Couldn’t load this day. Retrying…'
   else if (loading) notice = 'Loading…'
   else if (day && !day.calendar) notice = `Market closed — ${longDate(day.session)} is not a trading day.`
-  else if (day && blocks.length === 0) {
+  else if (day && blocks.length === 0 && !showStartHere) {
     notice = day.session < day.today
       ? `No trades recorded for ${longDate(day.session)}.`
       : `No trades scheduled for ${longDate(day.session)}. Click any hour to schedule a trade.`
@@ -125,8 +146,29 @@ export function DayGrid({
       <div className="panel-head day-toolbar">
         <div className="day-date-nav">
           <button type="button" className="nav-arrow" aria-label="Previous day" disabled={!session} onClick={() => onShift(shiftDay(session, -1))}>←</button>
-          <h2>{session ? longDate(session) : '—'}{day?.calendar?.earlyClose && <span className="chip">Half day</span>}
-            {(day?.macro?.items ?? []).filter((m) => m.allDay).map((m) => <span key={m.id} className="chip chip-macro" title={`Source: ${m.source}`}>{m.label}</span>)}</h2>
+          <div className="day-date-popover-wrap" ref={calWrapRef}>
+            {calendarPopover ? (
+              <button
+                type="button"
+                className="day-date-trigger"
+                aria-expanded={calOpen}
+                aria-label="Open month calendar"
+                onClick={() => setCalOpen((o) => !o)}
+              >
+                <span>{session ? longDate(session) : '—'}</span>
+                <span className="muted small" aria-hidden="true">▾</span>
+              </button>
+            ) : (
+              <h2>{session ? longDate(session) : '—'}</h2>
+            )}
+            {day?.calendar?.earlyClose && <span className="chip">Half day</span>}
+            {(day?.macro?.items ?? []).filter((m) => m.allDay).map((m) => <span key={m.id} className="chip chip-macro" title={`Source: ${m.source}`}>{m.label}</span>)}
+            {calendarPopover && calOpen && (
+              <div className="calendar-popover" role="dialog" aria-label="Month calendar" onClick={(e) => { if (e.target.closest?.('.month-grid .day')) setCalOpen(false) }}>
+                {calendarPopover}
+              </div>
+            )}
+          </div>
           <button type="button" className="nav-arrow" aria-label="Next day" disabled={!session} onClick={() => onShift(shiftDay(session, 1))}>→</button>
         </div>
         <div className="day-controls">
@@ -154,6 +196,26 @@ export function DayGrid({
       {ritual}
       {budget}
       <div className="grid-scroll" ref={scrollRef}>
+        {showStartHere ? (
+          <div className="empty-schedule-card" role="region" aria-label="Start here">
+            <h3>No trades scheduled for {longDate(day.session)}</h3>
+            <ul className="empty-schedule-steps">
+              {ideasCount > 0 && <li>Click <strong>+ Schedule</strong> on an idea on the right →</li>}
+              <li>Or enter your own Ticker, Entry, Stop &amp; Target.</li>
+            </ul>
+            <div className="empty-schedule-actions">
+              {onScheduleNew && (
+                <button type="button" className="btn primary small" onClick={onScheduleNew}>+ Schedule trade</button>
+              )}
+              {ideasCount > 0 && onOpenIdeas && (
+                <button type="button" className="btn outline small" onClick={onOpenIdeas}>Browse Ideas ({ideasCount})</button>
+              )}
+              {canTrySample && onTrySample && (
+                <button type="button" className="btn outline small" onClick={onTrySample}>Try a sample day</button>
+              )}
+            </div>
+          </div>
+        ) : (
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME {zoneLabel()}</div>
           {day?.calendar && (
@@ -323,6 +385,7 @@ export function DayGrid({
             <div className="now-line" style={{ top: y(nowMin) }}><span>NOW · {minutesLabel(nowMin)}</span></div>
           )}
         </div>
+        )}
       </div>
     </section>
   )

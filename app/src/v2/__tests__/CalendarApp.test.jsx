@@ -59,44 +59,46 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('renders the three columns with honest empty states', async () => {
+  it('renders the two-column shell with Start Here empty state and popover/drawer progressive disclosure', async () => {
     mockApi()
     render(<App />)
+    const banner = await screen.findByRole('banner')
     expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).getByText('$250 left · 3 trades')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).getByText('NO FEED')).toBeInTheDocument()
-    expect(screen.getByRole('status')).toHaveTextContent('No trades scheduled for Mon, Dec 21. Click any hour to schedule a trade.')
-    expect(screen.getByRole('button', { name: /2:55 PM · Close-out time/ })).toBeInTheDocument()
-    expect(screen.getByText('NOW · 9:15 AM')).toBeInTheDocument()
+    expect(within(banner).getByText('$250 left · 3 trades')).toBeInTheDocument()
+    expect(within(banner).getByText('NO FEED')).toBeInTheDocument()
+    expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('Next: Schedule your first trade')
+    expect(screen.getByRole('region', { name: 'Start here' })).toHaveTextContent('No trades scheduled for Mon, Dec 21')
     const details = screen.getByRole('region', { name: 'Details' })
     expect(within(details).getByRole('tab', { name: /Schedule \(0\)/ })).toBeInTheDocument()
     expect(within(details).getByRole('tab', { name: /Ideas \(0\)/ })).toBeInTheDocument()
     expect(within(details).getByText('No trades scheduled for this day yet.')).toBeInTheDocument()
     expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
     expect(within(details).queryByRole('heading', { name: 'Budget' })).toBeNull()
+    // Month calendar opens inside the date popover.
+    fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
     expect(await screen.findByText('December 2026')).toBeInTheDocument()
-    // Ask AI starts collapsed on Schedule so the timeline leads.
-    const aiRegion = screen.getByRole('region', { name: 'Ask AI' })
-    fireEvent.click(within(aiRegion).getByRole('button', { name: /Ask AI/ }))
+    expect(await screen.findByLabelText('Legend')).toHaveTextContent('Clean')
+    fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
+    expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
+    // Ask AI opens inside the slide-over drawer from TopBar.
+    fireEvent.click(within(banner).getByRole('button', { name: 'Ask AI' }))
     expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Review today’s plan' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
     expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Suggests edits · never trades')
     expect(screen.getByRole('region', { name: 'Ask AI' })).not.toHaveTextContent('$0.00 / $25 this month')
     expect(screen.getByRole('region', { name: 'Ask AI' })).toHaveTextContent('Ask AI is off right now')
-    expect(await screen.findByLabelText('Legend')).toHaveTextContent('Clean')
-    fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
-    expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
   })
 
   it('Ask AI widens only when asked (Ctrl/Cmd+Shift+A or the button), Esc docks it, and an alert never widens it', async () => {
     let alerts = []
     mockApi({ routes: { 'GET /api/v2/alerts': () => [{ data: { alerts, now: '2026-12-21T15:21:00.000Z' } }] } })
     const { container } = render(<App />)
-    await screen.findByRole('region', { name: 'Ask AI' })
+    await screen.findByRole('banner')
     const app = () => container.querySelector('.app')
     expect(app()).not.toHaveClass('ai-wide')
     fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
+    await screen.findByRole('region', { name: 'Ask AI' })
     expect(app()).toHaveClass('ai-wide')
     expect(screen.getByLabelText('Context')).toHaveTextContent('Budget left $250 · 3 trades left')
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -110,17 +112,18 @@ describe('v2 calendar shell', () => {
     expect(app()).not.toHaveClass('ai-wide')
   })
 
-  it('shows one Market closed chip outside session hours', async () => {
+  it('shows one Closed status chip outside session hours', async () => {
     mockApi({ day: { marketOpen: false } })
     render(<App />)
     const banner = await screen.findByRole('banner')
-    expect(await within(banner).findByText('Market closed')).toBeInTheDocument()
+    expect(await within(banner).findByRole('button', { name: 'Closed · Reminders' })).toBeInTheDocument()
     expect(within(banner).queryByText('NO FEED')).toBeNull()
   })
 
   it('jumps to a picked day and says when the market is closed', async () => {
     const calls = mockApi()
     render(<App />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Open month calendar' }))
     fireEvent.click(await screen.findByRole('button', { name: '2026-12-20 (market closed)' }))
     expect(await screen.findByText(/Market closed — Sun, Dec 20 is not a trading day/)).toBeInTheDocument()
     expect(calls).toContain('/api/v2/day?session=2026-12-20')
@@ -139,13 +142,13 @@ describe('v2 calendar shell', () => {
     fireEvent.click(within(details).getByRole('button', { name: 'Open full breakdown' }))
     expect(within(details).getByRole('button', { name: 'Back to Schedule' })).toBeInTheDocument()
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
-    expect(within(details).getByRole('button', { name: 'Skip this idea' })).toBeEnabled()
-    expect(within(details).getByRole('button', { name: '+ Plan this trade' })).toBeEnabled()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Ask AI' })).getByRole('button', { name: /Ask AI/ }))
+    expect(within(details).getByRole('button', { name: 'Skip' })).toBeEnabled()
+    expect(within(details).getByRole('button', { name: '+ Schedule' })).toBeEnabled()
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
   })
 
-  it('1-click schedules an idea with Undo toast, then starts watching and shows a fired alert', async () => {
+  it('1-click schedules an idea with Undo toast and auto-watch, pauses to edit, re-arms, and shows a fired alert', async () => {
     const IDEA = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T15:20:00Z', windowEndAt: '2026-12-21T16:30:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
       rules: { entry: 600, stop: 599, goal: 602 }, evidence: { n: 14, validated: false } }
@@ -166,19 +169,20 @@ describe('v2 calendar shell', () => {
     fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
     expect(within(details).getByText('Entry $600.00 · Stop $599.00 · Target $602.00')).toBeInTheDocument()
     expect(within(details).getByText(/100 sh · Risk \$100 → \+\$200/)).toBeInTheDocument()
-    // Hovering previews a dashed ghost block on the timeline.
+    // Hovering previews a dashed ghost block on the timeline even from an empty day.
     const card = within(details).getByText('Entry $600.00 · Stop $599.00 · Target $602.00').closest('li')
     fireEvent.mouseEnter(card)
     expect(document.querySelector('.block-ghost')).toHaveTextContent('Preview · SPY')
     fireEvent.mouseLeave(card)
     expect(document.querySelector('.block-ghost')).toBeNull()
-    // 1-click schedule puts it on the grid and shows Undo toast.
+    // 1-click schedule puts it on the grid, auto-arms Watch for today, and shows Undo toast.
     fireEvent.click(within(card).getByRole('button', { name: '+ Schedule' }))
-    expect(await screen.findByText('SCHEDULED · SPY')).toBeInTheDocument()
+    expect(await screen.findByText('WATCHING · SPY')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
-    // Switch to Schedule tab and open the scheduled trade.
+    // Switch to Schedule tab, open the trade, pause to verify editable window & actions, then re-arm Watch.
     fireEvent.click(within(details).getByRole('tab', { name: /Schedule \(1\)/ }))
     fireEvent.click(await within(details).findByRole('button', { name: 'Review' }))
+    fireEvent.click(await within(details).findByRole('button', { name: 'Pause' }))
     expect(await within(details).findByText('SPY · Planned: buy 100 shares on a push back above Friday’s high, $600.00')).toBeInTheDocument()
     expect(within(details).getByText('Buy at $600.00 · 100 shares · 2.0R')).toBeInTheDocument()
     expect(within(details).getByLabelText('Window start')).toBeInTheDocument()
@@ -187,8 +191,8 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByRole('button', { name: 'Duplicate to tomorrow' })).toBeInTheDocument()
     expect(within(details).getByRole('region', { name: 'Wait for this before you buy' })).toHaveTextContent('A trade above $600.00')
     expect(within(details).getByRole('region', { name: 'Why these numbers' })).toHaveTextContent('Why 100 shares?')
-    fireEvent.click(within(details).getByRole('button', { name: 'Start watching' }))
-    expect(await within(details).findByRole('button', { name: 'Pause watching' })).toBeInTheDocument()
+    fireEvent.click(within(details).getByRole('button', { name: 'Watch' }))
+    expect(await within(details).findByRole('button', { name: 'Pause' })).toBeInTheDocument()
     expect(calls).toContain('POST /api/v2/events/e1/state')
     alerts = [{ id: 'a1', eventId: 'e1', kind: 'trigger', price: 600.05, firedAt: '2026-12-21T15:22:00.000Z', feed: 'iex', sentence: 'SPY hit $600.05 — your buy price',
       ticket: 'BUY 100 SPY LIMIT $600.30' }]
@@ -222,13 +226,13 @@ describe('v2 calendar shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: /SPY · Buy @ \$600\.00/ }))
     const trade = await within(screen.getByRole('region', { name: 'Details' })).findByRole('region', { name: 'Your trade' })
     expect(trade).toHaveTextContent('BUY 100 SPY LIMIT $600.30')
-    fireEvent.change(within(trade).getByRole('textbox', { name: 'I got in at' }), { target: { value: '600.10' } })
-    fireEvent.click(within(trade).getByRole('button', { name: 'Record buy' }))
+    fireEvent.change(within(trade).getByRole('textbox', { name: 'Entry price' }), { target: { value: '600.10' } })
+    fireEvent.click(within(trade).getByRole('button', { name: 'Log buy fill' }))
     expect(await screen.findByText('In SPY: 100 shares at $600.10')).toBeInTheDocument()
     expect(screen.getByText('SPY · In @ $600.10')).toBeInTheDocument()
     const held = within(screen.getByRole('region', { name: 'Details' })).getByRole('region', { name: 'Your trade' })
-    fireEvent.change(within(held).getByRole('textbox', { name: 'I got out at' }), { target: { value: '599' } })
-    fireEvent.click(within(held).getByRole('button', { name: 'Record sale' }))
+    fireEvent.change(within(held).getByRole('textbox', { name: 'Exit price' }), { target: { value: '599' } })
+    fireEvent.click(within(held).getByRole('button', { name: 'Log exit fill' }))
     expect(await screen.findByText('SPY: bought $600.10, sold $599.00')).toBeInTheDocument()
     expect(screen.getByText('SPY · −$110')).toBeInTheDocument()
     expect(bodies).toEqual([{ side: 'buy', price: 600.1, qty: 100 }, { side: 'sell', price: 599, qty: 100 }])
@@ -262,6 +266,7 @@ describe('L0 shell — Schedule · Live · News', () => {
     render(<App />)
     const nav = await screen.findByRole('navigation', { name: 'View' })
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     const ai = screen.getByRole('region', { name: 'Ask AI' })
     fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
     await vi.waitFor(() => expect(window.location.pathname).toBe('/live'))
@@ -302,7 +307,7 @@ describe('L0 shell — Schedule · Live · News', () => {
     expect(within(live).getByText('No open trades')).toBeInTheDocument()
     expect(within(live).queryByText(/spread/i)).toBeNull()
     // The right rail keeps the trade, without a second chart.
-    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Plan this trade' })).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Details' })).getByRole('button', { name: '+ Schedule' })).toBeInTheDocument()
     expect(within(screen.getByRole('region', { name: 'Details' })).queryByText('Show illustrative path')).toBeNull()
   })
 
@@ -386,7 +391,7 @@ describe('L2 training wheels', () => {
     } })
     render(<App />)
     expect(await screen.findByText('+1.2R · Followed')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('region', { name: 'Ask AI' })).getByRole('button', { name: /Ask AI/ }))
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Debrief my SPY trade' }))
     await vi.waitFor(() => expect(turns).toHaveLength(1))
     expect(turns[0]).toMatchObject({ selectedId: 'e1', action: 'chat', message: expect.stringContaining('two sentences') })
@@ -424,7 +429,7 @@ describe('L3 News reader', () => {
     const earn = within(news).getByRole('region', { name: 'Upcoming earnings' })
     expect(earn).toHaveTextContent('NVDA')
     expect(earn).toHaveTextContent('3 days')
-    expect(earn).toHaveTextContent('Armed today')
+    expect(earn).toHaveTextContent('Watching today')
     expect(earn).not.toHaveTextContent('AAPL') // beyond 14 days
     const bd = await within(news).findByRole('region', { name: 'Market backdrop' })
     await vi.waitFor(() => expect(bd).toHaveTextContent('+1.0%')) // SPY 606 vs 600
@@ -530,7 +535,7 @@ describe('L4 macro strip and Unscheduled tray', () => {
   it('+ Schedule trade modal saves to Ideas or schedules directly onto the grid', async () => {
     mockApi({ day: { macro: { covered: true, items: [] }, unscheduled: [] }, routes })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: '+ Schedule trade' }))
+    fireEvent.click(within(await screen.findByRole('region', { name: 'Start here' })).getByRole('button', { name: '+ Schedule trade' }))
     const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
     fireEvent.change(within(dialog).getByLabelText('Ticker'), { target: { value: 'QQQ' } })
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '228.50' } })
@@ -575,7 +580,7 @@ describe('L5 Settings and display time zone', () => {
 
   it('switching to Eastern relabels the grid without moving the session', async () => {
     let zone = 'America/Chicago'
-    mockApi({ routes: {
+    mockApi({ day: { events: [{ id: 'e1', kind: 'trade', symbol: 'SPY', state: 'planned', current: { entryPrice: '600', stopPrice: '599', goalPrice: '602', sizedQty: 100, windowStartAt: '2026-12-21T15:30:00Z', windowEndAt: '2026-12-21T16:30:00Z' } }] }, routes: {
       'GET /api/v2/settings': () => [{ data: settings({ preferences: { ...settings().preferences, displayTimezone: zone } }) }],
       'PUT /api/v2/settings/preferences': (b) => { calls.push(b); zone = b.displayTimezone; return [{ data: {} }] } } })
     window.history.replaceState(null, '', '/settings/desk')
@@ -723,7 +728,8 @@ describe('L5 Settings and display time zone', () => {
     const r = render(<App />)
     await screen.findByText('Mon, Dec 21')
     expect(r.container.querySelector('.block-track-watching')).not.toBeNull()
-    const dec21 = screen.getByRole('button', { name: /2026-12-21|Mon, Dec 21/ })
+    fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
+    const dec21 = await screen.findByRole('button', { name: /2026-12-21|Mon, Dec 21/ })
     expect(dec21).toHaveAttribute('tabIndex', '0')
     dec21.focus()
     fireEvent.keyDown(dec21, { key: 'ArrowRight' })

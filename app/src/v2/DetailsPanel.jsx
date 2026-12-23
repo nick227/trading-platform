@@ -51,7 +51,7 @@ function GamePlanRow({ row, day, onSelect, actions, onOpenLive }) {
       {showBadge && <span className={`badge pill-${row.copy.pill.tone}`}>{row.copy.pill.label}</span>}
       <div className="plan-actions">
         {canArm && (
-          <button type="button" className="btn primary small" disabled={busy} onClick={() => run(() => actions.setState(row.event.id, 'watching'))}>Arm</button>
+          <button type="button" className="btn go small" disabled={busy} onClick={() => run(() => actions.setState(row.event.id, 'watching'))}>Watch</button>
         )}
         {isArmed && onOpenLive && (
           <button type="button" className="btn primary small" onClick={() => onOpenLive(row.symbol)}>Live →</button>

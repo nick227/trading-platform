@@ -87,7 +87,8 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .feed-NO_FEED { color: var(--muted); }
 .feed-CLOSED { color: var(--muted); }
 
-.columns { display: grid; grid-template-columns: 280px minmax(480px, 1fr) 380px; gap: 20px; padding: 20px; min-height: 0; }
+.columns { display: grid; grid-template-columns: minmax(480px, 1fr) 390px; gap: 20px; padding: 20px; min-height: 0; }
+.app.view-news .columns { grid-template-columns: 1fr; }
 .left { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 20px; min-height: 0; }
 .center, .right { min-height: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; overflow: hidden; position: relative; }
@@ -913,3 +914,40 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .live-empty-copy { display: grid; gap: 6px; min-width: 0; font-size: 12.5px; }
 .live-empty-jumps { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
 .live-empty-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+
+/* Phase 1 Clarity Bundle: 2-col layout, date popover, AI drawer, Sample Day, Your Day strip, Lifecycle rail, Live Math — tokens only */
+.day-date-popover-wrap { position: relative; display: inline-flex; align-items: center; gap: 6px; }
+.day-date-trigger { display: inline-flex; align-items: center; gap: 6px; border: 1px solid transparent; background: transparent; color: var(--text); font-size: 17px; font-weight: 600; padding: 3px 8px; border-radius: var(--radius); cursor: pointer; }
+.day-date-trigger:hover, .day-date-trigger:focus-visible, .day-date-trigger[aria-expanded="true"] { background: var(--panel-2); border-color: var(--line); }
+.calendar-popover { position: absolute; top: calc(100% + 6px); left: 0; z-index: 40; width: 292px; background: var(--panel); border: 1px solid var(--line-control); border-radius: var(--radius); box-shadow: var(--shadow-md, none); }
+.ai-drawer-shell { position: fixed; top: 64px; right: 16px; bottom: 16px; width: min(380px, calc(100vw - 32px)); z-index: 35; display: none; }
+.ai-drawer-shell.open { display: flex; flex-direction: column; }
+.ai-drawer-shell.wide { width: min(560px, calc(100vw - 32px)); }
+.ai-drawer-shell > .panel.ai { flex: 1 1 auto; height: 100%; border-color: var(--line-control); }
+.sample-mode-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; color: var(--text); }
+.your-day-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line-soft); background: var(--panel-2); font-size: 13px; }
+.your-day-text { color: var(--text); font-variant-numeric: tabular-nums; }
+.your-day-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.empty-schedule-card { margin: 40px auto; max-width: 440px; padding: 24px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); display: grid; gap: 12px; text-align: left; }
+.empty-schedule-card h3 { font-size: 16px; color: var(--text); }
+.empty-schedule-steps { margin: 0; padding-left: 18px; display: grid; gap: 6px; font-size: 13.5px; color: var(--muted); }
+.empty-schedule-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding-top: 4px; }
+.budget-btn { border: 0; background: transparent; cursor: pointer; font-size: inherit; padding-top: 4px; padding-bottom: 4px; padding-right: 6px; border-radius: var(--radius); }
+.budget-btn:hover, .budget-btn:focus-visible, .budget-btn.on { background: var(--panel-2); color: var(--text); }
+.risk-popover { width: min(300px, 90vw); padding: 12px; display: grid; gap: 10px; }
+.risk-popover-grid { margin: 0; display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.risk-popover-grid dt { font-size: 11px; color: var(--muted); }
+.risk-popover-grid dd { margin: 2px 0 0; font-size: 13px; font-weight: 600; color: var(--text); }
+.feed-sep { opacity: 0.6; }
+.broker-inline { font-weight: 600; letter-spacing: 0.01em; text-transform: none; }
+.status-drawer { width: min(360px, 92vw); }
+.status-drawer-sep { height: 1px; background: var(--line-soft); margin: 4px 0; }
+.watch-toggle-row { display: flex; align-items: center; gap: 8px; font-size: 12.5px; color: var(--text); }
+.plan-math-summary { padding: 8px 10px; border: 1px solid var(--emerald); background: var(--emerald-bg); border-radius: var(--radius); font-size: 12.5px; font-weight: 600; color: var(--text); }
+.plan-math-summary.error { border-color: var(--coral); background: var(--coral-bg); color: var(--coral); }
+.ticket-hint { margin: 4px 0 0; }
+.block.block-planned, .plan-row.status-planned { border-left: 3px dashed var(--line-control); }
+.block.block-watching, .plan-row.status-watching { border-left: 3px solid var(--buy); }
+.block.block-in_trade, .plan-row.status-in_trade { border-left: 3px solid var(--emerald); }
+.block.block-done, .plan-row.status-done { border-left: 3px solid var(--muted); }
+.ticker-tab-state.state-watching { color: var(--buy); }

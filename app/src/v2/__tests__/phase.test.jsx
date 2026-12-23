@@ -82,7 +82,7 @@ describe('trade guardrails', () => {
     render(<TradeSection event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 25, sizingInputs: { practiceOnly: true, riskCents: 2500 } } }} input={input} day={day} actions={{}} />)
     expect(screen.queryByRole('button', { name: 'Copy order' })).toBeNull()
     expect(screen.getByText(/Practice only — Long Shot ideas stay off your broker\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Record buy' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Log buy fill' })).toBeInTheDocument()
   })
 
   it('moves to break-even at once, but pauses 10 seconds before widening', async () => {
@@ -144,7 +144,7 @@ describe('trade guardrails', () => {
         actions={{}}
       />
     )
-    expect(screen.getByLabelText('I got in at')).toHaveValue('100.00')
+    expect(screen.getByLabelText('Entry price')).toHaveValue('100.00')
     expect(screen.getByLabelText('Shares')).toHaveValue('100')
 
     rerender(
@@ -155,10 +155,10 @@ describe('trade guardrails', () => {
         actions={{}}
       />
     )
-    expect(screen.getByLabelText('I got in at')).toHaveValue('101.25')
+    expect(screen.getByLabelText('Entry price')).toHaveValue('101.25')
     expect(screen.getByLabelText('Shares')).toHaveValue('50')
     fireEvent.click(screen.getByRole('button', { name: 'Use live $101.50' }))
-    expect(screen.getByLabelText('I got in at')).toHaveValue('101.50')
+    expect(screen.getByLabelText('Entry price')).toHaveValue('101.50')
   })
 
   it('MoveStop alertdialog focuses Keep, closes on Escape, and restores focus to input', () => {
@@ -281,11 +281,11 @@ describe('Report #5 safety & honest failures', () => {
       },
     }
     const { unmount } = render(<DecisionSheet day={nearDay} event={watchingEvent} actions={{ setState }} showChart={false} showReview={false} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
     expect(screen.getByRole('group', { name: 'Confirm pause watching' })).toHaveTextContent('NVDA is near your entry ($99.80). Pause watching?')
     fireEvent.click(screen.getByRole('button', { name: 'Keep watching' }))
     expect(setState).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pause' })) })
     expect(setState).toHaveBeenCalledWith('e1', 'planned')
     unmount()

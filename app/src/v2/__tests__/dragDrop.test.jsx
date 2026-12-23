@@ -225,7 +225,7 @@ describe('CalendarApp drag-and-drop scheduling', () => {
       windowStartAt: '2026-12-21T16:00:00.000Z',
       windowEndAt: '2026-12-21T17:00:00.000Z',
     }]))
-    expect(await screen.findByText('SCHEDULED · SPY')).toBeInTheDocument()
+    expect(await screen.findByText('WATCHING · SPY')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
   })
 

@@ -177,6 +177,7 @@ export function PlanTradeModal({
     return init.symbol && !symbols.includes(init.symbol) ? init.symbol : ''
   })
   const [win, setWin] = useState(initialWindow)
+  const [watchOnSchedule, setWatchOnSchedule] = useState(true)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const firstInputRef = useRef(null)
@@ -239,7 +240,7 @@ export function PlanTradeModal({
         session: targetSession,
         windowStartAt,
         windowEndAt,
-      }), { kind, initial })
+      }), { kind, initial, watchOnSchedule: targetSession === todayStr && watchOnSchedule })
       onClose()
     } catch (err) {
       setError(err?.message ?? 'Could not schedule this trade.')
@@ -393,6 +394,21 @@ export function PlanTradeModal({
               <span className="badge pill-muted">Soon</span>
             </div>
           </fieldset>
+
+          {targetSession === todayStr && !isIdeaMode && initial?.mode !== 'idea' && (
+            <label className="watch-toggle-row">
+              <input type="checkbox" checked={watchOnSchedule} onChange={(e) => setWatchOnSchedule(e.target.checked)} />
+              <span>Watch &amp; alert automatically during this window</span>
+            </label>
+          )}
+
+          {sizing && (
+            <div className={`plan-math-summary tabular-nums${sizing.ok ? '' : ' error'}`} role="region" aria-label="Sizing summary">
+              {sizing.ok
+                ? `${sizing.qty} shares · Risk ${dollars(sizing.riskCents)}${stop != null ? ` (Stop $${Number(stop).toFixed(2)})` : ''}${sizing.rewardCents != null ? ` · Target +${dollars(sizing.rewardCents)}` : ''}${rMultiple ? ` (${rMultiple}R)` : ''}`
+                : sizing.sentence}
+            </div>
+          )}
 
           {error && <p className="form-error" role="alert">{error}</p>}
 
