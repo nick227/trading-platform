@@ -31,8 +31,10 @@ async function fetchHistory({ symbol, session, fetchBars }) {
   const start = new Date(Date.parse(end) - 420 * DAY_MS).toISOString()
   let value = null
   try {
-    const daily = await fetchBars({ symbol, start, end, timeframe: '1Day' })
-    const q = await fetchBars({ symbol, start, end, timeframe: '15Min' })
+    const [daily, q] = await Promise.all([
+      fetchBars({ symbol, start, end, timeframe: '1Day' }),
+      fetchBars({ symbol, start, end, timeframe: '15Min' }),
+    ])
     const first15 = {}; const first30 = {}
     const byT = new Map(q.map((b) => [new Date(b.t).toISOString(), b]))
     const days = daily.map((b) => ({ d: String(b.t).slice(0, 10), o: Number(b.o), h: Number(b.h), l: Number(b.l), c: Number(b.c) })).filter((b) => b.d < session)
@@ -69,10 +71,26 @@ export function defaultSymbolDeps(env = process.env) {
 /** SPY above its 20-session average close (through the prior session) = risk_on. */
 function regimes(spyDaily) {
   const out = {}
-  for (let i = 20; i < spyDaily.length; i++) {
-    const sma = spyDaily.slice(i - 20, i).reduce((a, b) => a + b.c, 0) / 20
-    out[spyDaily[i].d] = spyDaily[i - 1].c >= sma ? 'risk_on' : 'risk_off'
+  let sum = 0 // rolling sum of the 20 closes before i
+  for (let i = 0; i < spyDaily.length; i++) {
+    if (i >= 20) {
+      out[spyDaily[i].d] = spyDaily[i - 1].c >= sum / 20 ? 'risk_on' : 'risk_off'
+      sum -= spyDaily[i - 20].c
+    }
+    sum += spyDaily[i].c
   }
+  return out
+}
+
+// The tray's bar fetches are not rate-limited, so per-symbol loads run a few at a time, not all at once.
+const SYMBOL_CONCURRENCY = 4
+
+/** Like Promise.all(items.map(fn)), with at most `limit` calls in flight; results keep input order. */
+async function mapLimit(items, limit, fn) {
+  const out = new Array(items.length)
+  let next = 0
+  const run = async () => { while (next < items.length) { const i = next++; out[i] = await fn(items[i]) } }
+  await Promise.all(Array.from({ length: Math.min(limit, items.length) }, run))
   return out
 }
 function regimeToday(spyDaily) {
@@ -97,10 +115,11 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
   const feed = new Map(feedRows.map((r) => [r.symbol, sharedIex
     ? { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }
     : { state: 'NO_FEED', price: null }]))
+  const watched = new Set(watchlist)
   const ctx = {
     session, now, today: today && Boolean(cal), openAt: cal?.openAt ?? null, closeAt: cal?.closeAt ?? null, previousSession: previousSession(session),
     closeOutMin: p.closeOutMinutesBeforeClose, riskCents: p.riskPerTradeCents, cooldownUntil: today ? riskDay?.cooldownUntil ?? null : null,
-    predictions: predictions.filter((x) => watchlist.includes(x.symbol)),
+    predictions: predictions.filter((x) => watched.has(x.symbol)),
     promoted: new Set(events.filter((e) => e.originCardId).map((e) => e.originCardId)),
     promotedPredictions: new Set(events.map((e) => e.predictionId).filter(Boolean)),
     symbols: [], spyRegimeToday: null, spyFirst30: null, spyTypicalFirst30: null, feed,
@@ -109,20 +128,20 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
   const spyHist = await barsHistory({ symbol: 'SPY', session, fetchBars })
   const reg = spyHist ? regimes(spyHist.daily) : {}
   ctx.spyRegimeToday = spyHist ? regimeToday(spyHist.daily) : null
-  ctx.symbols = []
-  for (const symbol of watchlist) ctx.symbols.push(await (async () => {
-    let chart = null
-    if (sharedIex) {
-      try { chart = await loadChart(prisma, { symbol, session, now, fetchBars }) } catch (err) { console.warn('v2_idea_lab_chart_failed', symbol, String(err?.message ?? err)) }
-    }
-    const hist = await barsHistory({ symbol, session, fetchBars })
+  ctx.symbols = await mapLimit(watchlist, SYMBOL_CONCURRENCY, async (symbol) => {
+    const [chart, hist] = await Promise.all([
+      sharedIex
+        ? loadChart(prisma, { symbol, session, now, fetchBars }).catch((err) => { console.warn('v2_idea_lab_chart_failed', symbol, String(err?.message ?? err)); return null })
+        : null,
+      barsHistory({ symbol, session, fetchBars }),
+    ])
     const lv = chart?.levels ?? {}
     return {
       symbol, prevHigh: lv.previousHigh ?? hist?.daily.at(-1)?.h ?? null, prevLow: lv.previousLow ?? hist?.daily.at(-1)?.l ?? null,
       prevClose: lv.previousClose ?? hist?.daily.at(-1)?.c ?? null, typical: lv.typicalRange ?? null, bars: sharedIex ? (chart?.bars ?? []) : [], live: feed.get(symbol) ?? null,
       history: hist ? { daily: hist.daily, rows: pastDayRows({ daily: hist.daily, first15: hist.first15, spyRegime: reg }) } : null,
     }
-  })())
+  })
   const spy = ctx.symbols.find((s) => s.symbol === 'SPY')
   if (spy && spyHist && cal && now.getTime() >= Date.parse(cal.openAt) + 30 * 60_000) {
     const first = spy.bars.filter((b) => Date.parse(b.t) < Date.parse(cal.openAt) + 30 * 60_000)

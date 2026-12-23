@@ -140,13 +140,23 @@ export async function loadChart(prisma, { symbol, session, now = new Date(), fet
   const cal = simulationSession(session)
   const prevCal = prev ? simulationSession(prev) : null
 
-  let today = await storedBars(prisma, symbol, session)
-  if (cal && !today.rows.length) { await safe(() => ensureHistory(prisma, { symbol, session, now, fetchBars })); today = await storedBars(prisma, symbol, session) }
-  let before = prev ? await storedBars(prisma, symbol, prev) : { rows: [], feed: null }
-  if (prev && before.feed !== 'sip') { await safe(() => ensureHistory(prisma, { symbol, session: prev, now, fetchBars })); before = await storedBars(prisma, symbol, prev) }
-
-  let typical = null
-  try { typical = await typicalDailyRange({ symbol, session, fetchBars }) } catch (err) { console.warn('v2_typical_range_failed', String(err?.message ?? err)) }
+  // Today's bars, the prior session's bars and the typical range are independent: load them together.
+  const [today, before, typical] = await Promise.all([
+    (async () => {
+      const t = await storedBars(prisma, symbol, session)
+      if (!cal || t.rows.length) return t
+      await safe(() => ensureHistory(prisma, { symbol, session, now, fetchBars }))
+      return storedBars(prisma, symbol, session)
+    })(),
+    (async () => {
+      if (!prev) return { rows: [], feed: null }
+      const b = await storedBars(prisma, symbol, prev)
+      if (b.feed === 'sip') return b
+      await safe(() => ensureHistory(prisma, { symbol, session: prev, now, fetchBars }))
+      return storedBars(prisma, symbol, prev)
+    })(),
+    typicalDailyRange({ symbol, session, fetchBars }).catch((err) => { console.warn('v2_typical_range_failed', String(err?.message ?? err)); return null }),
+  ])
   const bars = regular(today.rows, cal)
   const prior = regular(before.rows, prevCal)
   const todayLevels = sessionLevels(bars)

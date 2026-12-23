@@ -88,7 +88,12 @@ function priceLevelCards(ctx, s, f) {
     }
   }
   if (f.hasOpen && f.sessionLow < L && f.last != null && Math.abs(f.last - L) / L <= 0.005) {
-    const probeBack = f.bars.findIndex((b, i) => i > 0 && f.bars.slice(0, i).some((x) => x.l <= L * (1 - 0.0015)) && b.c > L)
+    // First bar closing back above the low after an earlier bar dipped through it: one pass, not a rescan per bar.
+    let probeBack = -1
+    for (let i = 1, dipped = false; i < f.bars.length; i++) {
+      dipped ||= f.bars[i - 1].l <= L * (1 - 0.0015)
+      if (dipped && f.bars[i].c > L) { probeBack = i; break }
+    }
     const w = windowFor(ctx, 0, 240)
     if (probeBack > 0 && w) {
       const probeLow = Math.min(...f.bars.slice(0, probeBack).map((b) => b.l))
