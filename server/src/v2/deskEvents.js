@@ -114,7 +114,8 @@ export function renderEvent(row, state) {
     }
     case 'eod_summary':
       if (!day) return null
-      return render({ tradesTaken: day.tradesTaken, realizedPnlCents: day.realizedPnlCents, locked: Boolean(day.lockedAt), isToday })
+      return render({ tradesTaken: day.tradesTaken, maxTradesPerDay: profile.maxTradesPerDay, realizedPnlCents: day.realizedPnlCents,
+        locked: Boolean(day.lockedAt), lockReason: day.lockReason ?? null, isToday })
     default:
       return null
   }

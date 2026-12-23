@@ -1082,3 +1082,17 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .palette-note { color: var(--muted); }
 .palette-desc { line-height: 1.35; }
 .palette-foot { margin: 0; padding: 6px 14px 8px; border-top: 1px solid var(--line-soft); }
+
+/* Partner output: open items first, a quiet divider, structured rows and the stop-order preview. */
+.desk-divider { display: flex; align-items: center; gap: 8px; margin: 2px 0; }
+.desk-divider::before, .desk-divider::after { content: ''; flex: 1; border-top: 1px solid var(--line-soft); }
+.desk-open .desk-card { border-left-color: var(--amber); }
+.desk-open .desk-loss_lock .desk-card { border-left-color: var(--coral); }
+.desk-rows { margin: 2px 0 0; display: grid; gap: 3px; font-size: 13px; }
+.desk-row { display: flex; justify-content: space-between; gap: 12px; }
+.desk-row dt, .desk-row dd { margin: 0; }
+.desk-row dd { text-align: right; }
+.desk-preview { display: flex; flex-direction: column; gap: 3px; }
+.desk-ticket { font-family: var(--font-mono); font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); overflow-wrap: anywhere; }
+.ai-toggle-btn { position: relative; }
+.ai-toggle-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }

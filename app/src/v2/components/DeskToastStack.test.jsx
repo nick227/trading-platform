@@ -158,73 +158,48 @@ describe('DeskToastStack & LiveActivityPill', () => {
     expect(onDismiss).toHaveBeenCalledWith('fill_synced:NVDA:f1')
   })
 
-  it('deduplicates active toasts by id so polling never re-chimes and auto-clears missing_stop on resolution', () => {
-    const unprotectedDay = {
+  it('deduplicates active toasts by id so polling never re-chimes, keeps the pill after dismiss, and clears on resolution', () => {
+    const staleDay = {
       session: '2026-12-22',
       now: '2026-12-22T15:01:34Z',
       marketOpen: true,
-      feed: { overall: 'LIVE', symbols: [] },
+      feed: { overall: 'STALE', hardFault: true, symbols: [{ symbol: 'SPY', state: 'STALE', ageMs: 14_000 }] },
       events: [],
-      broker: {
-        connected: true,
-        positions: [{
-          id: 'pos_nvda',
-          symbol: 'NVDA',
-          qty: 100,
-          short: false,
-          protection: 'none',
-          bannerDue: true,
-          unprotectedSince: '2026-12-22T15:00:00Z',
-          mentalStopAt: null,
-        }],
-      },
+      broker: { connected: true, positions: [] },
     }
 
-    const { rerender } = render(<ToastHarness dayData={unprotectedDay} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('MISSING STOP · NVDA')
-    expect(screen.getByRole('alert')).toHaveTextContent('100 sh LONG has no protective stop (94s).')
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA · NO STOP · 94s')
+    const { rerender } = render(<ToastHarness dayData={staleDay} />)
+    expect(screen.getByRole('alert')).toHaveTextContent('FEED DEGRADED')
+    expect(screen.getByRole('alert')).toHaveTextContent('IEX stream stale (14s).')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 14s')
     // Urgent double-beep played ONCE (880 Hz + 660 Hz).
     expect(MOCK_OSC_SPY).toHaveBeenCalledTimes(2)
 
-    // Subsequent poll ticks with updated elapsed time — updates text, MUST NOT re-chime.
-    const nextPoll = {
-      ...unprotectedDay,
-      now: '2026-12-22T15:01:49Z',
-    }
+    // Subsequent poll ticks with updated age — updates text, MUST NOT re-chime.
+    const nextPoll = { ...staleDay, now: '2026-12-22T15:01:49Z', feed: { ...staleDay.feed, symbols: [{ symbol: 'SPY', state: 'STALE', ageMs: 29_000 }] } }
     rerender(<ToastHarness dayData={nextPoll} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('109s')
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA · NO STOP · 109s')
+    expect(screen.getByRole('alert')).toHaveTextContent('29s')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 29s')
     expect(MOCK_OSC_SPY).toHaveBeenCalledTimes(2)
 
     // Dismissing banner removes toast but Live Activity pill MUST persist.
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA · NO STOP · 109s')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 29s')
 
-    // Next poll resolves the stop — pill disappears cleanly.
-    const resolvedDay = {
-      ...nextPoll,
-      broker: {
-        connected: true,
-        positions: [{
-          ...nextPoll.broker.positions[0],
-          protection: 'protected',
-          bannerDue: false,
-        }],
-      },
-    }
-    rerender(<ToastHarness dayData={resolvedDay} />)
+    // Next poll resolves it — pill disappears cleanly.
+    rerender(<ToastHarness dayData={{ ...nextPoll, feed: { overall: 'LIVE', symbols: [] } }} />)
     expect(screen.queryByRole('region', { name: 'Live activity' })).not.toBeInTheDocument()
   })
 
-  it('auto-clears an open missing_stop toast when a stop covers the position on the next poll', () => {
+  it('a missing stop and the daily loss lock show a pill but no toast: the warning is the Partner feed card', () => {
     const unprotectedDay = {
       session: '2026-12-22',
       now: '2026-12-22T15:01:34Z',
       marketOpen: true,
       feed: { overall: 'LIVE', symbols: [] },
       events: [],
+      risk: { locked: true, lockReason: 'daily_loss', dailyLossLimitCents: 25000 },
       broker: {
         connected: true,
         positions: [{
@@ -240,22 +215,21 @@ describe('DeskToastStack & LiveActivityPill', () => {
       },
     }
 
+    const { conditionToasts } = deriveDeskConditions(unprotectedDay)
+    expect(conditionToasts.map((t) => t.eventType)).not.toContain('missing_stop')
+    expect(conditionToasts.map((t) => t.eventType)).not.toContain('loss_lock_trip')
     const { rerender } = render(<ToastHarness dayData={unprotectedDay} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('50 sh SHORT has no protective Buy stop (94s).')
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(MOCK_OSC_SPY).not.toHaveBeenCalled()
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA · NO STOP · 94s')
 
     const coveredDay = {
       ...unprotectedDay,
-      broker: {
-        connected: true,
-        positions: [{
-          ...unprotectedDay.broker.positions[0],
-          protection: 'protected',
-          bannerDue: false,
-        }],
-      },
+      risk: { locked: false },
+      broker: { connected: true, positions: [{ ...unprotectedDay.broker.positions[0], protection: 'protected', bannerDue: false }] },
     }
     rerender(<ToastHarness dayData={coveredDay} />)
-    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.queryByRole('region', { name: 'Live activity' })).not.toBeInTheDocument()
   })
 
   it('supports mobile swipe-to-dismiss on info/warning and resists swipe on urgent with snap-back', () => {
@@ -390,5 +364,26 @@ describe('DeskToastStack & LiveActivityPill', () => {
 
     fireEvent.click(screen.getByRole('button', { name: 'Unmute desk alert sounds' }))
     expect(window.localStorage.getItem(SOUND_MUTED_KEY)).toBe('false')
+  })
+})
+
+describe('Partner toggle attention dot', () => {
+  it('shows a quiet dot with a spoken count only while Partner is closed', () => {
+    const authValue = { user: { id: 'u1', email: 'desk@example.test' }, logout: vi.fn() }
+    const ui = (props) => (
+      <MemoryRouter>
+        <ShellAuthCtx.Provider value={authValue}>
+          <TopBar today={null} symbols={['SPY']} onSymbol={() => {}} onToggleAi={() => {}} {...props} />
+        </ShellAuthCtx.Provider>
+      </MemoryRouter>
+    )
+    const { rerender, container } = render(ui({ aiOpen: false, aiAttention: 2 }))
+    expect(screen.getByRole('button', { name: 'Partner, 2 items need your attention' })).toBeInTheDocument()
+    expect(container.querySelector('.ai-toggle-dot')).not.toBeNull()
+    rerender(ui({ aiOpen: true, aiAttention: 2 }))
+    expect(screen.getByRole('button', { name: 'Partner' })).toBeInTheDocument()
+    expect(container.querySelector('.ai-toggle-dot')).toBeNull()
+    rerender(ui({ aiOpen: false, aiAttention: 0 }))
+    expect(screen.getByRole('button', { name: 'Partner' })).toBeInTheDocument()
   })
 })
