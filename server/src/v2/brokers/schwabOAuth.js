@@ -13,6 +13,8 @@
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { decrypt, encrypt } from '../../utils/encryption.js'
+import { simulationSessionDateAt } from '../../execution/simulation/calendar.js'
+import { rebuildDay } from '../ledger.js'
 import { BrokerReadError, PENDING_ACCOUNT_SYNC_STATUS } from './adapter.js'
 import { BrokerConnectError } from './connect.js'
 import { createSchwabReadAdapter } from './schwabRead.js'
@@ -378,6 +380,15 @@ export async function fetchSchwabAccountsWithMetadata({
   })
 }
 
+async function recalibrateTodayRisk(db, userId, now) {
+  if (!db?.riskDayState?.upsert || !db?.tradeFill?.findMany) return
+  try {
+    await rebuildDay(db, userId, simulationSessionDateAt(now))
+  } catch {
+    // Best-effort: never fail OAuth connect/account-select if risk tables are unavailable.
+  }
+}
+
 export async function completeSchwabOAuth(db, {
   userId,
   code,
@@ -473,11 +484,13 @@ export async function completeSchwabOAuth(db, {
 
   if (existing) {
     await db.brokerConnection.update({ where: { id: existing.id }, data })
+    if (!needsAccountSelection) await recalibrateTodayRisk(db, userId, now)
     return { id: existing.id, rotated: true, needsAccountSelection, returnTo: verified.returnTo }
   }
   const row = await db.brokerConnection.create({
     data: { id: `bcn_${randomUUID()}`, userId, provider: 'schwab', environment: 'schwab_live', ...data },
   })
+  if (!needsAccountSelection) await recalibrateTodayRisk(db, userId, now)
   return { id: row.id, rotated: false, needsAccountSelection, returnTo: verified.returnTo }
 }
 
@@ -562,6 +575,7 @@ export async function selectSchwabAccount(db, {
   if (switched && db.brokerPosition?.deleteMany) {
     await db.brokerPosition.deleteMany({ where: { brokerConnectionId: connection.id } })
   }
+  await recalibrateTodayRisk(db, userId, now)
   return { id: connection.id, accountLabel: chosen.label, accountHash: chosen.hashValue }
 }
 

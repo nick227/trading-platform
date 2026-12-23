@@ -86,3 +86,30 @@ export async function adapterForConnection(db, connection, { env = process.env, 
   if (!isSyncConnection(connection)) throw new BrokerReadError('not_a_sync_connection')
   return PROVIDERS[connection.provider].adapter(db, connection, { env, fetchImpl, now })
 }
+
+export const LIVE_BROKER_ENVIRONMENTS = Object.freeze(['schwab_live', 'alpaca_live'])
+export const PAPER_BROKER_ENVIRONMENTS = Object.freeze(['alpaca_paper'])
+
+/** Active, syncable live broker connection (excludes pending_account and legacy rows). */
+export const isLiveSyncConnection = (row) => isSyncConnection(row) && LIVE_BROKER_ENVIRONMENTS.includes(row?.environment)
+
+/** Paper trading connection whose fills isolate when a live broker is active. */
+export const isPaperConnection = (row) => PAPER_BROKER_ENVIRONMENTS.includes(row?.environment)
+
+/** Derives Paper-vs-Live isolation state from a user's BrokerConnection rows. Pure. */
+export function paperIsolationFromConnections(rows = []) {
+  const list = Array.isArray(rows) ? rows : []
+  const hasLiveBroker = list.some((r) => isLiveSyncConnection(r))
+  const paperConnectionIds = new Set(list.filter((r) => isPaperConnection(r)).map((r) => r.id))
+  return { hasLiveBroker, paperConnectionIds }
+}
+
+/** Loads a user's Paper-vs-Live isolation state directly from BrokerConnection rows. */
+export async function loadPaperIsolation(db, userId) {
+  if (!db?.brokerConnection?.findMany) return { hasLiveBroker: false, paperConnectionIds: new Set() }
+  const rows = await db.brokerConnection.findMany({
+    where: { userId },
+    select: { id: true, provider: true, authMode: true, environment: true, status: true, syncStatus: true },
+  })
+  return paperIsolationFromConnections(rows)
+}

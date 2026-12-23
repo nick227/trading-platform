@@ -281,7 +281,9 @@ export function TopBar({
                   <strong>Alpaca</strong>
                   <span className="muted tiny">
                     {alpacaConnected
-                      ? `${alpacaAccount?.equity != null ? `Equity $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                      ? today?.broker?.paperRiskIsolated
+                        ? 'Paper isolated from live limits · Routing disabled'
+                        : `${alpacaAccount?.equity != null ? `Equity $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
                       : 'Paper fill sync ready · Routing disabled'}
                   </span>
                 </div>
