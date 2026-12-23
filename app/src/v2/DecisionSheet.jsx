@@ -17,7 +17,7 @@ import { TradeSection } from './TradeSection.jsx'
 import { PHASES, phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
 
-const LEVEL_FIELDS = [['entryPrice', 'entry', 'Buy if it hits'], ['stopPrice', 'stop', 'Get out if it drops to'], ['goalPrice', 'goal', 'Goal']]
+const LEVEL_FIELDS = [['entryPrice', 'entry', 'Entry'], ['stopPrice', 'stop', 'Stop'], ['goalPrice', 'goal', 'Target']]
 const num = (v) => (v == null || v === '' ? '' : String(Number(v)))
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
 const FOCUS_SECTION = { why: 'why', money: 'money', status: 'checklist', window: 'checklist', trade: 'trade', review: 'review' }
@@ -141,7 +141,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const cautions = caseAgainst(day, { prediction: p, event, levels }).filter((c) => c.source !== 'record')
   const importantCautions = cautions.filter((c) => c.level !== 'note')
   // The Case against measures a tight stop against the typical day; the Heads-up % note is the fallback for own plans.
-  const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The get-out price is very close')))
+  const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The stop price is very close')))
   const origin = originOf(day, { prediction: p, event })
   const news = usePolling(symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
   const dirty = event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k]))
@@ -155,7 +155,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   )
   const sizingCheck = editable ? sizeLong({ ...levels, riskCents: input.riskCents }) : null
   const saveDisabledReason = editable && dirty
-    ? (!sizingCheck ? 'Enter valid buy and get-out prices.' : !sizingCheck.ok ? sizingCheck.sentence : null)
+    ? (!sizingCheck ? 'Enter valid entry and stop prices.' : !sizingCheck.ok ? sizingCheck.sentence : null)
     : null
   const moving = p?.setupId === 'vwap_reclaim'
   const windowOpenLeft = Date.parse(day?.now ?? Date.now()) < Date.parse(input.windowEndAt)
@@ -341,7 +341,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
             )}
             {event.state === 'planned' && !isPastDay(day) && actions.toTray && (
-              <button type="button" className="btn ghost" disabled={busy} title="Move back to Unscheduled Ideas. The plan is kept; it won’t watch or alert until you place it again."
+              <button type="button" className="btn ghost" disabled={busy} title="Move back to Drafts. The plan is kept; it won’t watch or alert until you place it again."
                 onClick={() => run(() => actions.toTray(event.id))}>Unschedule</button>
             )}
             {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && moving && (

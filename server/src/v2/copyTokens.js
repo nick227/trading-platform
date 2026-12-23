@@ -26,7 +26,7 @@ export const SOURCE_LABELS = Object.freeze({
   journal: 'Your record',
   record: 'Track record',
   user: 'You said',
-  opinion: 'Opinion · not backtested',
+  opinion: 'Suggestion only — not backtested',
 })
 export const sourceLabel = (key) => SOURCE_LABELS[key] ?? 'Note'
 

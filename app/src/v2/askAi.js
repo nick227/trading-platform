@@ -1,11 +1,8 @@
 // Ask AI helpers shared by the panel and the grid.
 
-export function starterPrompts(selected) {
-  const sym = selected?.symbol ?? selected?.prediction?.symbol ?? selected?.event?.symbol ?? null
-  if (sym && ['idea', 'planned', 'watching', 'done', 'skipped'].includes(selected.kind)) {
-    return [`Challenge this ${sym} idea`, `Why this get-out price for ${sym}?`, `Check ${sym} news`]
-  }
-  return ['What should I watch first today?', 'Check a news headline', 'Summarize my budget']
+export function starterPrompts(selected, fallbackTicker = null) {
+  const sym = selected?.symbol ?? selected?.prediction?.symbol ?? selected?.event?.symbol ?? fallbackTicker ?? null
+  return [sym ? `Stress-test ${sym}` : 'Stress-test my risk']
 }
 
 /** The id the server knows a block by: a prediction id for ideas, an event id for planned trades. */

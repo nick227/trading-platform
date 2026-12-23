@@ -175,7 +175,7 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
           {!earningsCovered ? 'Not checked' : earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
         </dd>
       </div>
-      <div title="What your open trades lose if every get-out hits, against today’s loss budget left">
+      <div title="What your open trades lose if every stop hits, against today’s loss budget left">
         <dt>Open heat <Gloss term="openHeat" /></dt>
         <dd className={heat.budgetLeftCents != null && heat.cents > heat.budgetLeftCents ? 'warn' : ''}>
           {heat.trades ? `${dollars(heat.cents)} at stake` : 'No open trades'}

@@ -7,7 +7,7 @@ const PILL_H = 18
 const PILL_GAP = 3
 
 // Plan lines are loud; reference lines are quiet. Plain-English labels (§4.6).
-export const PLAN_LEVELS = Object.freeze([['goal', 'Goal', 'var(--emerald)'], ['entry', 'Buy', 'var(--buy)'], ['stop', 'Get out', 'var(--coral)']])
+export const PLAN_LEVELS = Object.freeze([['goal', 'Target', 'var(--emerald)'], ['entry', 'Entry', 'var(--buy)'], ['stop', 'Stop', 'var(--coral)']])
 export const REF_LEVELS = Object.freeze([['previousHigh', 'Yest. high'], ['previousLow', 'Yest. low'], ['orHigh', 'Open high'], ['orLow', 'Open low']])
 
 /** "Nice" price steps for the grid: 1, 2, 2.5, 5 × 10^n, about `count` of them. */

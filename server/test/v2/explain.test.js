@@ -28,11 +28,11 @@ describe('card copy', () => {
   })
 
   it('planned and watching cards lead with the condition and show the live distance', () => {
-    expect(explainBlock({ ...BASE, kind: 'trade', state: 'planned', now: at('14:40') }).line1).toBe('NVDA · Ready: buy 88 shares on a push above $141.87')
+    expect(explainBlock({ ...BASE, kind: 'trade', state: 'planned', now: at('14:40') }).line1).toBe('NVDA · Planned: buy 88 shares on a push above $141.87')
     const w = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'LIVE', price: 141.45 } })
-    expect(w.line1).toBe('Watching NVDA for a push above $141.87')
+    expect(w.line1).toBe('Armed: NVDA for a push above $141.87')
     expect(w.line2).toBe('8:35 – 9:30 AM · $0.42 away · Risk $99.44 to make $198.88')
-    expect(w.pill.label).toBe('Watching')
+    expect(w.pill.label).toBe('Armed')
     const delayed = explainBlock({ ...BASE, kind: 'trade', state: 'watching', now: at('14:40'), live: { state: 'DELAYED', price: 141.45 } })
     expect(delayed.parts.find((p) => p.key === 'status').text).toBe('15s delayed poll — alerts paused')
     expect(delayed.pill.label).toBe('Delayed · 15s')
@@ -46,10 +46,10 @@ describe('card copy', () => {
 
   it('says what happened, with "would have" while alerts are the only action', () => {
     const t = (alerts, state = 'watching') => explainBlock({ ...BASE, kind: 'trade', state, alerts, now: at('15:00') })
-    expect(t([{ kind: 'trigger', price: 141.9 }]).line1).toBe('NVDA hit $141.90 — your buy price')
-    expect(t([{ kind: 'trigger', price: 141.9 }]).line2).toBe('Sell at $140.74 if it drops · goal $144.13')
+    expect(t([{ kind: 'trigger', price: 141.9 }]).line1).toBe('NVDA hit $141.90 — your entry price')
+    expect(t([{ kind: 'trigger', price: 141.9 }]).line2).toBe('Stop $140.74 · Target $144.13')
     const goal = t([{ kind: 'trigger' }, { kind: 'goal', price: 144.2 }], 'done')
-    expect([goal.line1, goal.line2, goal.pill.label]).toEqual(['NVDA reached the goal, $144.13', '8:35 – 9:30 AM · would have made $198.88', 'Hit goal'])
+    expect([goal.line1, goal.line2, goal.pill.label]).toEqual(['NVDA reached the target, $144.13', '8:35 – 9:30 AM · would have made $198.88', 'Hit target'])
     expect(t([{ kind: 'trigger' }, { kind: 'stop' }], 'done').line2).toBe('8:35 – 9:30 AM · would have lost $99.44')
     const missed = t([{ kind: 'window_close' }], 'done')
     expect([missed.line1, missed.line2]).toEqual(['NVDA never pushed above $141.87', 'Window closed 9:30 AM · no trade, no loss'])
@@ -83,7 +83,7 @@ describe('why these numbers', () => {
     expect(lines.entry).toMatchObject({ label: 'Why $141.87?', source: 'measured', text: 'The highest price in the first 5 minutes after the open. A push past it means buyers won the opening fight.' })
     expect(lines.stop.source).toBe('measured')
     expect(lines.goal.text).toBe('Twice what you risk. It’s a $2.26 move — about 40% of NVDA’s typical day ($5.60 average high-to-low over the last 20 sessions).')
-    expect(lines.size.text).toBe('$1.13 from buy to get-out × 88 shares = $99.44, inside your $100 per trade.')
+    expect(lines.size.text).toBe('$1.13 from entry to stop × 88 shares = $99.44, inside your $100 per trade.')
     const other = Object.fromEntries(whyLines({ ...BASE, now: at('14:40'), measured: { openingRange: { high: 142.5, low: 140 } } }).map((l) => [l.key, l]))
     expect(other.entry).toMatchObject({ source: 'idea', text: 'The idea’s buy price.' })
     expect(other.stop.text).toBe('$1.13 below the buy price. If it gets there the idea is wrong, and selling keeps the loss to $99.44.')
@@ -112,7 +112,7 @@ describe('heads-up and helpers', () => {
     expect(headsUp({ ...BASE, now: at('14:40'), marketOpen: true, live: { state: 'NO_FEED' } })).toEqual([
       'No live price feed right now — alerts won’t fire until prices are live.',
     ])
-    expect(headsUp({ ...BASE, stop: 141.6, now: at('14:00') })).toEqual(['The get-out price is very close (0.2%) — normal wiggles can reach it.'])
+    expect(headsUp({ ...BASE, stop: 141.6, now: at('14:00') })).toEqual(['The stop price is very close (0.2%) — normal wiggles can reach it.'])
   })
   it('formats days and money', () => {
     expect(previousDayName('2026-12-21', '2026-12-18')).toBe('Friday’s')
@@ -127,8 +127,8 @@ describe('the user’s own trade (B3)', () => {
   const buy = { side: 'buy', price: 142.05, qty: 88, filledAt: '2026-12-21T14:41:00Z' }
   it('holds with live P&L, then says sell now at the get-out or close-out', () => {
     const held = explainBlock({ ...T, state: 'in_trade', fills: [buy], live: { state: 'LIVE', price: 142.5 } })
-    expect(held).toMatchObject({ line1: 'In NVDA: 88 shares at $142.05', line2: 'Sell at $140.74 if it drops · goal $144.13 · now +$39.60', pill: { label: 'In trade' } })
-    expect(explainBlock({ ...T, state: 'in_trade', fills: [buy], alerts: [{ kind: 'stop', price: 140.7 }] }).line2).toBe('Hit your get-out, $140.74 — sell now')
+    expect(held).toMatchObject({ line1: 'In NVDA: 88 shares at $142.05', line2: 'Stop $140.74 · Target $144.13 · now +$39.60', pill: { label: 'In trade' } })
+    expect(explainBlock({ ...T, state: 'in_trade', fills: [buy], alerts: [{ kind: 'stop', price: 140.7 }] }).line2).toBe('Hit your stop, $140.74 — sell now')
     expect(explainBlock({ ...T, state: 'in_trade', fills: [buy], alerts: [{ kind: 'close_out' }] }).pill.label).toBe('Sell now')
   })
   it('a closed trade shows real dollars and R, not "would have"', () => {

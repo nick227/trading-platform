@@ -102,13 +102,13 @@ function MoveStop({ event, pos, stop, actions }) {
   if (pending) {
     const curPnl = pnlAt(Number(stop))
     return (
-      <div ref={dialogRef} className="widen-pause" role="alertdialog" aria-label="Widen the get-out?" onKeyDown={onDialogKeyDown}>
+      <div ref={dialogRef} className="widen-pause" role="alertdialog" aria-label="Widen the stop?" onKeyDown={onDialogKeyDown}>
         {pending.pnlCents >= 0 ? (
-          <p>Lowering your get-out to <strong>{px(pending.stop)}</strong> keeps <strong>{money(pending.pnlCents)}</strong> locked in (now {money(curPnl)} locked in).</p>
+          <p>Lowering your stop to <strong>{px(pending.stop)}</strong> keeps <strong>{money(pending.pnlCents)}</strong> locked in (now {money(curPnl)} locked in).</p>
         ) : curPnl > 0 ? (
-          <p>Lowering your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(curPnl)} locked in).</p>
+          <p>Lowering your stop to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(curPnl)} locked in).</p>
         ) : (
-          <p>Widening your get-out to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(Math.abs(curPnl))}).</p>
+          <p>Widening your stop to <strong>{px(pending.stop)}</strong> puts <strong>{money(Math.abs(pending.pnlCents))}</strong> at stake (now {money(Math.abs(curPnl))}).</p>
         )}
         <p className="muted small">
           {left > 0 ? `Confirmation unlocks in ${left}s.` : 'Confirm the widened stop below, or keep the existing level.'}
@@ -126,7 +126,7 @@ function MoveStop({ event, pos, stop, actions }) {
   const even = Math.round(pos.buy * 100) / 100
   return (
     <form className="move-stop" onSubmit={(e) => { e.preventDefault(); submit(Number(text)) }}>
-      <label><span>Move get-out to</span><input ref={triggerRef} inputMode="decimal" aria-label="Move get-out to" value={text} placeholder={Number(stop).toFixed(2)} onChange={(e) => setText(cleanPrice(e.target.value))} /></label>
+      <label><span>Move stop to</span><input ref={triggerRef} inputMode="decimal" aria-label="Move stop to" value={text} placeholder={Number(stop).toFixed(2)} onChange={(e) => setText(cleanPrice(e.target.value))} /></label>
       <button type="submit" className="btn outline small" disabled={busy || !(Number(text) > 0)}>Move</button>
       {Number(stop) < even && <button type="button" className="btn ghost small" disabled={busy} onClick={() => submit(even)}>Break-even {px(even)}</button>}
       {error && <p className="error small" role="alert">{error}</p>}
@@ -249,8 +249,8 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
             <p className="small partial-line">Sold {pos.soldQty} of {pos.qty} at {px(pos.avgSell)}{pos.sells.length > 1 ? ' average' : ''} · {money(pos.realizedCents, { signed: true })} · {pos.openQty} still open</p>
           )}
           {input.stop == null
-            ? <p className="muted small">This trade wasn’t on your plan, so it has no get-out yet. Set one below to track its risk.</p>
-            : <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>}
+            ? <p className="muted small">This trade wasn’t on your plan, so it has no stop yet. Set one below to track its risk.</p>
+            : <p className="muted small">Your stop is {px(input.stop)} and the target is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>}
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
           <ManualFills connected={connected}>
             <FillForm key={`sell:${event.id}:${pos.openQty}`}

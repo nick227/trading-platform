@@ -158,28 +158,28 @@ export function explainBlock(input) {
       parts = [{ key: 'status', text: 'Close-out time — sell now', tone: 'warn' }]
       pill = { label: 'Sell now', tone: 'warn' }
     } else if (kinds.includes('stop') || (lp != null && n.stop != null && lp <= n.stop)) {
-      parts = [{ key: 'status', text: `Hit your get-out, ${price(n.stop)} — sell now`, tone: 'down' }]
+      parts = [{ key: 'status', text: `Hit your stop, ${price(n.stop)} — sell now`, tone: 'down' }]
       pill = { label: 'Sell now', tone: 'down' }
     } else {
       const open = lp != null ? { key: 'money', text: `now ${money(Math.round((lp - pos.buy) * pos.openQty * 100), { signed: true })}`, tone: lp >= pos.buy ? 'up' : 'down' } : null
-      parts = [{ key: 'status', text: `Sell at ${price(n.stop)} if it drops · goal ${price(n.goal)}` }, open]
-      pill = kinds.includes('goal') ? { label: 'At goal', tone: 'up' } : { label: 'In trade', tone: 'live' }
+      parts = [{ key: 'status', text: `Stop ${price(n.stop)} · Target ${price(n.goal)}` }, open]
+      pill = kinds.includes('goal') ? { label: 'At target', tone: 'up' } : { label: 'In trade', tone: 'live' }
     }
   } else if (n.state === 'skipped') {
     line1 = `${sym} · Skipped${n.skipReason ? ` (${SKIP_LABEL[n.skipReason] ?? n.skipReason})` : ''}`
     parts = [win]
     pill = { label: 'Skipped', tone: 'muted' }
   } else if (n.outcome?.kind === 'goal') {
-    line1 = `${sym} reached the goal, ${price(n.goal)}`
+    line1 = `${sym} reached the target, ${price(n.goal)}`
     parts = [win, n.sizing.ok && n.sizing.rewardCents != null ? { key: 'money', text: `would have made ${money(Math.abs(n.sizing.rewardCents))}` } : null]
-    pill = { label: 'Hit goal', tone: 'up' }
+    pill = { label: 'Hit target', tone: 'up' }
   } else if (n.outcome?.kind === 'stop') {
-    line1 = `${sym} dropped to ${price(n.stop)} — the get-out price`
+    line1 = `${sym} dropped to ${price(n.stop)} — your stop price`
     parts = [win, n.sizing.ok ? { key: 'money', text: `would have lost ${money(Math.abs(n.sizing.riskCents))}` } : null]
-    pill = { label: 'Got out', tone: 'down' }
+    pill = { label: 'Stopped out', tone: 'down' }
   } else if (n.outcome?.kind === 'trigger') {
-    line1 = `${sym} hit ${price(n.outcome.price ?? n.entry)} — your buy price`
-    parts = [{ key: 'status', text: `Sell at ${price(n.stop)} if it drops · goal ${price(n.goal)}` }]
+    line1 = `${sym} hit ${price(n.outcome.price ?? n.entry)} — your entry price`
+    parts = [{ key: 'status', text: `Stop ${price(n.stop)} · Target ${price(n.goal)}` }]
     pill = { label: 'Trigger reached', tone: 'live' }
   } else if (n.outcome?.kind === 'window_close') {
     line1 = `${sym} never pushed above ${price(n.entry)}`
@@ -189,13 +189,13 @@ export function explainBlock(input) {
     line1 = `${sym} · Done`
     pill = { label: 'Done', tone: 'muted' }
   } else if (n.state === 'watching' || n.state === 'in_trade') {
-    line1 = `Watching ${sym} for ${c.short}`
+    line1 = `Armed: ${sym} for ${c.short}`
     const st = liveStatus(n)
     parts = [win, { key: 'status', text: st.text, tone: st.tone }, cash]
-    pill = st.tone === 'warn' ? { label: st.pill ?? 'Prices delayed', tone: 'warn' } : { label: 'Watching', tone: 'live' }
+    pill = st.tone === 'warn' ? { label: st.pill ?? 'Prices delayed', tone: 'warn' } : { label: 'Armed', tone: 'live' }
   } else if (n.state === 'planned') {
-    line1 = n.sizing.ok ? `${sym} · Ready: buy ${n.sizing.qty} shares on ${c.short}` : `${sym} · Plan: ${c.short}`
-    pill = { label: 'Ready', tone: 'plain' }
+    line1 = n.sizing.ok ? `${sym} · Planned: buy ${n.sizing.qty} shares on ${c.short}` : `${sym} · Plan: ${c.short}`
+    pill = { label: 'Planned', tone: 'plain' }
   } else {
     line1 = `${sym} · Watch for ${c.full}`
     if (!n.levelKnown && n.setupId === 'orb') line1 = `${sym} · Morning breakout: buy ${c.full}`
@@ -284,7 +284,7 @@ export function whyLines(input) {
   }
   if (n.sizing.ok) {
     out.push({ key: 'size', label: `Why ${n.sizing.qty} shares?`, source: 'settings',
-      text: `${price(per)} from buy to get-out × ${n.sizing.qty} shares = ${money(n.sizing.riskCents)}, inside your ${money(n.riskCents)} per trade.${n.sizing.reasons.includes('BUYING_POWER_CAPPED') ? ' Fewer shares because of buying power.' : ''}` })
+      text: `${price(per)} from entry to stop × ${n.sizing.qty} shares = ${money(n.sizing.riskCents)}, inside your ${money(n.riskCents)} per trade.${n.sizing.reasons.includes('BUYING_POWER_CAPPED') ? ' Fewer shares because of buying power.' : ''}` })
   }
   return out
 }
@@ -304,12 +304,12 @@ export function headsUp(input) {
           : 'No live price feed right now — alerts won’t fire until prices are live.'
     )
   }
-  if (n.entry && n.stop && (n.entry - n.stop) / n.entry < 0.003) notes.push(`The get-out price is very close (${(((n.entry - n.stop) / n.entry) * 100).toFixed(1)}%) — normal wiggles can reach it.`)
+  if (n.entry && n.stop && (n.entry - n.stop) / n.entry < 0.003) notes.push(`The stop price is very close (${(((n.entry - n.stop) / n.entry) * 100).toFixed(1)}%) — normal wiggles can reach it.`)
   if (n.moving) notes.push('Today’s average price moves all day, so watching isn’t available for this idea yet — check it by hand.')
   return notes
 }
 
-/** The 2:55 rule. Alerts-only today: nothing is held by TradeLoom, so the copy tells you to sell. */
+/** The 2:55 rule. Alerts-only today: nothing is held by CadenceDesk, so the copy tells you to sell. */
 export function explainCloseOut({ at, autoClose = false }) {
   return {
     line1: `${clock(at)} · Close-out time`,
@@ -321,9 +321,9 @@ export function explainCloseOut({ at, autoClose = false }) {
 /** Alert text (toasts and notifications). */
 export function alertSentence(kind, { symbol, price: px, entry, stop, goal }) {
   switch (kind) {
-    case 'trigger': return `${symbol} hit ${price(px ?? entry)} — your buy price`
-    case 'stop': return `${symbol} dropped to ${price(px ?? stop)} — time to get out`
-    case 'goal': return `${symbol} reached your goal ${price(px ?? goal)}`
+    case 'trigger': return `${symbol} hit ${price(px ?? entry)} — your entry price`
+    case 'stop': return `${symbol} dropped to ${price(px ?? stop)} — your stop`
+    case 'goal': return `${symbol} reached your target ${price(px ?? goal)}`
     case 'window_open': return `${symbol} idea window is open — watching`
     case 'window_close': return `${symbol} window closed without hitting the buy price`
     case 'stale_feed': return `${symbol} prices are delayed — not watching`

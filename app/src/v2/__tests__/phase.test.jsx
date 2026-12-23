@@ -14,7 +14,7 @@ describe('phases and the Next line', () => {
   it('says one quiet next step per phase', () => {
     expect(nextStep({ phase: 'watching' })).toBe('Copy the bracket to your broker. Log your fill once triggered.')
     expect(nextStep({ phase: 'planned', input: { entry: 141.72 } })).toMatch(/Start watching.*\$141\.72/)
-    expect(nextStep({ phase: 'in_trade', input: { stop: 140.2, goal: 144.45 } })).toMatch(/get-out \$140\.20, goal \$144\.45/)
+    expect(nextStep({ phase: 'in_trade', input: { stop: 140.2, goal: 144.45 } })).toMatch(/stop \$140\.20, target \$144\.45/)
     expect(nextStep({ phase: 'closed', event: { fills: [{ side: 'buy' }, { side: 'sell' }], checkIn: null } })).toMatch(/check-in/)
     expect(nextStep({ phase: 'planned', pastDay: true })).toBeNull()
   })
@@ -92,7 +92,7 @@ describe('trade guardrails', () => {
     render(<TradeSection event={event} input={input} day={day} actions={{ moveStop }} />)
     await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Break-even $100.00' })) })
     expect(moveStop).toHaveBeenLastCalledWith('e1', { stopPrice: 100 })
-    fireEvent.change(screen.getByLabelText('Move get-out to'), { target: { value: '98.50' } })
+    fireEvent.change(screen.getByLabelText('Move stop to'), { target: { value: '98.50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move' }))
     const dialog = screen.getByRole('alertdialog')
     expect(dialog).toHaveTextContent('puts $150 at stake (now $100)')
@@ -130,7 +130,7 @@ describe('trade guardrails', () => {
   it('says locked in instead of $0 at stake when lowering a winning stop', () => {
     const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
     render(<TradeSection event={event} input={{ ...input, stop: 104 }} day={day} actions={{ moveStop: vi.fn() }} />)
-    fireEvent.change(screen.getByLabelText('Move get-out to'), { target: { value: '101' } })
+    fireEvent.change(screen.getByLabelText('Move stop to'), { target: { value: '101' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move' }))
     expect(screen.getByRole('alertdialog')).toHaveTextContent('keeps $100 locked in (now $400 locked in)')
   })
@@ -164,14 +164,14 @@ describe('trade guardrails', () => {
   it('MoveStop alertdialog focuses Keep, closes on Escape, and restores focus to input', () => {
     const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
     render(<TradeSection event={event} input={input} day={day} actions={{ moveStop: vi.fn() }} />)
-    const stopInput = screen.getByLabelText('Move get-out to')
+    const stopInput = screen.getByLabelText('Move stop to')
     fireEvent.change(stopInput, { target: { value: '98.50' } })
     fireEvent.click(screen.getByRole('button', { name: 'Move' }))
     const keepBtn = screen.getByRole('button', { name: 'Keep $99.00' })
     expect(keepBtn).toHaveFocus()
     fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
     expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(screen.getByLabelText('Move get-out to')).toHaveFocus()
+    expect(screen.getByLabelText('Move stop to')).toHaveFocus()
   })
 })
 
@@ -292,9 +292,9 @@ describe('Report #5 safety & honest failures', () => {
 
     const plannedEvent = { ...watchingEvent, state: 'planned' }
     render(<DecisionSheet day={nearDay} event={plannedEvent} actions={{ edit: vi.fn() }} showChart={false} showReview={false} />)
-    fireEvent.change(screen.getByLabelText('Get out if it drops to'), { target: { value: '105' } })
+    fireEvent.change(screen.getByLabelText('Stop'), { target: { value: '105' } })
     const saveBtn = screen.getByRole('button', { name: 'Save changes' })
     expect(saveBtn).toBeDisabled()
-    expect(screen.getByText('Get out price must be below the buy price')).toBeInTheDocument()
+    expect(screen.getByText('Stop must be below entry')).toBeInTheDocument()
   })
 })

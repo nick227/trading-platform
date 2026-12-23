@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { useNavigate } from 'react-router-dom'
 import { usePolling, postV2, delV2 } from './api.js'
 import { UnscheduledTray } from './UnscheduledTray.jsx'
+import { PlanTradeModal } from './PlanTradeModal.jsx'
+import { nextTradingDay } from './format.js'
 import { setDisplayZone } from '../../../server/src/v2/displayTime.js'
 import { useAlerts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
@@ -63,15 +65,31 @@ export function CalendarApp() {
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
-  const [composing, setComposing] = useState(false) // "+ New idea" form open above the grid
+  const [composing, setComposing] = useState(false) // "+ Plan trade" modal open
+  const [composeStartMin, setComposeStartMin] = useState(null)
   const [ritual, setRitual] = useState(null) // L9: 'morning' | 'evening' panel above the grid
+  const [loopDismissed, setLoopDismissed] = useState(() => {
+    try { return window.localStorage?.getItem('cd_core_loop_dismissed') === '1' } catch { return false }
+  })
+  const openComposer = useCallback((startMin = null) => {
+    setComposeStartMin(startMin)
+    setComposing(true)
+  }, [])
+  const closeComposer = useCallback(() => {
+    setComposing(false)
+    setComposeStartMin(null)
+  }, [])
+  const dismissLoop = useCallback(() => {
+    setLoopDismissed(true)
+    try { window.localStorage?.setItem('cd_core_loop_dismissed', '1') } catch { /* ignore */ }
+  }, [])
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) { e.preventDefault(); setAiExpanded((x) => !x) }
       else if (e.key === 'Escape') {
         if (e.defaultPrevented) return
         if (ritual) { e.preventDefault(); setRitual(null) }
-        else if (composing) { e.preventDefault(); setComposing(false) }
+        else if (composing) { e.preventDefault(); closeComposer() }
         else if (aiExpanded) { e.preventDefault(); setAiExpanded(false) }
       }
       // L9: Alt+P opens the Pre-Market Check-In on Schedule; never while typing.
@@ -291,8 +309,7 @@ export function CalendarApp() {
     <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
-        <TopBar today={today.data} error={today.error} view={view} onView={setView} zoom={zoom} onZoom={setZoom}
-          symbol={view === 'schedule' ? filter : ticker} symbols={symbols} onSymbol={view === 'schedule' ? onFilter : setTicker}
+        <TopBar today={today.data} error={today.error} view={view} onView={setView}
           alertsError={alertsError} alertHistory={alertHistory} unreadAlerts={unreadAlerts} onOpenAlerts={clearUnread} onSelectAlert={openAlert}
           onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})} />
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
@@ -303,32 +320,59 @@ export function CalendarApp() {
             <MonthCalendar month={shownMonth} data={monthState.data?.month === shownMonth ? monthState.data : null}
               error={monthState.error} selected={session} onPick={pickDay} onMonth={setMonth} defaultMode={prefs?.defaultCalendarDots ?? 'process'} />
           )}
-          <AskAiPanel selected={selected} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
+          <AskAiPanel selected={selected} activeTicker={filter !== 'ALL' ? filter : ticker} day={dayData} session={session} expanded={aiExpanded} onToggleExpand={() => setAiExpanded((x) => !x)}
             preview={preview} onPreview={onPreview} onChanged={reloadAll} request={aiRequest} />
         </aside>
-        {view === 'schedule' && (
-          <main id="main-content" className="center" tabIndex={-1}>
-            <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
-              error={viewingToday ? today.error : day.error} zoom={zoom} symbol={filter}
-              selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
-              onShift={(d) => pickDay(d)} preview={preview}
-              headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
-                <span className="head-actions">
-                  {session === dayData.today && (
-                    <button type="button" className="btn ghost small" aria-keyshortcuts="Alt+P" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Pre-market check-in (Alt+P)</button>
-                  )}
-                  <button type="button" className="btn ghost small new-idea" aria-expanded={composing} onClick={() => setComposing(!composing)}>+ New idea</button>
-                </span>
+        {view === 'schedule' && (() => {
+          const todayFillsCount = (dayData?.events ?? []).reduce((n, ev) => n + (ev.fills?.length ?? 0), 0)
+          const showAfterHours = Boolean(viewingToday && dayData && !dayData.marketOpen && todayFillsCount === 0 && session)
+          const monthHasTrades = (monthState.data?.days ?? []).some((d) => (d.trades ?? 0) > 0 || d.realizedPnlCents != null)
+          const showCoreLoop = Boolean(!loopDismissed && dayData && todayFillsCount === 0 && !monthHasTrades)
+          const morningDone = Boolean(dayData?.ritual?.morningCompletedAt || dayData?.ritual?.morningSkippedAt)
+          const banner = (showAfterHours || showCoreLoop) ? (
+            <div className="schedule-banners">
+              {showAfterHours && (
+                <div className="after-hours-banner" role="status">
+                  <span>Market closed · </span>
+                  <button type="button" className="link-btn" onClick={() => pickDay(nextTradingDay(session))}>Plan tomorrow’s session →</button>
+                </div>
               )}
-              budget={<BudgetBar day={dayData} onWrapUp={() => setRitual('evening')} />}
-              ritual={dayData?.calendar && ritual === 'morning' ? <MorningCheckIn key={`m${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} />
-                : dayData?.calendar && ritual === 'evening' ? <CloseOutRitual key={`e${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} onSelect={setSelected} />
-                  : null}
-              tray={<UnscheduledTray key={session} day={dayData} ideas={ideas.data} actions={actions} composing={composing} onCloseCompose={() => setComposing(false)}
-                symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
-                onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />
-          </main>
-        )}
+              {showCoreLoop && (
+                <div className="core-loop-banner" role="note">
+                  <span>1. Plan trade window → 2. Watch in Live → 3. Log fill</span>
+                  <button type="button" className="btn ghost small" aria-label="Dismiss guide" onClick={dismissLoop}>×</button>
+                </div>
+              )}
+            </div>
+          ) : null
+          return (
+            <main id="main-content" className="center" tabIndex={-1}>
+              <DayGrid session={session} day={dayData} loading={!dayData && (today.loading || day.loading)}
+                error={viewingToday ? today.error : day.error} zoom={zoom} onZoom={setZoom}
+                symbol={filter} symbols={symbols} onSymbol={onFilter}
+                selectedId={selected?.id ?? null} onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
+                onShift={(d) => pickDay(d)}
+                onPickHour={dayData?.calendar && session >= (dayData?.today ?? '') ? (m) => openComposer(m) : null}
+                preview={preview}
+                banner={banner}
+                headAction={dayData?.calendar && session >= (dayData?.today ?? '') && (
+                  <span className="head-actions">
+                    {session === dayData.today && !morningDone && (
+                      <button type="button" className="btn ghost small" aria-keyshortcuts="Alt+P" aria-expanded={ritual === 'morning'} onClick={() => setRitual(ritual === 'morning' ? null : 'morning')}>Start Day</button>
+                    )}
+                    <button type="button" className="btn primary small new-idea" aria-expanded={composing} onClick={() => openComposer(null)}>+ Plan trade</button>
+                  </span>
+                )}
+                budget={<BudgetBar day={dayData} onWrapUp={() => setRitual('evening')} />}
+                ritual={dayData?.calendar && ritual === 'morning' ? <MorningCheckIn key={`m${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} />
+                  : dayData?.calendar && ritual === 'evening' ? <CloseOutRitual key={`e${session}`} day={dayData} onClose={closeRitual} onChanged={reloadAll} onSelect={setSelected} />
+                    : null}
+                tray={<UnscheduledTray key={session} day={dayData} ideas={ideas.data} actions={actions} composing={false} onCloseCompose={closeComposer}
+                  symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
+                  onPlaced={(r) => setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })} />} />
+            </main>
+          )
+        })()}
         {view === 'live' && (
           <main id="main-content" className="center" tabIndex={-1}>
             <LiveView day={dayData} ticker={ticker} onTicker={setTicker} selected={selected} actions={actions} />
@@ -336,7 +380,7 @@ export function CalendarApp() {
         )}
         {view === 'news' && (
           <main id="main-content" className="center wide" tabIndex={-1}>
-            <NewsView day={dayData} ticker={ticker} onOpenLive={openLive}
+            <NewsView day={dayData} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
               onTriage={({ symbol, eventId, headline }) => setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId })} />
           </main>
         )}
@@ -347,6 +391,24 @@ export function CalendarApp() {
           </aside>
         )}
       </div>
+      {composing && dayData?.calendar && (
+        <PlanTradeModal
+          key={`${session}:${composeStartMin ?? 'default'}`}
+          day={dayData}
+          symbols={symbols}
+          defaultSymbol={filter !== 'ALL' ? filter : ticker}
+          initialStartMin={composeStartMin}
+          onClose={closeComposer}
+          onSchedule={async (body) => {
+            const r = await postV2('/v2/events', body)
+            await reloadAll()
+            if (r?.event?.id) setSelected({ id: `event:${r.event.id}`, kind: 'planned', at: Date.now() })
+          }}
+          onSaveDraft={async (body) => {
+            await actions.createIdea(body)
+          }}
+        />
+      )}
       <DeskToastStack toasts={combinedToasts} onDismiss={dismissAnyToast} onAction={handleToastAction} />
     </div>
   )
