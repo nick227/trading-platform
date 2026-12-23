@@ -1,53 +1,41 @@
 import { useState } from 'react'
 import { BRAND } from '../config/brand.js'
-import { dollars, FEED_SENTENCE, FEED_LABEL, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
-import { budgetText } from './TopBar.jsx'
+import { dollars, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
+import { stepBackText } from './TopBar.jsx'
 import { gamePlanRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { DecisionSheet } from './DecisionSheet.jsx'
-import { dayVerdict, positionOf } from '../../../server/src/v2/explain.js'
+import { dayVerdict, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
-
-function ageText(ms) {
-  if (ms == null) return 'never'
-  if (ms < 60_000) return `${Math.round(ms / 1000)}s ago`
-  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min ago`
-  return `${Math.round(ms / 3_600_000)} h ago`
-}
-
-function PriceList({ today }) {
-  return (
-    <details className="card">
-      <summary>Live prices · {today.marketOpen ? FEED_LABEL[today.feed.overall] : 'Market closed'}</summary>
-      <p className="muted small">{today.marketOpen ? FEED_SENTENCE[today.feed.overall] : `Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days.`}</p>
-      <ul className="feed-list">
-        {today.feed.symbols.map((s) => (
-          <li key={s.symbol}>
-            <span className="sym">{s.symbol}</span>
-            <span className="px">{price(s.lastPrice)}</span>
-            <span className={`state feed-${s.state}`} title={s.slot === 'polling' ? 'Past the 30-stock live limit: checked every 15 s' : undefined}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
-            <span className="age muted small">{ageText(s.ageMs)}</span>
-          </li>
-        ))}
-      </ul>
-    </details>
-  )
-}
 
 function GamePlanRow({ row, day, onSelect, actions }) {
   const [skipping, setSkipping] = useState(false)
   const { busy, error, run } = useAction()
   const open = !isPastDay(day) && Date.parse(day.now) < Date.parse(row.end)
+  const moving = row.prediction ? MOVING_LEVEL.has(row.prediction.setupId) : false
+  const stepBack = stepBackText(day?.risk, day?.now)
+  const canWatch = Boolean(row.event?.state === 'planned' && open && !moving && !stepBack && row.event.current?.sizedQty)
+  const showBadge = row.event?.state !== 'planned'
+  const lv = row.levels ?? {}
+  const line1 = row.sizing?.ok && lv.entry != null
+    ? `${row.symbol} · ${row.sizing.qty} sh @ ${price(lv.entry)}`
+    : lv.entry != null
+      ? `${row.symbol} · Buy @ ${price(lv.entry)}`
+      : `${row.symbol} · ${row.name}`
+  const levelsText = [
+    lv.stop != null ? `Stop ${price(lv.stop)}` : null,
+    lv.goal != null ? `Target ${price(lv.goal)}` : null,
+    row.sizing?.ok ? `Risk ${dollars(row.sizing.riskCents)}${row.sizing.rewardCents != null ? ` → +${dollars(row.sizing.rewardCents)}` : ''}` : null,
+  ].filter(Boolean).join(' · ')
   const review = () => onSelect(row.event
     ? { id: `event:${row.event.id}`, kind: row.event.state }
     : { id: `idea:${row.prediction.id}`, kind: 'idea', symbol: row.symbol, prediction: row.prediction })
   return (
     <li className={`plan-row status-${row.event?.state ?? 'idea'}`}>
-      <div className="plan-main">
-        <strong>{row.copy.line1}</strong>
-        <span className="muted small">{row.copy.line2}</span>
-        <span className="muted tiny">{row.name}</span>
+      <div className="plan-main" onClick={review}>
+        <strong className="tabular-nums">{line1}</strong>
+        {levelsText && <span className="muted small tabular-nums">{levelsText}</span>}
         {(() => {
           const flags = (row.cautions ?? []).filter((c) => c.level !== 'note')
           return flags.length > 0 && (
@@ -55,8 +43,11 @@ function GamePlanRow({ row, day, onSelect, actions }) {
           )
         })()}
       </div>
-      <span className={`badge pill-${row.copy.pill.tone}`}>{row.copy.pill.label}</span>
+      {showBadge && <span className={`badge pill-${row.copy.pill.tone}`}>{row.copy.pill.label}</span>}
       <div className="plan-actions">
+        {canWatch && (
+          <button type="button" className="btn primary small" disabled={busy} onClick={() => run(() => actions.setState(row.event.id, 'watching'))}>Watch</button>
+        )}
         <button type="button" className="btn outline small" onClick={review}>Review</button>
         {!row.event && open && <button type="button" className="btn ghost small" disabled={busy} onClick={() => setSkipping((v) => !v)}>Skip</button>}
       </div>
@@ -66,7 +57,7 @@ function GamePlanRow({ row, day, onSelect, actions }) {
   )
 }
 
-/** Morning planning view: the day's proposed setups in one queue, then budget, prices and reports. */
+/** Right rail: the day's actionable queue, with one Day results link on past days or post-close with logged trades. */
 function GamePlan({ day, today, onSelect, actions }) {
   const d = day ?? today
   if (!d) return <div className="panel-empty">Loading…</div>
@@ -74,39 +65,28 @@ function GamePlan({ day, today, onSelect, actions }) {
   const rows = gamePlanRows(d)
   const ideas = rows.filter((r) => !r.event).length
   const planned = rows.length - ideas
-  const risk = d.risk
-  const verdict = d.calendar ? dayVerdict({ events: d.events ?? [], risk, sessionOver: sessionOver(d) }) : null
+  const hasLoggedTrades = (d.events ?? []).some((e) => (e.fills ?? []).length > 0)
+  const showResults = Boolean(d.calendar && (isPastDay(d) || (sessionOver(d) && hasLoggedTrades)))
   return (
     <>
       <div className="panel-head stacked">
         <h2>{viewingToday ? 'Today’s Game Plan' : `Game Plan · ${longDate(d.session)}`}</h2>
-        <span className="muted small">{rows.length ? `${ideas} idea${ideas === 1 ? '' : 's'} · ${planned} planned` : 'Nothing proposed'}</span>
+        <span className="muted small">{rows.length ? `${ideas} idea${ideas === 1 ? '' : 's'} · ${planned} planned` : 'Nothing planned yet'}</span>
       </div>
       <div className="details-body">
-        {viewingToday && d.calendar && Date.parse(d.now) >= Date.parse(d.calendar.closeAt) - 5 * 60_000 && (
-          <p className="empty-hint">Session closed. Review any logged trades below—tomorrow’s setups appear after the nightly run.</p>
-        )}
-        {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
         {!d.calendar ? <div className="card"><p>Market closed — no trading this day.</p></div>
           : rows.length === 0 ? (
             <div className="card">
-              <p>No ideas published for this day yet.</p>
-              <p className="muted small">Create a custom setup from + New idea or select another trading day from the month calendar.</p>
+              <p>No trades planned for this day yet.</p>
+              <p className="muted small">Click + Plan trade or an empty hour on the timeline to add one.</p>
             </div>
           )
             : <ul className="game-plan">{rows.map((r) => <GamePlanRow key={r.key} row={r} day={d} onSelect={onSelect} actions={actions} />)}</ul>}
-        {viewingToday && today && (
-          <div className="card">
-            <h3>Budget</h3>
-            <p>{budgetText(risk)}{risk.tradesTaken > 0 && <> · <span className={risk.realizedPnlCents >= 0 ? 'up' : 'down'}>{dollars(risk.realizedPnlCents, { signed: true })} today</span></>}</p>
-            <p className="muted small">Risk {dollars(risk.riskPerTradeCents)} per trade · stop after {dollars(risk.dailyLossLimitCents)} lost or {risk.maxConsecutiveLosses} losses in a row{risk.usingDefaults ? ' (default settings)' : ''}</p>
+        {showResults && (
+          <div className="report-links">
+            <button type="button" className="btn outline small" onClick={() => onSelect({ id: 'report:results', kind: 'report' })}>Day results</button>
           </div>
         )}
-        {viewingToday && today && <PriceList today={today} />}
-        <div className="report-links">
-          <button type="button" className="btn outline" onClick={() => onSelect({ id: 'report:summary', kind: 'report' })}>My Day Summary</button>
-          <button type="button" className="btn outline" onClick={() => onSelect({ id: 'report:ideas', kind: 'report' })}>How Ideas Did</button>
-        </div>
       </div>
     </>
   )
@@ -174,19 +154,14 @@ const CHECK_IN_LABEL = { followed: 'Followed the plan', late: 'Entered late', mo
 
 function ReportDetails({ block, day }) {
   const ideas = day?.plan.predictions.length ?? 0
-  const isIdeas = block.id === 'report:ideas'
+  const isIdeasOnly = block.id === 'report:ideas'
   const trades = (day?.events ?? []).filter((e) => e.fills?.some((f) => f.side === 'buy'))
   const verdict = day?.calendar ? dayVerdict({ events: day.events ?? [], risk: day.risk, sessionOver: sessionOver(day) }) : null
   return (
     <>
-      <div className="panel-head"><h2>{isIdeas ? 'How Ideas Did' : 'My Day Summary'}</h2></div>
+      <div className="panel-head"><h2>{isIdeasOnly ? 'Results' : 'Day results'}</h2></div>
       <div className="details-body">
-        {isIdeas ? (
-          <div className="card">
-            <p>{ideas ? `${ideas} idea${ideas === 1 ? '' : 's'} published for this day.` : 'No ideas were published for this day.'}</p>
-            <p className="muted small">Results get a Quick check at {minutesLabel(900)} {zoneLabel()} on live prices, then an Official check about {minutesLabel(920)} {zoneLabel()} on full-market data.</p>
-          </div>
-        ) : (
+        {!isIdeasOnly && (
           <>
             {verdict && <p className={`day-verdict tone-${verdict.tone}`}>{verdict.text}</p>}
             <div className="card">
@@ -210,6 +185,11 @@ function ReportDetails({ block, day }) {
             </div>
           </>
         )}
+        <div className="card">
+          <h3>Setup results</h3>
+          <p>{ideas ? `${ideas} setup${ideas === 1 ? '' : 's'} published for this day.` : 'No setups were published for this day.'}</p>
+          <p className="muted small">Results get a Quick check at {minutesLabel(900)} {zoneLabel()} on live prices, then an Official check about {minutesLabel(920)} {zoneLabel()} on full-market data.</p>
+        </div>
       </div>
     </>
   )

@@ -38,7 +38,7 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
   const { width, height } = useSize(wrap)
   const m = liveChartModel({ chart, plan, width, height, minutes, nowMs, showPath, lastPrice, fills })
   const empty = !m || m.empty
-  const describe = chart ? `${chart.symbol} price chart${plan ? `, with Goal ${price(plan.goal)}, Buy ${price(plan.entry)}, Get out ${price(plan.stop)}` : ''}` : 'Price chart'
+  const describe = chart ? `${chart.symbol} price chart${plan ? `, with Target ${price(plan.goal)}, Entry ${price(plan.entry)}, Stop ${price(plan.stop)}` : ''}` : 'Price chart'
   return (
     <div className="live-chart-wrap" ref={wrap}>
       {empty && width > 0 && (

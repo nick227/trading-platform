@@ -84,12 +84,15 @@ describe('wrap-up review', () => {
     expect(feed).toHaveTextContent('Mental stop noted · NVDA')
   })
 
-  it('the budget bar stops offering "Wrap up today" once it was skipped', () => {
-    const base = { session: '2026-12-22', today: '2026-12-22', calendar: {}, riskBudget: { dailyLossLimitCents: 25_000, remainingLossBudgetCents: 25_000 }, closeOutTimer: { wrapUp: true }, risk: {} }
-    const { rerender } = render(<BudgetBar day={{ ...base, ritual: {} }} onWrapUp={() => {}} />)
-    expect(screen.queryByRole('button', { name: 'Wrap up today' })).toBeTruthy()
+  it('the budget bar stops offering "Close Out" once it was skipped and hides when empty', () => {
+    const empty = { session: '2026-12-22', today: '2026-12-22', calendar: {}, riskBudget: { dailyLossLimitCents: 25_000, realizedLossCents: 0, openTradeRiskCents: 0, watchingRiskCents: 0, plannedRiskCents: 0 }, closeOutTimer: { wrapUp: false }, risk: {} }
+    const { container, rerender } = render(<BudgetBar day={{ ...empty, ritual: {} }} onWrapUp={() => {}} />)
+    expect(container.firstChild).toBeNull()
+    const base = { ...empty, closeOutTimer: { wrapUp: true } }
+    rerender(<BudgetBar day={{ ...base, ritual: {} }} onWrapUp={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Close Out' })).toBeTruthy()
     rerender(<BudgetBar day={{ ...base, ritual: { eveningSkippedAt: '2026-12-22T21:05:00Z' } }} onWrapUp={() => {}} />)
-    expect(screen.queryByRole('button', { name: 'Wrap up today' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Close Out' })).toBeNull()
   })
 
   it('renders the canonical AE regime tag and out-of-universe Not checked fallback on Step 2', () => {

@@ -78,7 +78,7 @@ describe('Slice A block writes', () => {
     const { event, current } = await planned(db)
     await db.alertFire.create({ data: { eventId: event.id, versionId: current.id, kind: 'trigger', price: 138.5, feed: 'iex', firedAt: new Date() } })
     const { alerts } = await listAlerts(db, { userId: U, since: new Date(Date.now() - 60_000).toISOString() })
-    expect(alerts.map((a) => a.sentence)).toEqual(['NVDA hit $138.50 — your buy price'])
+    expect(alerts.map((a) => a.sentence)).toEqual(['NVDA hit $138.50 — your entry price'])
     expect((await listAlerts(db, { userId: 'other' })).alerts).toEqual([])
   })
 })

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { brokerPill } from './brokerSync.js'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
-import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime } from './format.js'
+import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, price } from './format.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
@@ -10,7 +10,12 @@ import { CopyButton } from './alerts.jsx'
 import { VIEWS } from './urlState.js'
 import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
 
-const ZOOMS = [['day', 'Day'], ['hour', 'Hour'], ['min', 'Min']]
+function ageText(ms) {
+  if (ms == null) return 'never'
+  if (ms < 60_000) return `${Math.round(ms / 1000)}s ago`
+  if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min ago`
+  return `${Math.round(ms / 3_600_000)} h ago`
+}
 
 export function budgetText(risk) {
   if (!risk) return '—'
@@ -18,8 +23,8 @@ export function budgetText(risk) {
     return risk.lockReason === 'consecutive_losses' ? `Done for today — ${risk.maxConsecutiveLosses} losses in a row` : 'Done for today — loss budget used'
   }
   if (risk.tradesLeft === 0) return 'Done for today — that was your last trade'
-  const trades = `${risk.tradesLeft} trade${risk.tradesLeft === 1 ? '' : 's'} left`
-  return `Budget left: ${dollars(risk.lossBudgetLeftCents)} · ${trades}`
+  const trades = `${risk.tradesLeft} trade${risk.tradesLeft === 1 ? '' : 's'}`
+  return `${dollars(risk.lossBudgetLeftCents)} left · ${trades}`
 }
 
 /** "Cooldown · watching resumes at 9:02" after a losing exit, or null. */
@@ -41,11 +46,6 @@ export function TopBar({
   error,
   view = 'schedule',
   onView = () => {},
-  zoom,
-  onZoom,
-  symbol,
-  symbols,
-  onSymbol,
   alertsError = null,
   alertHistory = [],
   unreadAlerts = 0,
@@ -60,11 +60,14 @@ export function TopBar({
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
+  const [feedOpen, setFeedOpen] = useState(false)
   const [soundMutedState, setSoundMutedState] = useState(() => isSoundMuted())
   const menuWrapRef = useRef(null)
   const menuBtnRef = useRef(null)
   const alertsWrapRef = useRef(null)
   const alertsBtnRef = useRef(null)
+  const feedWrapRef = useRef(null)
+  const feedBtnRef = useRef(null)
 
   const soundMuted = typeof soundMutedProp === 'boolean' ? soundMutedProp : soundMutedState
 
@@ -85,16 +88,16 @@ export function TopBar({
 
   const risk = today?.risk
   const feed = today?.feed.overall ?? 'NO_FEED'
-  const pnl = risk?.realizedPnlCents ?? null
   const closeOut = closeOutText(today?.closeOutTimer)
   const manualFrom = `${location.pathname || '/'}${location.search || ''}`
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
 
   useEffect(() => {
-    if (!menuOpen && !alertsOpen) return undefined
+    if (!menuOpen && !alertsOpen && !feedOpen) return undefined
     const onPointerDown = (e) => {
       if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(e.target)) setMenuOpen(false)
       if (alertsOpen && alertsWrapRef.current && !alertsWrapRef.current.contains(e.target)) setAlertsOpen(false)
+      if (feedOpen && feedWrapRef.current && !feedWrapRef.current.contains(e.target)) setFeedOpen(false)
     }
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
@@ -108,6 +111,11 @@ export function TopBar({
         e.stopPropagation()
         setAlertsOpen(false)
         alertsBtnRef.current?.focus()
+      } else if (feedOpen) {
+        e.preventDefault()
+        e.stopPropagation()
+        setFeedOpen(false)
+        feedBtnRef.current?.focus()
       }
     }
     window.addEventListener('pointerdown', onPointerDown)
@@ -116,7 +124,7 @@ export function TopBar({
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [menuOpen, alertsOpen])
+  }, [menuOpen, alertsOpen, feedOpen])
 
   async function handleLogout() {
     setMenuOpen(false)
@@ -127,8 +135,15 @@ export function TopBar({
   function handleToggleAlerts() {
     const next = !alertsOpen
     setMenuOpen(false)
+    setFeedOpen(false)
     setAlertsOpen(next)
     if (next) onOpenAlerts()
+  }
+
+  function handleToggleFeed() {
+    setMenuOpen(false)
+    setAlertsOpen(false)
+    setFeedOpen((o) => !o)
   }
 
   return (
@@ -139,36 +154,65 @@ export function TopBar({
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
       </nav>
-      {view === 'schedule' && (
-        <div className="segmented" role="group" aria-label="Zoom">
-          {ZOOMS.map(([k, label]) => (
-            <button key={k} type="button" className={zoom === k ? 'on' : ''} aria-pressed={zoom === k} onClick={() => onZoom(k)}>{label}</button>
-          ))}
-        </div>
-      )}
-      <label className="select">
-        <span className="sr-only">Stock</span>
-        <select value={symbol ?? ''} onChange={(e) => onSymbol(e.target.value)} aria-label="Stock">
-          {view === 'schedule' && <option value="ALL">All Stocks</option>}
-          {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
-        </select>
-      </label>
       <div className="spacer" />
-      <div className="today-pnl">Today: <strong className={pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''}>{pnl == null ? '—' : dollars(pnl, { signed: true })}</strong></div>
       <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
       {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
       {closeOut && (
         <div className={`closeout-pill closeout-${today.closeOutTimer.level}`}>{closeOut}</div>
       )}
-      {today && !today.marketOpen && !error ? (
-        <div className="feed-pill feed-CLOSED" title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}><span className="dot" aria-hidden="true" />Market closed</div>
-      ) : (
-        <div className={`feed-pill feed-${error ? 'STALE' : feed}`} title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}>
-          <span className="dot" aria-hidden="true" />
-          <span className="feed-state">{error ? 'OFFLINE' : FEED_LABEL[feed]}</span>
-          {feedDetail && <span className="feed-detail">{feedDetail}</span>}
-        </div>
-      )}
+      <div className="topbar-popover-wrap" ref={feedWrapRef}>
+        {today && !today.marketOpen && !error ? (
+          <button
+            ref={feedBtnRef}
+            type="button"
+            className="feed-pill feed-CLOSED"
+            aria-expanded={feedOpen}
+            aria-controls="topbar-feed-prices"
+            title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}
+            onClick={handleToggleFeed}
+          >
+            <span className="dot" aria-hidden="true" />Market closed
+          </button>
+        ) : (
+          <button
+            ref={feedBtnRef}
+            type="button"
+            className={`feed-pill feed-${error ? 'STALE' : feed}`}
+            aria-expanded={feedOpen}
+            aria-controls="topbar-feed-prices"
+            title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}
+            onClick={handleToggleFeed}
+          >
+            <span className="dot" aria-hidden="true" />
+            <span className="feed-state">{error ? 'OFFLINE' : FEED_LABEL[feed]}</span>
+            {feedDetail && <span className="feed-detail">{feedDetail}</span>}
+          </button>
+        )}
+        {feedOpen && (
+          <section id="topbar-feed-prices" className="topbar-popover feed-drawer" aria-label="Live prices">
+            <div className="alert-drawer-head">
+              <strong>Live prices · {today?.marketOpen ? FEED_LABEL[feed] : 'Market closed'}</strong>
+            </div>
+            <p className="muted tiny alert-empty">
+              {today?.marketOpen
+                ? FEED_SENTENCE[feed]
+                : `Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days.`}
+            </p>
+            {(today?.feed?.symbols ?? []).length > 0 && (
+              <ul className="feed-list">
+                {today.feed.symbols.map((s) => (
+                  <li key={s.symbol}>
+                    <span className="sym">{s.symbol}</span>
+                    <span className="px">{price(s.lastPrice)}</span>
+                    <span className={`state feed-${s.state}`} title={s.slot === 'polling' ? 'Past the 30-stock live limit: checked every 15 s' : undefined}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
+                    <span className="age muted small">{ageText(s.ageMs)}</span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </section>
+        )}
+      </div>
       {(() => {
         const pill = brokerPill(today?.broker, today?.now ?? new Date())
         return pill ? (
@@ -257,7 +301,7 @@ export function TopBar({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title={user?.email}
-          onClick={() => { setAlertsOpen(false); setMenuOpen((o) => !o) }}
+          onClick={() => { setAlertsOpen(false); setFeedOpen(false); setMenuOpen((o) => !o) }}
         >
           Account <span aria-hidden="true">▾</span>
         </button>

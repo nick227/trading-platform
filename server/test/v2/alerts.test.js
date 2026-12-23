@@ -68,7 +68,7 @@ describe('price-cross checker', () => {
   })
 
   it('writes alerts as plain sentences', () => {
-    expect(alertSentence('trigger', { symbol: 'NVDA', price: 138.5 })).toBe('NVDA hit $138.50 — your buy price')
+    expect(alertSentence('trigger', { symbol: 'NVDA', price: 138.5 })).toBe('NVDA hit $138.50 — your entry price')
     expect(alertSentence('stale_feed', { symbol: 'NVDA' })).toBe('NVDA prices are delayed — not watching')
   })
 })

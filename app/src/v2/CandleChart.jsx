@@ -10,8 +10,8 @@ const PLOT_W = W - PAD.left - PAD.right
 const PRIOR_W = Math.round(PLOT_W * 0.26)
 const GAP = 8
 const LABEL_GAP = 13
-const SHORT_LABEL = { goal: 'Goal', entry: 'Buy', stop: 'Out' }
-export const LEVEL_LINES = Object.freeze([['goal', 'Goal', 'var(--emerald)'], ['entry', 'Buy if it hits', 'var(--buy)'], ['stop', 'Get out if it drops to', 'var(--coral)']])
+const SHORT_LABEL = { goal: 'Target', entry: 'Entry', stop: 'Stop' }
+export const LEVEL_LINES = Object.freeze([['goal', 'Target', 'var(--emerald)'], ['entry', 'Entry', 'var(--buy)'], ['stop', 'Stop', 'var(--coral)']])
 
 const LINES = LEVEL_LINES
 
@@ -92,7 +92,7 @@ export function CandleChart({ chart, plan, showPath, nowMs, loading, error, high
   }
   const labels = spreadLabels(m.lines.map((l) => ({ ...l })))
   const toPts = (pts) => pts.map((p) => [m.x(p.t), m.y(p.p)])
-  const describe = `${chart.symbol} price chart: yesterday and today${plan ? `, with Goal ${price(plan.goal)}, Buy if it hits ${price(plan.entry)}, Get out if it drops to ${price(plan.stop)}` : ''}${m.path ? ', and a dashed illustrative path' : ''}`
+  const describe = `${chart.symbol} price chart: yesterday and today${plan ? `, with Target ${price(plan.goal)}, Entry ${price(plan.entry)}, Stop ${price(plan.stop)}` : ''}${m.path ? ', and a dashed illustrative path' : ''}`
   return (
     <svg className="candle-chart" viewBox={`0 0 ${W} ${H}`} role="img" aria-label={describe}>
       <text x={PAD.left} y={12} className="axis-label">Yesterday</text>

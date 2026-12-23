@@ -39,20 +39,23 @@ export function BudgetBar({ day, onWrapUp }) {
   const isToday = day.session === day.today
   const wrap = isToday && !day.ritual?.eveningCompletedAt && !day.ritual?.eveningSkippedAt && (day.closeOutTimer?.wrapUp || day.risk?.locked)
   const override = day.risk?.profileRiskPerTradeCents != null
+  const hasActivity = (b.realizedLossCents ?? 0) > 0 || (b.openTradeRiskCents ?? 0) > 0 || (b.watchingRiskCents ?? 0) > 0 || (b.plannedRiskCents ?? 0) > 0
+  if (!hasActivity && !wrap && !(isToday && day.ritual?.eveningCompletedAt) && !override) return null
   return (
     <div className="budget-bar" aria-label="Risk budget">
       <div className="budget-track" role="img" aria-label={`${budgetReadout(b)}${over ? ' · over the daily limit' : ''}`}>
         {segs.map((s) => <span key={s.key} className={`seg seg-${s.key}`} style={{ width: `${s.width}%` }} title={`${s.label} ${dollars(s.cents)}`} />)}
         {over && <span className="seg-over" title="Planned past the daily limit" />}
       </div>
-      <div className="budget-line">
-        <span className="budget-readout">{budgetReadout(b)}<Gloss term="budget" /></span>
-        {note && <span className="muted tiny">{note}</span>}
-        {override && <span className="muted tiny">Risk per trade {dollars(day.risk.riskPerTradeCents)} today</span>}
-        {b.limitsConfirmed && <span className="badge pill-plain">Limits confirmed</span>}
-        {wrap && <button type="button" className="btn ghost small" onClick={onWrapUp}>Wrap up today</button>}
-        {isToday && day.ritual?.eveningCompletedAt && <span className="muted tiny">Desk closed for {longDate(day.session)}.</span>}
-      </div>
+      {(note || override || b.limitsConfirmed || wrap || (isToday && day.ritual?.eveningCompletedAt)) && (
+        <div className="budget-line">
+          {note && <span className="muted tiny">{note}</span>}
+          {override && <span className="muted tiny">Risk per trade {dollars(day.risk.riskPerTradeCents)} today</span>}
+          {b.limitsConfirmed && <span className="badge pill-plain">Limits confirmed</span>}
+          {wrap && <button type="button" className="btn ghost small" onClick={onWrapUp}>Close Out</button>}
+          {isToday && day.ritual?.eveningCompletedAt && <span className="muted tiny">Desk closed for {longDate(day.session)}.</span>}
+        </div>
+      )}
     </div>
   )
 }
@@ -78,15 +81,15 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
   const m = view.data
   const L = m?.limits
   return (
-    <section className="ritual" aria-label="Pre-market check-in">
+    <section className="ritual" aria-label="Start Day">
       <div className="ritual-head">
-        <h3>Pre-market check-in · {longDate(session)}</h3>
+        <h3>Start Day · {longDate(session)}</h3>
         <Steps step={step} labels={['Releases', 'Limits', 'Windows']} />
         <button type="button" className="btn ghost small" disabled={busy} onClick={() => save({ skip: true }).then(onClose)}>Skip for today</button>
       </div>
       {!m && (view.error ? (
         <div className="retry-row">
-          <p className="muted small">Couldn’t load the check-in.</p>
+          <p className="muted small">Couldn’t load Start Day.</p>
           <button type="button" className="btn ghost small" onClick={() => view.reload()}>Retry</button>
         </div>
       ) : <p className="muted small">Loading…</p>)}
@@ -152,7 +155,7 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
   )
 }
 
-const EXIT_LABEL = { stop: 'at your get-out', goal: 'at your goal', manual: 'by hand' }
+const EXIT_LABEL = { stop: 'at your stop', goal: 'at your target', manual: 'by hand' }
 const CHECK_IN_LABEL = { followed: 'Followed the plan', late: 'Late', moved_stop: 'Moved the stop', other: 'Other' }
 const cost = (c) => (c > 0 ? `cost ${dollars(c)}` : c < 0 ? `saved ${dollars(-c)}` : 'none')
 
@@ -194,16 +197,16 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
   })
   const skip = () => run(async () => { await postV2(`/v2/rituals/${session}/evening`, { skip: true }); await onChanged() }).then((ok) => { if (ok) onClose() })
   return (
-    <section className="ritual" aria-label="Close-out ritual">
+    <section className="ritual" aria-label="Close Out">
       <div className="ritual-head">
-        <h3>Wrap up · {longDate(session)}</h3>
+        <h3>Close Out · {longDate(session)}</h3>
         <Steps step={step} labels={['Open items', 'Review', 'Drafts']} />
         <button type="button" className="btn ghost small" disabled={busy} onClick={skip}>Skip for today</button>
         <button type="button" className="btn ghost small" onClick={onClose}>Close</button>
       </div>
       {!e && (view.error ? (
         <div className="retry-row">
-          <p className="muted small">Couldn’t load the wrap-up.</p>
+          <p className="muted small">Couldn’t load Close Out.</p>
           <button type="button" className="btn ghost small" onClick={() => view.reload()}>Retry</button>
         </div>
       ) : <p className="muted small">Loading…</p>)}
@@ -268,7 +271,7 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
           ) : <p className="small">No drafts in the tray.</p>}
           <div className="ritual-actions">
             <button type="button" className="btn ghost small" onClick={() => setStep(2)}>Back</button>
-            <button type="button" className="btn primary small" disabled={busy} onClick={finish}>Close out today</button>
+            <button type="button" className="btn primary small" disabled={busy} onClick={finish}>Close Out</button>
           </div>
         </div>
       )}
