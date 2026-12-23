@@ -32,6 +32,15 @@ export function usePolling(path, params, intervalMs) {
   return { ...state, reload }
 }
 
+/** GET from the v2 API; resolves to `data`, rejects with the server's plain message. */
+export async function getV2(path, params, opts) {
+  try {
+    return await get(path, params, opts)
+  } catch (err) {
+    throw Object.assign(new Error(err?.serverMessage ?? 'Something went wrong — try again'), { code: err?.code ?? null })
+  }
+}
+
 /** POST to the v2 API; resolves to `data`, rejects with the server's plain message. */
 export async function postV2(path, body) {
   try {

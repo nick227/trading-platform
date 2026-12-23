@@ -7,6 +7,7 @@ import { scheduledRows } from './gamePlan.js'
 import { SkipPicker, useAction } from './actionsUi.jsx'
 import { DecisionSheet } from './DecisionSheet.jsx'
 import { IdeasPanel, countIdeasForDay } from './IdeasPanel.jsx'
+import { environmentBadge, verificationBadge } from './brokerSync.js'
 import { dayVerdict, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const isPastDay = (day) => day?.session && day?.today && day.session < day.today
@@ -207,8 +208,26 @@ function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewW
   )
 }
 
-function AgendaPast({ items, weekly, reviewDays, onChangeDays, onReviewWeek, onPickSession }) {
+function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, onReviewWeek, onPickSession }) {
   const card = <WeeklyReviewCard data={weekly} reviewDays={reviewDays} onChangeDays={onChangeDays} onReviewWeek={onReviewWeek} />
+  const reminderList = reminders.length > 0 && (
+    <details className="agenda-reminders">
+      <summary className="muted tiny">Past reminders ({reminders.length})</summary>
+      <ul className="game-plan">
+        {reminders.map((r) => (
+          <li key={r.id} className="plan-row status-planned">
+            <button type="button" className="agenda-row-btn" onClick={() => onPickSession?.(r.session, r.id)}>
+              <div className="agenda-past-top">
+                <strong className="tabular-nums">{r.symbol} <span className="muted tiny">{longDate(r.session)}</span></strong>
+                <span className="muted tiny">{r.lifecycle === 'skipped' ? 'Skipped' : 'Unfilled'}</span>
+              </div>
+              {r.entryPrice != null && <span className="muted small tabular-nums">Planned {price(r.entryPrice)}</span>}
+            </button>
+          </li>
+        ))}
+      </ul>
+    </details>
+  )
   if (!items.length) {
     return (
       <>
@@ -217,6 +236,7 @@ function AgendaPast({ items, weekly, reviewDays, onChangeDays, onReviewWeek, onP
           <p>No past executions yet.</p>
           <p className="muted small">Logged fills and closed trades appear here for quick review.</p>
         </div>
+        {reminderList}
       </>
     )
   }
@@ -228,6 +248,8 @@ function AgendaPast({ items, weekly, reviewDays, onChangeDays, onReviewWeek, onP
           const pos = i.position
           const pnl = pos?.pnlCents ?? null
           const r = pos?.r != null ? `${pos.r >= 0 ? '+' : '−'}${Math.abs(pos.r).toFixed(1)}R` : null
+          const vb = verificationBadge(i)
+          const eb = environmentBadge(i.environment)
           return (
             <li key={i.id} className={`plan-row status-${i.state}`}>
               <button type="button" className="agenda-row-btn" onClick={() => onPickSession?.(i.session, i.id)}>
@@ -239,17 +261,26 @@ function AgendaPast({ items, weekly, reviewDays, onChangeDays, onReviewWeek, onP
                     </span>
                   )}
                 </div>
-                <span className="muted small tabular-nums">
-                  {pos?.sell != null
-                    ? `Bought ${price(pos.buy)} → Sold ${price(pos.sell)}`
-                    : i.entryPrice != null ? `Planned ${price(i.entryPrice)}` : i.state}
-                  {i.checkIn ? ` · ${CHECK_IN_SHORT[i.checkIn] ?? i.checkIn}` : ''}
+                <span className="muted small tabular-nums agenda-past-meta">
+                  <span>
+                    {pos?.sell != null
+                      ? `Bought ${price(pos.buy)} → Sold ${price(pos.sell)}`
+                      : i.entryPrice != null ? `Planned ${price(i.entryPrice)}` : i.state}
+                    {i.checkIn ? ` · ${CHECK_IN_SHORT[i.checkIn] ?? i.checkIn}` : ''}
+                  </span>
+                  {(vb || eb) && (
+                    <span className="source-cell">
+                      {vb && <span className={`verify-pill verify-${vb.key}`}>{vb.text}</span>}
+                      {eb && <span className={`env-pill env-${eb.key}`}>{eb.text}</span>}
+                    </span>
+                  )}
                 </span>
               </button>
             </li>
           )
         })}
       </ul>
+      {reminderList}
     </>
   )
 }
@@ -342,6 +373,7 @@ function RightRailHome({
             : (
               <AgendaPast
                 items={agenda.data?.past ?? []}
+                reminders={agenda.data?.pastReminders ?? []}
                 weekly={weekly.data}
                 reviewDays={reviewDays}
                 onChangeDays={setReviewDays}
@@ -463,6 +495,113 @@ function ReportDetails({ block, day }) {
   )
 }
 
+function PortfolioEmptyDetails() {
+  return (
+    <>
+      <div className="panel-head"><h2>Trade review</h2></div>
+      <div className="details-body">
+        <div className="card">
+          <p>Select an open position or completed trade to inspect its plan, fills, and review.</p>
+          <p className="muted small">Original recommendations, scheduled windows, recorded fills, notes, and outcomes open here.</p>
+        </div>
+      </div>
+    </>
+  )
+}
+
+function BrokerPositionDetails({ position, onOpenLive }) {
+  const eb = environmentBadge(position.environment)
+  const pnl = position.unrealizedPnlCents
+  const pnlTone = pnl == null ? '' : pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''
+  const stopLabel = position.protection === 'protected'
+    ? (position.stopPrice != null ? `Stop at ${price(position.stopPrice)}` : 'Protected')
+    : position.protection === 'partial' ? 'Partially covered stop'
+      : position.protection === 'wider' ? 'Stop wider than plan'
+        : 'No stop order detected'
+  return (
+    <>
+      <div className="panel-head stacked sheet-head">
+        <div className="sheet-title-row">
+          <h2>{position.symbol}</h2>
+          <span className="verify-pill verify-confirmed">Confirmed</span>
+        </div>
+        <span className="muted small">
+          {eb ? `${eb.text} · ` : ''}Imported from broker — no scheduled calendar event
+        </span>
+      </div>
+      <div className="details-body">
+        <div className="card">
+          <h3>Open position</h3>
+          <dl className="detail-kv tabular-nums">
+            <div><dt>Quantity</dt><dd>{position.qty}{position.side === 'short' ? ' (short)' : ''}</dd></div>
+            <div><dt>Avg. entry</dt><dd>{position.avgEntryPrice != null ? price(position.avgEntryPrice) : '—'}</dd></div>
+            <div><dt>Current price</dt><dd>{position.currentPrice != null ? price(position.currentPrice) : '—'}</dd></div>
+            <div><dt>Open P&amp;L</dt><dd className={pnlTone}>{pnl != null ? dollars(pnl, { signed: true }) : '—'}</dd></div>
+            <div><dt>Protection</dt><dd>{stopLabel}</dd></div>
+            {position.accountLabel && <div><dt>Account</dt><dd>{position.accountLabel}</dd></div>}
+          </dl>
+          {onOpenLive && (
+            <button type="button" className="btn outline small" onClick={() => onOpenLive(position.symbol)}>
+              Open in Live →
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
+function UnplannedTradeReview({ detail, onOpenLive }) {
+  const ev = detail.event
+  const pos = positionOf(ev.fills ?? [])
+  const vb = verificationBadge({ verification: detail.classification?.verification, fills: ev.fills })
+  const eb = environmentBadge(detail.classification?.environment)
+  return (
+    <>
+      <div className="panel-head stacked sheet-head">
+        <div className="sheet-title-row">
+          <h2>{ev.symbol}</h2>
+          {vb && <span className={`verify-pill verify-${vb.key}`}>{vb.text}</span>}
+        </div>
+        <span className="muted small">
+          {eb ? `${eb.text} · ` : ''}Imported from broker — no scheduled calendar event
+        </span>
+      </div>
+      <div className="details-body">
+        {pos && (
+          <div className="card">
+            <h3>{pos.closed ? 'Completed trade' : 'Open trade'}</h3>
+            <dl className="detail-kv tabular-nums">
+              <div><dt>Quantity</dt><dd>{pos.qty}</dd></div>
+              <div><dt>Avg. entry</dt><dd>{price(pos.buy)}</dd></div>
+              {pos.sell != null && <div><dt>Avg. exit</dt><dd>{price(pos.sell)}</dd></div>}
+              {pos.pnlCents != null && (
+                <div><dt>Realized P&amp;L</dt><dd className={pos.pnlCents >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents, { signed: true })}</dd></div>
+              )}
+            </dl>
+          </div>
+        )}
+        <div className="card">
+          <h3>Recorded fills</h3>
+          <ul className="summary-trades tabular-nums">
+            {(ev.fills ?? []).map((f) => (
+              <li key={f.id}>
+                <strong>{f.side === 'buy' ? 'Bought' : 'Sold'}</strong> {f.qty} @ {price(f.price)}
+                <span className="muted tiny"> · {ctTime(f.filledAt)} {zoneLabel()} · {f.source}</span>
+              </li>
+            ))}
+          </ul>
+          {onOpenLive && ev.symbol && (
+            <button type="button" className="btn outline small" onClick={() => onOpenLive(ev.symbol)}>
+              Open in Live →
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  )
+}
+
 export function DetailsPanel({
   selected,
   day,
@@ -476,6 +615,7 @@ export function DetailsPanel({
   showChart = true,
   showReview = true,
   onOpenLive = null,
+  onOpenSchedule = null,
   onPickSession = null,
   onHoverIdea = null,
   draggingId = null,
@@ -487,44 +627,85 @@ export function DetailsPanel({
   onQuickScheduleDraft = null,
   onDuplicate = null,
   onReviewWeek = null,
+  portfolioMode = false,
+  selectedBrokerPosition = null,
+  tradeDetail = null,
+  tradeDetailLoading = false,
+  tradeDetailError = null,
 }) {
   let body
-  const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
-  if (!selected) {
-    body = (
-      <RightRailHome
-        day={day}
-        today={today}
-        ideas={ideas}
-        railTab={railTab}
-        onRailTab={onRailTab}
-        onSelect={onSelect}
-        actions={actions}
-        onOpenLive={onOpenLive}
-        onPickSession={onPickSession}
-        onHoverIdea={onHoverIdea}
-        draggingId={draggingId}
-        onDragItem={onDragItem}
-        onAddIdea={onAddIdea}
-        onEditIdea={onEditIdea}
-        onQuickSchedulePrediction={onQuickSchedulePrediction}
-        onQuickPromoteCard={onQuickPromoteCard}
-        onQuickScheduleDraft={onQuickScheduleDraft}
-        onReviewWeek={onReviewWeek}
-      />
-    )
-  } else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />
-  else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} onDuplicate={onDuplicate} />
-  else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} />
-  else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
-  else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
-  else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>
+  let backLabel = '← Back to Schedule'
+  if (portfolioMode) {
+    backLabel = '← Close review'
+    if (selectedBrokerPosition) {
+      body = <BrokerPositionDetails position={selectedBrokerPosition} onOpenLive={onOpenLive} />
+    } else if (!selected) {
+      body = <PortfolioEmptyDetails />
+    } else if (tradeDetailLoading && !tradeDetail) {
+      body = <div className="panel-empty">Loading trade review…</div>
+    } else if (tradeDetailError && !tradeDetail) {
+      body = <div className="details-body"><div className="card"><p className="error small" role="alert">{tradeDetailError}</p></div></div>
+    } else if (tradeDetail?.event?.current) {
+      const detailDay = { ...(day ?? today ?? {}), session: tradeDetail.session ?? day?.session }
+      body = (
+        <DecisionSheet
+          key={`${tradeDetail.event.id}:${tradeDetail.event.current.id}`}
+          day={detailDay}
+          event={tradeDetail.event}
+          prediction={tradeDetail.prediction ?? null}
+          actions={actions}
+          focus={selected?.focus ?? null}
+          showChart={true}
+          showReview={true}
+          onOpenLive={onOpenLive}
+          onOpenSchedule={onOpenSchedule}
+          onDuplicate={onDuplicate}
+        />
+      )
+    } else if (tradeDetail?.event) {
+      body = <UnplannedTradeReview detail={tradeDetail} onOpenLive={onOpenLive} />
+    } else {
+      body = <PortfolioEmptyDetails />
+    }
+  } else {
+    const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null
+    if (!selected) {
+      body = (
+        <RightRailHome
+          day={day}
+          today={today}
+          ideas={ideas}
+          railTab={railTab}
+          onRailTab={onRailTab}
+          onSelect={onSelect}
+          actions={actions}
+          onOpenLive={onOpenLive}
+          onPickSession={onPickSession}
+          onHoverIdea={onHoverIdea}
+          draggingId={draggingId}
+          onDragItem={onDragItem}
+          onAddIdea={onAddIdea}
+          onEditIdea={onEditIdea}
+          onQuickSchedulePrediction={onQuickSchedulePrediction}
+          onQuickPromoteCard={onQuickPromoteCard}
+          onQuickScheduleDraft={onQuickScheduleDraft}
+          onReviewWeek={onReviewWeek}
+        />
+      )
+    } else if (event?.kind === 'rule') body = <SitOutDetails key={event.id} event={event} actions={actions} />
+    else if (event?.current) body = <DecisionSheet key={`${event.id}:${event.current.id}`} day={day} event={event} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} onOpenSchedule={onOpenSchedule} onDuplicate={onDuplicate} />
+    else if (selected.kind === 'idea') body = <DecisionSheet key={selected.id} day={day} prediction={selected.prediction} actions={actions} focus={selected.focus} showChart={showChart} showReview={showReview} onOpenLive={onOpenLive} />
+    else if (selected.kind === 'rule') body = <RuleDetails block={selected} />
+    else if (selected.kind === 'report') body = <ReportDetails block={selected} day={day} />
+    else body = <div className="details-body"><div className="card"><h3>{selected.title}</h3><p>{selected.subtitle}</p></div></div>
+  }
+  const hasSelection = portfolioMode ? Boolean(selected || selectedBrokerPosition) : Boolean(selected)
   return (
     <section className="panel details" aria-label="Details">
-      {selected && (
+      {hasSelection && (
         <div className="sheet-back-bar">
-          <button type="button" className="btn ghost small sheet-back-btn" aria-label="Back to Schedule" onClick={onClose}>
-            ← Back to Schedule
+          <button type="button" className="btn ghost small sheet-back-btn" aria-label={portfolioMode ? 'Close trade review' : 'Back to Schedule'} onClick={onClose}>
+            {backLabel}
           </button>
         </div>
       )}

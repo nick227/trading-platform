@@ -8,6 +8,7 @@ import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
 import { positionOf } from './position.js'
+import { LIFECYCLE, classifyTrade } from './tradeClassification.js'
 import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
@@ -224,8 +225,13 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
 const RECONNECT_WARNING_MS = 48 * 60 * 60 * 1000
 const RECONNECT_URGENT_MS = 24 * 60 * 60 * 1000
 
-const snapAccount = (snap) => (snap && (snap.equity != null || snap.buyingPower != null)
-  ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) }
+const snapAccount = (snap) => (snap && (snap.equity != null || snap.cash != null || snap.buyingPower != null)
+  ? {
+      equity: snap.equity == null ? null : Number(snap.equity),
+      cash: snap.cash == null ? null : Number(snap.cash),
+      buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower),
+      currency: snap.currency ?? 'USD',
+    }
   : null)
 
 const BROKER_CONNECTION_SELECT = Object.freeze({
@@ -408,9 +414,15 @@ export async function loadAgenda(prisma, { userId, now = new Date() }) {
   ])
   const events = windows.flat()
   const ids = events.map((e) => e.id)
-  const allFills = ids.length && prisma.tradeFill?.findMany
-    ? await prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } })
-    : []
+  const [allFills, connections] = await Promise.all([
+    ids.length && prisma.tradeFill?.findMany
+      ? prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } })
+      : [],
+    prisma.brokerConnection?.findMany
+      ? prisma.brokerConnection.findMany({ where: { userId }, select: { id: true, environment: true } })
+      : [],
+  ])
+  const connById = new Map((connections ?? []).map((c) => [c.id, c]))
   const fillsByEvent = groupBy(allFills, 'eventId')
   const items = events.map((e) => {
     const v = e.versions?.[0] ?? null
@@ -420,11 +432,15 @@ export async function loadAgenda(prisma, { userId, now = new Date() }) {
       ? Number(v.sizingInputs.riskStop)
       : (v?.stopPrice != null ? Number(v.stopPrice) : null)
     const position = positionOf(fills, entry, riskStop)
+    const cls = classifyTrade(e, fills, { connById })
     return {
       id: e.id,
       session: e.session,
       symbol: e.symbol,
       state: e.state,
+      lifecycle: cls.lifecycle,
+      verification: cls.verification,
+      environment: cls.environment,
       title: e.title ?? null,
       checkIn: e.checkIn ?? null,
       entryPrice: entry,
@@ -438,12 +454,16 @@ export async function loadAgenda(prisma, { userId, now = new Date() }) {
     }
   })
   const upcoming = items
-    .filter((i) => i.session > today)
+    .filter((i) => i.session > today && i.lifecycle === LIFECYCLE.PLANNED)
     .sort((a, b) => a.session.localeCompare(b.session) || (Date.parse(a.windowStartAt ?? 0) - Date.parse(b.windowStartAt ?? 0)))
     .slice(0, 30)
   const past = items
-    .filter((i) => i.session < today || (i.session === today && i.state === 'done' && i.fillsCount > 0))
+    .filter((i) => i.lifecycle === LIFECYCLE.CLOSED || (i.session < today && i.lifecycle === LIFECYCLE.OPEN))
     .sort((a, b) => b.session.localeCompare(a.session) || (Date.parse(b.windowStartAt ?? 0) - Date.parse(a.windowStartAt ?? 0)))
     .slice(0, 30)
-  return { today, upcoming, past }
+  const pastReminders = items
+    .filter((i) => i.session < today && !['open', 'closed'].includes(i.lifecycle))
+    .sort((a, b) => b.session.localeCompare(a.session) || (Date.parse(b.windowStartAt ?? 0) - Date.parse(a.windowStartAt ?? 0)))
+    .slice(0, 30)
+  return { today, upcoming, past, pastReminders }
 }

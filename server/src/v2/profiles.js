@@ -8,6 +8,7 @@ import {
 } from '../services/community/profileDomain.js'
 import { CommunityValidationError, CommunityForbiddenError } from '../services/community/errors.js'
 import { trackedFills } from './position.js'
+import { ENVIRONMENT, VERIFICATION, environmentOf, verificationOf } from './tradeClassification.js'
 import { reviewOf } from './review.js'
 import { classifyProcessDay, widenFigures } from './discipline.js'
 import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'
@@ -144,16 +145,18 @@ export function computeVisibleAfter(session, recapDelayMode = 'next_session') {
  */
 export function classifyTradeFillSource(fills = [], connById = new Map()) {
   const active = trackedFills(fills)
-  if (!active.length) return { fillSource: 'manual', verificationTier: 'none' }
-  const brokerFills = active.filter((f) => f.source === 'broker')
-  if (brokerFills.length === active.length) {
-    const allLive = brokerFills.every((f) => connById.get(f.brokerConnectionId)?.environment === 'alpaca_live')
-    return { fillSource: 'broker', verificationTier: allLive ? 'live_verified' : 'paper_verified' }
+  const verification = verificationOf(active)
+  if (!verification || verification === VERIFICATION.SELF_LOGGED) {
+    return { fillSource: 'manual', verificationTier: 'none' }
   }
-  if (brokerFills.length > 0) {
+  if (verification === VERIFICATION.PARTIALLY_CONFIRMED) {
     return { fillSource: 'mixed', verificationTier: 'none' }
   }
-  return { fillSource: 'manual', verificationTier: 'none' }
+  const env = environmentOf(active, connById)
+  return {
+    fillSource: 'broker',
+    verificationTier: env === ENVIRONMENT.LIVE ? 'live_verified' : 'paper_verified',
+  }
 }
 
 /**

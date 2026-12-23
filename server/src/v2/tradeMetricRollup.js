@@ -13,6 +13,7 @@
 // facts of blocks that no longer have a tracked buy (a fill reassigned away).
 import { positionOf, trackedFills } from './position.js'
 import { groupBy } from './group.js'
+import { fillSourceForMetric } from './tradeClassification.js'
 
 export const V2_EVENT_TYPE = 'v2_trade'
 export const V2_SOURCE_TYPE = 'V2_TRADE'
@@ -22,10 +23,9 @@ const num = (v) => (v == null ? null : Number(v))
 const round = (v, dp) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 10 ** dp) / 10 ** dp)
 const minutesBetween = (a, b) => Math.max(0, Math.round((new Date(b).getTime() - new Date(a).getTime()) / 60_000))
 
-/** broker over paper over manual, among the fills that count. */
+/** Strictly classifies tracked fills: 'broker' only if all are confirmed, else 'mixed' | 'paper' | 'manual'. */
 export function fillSourceOf(fills) {
-  const sources = new Set(fills.map((f) => f.source ?? 'manual'))
-  return sources.has('broker') ? 'broker' : sources.has('paper') ? 'paper' : 'manual'
+  return fillSourceForMetric(fills)
 }
 
 /**

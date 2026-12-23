@@ -8,7 +8,7 @@ import { useAction } from './actionsUi.jsx'
 import { chaseCheck } from './phase.js'
 import { budgetText, stepBackText } from './TopBar.jsx'
 import { BrokerBanner } from './BrokerBanner.jsx'
-import { syncBadge, reassignTargets, SHORT_CAVEAT, UNTRACKED_EXIT } from './brokerSync.js'
+import { syncBadge, verificationBadge, reassignTargets, SHORT_CAVEAT, UNTRACKED_EXIT } from './brokerSync.js'
 import { ctTime, zoneLabel } from './format.js'
 
 export const WIDEN_PAUSE_S = 10
@@ -208,6 +208,8 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
     <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmUndoFor(undoKey)}>{undoLabel}</button>
   ))
   const sync = syncBadge(event)
+  const verify = verificationBadge(event)
+  const showVerify = Boolean(verify && (!sync || verify.key === 'partially_confirmed'))
   const connected = Boolean(day?.broker?.connected)
   const paperOrder = (day?.broker?.paperOrders ?? []).find((o) => o.planId === event.id && Number(o.planVersion) === Number(event.current?.version)) ?? null
   const paperReady = Boolean(
@@ -219,10 +221,14 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
     && !lockBanner
     && actions?.submitPaperOrder,
   )
-  if (!canBuy && !pos && !sync) return null
+  if (!canBuy && !pos && !sync && !verify) return null
   return (
     <section id="sheet-trade" className={`card trade-card${flash === 'trade' ? ' flash' : ''}`} aria-label="Your trade">
-      <h3>Your trade{sync && <span className={`sync-badge sync-${sync.key}`}>{sync.text}</span>}</h3>
+      <h3>
+        Your trade
+        {sync && <span className={`sync-badge sync-${sync.key}`}>{sync.text}</span>}
+        {showVerify && <span className={`verify-pill verify-${verify.key}`}>{verify.text}</span>}
+      </h3>
       <BrokerBanner position={event.brokerPosition} actions={actions} />
       {(event.fills ?? []).some((f) => f.paperIsolated) && (
         <p className="muted small" role="note">Paper test fill — excluded from your live daily loss limit and trade count.</p>
