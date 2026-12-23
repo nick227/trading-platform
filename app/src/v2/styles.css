@@ -739,3 +739,12 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .reassign-fill label { display: flex; flex-direction: column; gap: 2px; }
 .manual-fills { margin: 6px 0; }
 .manual-fills summary { cursor: pointer; color: var(--muted); }
+
+/* Canonical Alpha Engine multi-session regime tag (V2_AE_OVERLAPS.md) */
+.regime-tag { display: inline-flex; align-items: center; gap: 6px; padding: 2px 7px; border: 1px solid var(--line-soft); border-radius: var(--radius-sm); background: var(--bg); color: var(--text); font-family: var(--font-mono); font-size: 11px; line-height: 1.4; white-space: nowrap; }
+.regime-tag.compact { margin-top: 3px; }
+.regime-tag .regime-dot { width: 6px; height: 6px; border-radius: var(--radius-dot); background: var(--muted); flex-shrink: 0; }
+.regime-tag-up .regime-dot { background: var(--emerald); }
+.regime-tag-warn .regime-dot { background: var(--amber); }
+.regime-tag-down .regime-dot { background: var(--coral); }
+.ritual-regime-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 6px 0; border-top: 1px solid var(--line-soft); border-bottom: 1px solid var(--line-soft); }

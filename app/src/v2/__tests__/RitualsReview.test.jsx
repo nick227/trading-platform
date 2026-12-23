@@ -75,4 +75,37 @@ describe('wrap-up review', () => {
     rerender(<BudgetBar day={{ ...base, ritual: { eveningSkippedAt: '2026-12-22T21:05:00Z' } }} onWrapUp={() => {}} />)
     expect(screen.queryByRole('button', { name: 'Wrap up today' })).toBeNull()
   })
+
+  it('renders the canonical AE regime tag and out-of-universe Not checked fallback on Step 2', () => {
+    api.data = {
+      ...EVENING,
+      regimeBackdrop: {
+        symbol: 'NVDA',
+        status: 'available',
+        label: 'Uptrend · Calm VIX',
+        detail: 'AE daily · 5d episodes n=84 · descriptive, not a forecast',
+        tone: 'up',
+        asOfSession: '2026-12-22',
+      },
+    }
+    const { rerender } = render(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByTestId('evening-regime-backdrop')).toHaveTextContent('AE multi-session backdrop (NVDA)')
+    expect(screen.getByTestId('regime-backdrop-tag')).toHaveTextContent('Uptrend · Calm VIX')
+
+    api.data = {
+      ...EVENING,
+      regimeBackdrop: {
+        symbol: 'COIN',
+        status: 'not_checked',
+        label: 'Not checked',
+        detail: 'Core 10 only · AE daily bars',
+        tone: 'neutral',
+      },
+    }
+    rerender(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    expect(screen.getByTestId('evening-regime-backdrop')).toHaveTextContent('AE multi-session backdrop (COIN)')
+    expect(screen.getByTestId('regime-backdrop-tag')).toHaveTextContent('Not checked · Core 10 only')
+    expect(screen.getByTestId('regime-backdrop-tag')).toHaveAttribute('data-status', 'not_checked')
+  })
 })
