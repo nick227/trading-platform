@@ -28,6 +28,7 @@ import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
 import { SettingsRiskPage } from './pages/SettingsRiskPage.jsx'
 import { SettingsDeskPage } from './pages/SettingsDeskPage.jsx'
+import { MemberProfilePage } from './pages/MemberProfilePage.jsx'
 import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function RootLoading() {
@@ -66,6 +67,7 @@ export function AppRoutes() {
       <Route path="/privacy" element={<PrivacyPage />} />
       <Route path="/status" element={<StatusPage />} />
       <Route path="/request-access" element={<RequestAccessPage />} />
+      <Route path="/profiles/:handle" element={<MemberProfilePage />} />
 
       {/* Auth & onboarding */}
       <Route path="/signup" element={<SignupPage />} />

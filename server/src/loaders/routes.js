@@ -29,6 +29,7 @@ import stocksRoutes from '../routes/stocks.js'
 import alphaEngineConsoleRoutes from '../routes/alphaEngineConsole.js'
 import alphaEnginePublicRoutes from '../routes/alphaEnginePublic.js'
 import v2Routes from '../routes/v2/index.js'
+import v2ProfileRoutes from '../routes/v2/profiles.js'
 import publicStatusRoutes from '../routes/publicStatusRoutes.js'
 import publicWaitlistRoutes from '../routes/publicWaitlist.js'
 import billingRoutes from '../routes/billing.js'
@@ -53,6 +54,8 @@ export default async function registerRoutes(app) {
   await app.register(publicStatusRoutes, { prefix: '/api/public/status' })
   // Public, no login: /request-access beta waitlist (rate-limited, silent on duplicates).
   await app.register(publicWaitlistRoutes, { prefix: '/api/public/waitlist' })
+  // V2 Member Profiles & Follows (public reads for public profiles; authenticated writes inside plugin).
+  await app.register(v2ProfileRoutes, { prefix: '/api/v2/profiles' })
   // Public, no login: TradeLoom's standardized strategy evidence.
   await app.register(publicStrategyRoutes, { prefix: '/api/public/strategies' })
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).
