@@ -8,8 +8,10 @@
  */
 import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
-import { isKeySyncConnection, isSchwabSyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
-import { PENDING_ACCOUNT_SYNC_STATUS, buildSchwabAuthorizeUrl, isSchwabConfigured, isSchwabEnabledForUser } from '../../v2/brokers/schwabOAuth.js'
+import { keyEnvironmentsFor } from '../../v2/brokers/connect.js'
+import { PENDING_ACCOUNT_SYNC_STATUS } from '../../v2/brokers/adapter.js'
+import { syncEligibility } from '../../v2/brokers/registry.js'
+import { buildSchwabAuthorizeUrl, isSchwabConfigured, isSchwabEnabledForUser } from '../../v2/brokers/schwabOAuth.js'
 import { syncBrokerConnection } from '../../v2/brokers/sync.js'
 import { loadHealthSummary } from '../../v2/healthSummary.js'
 
@@ -115,7 +117,9 @@ export async function syncConnection(db, userId, id, { now = new Date(), log = n
   if (row.provider === 'schwab' && row.authMode === 'oauth2' && row.status === 'active' && row.syncStatus === PENDING_ACCOUNT_SYNC_STATUS) {
     throw new ConnectionError('Pick a Schwab account before syncing.', 'ACCOUNT_REQUIRED', 409)
   }
-  if (isKeySyncConnection(row) || (isSchwabSyncConnection(row) && isSchwabEnabledForUser(userId, env))) {
+  const eligible = syncEligibility(row, { env, now, userId })
+  if (eligible.reason === 'reconnect_required') throw new ConnectionError('Reconnect Schwab to resume syncing.', 'RECONNECT_REQUIRED', 409)
+  if (eligible.ok) {
     if (row.lastSyncedAt && now.getTime() - new Date(row.lastSyncedAt).getTime() < REFRESH_MIN_MS) {
       return { ok: true, throttled: true, connection: connectionView(row, now) }
     }

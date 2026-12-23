@@ -319,6 +319,35 @@ describe('schwabOAuth', () => {
     expect(synced.ok).toBe(true)
   })
 
+  it('route POST /api/v2/broker/refresh throttles a Schwab-only user to one sync per 5 s', async () => {
+    const prevEnv = Object.fromEntries(Object.keys(ENV).map((k) => [k, process.env[k]]))
+    Object.assign(process.env, ENV)
+    const app = Fastify({ logger: false })
+    await app.register(cookie)
+    await app.register(jwt, { secret: 'test', cookie: { cookieName: 'access_token', signed: false } })
+    await registerRoutes(app)
+    await app.ready()
+    const fetchSpy = vi.fn(async () => jsonRes({}))
+    vi.stubGlobal('fetch', fetchSpy)
+    try {
+      const real = Date.now()
+      await db.brokerConnection.create({ data: { id: 'bcn_only', userId: 'usr_s1', provider: 'schwab', authMode: 'oauth2', environment: 'schwab_live', status: 'active',
+        syncStatus: 'ok', lastSyncedAt: new Date(real - 2_000), refreshExpiresAt: new Date(real + 48 * 3600_000) } })
+      const headers = { authorization: `Bearer ${sessionToken(app, 'usr_s1')}` }
+      const res = await app.inject({ method: 'POST', url: '/api/v2/broker/refresh', headers })
+      expect(res.statusCode).toBe(200)
+      expect(res.json().data).toEqual({ throttled: true, results: [] })
+      expect(fetchSpy).not.toHaveBeenCalled()
+    } finally {
+      vi.unstubAllGlobals()
+      await app.close()
+      for (const [k, v] of Object.entries(prevEnv)) {
+        if (v === undefined) delete process.env[k]
+        else process.env[k] = v
+      }
+    }
+  })
+
   it('route /oauth/schwab/callback redirects on success/error and never logs secrets', async () => {
     const prevEnv = {
       SCHWAB_OAUTH_CLIENT_ID: process.env.SCHWAB_OAUTH_CLIENT_ID,

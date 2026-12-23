@@ -6,9 +6,10 @@ import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
 import { knownSymbol } from './symbols.js'
 import { loadRiskProfile } from './settings.js'
+import { DeskError } from './deskError.js'
 
-export class EventError extends Error {
-  constructor(message, code, statusCode = 400, reasons = null) { super(message); this.code = code; this.statusCode = statusCode; this.reasons = reasons }
+export class EventError extends DeskError {
+  constructor(message, code, statusCode = 400, reasons = null) { super(message, code, statusCode, { reasons: reasons ?? undefined }); this.reasons = reasons }
 }
 
 const LEVEL_KEYS = ['entryPrice', 'stopPrice', 'goalPrice']

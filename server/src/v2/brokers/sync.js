@@ -11,8 +11,7 @@
 import { simulationSessionDateAt } from '../../execution/simulation/calendar.js'
 import { logAdminAction } from '../../services/adminService.js'
 import { BrokerReadError } from './adapter.js'
-import { adapterForConnection, isKeySyncConnection, isSchwabSyncConnection } from './connect.js'
-import { isSchwabEnabledForUser } from './schwabOAuth.js'
+import { adapterForConnection, syncEligibility, SYNC_CONNECTION_WHERE, SYNC_ELIGIBILITY_SELECT } from './registry.js'
 import { matchFill, openShortQty } from './match.js'
 import { protectionOf, guardStep, GUARD_KINDS } from './guard.js'
 import { sessionStart } from './cadence.js'
@@ -143,17 +142,18 @@ export async function runGuard(prisma, { connection, positions, openOrders, now 
 /**
  * Syncs one connection. Returns { ok, skipped?, imported, sessions, alerts, error? }. Never throws for broker or
  * credential failures: they land on the row as a short code (syncStatus 'error', lastError).
+ * Eligibility (registry.syncEligibility) is checked first, whoever calls: a connection that isn't syncable, isn't
+ * enabled for its user (the Schwab allowlist) or needs reconnecting is skipped untouched, `makeAdapter` or not.
+ * skipped: busy_or_inactive | not_enabled | reconnect_required.
  */
 export async function syncBrokerConnection(prisma, connectionId, { now = new Date(), log = console, onFire = null, env = process.env, fetchImpl = globalThis.fetch, makeAdapter = null } = {}) {
+  const row = await prisma.brokerConnection.findUnique({ where: { id: connectionId } })
+  const eligible = row ? syncEligibility(row, { env, now }) : { ok: false, reason: 'not_syncable' }
+  if (!eligible.ok) return { ok: false, skipped: eligible.reason === 'not_syncable' ? 'busy_or_inactive' : eligible.reason, imported: 0 }
   const claimed = await prisma.brokerConnection.updateMany({
     where: {
       id: connectionId,
-      status: 'active',
-      syncStatus: { notIn: ['legacy', 'pending_account'] },
-      OR: [
-        { provider: 'alpaca', authMode: 'api_key' },
-        { provider: 'schwab', authMode: 'oauth2' },
-      ],
+      ...SYNC_CONNECTION_WHERE,
       AND: [{ OR: [{ syncLeaseUntil: null }, { syncLeaseUntil: { lt: now } }] }],
     },
     data: { syncLeaseUntil: new Date(now.getTime() + LEASE_MS), syncStatus: 'syncing' },
@@ -199,16 +199,20 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
   }
 }
 
-/** POST /api/v2/broker/refresh and /api/connections/:id/sync: syncs the user's active sync connections now. */
-export async function refreshUserConnections(prisma, userId, opts = {}) {
+/** The user's connections that may sync now (registry.syncEligibility), with lastSyncedAt for the refresh throttle. */
+export async function syncableConnections(prisma, userId, { env = process.env, now = new Date() } = {}) {
   const rows = await prisma.brokerConnection.findMany({
-    where: { userId, status: 'active', syncStatus: { notIn: ['legacy', 'pending_account'] } },
-    select: { id: true, provider: true, authMode: true, status: true, syncStatus: true },
+    where: { userId, ...SYNC_CONNECTION_WHERE },
+    select: { ...SYNC_ELIGIBILITY_SELECT, lastSyncedAt: true },
   })
-  const env = opts.env ?? process.env
-  const eligible = rows.filter((r) => isKeySyncConnection(r) || (isSchwabSyncConnection(r) && (isSchwabEnabledForUser(userId, env) || Boolean(opts.makeAdapter))))
+  return rows.filter((r) => syncEligibility(r, { env, now }).ok)
+}
+
+/** POST /api/v2/broker/refresh: syncs the user's eligible connections now. */
+export async function refreshUserConnections(prisma, userId, opts = {}) {
+  const rows = await syncableConnections(prisma, userId, { env: opts.env ?? process.env, now: opts.now ?? new Date() })
   const out = []
-  for (const r of eligible) out.push({ id: r.id, ...(await syncBrokerConnection(prisma, r.id, opts)) })
+  for (const r of rows) out.push({ id: r.id, ...(await syncBrokerConnection(prisma, r.id, opts)) })
   return out
 }
 

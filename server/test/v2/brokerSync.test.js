@@ -6,7 +6,8 @@ import { matchFill } from '../../src/v2/brokers/match.js'
 import { protectionOf, guardStep, guardBanner, GUARD } from '../../src/v2/brokers/guard.js'
 import { syncDue } from '../../src/v2/brokers/cadence.js'
 import { syncBrokerConnection, reassignBrokerFill, markMentalStop } from '../../src/v2/brokers/sync.js'
-import { connectAlpacaKeys, adapterFor, BrokerConnectError } from '../../src/v2/brokers/connect.js'
+import { connectAlpacaKeys, BrokerConnectError } from '../../src/v2/brokers/connect.js'
+import { alpacaKeyAdapter } from '../../src/v2/brokers/registry.js'
 import { recordFill, undoLastFill } from '../../src/v2/fills.js'
 import { loadDay } from '../../src/v2/dayView.js'
 import { processMonth } from '../../src/v2/processMonth.js'
@@ -109,7 +110,7 @@ describe('connecting Alpaca keys', () => {
     await connectAlpacaKeys(db, { userId: U, apiKey: 'k', apiSecret: 's', environment: 'alpaca_live', makeAdapter: () => account, env: { V2_BROKER_LIVE_READ_USER_IDS: `other, ${U}` } })
     expect(db.brokerConnection.rows[0].environment).toBe('alpaca_live')
     // A stored live connection stops working the moment the user leaves the allowlist.
-    expect(() => adapterFor(db.brokerConnection.rows[0], { env: {} })).toThrow('live_read_not_allowed')
+    expect(() => alpacaKeyAdapter(db.brokerConnection.rows[0], { env: {} })).toThrow('live_read_not_allowed')
   })
 })
 

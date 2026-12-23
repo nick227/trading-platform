@@ -1,5 +1,6 @@
 /**
- * Connecting a broker for read-only fill sync, and building the adapter for a stored connection.
+ * Connecting a broker for read-only fill sync (Alpaca keys). Which stored connections sync, and their read
+ * adapters, live in registry.js.
  *
  * Slice 1 accepts Alpaca API keys for PAPER accounts only. Alpaca keys can trade (there is no read-only key
  * scope), so live keys are refused unless the user is on V2_BROKER_LIVE_READ_USER_IDS (off by default; for the
@@ -7,11 +8,9 @@
  * (AES-256-GCM, utils/encryption.js), and never returned, logged or written to an audit row.
  */
 import { randomUUID } from 'node:crypto'
-import { encrypt, decrypt } from '../../utils/encryption.js'
+import { encrypt } from '../../utils/encryption.js'
 import { BrokerReadError } from './adapter.js'
 import { createAlpacaReadAdapter } from './alpacaRead.js'
-import { createSchwabReadAdapter } from './schwabRead.js'
-import { ensureFreshSchwabAccessToken } from './schwabOAuth.js'
 
 export const KEY_ENVIRONMENTS = Object.freeze(['alpaca_paper', 'alpaca_live'])
 
@@ -27,41 +26,6 @@ export function liveReadAllowed(userId, env = process.env) {
 
 export function keyEnvironmentsFor(userId, env = process.env) {
   return liveReadAllowed(userId, env) ? [...KEY_ENVIRONMENTS] : ['alpaca_paper']
-}
-
-/** A stored connection the sync loop reads: Alpaca API keys, active. */
-// Rows that predate Slice 1 (old TradeLoom key connections) are marked syncStatus 'legacy' by the migration and are
-// never synced until the user connects the account again from Settings → Connections.
-export const LEGACY_SYNC_STATUS = 'legacy'
-export const PENDING_ACCOUNT_SYNC_STATUS = 'pending_account'
-export const isKeySyncConnection = (row) => row?.provider === 'alpaca' && (row.authMode ?? 'api_key') === 'api_key' && row.status === 'active'
-  && row.syncStatus !== LEGACY_SYNC_STATUS
-export const isSchwabSyncConnection = (row) => row?.provider === 'schwab' && row?.authMode === 'oauth2' && row?.status === 'active'
-  && row?.syncStatus !== LEGACY_SYNC_STATUS && row?.syncStatus !== PENDING_ACCOUNT_SYNC_STATUS
-export const isSyncConnection = (row) => isKeySyncConnection(row) || isSchwabSyncConnection(row)
-
-/** The read adapter for a stored connection (decrypts its keys). Refuses live without the allowlist. */
-export function adapterFor(connection, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
-  if (!isKeySyncConnection(connection)) throw new BrokerReadError('not_a_sync_connection')
-  if (connection.environment === 'alpaca_live' && !liveReadAllowed(connection.userId, env)) throw new BrokerReadError('live_read_not_allowed')
-  let apiKey; let apiSecret
-  try {
-    apiKey = decrypt(connection.encryptedApiKey)
-    apiSecret = decrypt(connection.encryptedApiSecret)
-  } catch {
-    throw new BrokerReadError('credentials_unreadable', { credential: true })
-  }
-  return createAlpacaReadAdapter({ apiKey, apiSecret, environment: connection.environment, fetchImpl })
-}
-
-/** Async read adapter builder supporting both Alpaca API-key sync and Schwab OAuth2 sync (with token refresh). */
-export async function adapterForConnection(db, connection, { env = process.env, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
-  if (isKeySyncConnection(connection)) return adapterFor(connection, { env, fetchImpl })
-  if (isSchwabSyncConnection(connection)) {
-    const accessToken = await ensureFreshSchwabAccessToken(db, connection, { env, fetchImpl, now })
-    return createSchwabReadAdapter({ accessToken, accountHash: connection.externalAccountId, fetchImpl })
-  }
-  throw new BrokerReadError('not_a_sync_connection')
 }
 
 /**

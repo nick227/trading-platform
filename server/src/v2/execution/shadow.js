@@ -10,9 +10,11 @@ import { canAddExposure } from '../risk.js'
 import { loadExposure } from '../ledger.js'
 import { loadRiskProfile } from '../settings.js'
 import { simulationSession, simulationSessionDateAt } from '../../execution/simulation/calendar.js'
+import { DeskError } from '../deskError.js'
 
-export class ExecutionRefusal extends Error {
-  constructor(reason, detail = {}) { super(reason); this.code = reason; this.reason = reason; this.detail = detail }
+/** A refused execution intent: HTTP 409 with { detail } (the figures or reason behind it). */
+export class ExecutionRefusal extends DeskError {
+  constructor(reason, detail = {}) { super(reason, reason, 409, { detail: detail ?? undefined }); this.reason = reason; this.detail = detail }
 }
 
 // ── per-user serialization ───────────────────────────────────────────────────────────────────────────────────

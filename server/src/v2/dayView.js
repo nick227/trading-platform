@@ -14,7 +14,8 @@ import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
-import { isSchwabEnabledForUser, PENDING_ACCOUNT_SYNC_STATUS, SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
+import { isSchwabEnabledForUser, SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
+import { LEGACY_SYNC_STATUS, PENDING_ACCOUNT_SYNC_STATUS } from './brokers/adapter.js'
 import { executionMode } from './execution/ExecutionAdapter.js'
 import { paperOrderView } from './execution/paper.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
@@ -239,12 +240,13 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
   }
   const [alpacaConn, schwabConn] = await Promise.all([
     prisma.brokerConnection.findFirst({
-      where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } },
+      // Display, not sync: pending_account rows are included so the desk can ask for the account (registry.js decides syncing).
+      where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: LEGACY_SYNC_STATUS } },
       select,
       orderBy: { createdAt: 'desc' },
     }),
     prisma.brokerConnection.findFirst({
-      where: { userId, status: 'active', provider: 'schwab', authMode: 'oauth2', syncStatus: { not: 'legacy' } },
+      where: { userId, status: 'active', provider: 'schwab', authMode: 'oauth2', syncStatus: { not: LEGACY_SYNC_STATUS } },
       select,
       orderBy: { createdAt: 'desc' },
     }),

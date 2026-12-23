@@ -1,13 +1,14 @@
 // Read-only broker sync loop (CadenceDesk Slice 1). Off unless V2_BROKER_SYNC_ENABLED=true.
 //
-// Every few seconds it asks each active Alpaca key connection whether it is due (server/src/v2/brokers/cadence.js:
+// Every few seconds it asks each connection the provider registry lets sync (server/src/v2/brokers/registry.js: the
+// same eligibility as the API, including the per-user Schwab allowlist) whether it is due (server/src/v2/brokers/cadence.js:
 // 15 s while hot, 60 s otherwise in market hours, one pre-open and one post-close sweep) and syncs the due ones one at
 // a time. Isolated by design: it never touches worker/src/broker (clientCache), queues/orderWorker or
 // simulationConfig, which hand back the internal simulator in simulated mode, and it opens no stream connection,
 // so the v2 IEX feed keeps Alpaca's single market-data socket.
 import { syncDue } from '../../../server/src/v2/brokers/cadence.js'
 import { syncBrokerConnection } from '../../../server/src/v2/brokers/sync.js'
-import { isSchwabConfigured, SCHWAB_TERMINAL_REFRESH_ERRORS } from '../../../server/src/v2/brokers/schwabOAuth.js'
+import { SYNC_CONNECTION_WHERE, SYNC_ELIGIBILITY_SELECT, syncEligibility } from '../../../server/src/v2/brokers/registry.js'
 import { simulationSessionDateAt } from '../../../server/src/execution/simulation/calendar.js'
 
 export const isEnabled = (env = process.env) => String(env.V2_BROKER_SYNC_ENABLED ?? '').toLowerCase() === 'true'
@@ -36,24 +37,14 @@ export function createBrokerSyncLoop({ prisma, log = console, now = () => new Da
     const at = now()
     try {
       const rows = await prisma.brokerConnection.findMany({
-        where: {
-          status: 'active',
-          syncStatus: { notIn: ['legacy', 'pending_account'] },
-          OR: [
-            { provider: 'alpaca', authMode: 'api_key' },
-            { provider: 'schwab', authMode: 'oauth2' },
-          ],
-        },
-        select: { id: true, userId: true, provider: true, authMode: true, lastSyncedAt: true, lastError: true, refreshExpiresAt: true },
+        where: SYNC_CONNECTION_WHERE,
+        select: { ...SYNC_ELIGIBILITY_SELECT, lastSyncedAt: true },
       })
       health.connections = rows.length
       const session = simulationSessionDateAt(at)
       for (const c of rows) {
-        if (c.provider === 'schwab') {
-          if (SCHWAB_TERMINAL_REFRESH_ERRORS.includes(c.lastError)) continue
-          if (c.refreshExpiresAt && new Date(c.refreshExpiresAt).getTime() <= at.getTime()) continue
-          if (sync === syncBrokerConnection && !isSchwabConfigured(env)) continue
-        }
+        // Not enabled for its user (Schwab allowlist) or needs reconnecting: skipped, whichever `sync` is injected.
+        if (!syncEligibility(c, { env, now: at }).ok) continue
         if ((backoffUntil.get(c.id) ?? 0) > at.getTime()) continue
         const { due, reason } = syncDue({ lastSyncedAt: c.lastSyncedAt, hot: await isHot(c, session), now: at, session })
         if (!due) continue

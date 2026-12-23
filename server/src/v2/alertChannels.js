@@ -7,6 +7,7 @@
  * characters ever leave the server.
  */
 import { encrypt, decrypt } from '../utils/encryption.js'
+import { DeskError } from './deskError.js'
 
 /** Alert kinds that go to channels at all. window_open / window_close stay in the desk only. */
 export const DISPATCH_KINDS = Object.freeze(['trigger', 'stop', 'goal', 'close_out_warning', 'close_out', 'stale_feed'])
@@ -14,8 +15,8 @@ export const DISPATCH_KINDS = Object.freeze(['trigger', 'stop', 'goal', 'close_o
 export const WEBHOOK_DEFAULT_KINDS = Object.freeze(DISPATCH_KINDS.filter((k) => k !== 'stale_feed'))
 export const PUSH_KINDS = DISPATCH_KINDS
 
-export class AlertChannelError extends Error {
-  constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
+export class AlertChannelError extends DeskError {
+  constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message, code, statusCode) }
 }
 const bad = (message, code = 'BAD_REQUEST') => new AlertChannelError(message, code, 400)
 
