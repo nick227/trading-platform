@@ -54,6 +54,7 @@ export function TopBar({
   onBrokerRefresh = null,
   aiOpen = false,
   onToggleAi = null,
+  onExpandRail = null,
   soundMuted: soundMutedProp,
   onToggleSound = null,
 }) {
@@ -181,6 +182,9 @@ export function TopBar({
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
       </nav>
+      {onExpandRail && (
+        <button type="button" className="btn ghost small rail-toggle-btn" aria-label="Expand sidebar" title="Show sidebar" onClick={onExpandRail}>Sidebar</button>
+      )}
       <div className="spacer" />
       <div className="topbar-popover-wrap" ref={riskWrapRef}>
         <button

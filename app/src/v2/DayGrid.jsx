@@ -53,6 +53,7 @@ export function DayGrid({
   banner = null,
   budget = null,
   ritual = null,
+  leftAction = null,
   calendarPopover = null,
   ideasCount = 0,
   onScheduleNew = null,
@@ -145,6 +146,7 @@ export function DayGrid({
     <section className="panel day" aria-label="Trading day">
       <div className="panel-head day-toolbar">
         <div className="day-date-nav">
+          {leftAction}
           <button type="button" className="nav-arrow" aria-label="Previous day" disabled={!session} onClick={() => onShift(shiftDay(session, -1))}>←</button>
           <div className="day-date-popover-wrap" ref={calWrapRef}>
             {calendarPopover ? (
