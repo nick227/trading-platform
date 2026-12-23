@@ -9,7 +9,7 @@
 import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
 import { isKeySyncConnection, isSchwabSyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
-import { buildSchwabAuthorizeUrl, isSchwabConfigured } from '../../v2/brokers/schwabOAuth.js'
+import { PENDING_ACCOUNT_SYNC_STATUS, buildSchwabAuthorizeUrl, isSchwabConfigured, isSchwabEnabledForUser } from '../../v2/brokers/schwabOAuth.js'
 import { syncBrokerConnection } from '../../v2/brokers/sync.js'
 import { loadHealthSummary } from '../../v2/healthSummary.js'
 
@@ -25,8 +25,10 @@ export class ConnectionError extends Error {
   constructor(message, code, statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
 }
 
-// Providers stay disabled until partner OAuth credentials are configured in the environment.
-export const providerEnabled = (id, env = process.env) => (id === 'schwab' ? isSchwabConfigured(env) : false)
+// Providers stay disabled until partner OAuth credentials are configured (and allowlisted for dogfooding).
+export const providerEnabled = (id, env = process.env, userId = null) => (
+  id === 'schwab' ? (userId ? isSchwabEnabledForUser(userId, env) : isSchwabConfigured(env)) : false
+)
 
 /** Hook for the BYO-quotes slice: close this user's live stream for the connection. No per-user streams exist yet. */
 export async function closeUserStream(_userId, _connectionId) {
@@ -60,16 +62,22 @@ export function connectionView(row, now = new Date()) {
     disconnectedAt: iso(row.disconnectedAt),
     revokedAt: iso(row.revokedAt),
     createdAt: iso(row.createdAt),
+    accountLabel: snap?.accountLabel ?? snap?.accountNumberMasked ?? null,
+    accountHash: schwabSync && row.syncStatus !== PENDING_ACCOUNT_SYNC_STATUS ? (row.externalAccountId ?? null) : null,
+    needsAccountSelection: schwabSync && row.status === 'active' && row.syncStatus === PENDING_ACCOUNT_SYNC_STATUS,
+    accounts: schwabSync && Array.isArray(snap?.availableAccounts) ? snap.availableAccounts : [],
     sync: (keySync || schwabSync) ? {
       status: row.syncStatus ?? 'idle', lastSyncedAt: iso(row.lastSyncedAt), lastError: row.lastError ?? null,
-      account: snap ? { equity: num(snap.equity), buyingPower: num(snap.buyingPower), cash: num(snap.cash), currency: snap.currency ?? 'USD', at: snap.at ?? null } : null,
+      account: snap && (snap.equity != null || snap.buyingPower != null || snap.cash != null)
+        ? { equity: num(snap.equity), buyingPower: num(snap.buyingPower), cash: num(snap.cash), currency: snap.currency ?? 'USD', at: snap.at ?? null }
+        : null,
     } : null,
   }
 }
 
 // Explicit select: encrypted columns are never read for listing.
 const SAFE_SELECT = {
-  id: true, provider: true, authMode: true, environment: true, status: true, scopes: true, accessExpiresAt: true,
+  id: true, provider: true, authMode: true, environment: true, externalAccountId: true, status: true, scopes: true, accessExpiresAt: true,
   refreshExpiresAt: true, lastVerifiedAt: true, disconnectedAt: true, revokedAt: true, createdAt: true,
   syncStatus: true, lastSyncedAt: true, lastError: true, accountSnapshot: true,
 }
@@ -78,20 +86,20 @@ export async function listConnections(db, userId, { now = new Date(), env = proc
   const rows = await db.brokerConnection.findMany({ where: { userId }, select: SAFE_SELECT, orderBy: { createdAt: 'desc' } })
   return {
     connections: rows.map((r) => connectionView(r, now)),
-    providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, kind: p.kind, enabled: providerEnabled(id, env) })),
+    providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, kind: p.kind, enabled: providerEnabled(id, env, userId) })),
     // Read-only fill sync with pasted API keys: paper always; live only for allowlisted users (off by default).
     keySync: { alpaca: { enabled: true, environments: keyEnvironmentsFor(userId, env) } },
     health: await loadHealthSummary(db, userId, { now, env }),
   }
 }
 
-export async function startConnection(provider, { userId = null, env = process.env, now = new Date() } = {}) {
+export async function startConnection(provider, { userId = null, env = process.env, now = new Date(), returnTo = '/settings/connections' } = {}) {
   if (!PROVIDERS[provider]) throw new ConnectionError('Unknown provider.', 'UNKNOWN_PROVIDER', 404)
-  if (provider === 'schwab' && isSchwabConfigured(env) && userId) {
-    const { authorizeUrl } = buildSchwabAuthorizeUrl({ userId, env, now })
+  if (provider === 'schwab' && isSchwabEnabledForUser(userId, env) && userId) {
+    const { authorizeUrl } = buildSchwabAuthorizeUrl({ userId, env, now, returnTo })
     return { provider: 'schwab', enabled: true, authorizeUrl }
   }
-  return { provider, enabled: providerEnabled(provider, env), authorizeUrl: null }
+  return { provider, enabled: providerEnabled(provider, env, userId), authorizeUrl: null }
 }
 
 async function ownConnection(db, userId, id) {
@@ -104,7 +112,10 @@ async function ownConnection(db, userId, id) {
 export const REFRESH_MIN_MS = 5_000
 export async function syncConnection(db, userId, id, { now = new Date(), log = null, env = process.env, sync = syncBrokerConnection } = {}) {
   const row = await ownConnection(db, userId, id)
-  if (isKeySyncConnection(row) || (isSchwabSyncConnection(row) && isSchwabConfigured(env))) {
+  if (row.provider === 'schwab' && row.authMode === 'oauth2' && row.status === 'active' && row.syncStatus === PENDING_ACCOUNT_SYNC_STATUS) {
+    throw new ConnectionError('Pick a Schwab account before syncing.', 'ACCOUNT_REQUIRED', 409)
+  }
+  if (isKeySyncConnection(row) || (isSchwabSyncConnection(row) && isSchwabEnabledForUser(userId, env))) {
     if (row.lastSyncedAt && now.getTime() - new Date(row.lastSyncedAt).getTime() < REFRESH_MIN_MS) {
       return { ok: true, throttled: true, connection: connectionView(row, now) }
     }

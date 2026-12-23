@@ -213,7 +213,9 @@ export function PlanTradeModal({
 
   const canSchedule = Boolean(targetSession && targetSession >= todayStr && win.start && win.end && (!sizing || sizing.ok))
   const resolvedSymbol = v.symbol === OTHER ? other.trim().toUpperCase() : (v.symbol || symbols[0] || '')
-  const alpacaConnected = Boolean(day?.broker?.connected)
+  const alpacaConnected = Boolean(day?.broker?.alpaca?.connected ?? (day?.broker?.connected && day?.broker?.provider !== 'schwab'))
+  const schwabConnected = Boolean(day?.broker?.schwab?.connected)
+  const schwabConfigured = Boolean(day?.broker?.schwab?.configured)
   const modalTitle = isIdeaMode
     ? 'Add idea'
     : isSystemFork || isDraftEdit
@@ -389,9 +391,21 @@ export function PlanTradeModal({
               <input type="radio" name="exec-route" value="schwab" disabled aria-label="Route to Schwab (disabled in beta)" />
               <span>
                 <strong>Charles Schwab</strong>
-                <small className="muted">Commercial OAuth pending · live order routing disabled in beta</small>
+                <small className="muted">
+                  {schwabConnected
+                    ? 'Fill sync connected · live order routing disabled in beta'
+                    : schwabConfigured
+                      ? 'Read-only fill sync ready · live order routing disabled in beta'
+                      : 'Commercial OAuth pending · live order routing disabled in beta'}
+                  {(schwabConnected || schwabConfigured) && (
+                    <>
+                      {' · '}
+                      <Link to="/settings/connections" onClick={onClose}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
+                    </>
+                  )}
+                </small>
               </span>
-              <span className="badge pill-muted">Soon</span>
+              <span className="badge pill-muted">{schwabConnected || schwabConfigured ? 'Beta' : 'Soon'}</span>
             </div>
           </fieldset>
 

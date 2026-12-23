@@ -2,11 +2,14 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TopBar } from '../TopBar.jsx'
-import { brokerPill } from '../brokerSync.js'
+import { brokerPill, syncBadge } from '../brokerSync.js'
+import { PlanTradeModal } from '../PlanTradeModal.jsx'
+import { DetailsPanel } from '../DetailsPanel.jsx'
 import { SettingsConnectionsPage } from '../../pages/SettingsConnectionsPage.jsx'
 
 const mockListConnections = vi.fn()
 const mockStartConnectionOAuth = vi.fn()
+const mockSelectConnectionAccount = vi.fn()
 const mockSyncConnectionNow = vi.fn()
 const mockRevokeConnection = vi.fn()
 const mockConnectAlpacaKeys = vi.fn()
@@ -14,6 +17,7 @@ const mockConnectAlpacaKeys = vi.fn()
 vi.mock('../../api/shellClient.js', () => ({
   listConnections: (...args) => mockListConnections(...args),
   startConnectionOAuth: (...args) => mockStartConnectionOAuth(...args),
+  selectConnectionAccount: (...args) => mockSelectConnectionAccount(...args),
   syncConnectionNow: (...args) => mockSyncConnectionNow(...args),
   revokeConnection: (...args) => mockRevokeConnection(...args),
   connectAlpacaKeys: (...args) => mockConnectAlpacaKeys(...args),
@@ -36,7 +40,7 @@ describe('Schwab UI', () => {
     vi.clearAllMocks()
   })
 
-  it('brokerPill formats Schwab label cleanly', () => {
+  it('brokerPill and syncBadge distinguish Schwab from Alpaca', () => {
     const pill = brokerPill({
       connected: true,
       provider: 'schwab',
@@ -45,6 +49,52 @@ describe('Schwab UI', () => {
       positions: [],
     }, new Date('2026-12-22T15:00:00.000Z'))
     expect(pill.text).toBe('Schwab · 30s ago')
+    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Synced from Schwab')
+    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Synced from Alpaca')
+    expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Synced from Alpaca')
+  })
+
+  it('PlanTradeModal checks provider === alpaca and DetailsPanel removes false disclaimer when connected', () => {
+    const schwabDay = {
+      ...BASE_DAY,
+      today: '2026-12-22',
+      session: '2026-12-22',
+      watchlist: ['NVDA'],
+      calendar: { openAt: '2026-12-22T14:30:00.000Z', closeAt: '2026-12-22T21:00:00.000Z' },
+      events: [],
+      plan: { predictions: [] },
+      broker: {
+        connected: true,
+        provider: 'schwab',
+        positions: [],
+        alpaca: { connected: false },
+        schwab: { connected: true, configured: true },
+      },
+    }
+    const { unmount } = render(
+      <MemoryRouter>
+        <PlanTradeModal day={schwabDay} session="2026-12-22" onSchedule={vi.fn()} onSaveDraft={vi.fn()} onClose={vi.fn()} />
+      </MemoryRouter>,
+    )
+    expect(screen.getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
+    expect(screen.getByText(/Connect paper sync/)).toBeInTheDocument()
+    expect(screen.getByText(/Fill sync connected/)).toBeInTheDocument()
+    unmount()
+
+    render(
+      <MemoryRouter>
+        <DetailsPanel
+          selected={{ id: 'report:day', kind: 'report' }}
+          day={schwabDay}
+          today={schwabDay}
+          onSelect={() => {}}
+          onClose={() => {}}
+          actions={{}}
+        />
+      </MemoryRouter>,
+    )
+    expect(screen.queryByText(/does not connect to your brokerage account/i)).toBeNull()
+    expect(screen.getByText(/synced broker fills/i)).toBeInTheDocument()
   })
 
   it('TopBar shows pending, ready, and connected Schwab states with Routing disabled', () => {
@@ -136,5 +186,70 @@ describe('Schwab UI', () => {
       </MemoryRouter>,
     )
     expect(await screen.findByText('Schwab sign-in session did not match. Please try connecting again.')).toBeInTheDocument()
+  })
+
+  it('SettingsConnectionsPage puts Schwab & Alpaca first, tucks Coming later, and supports multi-account picker', async () => {
+    mockListConnections.mockResolvedValue({
+      connections: [
+        {
+          id: 'bcn_multi',
+          provider: 'schwab',
+          kind: 'sync',
+          authMode: 'oauth2',
+          status: 'active',
+          needsAccountSelection: true,
+          accountHash: null,
+          accountLabel: null,
+          accounts: [
+            { hashValue: 'HASH_MAIN', masked: '••••3334', accountType: 'MARGIN', label: 'Margin · ••••3334' },
+            { hashValue: 'HASH_ROTH', masked: '••••7778', accountType: 'ROTH_IRA', label: 'Roth IRA · ••••7778' },
+          ],
+          sync: { status: 'pending_account', lastSyncedAt: null, lastError: null, account: null },
+        },
+      ],
+      providers: [{ id: 'schwab', kind: 'sync', enabled: true }],
+      keySync: { alpaca: { enabled: true, environments: ['alpaca_paper'] } },
+      health: null,
+    })
+    mockSelectConnectionAccount.mockResolvedValue({
+      connections: [
+        {
+          id: 'bcn_multi',
+          provider: 'schwab',
+          kind: 'sync',
+          authMode: 'oauth2',
+          status: 'active',
+          needsAccountSelection: false,
+          accountHash: 'HASH_ROTH',
+          accountLabel: 'Roth IRA · ••••7778',
+          accounts: [
+            { hashValue: 'HASH_MAIN', masked: '••••3334', accountType: 'MARGIN', label: 'Margin · ••••3334' },
+            { hashValue: 'HASH_ROTH', masked: '••••7778', accountType: 'ROTH_IRA', label: 'Roth IRA · ••••7778' },
+          ],
+          sync: { status: 'idle', lastSyncedAt: null, lastError: null, account: { equity: 18000, buyingPower: 18000 } },
+        },
+      ],
+      providers: [{ id: 'schwab', kind: 'sync', enabled: true }],
+      keySync: { alpaca: { enabled: true, environments: ['alpaca_paper'] } },
+      health: null,
+    })
+
+    render(
+      <MemoryRouter initialEntries={['/settings/connections?schwab=select_account&connectionId=bcn_multi']}>
+        <SettingsConnectionsPage />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('Schwab authorized — pick which trading account CadenceDesk should sync.')).toBeInTheDocument()
+    const picker = screen.getByRole('form', { name: 'Choose Schwab account' })
+    fireEvent.click(within(picker).getByRole('radio', { name: 'Roth IRA · ••••7778' }))
+    fireEvent.click(within(picker).getByRole('button', { name: 'Use selected account' }))
+    expect(mockSelectConnectionAccount).toHaveBeenCalledWith('bcn_multi', 'HASH_ROTH')
+    expect(await screen.findByText('Schwab syncing Roth IRA · ••••7778.')).toBeInTheDocument()
+
+    // Coming later disclosure starts collapsed
+    const disclosure = screen.getByText(/Coming later/i).closest('details')
+    expect(disclosure).not.toHaveAttribute('open')
+    expect(within(disclosure).getByText('Tradier Partner OAuth')).toBeInTheDocument()
+    expect(within(disclosure).getByText('SnapTrade (20+ retail brokers)')).toBeInTheDocument()
   })
 })

@@ -2,7 +2,7 @@
 import prisma from '../loaders/prisma.js'
 import { ConnectionError, disconnectConnection, listConnections, startConnection, syncConnection } from '../services/shell/connections.js'
 import { BrokerConnectError, connectAlpacaKeys } from '../v2/brokers/connect.js'
-import { completeSchwabOAuth } from '../v2/brokers/schwabOAuth.js'
+import { completeSchwabOAuth, selectSchwabAccount } from '../v2/brokers/schwabOAuth.js'
 
 export default async function connectionRoutes(fastify) {
   const fail = (reply, err) => {
@@ -36,9 +36,12 @@ export default async function connectionRoutes(fastify) {
       return reply.redirect(`/settings/connections?schwab=error&reason=${encodeURIComponent(String(error).slice(0, 48))}`)
     }
     try {
-      const { id, rotated } = await completeSchwabOAuth(prisma, { userId: request.user.id, code, state })
-      request.log.info({ userId: request.user.id, connectionId: id, rotated }, 'schwab_oauth_connected') // ids only
-      return reply.redirect('/settings/connections?schwab=connected')
+      const { id, rotated, needsAccountSelection, returnTo } = await completeSchwabOAuth(prisma, { userId: request.user.id, code, state })
+      request.log.info({ userId: request.user.id, connectionId: id, rotated, needsAccountSelection }, 'schwab_oauth_connected') // ids only
+      if (needsAccountSelection) {
+        return reply.redirect(`/settings/connections?schwab=select_account&connectionId=${encodeURIComponent(id)}`)
+      }
+      return reply.redirect(`${returnTo}?schwab=connected`)
     } catch (err) {
       if (err instanceof BrokerConnectError) {
         return reply.redirect(`/settings/connections?schwab=error&reason=${encodeURIComponent(String(err.code).toLowerCase())}`)
@@ -47,8 +50,28 @@ export default async function connectionRoutes(fastify) {
     }
   })
 
+  fastify.post('/:id/account', {
+    schema: { body: { type: 'object', required: ['accountHash'], additionalProperties: false, properties: {
+      accountHash: { type: 'string', minLength: 1, maxLength: 128 },
+    } } },
+  }, async (request, reply) => {
+    try {
+      await selectSchwabAccount(prisma, { userId: request.user.id, connectionId: request.params.id, accountHash: request.body.accountHash })
+      request.log.info({ userId: request.user.id, connectionId: request.params.id }, 'schwab_account_selected') // ids only
+      return await listConnections(prisma, request.user.id)
+    } catch (err) {
+      if (err instanceof BrokerConnectError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
+      throw err
+    }
+  })
+
   fastify.post('/:provider/start', async (request, reply) => {
-    try { return await startConnection(request.params.provider, { userId: request.user.id }) } catch (err) { return fail(reply, err) }
+    try {
+      return await startConnection(request.params.provider, {
+        userId: request.user.id,
+        returnTo: request.body?.returnTo,
+      })
+    } catch (err) { return fail(reply, err) }
   })
 
   fastify.post('/:id/sync', async (request, reply) => {

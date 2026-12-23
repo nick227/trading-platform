@@ -33,10 +33,11 @@ export function keyEnvironmentsFor(userId, env = process.env) {
 // Rows that predate Slice 1 (old TradeLoom key connections) are marked syncStatus 'legacy' by the migration and are
 // never synced until the user connects the account again from Settings → Connections.
 export const LEGACY_SYNC_STATUS = 'legacy'
+export const PENDING_ACCOUNT_SYNC_STATUS = 'pending_account'
 export const isKeySyncConnection = (row) => row?.provider === 'alpaca' && (row.authMode ?? 'api_key') === 'api_key' && row.status === 'active'
   && row.syncStatus !== LEGACY_SYNC_STATUS
 export const isSchwabSyncConnection = (row) => row?.provider === 'schwab' && row?.authMode === 'oauth2' && row?.status === 'active'
-  && row?.syncStatus !== LEGACY_SYNC_STATUS
+  && row?.syncStatus !== LEGACY_SYNC_STATUS && row?.syncStatus !== PENDING_ACCOUNT_SYNC_STATUS
 export const isSyncConnection = (row) => isKeySyncConnection(row) || isSchwabSyncConnection(row)
 
 /** The read adapter for a stored connection (decrypts its keys). Refuses live without the allowlist. */

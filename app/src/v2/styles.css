@@ -926,6 +926,8 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .ai-drawer-shell.wide { width: min(560px, calc(100vw - 32px)); }
 .ai-drawer-shell > .panel.ai { flex: 1 1 auto; height: 100%; border-color: var(--line-control); }
 .sample-mode-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px; border-bottom: 1px solid var(--line); background: var(--panel-2); font-size: 12.5px; color: var(--text); }
+.schwab-reconnect-banner { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 6px 20px; border-bottom: 1px solid var(--line); border-left: 3px solid var(--amber); background: var(--panel-2); font-size: 12.5px; color: var(--text); }
+.schwab-reconnect-actions { display: inline-flex; align-items: center; gap: 6px; }
 .your-day-strip { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 8px; padding: 8px 16px; border-bottom: 1px solid var(--line-soft); background: var(--panel-2); font-size: 13px; }
 .your-day-text { color: var(--text); font-variant-numeric: tabular-nums; }
 .your-day-actions { display: inline-flex; flex-wrap: wrap; align-items: center; gap: 6px; }

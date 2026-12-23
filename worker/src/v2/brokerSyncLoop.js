@@ -7,6 +7,7 @@
 // so the v2 IEX feed keeps Alpaca's single market-data socket.
 import { syncDue } from '../../../server/src/v2/brokers/cadence.js'
 import { syncBrokerConnection } from '../../../server/src/v2/brokers/sync.js'
+import { isSchwabConfigured, SCHWAB_TERMINAL_REFRESH_ERRORS } from '../../../server/src/v2/brokers/schwabOAuth.js'
 import { simulationSessionDateAt } from '../../../server/src/execution/simulation/calendar.js'
 
 export const isEnabled = (env = process.env) => String(env.V2_BROKER_SYNC_ENABLED ?? '').toLowerCase() === 'true'
@@ -14,7 +15,7 @@ export const CREDENTIAL_BACKOFF_MS = 15 * 60_000
 export const ERROR_BACKOFF_MS = 60_000
 
 export function createBrokerSyncLoop({ prisma, log = console, now = () => new Date(), tickMs = 5_000, sync = syncBrokerConnection,
-  onFire = null, setTimer = setInterval, clearTimer = clearInterval }) {
+  onFire = null, env = process.env, setTimer = setInterval, clearTimer = clearInterval }) {
   const health = { connections: 0, synced: 0, imported: 0, errors: 0, lastTickAt: null, lastError: null }
   const backoffUntil = new Map() // connectionId -> ms; failed connections wait before the next attempt
   let timer = null
@@ -35,16 +36,28 @@ export function createBrokerSyncLoop({ prisma, log = console, now = () => new Da
     const at = now()
     try {
       const rows = await prisma.brokerConnection.findMany({
-        where: { status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } },
-        select: { id: true, userId: true, lastSyncedAt: true },
+        where: {
+          status: 'active',
+          syncStatus: { notIn: ['legacy', 'pending_account'] },
+          OR: [
+            { provider: 'alpaca', authMode: 'api_key' },
+            { provider: 'schwab', authMode: 'oauth2' },
+          ],
+        },
+        select: { id: true, userId: true, provider: true, authMode: true, lastSyncedAt: true, lastError: true, refreshExpiresAt: true },
       })
       health.connections = rows.length
       const session = simulationSessionDateAt(at)
       for (const c of rows) {
+        if (c.provider === 'schwab') {
+          if (SCHWAB_TERMINAL_REFRESH_ERRORS.includes(c.lastError)) continue
+          if (c.refreshExpiresAt && new Date(c.refreshExpiresAt).getTime() <= at.getTime()) continue
+          if (sync === syncBrokerConnection && !isSchwabConfigured(env)) continue
+        }
         if ((backoffUntil.get(c.id) ?? 0) > at.getTime()) continue
         const { due, reason } = syncDue({ lastSyncedAt: c.lastSyncedAt, hot: await isHot(c, session), now: at, session })
         if (!due) continue
-        const r = await sync(prisma, c.id, { now: at, log, onFire })
+        const r = await sync(prisma, c.id, { now: at, log, onFire, env })
         if (r.skipped) continue
         if (r.ok) {
           health.synced += 1

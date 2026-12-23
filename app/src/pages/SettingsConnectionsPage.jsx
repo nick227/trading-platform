@@ -3,6 +3,7 @@ import { useSearchParams } from 'react-router-dom'
 import {
   listConnections,
   startConnectionOAuth,
+  selectConnectionAccount,
   syncConnectionNow,
   revokeConnection,
   connectAlpacaKeys,
@@ -13,36 +14,41 @@ import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { SyncFeedHealthCard } from './settings/SyncFeedHealthCard.jsx'
 import './settings/SyncFeedHealthCard.css'
 
-const QUOTE_PROVIDERS = [
+const SCHWAB_PROVIDER = {
+  id: 'schwab',
+  name: 'Charles Schwab',
+  note: 'Read-only fill, position, and stop-order sync via OAuth. Refresh tokens expire every 7 days and require a quick reconnect.',
+}
+
+const COMING_LATER_PROVIDERS = [
   {
     id: 'tradier',
     name: 'Tradier Partner OAuth',
-    note: 'Primary beta path. Requires an active, funded Tradier account for isolated real-time US equity quotes.',
+    note: 'Isolated real-time US equity quotes. Requires an active, funded Tradier account.',
+    allowSync: false,
   },
   {
     id: 'alpaca',
     name: 'Alpaca OAuth',
-    note: 'Alpaca allows one active data stream per account. Running another streaming app at the same time can disconnect quotes here.',
+    note: 'Isolated live quotes. Alpaca allows one active data stream per account.',
+    allowSync: false,
   },
-]
-
-const SYNC_PROVIDERS = [
   {
     id: 'snaptrade',
     name: 'SnapTrade (20+ retail brokers)',
-    note: 'Read-only order and fill sync. Syncs daily, at session close, or when you click Refresh now.',
-  },
-  {
-    id: 'schwab',
-    name: 'Charles Schwab Commercial OAuth',
-    note: 'Enabled after commercial approval. Refresh tokens expire every 7 days and require a quick reconnect.',
+    note: 'Read-only order and fill sync across additional retail brokers.',
+    allowSync: true,
   },
 ]
 
 const ENV_LABEL = { alpaca_paper: 'Paper', alpaca_live: 'Live (read-only, allowlisted)' }
 const SYNC_STATE = {
-  idle: ['Waiting for first sync', 'muted'], syncing: ['Syncing…', 'muted'], ok: ['Synced', 'green'],
-  error: ['Sync error', 'red'], legacy: ['Connected before sync — reconnect to start', 'amber'],
+  idle: ['Waiting for first sync', 'muted'],
+  syncing: ['Syncing…', 'muted'],
+  ok: ['Synced', 'green'],
+  pending_account: ['Select account', 'amber'],
+  error: ['Sync error', 'red'],
+  legacy: ['Connected before sync — reconnect to start', 'amber'],
 }
 const usd = (n) => (n == null ? '—' : n.toLocaleString('en-US', { style: 'currency', currency: 'USD', maximumFractionDigits: 0 }))
 const when = (iso) => (iso ? new Date(iso).toLocaleString([], { hour: 'numeric', minute: '2-digit', month: 'short', day: 'numeric' }) : 'never')
@@ -140,10 +146,76 @@ const SCHWAB_OAUTH_ERROR = {
   expired_state: 'Schwab sign-in session expired. Please try connecting again.',
   invalid_code: 'Schwab did not return an authorization code.',
   schwab_not_configured: 'Schwab OAuth credentials are not configured in this environment.',
+  schwab_not_allowed: 'Schwab OAuth is restricted to allowlisted accounts in this environment.',
   token_exchange_failed: 'Could not complete token exchange with Schwab. Please try again.',
   account_lookup_failed: 'Schwab denied read access to the account.',
   no_schwab_account: 'No Schwab trading accounts were found for that login.',
   broker_unreachable: 'Could not reach Schwab to verify the account. Please try again.',
+}
+
+function SchwabAccountPicker({ conn, busy, onSelect }) {
+  const accounts = Array.isArray(conn?.accounts) ? conn.accounts : []
+  const [selectedHash, setSelectedHash] = useState(() => conn?.accountHash ?? accounts[0]?.hashValue ?? '')
+  if (!accounts.length) return null
+  if (conn.needsAccountSelection) {
+    return (
+      <form
+        className="cd-stack-3"
+        aria-label="Choose Schwab account"
+        onSubmit={(e) => {
+          e.preventDefault()
+          if (selectedHash) onSelect(conn, selectedHash)
+        }}
+      >
+        <p className="cd-small">Choose which Schwab account CadenceDesk should sync:</p>
+        <div className="cd-stack-2">
+          {accounts.map((a) => (
+            <label key={a.hashValue} className="cd-row">
+              <input
+                type="radio"
+                name={`schwab-account-${conn.id}`}
+                value={a.hashValue}
+                checked={selectedHash === a.hashValue}
+                onChange={() => setSelectedHash(a.hashValue)}
+              />
+              <span>{a.label}</span>
+            </label>
+          ))}
+        </div>
+        <div>
+          <button type="submit" className="cd-btn cd-btn-primary cd-btn-sm" disabled={busy || !selectedHash}>
+            {busy ? 'Saving…' : 'Use selected account'}
+          </button>
+        </div>
+      </form>
+    )
+  }
+  if (accounts.length <= 1) return null
+  return (
+    <div className="cd-row-wrap">
+      <label className="cd-row">
+        <span className="cd-small cd-muted">Account</span>
+        <select
+          className="cd-input"
+          aria-label="Switch Schwab account"
+          value={selectedHash}
+          onChange={(e) => setSelectedHash(e.target.value)}
+        >
+          {accounts.map((a) => (
+            <option key={a.hashValue} value={a.hashValue}>{a.label}</option>
+          ))}
+        </select>
+      </label>
+      <button
+        type="button"
+        className="cd-btn cd-btn-secondary cd-btn-sm"
+        disabled={busy || !selectedHash || selectedHash === conn.accountHash}
+        onClick={() => onSelect(conn, selectedHash)}
+      >
+        Switch
+      </button>
+    </div>
+  )
 }
 
 export function SettingsConnectionsPage() {
@@ -152,7 +224,13 @@ export function SettingsConnectionsPage() {
   const { data, loading, error: loadError, reload, setData } = useShellQuery(listConnections)
   const initialSchwabStatus = searchParams.get('schwab')
   const initialSchwabReason = searchParams.get('reason') ?? ''
-  const [message, setMessage] = useState(() => (initialSchwabStatus === 'connected' ? 'Schwab connected for read-only fill sync.' : null))
+  const [message, setMessage] = useState(() => (
+    initialSchwabStatus === 'connected'
+      ? 'Schwab connected for read-only fill sync.'
+      : initialSchwabStatus === 'select_account'
+        ? 'Schwab authorized — pick which trading account CadenceDesk should sync.'
+        : null
+  ))
   const [error, setError] = useState(() => (initialSchwabStatus === 'error'
     ? (SCHWAB_OAUTH_ERROR[initialSchwabReason] ?? `Schwab connection could not be completed${initialSchwabReason ? ` (${initialSchwabReason})` : ''}.`)
     : null))
@@ -163,6 +241,7 @@ export function SettingsConnectionsPage() {
     const next = new URLSearchParams(searchParams)
     next.delete('schwab')
     next.delete('reason')
+    next.delete('connectionId')
     setSearchParams(next, { replace: true })
   }, [searchParams, setSearchParams])
 
@@ -223,10 +302,28 @@ export function SettingsConnectionsPage() {
     }
   }
 
+  async function onSelectAccount(conn, accountHash) {
+    setBusyId(conn.id)
+    setMessage(null)
+    setError(null)
+    try {
+      const res = await selectConnectionAccount(conn.id, accountHash)
+      if (res?.connections) setData(res)
+      else await reload()
+      const chosen = (res?.connections ?? []).find((c) => c.id === conn.id)
+      setMessage(`Schwab syncing ${chosen?.accountLabel ?? 'selected account'}.`)
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setBusyId(null)
+    }
+  }
+
   function renderProvider(provider, allowSync) {
     const conn = byProvider(provider.id)
     const providerMeta = (data?.providers ?? []).find((p) => p.id === provider.id)
     const enabled = Boolean(providerMeta?.enabled)
+    const needsAccount = Boolean(conn?.needsAccountSelection)
     const expiring = conn?.provider === 'schwab' && isExpiringSoon(conn.refreshExpiresAt)
     const syncMeta = conn?.sync ?? null
     const [syncLabel, syncTone] = syncMeta ? (SYNC_STATE[syncMeta.status] ?? SYNC_STATE.idle) : [null, null]
@@ -236,15 +333,18 @@ export function SettingsConnectionsPage() {
           <div className="cd-row">
             <strong>{provider.name}</strong>
             <StatusBadge
-              state={loading ? 'Loading…' : loadError && !data ? 'Unavailable' : conn ? 'Connected' : 'Not connected'}
-              tone={loading ? 'muted' : loadError && !data ? 'red' : conn ? 'green' : 'muted'}
+              state={loading ? 'Loading…' : loadError && !data ? 'Unavailable' : needsAccount ? 'Select account' : conn ? 'Connected' : 'Not connected'}
+              tone={loading ? 'muted' : loadError && !data ? 'red' : needsAccount ? 'amber' : conn ? 'green' : 'muted'}
             />
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
           {!loading && !conn && provider.id === 'schwab' && !enabled && (
             <p className="cd-small cd-muted">Commercial OAuth credentials pending in this environment.</p>
           )}
-          {syncMeta && (
+          {conn?.accountLabel && !needsAccount && (
+            <p className="cd-small">Active account: <strong>{conn.accountLabel}</strong></p>
+          )}
+          {syncMeta && !needsAccount && (
             <div className="cd-stack-2">
               <div className="cd-row-wrap">
                 <StatusBadge state={syncLabel} tone={syncTone} />
@@ -256,6 +356,9 @@ export function SettingsConnectionsPage() {
               )}
             </div>
           )}
+          {conn?.provider === 'schwab' && (
+            <SchwabAccountPicker conn={conn} busy={busyId === conn.id} onSelect={onSelectAccount} />
+          )}
           {expiring && (
             <FeedbackNote tone="amber">
               Schwab refresh token expires within 48 hours ({conn.refreshExpiresAt}). Reconnect to keep fill sync active.
@@ -265,7 +368,7 @@ export function SettingsConnectionsPage() {
         <div className="cd-row-wrap">
           {!loading && !(loadError && !data) && (conn ? (
             <>
-              {allowSync && (
+              {allowSync && !needsAccount && (
                 <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === conn.id} onClick={() => onSync(conn)}>
                   Refresh now
                 </button>
@@ -295,14 +398,13 @@ export function SettingsConnectionsPage() {
         <PageHeader
           eyebrow="Settings"
           title="Connections"
-          description="Optional per-user brokerage connections for isolated live quotes and read-only fill sync."
+          description="Optional per-user brokerage connections for read-only fill sync and stop monitoring."
           containerClassName="cd-stack-2"
         />
 
         <div className="cd-note cd-stack-2">
           <p>Read-only access in version 1. CadenceDesk places, modifies and cancels no orders.</p>
           <p>We never see or store your broker password. OAuth tokens are encrypted at rest and isolated to your account.</p>
-          <p>Quotes from your connection are never pooled or shared with other users.</p>
         </div>
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
@@ -317,17 +419,19 @@ export function SettingsConnectionsPage() {
 
         <SyncFeedHealthCard health={data?.health} loading={loading} />
 
-        <section className="cd-section cd-stack-2" aria-labelledby="quotes-heading">
-          <h2 id="quotes-heading" className="cd-section-title">Live quotes (isolated per user)</h2>
-          {QUOTE_PROVIDERS.map((p) => renderProvider(p, false))}
-        </section>
-
         <section className="cd-section cd-stack-2" aria-labelledby="sync-heading">
-          <h2 id="sync-heading" className="cd-section-title">Read-only fill sync</h2>
+          <h2 id="sync-heading" className="cd-section-title">Broker connections (read-only fill sync)</h2>
+          {renderProvider(SCHWAB_PROVIDER, true)}
           {!loading && data && <AlpacaKeySync connections={connections} environments={keyEnvironments} busyId={busyId} onSync={onSync} onRevoke={onRevoke}
             onConnected={(res) => (res?.connections ? setData(res) : reload())} setError={setError} setMessage={setMessage} />}
-          {SYNC_PROVIDERS.map((p) => renderProvider(p, true))}
         </section>
+
+        <details className="cd-section cd-stack-2">
+          <summary className="cd-section-title">Coming later — live quotes &amp; additional brokers</summary>
+          <div className="cd-stack-2">
+            {COMING_LATER_PROVIDERS.map((p) => renderProvider(p, p.allowSync))}
+          </div>
+        </details>
       </div>
     </SettingsLayout>
   )
