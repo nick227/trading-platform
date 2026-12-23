@@ -903,6 +903,14 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .lane-area.is-drop-active { outline: 1px dashed var(--line-control); outline-offset: -2px; }
 .block-drop-preview { position: absolute; left: 2px; width: calc(100% - 4px); border: 1.5px dashed var(--emerald); background: var(--emerald-bg); border-radius: var(--radius); padding: 4px 8px; display: flex; align-items: center; gap: 8px; pointer-events: none; z-index: 6; color: var(--text); font-size: 12px; font-weight: 600; overflow: hidden; }
 .block-drop-preview span { color: var(--muted); font-weight: 500; font-variant-numeric: tabular-nums; }
+.block-track.is-resizable { z-index: 2; pointer-events: none; }
+.block-track.is-resizing { opacity: 0.45; }
+.resize-handle { position: absolute; left: 16%; width: 68%; height: 9px; padding: 0; border: 0; background: transparent; pointer-events: auto; cursor: ns-resize; display: flex; align-items: center; justify-content: center; border-radius: var(--radius); touch-action: none; }
+.resize-handle::after { content: ''; width: 28px; height: 3px; border-radius: 999px; background: var(--line-control); opacity: 0.55; transition: opacity 120ms ease, background 120ms ease; }
+.resize-handle:hover::after, .resize-handle:focus-visible::after, .block-track.is-resizing .resize-handle::after { background: var(--emerald); opacity: 1; }
+.resize-handle:focus-visible { outline: 1px solid var(--emerald); outline-offset: 1px; }
+.resize-handle-start { top: -5px; }
+.resize-handle-end { bottom: -5px; }
 
 /* Live Monitoring clarity & direct-action plan strip — tokens only */
 .ticker-tab-state { font-size: 10px; font-weight: 600; letter-spacing: 0.02em; text-transform: uppercase; color: var(--muted); }

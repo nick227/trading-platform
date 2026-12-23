@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react'
 import { buildBlocks } from './blocks.js'
 import { previewTarget } from './askAi.js'
-import { DRAG_MIME, clampDragWindow, ctMinutesToSessionIso, yToCtMinutes } from './dragMath.js'
+import { DRAG_MIME, SNAP_MIN, clampDragWindow, clampResizeWindow, ctMinutesToSessionIso, formatDurationShort, yToCtMinutes } from './dragMath.js'
 import { zoneLabel, ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
@@ -66,6 +66,8 @@ export function DayGrid({
   const calWrapRef = useRef(null)
   const [fit, setFit] = useState(1)
   const [dropPreview, setDropPreview] = useState(null)
+  const [resizeState, setResizeState] = useState(null)
+  const resizeStateRef = useRef(null)
   const [calOpen, setCalOpen] = useState(false)
   const now = useNow()
   useEffect(() => {
@@ -117,6 +119,82 @@ export function DayGrid({
       minEndMin,
     })
   }
+
+  const commitResize = (st) => {
+    if (!st || (st.start === st.origStart && st.end === st.origEnd) || !day?.session) return
+    const windowStartAt = ctMinutesToSessionIso(day.session, st.start, day)
+    const windowEndAt = ctMinutesToSessionIso(day.session, st.end, day)
+    if (!windowStartAt || !windowEndAt) return
+    onRescheduleBlock?.(st.event, { startMin: st.start, endMin: st.end, windowStartAt, windowEndAt, action: 'resize' })
+  }
+
+  const nudgeResize = (b, edge, deltaMin) => {
+    if (!day?.session) return
+    const minEndMin = isToday && nowMin != null ? nowMin + 5 : null
+    const targetMin = (edge === 'start' ? b.windowStart : b.windowEnd) + deltaMin
+    const next = clampResizeWindow({
+      edge,
+      targetMin,
+      origStart: b.windowStart,
+      origEnd: b.windowEnd,
+      sessionStartMin: sessionStart,
+      closeOutMin,
+      minEndMin,
+    })
+    commitResize({ event: b.event, start: next.start, end: next.end, origStart: b.windowStart, origEnd: b.windowEnd })
+  }
+
+  useEffect(() => {
+    if (!resizeState) return undefined
+    resizeStateRef.current = resizeState
+    const onMove = (ev) => {
+      const current = resizeStateRef.current
+      const rect = laneRef.current?.getBoundingClientRect?.()
+      if (!current || !rect || rect.height <= 0) return
+      const rawMin = yToCtMinutes({ clientY: ev.clientY, containerTop: rect.top, ppm, gridStartMin: GRID_START_MIN })
+      const minEndMin = isToday && nowMin != null ? nowMin + 5 : null
+      const nextWin = clampResizeWindow({
+        edge: current.edge,
+        targetMin: rawMin,
+        origStart: current.origStart,
+        origEnd: current.origEnd,
+        sessionStartMin: sessionStart,
+        closeOutMin,
+        minEndMin,
+      })
+      if (nextWin.start === current.start && nextWin.end === current.end) return
+      const updated = { ...current, ...nextWin }
+      resizeStateRef.current = updated
+      setResizeState(updated)
+    }
+    const onUp = () => {
+      const finalState = resizeStateRef.current
+      resizeStateRef.current = null
+      setResizeState(null)
+      commitResize(finalState)
+    }
+    const onCancel = () => {
+      resizeStateRef.current = null
+      setResizeState(null)
+    }
+    const onKey = (ev) => {
+      if (ev.key === 'Escape') {
+        ev.preventDefault()
+        onCancel()
+      }
+    }
+    window.addEventListener('pointermove', onMove)
+    window.addEventListener('pointerup', onUp)
+    window.addEventListener('pointercancel', onCancel)
+    window.addEventListener('keydown', onKey)
+    return () => {
+      window.removeEventListener('pointermove', onMove)
+      window.removeEventListener('pointerup', onUp)
+      window.removeEventListener('pointercancel', onCancel)
+      window.removeEventListener('keydown', onKey)
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [Boolean(resizeState), ppm, sessionStart, closeOutMin, isToday, nowMin, day?.session])
 
   useEffect(() => {
     if (zoom === 'day' || !scrollRef.current) return
@@ -288,45 +366,121 @@ export function DayGrid({
                 <span className="hour-slot-hint">+ Schedule {minutesLabel(m)}</span>
               </button>
             ))}
-            {dropPreview ? (
-              <div
-                className="block-drop-preview"
-                role="status"
-                aria-live="polite"
-                style={{
-                  top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, dropPreview.start))),
-                  height: Math.max(cardPx(), Math.max(15, dropPreview.end - dropPreview.start) * ppm),
-                }}
-              >
-                <strong>Drop · {dropPreview.symbol}</strong>
-                <span>{minutesLabel(dropPreview.start)} – {minutesLabel(dropPreview.end)}</span>
-              </div>
-            ) : ghostBlock && (
-              <div
-                className="block-ghost"
-                aria-hidden="true"
-                style={{
-                  top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, ghostBlock.start))),
-                  height: Math.max(cardPx(), Math.max(15, ghostBlock.end - ghostBlock.start) * ppm),
-                }}
-              >
-                <strong>Preview · {ghostBlock.symbol || 'Sit out'}</strong>
-                {ghostBlock.label && <span>{ghostBlock.label}</span>}
-              </div>
-            )}
-            {blocks.map((b) => b.windowEnd > b.windowStart && (
-              <div key={`track-${b.id}`} className={`block-track block-track-${b.kind}`} aria-hidden="true"
-                style={{ top: y(b.windowStart), height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
-                  left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }} />
-            ))}
+            {(() => {
+              const activePreview = resizeState
+                ? { ...resizeState, mode: 'resize' }
+                : (dropPreview ? { ...dropPreview, mode: 'drop' } : null)
+              if (activePreview) {
+                const laneStyle = activePreview.lanes > 1
+                  ? { left: `calc(${(activePreview.lane / activePreview.lanes) * 100}% + 2px)`, width: `calc(${100 / activePreview.lanes}% - 4px)` }
+                  : undefined
+                return (
+                  <div
+                    className="block-drop-preview"
+                    role="status"
+                    aria-live="polite"
+                    style={{
+                      top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, activePreview.start))),
+                      height: Math.max(cardPx(), Math.max(15, activePreview.end - activePreview.start) * ppm),
+                      ...laneStyle,
+                    }}
+                  >
+                    <strong>{activePreview.mode === 'resize' ? 'Resize' : 'Drop'} · {activePreview.symbol}</strong>
+                    <span>{minutesLabel(activePreview.start)} – {minutesLabel(activePreview.end)} · {formatDurationShort(activePreview.end - activePreview.start)}</span>
+                  </div>
+                )
+              }
+              if (ghostBlock) {
+                return (
+                  <div
+                    className="block-ghost"
+                    aria-hidden="true"
+                    style={{
+                      top: y(Math.max(GRID_START_MIN, Math.min(GRID_END_MIN - 20, ghostBlock.start))),
+                      height: Math.max(cardPx(), Math.max(15, ghostBlock.end - ghostBlock.start) * ppm),
+                    }}
+                  >
+                    <strong>Preview · {ghostBlock.symbol || 'Sit out'}</strong>
+                    {ghostBlock.label && <span>{ghostBlock.label}</span>}
+                  </div>
+                )
+              }
+              return null
+            })()}
+            {blocks.map((b) => {
+              if (!(b.windowEnd > b.windowStart)) return null
+              const isResizable = Boolean(onRescheduleBlock && day?.calendar && day.session >= day.today && b.event && b.event.kind === 'trade' && b.event.state === 'planned')
+              const isResizing = resizeState?.id === b.id
+              const startHandleKey = (ev) => {
+                if (ev.key === 'ArrowUp') { ev.preventDefault(); nudgeResize(b, 'start', -SNAP_MIN) }
+                else if (ev.key === 'ArrowDown') { ev.preventDefault(); nudgeResize(b, 'start', SNAP_MIN) }
+              }
+              const endHandleKey = (ev) => {
+                if (ev.key === 'ArrowUp') { ev.preventDefault(); nudgeResize(b, 'end', -SNAP_MIN) }
+                else if (ev.key === 'ArrowDown') { ev.preventDefault(); nudgeResize(b, 'end', SNAP_MIN) }
+              }
+              const startResize = (edge) => (ev) => {
+                ev.preventDefault()
+                ev.stopPropagation()
+                const init = {
+                  id: b.id,
+                  event: b.event,
+                  symbol: b.symbol,
+                  edge,
+                  start: b.windowStart,
+                  end: b.windowEnd,
+                  origStart: b.windowStart,
+                  origEnd: b.windowEnd,
+                  lane: b.lane,
+                  lanes: b.lanes,
+                }
+                resizeStateRef.current = init
+                setResizeState(init)
+              }
+              return (
+                <div
+                  key={`track-${b.id}`}
+                  className={`block-track block-track-${b.kind}${isResizable ? ' is-resizable' : ''}${isResizing ? ' is-resizing' : ''}`}
+                  aria-hidden={isResizable ? undefined : 'true'}
+                  style={{
+                    top: y(b.windowStart),
+                    height: Math.max(cardPx(b), (b.windowEnd - b.windowStart) * ppm),
+                    left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`,
+                    width: `calc(${100 / b.lanes}% - 4px)`,
+                  }}
+                >
+                  {isResizable && (
+                    <>
+                      <button
+                        type="button"
+                        className="resize-handle resize-handle-start"
+                        aria-label={`Resize start time for ${b.symbol}`}
+                        title="Drag or press ↑/↓ to adjust start time"
+                        onPointerDown={startResize('start')}
+                        onKeyDown={startHandleKey}
+                      />
+                      <button
+                        type="button"
+                        className="resize-handle resize-handle-end"
+                        aria-label={`Resize end time for ${b.symbol}`}
+                        title="Drag or press ↑/↓ to adjust end time"
+                        onPointerDown={startResize('end')}
+                        onKeyDown={endHandleKey}
+                      />
+                    </>
+                  )}
+                </div>
+              )
+            })}
             {blocks.map((b) => {
               const isDraggable = Boolean(onRescheduleBlock && day?.calendar && day.session >= day.today && b.event && b.event.kind === 'trade' && b.event.state === 'planned')
+              const isWatching = Boolean(b.event?.kind === 'trade' && b.event?.state === 'watching')
               return (
                 <button
                   key={b.id}
                   type="button"
                   draggable={isDraggable}
-                  title={isDraggable ? 'Click to inspect · Drag to reschedule' : undefined}
+                  title={isDraggable ? 'Click to inspect · Drag to move · Drag edges to resize' : (isWatching ? 'Watching — pause in Inspector to move or resize' : undefined)}
                   className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
                   style={{ top: y(b.start), height: cardPx(b),
                     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
