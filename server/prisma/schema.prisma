@@ -1321,6 +1321,8 @@ model PublicProfile {
   publications     PublicResearchPublication[]
   personalitySyncs PersonalitySync[]
   buyLists         BuyList[]
+  privacy          MemberProfilePrivacy?
+  recaps           PublishedTradeRecap[]
 
   @@index([ownerUserId, status, createdAt])
   @@index([visibility, profileKind, status])
@@ -2244,14 +2246,63 @@ model PublishedPlan {
 
 /// Materialised journal stats per profile and period (UI deferred).
 model JournalStats {
-  profileId String   @db.VarChar(191)
-  period    String   @db.VarChar(16) // e.g. 30d | 2026-12
-  trades    Int
-  winRate   Decimal? @db.Decimal(6, 4)
-  avgR      Decimal? @db.Decimal(8, 3)
-  updatedAt DateTime @updatedAt @db.DateTime(3)
+  profileId          String   @db.VarChar(191)
+  period             String   @db.VarChar(16) // e.g. 30d | 90d | 2026-12
+  trades             Int
+  winRate            Decimal? @db.Decimal(6, 4)
+  avgR               Decimal? @db.Decimal(8, 3)
+  cleanDays          Int      @default(0)
+  minorSlipDays      Int      @default(0)
+  ruleBreakDays      Int      @default(0)
+  processScorePct    Decimal? @db.Decimal(5, 2)
+  currentCleanStreak Int      @default(0)
+  longestCleanStreak Int      @default(0)
+  verifiedTrades     Int      @default(0)
+  totalClosedTrades  Int      @default(0)
+  updatedAt          DateTime @updatedAt @db.DateTime(3)
 
   @@id([profileId, period])
+}
+
+/// Per-field privacy opt-ins for v2 member profiles (fail-closed defaults).
+model MemberProfilePrivacy {
+  profileId          String   @id @db.VarChar(191)
+  showDollarPnl      Boolean  @default(false)
+  showProcessScore   Boolean  @default(false)
+  showRuleStreak     Boolean  @default(false)
+  showRMultiples     Boolean  @default(false)
+  showClosedRecaps   Boolean  @default(false)
+  recapDelayMode     String   @default("next_session") @db.VarChar(16) // after_close | next_session
+  showBrokerVerified Boolean  @default(true)
+  updatedAt          DateTime @updatedAt @db.DateTime(3)
+
+  profile PublicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+}
+
+/// Immutable closed-trade recap snapshot for v2 member profiles (never open trades or share counts).
+model PublishedTradeRecap {
+  id               String   @id @default(cuid()) @db.VarChar(191)
+  profileId        String   @db.VarChar(191)
+  eventId          String   @db.VarChar(191)
+  session          String   @db.VarChar(10)
+  symbol           String   @db.VarChar(16)
+  setupId          String?  @db.VarChar(32)
+  exitKind         String?  @db.VarChar(16)
+  checkIn          String?  @db.VarChar(24)
+  processState     String   @db.VarChar(24) // clean | minor_slip | rule_break
+  rMultiple        Decimal? @db.Decimal(8, 3)
+  pnlCents         Int?
+  tiltTaxCents     Int?
+  fillSource       String   @db.VarChar(16) // broker | manual | mixed
+  verificationTier String   @db.VarChar(24) // none | paper_verified | live_verified
+  note             String?  @db.VarChar(280)
+  visibleAfter     DateTime @db.DateTime(3)
+  publishedAt      DateTime @default(now()) @db.DateTime(3)
+
+  profile PublicProfile @relation(fields: [profileId], references: [id], onDelete: Cascade)
+
+  @@unique([profileId, eventId])
+  @@index([profileId, visibleAfter, session])
 }
 
 // v2 desk partner (C1): one row per Ask AI turn, with the raw model output and the reads it used.

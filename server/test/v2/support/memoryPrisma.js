@@ -30,8 +30,9 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
   const t = {
     rows,
     async findUnique({ where }) {
+      if (where.id != null) return rows.find((r) => r.id === where.id) ?? null
       if (key) { const k = key.every((f) => f in where) ? where : Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
-      return rows.find((r) => (where.id != null ? r.id === where.id : matches(r, where))) ?? null
+      return rows.find((r) => matches(r, where)) ?? null
     },
     async findFirst({ where, orderBy }) { return (await t.findMany({ where, orderBy }))[0] ?? null },
     async findMany({ where, orderBy, take } = {}) {
@@ -116,6 +117,13 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     userExecutionState: table([], 'ues', { key: ['userId'], defaults: { optedInAt: null, pausedAt: null, flattenGeneration: 0, lockVersion: 0 } }),
     scheduledJobRun: table([], 'job', { defaults: { session: null, attempt: 1, reason: null, details: null, finishedAt: null, durationMs: null } }),
     workerStatus: table([], 'wrk', { key: ['id'], defaults: { health: null } }),
+    // V2 Member Profiles.
+    publicProfile: table([], 'prof', { defaults: { visibility: 'private', status: 'active', revision: 0, broadcasting: false, broadcastingSince: null, methodologyTags: [], headline: null, philosophy: null, primaryOwnerKey: null, researchPartnerId: null, publishedAgentSnapshotId: null, featuredScheduleId: null, featuredPortfolioId: null, archivedAt: null } }),
+    profileFollow: table([], 'pfl', { key: ['followerUserId', 'profileId'] }),
+    memberProfilePrivacy: table([], 'mpp', { key: ['profileId'], defaults: { showDollarPnl: false, showProcessScore: false, showRuleStreak: false, showRMultiples: false, showClosedRecaps: false, recapDelayMode: 'next_session', showBrokerVerified: true } }),
+    publishedTradeRecap: table([], 'ptr', { key: ['profileId', 'eventId'] }),
+    publishedPlan: table([], 'ppl', { key: ['profileId', 'session'] }),
+    journalStats: table([], 'jst', { key: ['profileId', 'period'], defaults: { cleanDays: 0, minorSlipDays: 0, ruleBreakDays: 0, processScorePct: null, currentCleanStreak: 0, longestCleanStreak: 0, verifiedTrades: 0, totalClosedTrades: 0 } }),
   }
   // No isolation here; withUserLock serializes per user in-process, and that is what the race tests exercise.
   db.$transaction = async (fn) => fn(db)
