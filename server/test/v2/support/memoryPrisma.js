@@ -116,6 +116,8 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
       submitAttemptedAt: null, lastBrokerSyncAt: null, rejectReason: null, limitPrice: null, stopPrice: null, targetPrice: null, request: null, parentClientOrderId: null } }),
     tradeMetricFact: table([], 'tmf', { key: ['sourceExecutionId'] }),
     userExecutionState: table([], 'ues', { key: ['userId'], defaults: { optedInAt: null, pausedAt: null, flattenGeneration: 0, lockVersion: 0 } }),
+    scheduledJobRun: table([], 'job', { defaults: { session: null, attempt: 1, reason: null, details: null, finishedAt: null, durationMs: null } }),
+    workerStatus: table([], 'wrk', { key: ['id'], defaults: { health: null } }),
     // V2 Member Profiles.
     publicProfile: table([], 'prof', { defaults: { visibility: 'private', status: 'active', revision: 0, broadcasting: false, broadcastingSince: null, methodologyTags: [], headline: null, philosophy: null, primaryOwnerKey: null, researchPartnerId: null, publishedAgentSnapshotId: null, featuredScheduleId: null, featuredPortfolioId: null, archivedAt: null } }),
     profileFollow: table([], 'pfl', { key: ['followerUserId', 'profileId'] }),

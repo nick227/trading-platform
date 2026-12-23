@@ -10,6 +10,7 @@ import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
 import { isKeySyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
 import { syncBrokerConnection } from '../../v2/brokers/sync.js'
+import { loadHealthSummary } from '../../v2/healthSummary.js'
 
 export const PROVIDERS = Object.freeze({
   tradier: { kind: 'quotes', envKey: 'TRADIER_OAUTH_CLIENT_ID', revokeUrl: null },
@@ -79,6 +80,7 @@ export async function listConnections(db, userId, { now = new Date(), env = proc
     providers: Object.entries(PROVIDERS).map(([id, p]) => ({ id, kind: p.kind, enabled: providerEnabled(id, env) })),
     // Read-only fill sync with pasted API keys: paper always; live only for allowlisted users (off by default).
     keySync: { alpaca: { enabled: true, environments: keyEnvironmentsFor(userId, env) } },
+    health: await loadHealthSummary(db, userId, { now, env }),
   }
 }
 

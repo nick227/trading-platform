@@ -1,0 +1,13 @@
+.feed {
+  min-width: 0;
+  padding: var(--space-4);
+  border: var(--border-1) solid var(--border-hairline);
+  border-radius: var(--radius-md);
+  background: var(--bg-surface);
+  color: var(--text-primary);
+  font-size: var(--text-sm);
+}
+.feed h3 { margin: 0; font-size: var(--text-body); font-weight: 600; }
+.empty { margin: var(--space-3) 0 0; color: var(--text-muted); }
+.list { margin: var(--space-3) 0 0; padding: 0; list-style: none; display: grid; gap: var(--space-2); }
+.list time { color: var(--text-muted); font-variant-numeric: tabular-nums; }
