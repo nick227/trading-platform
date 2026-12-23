@@ -87,8 +87,7 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .feed-NO_FEED { color: var(--muted); }
 .feed-CLOSED { color: var(--muted); }
 
-.columns { display: grid; grid-template-columns: minmax(480px, 1fr) 390px; gap: 20px; padding: 20px; min-height: 0; }
-.app.view-news .columns { grid-template-columns: 1fr; }
+.columns { display: grid; grid-template-columns: 280px minmax(480px, 1fr) 380px; gap: 20px; padding: 20px; min-height: 0; }
 .left { display: grid; grid-template-rows: auto minmax(0, 1fr); gap: 20px; min-height: 0; }
 .center, .right { min-height: 0; }
 .panel { background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); display: flex; flex-direction: column; min-height: 0; overflow: hidden; position: relative; }
@@ -425,15 +424,17 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .ai-preview .btext { display: flex; flex-direction: column; gap: 2px; min-width: 0; flex: 1; }
 .ai-preview small { color: var(--muted); white-space: normal; }
 /* Expanded: Ask AI takes the left rail wide; the month mini-calendar steps aside, the grid stays visible. */
-.app.ai-wide .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr) 340px; }
-.app.ai-wide .left .month { display: none; }
-.app.ai-wide .panel.ai { height: calc(100vh - 120px); }
+.app.ai-wide:not(.left-collapsed) .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr) 340px; }
+.app.ai-wide:not(.left-collapsed) .left .month { display: none; }
+.app.ai-wide:not(.left-collapsed) .panel.ai { height: calc(100vh - 120px); }
 
 /* L0 — Schedule · Live · News shell */
 .segmented.views button { font-weight: 600; }
 .app.view-live .left, .app.view-news .left { grid-template-rows: minmax(0, 1fr); }
 .app.view-news .columns { grid-template-columns: 280px minmax(480px, 1fr); }
-.app.view-news.ai-wide .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr); }
+.app.view-news.ai-wide:not(.left-collapsed) .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr); }
+.app.left-collapsed .columns { grid-template-columns: minmax(480px, 1fr) 390px; }
+.app.view-news.left-collapsed .columns { grid-template-columns: 1fr; }
 .center { display: flex; flex-direction: column; min-width: 0; }
 .center > .panel { flex: 1; }
 .details .open-live { margin: 0 16px 12px; flex: none; }
@@ -951,3 +952,5 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .block.block-in_trade, .plan-row.status-in_trade { border-left: 3px solid var(--emerald); }
 .block.block-done, .plan-row.status-done { border-left: 3px solid var(--muted); }
 .ticker-tab-state.state-watching { color: var(--buy); }
+.rail-toggle-btn { color: var(--muted); cursor: pointer; }
+.rail-toggle-btn:hover, .rail-toggle-btn:focus-visible { background: var(--panel-2); color: var(--text); }

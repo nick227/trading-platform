@@ -4,7 +4,7 @@ import { dayDot, processDot, dayLabel } from './monthDots.js'
 
 const WEEKDAYS = [['M', 'Monday'], ['T', 'Tuesday'], ['W', 'Wednesday'], ['T', 'Thursday'], ['F', 'Friday'], ['S', 'Saturday'], ['S', 'Sunday']]
 
-export function MonthCalendar({ month, data, error, selected, onPick, onMonth, defaultMode = 'process' }) {
+export function MonthCalendar({ month, data, error, selected, onPick, onMonth, defaultMode = 'process', headerAction = null }) {
   const [picked, setMode] = useState(null) // this visit's toggle; otherwise the Settings default
   const gridRef = useRef(null)
   const mode = picked ?? defaultMode
@@ -35,6 +35,7 @@ export function MonthCalendar({ month, data, error, selected, onPick, onMonth, d
         <div className="nav">
           <button type="button" aria-label="Previous month" onClick={() => onMonth(shiftMonth(month, -1))}>‹</button>
           <button type="button" aria-label="Next month" onClick={() => onMonth(shiftMonth(month, 1))}>›</button>
+          {headerAction}
         </div>
       </div>
       {error && !data && <p className="panel-empty">Couldn’t load this month.</p>}

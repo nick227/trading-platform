@@ -49,7 +49,7 @@ function mockApi({ signedIn = true, day = {}, routes = {} } = {}) {
   return calls
 }
 
-beforeEach(() => { resetSessionCache(); window.history.replaceState(null, '', '/'); vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
+beforeEach(() => { window.localStorage.clear(); resetSessionCache(); window.history.replaceState(null, '', '/'); vi.useFakeTimers({ shouldAdvanceTime: true, now: new Date('2026-12-21T15:15:00Z') }) })
 afterEach(() => { resetSessionCache(); vi.useRealTimers(); vi.restoreAllMocks() })
 
 describe('v2 calendar shell', () => {
@@ -59,13 +59,14 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
-  it('renders the two-column shell with Start Here empty state and popover/drawer progressive disclosure', async () => {
+  it('renders the three-column shell with Start Here empty state and clean left rail', async () => {
     mockApi()
     render(<App />)
     const banner = await screen.findByRole('banner')
     expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
     expect(within(banner).getByText('$250 left · 3 trades')).toBeInTheDocument()
     expect(within(banner).getByText('NO FEED')).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: 'Ask AI' })).toBeNull()
     expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('Next: Schedule your first trade')
     expect(screen.getByRole('region', { name: 'Start here' })).toHaveTextContent('No trades scheduled for Mon, Dec 21')
     const details = screen.getByRole('region', { name: 'Details' })
@@ -74,14 +75,11 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByText('No trades scheduled for this day yet.')).toBeInTheDocument()
     expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
     expect(within(details).queryByRole('heading', { name: 'Budget' })).toBeNull()
-    // Month calendar opens inside the date popover.
-    fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
+    // Month calendar and Ask AI live directly in the persistent left rail on desktop.
     expect(await screen.findByText('December 2026')).toBeInTheDocument()
     expect(await screen.findByLabelText('Legend')).toHaveTextContent('Clean')
     fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
-    // Ask AI opens inside the slide-over drawer from TopBar.
-    fireEvent.click(within(banner).getByRole('button', { name: 'Ask AI' }))
     expect(screen.getByPlaceholderText('Ask or paste news…')).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Review today’s plan' })).toBeDisabled()
     expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
@@ -94,11 +92,10 @@ describe('v2 calendar shell', () => {
     let alerts = []
     mockApi({ routes: { 'GET /api/v2/alerts': () => [{ data: { alerts, now: '2026-12-21T15:21:00.000Z' } }] } })
     const { container } = render(<App />)
-    await screen.findByRole('banner')
+    await screen.findByRole('region', { name: 'Ask AI' })
     const app = () => container.querySelector('.app')
     expect(app()).not.toHaveClass('ai-wide')
     fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
-    await screen.findByRole('region', { name: 'Ask AI' })
     expect(app()).toHaveClass('ai-wide')
     expect(screen.getByLabelText('Context')).toHaveTextContent('Budget left $250 · 3 trades left')
     fireEvent.keyDown(window, { key: 'Escape' })
@@ -123,7 +120,6 @@ describe('v2 calendar shell', () => {
   it('jumps to a picked day and says when the market is closed', async () => {
     const calls = mockApi()
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Open month calendar' }))
     fireEvent.click(await screen.findByRole('button', { name: '2026-12-20 (market closed)' }))
     expect(await screen.findByText(/Market closed — Sun, Dec 20 is not a trading day/)).toBeInTheDocument()
     expect(calls).toContain('/api/v2/day?session=2026-12-20')
@@ -144,7 +140,6 @@ describe('v2 calendar shell', () => {
     expect(within(details).getByText('Practice test · only 14 past examples')).toBeInTheDocument()
     expect(within(details).getByRole('button', { name: 'Skip' })).toBeEnabled()
     expect(within(details).getByRole('button', { name: '+ Schedule' })).toBeEnabled()
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     expect(screen.getByRole('button', { name: 'Stress-test SPY' })).toBeDisabled()
   })
 
@@ -266,7 +261,6 @@ describe('L0 shell — Schedule · Live · News', () => {
     render(<App />)
     const nav = await screen.findByRole('navigation', { name: 'View' })
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     const ai = screen.getByRole('region', { name: 'Ask AI' })
     fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
     await vi.waitFor(() => expect(window.location.pathname).toBe('/live'))
@@ -391,7 +385,6 @@ describe('L2 training wheels', () => {
     } })
     render(<App />)
     expect(await screen.findByText('+1.2R · Followed')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: 'Ask AI' }))
     fireEvent.click(await screen.findByRole('button', { name: 'Debrief my SPY trade' }))
     await vi.waitFor(() => expect(turns).toHaveLength(1))
     expect(turns[0]).toMatchObject({ selectedId: 'e1', action: 'chat', message: expect.stringContaining('two sentences') })
@@ -728,7 +721,6 @@ describe('L5 Settings and display time zone', () => {
     const r = render(<App />)
     await screen.findByText('Mon, Dec 21')
     expect(r.container.querySelector('.block-track-watching')).not.toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
     const dec21 = await screen.findByRole('button', { name: /2026-12-21|Mon, Dec 21/ })
     expect(dec21).toHaveAttribute('tabIndex', '0')
     dec21.focus()

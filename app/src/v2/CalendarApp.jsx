@@ -35,6 +35,7 @@ const isTyping = (el) => Boolean(el && (['INPUT', 'TEXTAREA', 'SELECT'].includes
 
 const FEED_POLL_MS = 5_000
 const DAY_POLL_MS = 30_000
+const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
 
 // The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
 // Ask AI panel that stays docked — and mounted — whichever view is showing.
@@ -65,9 +66,28 @@ export function CalendarApp() {
   const [filter, setFilter] = useState(() => url.ticker ?? 'ALL')
   const [selected, setSelectedRaw] = useState(null)
   const lastSelectedTriggerRef = useRef(null)
-  // Ask AI: slide-over drawer toggled from TopBar, Ctrl/Cmd+Shift+A, or News triage (stays mounted).
+  // Left rail: 3-column desktop default (MonthCalendar + Ask AI open), collapsible and persisted in localStorage.
+  const [leftRailCollapsed, setLeftRailCollapsed] = useState(() => {
+    try { return window.localStorage?.getItem(LEFT_RAIL_STORAGE_KEY) === '1' } catch { return false }
+  })
+  const [isMobile, setIsMobile] = useState(() => {
+    try { return Boolean(window.matchMedia?.('(max-width: 1100px)')?.matches) } catch { return false }
+  })
+  useEffect(() => {
+    if (typeof window.matchMedia !== 'function') return undefined
+    const mq = window.matchMedia('(max-width: 1100px)')
+    const onChange = (e) => setIsMobile(Boolean(e.matches))
+    mq.addEventListener?.('change', onChange)
+    return () => mq.removeEventListener?.('change', onChange)
+  }, [])
+  const useSlideOverAi = leftRailCollapsed || isMobile
   const [aiExpanded, setAiExpanded] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
+  const toggleLeftRail = useCallback((nextCollapsed) => {
+    setLeftRailCollapsed(nextCollapsed)
+    try { window.localStorage?.setItem(LEFT_RAIL_STORAGE_KEY, nextCollapsed ? '1' : '0') } catch { /* ignore */ }
+    if (!nextCollapsed) setAiOpen(false)
+  }, [])
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
@@ -99,14 +119,14 @@ export function CalendarApp() {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && e.shiftKey && (e.key === 'A' || e.key === 'a')) {
         e.preventDefault()
-        setAiOpen(true)
+        if (useSlideOverAi) setAiOpen(true)
         setAiExpanded((x) => !x)
       } else if (e.key === 'Escape') {
         if (e.defaultPrevented) return
         if (ritual) { e.preventDefault(); setRitual(null) }
         else if (composing) { e.preventDefault(); closeComposer() }
         else if (aiExpanded) { e.preventDefault(); setAiExpanded(false) }
-        else if (aiOpen) { e.preventDefault(); setAiOpen(false) }
+        else if (useSlideOverAi && aiOpen) { e.preventDefault(); setAiOpen(false) }
       }
       // L9: Alt+P opens the Pre-Market Check-In on Schedule; never while typing.
       else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'p' || e.key === 'P') && !isTyping(e.target) && view === 'schedule') {
@@ -115,7 +135,7 @@ export function CalendarApp() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, ritual, composing, aiExpanded, aiOpen, closeComposer])
+  }, [view, ritual, composing, aiExpanded, aiOpen, useSlideOverAi, closeComposer])
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
@@ -520,7 +540,7 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}`} data-theme="dark">
+    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
         <TopBar
@@ -534,8 +554,9 @@ export function CalendarApp() {
           onOpenAlerts={clearUnread}
           onSelectAlert={openAlert}
           onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})}
-          aiOpen={aiOpen}
-          onToggleAi={() => setAiOpen((o) => !o)}
+          aiOpen={useSlideOverAi ? aiOpen : false}
+          onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
+          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' ? () => toggleLeftRail(false) : null}
         />
         {sampleMode && (
           <div className="sample-mode-banner" role="status">
@@ -546,6 +567,37 @@ export function CalendarApp() {
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
       </div>
       <div className="columns">
+        {!useSlideOverAi && (
+          <aside className="left" aria-label="Calendar and Ask AI">
+            {view === 'schedule' && (
+              <MonthCalendar
+                month={shownMonth}
+                data={monthState.data?.month === shownMonth ? monthState.data : null}
+                error={monthState.error}
+                selected={session}
+                onPick={pickDay}
+                onMonth={setMonth}
+                defaultMode={prefs?.defaultCalendarDots ?? 'process'}
+                headerAction={(
+                  <button type="button" className="rail-toggle-btn" aria-label="Collapse sidebar" title="Collapse sidebar" onClick={() => toggleLeftRail(true)}>«</button>
+                )}
+              />
+            )}
+            <AskAiPanel
+              selected={selected}
+              activeTicker={filter !== 'ALL' ? filter : ticker}
+              day={activeDay}
+              session={session}
+              expanded={aiExpanded}
+              onToggleExpand={() => setAiExpanded((x) => !x)}
+              collapsed={false}
+              preview={preview}
+              onPreview={onPreview}
+              onChanged={reloadAll}
+              request={aiRequest}
+            />
+          </aside>
+        )}
         {view === 'schedule' && (() => {
           const todayFillsCount = (activeDay?.events ?? []).reduce((n, ev) => n + (ev.fills?.length ?? 0), 0)
           const monthHasTrades = (monthState.data?.days ?? []).some((d) => (d.trades ?? 0) > 0 || d.realizedPnlCents != null)
@@ -564,7 +616,7 @@ export function CalendarApp() {
               onTrySample={() => { setSampleMode(true); setSelectedRaw(null); setRailTabTouched(false) }}
             />
           )
-          const calendarPopover = (
+          const monthCalendarPopover = (
             <MonthCalendar
               month={shownMonth}
               data={monthState.data?.month === shownMonth ? monthState.data : null}
@@ -598,7 +650,10 @@ export function CalendarApp() {
                 onDragItem={setDragItem}
                 onDropIdea={handleDropIdea}
                 onRescheduleBlock={handleRescheduleBlock}
-                calendarPopover={calendarPopover}
+                leftAction={leftRailCollapsed && !isMobile ? (
+                  <button type="button" className="nav-arrow rail-toggle-btn" aria-label="Expand sidebar" title="Show sidebar" onClick={() => toggleLeftRail(false)}>»</button>
+                ) : null}
+                calendarPopover={useSlideOverAi ? monthCalendarPopover : null}
                 ideasCount={ideasCount}
                 onScheduleNew={() => openComposer(null)}
                 onOpenIdeas={() => switchRailTab('ideas')}
@@ -635,7 +690,7 @@ export function CalendarApp() {
         {view === 'news' && (
           <main id="main-content" className="center wide" tabIndex={-1}>
             <NewsView day={activeDay} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
-              onTriage={({ symbol, eventId, headline }) => { setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
+              onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
         {view !== 'news' && (
@@ -671,22 +726,24 @@ export function CalendarApp() {
           </aside>
         )}
       </div>
-      <div className={`ai-drawer-shell${aiOpen ? ' open' : ''}${aiExpanded ? ' wide' : ''}`} aria-hidden={!aiOpen && !aiExpanded}>
-        <AskAiPanel
-          selected={selected}
-          activeTicker={filter !== 'ALL' ? filter : ticker}
-          day={activeDay}
-          session={session}
-          expanded={aiExpanded}
-          onToggleExpand={() => { setAiOpen(true); setAiExpanded((x) => !x) }}
-          collapsed={false}
-          onToggleCollapse={(c) => { if (c) setAiOpen(false) }}
-          preview={preview}
-          onPreview={onPreview}
-          onChanged={reloadAll}
-          request={aiRequest}
-        />
-      </div>
+      {useSlideOverAi && (
+        <div className={`ai-drawer-shell${aiOpen ? ' open' : ''}${aiExpanded ? ' wide' : ''}`} aria-hidden={!aiOpen && !aiExpanded}>
+          <AskAiPanel
+            selected={selected}
+            activeTicker={filter !== 'ALL' ? filter : ticker}
+            day={activeDay}
+            session={session}
+            expanded={aiExpanded}
+            onToggleExpand={() => { setAiOpen(true); setAiExpanded((x) => !x) }}
+            collapsed={false}
+            onToggleCollapse={(c) => { if (c) setAiOpen(false) }}
+            preview={preview}
+            onPreview={onPreview}
+            onChanged={reloadAll}
+            request={aiRequest}
+          />
+        </div>
+      )}
       {composing && dayData?.calendar && (
         <PlanTradeModal
           key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? composer?.dropWindow?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}

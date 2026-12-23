@@ -76,6 +76,7 @@ function mockApi({ day = {}, routes = {} } = {}) {
 
 describe('Phase 1 Clarity Bundle', () => {
   beforeEach(() => {
+    window.localStorage.clear()
     resetSessionCache()
     setDisplayZone('America/Chicago')
     window.history.replaceState(null, '', '/')
@@ -124,25 +125,59 @@ describe('Phase 1 Clarity Bundle', () => {
     expect(await screen.findByRole('region', { name: 'Start here' })).toBeInTheDocument()
   })
 
-  it('opens MonthCalendar popover from date header and Ask AI slide-over drawer from TopBar', async () => {
+  it('keeps the 3-column left rail open by default on desktop with clean MonthCalendar & Ask AI, and persists collapse', async () => {
     mockApi()
-    const { container } = render(<App />)
+    const { container, unmount } = render(<App />)
     const banner = await screen.findByRole('banner')
+    const app = () => container.querySelector('.app')
 
-    // Popover starts closed, opens on click, closes on Escape.
-    expect(screen.queryByRole('dialog', { name: 'Month calendar' })).toBeNull()
+    // Expanded 3-column desktop default: left rail is visible with clean MonthCalendar + Ask AI.
+    expect(app()).not.toHaveClass('left-collapsed')
+    const left = container.querySelector('aside.left')
+    expect(left).toBeInTheDocument()
+    expect(await within(left).findByText('December 2026')).toBeInTheDocument()
+    expect(within(left).queryByRole('group', { name: 'Calendar dots' })).toBeNull()
+    expect(within(left).queryByLabelText('Legend')).toBeNull()
+    const ai = within(left).getByRole('region', { name: 'Ask AI' })
+    expect(ai).toHaveTextContent('Suggests edits · never trades')
+    expect(within(ai).getByRole('button', { name: 'Review today’s plan' })).toBeInTheDocument()
+    expect(within(ai).getByRole('button', { name: 'Stress-test SPY' })).toBeInTheDocument()
+    expect(within(banner).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(screen.queryByRole('button', { name: 'Open month calendar' })).toBeNull()
+
+    // Collapse left rail -> persists in localStorage, surfaces date popover + TopBar Ask AI slide-over drawer.
+    fireEvent.click(within(left).getByRole('button', { name: 'Collapse sidebar' }))
+    expect(app()).toHaveClass('left-collapsed')
+    expect(container.querySelector('aside.left')).toBeNull()
+    expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('1')
+    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
+
+    // MonthCalendar popover opens from date header when collapsed.
     fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
     expect(await screen.findByRole('dialog', { name: 'Month calendar' })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Month calendar' })).toBeNull()
 
-    // Slide-over Ask AI drawer toggles from TopBar button.
+    // Slide-over Ask AI drawer toggles from TopBar button when collapsed.
     const drawerShell = container.querySelector('.ai-drawer-shell')
     expect(drawerShell).not.toHaveClass('open')
     fireEvent.click(within(banner).getByRole('button', { name: 'Ask AI' }))
     expect(drawerShell).toHaveClass('open')
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(drawerShell).not.toHaveClass('open')
+
+    // Re-mounting reads persisted collapsed state; expanding restores the left rail.
+    unmount()
+    const remount = render(<App />)
+    await screen.findByRole('banner')
+    expect(remount.container.querySelector('.app')).toHaveClass('left-collapsed')
+    expect(remount.container.querySelector('aside.left')).toBeNull()
+
+    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
+    expect(remount.container.querySelector('.app')).not.toHaveClass('left-collapsed')
+    expect(remount.container.querySelector('aside.left')).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Ask AI' })).toBeNull()
+    expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('0')
   })
 
   it('opens clickable risk-limits explainer popover from TopBar budget pill', async () => {
