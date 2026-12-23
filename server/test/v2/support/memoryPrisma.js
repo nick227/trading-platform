@@ -114,6 +114,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     // Slice 2A execution ledger.
     brokerOrder: table([], 'bord', { defaults: { brokerOrderId: null, filledQty: 0, reservedRiskCents: 0, reservationReleasedAt: null, releaseReason: null,
       submitAttemptedAt: null, lastBrokerSyncAt: null, rejectReason: null, limitPrice: null, stopPrice: null, targetPrice: null, request: null, parentClientOrderId: null } }),
+    tradeMetricFact: table([], 'tmf', { key: ['sourceExecutionId'] }),
     userExecutionState: table([], 'ues', { key: ['userId'], defaults: { optedInAt: null, pausedAt: null, flattenGeneration: 0, lockVersion: 0 } }),
     // V2 Member Profiles.
     publicProfile: table([], 'prof', { defaults: { visibility: 'private', status: 'active', revision: 0, broadcasting: false, broadcastingSince: null, methodologyTags: [], headline: null, philosophy: null, primaryOwnerKey: null, researchPartnerId: null, publishedAgentSnapshotId: null, featuredScheduleId: null, featuredPortfolioId: null, archivedAt: null } }),
