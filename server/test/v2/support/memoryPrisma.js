@@ -54,7 +54,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
 
 export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], bars = [] } = {}) {
   const versions = table([], 'ver', { defaults: { mode: 'watching', side: 'long', triggerMode: 'cross', holdThroughClose: false, startBufferAt: null } })
-  const events = table([], 'evt')
+  const events = table([], 'evt', { defaults: { origin: 'planned' } })
   const withVersions = (e, inc) => {
     if (!inc?.versions) return e
     const vs = versions.rows.filter((v) => v.eventId === e.id).sort((a, b) => b.version - a.version)
@@ -80,7 +80,14 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     // Column defaults, as the database applies them.
     riskProfile: table(profiles, 'rp', { key: ['userId'], defaults: { ...RISK_DEFAULTS, pendingChanges: null, pendingEffectiveSession: null } }),
     riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
-    tradeFill: table([], 'fill'),
+    // Column defaults as the database applies them (Slice 1 broker columns are NULL on manual fills).
+    tradeFill: table([], 'fill', { defaults: { source: 'manual', supersededById: null, brokerConnectionId: null, externalFillId: null, externalOrderId: null, matchStatus: null } }),
+    brokerConnection: table([], 'bcn', { defaults: { provider: 'alpaca', environment: 'alpaca_paper', authMode: 'api_key', status: 'active', syncStatus: 'idle',
+      lastSyncedAt: null, lastCursor: null, lastError: null, syncLeaseUntil: null, accountSnapshot: null, revokedAt: null, disconnectedAt: null } }),
+    brokerPosition: table([], 'bpos', { defaults: { coveredQty: 0, hadStop: false, unprotectedSince: null, alertedAt: null, remindedAt: null, mentalStopAt: null, eventId: null, stopPrice: null } }),
+    adminAuditLog: table([], 'aud'),
+    pushSubscription: table([], 'push'),
+    alertWebhook: table([], 'hook'),
     intradayBar: table(bars, 'bar'),
     setupOutcome: table([], 'out', { key: ['predictionId', 'basis'] }),
     instrument: table([], 'ins'),

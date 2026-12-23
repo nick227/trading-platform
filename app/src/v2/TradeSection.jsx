@@ -8,6 +8,9 @@ import { CopyButton } from './alerts.jsx'
 import { useAction } from './actionsUi.jsx'
 import { chaseCheck } from './phase.js'
 import { budgetText, stepBackText } from './TopBar.jsx'
+import { BrokerBanner } from './BrokerBanner.jsx'
+import { syncBadge, reassignTargets, SHORT_CAVEAT, UNTRACKED_EXIT } from './brokerSync.js'
+import { ctTime, zoneLabel } from './format.js'
 
 export const WIDEN_PAUSE_S = 10
 
@@ -131,6 +134,39 @@ function MoveStop({ event, pos, stop, actions }) {
   )
 }
 
+/** "Check this match": move the block's broker fills to the block they belong to (writes an audit row). */
+function ReassignFill({ event, day, actions }) {
+  const { busy, error, run } = useAction()
+  const targets = reassignTargets(day, event)
+  const [target, setTarget] = useState('')
+  const moving = (event.fills ?? []).filter((f) => f.source === 'broker' && ['ambiguous', 'unplanned', 'auto'].includes(f.matchStatus))
+  if (!targets.length || !moving.length) return null
+  const label = (x) => `${x.title ?? x.symbol}${x.current?.windowStartAt ? ` · ${ctTime(x.current.windowStartAt)} ${zoneLabel()}` : ''}`
+  return (
+    <form className="reassign-fill" onSubmit={(e) => { e.preventDefault(); if (target) run(async () => { for (const f of moving) await actions.reassignFill(f.id, target) }) }}>
+      <label><span className="small">Belongs to another block?</span>
+        <select aria-label="Move broker fill to" value={target} onChange={(e) => setTarget(e.target.value)}>
+          <option value="">Pick a block…</option>
+          {targets.map((x) => <option key={x.id} value={x.id}>{label(x)}</option>)}
+        </select>
+      </label>
+      <button type="submit" className="btn outline small" disabled={busy || !target}>Move fill</button>
+      {error && <p className="error small" role="alert">{error}</p>}
+    </form>
+  )
+}
+
+/** With a broker connected, hand entry is a fallback (a fill at another broker), folded away. */
+function ManualFills({ connected, children }) {
+  if (!connected) return children
+  return (
+    <details className="manual-fills">
+      <summary className="small">Record a fill by hand (another broker)</summary>
+      {children}
+    </details>
+  )
+}
+
 export function TradeSection({ event, input, day, actions, flash, cautions = [] }) {
   const { busy, error, run } = useAction()
   const fillsCount = (event?.fills ?? []).length
@@ -153,7 +189,7 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
   const lastFill = (event.fills ?? []).at(-1)
   const lastSide = lastFill?.side === 'sell' ? 'sale' : 'buy'
   const undoLabel = `Undo ${lastSide} fill`
-  const undo = fillsCount > 0 && today && (confirmUndo ? (
+  const undo = fillsCount > 0 && today && lastFill?.source !== 'broker' && (confirmUndo ? (
     <div className="inline-confirm" role="group" aria-label={`Confirm ${undoLabel.toLowerCase()}`}>
       <span className="small">Remove last {lastSide} fill ({lastFill?.qty} at {px(lastFill?.price)})?</span>
       <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmUndoFor(null)}>Keep</button>
@@ -162,10 +198,17 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
   ) : (
     <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmUndoFor(undoKey)}>{undoLabel}</button>
   ))
-  if (!canBuy && !pos) return null
+  const sync = syncBadge(event)
+  const connected = Boolean(day?.broker?.connected)
+  if (!canBuy && !pos && !sync) return null
   return (
     <section id="sheet-trade" className={`card trade-card${flash === 'trade' ? ' flash' : ''}`} aria-label="Your trade">
-      <h3>Your trade</h3>
+      <h3>Your trade{sync && <span className={`sync-badge sync-${sync.key}`}>{sync.text}</span>}</h3>
+      <BrokerBanner position={event.brokerPosition} actions={actions} />
+      {event.shortUntracked && <p className="budget-warn small" role="note">{SHORT_CAVEAT}</p>}
+      {sync?.key === 'untracked' && <p className="muted small" role="note">{UNTRACKED_EXIT}</p>}
+      {sync?.key === 'check' && <p className="small">Your broker fill fit more than one block. It’s on this one — move it if that’s wrong.</p>}
+      {(sync?.key === 'check' || sync?.key === 'unplanned') && <ReassignFill event={event} day={day} actions={actions} />}
       {canBuy && (
         <>
           {ticket && livePrice != null && (() => {
@@ -191,9 +234,12 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
             </div>
           )}
           {!practiceOnly && <p className="muted small">{BRAND.name} does not place orders. After executing at your broker, record the fill here to update your session budget, trade count, and review metrics.</p>}
-          <FillForm key={`buy:${event.id}:${event.current?.id ?? ''}:${event.current?.sizedQty ?? ''}:${input.entry ?? ''}`}
-            label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
-            onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
+          {connected && <p className="muted small">Your broker reports fills here automatically after you place the order.</p>}
+          <ManualFills connected={connected}>
+            <FillForm key={`buy:${event.id}:${event.current?.id ?? ''}:${event.current?.sizedQty ?? ''}:${input.entry ?? ''}`}
+              label="I got in at" button="Record buy" defaultPrice={input.entry} defaultQty={event.current?.sizedQty} livePrice={livePrice} qtyEditable busy={busy}
+              onSubmit={(b) => run(() => actions.fill(event.id, { side: 'buy', ...b }))} />
+          </ManualFills>
         </>
       )}
       {pos && pos.openQty > 0 && (
@@ -202,12 +248,16 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
           {pos.soldQty > 0 && (
             <p className="small partial-line">Sold {pos.soldQty} of {pos.qty} at {px(pos.avgSell)}{pos.sells.length > 1 ? ' average' : ''} · {money(pos.realizedCents, { signed: true })} · {pos.openQty} still open</p>
           )}
-          <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>
+          {input.stop == null
+            ? <p className="muted small">This trade wasn’t on your plan, so it has no get-out yet. Set one below to track its risk.</p>
+            : <p className="muted small">Your get-out is {px(input.stop)} and the goal is {px(input.goal)}. Alerts fire while the feed reads LIVE — always monitor open orders at your broker.</p>}
           {today && <MoveStop event={event} pos={pos} stop={input.stop} actions={actions} />}
-          <FillForm key={`sell:${event.id}:${pos.openQty}`}
-            label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice} qtyEditable maxQty={pos.openQty} shortcuts busy={busy}
-            onSubmit={(b) => run(() => actions.fill(event.id, { side: 'sell', ...b }))} />
-          {today && pos.soldQty === 0 && pos.qty < (event.current?.sizedQty ?? 0) && (
+          <ManualFills connected={connected}>
+            <FillForm key={`sell:${event.id}:${pos.openQty}`}
+              label="I got out at" button="Record sale" defaultPrice={livePrice} defaultQty={pos.openQty} livePrice={livePrice} qtyEditable maxQty={pos.openQty} shortcuts busy={busy}
+              onSubmit={(b) => run(() => actions.fill(event.id, { side: 'sell', ...b }))} />
+          </ManualFills>
+          {today && !connected && pos.soldQty === 0 && pos.qty < (event.current?.sizedQty ?? 0) && (
             <details className="split-fill">
               <summary className="small">Your order filled in pieces? Record another buy fill</summary>
               <FillForm key={`buy-${pos.qty}`} label="Another fill at" button="Record buy fill" defaultPrice={input.entry} defaultQty={event.current.sizedQty - pos.qty} qtyEditable

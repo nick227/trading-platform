@@ -36,7 +36,7 @@ function upsert(prisma, userId, session, data) {
  * after the sale. Uses stored minute bars only (no fetching); without bars the excursion facts are simply absent.
  */
 export async function sessionTrades(prisma, { userId, session, barsFor = (symbol) => sessionBars(prisma, symbol, session) }) {
-  const fills = await prisma.tradeFill.findMany({ where: { userId, session }, orderBy: { filledAt: 'asc' } })
+  const fills = await prisma.tradeFill.findMany({ where: { userId, session, supersededById: null }, orderBy: { filledAt: 'asc' } })
   if (!fills.length) return []
   const ids = [...new Set(fills.map((f) => f.eventId))]
   const events = await prisma.calendarEvent.findMany({ where: { id: { in: ids }, userId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
@@ -44,7 +44,7 @@ export async function sessionTrades(prisma, { userId, session, barsFor = (symbol
   for (const symbol of new Set(events.map((e) => e.symbol))) bars.set(symbol, await barsFor(symbol).catch(() => null))
   return events
     .map((e) => tradeDigest({ ...e, current: e.versions?.[0] ?? null,
-      fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ side: f.side, price: Number(f.price), qty: f.qty, filledAt: f.filledAt })) },
+      fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt, matchStatus: f.matchStatus ?? null })) },
     { bars: bars.get(e.symbol)?.length ? bars.get(e.symbol) : null }))
     .filter(Boolean)
     .sort((a, b) => String(a.symbol).localeCompare(String(b.symbol)))

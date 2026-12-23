@@ -11,6 +11,7 @@
  */
 import { alertSentence, orderTicket } from './explain.js'
 import { DISPATCH_KINDS, PUSH_KINDS, webhookTarget } from './alertChannels.js'
+import { GUARD_KINDS, guardBanner } from './brokers/guard.js'
 
 export const REQUEST_TIMEOUT_MS = 4_000
 export const RETRY_DELAYS_MS = Object.freeze([1_000, 3_000])
@@ -84,7 +85,7 @@ const permanentWebhookFailure = (provider, status) =>
 const timeCT = (d) => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT'
 
 /** { title, body, url, tag } for one alert. Same sentences and order ticket as the desk's bell. */
-export function alertMessage(fire, { symbol, session, version, appUrl }) {
+export function alertMessage(fire, { symbol, session, version, appUrl, guard = null }) {
   const price = fire.price == null ? null : Number(fire.price)
   const levels = { symbol, price, entry: version?.entryPrice, stop: version?.stopPrice, goal: version?.goalPrice }
   let title = alertSentence(fire.kind, levels)
@@ -108,6 +109,11 @@ export function alertMessage(fire, { symbol, session, version, appUrl }) {
     lines.push('Default rule closes day trades before the bell.')
   } else if (fire.kind === 'stale_feed') {
     lines.push('Price alerts are paused until live prices return.')
+  } else if (GUARD_KINDS.includes(fire.kind)) {
+    // Missing-stop guard (Slice 1): what the broker shows, and that the desk can't place the order for you.
+    const line = guard ? guardBanner({ symbol, qty: guard.qty, protection: guard.protection, stopPrice: guard.stopPrice, planStop: version?.stopPrice ?? null, short: Number(guard.qty) < 0 }) : null
+    if (line) lines.push(line)
+    lines.push('CadenceDesk only reads your account: add the stop at your broker, or mark a mental stop on the desk.')
   } else if (fire.kind === 'cooldown_ended') {
     lines.push(`Your pause after the ${symbol} loss ended at ${timeCT(fire.firedAt)}. Check your plan before the next trade.`)
   }
@@ -218,6 +224,7 @@ export function createAlertDispatcher({
 
   async function handle(fire) {
     if (fire.kind === COOLDOWN_KIND) return handleCooldown(fire)
+    if (GUARD_KINDS.includes(fire.kind)) return handleGuard(fire)
     if (!DISPATCH_KINDS.includes(fire.kind)) { stats.skipped += 1; return }
     const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
     if (!event?.userId) { stats.skipped += 1; return }
@@ -236,6 +243,26 @@ export function createAlertDispatcher({
     if (!subs.length && !wanted.length) return
     const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl })
     await Promise.all([...subs.map((s) => toPush(fire, s, message)), ...wanted.map((h) => toWebhook(fire, h, message))])
+    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: wanted.length }, 'v2_alert_dispatched')
+  }
+
+  /**
+   * Missing-stop guard alerts: a safety alert, so every active push device gets it, and webhooks that carry stop
+   * alerts ('stop' in their kinds, or the guard kind itself). The guard itself limits it to 1 alert + 1 reminder.
+   */
+  async function handleGuard(fire) {
+    const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+    if (!event?.userId) { stats.skipped += 1; return }
+    const [version, guard, subs, hooks] = await Promise.all([
+      fire.versionId ? prisma.calendarEventVersion.findUnique({ where: { id: fire.versionId } }) : null,
+      prisma.brokerPosition?.findFirst ? prisma.brokerPosition.findFirst({ where: { eventId: event.id } }) : null,
+      prisma.pushSubscription.findMany({ where: { userId: event.userId, active: true } }),
+      prisma.alertWebhook.findMany({ where: { userId: event.userId, active: true } }),
+    ])
+    const wanted = hooks.filter((h) => Array.isArray(h.eventKinds) && (h.eventKinds.includes('stop') || h.eventKinds.includes(fire.kind)))
+    if (!subs.length && !wanted.length) return
+    const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl, guard })
+    await Promise.all([...subs.map((x) => toPush(fire, x, message)), ...wanted.map((h) => toWebhook(fire, h, message))])
     log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: wanted.length }, 'v2_alert_dispatched')
   }
 
@@ -271,7 +298,7 @@ export function createAlertDispatcher({
     for (const day of ended) {
       if (!(await cooldownAlertsOn(day.userId))) continue
       const sale = await prisma.tradeFill.findFirst({
-        where: { userId: day.userId, session: day.session, side: 'sell', filledAt: { lte: day.cooldownUntil } }, orderBy: { filledAt: 'desc' },
+        where: { userId: day.userId, session: day.session, side: 'sell', supersededById: null, filledAt: { lte: day.cooldownUntil } }, orderBy: { filledAt: 'desc' },
       })
       if (!sale) continue
       const done = await prisma.alertFire.findFirst({ where: { eventId: sale.eventId, kind: COOLDOWN_KIND, firedAt: day.cooldownUntil } })
@@ -289,7 +316,7 @@ export function createAlertDispatcher({
   async function sweep() {
     const since = new Date(now().getTime() - SWEEP_LOOKBACK_MS)
     await checkCooldowns()
-    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND] } }, orderBy: { firedAt: 'asc' }, take: 500 })
+    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND, ...GUARD_KINDS] } }, orderBy: { firedAt: 'asc' }, take: 500 })
     let queued = 0
     for (const f of fires) if (!seen.has(f.id)) { enqueue(f); queued += 1 }
     return queued

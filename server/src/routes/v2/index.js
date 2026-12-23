@@ -12,6 +12,7 @@ import { AlertChannelError, listChannels, savePushSubscription, removePushSubscr
 import { sendTestPing } from '../../v2/alertDispatcher.js'
 import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
+import { refreshUserConnections, reassignBrokerFill, markMentalStop } from '../../v2/brokers/sync.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
@@ -131,6 +132,25 @@ export default async function v2Routes(fastify) {
   })
   // Candles + levels for the Details chart: ?symbol=NVDA&session=YYYY-MM-DD
   // The desk brief: the same read the calendar renders, for anything that reads the day whole (Ask AI later).
+  // Slice 1 broker sync (read-only). Refresh syncs the user's key connections now (each at most every 5 s).
+  fastify.post('/broker/refresh', async (request) => {
+    const rows = await prisma.brokerConnection.findMany({ where: { userId: userId(request), status: 'active', provider: 'alpaca', authMode: 'api_key' }, select: { id: true, lastSyncedAt: true } })
+    const now = new Date()
+    if (rows.length && rows.every((r) => r.lastSyncedAt && now - new Date(r.lastSyncedAt) < 5_000)) return { data: { throttled: true, results: [] } }
+    const results = await refreshUserConnections(prisma, userId(request), { now, log: request.log })
+    return { data: { results: results.map(({ id, ok, imported, error, skipped }) => ({ id, ok, imported, error: error ?? null, skipped: skipped ?? null })) } }
+  })
+  fastify.post('/broker/fills/:id/reassign', async (request, reply) => {
+    try {
+      const eventId = String(request.body?.eventId ?? '')
+      if (!eventId) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'Pick the block this fill belongs to' } })
+      return { data: await reassignBrokerFill(prisma, { userId: userId(request), fillId: request.params.id, eventId, ipAddress: request.ip ?? null }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/broker/positions/:id/mental-stop', async (request, reply) => {
+    try { return { data: await markMentalStop(prisma, { userId: userId(request), positionId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+
   fastify.get('/brief', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
