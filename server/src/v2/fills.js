@@ -5,6 +5,10 @@ import { EventError } from './events.js'
 import { loadRiskProfile } from './settings.js'
 import { RISK_DEFAULTS } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
+import { rollupSessions } from './tradeMetricRollup.js'
+
+// Post-write: refresh the session's per-trade metric facts, as broker sync does. rollupSessions never throws.
+const refreshMetrics = (prisma, userId, session) => rollupSessions(prisma, { userId, sessions: [session] })
 
 export const COOLDOWN_MS = 10 * 60_000 // step back 10 minutes after a losing exit before arming another block
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
@@ -176,6 +180,7 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { state } })
   await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
   const day = await rebuildDay(prisma, userId, event.session)
+  await refreshMetrics(prisma, userId, event.session)
   return { fill, state, day }
 }
 
@@ -191,6 +196,7 @@ export async function undoLastFill(prisma, { userId, eventId }) {
   // Undoing a sale reopens the trade, so its check-in (answered after the last sale) no longer applies.
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, ...(last.side === 'sell' ? { checkIn: null, checkInAt: null } : {}) } })
   const day = await rebuildDay(prisma, userId, event.session)
+  await refreshMetrics(prisma, userId, event.session)
   return { removed: last.id, state, day }
 }
 
@@ -237,6 +243,8 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
   })
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id } })
   await prisma.alertFire.create({ data: { eventId, versionId: next.id, kind: widening ? 'stop_widened' : 'stop_moved', price: stop, feed: 'user' } })
+  // The first get-out on an unplanned broker trade becomes its risk stop, so its R changes.
+  await refreshMetrics(prisma, userId, event.session)
   return { current: next, widened: widening, lossCents }
 }
 
@@ -252,5 +260,7 @@ export async function checkIn(prisma, { userId, eventId, answer, note = null, no
   const pos = positionOf(await prisma.tradeFill.findMany({ where: { eventId, supersededById: null } }))
   if (!pos?.soldQty) throw new EventError('Check in after you sell', 'NOT_SOLD', 409)
   if (!pos.closed) throw new EventError(`Check in after you sell the last ${pos.openQty} shares`, 'NOT_SOLD', 409)
-  return prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now, checkInNote: text || null } })
+  const updated = await prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now, checkInNote: text || null } })
+  await refreshMetrics(prisma, userId, event.session) // adherence
+  return updated
 }

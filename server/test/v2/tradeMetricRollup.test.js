@@ -204,3 +204,46 @@ describe('backfill + read side', () => {
     expect(firstDay.trades).toBe(2)
   })
 })
+
+describe('manual-fill post-write hook (no broker connected)', () => {
+  it('record, check in and undo keep the v2_trade row fresh', async () => {
+    const { recordFill, undoLastFill, checkIn } = await import('../../src/v2/fills.js')
+    const db = memoryPrisma()
+    const e = await db.calendarEvent.create({
+      data: { userId: U, session: S, symbol: 'NVDA', kind: 'trade', state: 'watching', versions: { create: [{ version: 1, author: 'user', entryPrice: 140, stopPrice: 139, goalPrice: 143,
+        windowStartAt: at('14:35'), windowEndAt: at('15:35'), sizedQty: 100, sizingInputs: { riskCents: 10_000, riskStop: 139 } }] } },
+      include: { versions: true },
+    })
+    await db.calendarEvent.update({ where: { id: e.id }, data: { currentVersionId: e.versions[0].id } })
+    const fact = () => db.tradeMetricFact.rows.find((r) => r.sourceId === e.id)
+
+    await recordFill(db, { userId: U, eventId: e.id, side: 'buy', price: 140.1, now: at('14:40') })
+    expect(fact()).toMatchObject({ fillSource: 'manual', closed: false, outcome: 'open', entrySlippageCents: 1_000 })
+
+    await recordFill(db, { userId: U, eventId: e.id, side: 'sell', price: 142.1, now: at('15:00') })
+    expect(fact()).toMatchObject({ closed: true, outcome: 'win', realizedR: 2, adherence: 'unrated', holdingMinutes: 20 })
+
+    await checkIn(db, { userId: U, eventId: e.id, answer: 'followed', now: at('15:01') })
+    expect(fact()).toMatchObject({ adherence: 'followed', checkIn: 'followed' })
+
+    await undoLastFill(db, { userId: U, eventId: e.id })
+    expect(fact()).toMatchObject({ closed: false, outcome: 'open', adherence: 'unrated', soldQty: 0 })
+    await undoLastFill(db, { userId: U, eventId: e.id })
+    expect(fact()).toBeUndefined()
+    expect(db.tradeMetricFact.rows).toHaveLength(0)
+  })
+
+  it('a rollup failure never fails the fill write', async () => {
+    const { recordFill } = await import('../../src/v2/fills.js')
+    const db = memoryPrisma()
+    const e = await block(db)
+    db.tradeMetricFact.upsert = async () => { throw new Error('rollup down') }
+    const errSpy = console.error
+    console.error = () => {}
+    try {
+      const r = await recordFill(db, { userId: U, eventId: e.id, side: 'buy', price: 140, qty: 10, now: at('14:40') })
+      expect(r.state).toBe('in_trade')
+      expect(db.tradeFill.rows).toHaveLength(1)
+    } finally { console.error = errSpy }
+  })
+})
