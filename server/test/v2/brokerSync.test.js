@@ -329,6 +329,8 @@ describe('missing-stop guard', () => {
     const feed = await loadFeed(db, { userId: U, session: S, now: at('15:09') })
     const card = feed.items.find((i) => i.templateKey === 'stop_guard')
     expect(card.title).toBe('NVDA has no stop at your broker')
+    expect(card.open).toBe(true)
+    expect(card.preview).toBe(card.actions[0].text)
     expect(sent[0].body).toContain(card.body)
     expect(card.at).toEqual(at('15:03'))
     const planStop = Number(db.calendarEventVersion.rows.find((v) => v.eventId === e.id).stopPrice).toFixed(2)

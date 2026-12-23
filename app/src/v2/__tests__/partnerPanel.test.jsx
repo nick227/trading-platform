@@ -310,3 +310,60 @@ describe('AI off: typed questions', () => {
     await screen.findByText(/The desk locks the rest of the day/)
   })
 })
+
+describe('Partner output: urgency grouping and structured rows', () => {
+  const WELCOME = { type: 'system', id: 'w1', templateKey: 'welcome', title: 'Welcome to the desk', body: 'Hello.', actions: [], dismissible: true, at: '2026-12-21T13:00:00Z' }
+  const STOP = { type: 'system', id: 's1', templateKey: 'stop_guard', open: true, title: 'NVDA has no stop at your broker', at: '2026-12-21T15:03:00Z', dismissible: true,
+    body: 'Your open position of 100 shares of NVDA does not have a stop-loss order at your broker yet.', preview: 'SELL 100 NVDA @ $139.90 STOP DAY', previewLabel: 'Stop order to place at your broker',
+    actions: [{ id: 'copy', label: 'Copy stop order', type: 'client', handler: 'copy_stop_order', text: 'SELL 100 NVDA @ $139.90 STOP DAY' }], rows: [] }
+  const EOD = { type: 'system', id: 'e1', templateKey: 'eod_summary', open: false, title: 'Today’s summary', body: 'The market is closed. Here is how today went.', at: '2026-12-21T21:00:00Z', dismissible: true,
+    rows: [{ label: 'Closed trades', value: 'Made $45.20' }, { label: 'Trades taken', value: '2 of 3' }, { label: 'Daily limit', value: 'Not reached' }], actions: [] }
+  const DONE = { type: 'system', id: 'r1', templateKey: 'loss_lock', open: false, resolved: true, resolvedText: 'Trading is no longer locked for this day, because your recorded trades changed.', at: '2026-12-21T16:00:00Z', dismissible: true, actions: [] }
+
+  function api(items) {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items, stances: {}, questions: [] } })
+      return json({ data: {} })
+    })
+  }
+
+  it('puts open action items first, then a quiet divider, then the log in time order; reports the count', async () => {
+    api([WELCOME, STOP, DONE, EOD])
+    const onAttention = vi.fn()
+    render(<PartnerPanel session="2026-12-21" onAttention={onAttention} />)
+    const open = await screen.findByRole('list', { name: 'Needs your attention' })
+    expect(within(open).getAllByRole('listitem')).toHaveLength(1)
+    expect(open).toHaveTextContent('NVDA has no stop at your broker')
+    expect(screen.getByRole('separator')).toHaveTextContent('Earlier messages')
+    const log = screen.getByRole('list', { name: 'Messages' })
+    expect(within(log).getAllByRole('listitem').map((li) => li.textContent)).toEqual([
+      expect.stringContaining('Welcome to the desk'), expect.stringContaining('Trading is no longer'), expect.stringContaining('Today’s summary'),
+    ])
+    expect(open.compareDocumentPosition(log) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
+    await waitFor(() => expect(onAttention).toHaveBeenLastCalledWith(1))
+  })
+
+  it('shows the stop order as a monospace preview and the day summary as key/value rows', async () => {
+    api([STOP, EOD])
+    render(<PartnerPanel session="2026-12-21" />)
+    const ticket = await screen.findByText('SELL 100 NVDA @ $139.90 STOP DAY', { selector: 'code' })
+    expect(ticket).toHaveClass('desk-ticket')
+    expect(screen.getByText('Stop order to place at your broker')).toBeInTheDocument()
+    const rows = screen.getByText('Closed trades').closest('dl')
+    expect(within(rows).getAllByRole('term').map((t) => t.textContent)).toEqual(['Closed trades', 'Trades taken', 'Daily limit'])
+    expect(within(rows).getAllByRole('definition').map((t) => t.textContent)).toEqual(['Made $45.20', '2 of 3', 'Not reached'])
+  })
+
+  it('no divider when nothing is open; the count goes back to zero', async () => {
+    api([WELCOME, EOD])
+    const onAttention = vi.fn()
+    render(<PartnerPanel session="2026-12-21" onAttention={onAttention} />)
+    await screen.findByText('Today’s summary')
+    expect(screen.queryByRole('separator')).toBeNull()
+    expect(screen.queryByRole('list', { name: 'Needs your attention' })).toBeNull()
+    await waitFor(() => expect(onAttention).toHaveBeenLastCalledWith(0))
+  })
+})

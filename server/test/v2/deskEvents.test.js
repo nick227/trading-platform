@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { loadFeed } from '../../src/v2/deskFeed.js'
+import { allowedRows, allowedPreview } from '../../src/v2/deskTemplates.js'
 import {
   allowedActions, QA, TEMPLATES, CHECKLIST, budgetCardMessage, stopGuardMessage, lossLockMessage, schwabReconnectMessage, endOfDayMessage,
 } from '../../src/v2/deskTemplates.js'
@@ -98,19 +99,26 @@ describe('end of day', () => {
     expect(one(await loadFeed(db, { userId: U, session: S, now: at('20:00') }), 'eod_summary')).toBeUndefined()
     const card = one(await loadFeed(db, { userId: U, session: S, now: at('21:15') }), 'eod_summary')
     expect(card.title).toBe('Today’s summary')
-    expect(card.body).toBe('The market is closed. You took 2 trades today, and your closed trades made $45.20. Trading was not locked.')
+    expect(card.body).toBe('The market is closed. Here is how today went.')
+    expect(card.rows).toEqual([
+      { label: 'Closed trades', value: 'Made $45.20' },
+      { label: 'Trades taken', value: '2 of 3' },
+      { label: 'Daily limit', value: 'Not reached' },
+    ])
     expect(card.at).toEqual(at('21:00'))
     expect(card.actions.map((a) => a.label)).toEqual(['Open the day’s review', 'Review my week'])
     const past = one(await loadFeed(db, { userId: U, session: S, now: at('15:00', '2026-12-22') }), 'eod_summary')
     expect(past).toMatchObject({ id: card.id, title: 'Day summary' })
-    expect(past.body).toContain('You took 2 trades that day')
+    expect(past.body).toBe('The market is closed. Here is how that day went.')
     const quiet = db0()
     expect(one(await loadFeed(quiet, { userId: U, session: S, now: at('21:15') }), 'eod_summary')).toBeUndefined()
   })
 
   it('reads a loss and a lock plainly', () => {
-    expect(endOfDayMessage({ tradesTaken: 1, realizedPnlCents: -10000, locked: true, isToday: true }).body)
-      .toBe('The market is closed. You took 1 trade today, and your closed trades lost $100.00. Trading was locked by your risk limits.')
+    expect(endOfDayMessage({ tradesTaken: 1, maxTradesPerDay: 3, realizedPnlCents: -10000, locked: true, lockReason: 'daily_loss', isToday: true }).rows)
+      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1 of 3' }, { label: 'Daily limit', value: 'Locked at the daily loss limit' }])
+    expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, locked: true, lockReason: 'consecutive_losses', isToday: true }).rows.map((r) => r.value))
+      .toEqual(['Broke even', '2', 'Locked after losing trades in a row'])
   })
 })
 
@@ -122,6 +130,8 @@ describe('missing stop', () => {
     expect(stopGuardMessage({ symbol: 'NVDA', ticket: null, position: { ...base, protection: 'wider', stopPrice: 137.5 } }).body)
       .toMatch(/is at \$137\.50, further away than your plan’s stop of \$139\.00\./)
     expect(stopGuardMessage({ symbol: 'NVDA', position: null })).toEqual({ resolved: true, resolvedText: 'Your NVDA position is closed.' })
+    expect(stopGuardMessage({ symbol: 'NVDA', ticket: 'SELL 30 NVDA @ $139.00 STOP DAY', position: { ...base, protection: 'partial' } }))
+      .toMatchObject({ preview: 'SELL 30 NVDA @ $139.00 STOP DAY', previewLabel: 'Stop order to place at your broker' })
   })
 })
 
@@ -137,6 +147,12 @@ describe('buttons and copy rules', () => {
     ])
     expect(kept.map((a) => a.label)).toEqual(['ok', 'ok', 'ok'])
     expect(allowedActions([1, 2, 3, 4].map((n) => ({ label: `b${n}`, type: 'route', to: '/live' })))).toHaveLength(3)
+  })
+
+  it('rows are short strings and a preview is only a stop ticket', () => {
+    expect(allowedRows([{ label: 'A', value: 'B' }, { label: 'x', value: 5 }, null, { label: 'y'.repeat(41), value: 'z' }])).toEqual([{ label: 'A', value: 'B' }])
+    expect(allowedPreview('SELL 10 NVDA @ $1.00 STOP DAY')).toBe('SELL 10 NVDA @ $1.00 STOP DAY')
+    expect(allowedPreview('<script>')).toBeNull()
   })
 
   it('every message is plain, complete sentences with at most three buttons', () => {

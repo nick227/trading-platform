@@ -1,11 +1,13 @@
 // The Partner panel's feed: system messages (DeskMessage) and Ask AI turns (AiDeskTurn) in one timeline. System
 // messages are written from deskTemplates.js and cost no AI call (event messages: deskEvents.js); AiDeskTurn stays as it was, for the evals.
 import { DeskError } from './deskError.js'
-import { TEMPLATES, WELCOME_KEY, CHECKLIST_KEY, QA, qaByKey, allowedActions, checklistSteps } from './deskTemplates.js'
+import { TEMPLATES, WELCOME_KEY, CHECKLIST_KEY, QA, qaByKey, allowedActions, allowedRows, allowedPreview, checklistSteps } from './deskTemplates.js'
 import { thread } from './ai/service.js'
 import { deskEventState, deskEvents, emitDeskEvents, renderEvent } from './deskEvents.js'
 
 const SCHEDULED_STATES = ['planned', 'watching', 'in_trade', 'done']
+// Cards that need the user to do something while open; the panel groups them above everything else.
+const OPEN_ACTION = new Set(['stop_guard', 'loss_lock', 'schwab_reconnect'])
 // RiskProfile is created at signup with the defaults; a later save (onboarding or Settings → Risk) is "set".
 const SAVED_AFTER_MS = 1000
 
@@ -53,7 +55,8 @@ function present(row, facts, state = null) {
     if (!m) return null
     return m.resolved
       ? { ...base, resolved: true, resolvedText: m.resolvedText, resolvedAt: m.resolvedAt ?? null, title: null, body: null, actions: [] }
-      : { ...base, title: m.title, body: m.body, actions: allowedActions(m.actions) }
+      : { ...base, title: m.title, body: m.body, actions: allowedActions(m.actions), open: OPEN_ACTION.has(row.templateKey),
+          rows: allowedRows(m.rows), preview: allowedPreview(m.preview), previewLabel: m.preview ? m.previewLabel ?? null : null }
   }
   if (row.templateKey === 'getting_started') {
     const steps = checklistSteps(facts ?? {})

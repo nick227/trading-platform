@@ -1,6 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { startConnectionOAuth } from '../api/shellClient.js'
 import { usePolling, getV2, postV2, delV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, nextTradingDay } from './format.js'
@@ -23,6 +22,7 @@ import { MonthCalendar } from './MonthCalendar.jsx'
 import { PartnerPanel } from './PartnerPanel.jsx'
 import { CommandPalette } from './CommandPalette.jsx'
 import { PROMPTS } from '../../../server/src/v2/deskTemplates.js'
+import { GUARD_KINDS } from '../../../server/src/v2/brokers/guard.js'
 import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
@@ -61,8 +61,6 @@ export function CalendarApp() {
   const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, DAY_POLL_MS)
   const dayData = viewingToday ? today.data : (session ? day.data : null)
   const [sampleDay, setSampleDay] = useState(null)
-  const [schwabBannerDismissed, setSchwabBannerDismissed] = useState(false)
-  const [schwabReconnecting, setSchwabReconnecting] = useState(false)
   const sampleMode = sampleDay != null
   const activeDay = sampleDay ?? dayData
   const lastSampleAlertIdRef = useRef(null)
@@ -102,6 +100,7 @@ export function CalendarApp() {
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
   const [aiRequest, setAiRequest] = useState(null)
   const [paletteOpen, setPaletteOpen] = useState(false) // Ctrl/Cmd + K
+  const [partnerAttention, setPartnerAttention] = useState(0) // open action items in the Partner feed
   const [composer, setComposer] = useState(null) // null | { mode?, startMin?, kind?, prediction?, card?, event?, targetSession?, focusLevels? }
   const composing = composer != null
   const [railTab, setRailTab] = useState('schedule') // 'schedule' | 'ideas'
@@ -217,7 +216,8 @@ export function CalendarApp() {
   }, [today.data, pushToast])
 
   const combinedToasts = useMemo(() => {
-    const workerAdapted = toasts.map((a) => adaptWorkerAlert(a, dayData)).filter(Boolean)
+    // Missing-stop alerts are warned about once, in the Partner feed's card, not again as a toast.
+    const workerAdapted = toasts.filter((a) => !GUARD_KINDS.includes(a.kind)).map((a) => adaptWorkerAlert(a, dayData)).filter(Boolean)
     return [...deskToasts, ...workerAdapted]
   }, [deskToasts, toasts, dayData])
 
@@ -779,6 +779,7 @@ export function CalendarApp() {
           onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})}
           aiOpen={useSlideOverAi ? aiOpen : false}
           onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
+          aiAttention={partnerAttention}
           onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' ? () => toggleLeftRail(false) : null}
         />
         {sampleMode && (
@@ -798,41 +799,7 @@ export function CalendarApp() {
             </span>
           </div>
         )}
-        {!sampleMode && view === 'schedule' && !schwabBannerDismissed && !today.data?.broker?.schwab?.needsAccountSelection
-          && today.data?.broker?.schwab?.connected && today.data?.broker?.schwab?.reconnectUrgent && (() => {
-            const expMs = today.data.broker.schwab.refreshExpiresAt ? Date.parse(today.data.broker.schwab.refreshExpiresAt) : null
-            const nowMs = today.data.now ? Date.parse(today.data.now) : null
-            const hoursLeft = expMs != null && nowMs != null ? Math.ceil((expMs - nowMs) / 3_600_000) : null
-            const expired = hoursLeft != null && hoursLeft <= 0
-              || ['schwab_refresh_expired', 'schwab_refresh_failed'].includes(today.data.broker.schwab.lastError)
-            const reconnectNow = async () => {
-              setSchwabReconnecting(true)
-              try {
-                const res = await startConnectionOAuth('schwab', { returnTo: '/schedule' })
-                if (res?.authorizeUrl) window.location.assign(res.authorizeUrl)
-                else navigate('/settings/connections')
-              } catch {
-                navigate('/settings/connections')
-              } finally {
-                setSchwabReconnecting(false)
-              }
-            }
-            return (
-              <div className="schwab-reconnect-banner" role="status">
-                <span>
-                  <strong>Schwab</strong> · {expired
-                    ? 'Fill sync paused — 7-day token expired.'
-                    : `Reconnect needed${hoursLeft != null ? ` in ${hoursLeft}h` : ''} to keep fill sync active.`}
-                </span>
-                <span className="schwab-reconnect-actions">
-                  <button type="button" className="btn outline small" disabled={schwabReconnecting} onClick={reconnectNow}>
-                    {schwabReconnecting ? 'Opening…' : 'Reconnect Schwab'}
-                  </button>
-                  <button type="button" className="btn ghost small" aria-label="Dismiss Schwab reconnect banner" onClick={() => setSchwabBannerDismissed(true)}>×</button>
-                </span>
-              </div>
-            )
-          })()}
+        {/* The Schwab sign-in warning is the Partner feed's card (deskEvents.js), not a second banner here. */}
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
       </div>
       <div className="columns">
@@ -853,6 +820,7 @@ export function CalendarApp() {
               />
             )}
             <PartnerPanel
+              onAttention={setPartnerAttention}
               onAction={handleDeskAction}
               selected={selected}
               activeTicker={filter !== 'ALL' ? filter : ticker}
@@ -1031,6 +999,7 @@ export function CalendarApp() {
       {useSlideOverAi && (
         <div className={`ai-drawer-shell${aiOpen ? ' open' : ''}${aiExpanded ? ' wide' : ''}`} aria-hidden={!aiOpen && !aiExpanded}>
           <PartnerPanel
+            onAttention={setPartnerAttention}
             onAction={handleDeskAction}
             selected={selected}
             activeTicker={filter !== 'ALL' ? filter : ticker}

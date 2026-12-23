@@ -206,7 +206,8 @@ export function stopGuardMessage({ position, ticket, symbol }) {
   const actions = []
   if (ticket) actions.push({ id: 'copy', label: 'Copy stop order', type: 'client', handler: 'copy_stop_order', text: ticket, primary: true })
   actions.push({ id: 'ack', label: 'I’m watching it myself', type: 'client', handler: 'acknowledge_mental_stop', positionId: position.id })
-  return { title: `${symbol} has no stop at your broker`, body: stopGuardText({ ...position, symbol }), actions }
+  return { title: `${symbol} has no stop at your broker`, body: stopGuardText({ ...position, symbol }), preview: ticket ?? null,
+    previewLabel: 'Stop order to place at your broker', actions }
 }
 
 /** Daily loss lock: what tripped it, in numbers. */
@@ -241,19 +242,35 @@ export function schwabReconnectMessage({ current, expired }) {
   }
 }
 
-/** End of day: trades taken, money made or lost on closed trades, and whether the day was locked. */
-export function endOfDayMessage({ tradesTaken, realizedPnlCents, locked, isToday }) {
-  const result = realizedPnlCents > 0 ? `made ${usd(realizedPnlCents)}` : realizedPnlCents < 0 ? `lost ${usd(realizedPnlCents)}` : 'broke even'
-  const lock = locked ? 'Trading was locked by your risk limits.' : 'Trading was not locked.'
+/** End of day: a one-sentence lead and three key/value rows (closed-trade result, trades taken, the daily limit). */
+export function endOfDayMessage({ tradesTaken, maxTradesPerDay = null, realizedPnlCents, locked, lockReason = null, isToday }) {
+  const result = realizedPnlCents > 0 ? `Made ${usd(realizedPnlCents)}` : realizedPnlCents < 0 ? `Lost ${usd(realizedPnlCents)}` : 'Broke even'
+  const limit = !locked ? 'Not reached'
+    : { daily_loss: 'Locked at the daily loss limit', consecutive_losses: 'Locked after losing trades in a row', manual: 'Locked by you' }[lockReason] ?? 'Locked by your risk limits'
   return {
     title: isToday ? 'Today’s summary' : 'Day summary',
-    body: `The market is closed. You took ${plural(tradesTaken, 'trade')} ${isToday ? 'today' : 'that day'}, and your closed trades ${result}. ${lock}`,
+    body: `The market is closed. Here is how ${isToday ? 'today' : 'that day'} went.`,
+    rows: [
+      { label: 'Closed trades', value: result },
+      { label: 'Trades taken', value: maxTradesPerDay ? `${tradesTaken} of ${maxTradesPerDay}` : String(tradesTaken) },
+      { label: 'Daily limit', value: limit },
+    ],
     actions: [
       { id: 'review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review', primary: true },
       { id: 'week', label: 'Review my week', type: 'prompt', prompt: 'review_week' },
     ],
   }
 }
+
+/** Key/value rows a card may carry: short plain strings only. */
+export function allowedRows(rows) {
+  if (!Array.isArray(rows)) return []
+  return rows.filter((r) => r && typeof r.label === 'string' && typeof r.value === 'string' && r.label.length <= 40 && r.value.length <= 60).slice(0, 4)
+    .map(({ label, value }) => ({ label, value }))
+}
+
+/** A stop-order preview a card may show: only a stop ticket, the same shape the copy button accepts. */
+export const allowedPreview = (text) => (typeof text === 'string' && TICKET_RE.test(text) ? text : null)
 
 export const EVENT_RENDERERS = Object.freeze({
   stop_guard: stopGuardMessage,

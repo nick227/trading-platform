@@ -159,6 +159,19 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
       <div className="ai-card desk-card">
         <div className="ai-card-head"><strong>{m.title}</strong>{dismiss}</div>
         {m.body && <p className="small desk-body">{m.body}</p>}
+        {m.rows?.length > 0 && (
+          <dl className="desk-rows">
+            {m.rows.map((r) => (
+              <div key={r.label} className="desk-row"><dt className="muted">{r.label}</dt><dd className="tabular-nums">{r.value}</dd></div>
+            ))}
+          </dl>
+        )}
+        {m.preview && (
+          <div className="desk-preview">
+            {m.previewLabel && <span className="muted tiny">{m.previewLabel}</span>}
+            <code className="desk-ticket">{m.preview}</code>
+          </div>
+        )}
         {m.checklist && (
           <ol className="desk-checklist" aria-label="Getting started steps">
             {m.checklist.map((step) => (
@@ -215,7 +228,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function PartnerPanel({ onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
+export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
   const [text, setText] = useState('')
@@ -229,10 +242,24 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
   const items = [...(th.data?.items ?? []), ...local.filter((l) => l.session === session)]
   const turns = items.filter((i) => i.type === 'ai')
 
-  useEffect(() => { listRef.current?.scrollTo?.({ top: listRef.current.scrollHeight }) }, [items.length, sending])
+  // Urgency first: open action items (missing stop, Schwab sign-in, loss lock), then everything else in time order.
+  const openItems = items.filter((i) => i.type === 'system' && i.open && !i.resolved)
+  const logItems = items.filter((i) => !(i.type === 'system' && i.open && !i.resolved))
+  const openKey = openItems.map((i) => i.id).join(',')
+  // Scroll to the newest message only after the user asked something; otherwise keep the open items in view.
+  const followRef = useRef(false)
+  useEffect(() => {
+    const el = listRef.current
+    if (!el?.scrollTo) return
+    if (followRef.current || sending) { el.scrollTo({ top: el.scrollHeight }); if (!sending) followRef.current = false }
+    else if (openKey) el.scrollTo({ top: 0 })
+  }, [items.length, sending, openKey])
+  // The top bar shows a dot on the Partner button while it is closed and something here needs attention.
+  useEffect(() => { onAttention(openItems.length) }, [openItems.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
   // A canned question: the answer shows at once from the template; the server keeps it in today's feed.
   async function ask(key) {
+    followRef.current = true
     const q = QA.find((x) => x.key === key)
     if (!q) return
     setLocal((l) => [...l.filter((x) => x.id !== `local:${key}`), { type: 'system', id: `local:${key}`, templateKey: `qa.${key}`, question: q.question, body: q.answer, actions: q.actions, session, at: new Date().toISOString() }])
@@ -265,6 +292,7 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
       : action === 'weekly_review' && !message
         ? (days === 30 ? 'Review past 30 days' : 'Review my week')
         : message
+    followRef.current = true
     setSending(pendingLabel); setError(null)
     try {
       await postV2('/v2/ai/turn', { session, message, action, selectedId, ...(days != null ? { days } : {}) })
@@ -345,11 +373,21 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
       <div className="ai-body" ref={listRef}>
         <BudgetCard day={day} />
         {items.length > 0 && (
-          <ol className="ai-thread">
-            {items.map((t) => (t.type === 'ai'
-              ? <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />
-              : <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={act} onPrompt={prompt} onDismiss={dismiss} />))}
-          </ol>
+          <>
+            {openItems.length > 0 && (
+              <ol className="ai-thread desk-open" aria-label="Needs your attention">
+                {openItems.map((t) => <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={act} onPrompt={prompt} onDismiss={dismiss} />)}
+              </ol>
+            )}
+            {openItems.length > 0 && logItems.length > 0 && <p className="desk-divider muted tiny" role="separator">Earlier messages</p>}
+            {logItems.length > 0 && (
+              <ol className="ai-thread" aria-label="Messages">
+                {logItems.map((t) => (t.type === 'ai'
+                  ? <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />
+                  : <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={act} onPrompt={prompt} onDismiss={dismiss} />))}
+              </ol>
+            )}
+          </>
         )}
         {sending && <p className="ai-user pending">{sending}</p>}
         {sending && <p className="muted small" role="status">Reading the plan and checking the numbers…</p>}

@@ -3,7 +3,7 @@
  * Zero raw color literals; semantic accents map to flat-dark CSS tokens in tokens.css / deskToasts.css.
  */
 import { useCallback, useEffect, useRef, useState } from 'react'
-import { dollars, price } from '../format.js'
+import { price } from '../format.js'
 import { playAlertSound } from './deskAudio.js'
 
 export const INFO_AUTO_DISMISS_MS = 6000
@@ -116,7 +116,8 @@ function resolveUnprotectedAgeSec(position, nowMs, seenUnprotectedAt) {
 }
 
 /**
- * Derives active condition toasts and persistent Live Activity pills from /v2/day payload.
+ * Derives active condition toasts and persistent Live Activity pills from /v2/day payload. A missing stop and the
+ * daily loss lock are warned about once, in the Partner feed, so they give a pill here but no toast.
  * Live Activity items persist even if the user dismisses the corresponding banner toast.
  */
 export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
@@ -137,28 +138,10 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
     if (!p?.bannerDue || p.mentalStopAt || p.protection === 'protected') continue
     activePosIds.add(p.id)
     const sym = String(p.symbol ?? '').toUpperCase()
-    const isShort = Boolean(p.short) || Number(p.qty) < 0
-    const qtyAbs = Math.abs(Number(p.qty ?? 0))
     const ageSec = resolveUnprotectedAgeSec(p, safeNowMs, seenUnprotectedAt)
     const id = buildAlertId('missing_stop', sym, p.id)
 
-    conditionToasts.push({
-      id,
-      eventType: 'missing_stop',
-      severity: 'urgent',
-      accent: 'danger',
-      sticky: true,
-      isCondition: true,
-      symbol: sym,
-      eventId: p.eventId ?? null,
-      title: `MISSING STOP · ${sym}`,
-      body: `${qtyAbs} sh ${isShort ? 'SHORT' : 'LONG'} has no protective ${isShort ? 'Buy stop' : 'stop'} (${ageSec}s).`,
-      actions: [
-        { label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: p.eventId ?? null, primary: true },
-        { label: 'Mental stop', kind: 'mental_stop', positionId: p.id, symbol: sym },
-      ],
-    })
-
+    // The warning itself is the Partner feed's missing-stop card (deskEvents.js); only the pill stays here.
     liveActivities.push({
       id,
       eventType: 'missing_stop',
@@ -179,20 +162,7 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
   // 2. loss_lock_trip (urgent / danger / sticky)
   if (dayData.risk?.locked === true) {
     const id = buildAlertId('loss_lock_trip', sessionKey, dayData.risk.lockReason ?? 'daily')
-    const limitLabel = dayData.risk.dailyLossLimitCents != null
-      ? dollars(dayData.risk.dailyLossLimitCents)
-      : 'limit'
-    conditionToasts.push({
-      id,
-      eventType: 'loss_lock_trip',
-      severity: 'urgent',
-      accent: 'danger',
-      sticky: true,
-      isCondition: true,
-      title: 'DAILY LOSS LOCKED',
-      body: `Realized loss hit ${limitLabel}. New entries are blocked for today.`,
-      actions: [{ label: 'Review day', kind: 'review_day', primary: true }],
-    })
+    // The warning itself is the Partner feed's loss-lock card (deskEvents.js); only the pill stays here.
     liveActivities.push({
       id,
       eventType: 'loss_lock_trip',

@@ -54,6 +54,7 @@ export function TopBar({
   onBrokerRefresh = null,
   aiOpen = false,
   onToggleAi = null,
+  aiAttention = 0,
   onExpandRail = null,
   soundMuted: soundMutedProp,
   onToggleSound = null,
@@ -333,6 +334,13 @@ export function TopBar({
           onClick={onToggleAi}
         >
           Partner
+          {/* While Partner is closed, a quiet dot says something there needs attention (the warning itself is in the feed). */}
+          {!aiOpen && aiAttention > 0 && (
+            <>
+              <span className="ai-toggle-dot" aria-hidden="true" />
+              <span className="sr-only">{`, ${aiAttention} ${aiAttention === 1 ? 'item needs' : 'items need'} your attention`}</span>
+            </>
+          )}
         </button>
       )}
       <div className="topbar-popover-wrap" ref={alertsWrapRef}>
