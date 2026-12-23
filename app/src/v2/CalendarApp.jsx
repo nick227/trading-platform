@@ -88,7 +88,7 @@ export function CalendarApp() {
     mq.addEventListener?.('change', onChange)
     return () => mq.removeEventListener?.('change', onChange)
   }, [])
-  const useSlideOverAi = leftRailCollapsed || isMobile
+  const useSlideOverAi = leftRailCollapsed || isMobile || view === 'portfolio'
   const [aiExpanded, setAiExpanded] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const toggleLeftRail = useCallback((nextCollapsed) => {
@@ -762,8 +762,10 @@ export function CalendarApp() {
     })
   }
 
+  const portfolioHasSelection = Boolean(portfolioSelection || selectedBrokerPosition)
+
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
+    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
         <TopBar
@@ -780,7 +782,7 @@ export function CalendarApp() {
           aiOpen={useSlideOverAi ? aiOpen : false}
           onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
           aiAttention={partnerAttention}
-          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' ? () => toggleLeftRail(false) : null}
+          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' && view !== 'portfolio' ? () => toggleLeftRail(false) : null}
         />
         {sampleMode && (
           <div className="sample-mode-banner" role="status">
@@ -952,7 +954,7 @@ export function CalendarApp() {
               onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
-        {view !== 'news' && (
+        {view !== 'news' && (view !== 'portfolio' || portfolioHasSelection) && (
           <aside className="right" aria-label="Trade details">
             <DetailsPanel
               selected={view === 'portfolio'

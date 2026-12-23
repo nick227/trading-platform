@@ -1,5 +1,5 @@
 // Read-only broker sync on the desk (Slice 1): badges, the TopBar pill, the short caveat. Pure; tested.
-import { ENVIRONMENT, ENVIRONMENT_LABEL, VERIFICATION, VERIFICATION_LABEL, verificationOf } from '../../../server/src/v2/tradeClassification.js'
+import { ENVIRONMENT, VERIFICATION, VERIFICATION_LABEL, verificationOf } from '../../../server/src/v2/tradeClassification.js'
 
 export const SHORT_CAVEAT = 'Short — not tracked. It counts toward your trade limit, but the daily loss lock can’t see this trade’s P&L.'
 export const UNTRACKED_EXIT = 'Sold shares bought before sync started — not tracked in today’s P&L or limits.'
@@ -64,9 +64,9 @@ export function verificationBadge(eventOrItem) {
   return { key: VERIFICATION.SELF_LOGGED, text: VERIFICATION_LABEL[VERIFICATION.SELF_LOGGED], tone: 'muted' }
 }
 
-/** Subtle environment tag for Live or Paper trades/accounts; null when unspecified. */
+/** Subtle account-type tag for real-money or practice trades/accounts; null when unspecified. */
 export function environmentBadge(env) {
-  if (env === ENVIRONMENT.LIVE) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'up' }
-  if (env === ENVIRONMENT.PAPER) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'warn' }
+  if (env === ENVIRONMENT.LIVE) return { key: env, text: 'Real money', tone: 'up' }
+  if (env === ENVIRONMENT.PAPER) return { key: env, text: 'Practice', tone: 'warn' }
   return null
 }

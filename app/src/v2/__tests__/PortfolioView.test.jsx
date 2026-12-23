@@ -54,9 +54,10 @@ describe('PortfolioView', () => {
     expect(await screen.findByText('$28,450.00')).toBeInTheDocument()
     expect(screen.getByText('$12,200.00')).toBeInTheDocument()
     expect(screen.getByText('+$425')).toBeInTheDocument()
-    expect(screen.getByText(/Last synced 2m ago/)).toBeInTheDocument()
+    expect(screen.getByText(/Connected to your Alpaca practice account\. Balances and positions were last updated 2 minutes ago\./)).toBeInTheDocument()
     expect(screen.getAllByText('Confirmed').length).toBeGreaterThanOrEqual(2)
     expect(screen.getAllByText('Self-logged').length).toBeGreaterThanOrEqual(1)
+    expect(within(screen.getByRole('table')).queryByText('Practice')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'AMD' }))
     expect(onSelectTrade).toHaveBeenCalledWith({ id: 'e3', session: '2026-12-22', symbol: 'AMD', kind: 'position' })
@@ -88,8 +89,8 @@ describe('PortfolioView', () => {
     )
 
     expect(await screen.findByText('AMD')).toBeInTheDocument()
-    expect(screen.queryByText('Account equity')).toBeNull()
-    expect(screen.queryByText('Cash')).toBeNull()
+    expect(screen.queryByText('Account value')).toBeNull()
+    expect(screen.queryByText('Available cash')).toBeNull()
     expect(screen.getByText(/Connect a brokerage account/)).toBeInTheDocument()
   })
 
@@ -119,7 +120,7 @@ describe('PortfolioView', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByRole('alert')).toHaveTextContent(/Sync error \(HTTP 401\)\. Last synced 1h ago/)
+    expect(await screen.findByRole('alert')).toHaveTextContent(/We could not update your Alpaca practice account right now\. It was last updated 1 hour ago\./)
   })
 
   it('switches to Trade History, filters by verification independently, and selects a trade for review', async () => {
@@ -155,7 +156,9 @@ describe('PortfolioView', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Trade History' }))
     expect(await screen.findByText('+$155')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
+    expect(screen.getByText(/Showing completed trades from your practice account/)).toBeInTheDocument()
     const table = screen.getByRole('table')
+    expect(within(table).queryByText('Practice')).toBeNull()
     expect(within(table).getByRole('button', { name: 'AAPL' })).toBeInTheDocument()
     expect(within(table).getByRole('button', { name: 'TSLA' })).toBeInTheDocument()
 
@@ -168,7 +171,7 @@ describe('PortfolioView', () => {
     expect(onSelectTrade).toHaveBeenCalledWith({ id: 't1', session: '2026-12-22', symbol: 'AAPL', kind: 'closed' })
   })
 
-  it('keeps environment switcher strictly to Live/Paper/Unspecified (never Self-logged)', async () => {
+  it('keeps account type switcher strictly to Real money/Practice/Not set (never Self-logged)', async () => {
     mockRoutes({
       '/api/v2/portfolio': {
         brokerConnected: true,
@@ -181,9 +184,13 @@ describe('PortfolioView', () => {
         now: '2026-12-22T15:05:00.000Z',
         brokerConnected: true,
         availableEnvironments: ['live', 'paper', 'unspecified'],
+        accounts: [
+          { provider: 'alpaca', environment: 'live', accountLabel: 'Live ••1111' },
+          { provider: 'schwab', environment: 'live', accountLabel: 'Margin ••2222' },
+        ],
         account: { provider: 'alpaca', environment: 'live', syncHealth: 'ok', lastSyncedAt: '2026-12-22T15:04:00.000Z', equity: 50000, cash: 20000 },
         summary: { openPositions: 1, pricedPositions: 1, openPnlCents: 10000, mixedLiveAndPaper: false },
-        positions: [{ id: 'bp:l1', symbol: 'AAPL', qty: 10, side: 'long', avgEntryPrice: 200, unrealizedPnlCents: 10000, verification: 'confirmed', environment: 'live', eventId: null }],
+        positions: [{ id: 'bp:l1', symbol: 'AAPL', qty: 10, side: 'long', avgEntryPrice: 200, unrealizedPnlCents: 10000, verification: 'confirmed', environment: 'live', provider: 'alpaca', accountLabel: 'Live ••1111', eventId: null }],
       },
     })
 
@@ -194,12 +201,13 @@ describe('PortfolioView', () => {
     )
 
     await waitFor(() => {
-      const envGroup = screen.getByRole('group', { name: 'Account environment' })
-      expect(within(envGroup).getByRole('button', { name: 'Live' })).toHaveAttribute('aria-pressed', 'true')
-      expect(within(envGroup).getByRole('button', { name: 'Paper' })).toBeInTheDocument()
-      expect(within(envGroup).getByRole('button', { name: 'Unspecified' })).toBeInTheDocument()
+      const envGroup = screen.getByRole('group', { name: 'Account type' })
+      expect(within(envGroup).getByRole('button', { name: 'Real money' })).toHaveAttribute('aria-pressed', 'true')
+      expect(within(envGroup).getByRole('button', { name: 'Practice' })).toBeInTheDocument()
+      expect(within(envGroup).getByRole('button', { name: 'Not set' })).toBeInTheDocument()
       expect(within(envGroup).queryByRole('button', { name: 'Self-logged' })).toBeNull()
     })
     expect(await screen.findByText('$50,000.00')).toBeInTheDocument()
+    expect(screen.getByText('Alpaca Live ••1111')).toBeInTheDocument()
   })
 })

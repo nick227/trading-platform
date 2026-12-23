@@ -7,6 +7,7 @@ import { Link } from 'react-router-dom'
 import { getV2 } from './api.js'
 import { dollars, price } from './format.js'
 import { environmentBadge, verificationBadge } from './brokerSync.js'
+import { Gloss } from './Gloss.jsx'
 
 const SUB_TABS = Object.freeze([
   ['portfolio', 'Portfolio'],
@@ -42,27 +43,48 @@ const shortDateFromSession = (session) => {
 }
 
 const formatSyncAge = (iso, nowIso) => {
-  if (!iso) return 'never'
+  if (!iso) return null
   const nowMs = nowIso ? Date.parse(nowIso) : Date.now()
   const tsMs = Date.parse(iso)
-  if (!Number.isFinite(tsMs) || !Number.isFinite(nowMs)) return 'unknown'
+  if (!Number.isFinite(tsMs) || !Number.isFinite(nowMs)) return null
   const s = Math.max(0, Math.round((nowMs - tsMs) / 1000))
-  if (s < 60) return `${s}s ago`
-  if (s < 3600) return `${Math.round(s / 60)}m ago`
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`
-  return `${Math.round(s / 86400)}d ago`
+  if (s < 60) return 'just now'
+  if (s < 3600) {
+    const m = Math.round(s / 60)
+    return `${m} ${m === 1 ? 'minute' : 'minutes'} ago`
+  }
+  if (s < 86400) {
+    const h = Math.round(s / 3600)
+    return `${h} ${h === 1 ? 'hour' : 'hours'} ago`
+  }
+  const d = Math.round(s / 86400)
+  return `${d} ${d === 1 ? 'day' : 'days'} ago`
 }
 
-// Environment axis labels — strictly distinct from verification (Self-logged is NOT an environment).
+// Account type labels — strictly distinct from verification (Self-logged is NOT an account type).
 const ENV_TAB_LABEL = {
-  live: 'Live',
-  paper: 'Paper',
-  unspecified: 'Unspecified',
+  live: 'Real money',
+  paper: 'Practice',
+  unspecified: 'Not set',
 }
 
 const PROVIDER_LABEL = {
   alpaca: 'Alpaca',
-  schwab: 'Schwab',
+  schwab: 'Charles Schwab',
+}
+
+function describeAccount(account) {
+  const provider = PROVIDER_LABEL[account.provider] ?? account.provider ?? 'brokerage'
+  const rawLabel = account.accountLabel ? String(account.accountLabel).trim() : ''
+  const cleanedLabel = rawLabel
+    .replace(/^\b(paper|practice|live|real[- ]money)\b\s*/i, '')
+    .trim()
+  const typePhrase = account.environment === 'paper'
+    ? 'practice account'
+    : account.environment === 'live'
+      ? 'real-money account'
+      : 'account'
+  return cleanedLabel ? `${provider} ${typePhrase} (${cleanedLabel})` : `${provider} ${typePhrase}`
 }
 
 function SourceCell({ verification, environment, showEnvTag }) {
@@ -80,7 +102,7 @@ function EnvSwitcher({ availableEnvironments, value, onChange }) {
   const hasLiveAndPaper = availableEnvironments.includes('live') && availableEnvironments.includes('paper')
   if (!hasLiveAndPaper) return null
   return (
-    <div className="seg small env-seg" role="group" aria-label="Account environment">
+    <div className="seg small env-seg" role="group" aria-label="Account type">
       {availableEnvironments.map((env) => (
         <button
           key={env}
@@ -98,23 +120,26 @@ function EnvSwitcher({ availableEnvironments, value, onChange }) {
 
 function SyncStatusLine({ account, nowIso }) {
   if (!account) return null
-  const provider = PROVIDER_LABEL[account.provider] ?? account.provider ?? 'Broker'
-  const envLabel = account.environment === 'live' ? 'Live' : account.environment === 'paper' ? 'Paper' : null
-  const rawLabel = account.accountLabel ? String(account.accountLabel).trim() : null
-  const labelHasEnv = Boolean(rawLabel && envLabel && new RegExp(`\\b${envLabel}\\b`, 'i').test(rawLabel))
-  const title = [provider, labelHasEnv ? null : envLabel, rawLabel].filter(Boolean).join(' · ')
-  const lastText = account.lastSyncedAt
-    ? `Last synced ${formatSyncAge(account.lastSyncedAt, nowIso)}`
-    : 'Waiting for first sync'
+  const accountDesc = describeAccount(account)
+  const age = formatSyncAge(account.lastSyncedAt, nowIso)
+  const updatedSentence = age
+    ? `It was last updated ${age}.`
+    : 'We are still waiting for the first update from your broker.'
 
-  if (account.syncHealth === 'error' || account.reconnectRequired) {
+  if (account.reconnectRequired) {
     return (
       <p className="sync-status-banner tone-down small" role="alert">
-        <span>
-          <strong>{title}</strong> — {account.reconnectRequired ? 'Reconnect required' : 'Sync error'}
-          {account.lastError ? ` (${account.lastError})` : ''}. {lastText}.{' '}
-          <Link to="/settings/connections">Manage connection</Link>
-        </span>
+        Your {accountDesc} needs to be signed in again before balances and positions can update. {updatedSentence}{' '}
+        <Link to="/settings/connections">Reconnect account</Link>
+      </p>
+    )
+  }
+
+  if (account.syncHealth === 'error') {
+    return (
+      <p className="sync-status-banner tone-down small" role="alert">
+        We could not update your {accountDesc} right now. {updatedSentence}{' '}
+        <Link to="/settings/connections">Check connection settings</Link>
       </p>
     )
   }
@@ -122,18 +147,17 @@ function SyncStatusLine({ account, nowIso }) {
   if (account.syncHealth === 'stale') {
     return (
       <p className="sync-status-banner tone-warn small" role="status">
-        <span>
-          <strong>{title}</strong> — Sync data may be stale. {lastText}.{' '}
-          <Link to="/settings/connections">Connections</Link>
-        </span>
+        Your {accountDesc} was last updated {age ?? 'some time ago'}, so balances and positions may be out of date.{' '}
+        <Link to="/settings/connections">Check connection settings</Link>
       </p>
     )
   }
 
   return (
     <p className="muted small portfolio-hint" role="status">
-      {account.environment === 'paper' && <span className="env-pill env-paper">Paper</span>}
-      <span>{[provider, rawLabel].filter(Boolean).join(' · ')} · {lastText}.</span>
+      {age
+        ? `Connected to your ${accountDesc}. Balances and positions were last updated ${age}.`
+        : `Connected to your ${accountDesc}. Waiting for the first update from your broker.`}
     </p>
   )
 }
@@ -230,13 +254,21 @@ export function PortfolioView({
   const effectivePortfolio = portfolio.data
   const effectiveHistory = history.data
 
-  const showPortfolioEnvTag = Boolean(
-    effectivePortfolio?.availableEnvironments?.includes('paper')
-    && !hasLiveAndPaper,
-  )
-  const showHistoryEnvTag = Boolean(
-    effectiveHistory?.availableEnvironments?.includes('paper')
-    && !hasLiveAndPaper,
+  const portfolioEnvsPresent = useMemo(() => {
+    const envs = new Set((effectivePortfolio?.positions ?? []).map((p) => p.environment))
+    return envs.has('live') && envs.has('paper')
+  }, [effectivePortfolio?.positions])
+
+  const historyEnvsPresent = useMemo(() => {
+    const envs = new Set((effectiveHistory?.items ?? []).map((t) => t.environment))
+    return envs.has('live') && envs.has('paper')
+  }, [effectiveHistory?.items])
+
+  const showPortfolioEnvTag = portfolioEnvsPresent
+  const showHistoryEnvTag = historyEnvsPresent
+  const hasMultipleAccounts = (effectivePortfolio?.accounts?.length ?? 0) > 1
+  const showSinglePracticeHistoryNote = Boolean(
+    effectiveHistory?.availableEnvironments?.includes('paper') && !hasLiveAndPaper,
   )
 
   const changeEnv = (next) => {
@@ -309,13 +341,13 @@ export function PortfolioView({
         <div className="metric-strip" role="region" aria-label="Portfolio summary">
           {showEquity && (
             <div className="metric-card">
-              <span className="metric-label">Account equity</span>
+              <span className="metric-label">Account value <Gloss term="accountEquity" /></span>
               <strong className="metric-value tabular-nums">{formatExactUsd(account.equity)}</strong>
             </div>
           )}
           {showCash && (
             <div className="metric-card">
-              <span className="metric-label">Cash</span>
+              <span className="metric-label">Available cash</span>
               <strong className="metric-value tabular-nums">{formatExactUsd(account.cash)}</strong>
             </div>
           )}
@@ -326,17 +358,17 @@ export function PortfolioView({
             </div>
           )}
           <div className="metric-card">
-            <span className="metric-label">Open P&amp;L</span>
+            <span className="metric-label">Open profit / loss <Gloss term="openPnl" /></span>
             <strong className={`metric-value tabular-nums ${pnlClass}`}>
-              {summary?.mixedLiveAndPaper ? 'Separated' : formatSignedCents(openPnl)}
+              {summary?.mixedLiveAndPaper ? '—' : formatSignedCents(openPnl)}
             </strong>
           </div>
         </div>
 
         {!brokerConnected && (
           <p className="muted small portfolio-hint">
-            No brokerage account connected. Tracking self-logged positions only.{' '}
-            <Link to="/settings/connections">Connect a brokerage account</Link> to sync balances and confirm fills.
+            You have not connected a brokerage account yet, so this page only shows positions you recorded yourself.{' '}
+            <Link to="/settings/connections">Connect a brokerage account</Link> to update balances and confirm completed trades automatically.
           </p>
         )}
 
@@ -344,7 +376,7 @@ export function PortfolioView({
 
         {summary?.mixedLiveAndPaper && (
           <p className="muted small portfolio-hint">
-            Live and paper holdings are kept separate. Pick an environment above to view totals.
+            Real-money and practice accounts are never combined. Choose Real money or Practice above to view your totals.
           </p>
         )}
 
@@ -368,15 +400,15 @@ export function PortfolioView({
                 </div>
               )}
               {brokerConnected && onBrokerRefresh && (
-                <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh sync</button>
+                <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Update from broker</button>
               )}
             </div>
           </div>
 
           {positions.length === 0 ? (
             <div className="card empty-table-card">
-              <p>No open positions right now.</p>
-              <p className="muted small">Scheduled reminders stay on your calendar until you record a fill or a broker execution syncs.</p>
+              <p>You do not have any open positions right now.</p>
+              <p className="muted small">Scheduled reminders stay on your calendar and only appear here after you record a purchase or your brokerage confirms one.</p>
             </div>
           ) : (
             <div className="table-wrap">
@@ -384,10 +416,10 @@ export function PortfolioView({
                 <thead>
                   <tr>
                     <th scope="col">Symbol</th>
-                    <th scope="col" className="num">Qty</th>
-                    <th scope="col" className="num">Avg. entry</th>
-                    <th scope="col" className="num">P&amp;L</th>
-                    <th scope="col">Source</th>
+                    <th scope="col" className="num">Shares</th>
+                    <th scope="col" className="num">Avg. buy price</th>
+                    <th scope="col" className="num">Open profit / loss</th>
+                    <th scope="col"><span className="th-with-gloss">Verification <Gloss term="verification" /></span></th>
                   </tr>
                 </thead>
                 <tbody>
@@ -397,7 +429,9 @@ export function PortfolioView({
                       || (!pos.eventId && selectedPositionId === pos.id),
                     )
                     const rowPnlClass = pos.unrealizedPnlCents == null ? 'muted' : pos.unrealizedPnlCents > 0 ? 'up' : pos.unrealizedPnlCents < 0 ? 'down' : ''
-                    const acctHint = pos.accountLabel ? `${PROVIDER_LABEL[pos.provider] ?? pos.provider ?? ''} ${pos.accountLabel}`.trim() : null
+                    const acctHint = hasMultipleAccounts && pos.accountLabel
+                      ? `${PROVIDER_LABEL[pos.provider] ?? pos.provider ?? ''} ${pos.accountLabel}`.trim()
+                      : null
                     return (
                       <tr
                         key={pos.id}
@@ -469,26 +503,32 @@ export function PortfolioView({
       <div className="portfolio-body">
         <div className="metric-strip" role="region" aria-label="Trade history summary">
           <div className="metric-card">
-            <span className="metric-label">Realized P&amp;L</span>
+            <span className="metric-label">Completed profit / loss <Gloss term="realizedPnl" /></span>
             <strong className={`metric-value tabular-nums ${pnlClass}`}>
-              {mixed ? 'Separated' : summary?.closedTrades > 0 ? formatSignedCents(realized) : '—'}
+              {mixed ? '—' : summary?.closedTrades > 0 ? formatSignedCents(realized) : '—'}
             </strong>
           </div>
           <div className="metric-card">
-            <span className="metric-label">Closed trades</span>
+            <span className="metric-label">Completed trades</span>
             <strong className="metric-value tabular-nums">{summary?.closedTrades ?? 0}</strong>
           </div>
           <div className="metric-card">
-            <span className="metric-label">Win rate</span>
+            <span className="metric-label">Win rate <Gloss term="winRate" /></span>
             <strong className="metric-value tabular-nums">
-              {mixed ? 'Separated' : summary?.winRatePct != null ? `${Math.round(summary.winRatePct)}%` : '—'}
+              {mixed ? '—' : summary?.winRatePct != null ? `${Math.round(summary.winRatePct)}%` : '—'}
             </strong>
           </div>
         </div>
 
         {mixed && (
           <p className="muted small portfolio-hint">
-            Live and paper results are kept separate. Pick an environment above to view totals.
+            Real-money and practice accounts are never combined. Choose Real money or Practice above to view your totals.
+          </p>
+        )}
+
+        {showSinglePracticeHistoryNote && (
+          <p className="muted small portfolio-hint">
+            Showing completed trades from your practice account and any trades you recorded yourself.
           </p>
         )}
 
@@ -519,8 +559,8 @@ export function PortfolioView({
 
         {items.length === 0 ? (
           <div className="card empty-table-card">
-            <p>No completed trades match this view yet.</p>
-            <p className="muted small">Completed trades appear here once every share is closed. Unfilled reminders never enter Trade History.</p>
+            <p>No completed trades match your current filters.</p>
+            <p className="muted small">A trade appears here once all shares have been closed. Reminders you never traded stay separate on your schedule.</p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -529,9 +569,9 @@ export function PortfolioView({
                 <tr>
                   <th scope="col">Date</th>
                   <th scope="col">Symbol</th>
-                  <th scope="col" className="num">Qty</th>
-                  <th scope="col" className="num">P&amp;L</th>
-                  <th scope="col">Source</th>
+                  <th scope="col" className="num">Shares</th>
+                  <th scope="col" className="num">Profit / loss</th>
+                  <th scope="col"><span className="th-with-gloss">Verification <Gloss term="verification" /></span></th>
                 </tr>
               </thead>
               <tbody>
@@ -604,7 +644,7 @@ export function PortfolioView({
     <section className="panel portfolio-view" aria-label={subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}>
       <div className="panel-head portfolio-head">
         <div className="portfolio-head-left">
-          <h2>{subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}</h2>
+          <h2 className="sr-only">{subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}</h2>
           <div className="seg small" role="tablist" aria-label="Portfolio sections">
             {SUB_TABS.map(([k, label]) => (
               <button
@@ -619,6 +659,11 @@ export function PortfolioView({
               </button>
             ))}
           </div>
+          <p className="muted small portfolio-subcopy">
+            {subTab === 'portfolio'
+              ? 'View your current open positions and connected brokerage balances.'
+              : 'Review completed trades where all shares have been closed.'}
+          </p>
         </div>
         <EnvSwitcher
           availableEnvironments={activeAvailableEnvs}

@@ -208,7 +208,9 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 @media (max-width: 1100px) {
   .app { grid-template-rows: auto 1fr; min-height: 0; }
   .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
-  .columns { grid-template-columns: 1fr; display: flex; flex-direction: column; }
+  .columns,
+  .app.view-portfolio .columns,
+  .app.view-portfolio.has-detail .columns { grid-template-columns: 1fr; display: flex; flex-direction: column; justify-content: flex-start; }
   .left { display: contents; }
   .center { order: 1; height: 70vh; }
   .right { order: 2; min-height: 420px; }
@@ -1014,24 +1016,30 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .desk-budget-locked { border-left-color: var(--coral); background: color-mix(in srgb, var(--coral) 12%, var(--panel-2)); }
 
 /* Portfolio & Trade History (MR 4 & MR 5) — flat-dark tokens only */
+.app.view-portfolio .columns { grid-template-columns: minmax(0, 1080px); justify-content: center; }
+.app.view-portfolio.has-detail .columns { grid-template-columns: minmax(520px, 1fr) 400px; justify-content: stretch; }
 .portfolio-view { display: flex; flex-direction: column; min-height: 0; }
-.portfolio-head { flex-wrap: wrap; gap: 10px; }
-.portfolio-head-left { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
+.portfolio-head { flex-wrap: wrap; gap: 10px; align-items: flex-start; }
+.portfolio-head-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.portfolio-subcopy { margin: 0; line-height: 1.4; }
 .portfolio-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .portfolio-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow-y: auto; flex: 1; min-height: 0; }
 .portfolio-state { padding: 16px; margin: 0; }
-.portfolio-hint { margin: 0; display: flex; align-items: center; flex-wrap: wrap; gap: 6px; }
+.portfolio-hint { margin: 0; line-height: 1.45; }
 .portfolio-hint a { color: var(--text); text-decoration: underline; }
-.sync-status-banner { margin: 0; padding: 8px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
+.sync-status-banner { margin: 0; padding: 10px 12px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); line-height: 1.45; }
 .sync-status-banner.tone-warn { border-left: 3px solid var(--amber); }
 .sync-status-banner.tone-down { border-left: 3px solid var(--coral); }
 .sync-status-banner a { color: var(--text); text-decoration: underline; }
 .portfolio-section { display: flex; flex-direction: column; gap: 10px; }
 .portfolio-section-head { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .portfolio-section-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
-.metric-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(140px, 1fr)); gap: 10px; }
+.metric-strip { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 10px; }
 .metric-card { display: grid; gap: 4px; padding: 12px 14px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel-2); }
-.metric-label { font-size: 11.5px; color: var(--muted); }
+.metric-label { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; font-size: 11.5px; color: var(--muted); }
+.th-with-gloss { display: inline-flex; align-items: center; gap: 5px; min-height: 24px; }
+.detail-note { margin: 0 0 12px; line-height: 1.45; }
+.agenda-reminder-note { margin: 6px 2px 4px; line-height: 1.4; }
 .metric-value { font-size: 18px; font-weight: 600; line-height: 1.2; }
 .history-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
 .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; background: var(--panel); }

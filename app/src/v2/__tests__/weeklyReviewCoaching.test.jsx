@@ -76,7 +76,7 @@ describe('Post-Trade Review & Coaching Loop UI', () => {
     fireEvent.click(screen.getByRole('tab', { name: 'Past' }))
     const card = await screen.findByRole('region', { name: 'Weekly review' })
     expect(card).toHaveTextContent('7-day review')
-    expect(card).toHaveTextContent('Hold 25m')
+    expect(card).toHaveTextContent('Avg. hold 25 min')
     expect(card).toHaveTextContent('Followed plan')
     expect(card).toHaveTextContent('100% win')
     expect(card).toHaveTextContent('+1.5R')

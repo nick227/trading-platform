@@ -32,7 +32,7 @@ export function nextStep({ phase, event = null, input = {}, idea = false, window
       return `Let the bracket work. Log your sale when it fills: stop ${px(input.stop)}, target ${px(input.goal)}.`
     case 'closed':
       if (!fills.some((f) => f.side === 'sell')) return null
-      return event?.checkIn ? 'Done. The result is on this block in your Schedule.' : 'Answer the check-in so your record stays honest.'
+      return event?.checkIn ? 'Done. The result is on this block in your Schedule.' : 'Record how you followed your plan so you can review patterns over time.'
     default:
       return null
   }
