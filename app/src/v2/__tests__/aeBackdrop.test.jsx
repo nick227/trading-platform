@@ -44,6 +44,16 @@ const NVDA_AE = {
     summary: 'Historically, situations like today’s rose 54% of the time over 5 sessions.',
   },
   regime: { label: 'uptrend', close: 135.2 },
+  regimeTag: {
+    status: 'available',
+    label: 'Uptrend · Calm VIX',
+    detail: 'AE daily · 5d episodes n=84 · descriptive, not a forecast',
+    tone: 'up',
+    source: 'alpha_engine',
+    horizon: 'multi_session',
+    descriptiveOnly: true,
+    asOfSession: '2026-12-18',
+  },
 }
 
 afterEach(() => vi.restoreAllMocks())
@@ -55,6 +65,9 @@ describe('Backdrop (AE) in /live ContextStrip', () => {
     expect(within(cell).getByText(/Backdrop \(AE\)/)).toBeInTheDocument()
     expect(within(cell).getByText(/5d 80%: \$126\.10 – \$144\.30/)).toBeInTheDocument()
     expect(within(cell).getByText('Base rate: 54% up (5d, n=84)')).toBeInTheDocument()
+    const tag = within(cell).getByTestId('regime-backdrop-tag')
+    expect(tag).toHaveAttribute('data-status', 'available')
+    expect(tag).toHaveTextContent('Uptrend · Calm VIX')
 
     fireEvent.click(within(cell).getByRole('button', { name: 'About aeBackdrop' }))
     expect(within(cell).getByRole('tooltip')).toHaveTextContent(/Multi-session Alpha Engine backdrop/i)
@@ -88,6 +101,7 @@ describe('Backdrop (AE) in /live ContextStrip', () => {
     render(<LiveView day={BASE_DAY} ticker="COIN" onTicker={() => {}} selected={null} actions={{}} />)
     const cell = screen.getByTestId('context-ae-backdrop')
     expect(within(cell).getByText('Not checked · Core 10 only')).toBeInTheDocument()
+    expect(within(cell).getByTestId('regime-backdrop-tag')).toHaveAttribute('data-status', 'not_checked')
     await waitFor(() => expect(calls).toContain('/api/v2/chart'))
     expect(calls).not.toContain('/api/v2/market-context')
   })

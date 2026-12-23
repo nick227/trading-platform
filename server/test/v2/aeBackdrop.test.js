@@ -85,6 +85,16 @@ describe('aeContextFor (Alpha Engine multi-session backdrop)', () => {
       },
       regime: { label: 'uptrend', close: 135.2 },
       marketState: { vixClose: 16.4, volatilityState: 'calm' },
+      regimeTag: {
+        status: 'available',
+        label: 'Uptrend · Calm VIX',
+        detail: 'AE daily · 5d episodes n=84 · descriptive, not a forecast',
+        tone: 'up',
+        source: 'alpha_engine',
+        horizon: 'multi_session',
+        descriptiveOnly: true,
+        asOfSession: '2026-12-18',
+      },
     })
 
     const second = await aeContextFor('NVDA', { session: '2026-12-18', fetchContext })
@@ -160,6 +170,16 @@ describe('aeContextFor (Alpha Engine multi-session backdrop)', () => {
       baseRate: null,
       regime: null,
       marketState: null,
+      regimeTag: {
+        status: 'not_checked',
+        label: 'Not checked',
+        detail: 'Core 10 only · AE daily bars',
+        tone: 'neutral',
+        source: 'alpha_engine',
+        horizon: 'multi_session',
+        descriptiveOnly: true,
+        asOfSession: null,
+      },
     })
     expect(fetchContext).not.toHaveBeenCalled()
   })
@@ -179,6 +199,16 @@ describe('aeContextFor (Alpha Engine multi-session backdrop)', () => {
       priceRange: null,
       baseRate: null,
       regime: null,
+      regimeTag: {
+        status: 'unavailable',
+        label: 'Couldn’t check',
+        detail: 'AE backdrop unavailable',
+        tone: 'neutral',
+        source: 'alpha_engine',
+        horizon: 'multi_session',
+        descriptiveOnly: true,
+        asOfSession: null,
+      },
     })
     expect(log.warn).toHaveBeenCalledTimes(1)
 
@@ -199,6 +229,16 @@ describe('aeContextFor (Alpha Engine multi-session backdrop)', () => {
       priceRange: null,
       baseRate: null,
       regime: null,
+      regimeTag: {
+        status: 'unavailable',
+        label: 'Couldn’t check',
+        detail: 'Timed out · AE daily bars',
+        tone: 'neutral',
+        source: 'alpha_engine',
+        horizon: 'multi_session',
+        descriptiveOnly: true,
+        asOfSession: null,
+      },
     })
     expect(log.warn).toHaveBeenCalledTimes(1)
   })

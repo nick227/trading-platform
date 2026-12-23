@@ -11,6 +11,7 @@ import { planFor } from './live.js'
 import { nextEarnings, openHeat } from './phase.js'
 import { Gloss } from './Gloss.jsx'
 import { Review } from './Review.jsx'
+import { RegimeBackdropTag } from './components/RegimeBackdropTag.jsx'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -145,7 +146,21 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
   const heat = openHeat(day)
   const sym = day?.feed?.symbols?.find((s) => s.symbol === ticker)
   const earningsCovered = !sym || sym.earningsChecked !== false
+  const aeCovered = !(sym && (sym.tier ? sym.tier !== 'core' : sym.earningsChecked === false))
+    && aeContext?.covered !== false
+    && aeContext?.status !== 'not_covered'
   const ae = aeBackdropView({ sym, aeContext, aeError, aeLoading })
+  const regimeTag = !aeCovered
+    ? { status: 'not_checked', detail: 'Core 10 only · AE daily bars', tone: 'neutral' }
+    : aeContext?.status === 'available'
+      ? (aeContext.regimeTag ?? (aeContext.regime?.label ? {
+        status: 'available',
+        label: `${aeContext.regime.label.charAt(0).toUpperCase()}${aeContext.regime.label.slice(1)}`,
+        detail: 'AE daily · descriptive, not a forecast',
+        tone: aeContext.regime.label === 'uptrend' ? 'up' : aeContext.regime.label === 'downtrend' ? 'down' : 'warn',
+        asOfSession: aeContext.asOfSession ?? null,
+      } : null))
+      : null
   return (
     <dl className="context-strip" aria-label="Context">
       <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
@@ -170,8 +185,15 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
       <div title={ae.title} data-testid="context-ae-backdrop">
         <dt>Backdrop (AE) <Gloss term="aeBackdrop" /></dt>
         <dd>
-          {ae.main}
-          {ae.sub && <> <span className="sub muted">{ae.sub}</span></>}
+          {!aeCovered ? (
+            <RegimeBackdropTag regimeTag={regimeTag} compact />
+          ) : (
+            <>
+              {ae.main}
+              {ae.sub && <> <span className="sub muted">{ae.sub}</span></>}
+              {regimeTag && <> <RegimeBackdropTag regimeTag={regimeTag} compact /></>}
+            </>
+          )}
         </dd>
       </div>
     </dl>
