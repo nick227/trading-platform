@@ -21,7 +21,7 @@ async function setup({ dailyLossLimitCents = 25_000, optIn = true, ageMs = 1_000
   await db.user.create({ data: { id: U, emailVerifiedAt: at('01:00') } })
   await db.brokerConnection.create({ data: { id: 'bcn_1', userId: U, environment: 'alpaca_paper', accountSnapshot: { buyingPower: 100_000 } } })
   if (optIn) await setExecutionOptIn(db, { userId: U, on: true, now: at('13:00') })
-  await db.marketFeedState.create({ data: { symbol: 'NVDA', feed: 'iex', lastPrice: 140.01, bid, ask, lastObservedAt: new Date(NOW.getTime() - ageMs), streamConnected: true, disconnectedAt: null } })
+  await db.marketFeedState.create({ data: { symbol: 'NVDA', feed: 'iex', lastPrice: 140.01, bid, ask, lastObservedAt: new Date(NOW.getTime() - ageMs), quoteObservedAt: new Date(NOW.getTime() - 800), streamConnected: true, disconnectedAt: null } })
   return db
 }
 
@@ -98,7 +98,7 @@ describe('hard gates (pure)', () => {
     event: { id: 'e1', kind: 'trade', state: 'watching', symbol: 'NVDA', current: { version: 1, mode: 'watching', side: 'long', entryPrice: 140, stopPrice: 139, goalPrice: 143, windowEndAt: at('16:00'), sizingInputs: {} } },
     setupId: null, session: { openAt: at('14:30').toISOString(), closeAt: at('21:00').toISOString() },
     profile: { riskPerTradeCents: 10_000 }, day: null, activeCount: 0, capabilities: ALPACA_PAPER_CAPABILITIES,
-    feed: { symbol: 'NVDA', feed: 'iex', streamConnected: true, lastObservedAt: new Date(NOW.getTime() - 1_000), bid: 140.0, ask: 140.02, lastPrice: 140.01 },
+    feed: { symbol: 'NVDA', feed: 'iex', streamConnected: true, lastObservedAt: new Date(NOW.getTime() - 1_000), quoteObservedAt: new Date(NOW.getTime() - 400), bid: 140.0, ask: 140.02, lastPrice: 140.01 },
     now: NOW,
   })
   const withFeed = (over) => { const c = base(); c.feed = { ...c.feed, ...over }; return c }
@@ -117,8 +117,11 @@ describe('hard gates (pure)', () => {
     expect(reason(withFeed({ feed: 'poll' }))).toBe('FEED_NOT_LIVE')
     expect(reason(withFeed({ streamConnected: false, disconnectedAt: NOW }))).toBe('FEED_NOT_LIVE')
   })
-  it('quote: missing bid, wide spread, ask above the limit, bid through the stop', () => {
+  it('quote: missing bid, quote older than 3 s (however fresh the trade), wide spread, ask above the limit, bid through the stop', () => {
     expect(reason(withFeed({ bid: null }))).toBe('QUOTE_INCOMPLETE')
+    expect(reason(withFeed({ quoteObservedAt: null }))).toBe('QUOTE_STALE')
+    expect(reason(withFeed({ quoteObservedAt: new Date(NOW.getTime() - FEED_MAX_AGE_MS) }))).toBe('QUOTE_STALE')
+    expect(evaluateGates(withFeed({ quoteObservedAt: new Date(NOW.getTime() - (FEED_MAX_AGE_MS - 1)) })).ok).toBe(true)
     expect(reason(withFeed({ bid: 139.8, ask: 140.02 }))).toBe('SPREAD_TOO_WIDE')
     expect(reason(withFeed({ bid: 140.0, ask: 139.9 }))).toBe('SPREAD_TOO_WIDE') // crossed
     expect(reason(withFeed({ bid: 140.05, ask: 140.1 }))).toBe('ASK_ABOVE_LIMIT')
@@ -195,7 +198,7 @@ describe('SHADOW intents end to end', () => {
     expect(await releaseShadowReservations(db, { now: at('15:46'), log: quiet })).toBe(1)
     expect(db.brokerOrder.rows[0]).toMatchObject({ releaseReason: 'window_end' })
     const later = new Date(at('15:47').getTime())
-    await db.marketFeedState.update({ where: { symbol: 'NVDA' }, data: { lastObservedAt: new Date(later.getTime() - 500) } })
+    await db.marketFeedState.update({ where: { symbol: 'NVDA' }, data: { lastObservedAt: new Date(later.getTime() - 500), quoteObservedAt: new Date(later.getTime() - 300) } })
     expect((await shadowRun(db, b.id, { now: later })).ok).toBe(true)
     await db.calendarEvent.update({ where: { id: b.id }, data: { state: 'skipped' } })
     await releaseShadowReservations(db, { now: at('15:48'), log: quiet })
@@ -273,7 +276,7 @@ describe('Auto in SHADOW: arming and the worker loop', () => {
     await db.alertFire.create({ data: { eventId: alertOnly.id, versionId: alertOnly.versions[0].id, kind: 'trigger', feed: 'iex', firedAt: at('15:30', 1) } })
     await db.alertFire.create({ data: { eventId: auto.id, versionId: armed.current.id, kind: 'trigger', feed: 'iex', firedAt: at('15:30', 1) } })
     t = at('15:30', 2)
-    await db.marketFeedState.update({ where: { symbol: 'NVDA' }, data: { lastObservedAt: at('15:30', 1) } })
+    await db.marketFeedState.update({ where: { symbol: 'NVDA' }, data: { lastObservedAt: at('15:30', 1), quoteObservedAt: at('15:30', 1) } })
     await loop._tick()
     expect(db.brokerOrder.rows.filter((x) => x.leg === 'entry').map((x) => [x.planId, x.intent])).toEqual([[auto.id, 'auto']])
     expect(loop.health()).toMatchObject({ intents: 1, logged: 1, refused: 0 })

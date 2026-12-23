@@ -3,7 +3,9 @@
 // Deliberately separate from market/dataStream.js and priceCache: legacy bots read priceCache, and
 // they must never react to live prices while they run in daily simulation. This module only writes
 // two v2 tables:
-//   MarketFeedState  latest trade per symbol + connection state (throttled to one write/s/symbol)
+//   MarketFeedState  latest trade and latest bid/ask per symbol + connection state (one write/s/symbol, trade and
+//                    quote together). Quotes set bid/ask/quoteObservedAt only: lastObservedAt stays the trade time,
+//                    so display LIVE/DELAYED and the alert loop mean exactly what they meant before quotes.
 //   IntradayBar      each 1-minute bar (and Alpaca's late corrections, `updatedBars`)
 // Enabled with V2_LIVE_FEED_ENABLED=true; independent of WORKER_ORDER_PROCESSING.
 // Free plan: one stream connection per account and 30 symbols on IEX.
@@ -30,9 +32,9 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   symbols = UNIVERSE, url = STREAM_URL, now = () => new Date(), setTimer = setTimeout, clearTimer = clearTimeout, onObservation = null }) {
   if (!WebSocketImpl) throw new Error('v2 live feed needs a global WebSocket (Node 22+)')
   const health = { connected: false, authenticated: false, lastMessageAt: null, lastError: null, reconnects: 0,
-    trades: 0, bars: 0, writeErrors: 0 }
+    trades: 0, quotes: 0, bars: 0, writeErrors: 0 }
   let current = new Set(symbols) // L7: changes as the allocator moves symbols in and out of the 30 slots
-  const pending = new Map()   // symbol -> latest trade not yet written
+  const pending = new Map()   // symbol -> { trade?, quote? } not yet written
   const lastWrite = new Map() // symbol -> ms
   let socket = null
   let stopped = false
@@ -57,14 +59,23 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   }
 
   async function flushTrade(symbol) {
-    const t = pending.get(symbol)
-    if (!t) return
+    const p = pending.get(symbol)
+    if (!p) return
     pending.delete(symbol)
     lastWrite.set(symbol, now().getTime())
-    const data = { feed: 'iex', lastPrice: t.price, lastObservedAt: t.at, streamConnected: true, disconnectedAt: null }
+    const data = { feed: 'iex', streamConnected: true, disconnectedAt: null }
+    if (p.trade) Object.assign(data, { lastPrice: p.trade.price, lastObservedAt: p.trade.at })
+    if (p.quote) Object.assign(data, { bid: p.quote.bid, ask: p.quote.ask, quoteObservedAt: p.quote.at })
     try {
       await prisma.marketFeedState.upsert({ where: { symbol }, create: { symbol, ...data }, update: data })
-    } catch (err) { recordError('trade', err) }
+    } catch (err) { recordError(p.trade ? 'trade' : 'quote', err) }
+  }
+
+  async function queue(symbol, part, value) {
+    pending.set(symbol, { ...(pending.get(symbol) ?? {}), [part]: value })
+    const last = lastWrite.get(symbol) ?? 0
+    if (now().getTime() - last >= STATE_WRITE_MS) await flushTrade(symbol)
+    else scheduleFlush()
   }
 
   function scheduleFlush() {
@@ -83,11 +94,19 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   async function onTrade(m) {
     if (!current.has(m.S)) return // unsubscribed a moment ago
     health.trades += 1
-    pending.set(m.S, { price: m.p, at: new Date(m.t) })
     observe({ symbol: m.S, kind: 'trade', price: m.p, at: new Date(m.t) })
-    const last = lastWrite.get(m.S) ?? 0
-    if (now().getTime() - last >= STATE_WRITE_MS) await flushTrade(m.S)
-    else scheduleFlush()
+    await queue(m.S, 'trade', { price: m.p, at: new Date(m.t) })
+  }
+
+  // Top of book for SHADOW / execution gates (spread cap, no-chase limit). Not an observation: alerts stay on trades.
+  // A one-sided or empty book (price 0) is stored as missing, so the gate refuses QUOTE_INCOMPLETE rather than
+  // reading a zero as a price.
+  async function onQuote(m) {
+    if (!current.has(m.S)) return
+    health.quotes += 1
+    const bid = Number(m.bp) > 0 ? Number(m.bp) : null
+    const ask = Number(m.ap) > 0 ? Number(m.ap) : null
+    await queue(m.S, 'quote', { bid, ask, at: new Date(m.t) })
   }
 
   async function onBar(m) {
@@ -115,11 +134,11 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
           if (m.msg === 'authenticated') {
             health.authenticated = true
             backoff = 1_000
-            socket.send(JSON.stringify({ action: 'subscribe', trades: [...current], bars: [...current], updatedBars: [...current] }))
+            socket.send(JSON.stringify({ action: 'subscribe', trades: [...current], quotes: [...current], bars: [...current], updatedBars: [...current] }))
           }
           break
         case 'subscription':
-          log.info({ trades: m.trades?.length ?? 0, bars: m.bars?.length ?? 0 }, 'v2_live_feed_subscribed')
+          log.info({ trades: m.trades?.length ?? 0, quotes: m.quotes?.length ?? 0, bars: m.bars?.length ?? 0 }, 'v2_live_feed_subscribed')
           await writeConnection(true)
           break
         case 'error':
@@ -127,6 +146,7 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
           log.error({ code: m.code, msg: m.msg }, 'v2_live_feed_alpaca_error')
           break
         case 't': await onTrade(m); break
+        case 'q': await onQuote(m); break
         case 'b': case 'u': await onBar(m); break
         default: break
       }
@@ -173,8 +193,8 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
       if (!add.length && !drop.length) return { add, drop }
       current = want
       if (socket && health.authenticated) {
-        if (drop.length) socket.send(JSON.stringify({ action: 'unsubscribe', trades: drop, bars: drop, updatedBars: drop }))
-        if (add.length) socket.send(JSON.stringify({ action: 'subscribe', trades: add, bars: add, updatedBars: add }))
+        if (drop.length) socket.send(JSON.stringify({ action: 'unsubscribe', trades: drop, quotes: drop, bars: drop, updatedBars: drop }))
+        if (add.length) socket.send(JSON.stringify({ action: 'subscribe', trades: add, quotes: add, bars: add, updatedBars: add }))
       }
       for (const s of drop) pending.delete(s)
       if (drop.length) {

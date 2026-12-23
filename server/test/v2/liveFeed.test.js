@@ -85,6 +85,55 @@ describe('IEX stream', () => {
       feed: 'iex', lastPrice: 600.3, lastObservedAt: new Date('2026-12-21T15:00:00.300Z'), streamConnected: true })
   })
 
+  it('subscribes quotes with trades, and resubscribes them together', async () => {
+    const prisma = fakePrisma(); const clock = { t: T }
+    const { stream } = makeStream(prisma, clock)
+    stream.start(); const ws = FakeSocket.last; ws.onopen()
+    await stream._handle(JSON.stringify([{ T: 'success', msg: 'authenticated' }]))
+    expect(ws.sent[1].quotes).toEqual([...UNIVERSE])
+  })
+
+  it('writes bid/ask with their own quote time; the trade clock is untouched by quotes', async () => {
+    const prisma = fakePrisma(); const clock = { t: T }
+    const { stream } = makeStream(prisma, clock)
+    await stream._handle(JSON.stringify([{ T: 'q', S: 'NVDA', bp: 140.0, ap: 140.02, bs: 3, as: 2, t: '2026-12-21T15:00:00.050Z' }]))
+    const quoteOnly = prisma.marketFeedState.upsert.mock.calls[0][0]
+    expect(quoteOnly.update).toEqual({ feed: 'iex', streamConnected: true, disconnectedAt: null, bid: 140, ask: 140.02, quoteObservedAt: new Date('2026-12-21T15:00:00.050Z') })
+    expect(quoteOnly.update).not.toHaveProperty('lastObservedAt')
+    expect(quoteOnly.create).toMatchObject({ symbol: 'NVDA', bid: 140 })
+  })
+
+  it('a trade and a quote inside the same second share one write, latest of each', async () => {
+    const prisma = fakePrisma(); const clock = { t: T }
+    const { stream, timers } = makeStream(prisma, clock)
+    const onObservation = vi.fn()
+    await stream._handle(JSON.stringify([{ T: 't', S: 'SPY', p: 600.1, t: '2026-12-21T15:00:00.100Z' }]))
+    await stream._handle(JSON.stringify([
+      { T: 'q', S: 'SPY', bp: 600.09, ap: 600.11, t: '2026-12-21T15:00:00.200Z' },
+      { T: 't', S: 'SPY', p: 600.2, t: '2026-12-21T15:00:00.300Z' },
+      { T: 'q', S: 'SPY', bp: 600.18, ap: 600.21, t: '2026-12-21T15:00:00.400Z' },
+    ]))
+    expect(prisma.marketFeedState.upsert).toHaveBeenCalledTimes(1)
+    clock.t += 1000
+    await timers[0].fn()
+    expect(prisma.marketFeedState.upsert).toHaveBeenCalledTimes(2)
+    expect(prisma.marketFeedState.upsert.mock.calls[1][0].update).toMatchObject({
+      lastPrice: 600.2, lastObservedAt: new Date('2026-12-21T15:00:00.300Z'), bid: 600.18, ask: 600.21, quoteObservedAt: new Date('2026-12-21T15:00:00.400Z') })
+    expect(stream.health()).toMatchObject({ trades: 2, quotes: 2 })
+    expect(onObservation).not.toHaveBeenCalled()
+  })
+
+  it('a quote is never an alert observation, an empty side is stored as missing, unsubscribed symbols are ignored', async () => {
+    const prisma = fakePrisma(); const clock = { t: T }
+    const onObservation = vi.fn()
+    const stream = createIexStream({ prisma, credentials: { apiKey: 'k', apiSecret: 's' }, WebSocketImpl: FakeSocket, log: { info() {}, warn() {}, error() {} },
+      now: () => new Date(clock.t), setTimer: () => 1, clearTimer: () => {}, onObservation })
+    await stream._handle(JSON.stringify([{ T: 'q', S: 'AMD', bp: 0, ap: 120.5, t: '2026-12-21T15:00:00Z' }, { T: 'q', S: 'ZZZZ', bp: 1, ap: 2, t: '2026-12-21T15:00:00Z' }]))
+    expect(onObservation).not.toHaveBeenCalled()
+    expect(prisma.marketFeedState.upsert).toHaveBeenCalledTimes(1)
+    expect(prisma.marketFeedState.upsert.mock.calls[0][0].update).toMatchObject({ bid: null, ask: 120.5 })
+  })
+
   it('upserts minute bars and late corrections with the ET session date', async () => {
     const prisma = fakePrisma(); const clock = { t: T }
     const { stream } = makeStream(prisma, clock)
