@@ -14,6 +14,7 @@ import { Review } from './Review.jsx'
 import { RegimeBackdropTag } from './components/RegimeBackdropTag.jsx'
 import { stepBackText } from './TopBar.jsx'
 import { useAction } from './actionsUi.jsx'
+import { buildSampleChart } from './sampleDay.js'
 import { money, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
@@ -313,13 +314,15 @@ export function LiveView({
   onFocusTrade = null,
 }) {
   const session = day?.session
+  const isSample = Boolean(day?.isSample)
   const live = Boolean(day?.marketOpen && session === day?.today)
-  const chart = usePolling(ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
+  const chart = usePolling(!isSample && ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
+  const chartData = isSample ? buildSampleChart(ticker, session) : chart.data
   const [minutes, setMinutes] = useState(null)
   const [showPath, setShowPath] = useState(false)
   const plan = planFor(day, selected)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === ticker)
-  const aeCovered = !feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false)
+  const aeCovered = !isSample && (!feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false))
   const ae = usePolling(ticker && session && aeCovered ? '/v2/market-context' : null, { symbol: ticker, session }, 0)
   const event = followedEvent(day, selected)
   const prediction = !event ? (selected?.prediction ?? null) : null
@@ -378,16 +381,16 @@ export function LiveView({
           </div>
         </div>
       )}
-      <LiveChart chart={chart.data} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
+      <LiveChart chart={chartData} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
-        fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />
-      <ContextStrip day={day} ticker={ticker} levels={chart.data?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
+        fills={event?.fills ?? []} loading={!isSample && chart.loading} error={!isSample && chart.error} />
+      <ContextStrip day={day} ticker={ticker} levels={chartData?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
       {closed && (
         <div className={`review-drawer${drawerOpen ? ' open' : ''}`}>
           <button type="button" className="drawer-handle" aria-expanded={drawerOpen} onClick={() => setDrawerOpen((x) => !x)}>
             {drawerOpen ? 'Hide review' : 'Show review'}
           </button>
-          {drawerOpen && <Review event={event} day={day} bars={chart.data?.bars ?? null} feed={chart.data?.feed ?? null} actions={actions} />}
+          {drawerOpen && <Review event={event} day={day} bars={chartData?.bars ?? null} feed={chartData?.feed ?? null} actions={actions} />}
         </div>
       )}
       {showPath && plan && <p className="muted small live-foot">Dashed path is an illustrative shape, not a forecast.</p>}

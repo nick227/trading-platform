@@ -286,6 +286,10 @@ function DeskToastCard({
         <p className="desk-toast-body">{toast.rawBody ? toast.body : renderMonospaceText(toast.body)}</p>
       )}
 
+      {showActions && toast.hint && (
+        <p className="desk-toast-hint">{toast.hint}</p>
+      )}
+
       {showActions && (
         <div className="desk-toast-actions">
           {(toast.actions ?? []).map((act) => (
