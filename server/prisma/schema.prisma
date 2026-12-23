@@ -556,8 +556,23 @@ model TradeMetricFact {
   portfolioValue    Decimal? @db.Decimal(12, 2) // Portfolio value after event
   processed         Boolean  @default(false) // Watermark replacement
   createdAt         DateTime @default(now())
+  // CadenceDesk (v2) per-trade rollup (server/src/v2/tradeMetricRollup.js): eventType 'v2_trade', one row per trade
+  // block, sourceId = CalendarEvent id. NULL on legacy execution facts.
+  soldQty            Float?
+  closed             Boolean?
+  realizedR          Decimal? @db.Decimal(10, 4)
+  plannedEntryCents  Int?
+  entrySlippageCents Int? // (weighted-avg buy − planned entry) × shares; positive = paid more than planned
+  entrySlippageBps   Decimal? @db.Decimal(10, 2)
+  checkIn            String?  @db.VarChar(16) // followed | late | moved_stop | other
+  adherence          String?  @db.VarChar(12) // followed | broke | unrated | unplanned
+  outcome            String?  @db.VarChar(8) // win | loss | scratch | open
+  fillSource         String?  @db.VarChar(16) // broker | paper | manual (broker wins)
+  fillCount          Int?
+  rolledUpAt         DateTime? @db.DateTime(3)
 
   @@unique([sourceExecutionId])
+  @@index([userId, eventType, date])
   @@index([processed, createdAt])
   @@index([date])
   @@index([userId, date])
