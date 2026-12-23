@@ -7,7 +7,7 @@ export { engineInput }
 import { setupName } from './format.js'
 import { sizeLong } from './sizing.js'
 
-export const STATE_LABEL = Object.freeze({ planned: 'Planned', watching: 'Armed', in_trade: 'In trade', done: 'Done', skipped: 'Skipped', cancelled: 'Cancelled' })
+export const STATE_LABEL = Object.freeze({ planned: 'Scheduled', watching: 'Watching', in_trade: 'In trade', done: 'Closed', skipped: 'Skipped', cancelled: 'Cancelled' })
 
 /** One row per idea (or the trade planned from it), in window order, worded by the engine. */
 export function gamePlanRows(day) {

@@ -12,7 +12,7 @@ const ctWhen = (iso) => formatWhen(iso)
 const dayLabel = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 const pct = (a, b) => (a != null && b ? (a / b - 1) * 100 : null)
 const signedPct = (v) => (v == null ? '—' : `${v > 0 ? '+' : v < 0 ? '−' : ''}${Math.abs(v).toFixed(1)}%`)
-const STATE_LABEL = { in_trade: 'In trade', watching: 'Armed', planned: 'Planned' }
+const STATE_LABEL = { in_trade: 'In trade', watching: 'Watching', planned: 'Scheduled' }
 function Backdrop({ day, backdrop }) {
   const rows = backdrop.data?.symbols ?? []
   const feed = new Map((day?.feed?.symbols ?? []).map((s) => [s.symbol, s]))

@@ -260,8 +260,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
             ? <SkipPicker busy={busy} onCancel={() => setSkipping(false)} onSkip={(reason) => run(() => actions.skipIdea(p.id, reason))} />
             : (
               <div className="details-actions primary-action-row">
-                <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => actions.plan(p.id))}>+ Plan this trade</button>
-                <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip this idea</button>
+                <button type="button" className="btn primary" disabled={busy} onClick={() => run(() => actions.plan(p.id))}>+ Schedule</button>
+                <button type="button" className="btn outline" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>
               </div>
             ))}
         {event && (skipping
@@ -279,7 +279,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
               )}
               {event.state === 'planned' && windowOpenLeft && !isPastDay(day) && !moving && !stepBack && (
                 <button type="button" className="btn go" disabled={busy || dirty || !v.sizedQty} title={dirty ? 'Save your changes first' : undefined}
-                  onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
+                  onClick={() => run(() => actions.setState(event.id, 'watching'))}>Watch</button>
               )}
               {event.state === 'watching' && (confirmPause ? (
                 <div className="inline-confirm" role="group" aria-label="Confirm pause watching">
@@ -288,7 +288,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                   <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.setState(event.id, 'planned'); setConfirmPause(false) })}>Pause</button>
                 </div>
               ) : (
-                <button type="button" className="btn outline" disabled={busy} onClick={() => (nearTrigger ? setConfirmPause(true) : run(() => actions.setState(event.id, 'planned')))}>Pause watching</button>
+                <button type="button" className="btn outline" disabled={busy} onClick={() => (nearTrigger ? setConfirmPause(true) : run(() => actions.setState(event.id, 'planned')))}>Pause</button>
               ))}
               {['planned', 'watching'].includes(event.state) && !isPastDay(day) && (
                 <button type="button" className="btn ghost small" disabled={busy} onClick={() => setSkipping(true)}>Skip</button>

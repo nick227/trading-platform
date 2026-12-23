@@ -1,0 +1,147 @@
+// Client-side interactive Sample Day sandbox so new users (especially evenings/weekends)
+// can explore Watching, In trade, Closed + Review, and an unscheduled Idea without touching real data.
+export function buildSampleDay(sessionInput = null) {
+  const session = sessionInput && /^\d{4}-\d{2}-\d{2}$/.test(sessionInput) ? sessionInput : '2026-12-22'
+  const openAt = `${session}T14:30:00.000Z`
+  const closeAt = `${session}T21:00:00.000Z`
+  const now = `${session}T16:15:00.000Z` // 10:15 AM CT (mid-morning sample)
+
+  return {
+    isSample: true,
+    session,
+    today: session,
+    previousSession: '2026-12-21',
+    now,
+    marketOpen: true,
+    calendar: { openAt, closeAt, earlyClose: false },
+    feed: {
+      overall: 'LIVE',
+      symbols: [
+        { symbol: 'NVDA', state: 'LIVE', ageMs: 250, lastPrice: 141.3, lastObservedAt: now },
+        { symbol: 'SPY', state: 'LIVE', ageMs: 250, lastPrice: 600.85, lastObservedAt: now },
+        { symbol: 'AAPL', state: 'LIVE', ageMs: 250, lastPrice: 230.1, lastObservedAt: now },
+        { symbol: 'QQQ', state: 'LIVE', ageMs: 250, lastPrice: 515.4, lastObservedAt: now },
+      ],
+    },
+    macro: { covered: true, items: [] },
+    earnings: { items: [] },
+    broker: { connected: false, positions: [] },
+    plan: {
+      published: true,
+      predictions: [
+        {
+          id: 'sample-qqq',
+          session,
+          symbol: 'QQQ',
+          setupId: 'pd_reclaim',
+          setupVersion: 'v1',
+          source: 'backfill',
+          windowStartAt: `${session}T17:00:00.000Z`, // 11:00 AM CT
+          windowEndAt: `${session}T18:30:00.000Z`, // 12:30 PM CT
+          publishedAt: `${session}T13:55:00.000Z`,
+          frozenAt: `${session}T13:55:00.000Z`,
+          rules: { entry: 516.0, stop: 514.0, goal: 520.0 },
+          evidence: { n: 24, validated: false },
+        },
+      ],
+    },
+    events: [
+      {
+        id: 'sample-aapl',
+        session,
+        symbol: 'AAPL',
+        kind: 'trade',
+        state: 'done',
+        checkIn: 'followed',
+        title: 'Opening range break',
+        current: {
+          id: 'sample-v-aapl',
+          version: 1,
+          author: 'user',
+          mode: 'watching',
+          triggerMode: 'cross',
+          entryPrice: '227.00',
+          stopPrice: '225.50',
+          goalPrice: '230.00',
+          sizedQty: 60,
+          windowStartAt: `${session}T14:35:00.000Z`,
+          windowEndAt: `${session}T15:30:00.000Z`,
+          sizingInputs: { riskCents: 9000, riskStop: 225.5 },
+        },
+        fills: [
+          { id: 'sf1', side: 'buy', price: 227.0, qty: 60, filledAt: `${session}T14:42:00.000Z` },
+          { id: 'sf2', side: 'sell', price: 230.0, qty: 60, filledAt: `${session}T15:18:00.000Z` },
+        ],
+        alerts: [],
+      },
+      {
+        id: 'sample-nvda',
+        session,
+        symbol: 'NVDA',
+        kind: 'trade',
+        state: 'watching',
+        title: 'Prior-day high reclaim',
+        current: {
+          id: 'sample-v-nvda',
+          version: 1,
+          author: 'user',
+          mode: 'watching',
+          triggerMode: 'cross',
+          entryPrice: '141.72',
+          stopPrice: '139.00',
+          goalPrice: '144.45',
+          sizedQty: 36,
+          windowStartAt: `${session}T15:30:00.000Z`,
+          windowEndAt: `${session}T16:30:00.000Z`,
+          sizingInputs: { riskCents: 9792, riskStop: 139.0 },
+        },
+        fills: [],
+        alerts: [],
+      },
+      {
+        id: 'sample-spy',
+        session,
+        symbol: 'SPY',
+        kind: 'trade',
+        state: 'in_trade',
+        title: 'Mid-morning breakout',
+        current: {
+          id: 'sample-v-spy',
+          version: 1,
+          author: 'user',
+          mode: 'watching',
+          triggerMode: 'cross',
+          entryPrice: '600.00',
+          stopPrice: '598.50',
+          goalPrice: '603.00',
+          sizedQty: 50,
+          windowStartAt: `${session}T16:00:00.000Z`,
+          windowEndAt: `${session}T17:30:00.000Z`,
+          sizingInputs: { riskCents: 7500, riskStop: 598.5 },
+        },
+        fills: [
+          { id: 'sf3', side: 'buy', price: 600.0, qty: 50, filledAt: `${session}T16:04:00.000Z` },
+        ],
+        alerts: [],
+      },
+    ],
+    unscheduled: [],
+    archivedCount: 0,
+    risk: {
+      riskPerTradeCents: 10_000,
+      dailyLossLimitCents: 25_000,
+      maxTradesPerDay: 3,
+      maxConsecutiveLosses: 2,
+      closeOutMinutesBeforeClose: 5,
+      autoFlattenAtCt: '14:55',
+      realizedPnlCents: 18_000,
+      lossBudgetLeftCents: 25_000,
+      tradesTaken: 2,
+      tradesLeft: 1,
+      consecutiveLosses: 0,
+      locked: false,
+      lockReason: null,
+      usingDefaults: true,
+    },
+  }
+}

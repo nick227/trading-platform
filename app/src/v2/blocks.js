@@ -40,13 +40,15 @@ function eventBlock(day, e) {
     badge = 'Skipped'
     tone = 'muted'
   } else if (e.state === 'done') {
-    title = entry != null ? `${e.symbol} · Buy @ ${price(entry)}` : `${e.symbol} · Done`
+    title = entry != null ? `${e.symbol} · Buy @ ${price(entry)}` : `${e.symbol} · Closed`
+    badge = 'Closed'
+    tone = 'muted'
   } else if (e.state === 'watching') {
-    title = entry != null ? `${e.symbol} · Buy @ ${price(entry)}` : `${e.symbol} · Armed`
-    badge = copy.pill.tone === 'warn' ? copy.pill.label : 'Armed'
+    title = entry != null ? `${e.symbol} · Buy @ ${price(entry)}` : `${e.symbol} · Watching`
+    badge = copy.pill.tone === 'warn' ? copy.pill.label : 'Watching'
   } else {
     title = entry != null ? `${e.symbol} · Buy @ ${price(entry)}` : `${e.symbol} · ${e.title || 'Plan'}`
-    badge = 'Planned'
+    badge = 'Scheduled'
     tone = 'plain'
   }
 

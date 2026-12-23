@@ -380,6 +380,7 @@ describe('DeskToastStack & LiveActivityPill', () => {
       </MemoryRouter>,
     )
 
+    fireEvent.click(screen.getByRole('button', { name: /Alerts/ }))
     const toggle = screen.getByRole('button', { name: 'Mute desk alert sounds' })
     expect(toggle).toHaveAttribute('aria-pressed', 'false')
 

@@ -49,7 +49,7 @@ describe('blocks', () => {
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
     expect(by['idea:p1']).toBeUndefined()
     expect(by['idea:p2']).toBeUndefined()
-    expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Armed',
+    expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Watching',
       title: 'AMD · Buy @ $164.20', subtitle: '10 – 11 AM' })
     expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window'])
     expect(rule).toMatchObject({ title: '2:55 PM · Close-out time', subtitle: 'Sell anything you bought for today’s ideas — we don’t hold overnight', start: 14 * 60 + 55 })

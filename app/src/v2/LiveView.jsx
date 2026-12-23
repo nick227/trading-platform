@@ -36,7 +36,7 @@ function sessionNote(day, live) {
   return s > day.today ? `Upcoming · ${dayName(s)} — no prices yet` : `Replay · ${dayName(s)}`
 }
 
-const STATE_LABEL = { in_trade: 'In trade', watching: 'Armed', planned: 'Planned' }
+const STATE_LABEL = { in_trade: 'In trade', watching: 'Watching', planned: 'Scheduled' }
 
 function TickerTabs({ day, ticker, onTicker }) {
   const symbols = sortLiveTickers(day?.feed?.symbols ?? [], day)
@@ -209,8 +209,8 @@ function followedEvent(day, selected) {
 }
 
 const PLAN_PILL = {
-  planned: { label: 'Planned', tone: 'plain' },
-  watching: { label: 'Armed', tone: 'warn' },
+  planned: { label: 'Scheduled', tone: 'plain' },
+  watching: { label: 'Watching', tone: 'warn' },
   in_trade: { label: 'In trade', tone: 'live' },
   done: { label: 'Closed', tone: 'plain' },
 }
@@ -256,18 +256,18 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
         </div>
         <div className="live-plan-actions">
           {canArm && actions?.setState && (
-            <button type="button" className="btn go small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'watching'))}>Start watching</button>
+            <button type="button" className="btn go small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'watching'))}>Watch</button>
           )}
           {event.state === 'watching' && (
             <>
-              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Record buy</button>
+              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Log fill</button>
               {actions?.setState && (
                 <button type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause</button>
               )}
             </>
           )}
           {event.state === 'in_trade' && (
-            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Record exit</button>
+            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Log fill</button>
           )}
         </div>
         {error && <p className="error small" role="alert">{error}</p>}

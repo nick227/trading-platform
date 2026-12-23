@@ -52,6 +52,8 @@ export function TopBar({
   onOpenAlerts = () => {},
   onSelectAlert = null,
   onBrokerRefresh = null,
+  aiOpen = false,
+  onToggleAi = null,
   soundMuted: soundMutedProp,
   onToggleSound = null,
 }) {
@@ -60,17 +62,17 @@ export function TopBar({
   const navigate = useNavigate()
   const [menuOpen, setMenuOpen] = useState(false)
   const [alertsOpen, setAlertsOpen] = useState(false)
-  const [feedOpen, setFeedOpen] = useState(false)
-  const [brokerOpen, setBrokerOpen] = useState(false)
+  const [statusOpen, setStatusOpen] = useState(false)
+  const [riskOpen, setRiskOpen] = useState(false)
   const [soundMutedState, setSoundMutedState] = useState(() => isSoundMuted())
   const menuWrapRef = useRef(null)
   const menuBtnRef = useRef(null)
   const alertsWrapRef = useRef(null)
   const alertsBtnRef = useRef(null)
-  const feedWrapRef = useRef(null)
-  const feedBtnRef = useRef(null)
-  const brokerWrapRef = useRef(null)
-  const brokerBtnRef = useRef(null)
+  const statusWrapRef = useRef(null)
+  const statusBtnRef = useRef(null)
+  const riskWrapRef = useRef(null)
+  const riskBtnRef = useRef(null)
 
   const soundMuted = typeof soundMutedProp === 'boolean' ? soundMutedProp : soundMutedState
 
@@ -96,12 +98,12 @@ export function TopBar({
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
 
   useEffect(() => {
-    if (!menuOpen && !alertsOpen && !feedOpen && !brokerOpen) return undefined
+    if (!menuOpen && !alertsOpen && !statusOpen && !riskOpen) return undefined
     const onPointerDown = (e) => {
       if (menuOpen && menuWrapRef.current && !menuWrapRef.current.contains(e.target)) setMenuOpen(false)
       if (alertsOpen && alertsWrapRef.current && !alertsWrapRef.current.contains(e.target)) setAlertsOpen(false)
-      if (feedOpen && feedWrapRef.current && !feedWrapRef.current.contains(e.target)) setFeedOpen(false)
-      if (brokerOpen && brokerWrapRef.current && !brokerWrapRef.current.contains(e.target)) setBrokerOpen(false)
+      if (statusOpen && statusWrapRef.current && !statusWrapRef.current.contains(e.target)) setStatusOpen(false)
+      if (riskOpen && riskWrapRef.current && !riskWrapRef.current.contains(e.target)) setRiskOpen(false)
     }
     const onKeyDown = (e) => {
       if (e.key !== 'Escape') return
@@ -115,16 +117,16 @@ export function TopBar({
         e.stopPropagation()
         setAlertsOpen(false)
         alertsBtnRef.current?.focus()
-      } else if (feedOpen) {
+      } else if (statusOpen) {
         e.preventDefault()
         e.stopPropagation()
-        setFeedOpen(false)
-        feedBtnRef.current?.focus()
-      } else if (brokerOpen) {
+        setStatusOpen(false)
+        statusBtnRef.current?.focus()
+      } else if (riskOpen) {
         e.preventDefault()
         e.stopPropagation()
-        setBrokerOpen(false)
-        brokerBtnRef.current?.focus()
+        setRiskOpen(false)
+        riskBtnRef.current?.focus()
       }
     }
     window.addEventListener('pointerdown', onPointerDown)
@@ -133,7 +135,7 @@ export function TopBar({
       window.removeEventListener('pointerdown', onPointerDown)
       window.removeEventListener('keydown', onKeyDown, true)
     }
-  }, [menuOpen, alertsOpen, feedOpen, brokerOpen])
+  }, [menuOpen, alertsOpen, statusOpen, riskOpen])
 
   async function handleLogout() {
     setMenuOpen(false)
@@ -144,25 +146,32 @@ export function TopBar({
   function handleToggleAlerts() {
     const next = !alertsOpen
     setMenuOpen(false)
-    setFeedOpen(false)
-    setBrokerOpen(false)
+    setStatusOpen(false)
+    setRiskOpen(false)
     setAlertsOpen(next)
     if (next) onOpenAlerts()
   }
 
-  function handleToggleFeed() {
+  function handleToggleStatus() {
     setMenuOpen(false)
     setAlertsOpen(false)
-    setBrokerOpen(false)
-    setFeedOpen((o) => !o)
+    setRiskOpen(false)
+    setStatusOpen((o) => !o)
   }
 
-  function handleToggleBroker() {
+  function handleToggleRisk() {
     setMenuOpen(false)
     setAlertsOpen(false)
-    setFeedOpen(false)
-    setBrokerOpen((o) => !o)
+    setStatusOpen(false)
+    setRiskOpen((o) => !o)
   }
+
+  const bPill = brokerPill(today?.broker, today?.now ?? new Date())
+  const connected = Boolean(today?.broker?.connected)
+  const account = today?.broker?.account ?? null
+  const isMarketClosed = Boolean(today && !today.marketOpen && !error)
+  const statusShortLabel = error ? 'OFFLINE' : (isMarketClosed ? 'Closed' : FEED_LABEL[feed])
+  const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'Reminders'
 
   return (
     <header className="topbar">
@@ -173,41 +182,57 @@ export function TopBar({
         ))}
       </nav>
       <div className="spacer" />
-      <div className={`budget${risk?.locked ? ' locked' : ''}`}>{budgetText(risk)}</div>
+      <div className="topbar-popover-wrap" ref={riskWrapRef}>
+        <button
+          ref={riskBtnRef}
+          type="button"
+          className={`budget budget-btn${risk?.locked ? ' locked' : ''}${riskOpen ? ' on' : ''}`}
+          aria-expanded={riskOpen}
+          aria-controls="topbar-risk-popover"
+          title="View sizing rules and daily limits"
+          onClick={handleToggleRisk}
+        >
+          {budgetText(risk)}
+        </button>
+        {riskOpen && (
+          <section id="topbar-risk-popover" className="topbar-popover risk-popover" aria-label="Risk limits">
+            <div className="alert-drawer-head">
+              <strong>Sizing &amp; daily limits</strong>
+            </div>
+            <dl className="risk-popover-grid tabular-nums">
+              <div><dt>Risk / trade</dt><dd>{risk ? dollars(risk.riskPerTradeCents) : '—'}</dd></div>
+              <div><dt>Daily loss limit</dt><dd>{risk ? dollars(risk.dailyLossLimitCents) : '—'}</dd></div>
+              <div><dt>Max trades</dt><dd>{risk ? `${risk.maxTradesPerDay} / day` : '—'}</dd></div>
+              <div><dt>Close-out</dt><dd>{risk ? `${risk.closeOutMinutesBeforeClose ?? 5} min before bell` : '—'}</dd></div>
+            </dl>
+            <p className="muted tiny alert-empty">Share count is sized automatically from your risk per trade and stop distance.</p>
+            <Link to="/settings/risk" className="btn outline small" onClick={() => setRiskOpen(false)}>Edit risk limits →</Link>
+          </section>
+        )}
+      </div>
       {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
       {closeOut && (
         <div className={`closeout-pill closeout-${today.closeOutTimer.level}`}>{closeOut}</div>
       )}
-      <div className="topbar-popover-wrap" ref={feedWrapRef}>
-        {today && !today.marketOpen && !error ? (
-          <button
-            ref={feedBtnRef}
-            type="button"
-            className="feed-pill feed-CLOSED"
-            aria-expanded={feedOpen}
-            aria-controls="topbar-feed-prices"
-            title={`Live prices stream ${minutesLabel(420)} – ${minutesLabel(960)} ${zoneLabel()} on trading days`}
-            onClick={handleToggleFeed}
-          >
-            <span className="dot" aria-hidden="true" />Market closed
-          </button>
-        ) : (
-          <button
-            ref={feedBtnRef}
-            type="button"
-            className={`feed-pill feed-${error ? 'STALE' : feed}`}
-            aria-expanded={feedOpen}
-            aria-controls="topbar-feed-prices"
-            title={error ? 'Can’t reach the server' : FEED_SENTENCE[feed]}
-            onClick={handleToggleFeed}
-          >
-            <span className="dot" aria-hidden="true" />
-            <span className="feed-state">{error ? 'OFFLINE' : FEED_LABEL[feed]}</span>
-            {feedDetail && <span className="feed-detail">{feedDetail}</span>}
-          </button>
-        )}
-        {feedOpen && (
-          <section id="topbar-feed-prices" className="topbar-popover feed-drawer" aria-label="Live prices">
+      <div className="topbar-popover-wrap" ref={statusWrapRef}>
+        <button
+          ref={statusBtnRef}
+          type="button"
+          className={`feed-pill feed-${error ? 'STALE' : (isMarketClosed ? 'CLOSED' : feed)}${statusOpen ? ' on' : ''}`}
+          aria-expanded={statusOpen}
+          aria-controls="topbar-status-drawer"
+          aria-label={`${statusShortLabel}${!error && !isMarketClosed && feedDetail ? ` ${feedDetail}` : ''} · ${brokerShort}`}
+          title={error ? 'Can’t reach the server' : (isMarketClosed ? 'Market closed · Reminders active' : FEED_SENTENCE[feed])}
+          onClick={handleToggleStatus}
+        >
+          <span className="dot" aria-hidden="true" />
+          <span className="feed-state">{statusShortLabel}</span>
+          {!error && !isMarketClosed && feedDetail && <span className="feed-detail">{feedDetail}</span>}
+          <span className="feed-sep" aria-hidden="true">·</span>
+          <span className="broker-inline">{brokerShort}</span>
+        </button>
+        {statusOpen && (
+          <section id="topbar-status-drawer" className="topbar-popover broker-drawer status-drawer" aria-label="Feed and broker status">
             <div className="alert-drawer-head">
               <strong>Live prices · {today?.marketOpen ? FEED_LABEL[feed] : 'Market closed'}</strong>
             </div>
@@ -222,102 +247,67 @@ export function TopBar({
                   <li key={s.symbol}>
                     <span className="sym">{s.symbol}</span>
                     <span className="px">{price(s.lastPrice)}</span>
-                    <span className={`state feed-${s.state}`} title={s.slot === 'polling' ? 'Past the 30-stock live limit: checked every 15 s' : undefined}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
+                    <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
                     <span className="age muted small">{ageText(s.ageMs)}</span>
                   </li>
                 ))}
               </ul>
             )}
+            <div className="status-drawer-sep" role="separator" />
+            <div className="alert-drawer-head">
+              <strong>Execution &amp; reminders</strong>
+            </div>
+            <ul className="broker-drawer-list">
+              <li>
+                <div>
+                  <strong>Reminders</strong>
+                  <span className="muted tiny">Desk, push &amp; webhooks</span>
+                </div>
+                <div className="broker-drawer-right">
+                  <span className="badge pill-live">Active</span>
+                  <Link to="/settings/alerts" className="tiny" onClick={() => setStatusOpen(false)}>Alerts</Link>
+                </div>
+              </li>
+              <li>
+                <div>
+                  <strong>Alpaca</strong>
+                  <span className="muted tiny">
+                    {connected
+                      ? `${account?.equity != null ? `Equity $${Math.round(account.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                      : 'Paper fill sync ready · Routing disabled'}
+                  </span>
+                </div>
+                <div className="broker-drawer-right">
+                  {connected && onBrokerRefresh && (
+                    <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
+                  )}
+                  <span className="badge pill-muted">Beta</span>
+                  <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{connected ? 'Manage' : 'Connect'}</Link>
+                </div>
+              </li>
+              <li className="is-disabled">
+                <div>
+                  <strong>Charles Schwab</strong>
+                  <span className="muted tiny">Commercial OAuth pending · Routing disabled</span>
+                </div>
+                <div className="broker-drawer-right">
+                  <span className="badge pill-muted">Soon</span>
+                </div>
+              </li>
+            </ul>
           </section>
         )}
       </div>
-      {(() => {
-        const pill = brokerPill(today?.broker, today?.now ?? new Date())
-        const connected = Boolean(today?.broker?.connected)
-        const account = today?.broker?.account ?? null
-        return (
-          <div className="topbar-popover-wrap" ref={brokerWrapRef}>
-            <button
-              ref={brokerBtnRef}
-              type="button"
-              className={`broker-pill${pill ? ` broker-${pill.tone}` : ''}${brokerOpen ? ' on' : ''}`}
-              aria-expanded={brokerOpen}
-              aria-controls="topbar-broker-drawer"
-              title={pill?.title ?? 'Reminders active · Alpaca & Schwab order routing disabled in beta'}
-              onClick={handleToggleBroker}
-            >
-              {pill ? pill.text : 'Broker: Reminders'}
-            </button>
-            {brokerOpen && (
-              <section id="topbar-broker-drawer" className="topbar-popover broker-drawer" aria-label="Broker and reminders">
-                <div className="alert-drawer-head">
-                  <strong>Execution &amp; reminders</strong>
-                </div>
-                <ul className="broker-drawer-list">
-                  <li>
-                    <div>
-                      <strong>Reminders</strong>
-                      <span className="muted tiny">Desk, push &amp; webhooks</span>
-                    </div>
-                    <div className="broker-drawer-right">
-                      <span className="badge pill-live">Active</span>
-                      <Link to="/settings/alerts" className="tiny" onClick={() => setBrokerOpen(false)}>Alerts</Link>
-                    </div>
-                  </li>
-                  <li>
-                    <div>
-                      <strong>Alpaca</strong>
-                      <span className="muted tiny">
-                        {connected
-                          ? `${account?.equity != null ? `Equity $${Math.round(account.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
-                          : 'Paper fill sync ready · Routing disabled'}
-                      </span>
-                    </div>
-                    <div className="broker-drawer-right">
-                      {connected && onBrokerRefresh && (
-                        <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
-                      )}
-                      <span className="badge pill-muted">Beta</span>
-                      <Link to="/settings/connections" className="tiny" onClick={() => setBrokerOpen(false)}>{connected ? 'Manage' : 'Connect'}</Link>
-                    </div>
-                  </li>
-                  <li className="is-disabled">
-                    <div>
-                      <strong>Charles Schwab</strong>
-                      <span className="muted tiny">Commercial OAuth pending · Routing disabled</span>
-                    </div>
-                    <div className="broker-drawer-right">
-                      <span className="badge pill-muted">Soon</span>
-                    </div>
-                  </li>
-                </ul>
-              </section>
-            )}
-          </div>
-        )
-      })()}
-      <button
-        type="button"
-        className={`btn ghost small sound-toggle-btn${soundMuted ? ' is-muted' : ''}`}
-        aria-label={soundMuted ? 'Unmute desk alert sounds' : 'Mute desk alert sounds'}
-        aria-pressed={soundMuted}
-        title={soundMuted ? 'Alert sounds muted — click to unmute' : 'Alert sounds on — click to mute'}
-        onClick={handleToggleSound}
-      >
-        {soundMuted ? (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-            <line x1="22" y1="9" x2="16" y2="15" />
-            <line x1="16" y1="9" x2="22" y2="15" />
-          </svg>
-        ) : (
-          <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
-            <path d="M11 5 6 9H2v6h4l5 4V5Z" />
-            <path d="M15.54 8.46a5 5 0 0 1 0 7.07" />
-            <path d="M19.07 4.93a10 10 0 0 1 0 14.14" />
-          </svg>
-        )}
-      </button>
+      {onToggleAi && (
+        <button
+          type="button"
+          className={`btn ghost small ai-toggle-btn${aiOpen ? ' on' : ''}`}
+          aria-expanded={aiOpen}
+          onClick={onToggleAi}
+        >
+          Ask AI
+        </button>
+      )}
       <div className="topbar-popover-wrap" ref={alertsWrapRef}>
         <button
           ref={alertsBtnRef}
@@ -327,7 +317,7 @@ export function TopBar({
           aria-controls="topbar-alert-history"
           onClick={handleToggleAlerts}
         >
-          {alertsError ? 'Alerts offline' : 'Alerts'}
+          {alertsError ? 'Alerts offline' : soundMuted ? 'Alerts (muted)' : 'Alerts'}
           {!alertsError && unreadAlerts > 0 && <span className="unread-count" aria-label={`${unreadAlerts} unread`}>{unreadAlerts}</span>}
         </button>
         {alertsOpen && (
@@ -335,6 +325,15 @@ export function TopBar({
             <div className="alert-drawer-head">
               <strong>Recent alerts</strong>
               <div className="alert-drawer-head-actions">
+                <button
+                  type="button"
+                  className={`btn ghost small sound-toggle-btn${soundMuted ? ' is-muted' : ''}`}
+                  aria-label={soundMuted ? 'Unmute desk alert sounds' : 'Mute desk alert sounds'}
+                  aria-pressed={soundMuted}
+                  onClick={handleToggleSound}
+                >
+                  {soundMuted ? 'Unmute' : 'Mute'}
+                </button>
                 <button
                   type="button"
                   className="btn ghost small"
@@ -378,7 +377,7 @@ export function TopBar({
           aria-haspopup="menu"
           aria-expanded={menuOpen}
           title={user?.email}
-          onClick={() => { setAlertsOpen(false); setFeedOpen(false); setBrokerOpen(false); setMenuOpen((o) => !o) }}
+          onClick={() => { setAlertsOpen(false); setStatusOpen(false); setRiskOpen(false); setMenuOpen((o) => !o) }}
         >
           Account <span aria-hidden="true">▾</span>
         </button>
