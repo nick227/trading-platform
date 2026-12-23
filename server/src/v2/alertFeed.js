@@ -19,10 +19,11 @@ export async function listAlerts(prisma, { userId, since, limit = 50 }) {
     alerts: rows.map((r) => {
       const v = vmap.get(r.versionId)
       const price = r.price == null ? null : Number(r.price)
+      const sym = bySymbol.get(r.eventId) ?? null
       return {
-        id: r.id, eventId: r.eventId, kind: r.kind, price, firedAt: r.firedAt, feed: r.feed,
-        sentence: alertSentence(r.kind, { symbol: bySymbol.get(r.eventId), price, entry: v?.entryPrice, stop: v?.stopPrice, goal: v?.goalPrice }),
-        ticket: r.kind === 'trigger' && v && !v.sizingInputs?.practiceOnly ? orderTicket({ symbol: bySymbol.get(r.eventId), kind: 'trade', entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice,
+        id: r.id, eventId: r.eventId, symbol: sym, kind: r.kind, price, firedAt: r.firedAt, feed: r.feed,
+        sentence: alertSentence(r.kind, { symbol: sym, price, entry: v?.entryPrice, stop: v?.stopPrice, goal: v?.goalPrice }),
+        ticket: r.kind === 'trigger' && v && !v.sizingInputs?.practiceOnly ? orderTicket({ symbol: sym, kind: 'trade', entry: v.entryPrice, stop: v.stopPrice, goal: v.goalPrice,
           riskCents: v.sizingInputs?.riskCents ?? 10_000, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt })?.text ?? null : null,
       }
     }),

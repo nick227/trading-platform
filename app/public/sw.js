@@ -6,14 +6,24 @@ self.addEventListener('push', (event) => {
   let data = {}
   try { data = event.data ? event.data.json() : {} } catch { data = { title: event.data ? event.data.text() : 'CadenceDesk alert' } }
   const title = data.title || 'CadenceDesk alert'
+  const kind = data.kind || null
+  let targetUrl = data.url || '/live'
+  try {
+    const parsed = new URL(targetUrl, self.location.origin)
+    if (parsed.origin === self.location.origin && (kind === 'trigger' || kind === 'stop' || kind === 'goal') && !parsed.searchParams.has('focus')) {
+      parsed.searchParams.set('focus', 'trade')
+      targetUrl = parsed.href
+    }
+  } catch { /* keep fallback */ }
+  const actionTitle = kind === 'trigger' ? 'Log fill' : (kind === 'stop' || kind === 'goal' ? 'Record exit' : 'Open in Live')
   event.waitUntil(self.registration.showNotification(title, {
     body: data.body || '',
     tag: data.tag || undefined,
     renotify: Boolean(data.tag),
     icon: '/favicon.png',
     badge: '/favicon.png',
-    data: { url: data.url || '/live' },
-    actions: [{ action: 'open', title: 'Open in Live' }],
+    data: { url: targetUrl, kind },
+    actions: [{ action: 'open', title: actionTitle }],
   }))
 })
 
