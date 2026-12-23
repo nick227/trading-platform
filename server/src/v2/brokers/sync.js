@@ -18,6 +18,7 @@ import { sessionStart } from './cadence.js'
 import { rebuildDay, stateFromFills } from '../fills.js'
 import { UNTRACKED_MATCH } from '../position.js'
 import { EventError } from '../events.js'
+import { rollupSessions } from '../tradeMetricRollup.js'
 
 export const LEASE_MS = 60_000
 export const CURSOR_OVERLAP_MS = 60_000 // re-read the last minute; the unique key drops what was already imported
@@ -180,6 +181,8 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
         onLockChange: (was, next) => log.info?.({ userId: connection.userId, session, was, now: next, connectionId }, 'v2_broker_lock_changed'),
       })
     }
+    // Post-import: refresh the per-trade metric facts of the sessions that took fills (never fails the sync).
+    if (sessions.length) await rollupSessions(prisma, { userId: connection.userId, sessions, now, log })
     const alerts = await runGuard(prisma, { connection, positions, openOrders, now, onFire })
     const newest = fills.reduce((m, f) => (f.filledAt > m ? f.filledAt : m), connection.lastCursor ? new Date(connection.lastCursor) : new Date(0))
     await prisma.brokerConnection.update({
@@ -234,6 +237,7 @@ export async function reassignBrokerFill(prisma, { userId, fillId, eventId, ipAd
   }
   const [fromState, toState] = [from ? await settleEventState(prisma, from.id) : null, await settleEventState(prisma, to.id)]
   const day = await rebuildDay(prisma, userId, fill.session)
+  await rollupSessions(prisma, { userId, sessions: [fill.session] })
   await logAdminAction({
     adminId: userId, action: 'user_reassign_broker_fill', targetType: 'trade_fill', targetId: fill.id,
     payload: { fromEventId: from?.id ?? null, toEventId: to.id, session: fill.session, externalFillId: fill.externalFillId }, ipAddress, prismaClient: prisma,
