@@ -1,7 +1,6 @@
 // L9 daily rituals: the optional Pre-Market Check-In and Close-Out Ritual. About 90 seconds each, dismissable,
 // no streaks and no penalties. Facts only; nothing here gives advice.
 import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'
-import { RISK_DEFAULTS } from './risk.js'
 import { macroFor } from './macro.js'
 import { processMonth } from './processMonth.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
@@ -69,7 +68,7 @@ async function carryover(prisma, { userId, session }) {
 export async function morningView(prisma, { userId, session, now = new Date(), earnings = null }) {
   check(session)
   const [profile, ritual, watchlist] = await Promise.all([loadRiskProfile(prisma, userId, now), loadRitual(prisma, { userId, session }), loadWatchlist(prisma, userId)])
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  const p = profile
   const cal = simulationSession(session)
   const macro = macroFor(session)
   return {
@@ -102,7 +101,7 @@ export async function saveMorning(prisma, { userId, session, body = {}, now = ne
   if (body.halfRisk !== undefined) {
     if (body.halfRisk) {
       const profile = await loadRiskProfile(prisma, userId, now)
-      const per = (profile ?? RISK_DEFAULTS).riskPerTradeCents
+      const per = profile.riskPerTradeCents
       data.riskOverrideCents = Math.max(100, Math.floor(per / 2 / 100) * 100)
     } else data.riskOverrideCents = null
   }

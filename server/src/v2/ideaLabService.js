@@ -8,7 +8,7 @@ import { alpacaAssetFetcher, alpacaSnapshotFetcher, backfillBucket } from './sym
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { classifyFeed } from './feedState.js'
 import { checkWindow, EventError, setState } from './events.js'
-import { sizeLong, RISK_DEFAULTS } from './risk.js'
+import { sizeLong } from './risk.js'
 import { simulationSession, simulationSessionDateAt } from '../execution/simulation/calendar.js'
 
 const historyCache = new Map() // `${symbol}:${session}` -> { value, failedAt }
@@ -110,8 +110,7 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
     prisma.marketFeedState.findMany(),
   ])
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
-  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: p.riskPerTradeCents })
+  const p = { ...profile, riskPerTradeCents: await riskPerTradeFor(prisma, { userId, session, profileRiskCents: profile.riskPerTradeCents }) }
   const feed = new Map(feedRows.map((r) => [r.symbol, sharedIex
     ? { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }
     : { state: 'NO_FEED', price: null }]))
@@ -202,8 +201,7 @@ export async function promoteCard(prisma, { userId, cardId, body = {}, now = new
     throw new EventError('That day is already over', 'PAST_SESSION')
   }
   const profile = await loadRiskProfile(prisma, userId, now)
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
-  p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session: targetSession, profileRiskCents: p.riskPerTradeCents })
+  const p = { ...profile, riskPerTradeCents: await riskPerTradeFor(prisma, { userId, session: targetSession, profileRiskCents: profile.riskPerTradeCents }) }
   const window = checkWindow(targetSession, startAt, endAt, now, p.closeOutMinutesBeforeClose)
   const L = c.levels ?? {}
   const num = (v, d) => (v == null || v === '' ? d : Number(v))

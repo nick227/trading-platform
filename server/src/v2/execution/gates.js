@@ -1,7 +1,7 @@
 // Pre-trade hard gates (V2_EXECUTION_ADAPTER_SPEC §5.1–§5.3). Pure: the caller loads the rows, this decides.
 // Evaluated in order; the first failure wins and nothing is reserved. Server-side only — a browser preview is
 // never authoritative. The budget reservation (§5.4) runs after these, under the per-user lock (reservation.js).
-import { sizeLong, canEnter, RISK_DEFAULTS } from '../risk.js'
+import { sizeLong, canEnter, effectiveRiskProfile } from '../risk.js'
 import { classifyFeed } from '../feedState.js'
 import { MOVING_LEVEL } from '../explain.js'
 
@@ -45,7 +45,7 @@ const refuse = (reason, detail = {}) => ({ ok: false, reason, ...detail })
 export function evaluateGates(ctx) {
   const now = ctx.now instanceof Date ? ctx.now : new Date(ctx.now ?? Date.now())
   const t = now.getTime()
-  const p = { ...RISK_DEFAULTS, ...(ctx.profile ?? {}) }
+  const p = effectiveRiskProfile(ctx.profile)
 
   // §5.1 session and connection
   if (ctx.mode !== 'shadow' && ctx.mode !== 'paper') return refuse(ctx.modeReason === 'LIVE_DISABLED' ? 'LIVE_DISABLED' : 'EXECUTION_OFF')

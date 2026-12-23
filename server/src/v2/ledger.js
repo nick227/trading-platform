@@ -5,7 +5,7 @@
 // makes three things agree with the fills: each block's state (blockState.js), the session's RiskDayState, and
 // the session's TradeMetricFacts. RiskDayState is rebuilt from every fill of the session, so an undo is exact.
 import { loadRiskProfile } from './settings.js'
-import { RISK_DEFAULTS } from './risk.js'
+import { effectiveRiskProfile, computeRiskBudget } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
 import { rollupSessions } from './tradeMetricRollup.js'
 import { stateAfterFills, assertBlockTransition } from './blockState.js'
@@ -40,7 +40,7 @@ export function salesFromFills(fills) {
  * and the daily loss limit as it happens; the losing streak and the step-back are judged on the final sale.
  */
 export function riskDayFromFills(fills, profile, previous = null) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
+  const p = effectiveRiskProfile(profile)
   // A short the desk can't track still counts toward the trade limit (its P&L can't be seen: see brokers/sync.js).
   const tradesTaken = new Set([
     ...trackedFills(fills).filter((f) => f.side === 'buy').map((f) => f.eventId),
@@ -80,6 +80,27 @@ export async function rebuildDay(prisma, userId, session, { onLockChange = null 
   const now = { locked: Boolean(data.lockedAt), lockReason: data.lockReason ?? null }
   if (onLockChange && (was.locked !== now.locked || was.lockReason !== now.lockReason)) onLockChange(was, now)
   return prisma.riskDayState.upsert({ where: { userId_session: { userId, session } }, create: { userId, session, ...data }, update: data })
+}
+
+/**
+ * The session's loss budget as the database has it, for "can I add X cents of exposure?" (risk.canAddExposure):
+ * the effective profile, the day rebuilt from its fills, the session's trade blocks with their fills, and the
+ * execution reservations not yet released. moveStop and both execution paths ask it; pass `profile` when it is
+ * already loaded. Works inside a transaction (`db` may be a tx client).
+ * @returns {Promise<{ profile, day, events, budget }>}
+ */
+export async function loadExposure(db, { userId, session, profile = null }) {
+  const [p, day, rows, held] = await Promise.all([
+    profile ? effectiveRiskProfile(profile) : loadRiskProfile(db, userId),
+    rebuildDay(db, userId, session),
+    db.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: { notIn: ['cancelled', 'archived'] } }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } }),
+    db.brokerOrder.findMany({ where: { userId, session, leg: 'entry', reservationReleasedAt: null } }),
+  ])
+  const fills = rows.length ? await db.tradeFill.findMany({ where: { eventId: { in: rows.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : []
+  const byEvent = groupBy(fills, 'eventId')
+  const events = rows.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: (byEvent.get(e.id) ?? []).map((f) => ({ ...f, price: Number(f.price), qty: Number(f.qty) })) }))
+  const reservedCents = held.reduce((a, r) => a + (r.reservedRiskCents ?? 0), 0)
+  return { profile: p, day, events, budget: computeRiskBudget({ profile: p, day, events, reservedCents }) }
 }
 
 /** Writes the state the block's fills imply, if it changed. Returns it, or null for a block that isn't the user's. */
