@@ -2224,7 +2224,8 @@ model MarketFeedState {
   lastPrice       Decimal?  @db.Decimal(14, 4)
   bid             Decimal?  @db.Decimal(14, 4)
   ask             Decimal?  @db.Decimal(14, 4)
-  lastObservedAt  DateTime? @db.DateTime(3) // provider timestamp of the last trade/quote
+  lastObservedAt  DateTime? @db.DateTime(3) // provider timestamp of the last trade (display LIVE/DELAYED reads this)
+  quoteObservedAt DateTime? @db.DateTime(3) // provider timestamp of the bid/ask above (execution gates read this)
   streamConnected Boolean   @default(false)
   disconnectedAt  DateTime? @db.DateTime(3)
   updatedAt       DateTime  @updatedAt @db.DateTime(3)
