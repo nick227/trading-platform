@@ -3,9 +3,9 @@ import { readUrl, urlFor, canonicalUrl } from '../urlState.js'
 
 describe('urlState', () => {
   it('the path names the view; ticker and day are params; junk is ignored', () => {
-    expect(readUrl('/live', '?ticker=nvda&day=2026-12-18')).toEqual({ view: 'live', ticker: 'NVDA', day: '2026-12-18' })
-    expect(readUrl('/news', '')).toEqual({ view: 'news', ticker: null, day: null })
-    expect(readUrl('/schedule', '?view=admin&ticker=<x>&day=yesterday')).toEqual({ view: 'schedule', ticker: null, day: null })
+    expect(readUrl('/live', '?ticker=nvda&day=2026-12-18')).toEqual({ view: 'live', ticker: 'NVDA', day: '2026-12-18', focus: null })
+    expect(readUrl('/news', '')).toEqual({ view: 'news', ticker: null, day: null, focus: null })
+    expect(readUrl('/schedule', '?view=admin&ticker=<x>&day=yesterday')).toEqual({ view: 'schedule', ticker: null, day: null, focus: null })
     expect(readUrl('/', '')).toMatchObject({ view: 'schedule' })
   })
   it('writes canonical paths with defaults left out', () => {

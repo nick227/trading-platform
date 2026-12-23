@@ -31,16 +31,25 @@ export function askNotificationPermission() {
   window.Notification.requestPermission().catch(() => {})
 }
 
-function notify(alert) {
+function notify(alert, onClickAlert) {
   if (!window.Notification || window.Notification.permission !== 'granted') return
-  try { new window.Notification(BRAND.name, { body: alert.sentence, tag: alert.id }) } catch { /* ignore */ }
+  try {
+    const n = new window.Notification(BRAND.name, { body: alert.sentence, tag: alert.id })
+    if (onClickAlert) {
+      n.onclick = () => {
+        try { window.focus?.() } catch { /* ignore */ }
+        try { n.close?.() } catch { /* ignore */ }
+        onClickAlert(alert)
+      }
+    }
+  } catch { /* ignore */ }
 }
 
 /**
  * Polls /v2/alerts. Worker alerts (not the user's own start/pause/skip log) become toasts, a chime and a
  * browser notification. `onAlert` lets the app refresh the day when something fires.
  */
-export function useAlerts({ enabled = true, onAlert, sound = true, notifications = true } = {}) {
+export function useAlerts({ enabled = true, onAlert, onClickAlert = null, sound = true, notifications = true } = {}) {
   const [toasts, setToasts] = useState([])
   const [history, setHistory] = useState([])
   const [unread, setUnread] = useState(0)
@@ -48,6 +57,8 @@ export function useAlerts({ enabled = true, onAlert, sound = true, notifications
   const since = useRef(null)
   const onAlertRef = useRef(onAlert)
   onAlertRef.current = onAlert
+  const onClickAlertRef = useRef(onClickAlert)
+  onClickAlertRef.current = onClickAlert
   const prefs = useRef({ sound, notifications })
   useEffect(() => { prefs.current = { sound, notifications } }, [sound, notifications])
 
@@ -89,7 +100,7 @@ export function useAlerts({ enabled = true, onAlert, sound = true, notifications
             }).slice(0, MAX_HISTORY)
           })
           setUnread((u) => u + fresh.length)
-          fresh.forEach((a) => { if (prefs.current.sound) chime(a.kind); if (prefs.current.notifications) notify(a) })
+          fresh.forEach((a) => { if (prefs.current.sound) chime(a.kind); if (prefs.current.notifications) notify(a, onClickAlertRef.current) })
           onAlertRef.current?.(fresh)
         }
       } catch (err) {

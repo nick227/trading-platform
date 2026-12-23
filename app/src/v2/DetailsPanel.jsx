@@ -110,43 +110,85 @@ function AgendaUpcoming({ items, onPickSession }) {
   )
 }
 
-function AgendaPast({ items, onPickSession }) {
+function WeeklyReviewCard({ data }) {
+  if (!data || !(data.totalTrades > 0)) return null
+  const adhText = data.adherence?.pct != null ? `${data.adherence.pct}% adherence` : 'No check-ins yet'
+  const slipCents = data.avgEntrySlippageCents
+  const slipText = slipCents == null
+    ? '—'
+    : slipCents === 0
+      ? 'On plan'
+      : `${slipCents > 0 ? '+' : '−'}$${(Math.abs(slipCents) / 100).toFixed(2)}/sh`
+  const sortedWindows = [...(data.byWindow ?? [])].sort((a, b) => b.pnlCents - a.pnlCents)
+  const bestWin = sortedWindows[0] ?? null
+  return (
+    <section className="card weekly-review-card" role="region" aria-label="Weekly review">
+      <div className="weekly-review-head">
+        <strong>{data.windowDays}-day review</strong>
+        <span className={`tabular-nums small ${data.realizedPnlCents >= 0 ? 'up' : 'down'}`}>
+          {dollars(data.realizedPnlCents, { signed: true })}
+        </span>
+      </div>
+      <div className="weekly-review-stats muted small tabular-nums">
+        <span>{data.totalTrades} trade{data.totalTrades === 1 ? '' : 's'}</span>
+        <span>·</span>
+        <span>{adhText}</span>
+        <span>·</span>
+        <span>Slip {slipText}</span>
+      </div>
+      {bestWin && (
+        <p className="muted tiny weekly-review-win tabular-nums">
+          Best window: {bestWin.label} ({dollars(bestWin.pnlCents, { signed: true })})
+        </p>
+      )}
+    </section>
+  )
+}
+
+function AgendaPast({ items, weekly, onPickSession }) {
+  const card = <WeeklyReviewCard data={weekly} />
   if (!items.length) {
     return (
-      <div className="card">
-        <p>No past executions yet.</p>
-        <p className="muted small">Logged fills and closed trades appear here for quick review.</p>
-      </div>
+      <>
+        {card}
+        <div className="card">
+          <p>No past executions yet.</p>
+          <p className="muted small">Logged fills and closed trades appear here for quick review.</p>
+        </div>
+      </>
     )
   }
   return (
-    <ul className="game-plan">
-      {items.map((i) => {
-        const pos = i.position
-        const pnl = pos?.pnlCents ?? null
-        const r = pos?.r != null ? `${pos.r >= 0 ? '+' : '−'}${Math.abs(pos.r).toFixed(1)}R` : null
-        return (
-          <li key={i.id} className={`plan-row status-${i.state}`}>
-            <button type="button" className="agenda-row-btn" onClick={() => onPickSession?.(i.session, i.id)}>
-              <div className="agenda-past-top">
-                <strong className="tabular-nums">{i.symbol} <span className="muted tiny">{longDate(i.session)}</span></strong>
-                {pnl != null && (
-                  <span className={`tabular-nums small ${pnl >= 0 ? 'up' : 'down'}`}>
-                    {dollars(pnl, { signed: true })}{r ? ` (${r})` : ''}
-                  </span>
-                )}
-              </div>
-              <span className="muted small tabular-nums">
-                {pos?.sell != null
-                  ? `Bought ${price(pos.buy)} → Sold ${price(pos.sell)}`
-                  : i.entryPrice != null ? `Planned ${price(i.entryPrice)}` : i.state}
-                {i.checkIn ? ` · ${CHECK_IN_SHORT[i.checkIn] ?? i.checkIn}` : ''}
-              </span>
-            </button>
-          </li>
-        )
-      })}
-    </ul>
+    <>
+      {card}
+      <ul className="game-plan">
+        {items.map((i) => {
+          const pos = i.position
+          const pnl = pos?.pnlCents ?? null
+          const r = pos?.r != null ? `${pos.r >= 0 ? '+' : '−'}${Math.abs(pos.r).toFixed(1)}R` : null
+          return (
+            <li key={i.id} className={`plan-row status-${i.state}`}>
+              <button type="button" className="agenda-row-btn" onClick={() => onPickSession?.(i.session, i.id)}>
+                <div className="agenda-past-top">
+                  <strong className="tabular-nums">{i.symbol} <span className="muted tiny">{longDate(i.session)}</span></strong>
+                  {pnl != null && (
+                    <span className={`tabular-nums small ${pnl >= 0 ? 'up' : 'down'}`}>
+                      {dollars(pnl, { signed: true })}{r ? ` (${r})` : ''}
+                    </span>
+                  )}
+                </div>
+                <span className="muted small tabular-nums">
+                  {pos?.sell != null
+                    ? `Bought ${price(pos.buy)} → Sold ${price(pos.sell)}`
+                    : i.entryPrice != null ? `Planned ${price(i.entryPrice)}` : i.state}
+                  {i.checkIn ? ` · ${CHECK_IN_SHORT[i.checkIn] ?? i.checkIn}` : ''}
+                </span>
+              </button>
+            </li>
+          )
+        })}
+      </ul>
+    </>
   )
 }
 
@@ -172,6 +214,7 @@ function RightRailHome({
 }) {
   const [agendaTab, setAgendaTab] = useState('today')
   const agenda = usePolling(railTab === 'schedule' && agendaTab !== 'today' ? '/v2/events/agenda' : null, {}, 0)
+  const weekly = usePolling(railTab === 'schedule' && agendaTab === 'past' ? '/v2/review/weekly' : null, { days: 7 }, 0)
   const d = day ?? today
   if (!d) return <div className="panel-empty">Loading…</div>
   const rows = scheduledRows(d)
@@ -232,7 +275,7 @@ function RightRailHome({
         {railTab === 'schedule' && agendaTab === 'past' && (
           agenda.loading && !agenda.data
             ? <p className="muted small">Loading past executions…</p>
-            : <AgendaPast items={agenda.data?.past ?? []} onPickSession={onPickSession} />
+            : <AgendaPast items={agenda.data?.past ?? []} weekly={weekly.data} onPickSession={onPickSession} />
         )}
         {railTab === 'ideas' && (
           <IdeasPanel

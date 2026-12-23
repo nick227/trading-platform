@@ -17,6 +17,7 @@ import { runShadowIntent, executionStatus, setExecutionOptIn, pauseExecution, re
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
+import { loadWeeklyReview } from '../../v2/weeklyReview.js'
 import { morningView, saveMorning, eveningView, saveEvening, RitualError } from '../../v2/rituals.js'
 import { aeContextFor, newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
@@ -341,6 +342,12 @@ export default async function v2Routes(fastify) {
     try { return { data: await sendTestPing(prisma, uid, { webPush }) } } catch (err) { return fail(reply, err) }
   })
   // Alerts for the bell / browser notifications: ?since=<iso>
+  fastify.get('/review/weekly', async (request, reply) => {
+    try {
+      const days = request.query?.days != null ? Number(request.query.days) : 7
+      return { data: await loadWeeklyReview(prisma, { userId: userId(request), days }) }
+    } catch (err) { return fail(reply, err) }
+  })
   fastify.get('/alerts', async (request, reply) => {
     try {
       return { data: await listAlerts(prisma, { userId: userId(request), since: request.query?.since }) }

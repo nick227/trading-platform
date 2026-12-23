@@ -7,10 +7,12 @@ import { useLocation, useNavigate } from 'react-router-dom'
 export const VIEWS = Object.freeze([['schedule', 'Schedule'], ['live', 'Live'], ['news', 'News']])
 export const DESK_VIEWS = Object.freeze(VIEWS.map(([id]) => id))
 
+const VALID_FOCUS = new Set(['trade', 'review', 'why', 'money', 'window', 'status'])
+
 const viewOfPath = (pathname = '') => DESK_VIEWS.find((v) => pathname === `/${v}` || pathname.startsWith(`/${v}/`)) ?? null
 
 /**
- * { view, ticker, day } from a location. The path names the view; ?view= only appears on a legacy link
+ * { view, ticker, day, focus } from a location. The path names the view; ?view= only appears on a legacy link
  * (/?view=live, /schedule?view=news) that DeskRoute redirects to its canonical path.
  */
 export function readUrl(pathname = '/', search = '') {
@@ -20,15 +22,22 @@ export function readUrl(pathname = '/', search = '') {
   const view = DESK_VIEWS.includes(asked) && (!base || base === 'schedule') ? asked : (base ?? 'schedule')
   const t = (q.get('ticker') ?? '').toUpperCase()
   const d = q.get('day') ?? ''
-  return { view, ticker: /^[A-Z][A-Z.]{0,9}$/.test(t) ? t : null, day: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null }
+  const f = (q.get('focus') ?? '').toLowerCase()
+  return {
+    view,
+    ticker: /^[A-Z][A-Z.]{0,9}$/.test(t) ? t : null,
+    day: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null,
+    focus: VALID_FOCUS.has(f) ? f : null,
+  }
 }
 
 /** The canonical URL for a state. */
-export function urlFor({ view, ticker, day }) {
+export function urlFor({ view, ticker, day, focus = null }) {
   const q = new URLSearchParams()
   const path = `/${DESK_VIEWS.includes(view) ? view : 'schedule'}`
   if (ticker) q.set('ticker', ticker)
   if (day) q.set('day', day)
+  if (focus && VALID_FOCUS.has(focus)) q.set('focus', focus)
   const s = q.toString()
   return `${path}${s ? `?${s}` : ''}`
 }
@@ -53,8 +62,13 @@ export function useUrlState() {
   const ref = useRef(state)
   useLayoutEffect(() => { ref.current = state }, [state])
   const update = useCallback((patch, { push = false } = {}) => {
-    const next = { ...ref.current, ...patch }
-    if (next.view === ref.current.view && next.ticker === ref.current.ticker && next.day === ref.current.day) return
+    const next = { ...ref.current, focus: null, ...patch }
+    if (
+      next.view === ref.current.view
+      && next.ticker === ref.current.ticker
+      && next.day === ref.current.day
+      && next.focus === ref.current.focus
+    ) return
     ref.current = next
     navigate(urlFor(next), { replace: !push })
   }, [navigate])

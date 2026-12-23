@@ -142,7 +142,12 @@ export function CalendarApp() {
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
   const reloadAll = () => Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
   const soundEnabled = prefs?.soundEnabled ?? true
-  const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({ onAlert: () => { today.reload() }, sound: soundEnabled, notifications: prefs?.browserNotifications ?? true })
+  const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({
+    onAlert: () => { today.reload() },
+    onClickAlert: (a) => openAlert(a, 'trade'),
+    sound: soundEnabled,
+    notifications: prefs?.browserNotifications ?? true,
+  })
   const { toasts: deskToasts, pushToast, reconcileConditions, dismissToast } = useDeskToasts({ soundEnabled })
   const seenFillIdsRef = useRef(null)
   const seenUnprotectedAtRef = useRef(new Map())
@@ -327,11 +332,11 @@ export function CalendarApp() {
   function setView(v) {
     setUrl({ view: v }, { push: true })
   }
-  function openAlert(a) {
+  function openAlert(a, focus = 'trade') {
     const ev = activeDay?.events?.find((e) => e.id === a?.eventId)
     const sym = a?.symbol ?? ev?.symbol ?? ticker
     if (sym) openLive(sym)
-    if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
+    if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, focus, at: Date.now() })
   }
   function setTicker(sym) {
     setUrl({ ticker: sym })
@@ -343,11 +348,17 @@ export function CalendarApp() {
     if (symbolOf(selected, activeDay) !== s) setSelectedRaw(focusBlockFor(activeDay, s))
   }
   function onFilter(v) { setFilter(v); if (v !== 'ALL') setTicker(v) }
-  // Arriving in Live with nothing about the ticker selected: follow its open trade / watching / planned block.
+  // Arriving in Live with nothing about the ticker selected (or with ?focus=trade from a push link): follow its block.
   useEffect(() => {
     if (view !== 'live' || !activeDay || !ticker) return
+    if (url.focus) {
+      const target = focusBlockFor(activeDay, ticker)
+      if (target) setSelectedRaw({ ...target, focus: url.focus, at: Date.now() })
+      setUrl({ focus: null })
+      return
+    }
     if (symbolOf(selected, activeDay) !== ticker) setSelectedRaw(focusBlockFor(activeDay, ticker))
-  }, [view, ticker, activeDay?.session]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [view, ticker, activeDay?.session, url.focus]) // eslint-disable-line react-hooks/exhaustive-deps
   // Previewing an AI proposal draws on the Schedule grid, so show it.
   function onPreview(p) { setPreview(p); if (p && view !== 'schedule') setView('schedule') }
 
