@@ -32,6 +32,86 @@ export const ZONE_SHORT = Object.freeze({
 export const CORE_SET = new Set(BRAND.coreUniverse)
 export const MAX_WATCHLIST = 15
 
+export const ONBOARDING_STEPS = Object.freeze([
+  { step: 1, label: 'Time zone & alerts' },
+  { step: 2, label: 'Risk caps' },
+  { step: 3, label: 'Watchlist' },
+])
+
+export const RISK_PRESETS = Object.freeze([
+  {
+    id: 'conservative',
+    label: 'Conservative',
+    summary: '$50 / trade · $150 / day · 2 trades',
+    riskPerTrade: '50',
+    dailyLossLimit: '150',
+    maxTradesPerDay: '2',
+    maxConsecutiveLosses: '2',
+    cooldownMinutes: '15',
+    closeOutMinutes: '5',
+  },
+  {
+    id: 'standard',
+    label: 'Standard',
+    summary: '$100 / trade · $250 / day · 3 trades',
+    riskPerTrade: '100',
+    dailyLossLimit: '250',
+    maxTradesPerDay: '3',
+    maxConsecutiveLosses: '2',
+    cooldownMinutes: '10',
+    closeOutMinutes: '5',
+  },
+  {
+    id: 'active',
+    label: 'Active',
+    summary: '$200 / trade · $500 / day · 5 trades',
+    riskPerTrade: '200',
+    dailyLossLimit: '500',
+    maxTradesPerDay: '5',
+    maxConsecutiveLosses: '3',
+    cooldownMinutes: '10',
+    closeOutMinutes: '5',
+  },
+])
+
+export const POPULAR_ADDITIONS = Object.freeze([
+  'COIN',
+  'PLTR',
+  'AVGO',
+  'NFLX',
+  'MSTR',
+  'JPM',
+  'SMCI',
+  'ARM',
+])
+
+export function matchRiskPreset({
+  riskPerTrade,
+  dailyLossLimit,
+  maxTradesPerDay,
+  maxConsecutiveLosses,
+  cooldownMinutes,
+  closeOutMinutes,
+}) {
+  const found = RISK_PRESETS.find((preset) => (
+    String(riskPerTrade) === preset.riskPerTrade
+    && String(dailyLossLimit) === preset.dailyLossLimit
+    && String(maxTradesPerDay) === preset.maxTradesPerDay
+    && String(maxConsecutiveLosses) === preset.maxConsecutiveLosses
+    && String(cooldownMinutes) === preset.cooldownMinutes
+    && String(closeOutMinutes) === preset.closeOutMinutes
+  ))
+  return found ? found.id : null
+}
+
+export function formatSizingExample(riskPerTrade) {
+  const risk = Number(riskPerTrade)
+  if (!Number.isFinite(risk) || risk < 10) return null
+  const sharesAt2 = Math.floor(risk / 2)
+  const sharesAt1 = Math.floor(risk / 1)
+  return `Example sizing: $${Math.round(risk)} risk with a $2.00 stop → ${sharesAt2} shares · $1.00 stop → ${sharesAt1} shares`
+}
+
 export function detectedZone() {
   try {
     return Intl.DateTimeFormat().resolvedOptions().timeZone || 'America/Chicago'

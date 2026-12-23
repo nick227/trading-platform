@@ -9,23 +9,23 @@ import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js
 const STEPS = [
   {
     title: 'Pick your trades',
-    text: <>Each morning, new trade ideas appear in the <b>Ideas</b> tab. Each one has an entry, a stop, and a target. Click <b>+ Schedule</b> on the ones you want.</>,
+    text: <>Each morning, new trade ideas appear in the <b>Ideas</b> tab with an entry, stop, target, and time window. Click <b>+ Schedule</b> (or drag onto the timeline) to add a trade—today’s trades start <b>Watching</b> automatically.</>,
   },
   {
-    title: 'Start watching',
-    text: <>Open a trade and click <b>Start watching</b>. The desk alerts you when the price reaches your entry.</>,
+    title: 'Watch live & get alerts',
+    text: <>Open <b>Live</b> during your scheduled window to follow the tape. The desk alerts you when price reaches your entry, stop, or target.</>,
   },
   {
-    title: 'Place the order with your broker',
-    text: <>Click <b>Copy order</b> and paste it into your broker. The desk does not place orders for you.</>,
+    title: 'Place the order at your broker',
+    text: <>Click <b>Copy order</b> to copy the sized ticket for your broker. {BRAND.name} does not place orders for you.</>,
   },
   {
-    title: 'Record your fills',
-    text: <>After you buy or sell, click <b>Record buy</b> or <b>Record sale</b>. This keeps your daily totals and limits accurate.</>,
+    title: 'Log fills or sync automatically',
+    text: <>Tap <b>Log fill</b> after buying or selling, or connect <b>Alpaca Paper</b> or <b>Charles Schwab</b> (read-only) in Connections so fills and positions sync automatically.</>,
   },
   {
-    title: 'Review the trade',
-    text: <>When a trade is done, click <b>Review</b> to see how it went against your plan.</>,
+    title: 'Review against your plan',
+    text: <>Once closed, click <b>Review</b> to check execution discipline and outcome against your original plan.</>,
   },
 ]
 
@@ -42,12 +42,16 @@ export function WelcomePage() {
     ? safeNextPath(rawFrom, '/schedule')
     : (recallNext(params.get('next')) ?? '/schedule')
 
-  function openDesk() {
+  function dismissAndNavigate(dest) {
     const saved = dismissWelcome()
     if (user && !user.welcomeDismissedAt) setShellUser({ ...user, welcomeDismissedAt: new Date().toISOString() })
     saved.then((res) => { if (res?.user) setShellUser({ ...user, ...res.user }) })
     forgetNext()
-    navigate(returnTo, { replace: true })
+    navigate(dest, { replace: true })
+  }
+
+  function openDesk() {
+    dismissAndNavigate(returnTo)
   }
 
   return (
@@ -92,9 +96,25 @@ export function WelcomePage() {
 
           <footer className="cd-section cd-welcome-actions">
             <p className="cd-small cd-muted">To read this again, choose Manual in the account menu.</p>
-            <button type="button" className="cd-btn cd-btn-go" onClick={openDesk}>
-              Open the desk
-            </button>
+            <div className="cd-welcome-btn-row">
+              <button
+                type="button"
+                className="cd-btn cd-btn-secondary"
+                onClick={() => dismissAndNavigate('/schedule?sample=1')}
+              >
+                Try a sample day
+              </button>
+              <button
+                type="button"
+                className="cd-btn cd-btn-secondary"
+                onClick={() => dismissAndNavigate('/settings/connections')}
+              >
+                Connect broker
+              </button>
+              <button type="button" className="cd-btn cd-btn-go" onClick={openDesk}>
+                Open the desk
+              </button>
+            </div>
           </footer>
         </article>
       </main>

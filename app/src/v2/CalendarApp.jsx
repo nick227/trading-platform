@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { startConnectionOAuth } from '../api/shellClient.js'
 import { usePolling, postV2, delV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
@@ -25,7 +25,7 @@ import { DayGrid } from './DayGrid.jsx'
 import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
-import { useUrlState } from './urlState.js'
+import { urlFor, useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { countIdeasForDay } from './IdeasPanel.jsx'
 import { buildSampleDay, buildSampleTriggerAlert, applySampleAction } from './sampleDay.js'
@@ -43,6 +43,7 @@ const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
 // Ask AI panel that stays docked — and mounted — whichever view is showing.
 export function CalendarApp() {
   const navigate = useNavigate()
+  const location = useLocation()
   const [url, setUrl] = useUrlState()
   const view = url.view
   const today = usePolling('/v2/day', {}, FEED_POLL_MS)
@@ -62,6 +63,7 @@ export function CalendarApp() {
   const sampleMode = sampleDay != null
   const activeDay = sampleDay ?? dayData
   const lastSampleAlertIdRef = useRef(null)
+  const sampleAutoEnteredRef = useRef(false)
   const [month, setMonth] = useState(null)
   const shownMonth = month ?? session?.slice(0, 7) ?? null
   const monthState = usePolling(shownMonth ? '/v2/month' : null, { month: shownMonth }, 60_000)
@@ -436,6 +438,21 @@ export function CalendarApp() {
     setRailTabTouched(false)
     simulateSampleAlert(next, false)
   }
+
+  useEffect(() => {
+    const asked = new URLSearchParams(location.search).get('sample') === '1'
+    if (!asked || sampleAutoEnteredRef.current || sampleMode) return
+    sampleAutoEnteredRef.current = true
+    const next = buildSampleDay(todaySession)
+    setSampleDay(next)
+    setSelectedRaw(null)
+    setRailTabTouched(false)
+    const alert = buildSampleTriggerAlert(next.session, '')
+    lastSampleAlertIdRef.current = alert.id
+    const adapted = adaptWorkerAlert(alert, next)
+    if (adapted) pushToast(adapted)
+    navigate(urlFor(url), { replace: true })
+  }, [location.search, sampleMode, todaySession, pushToast, navigate, url])
 
   function exitSampleMode() {
     if (lastSampleAlertIdRef.current) {

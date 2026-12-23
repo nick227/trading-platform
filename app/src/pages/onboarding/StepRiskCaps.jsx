@@ -1,4 +1,5 @@
 import { PageHeader, FeedbackNote } from '../../shell/ShellPrimitives.jsx'
+import { RISK_PRESETS, formatSizingExample, matchRiskPreset } from './onboardingUtils.js'
 
 export function StepRiskCaps({
   riskPerTrade,
@@ -13,12 +14,23 @@ export function StepRiskCaps({
   setCooldownMinutes,
   closeOutMinutes,
   setCloseOutMinutes,
+  onApplyPreset,
   summarySentence,
   busy,
   error,
   onBack,
   onSubmit,
 }) {
+  const activePreset = matchRiskPreset({
+    riskPerTrade,
+    dailyLossLimit,
+    maxTradesPerDay,
+    maxConsecutiveLosses,
+    cooldownMinutes,
+    closeOutMinutes,
+  })
+  const sizingExample = formatSizingExample(riskPerTrade)
+
   return (
     <form className="cd-stack-6" onSubmit={onSubmit}>
       <PageHeader
@@ -27,6 +39,30 @@ export function StepRiskCaps({
         description="During an active market session, tighter limits take effect immediately and looser limits take effect at the next trading day’s open."
         containerClassName="cd-stack-2"
       />
+
+      {onApplyPreset && (
+        <div className="cd-preset-group" role="group" aria-label="Risk presets">
+          {RISK_PRESETS.map((preset) => {
+            const selected = activePreset === preset.id
+            return (
+              <button
+                key={preset.id}
+                type="button"
+                className={selected ? 'cd-preset-btn cd-preset-btn-active' : 'cd-preset-btn'}
+                aria-pressed={selected}
+                onClick={() => onApplyPreset(preset)}
+              >
+                <span className="cd-preset-title">{preset.label}</span>
+                <span className="cd-preset-summary tabular-nums">{preset.summary}</span>
+              </button>
+            )
+          })}
+        </div>
+      )}
+
+      {sizingExample && (
+        <p className="cd-sizing-preview tabular-nums">{sizingExample}</p>
+      )}
 
       <div className="cd-risk-grid">
         <label className="cd-field">
