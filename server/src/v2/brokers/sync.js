@@ -19,6 +19,7 @@ import { rebuildDay, stateFromFills } from '../fills.js'
 import { UNTRACKED_MATCH } from '../position.js'
 import { EventError } from '../events.js'
 import { rollupSessions } from '../tradeMetricRollup.js'
+import { groupBy } from '../group.js'
 
 export const LEASE_MS = 60_000
 export const CURSOR_OVERLAP_MS = 60_000 // re-read the last minute; the unique key drops what was already imported
@@ -85,7 +86,8 @@ export async function importFill(prisma, { connection, fill, brokerShortSymbols 
   })
   const ids = events.map((e) => e.id)
   const fills = ids.length ? await prisma.tradeFill.findMany({ where: { eventId: { in: ids } } }) : []
-  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: fills.filter((f) => f.eventId === e.id) }))
+  const fillsByEvent = groupBy(fills, 'eventId')
+  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: fillsByEvent.get(e.id) ?? [] }))
   const m = matchFill(fill, shaped, { brokerShortSymbols })
   const eventId = m.eventId ?? (await createSyntheticEvent(prisma, { userId, session, fill, matchStatus: m.matchStatus })).id
   const side = fillSide(fill.side)

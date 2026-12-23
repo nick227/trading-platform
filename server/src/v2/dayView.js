@@ -16,6 +16,7 @@ import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
+import { groupBy, indexBy } from './group.js'
 
 export { RISK_DEFAULTS }
 
@@ -51,14 +52,27 @@ export function riskBudget(profile, day) {
   }
 }
 
+const UNIVERSE_SET = new Set(UNIVERSE)
+
+/** Resolves each due Morning Breakout idea's levels from live bars, in parallel; sets p.resolved in place. */
+async function resolveOrbLevels(prisma, { predictions, session, openAt, now }) {
+  const due = predictions.filter((p) => p.setupId === 'orb' && p.rules?.entry == null && now >= new Date(p.windowStartAt))
+  await Promise.all(due.map(async (p) => {
+    const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt })
+    if (lv.entry != null) p.resolved = lv
+  }))
+}
+
 export async function loadDay(prisma, { userId, session, now = new Date(), loadEarnings = universeEarnings, sharedIex = true }) {
   const cal = simulationSession(session)
   const t = now.getTime()
   const marketOpen = Boolean(cal && t >= Date.parse(cal.openAt) && t < Date.parse(cal.closeAt))
   const watchlist = await loadWatchlist(prisma, userId)
-  const [feedRows, backfills, predictions, events, profile, day] = await Promise.all([
+  const nonUniverse = watchlist.filter((s) => !UNIVERSE_SET.has(s))
+  // Everything that needs only the user, session and watchlist goes in one round trip.
+  const [feedRows, backfills, predictions, events, profile, day, ritual, prefs, archivedCount, earnings, journal, opens, loggedTrades] = await Promise.all([
     prisma.marketFeedState.findMany({ where: { symbol: { in: watchlist } } }),
-    prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: watchlist.filter((s) => !UNIVERSE.includes(s)) } } }),
+    prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: nonUniverse } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
     // Personal unscheduled ideas remain visible on today and future sessions (never auto-expired on load).
     prisma.calendarEvent.findMany({
@@ -66,35 +80,27 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       include: { versions: { orderBy: { version: 'desc' }, take: 1 } }, orderBy: { createdAt: 'asc' } }),
     loadRiskProfile(prisma, userId, now),
     prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
-  ])
-  const [ritual, prefs, archivedCount] = await Promise.all([
     prisma.sessionRitual?.findUnique ? prisma.sessionRitual.findUnique({ where: { userId_session: { userId, session } } }) : null,
     prisma.userPreference?.findUnique ? prisma.userPreference.findUnique({ where: { userId } }) : null,
     prisma.calendarEvent.count({ where: { userId, state: 'archived' } }),
-  ])
-  const fired = events.length
-    ? await prisma.alertFire.findMany({ where: { eventId: { in: events.map((e) => e.id) }, feed: { not: 'user' } },
-      select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
-    : []
-  // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
-  if (cal) {
-    for (const p of predictions) {
-      if (p.setupId === 'orb' && p.rules?.entry == null && now >= new Date(p.windowStartAt)) {
-        const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt: cal.openAt })
-        if (lv.entry != null) p.resolved = lv
-      }
-    }
-  }
-  // Manual fills the broker superseded are kept for the record but are no longer this day's fills.
-  const fills = events.length
-    ? await prisma.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } })
-    : []
-  const broker = await loadBroker(prisma, { userId, now, events })
-  const [earnings, journal, opens, loggedTrades] = await Promise.all([
     loadEarnings({ now }),
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
     prisma.tradeFill.count({ where: { userId, side: 'sell', supersededById: null } }), // all-time closed trades: the guide strip's default
+  ])
+  const eventIds = events.map((e) => e.id)
+  const [fired, fills, broker] = await Promise.all([
+    eventIds.length
+      ? prisma.alertFire.findMany({ where: { eventId: { in: eventIds }, feed: { not: 'user' } },
+        select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
+      : [],
+    // Manual fills the broker superseded are kept for the record but are no longer this day's fills.
+    eventIds.length
+      ? prisma.tradeFill.findMany({ where: { eventId: { in: eventIds }, supersededById: null }, orderBy: { filledAt: 'asc' } })
+      : [],
+    loadBroker(prisma, { userId, now, events }),
+    // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
+    cal ? resolveOrbLevels(prisma, { predictions, session, openAt: cal.openAt, now }) : null,
   ])
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
@@ -107,15 +113,21 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       lastObservedAt: row?.lastObservedAt ?? null, tier: caps.tier, slot: caps.liveFeedSlot, radar: caps.radar,
       pastDays: caps.pastDaysStatus, backfill: caps.backfill, earningsChecked: caps.earningsChecked }
   })
-  const shape = ({ versions, ...e }) => ({
-    ...e, current: versions[0] ?? null,
-    alerts: fired.filter((a) => a.eventId === e.id).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
-    fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
-      source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null })),
-    // Slice 1: a broker short the long-only desk can't track (counted toward trades; its P&L is invisible to the lock).
-    shortUntracked: fills.some((f) => f.eventId === e.id && f.matchStatus === 'short_untracked'),
-    brokerPosition: broker.positions.find((p) => p.eventId === e.id) ?? null,
-  })
+  const alertsByEvent = groupBy(fired, 'eventId')
+  const fillsByEvent = groupBy(fills, 'eventId')
+  const positionByEvent = indexBy(broker.positions, 'eventId')
+  const shape = ({ versions, ...e }) => {
+    const own = fillsByEvent.get(e.id) ?? []
+    return {
+      ...e, current: versions[0] ?? null,
+      alerts: (alertsByEvent.get(e.id) ?? []).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
+      fills: own.map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
+        source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null })),
+      // Slice 1: a broker short the long-only desk can't track (counted toward trades; its P&L is invisible to the lock).
+      shortUntracked: own.some((f) => f.matchStatus === 'short_untracked'),
+      brokerPosition: positionByEvent.get(e.id) ?? null,
+    }
+  }
   const shaped = events.filter((e) => e.state !== 'unscheduled').map(shape)
   const archiveAfter = prefs?.draftArchiveAfterSessions ?? ARCHIVE_DEFAULT
   const risk = riskBudget(profile, day)
@@ -123,13 +135,15 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     risk.profileRiskPerTradeCents = risk.riskPerTradeCents
     risk.riskPerTradeCents = ritual.riskOverrideCents
   }
+  const streamed = symbols.filter((s) => s.slot !== 'polling')
+  const watched = new Set(watchlist)
   const dayView = {
     session, now: now.toISOString(), today: todaySession(now), previousSession: previousSession(session),
     calendar: cal ? { openAt: cal.openAt, closeAt: cal.closeAt, earlyClose: cal.earlyClose } : null,
     marketOpen,
     // The header badge reads the streamed symbols; polled (radar / overflow) ones carry their own DELAYED label.
-    feed: { overall: overallFeedState((symbols.some((s) => s.slot !== 'polling') ? symbols.filter((s) => s.slot !== 'polling') : symbols).map((s) => s.state)), symbols },
-    plan: { published: predictions.length > 0, predictions: predictions.filter((p) => watchlist.includes(p.symbol)) },
+    feed: { overall: overallFeedState((streamed.length ? streamed : symbols).map((s) => s.state)), symbols },
+    plan: { published: predictions.length > 0, predictions: predictions.filter((p) => watched.has(p.symbol)) },
     watchlist,
     earnings, journal, opens, loggedTrades,
     events: shaped,
@@ -169,15 +183,19 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
   // L8: process dots (rules followed, independent of P&L) with one-line tooltips for both calendar modes.
   const [profile, watchlist, earnings] = await Promise.all([loadRiskProfile(prisma, userId, now), loadWatchlist(prisma, userId), loadEarnings({ now })])
   const process = await processMonth(prisma, { userId, first, last, today, now, profile, earnings, watchlist })
+  const stateBy = indexBy(states, 'session')
+  const ideasBy = new Map(predictions.map((p) => [p.session, p._count._all]))
+  const tradesBy = new Map()
+  for (const e of events) if (e.kind === 'trade') tradesBy.set(e.session, (tradesBy.get(e.session) ?? 0) + e._count._all)
   const out = []
   for (let d = 1; d <= days; d++) {
     const date = `${month}-${String(d).padStart(2, '0')}`
-    const st = states.find((s) => s.session === date)
+    const st = stateBy.get(date)
     out.push({
       date, isSession: isSimulationTradingDay(date), earlyClose: Boolean(simulationSession(date)?.earlyClose),
       isToday: date === today, isPast: date < today,
-      ideas: predictions.find((p) => p.session === date)?._count._all ?? 0,
-      trades: events.filter((e) => e.session === date && e.kind === 'trade').reduce((n, e) => n + e._count._all, 0),
+      ideas: ideasBy.get(date) ?? 0,
+      trades: tradesBy.get(date) ?? 0,
       realizedPnlCents: st ? st.realizedPnlCents : null, locked: Boolean(st?.lockedAt),
       ...(process[date] ?? { processState: null }),
     })
@@ -198,8 +216,9 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
   })
   if (!conn) return { connected: false, positions: [] }
   const rows = await prisma.brokerPosition.findMany({ where: { userId, brokerConnectionId: conn.id } })
+  const eventById = indexBy(events, 'id')
   const planStop = (eventId) => {
-    const e = events.find((x) => x.id === eventId)
+    const e = eventById.get(eventId)
     const v = e?.versions?.[0] ?? e?.current ?? null
     return v?.stopPrice == null ? null : Number(v.stopPrice)
   }
@@ -225,8 +244,9 @@ const JOURNAL_DAYS = 45
 
 /** Your closed trades over the last 45 days, oldest first: what the Case against reads as "your record". */
 export async function loadJournal(prisma, { userId, now = new Date() }) {
-  const fills = (await prisma.tradeFill.findMany({ where: { userId, filledAt: { gte: new Date(now.getTime() - JOURNAL_DAYS * 86_400_000) } }, orderBy: { filledAt: 'asc' } }))
-    .filter((f) => f.supersededById == null) // a manual fill the broker replaced is not a trade
+  // A manual fill the broker replaced is not a trade: filtered in the query, not after loading it.
+  const fills = await prisma.tradeFill.findMany({
+    where: { userId, supersededById: null, filledAt: { gte: new Date(now.getTime() - JOURNAL_DAYS * 86_400_000) } }, orderBy: { filledAt: 'asc' } })
   if (!fills.length) return []
   const { closed } = tradesFromFills(fills)
   const ids = [...new Set(closed.map((c) => c.eventId))]
@@ -262,10 +282,7 @@ export async function loadAgenda(prisma, { userId, now = new Date() }) {
     ? (await prisma.tradeFill.findMany({ where: { eventId: { in: ids } }, orderBy: { filledAt: 'asc' } }))
       .filter((f) => f.supersededById == null)
     : []
-  const fillsByEvent = new Map()
-  for (const f of allFills) {
-    fillsByEvent.set(f.eventId, [...(fillsByEvent.get(f.eventId) ?? []), f])
-  }
+  const fillsByEvent = groupBy(allFills, 'eventId')
   const items = events.map((e) => {
     const v = e.versions?.[0] ?? null
     const fills = fillsByEvent.get(e.id) ?? []
