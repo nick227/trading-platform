@@ -145,6 +145,82 @@ function projectBaseRate(ctx) {
   return null
 }
 
+const REGIME_LABELS = Object.freeze({
+  uptrend: 'Uptrend',
+  downtrend: 'Downtrend',
+  sideways: 'Sideways',
+  range: 'Sideways',
+})
+
+const VOL_LABELS = Object.freeze({
+  calm: 'Calm VIX',
+  elevated: 'Elevated VIX',
+  stressed: 'Stressed VIX',
+})
+
+/**
+ * Single canonical multi-session regime / historical-episode tag from Alpha Engine (V2_AE_OVERLAPS.md).
+ * Descriptive only — never a forecast and never blended with Idea Lab Past Days or intraday IEX levels.
+ */
+export function buildRegimeTag({ status, reason = null, regime = null, marketState = null, baseRate = null, asOfSession = null }) {
+  if (status === 'not_covered') {
+    return {
+      status: 'not_checked',
+      label: 'Not checked',
+      detail: 'Core 10 only · AE daily bars',
+      tone: 'neutral',
+      source: 'alpha_engine',
+      horizon: 'multi_session',
+      descriptiveOnly: true,
+      asOfSession: null,
+    }
+  }
+  if (status !== 'available') {
+    return {
+      status: 'unavailable',
+      label: 'Couldn’t check',
+      detail: reason === 'timeout' ? 'Timed out · AE daily bars' : 'AE backdrop unavailable',
+      tone: 'neutral',
+      source: 'alpha_engine',
+      horizon: 'multi_session',
+      descriptiveOnly: true,
+      asOfSession: null,
+    }
+  }
+  const rawRegime = regime?.label ? String(regime.label).toLowerCase() : null
+  const regimeLabel = rawRegime
+    ? (REGIME_LABELS[rawRegime] ?? `${rawRegime.charAt(0).toUpperCase()}${rawRegime.slice(1)}`)
+    : null
+  const rawVol = marketState?.volatilityState ? String(marketState.volatilityState).toLowerCase() : null
+  const volLabel = rawVol ? (VOL_LABELS[rawVol] ?? null) : null
+  const parts = [regimeLabel, volLabel].filter(Boolean)
+  const label = parts.length
+    ? parts.join(' · ')
+    : (baseRate?.episodes != null ? `Historical episodes (n=${baseRate.episodes})` : 'AE daily backdrop')
+  const detailParts = [
+    'AE daily',
+    baseRate?.episodes != null ? `5d episodes n=${baseRate.episodes}` : null,
+    'descriptive, not a forecast',
+  ].filter(Boolean)
+  const tone = (rawRegime === 'downtrend' || rawVol === 'stressed')
+    ? 'down'
+    : (rawRegime === 'sideways' || rawRegime === 'range' || rawVol === 'elevated')
+      ? 'warn'
+      : rawRegime === 'uptrend'
+        ? 'up'
+        : 'neutral'
+  return {
+    status: 'available',
+    label,
+    detail: detailParts.join(' · '),
+    tone,
+    source: 'alpha_engine',
+    horizon: 'multi_session',
+    descriptiveOnly: true,
+    asOfSession: asOfSession ?? null,
+  }
+}
+
 /**
  * Multi-session Alpha Engine backdrop for the /live ContextStrip (price_range, base_rate_table, market_regime).
  * Core 10 only; expanded tickers return covered: false without contacting AE. Errors and timeouts resolve cleanly
@@ -153,7 +229,19 @@ function projectBaseRate(ctx) {
 export async function aeContextFor(rawSymbol, { session, now = new Date(), fetchContext = null, timeoutMs = AE_CONTEXT_TIMEOUT_MS, ttlMs = AE_CONTEXT_TTL_MS, log = console } = {}) {
   const symbol = String(rawSymbol ?? '').trim().toUpperCase()
   if (!UNIVERSE.includes(symbol)) {
-    return { symbol, session, asOfSession: null, covered: false, status: 'not_covered', reason: 'core_10_only', priceRange: null, baseRate: null, regime: null, marketState: null }
+    return {
+      symbol,
+      session,
+      asOfSession: null,
+      covered: false,
+      status: 'not_covered',
+      reason: 'core_10_only',
+      priceRange: null,
+      baseRate: null,
+      regime: null,
+      marketState: null,
+      regimeTag: buildRegimeTag({ status: 'not_covered' }),
+    }
   }
   const key = `${symbol}:${session}`
   const hit = aeContextCache.get(key)
@@ -162,7 +250,19 @@ export async function aeContextFor(rawSymbol, { session, now = new Date(), fetch
     ? async (sym, sess) => (await import('../clients/engine.js')).engineClient.getMarketResearchContext(sym, sess)
     : null)
   if (!fetcher) {
-    return { symbol, session, asOfSession: null, covered: true, status: 'unavailable', reason: 'engine_not_configured', priceRange: null, baseRate: null, regime: null, marketState: null }
+    return {
+      symbol,
+      session,
+      asOfSession: null,
+      covered: true,
+      status: 'unavailable',
+      reason: 'engine_not_configured',
+      priceRange: null,
+      baseRate: null,
+      regime: null,
+      marketState: null,
+      regimeTag: buildRegimeTag({ status: 'unavailable', reason: 'engine_not_configured' }),
+    }
   }
   try {
     const res = await withTimeout(fetcher(symbol, session), timeoutMs)
@@ -192,21 +292,26 @@ export async function aeContextFor(rawSymbol, { session, now = new Date(), fetch
       volatilityState: ctx.marketState.interpretations?.volatilityLevel?.state ?? null,
     } : null
     const hasAny = Boolean(priceRange || baseRate || regime)
+    const status = hasAny ? 'available' : 'unavailable'
+    const reason = hasAny ? null : 'no_data'
+    const asOfSession = ctx?.asOfSession ?? null
     const value = {
       symbol,
       session,
-      asOfSession: ctx?.asOfSession ?? null,
+      asOfSession,
       covered: true,
-      status: hasAny ? 'available' : 'unavailable',
-      reason: hasAny ? null : 'no_data',
+      status,
+      reason,
       priceRange,
       baseRate,
       regime,
       marketState,
+      regimeTag: buildRegimeTag({ status, reason, regime, marketState, baseRate, asOfSession }),
     }
     if (hasAny) aeContextCache.set(key, { at: now.getTime(), value })
     return value
   } catch (err) {
+    const reason = err?.code === 'TIMEOUT' ? 'timeout' : 'upstream_error'
     log.warn?.({ symbol, session, err: String(err?.message ?? err) }, 'v2_ae_context_unavailable')
     return {
       symbol,
@@ -214,11 +319,12 @@ export async function aeContextFor(rawSymbol, { session, now = new Date(), fetch
       asOfSession: null,
       covered: true,
       status: 'unavailable',
-      reason: err?.code === 'TIMEOUT' ? 'timeout' : 'upstream_error',
+      reason,
       priceRange: null,
       baseRate: null,
       regime: null,
       marketState: null,
+      regimeTag: buildRegimeTag({ status: 'unavailable', reason }),
     }
   }
 }
