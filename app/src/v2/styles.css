@@ -954,3 +954,6 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .ticker-tab-state.state-watching { color: var(--buy); }
 .rail-toggle-btn { color: var(--muted); cursor: pointer; }
 .rail-toggle-btn:hover, .rail-toggle-btn:focus-visible { background: var(--panel-2); color: var(--text); }
+.left > .panel.month { flex: none; }
+.left > .panel.ai { min-height: 0; }
+.sample-mode-actions { display: inline-flex; align-items: center; gap: 6px; }

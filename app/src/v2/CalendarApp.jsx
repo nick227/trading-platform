@@ -26,7 +26,7 @@ import { NewsView } from './NewsView.jsx'
 import { useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { countIdeasForDay } from './IdeasPanel.jsx'
-import { buildSampleDay } from './sampleDay.js'
+import { buildSampleDay, buildSampleTriggerAlert, applySampleAction } from './sampleDay.js'
 import { DayNextStrip } from './DayNextStrip.jsx'
 import { BudgetBar, MorningCheckIn, CloseOutRitual } from './Rituals.jsx'
 
@@ -54,9 +54,10 @@ export function CalendarApp() {
   const viewingToday = session != null && session === todaySession
   const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, DAY_POLL_MS)
   const dayData = viewingToday ? today.data : (session ? day.data : null)
-  const [sampleMode, setSampleMode] = useState(false)
-  const sampleDay = useMemo(() => (sampleMode ? buildSampleDay(todaySession) : null), [sampleMode, todaySession])
+  const [sampleDay, setSampleDay] = useState(null)
+  const sampleMode = sampleDay != null
   const activeDay = sampleDay ?? dayData
+  const lastSampleAlertIdRef = useRef(null)
   const [month, setMonth] = useState(null)
   const shownMonth = month ?? session?.slice(0, 7) ?? null
   const monthState = usePolling(shownMonth ? '/v2/month' : null, { month: shownMonth }, 60_000)
@@ -177,76 +178,113 @@ export function CalendarApp() {
   }, [dismissToast, dismiss])
   const actions = {
     async plan(predictionId) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'plan', predictionId }))
+        setSelected({ id: `event:sample-ev-${predictionId}`, kind: 'watching' })
+        return
+      }
       const r = await postV2('/v2/events', { predictionId })
       await reloadAll(); setSelected({ id: `event:${r.event.id}`, kind: 'planned' })
     },
     async skipIdea(predictionId, skip) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2('/v2/events', { predictionId, skip })
       await reloadAll(); setSelected(null)
     },
     async edit(eventId, changes) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2(`/v2/events/${eventId}/versions`, changes)
       await reloadAll()
     },
     async setState(eventId, state, reason) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'setState', eventId, state }))
+        if (state === 'skipped') setSelected(null)
+        return
+      }
       if (state === 'watching' && prefs?.browserNotifications !== false) askNotificationPermission()
       await postV2(`/v2/events/${eventId}/state`, { state, reason })
       await reloadAll()
       if (state === 'skipped') setSelected(null)
     },
     async fill(eventId, body) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'fill', eventId, ...body }))
+        return
+      }
       await postV2(`/v2/events/${eventId}/fills`, body)
       await reloadAll()
     },
     async undoFill(eventId) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'undoFill', eventId }))
+        return
+      }
       await postV2(`/v2/events/${eventId}/fills/undo`, {})
       await reloadAll()
     },
     async moveStop(eventId, body) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'moveStop', eventId, ...body }))
+        return
+      }
       await postV2(`/v2/events/${eventId}/stop`, body)
       await reloadAll()
     },
     // Slice 1 read-only broker sync.
     async brokerRefresh() {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2('/v2/broker/refresh', {})
       await reloadAll()
     },
     async reassignFill(fillId, eventId) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2(`/v2/broker/fills/${encodeURIComponent(fillId)}/reassign`, { eventId })
       await reloadAll()
     },
     async mentalStop(positionId) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2(`/v2/broker/positions/${encodeURIComponent(positionId)}/mental-stop`, {})
       await reloadAll()
     },
     // L4: the user's own blocks and the Unscheduled tray.
     async createIdea(body) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2('/v2/events', body)
       await reloadAll()
     },
     async schedule(eventId, body) {
+      if (sampleMode) { notifySampleReadOnly(); return null }
       const r = await postV2(`/v2/events/${eventId}/schedule`, body)
       await reloadAll()
       return r
     },
     async toTray(eventId) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2(`/v2/events/${eventId}/state`, { state: 'unscheduled' })
       await reloadAll(); setSelected(null)
     },
     async promote(cardId, body) {
+      if (sampleMode) { notifySampleReadOnly(); return null }
       const r = await postV2(`/v2/ideas/tray/${encodeURIComponent(cardId)}/promote`, body)
       await reloadAll()
       return r
     },
     async restore(eventId) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await postV2(`/v2/events/${eventId}/restore`, {})
       await reloadAll()
     },
     async cancel(eventId) {
+      if (sampleMode) { notifySampleReadOnly(); return }
       await delV2(`/v2/events/${eventId}`)
       await reloadAll()
     },
     async checkIn(eventId, answer, note = null) {
+      if (sampleMode) {
+        setSampleDay((prev) => applySampleAction(prev, { type: 'checkIn', eventId, answer, note }))
+        return
+      }
       await postV2(`/v2/events/${eventId}/check-in`, { answer, note })
       await reloadAll()
     },
@@ -271,7 +309,7 @@ export function CalendarApp() {
       lastSelectedTriggerRef.current = document.activeElement
     }
     setSelectedRaw(next)
-    const sym = typeof next === 'function' ? null : symbolOf(next, dayData)
+    const sym = typeof next === 'function' ? null : symbolOf(next, activeDay)
     if (sym) setUrl({ ticker: sym })
   }
   function closeDetails() {
@@ -290,26 +328,26 @@ export function CalendarApp() {
     setUrl({ view: v }, { push: true })
   }
   function openAlert(a) {
-    const ev = dayData?.events?.find((e) => e.id === a?.eventId)
+    const ev = activeDay?.events?.find((e) => e.id === a?.eventId)
     const sym = a?.symbol ?? ev?.symbol ?? ticker
     if (sym) openLive(sym)
     if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
   }
   function setTicker(sym) {
     setUrl({ ticker: sym })
-    if (symbolOf(selected, dayData) !== sym) setSelectedRaw(view === 'schedule' ? null : focusBlockFor(dayData, sym))
+    if (symbolOf(selected, activeDay) !== sym) setSelectedRaw(view === 'schedule' ? null : focusBlockFor(activeDay, sym))
   }
   function openLive(sym) {
     const s = sym ?? ticker
     setUrl({ view: 'live', ticker: s }, { push: true })
-    if (symbolOf(selected, dayData) !== s) setSelectedRaw(focusBlockFor(dayData, s))
+    if (symbolOf(selected, activeDay) !== s) setSelectedRaw(focusBlockFor(activeDay, s))
   }
   function onFilter(v) { setFilter(v); if (v !== 'ALL') setTicker(v) }
   // Arriving in Live with nothing about the ticker selected: follow its open trade / watching / planned block.
   useEffect(() => {
-    if (view !== 'live' || !dayData || !ticker) return
-    if (symbolOf(selected, dayData) !== ticker) setSelectedRaw(focusBlockFor(dayData, ticker))
-  }, [view, ticker, dayData?.session]) // eslint-disable-line react-hooks/exhaustive-deps
+    if (view !== 'live' || !activeDay || !ticker) return
+    if (symbolOf(selected, activeDay) !== ticker) setSelectedRaw(focusBlockFor(activeDay, ticker))
+  }, [view, ticker, activeDay?.session]) // eslint-disable-line react-hooks/exhaustive-deps
   // Previewing an AI proposal draws on the Schedule grid, so show it.
   function onPreview(p) { setPreview(p); if (p && view !== 'schedule') setView('schedule') }
 
@@ -321,9 +359,17 @@ export function CalendarApp() {
     setMonth(date.slice(0, 7))
   }
 
-  function handleToastAction(action) {
+  function handleToastAction(action, toast = null) {
     if (!action) return
-    if (action.kind === 'undo_schedule' && action.eventId) {
+    if (action.kind === 'log_fill') {
+      if (action.symbol) openLive(action.symbol)
+      const ev = action.eventId ? activeDay?.events?.find((e) => e.id === action.eventId) : null
+      if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, focus: 'trade', at: Date.now() })
+      if (toast?.id) dismissAnyToast(toast.id)
+    } else if (action.kind === 'skip_trade' && action.eventId) {
+      actions.setState(action.eventId, 'skipped').catch(() => {})
+      if (toast?.id) dismissAnyToast(toast.id)
+    } else if (action.kind === 'undo_schedule' && action.eventId) {
       actions.toTray(action.eventId).then(() => {
         dismissAnyToast(`scheduled:${action.eventId}`)
         setRailTab('ideas')
@@ -335,7 +381,7 @@ export function CalendarApp() {
       }).catch(() => {})
     } else if (action.kind === 'open_symbol') {
       if (action.symbol) openLive(action.symbol)
-      const ev = action.eventId ? dayData?.events?.find((e) => e.id === action.eventId) : null
+      const ev = action.eventId ? activeDay?.events?.find((e) => e.id === action.eventId) : null
       if (ev) setSelectedRaw({ id: `event:${ev.id}`, kind: ev.state, at: Date.now() })
     } else if (action.kind === 'mental_stop' && action.positionId) {
       actions.mentalStop(action.positionId).catch(() => {})
@@ -345,6 +391,33 @@ export function CalendarApp() {
     } else if (action.kind === 'sync_health') {
       navigate('/settings/connections')
     }
+  }
+
+  function simulateSampleAlert(dayObj = sampleDay, fresh = false) {
+    if (!dayObj) return
+    if (lastSampleAlertIdRef.current) dismissAnyToast(lastSampleAlertIdRef.current)
+    const alert = buildSampleTriggerAlert(dayObj.session, fresh ? String(Date.now()) : '')
+    lastSampleAlertIdRef.current = alert.id
+    const adapted = adaptWorkerAlert(alert, dayObj)
+    if (adapted) pushToast(adapted)
+  }
+
+  function enterSampleMode() {
+    const next = buildSampleDay(todaySession)
+    setSampleDay(next)
+    setSelectedRaw(null)
+    setRailTabTouched(false)
+    simulateSampleAlert(next, false)
+  }
+
+  function exitSampleMode() {
+    if (lastSampleAlertIdRef.current) {
+      dismissAnyToast(lastSampleAlertIdRef.current)
+      lastSampleAlertIdRef.current = null
+    }
+    dismissAnyToast('sample_trigger:NVDA')
+    setSampleDay(null)
+    setSelectedRaw(null)
   }
 
   function handleLiveActivitySelect(item) {
@@ -424,7 +497,12 @@ export function CalendarApp() {
   }
 
   async function quickSchedulePrediction(p) {
-    if (sampleMode) { notifySampleReadOnly(); return null }
+    if (sampleMode) {
+      setSampleDay((prev) => applySampleAction(prev, { type: 'plan', predictionId: p.id }))
+      setHoveredIdea(null)
+      notifyScheduled({ id: `sample-ev-${p.id}`, symbol: p.symbol, kind: 'trade' }, p, p.symbol, true)
+      return null
+    }
     const r = await postV2('/v2/events', { predictionId: p.id })
     await reloadAll()
     const watching = await tryAutoWatch(r?.event, r?.current, p.session ?? session)
@@ -561,7 +639,10 @@ export function CalendarApp() {
         {sampleMode && (
           <div className="sample-mode-banner" role="status">
             <span><strong>Sample data</strong> · Exploring example Watching, In trade &amp; Closed trades</span>
-            <button type="button" className="btn outline small" onClick={() => { setSampleMode(false); setSelectedRaw(null) }}>Exit sample</button>
+            <span className="sample-mode-actions">
+              <button type="button" className="btn ghost small" onClick={() => simulateSampleAlert(sampleDay, true)}>Simulate alert</button>
+              <button type="button" className="btn outline small" onClick={exitSampleMode}>Exit sample</button>
+            </span>
           </div>
         )}
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
@@ -613,7 +694,7 @@ export function CalendarApp() {
               onOpenLive={openLive}
               onReviewDay={() => setRitual('evening')}
               onPlanTomorrow={() => session && pickDay(nextTradingDay(session))}
-              onTrySample={() => { setSampleMode(true); setSelectedRaw(null); setRailTabTouched(false) }}
+              onTrySample={enterSampleMode}
             />
           )
           const monthCalendarPopover = (
@@ -641,7 +722,7 @@ export function CalendarApp() {
                 onSymbol={onFilter}
                 selectedId={selected?.id ?? null}
                 onSelect={(b, focus) => setSelected({ ...b, focus: focus ?? null, at: Date.now() })}
-                onShift={(d) => { if (sampleMode) setSampleMode(false); pickDay(d) }}
+                onShift={(d) => { if (sampleMode) exitSampleMode(); pickDay(d) }}
                 onPickHour={activeDay?.calendar && (sampleMode || session >= (activeDay?.today ?? '')) ? (m) => openComposer(m) : null}
                 preview={preview}
                 ghostBlock={hoveredIdea}
@@ -657,7 +738,7 @@ export function CalendarApp() {
                 ideasCount={ideasCount}
                 onScheduleNew={() => openComposer(null)}
                 onOpenIdeas={() => switchRailTab('ideas')}
-                onTrySample={() => { setSampleMode(true); setSelectedRaw(null); setRailTabTouched(false) }}
+                onTrySample={enterSampleMode}
                 canTrySample={canTrySample}
                 banner={nextStrip}
                 headAction={activeDay?.calendar && (sampleMode || session >= (activeDay?.today ?? '')) && (
@@ -718,7 +799,7 @@ export function CalendarApp() {
               onQuickScheduleDraft={quickScheduleDraft}
               onDuplicate={handleDuplicate}
               onPickSession={(targetSession, eventId) => {
-                if (sampleMode) setSampleMode(false)
+                if (sampleMode) exitSampleMode()
                 if (targetSession && targetSession !== session) pickDay(targetSession)
                 if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
               }}

@@ -387,9 +387,19 @@ export function adaptWorkerAlert(alert, dayData = null) {
     title = 'SHADOW · NOT SENT'
   }
 
-  const actions = sym
-    ? [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: alert.eventId ?? null, primary: true }]
-    : []
+  let actions = []
+  let hint = null
+  let autoDismissMs = sticky ? null : INFO_AUTO_DISMISS_MS
+  if (kind === 'trigger' && sym) {
+    autoDismissMs = 12000
+    actions = [
+      { label: 'Log fill', kind: 'log_fill', symbol: sym, eventId: alert.eventId ?? null, primary: true },
+      ...(alert.eventId ? [{ label: 'Skip', kind: 'skip_trade', symbol: sym, eventId: alert.eventId, primary: false }] : []),
+    ]
+    hint = alert.ticket ? 'Place at broker, then tap Log fill' : null
+  } else if (sym) {
+    actions = [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: alert.eventId ?? null, primary: true }]
+  }
 
   return {
     id: alert.id ?? buildAlertId(kind, sym ?? 'desk', alert.eventId ?? 'item'),
@@ -397,13 +407,14 @@ export function adaptWorkerAlert(alert, dayData = null) {
     severity,
     accent,
     sticky,
-    autoDismissMs: sticky ? null : INFO_AUTO_DISMISS_MS,
+    autoDismissMs,
     symbol: sym,
     eventId: alert.eventId ?? null,
     title,
     body: alert.sentence ?? '',
     rawBody: true,
     ticket: alert.ticket ?? null,
+    hint,
     actions,
   }
 }

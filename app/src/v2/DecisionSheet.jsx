@@ -16,6 +16,7 @@ import { watchWarning } from './budgetCopy.js'
 import { TradeSection } from './TradeSection.jsx'
 import { phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
+import { buildSampleChart } from './sampleDay.js'
 import { isoToClockInput, sessionTimeToIso, windowPreset } from './PlanTradeModal.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Entry'], ['stopPrice', 'stop', 'Stop'], ['goalPrice', 'goal', 'Target']]
@@ -116,7 +117,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
   const live = day?.marketOpen && day?.session === day?.today
-  const chart = usePolling(symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
+  const isSample = Boolean(day?.isSample)
+  const chart = usePolling(!isSample && symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
+  const chartData = isSample ? buildSampleChart(symbol, day?.session) : chart.data
   const [form, setForm] = useState(() => Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])])))
   const initWin = { start: isoToClockInput(v?.windowStartAt), end: isoToClockInput(v?.windowEndAt) }
   const [win, setWin] = useState(() => initWin)
@@ -133,7 +136,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const levels = event
     ? { entry: form.entryPrice, stop: form.stopPrice, goal: form.goalPrice }
     : { entry: (p?.resolved ?? p?.rules)?.entry, stop: (p?.resolved ?? p?.rules)?.stop, goal: (p?.resolved ?? p?.rules)?.goal }
-  const lv = chart.data?.levels ?? {}
+  const lv = chartData?.levels ?? {}
   const measured = { openingRange: lv.openingRange, vwapNow: lv.vwapNow, typicalRange: lv.typicalRange, typicalSessions: lv.typicalSessions,
     ...(lv.previousHigh != null ? { previousHigh: lv.previousHigh } : {}) }
   const input = engineInput(day, { prediction: p, event, measured, levels })
@@ -146,7 +149,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   // The Case against measures a tight stop against the typical day; the Heads-up % note is the fallback for own plans.
   const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The stop price is very close')))
   const origin = originOf(day, { prediction: p, event })
-  const news = usePolling(symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
+  const news = usePolling(!isSample && symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
   const levelsDirty = Boolean(event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k])))
   const windowDirty = Boolean(event && (win.start !== initWin.start || win.end !== initWin.end))
   const dirty = levelsDirty || windowDirty
@@ -197,7 +200,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
         <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
       </div>
       <div className="details-body" ref={bodyRef}>
-        {showReview && phase === 'closed' && <Review event={event} day={day} bars={chart.data?.bars ?? null} feed={chart.data?.feed ?? null} actions={actions} />}
+        {showReview && phase === 'closed' && <Review event={event} day={day} bars={chartData?.bars ?? null} feed={chartData?.feed ?? null} actions={actions} />}
 
         {phase !== 'closed' && (phase === 'watching' || phase === 'in_trade') && (
           <TradeSection event={event} input={input} day={day} actions={actions} flash={flash} cautions={importantCautions} />
@@ -327,8 +330,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                   ))}
                 </div>
               </div>
-              <CandleChart chart={chart.data} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
-                loading={chart.loading} error={chart.error}
+              <CandleChart chart={chartData} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
+                loading={!isSample && chart.loading} error={!isSample && chart.error}
                 plan={{ setupId: p?.setupId, ...levels, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }} />
               <div className="chart-legend">
                 <span><i className="sw candle-sw" /> Recorded price</span>
