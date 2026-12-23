@@ -183,8 +183,8 @@ describe('L7 shared stream budget', () => {
     const r = await s.setSymbols([...UNIVERSE.filter((x) => x !== 'AMZN'), 'COIN'])
     expect(r).toEqual({ add: ['COIN'], drop: ['AMZN'] })
     expect(Sock.last.sent.slice(-2)).toEqual([
-      { action: 'unsubscribe', trades: ['AMZN'], bars: ['AMZN'], updatedBars: ['AMZN'] },
-      { action: 'subscribe', trades: ['COIN'], bars: ['COIN'], updatedBars: ['COIN'] }])
+      { action: 'unsubscribe', trades: ['AMZN'], quotes: ['AMZN'], bars: ['AMZN'], updatedBars: ['AMZN'] },
+      { action: 'subscribe', trades: ['COIN'], quotes: ['COIN'], bars: ['COIN'], updatedBars: ['COIN'] }])
     expect(prisma.marketFeedState.updateMany).toHaveBeenLastCalledWith(expect.objectContaining({ where: { symbol: { in: ['AMZN'] }, feed: 'iex' } }))
     expect(s.health().symbols).toContain('COIN')
   })

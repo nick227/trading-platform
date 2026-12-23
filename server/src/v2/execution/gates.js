@@ -12,7 +12,7 @@ export const GATE_REASONS = Object.freeze([
   'QUOTE_INCOMPLETE', 'SPREAD_TOO_WIDE', 'ASK_ABOVE_LIMIT', 'STOP_ALREADY_HIT', 'BUFFERED_RISK_EXCEEDS_CAP',
   'BUDGET_RESERVATION_EXCEEDED', 'FEED_DISARMED', 'NO_NATIVE_BRACKET', 'TOKEN_TTL', 'CLIENT_ORDER_ID_COLLISION',
   // Additions to the spec's list, each a precondition the spec states in prose:
-  'NOT_VERIFIED', 'NOT_CONNECTED', 'NOT_A_TRADE', 'NOT_LONG', 'LEVELS_UNKNOWN', 'MOVING_LEVEL', 'NOT_ARMED', 'WINDOW_CLOSED',
+  'QUOTE_STALE', 'NOT_VERIFIED', 'NOT_CONNECTED', 'NOT_A_TRADE', 'NOT_LONG', 'LEVELS_UNKNOWN', 'MOVING_LEVEL', 'NOT_ARMED', 'WINDOW_CLOSED',
 ])
 
 const cents = (x) => Math.round(Number(x) * 100)
@@ -93,6 +93,10 @@ export function evaluateGates(ctx) {
   if (!(cls.ageMs < FEED_MAX_AGE_MS)) return refuse('FEED_AGE', { ageMs: cls.ageMs })
   const bid = num(f.bid); const ask = num(f.ask)
   if (bid == null || ask == null) return refuse('QUOTE_INCOMPLETE', { ageMs: cls.ageMs })
+  // The bid/ask has its own clock: a fresh trade must not vouch for an old quote.
+  const quoteAt = ms(f.quoteObservedAt)
+  const quoteAgeMs = quoteAt == null ? null : Math.max(0, t - quoteAt)
+  if (quoteAgeMs == null || !(quoteAgeMs < FEED_MAX_AGE_MS)) return refuse('QUOTE_STALE', { quoteAgeMs })
 
   // §5.3 spread cap, no chasing, stop not already through.
   const spread = roundCent(ask - bid)
@@ -104,6 +108,7 @@ export function evaluateGates(ctx) {
 
   return {
     ok: true, limitPrice, stopPrice: stop, targetPrice: goal, qty: sized.qty, riskCents: sized.riskCents, spread,
-    quote: { symbol: e.symbol, bid, ask, last: num(f.lastPrice), feed: 'iex', observedAt: new Date(ms(f.lastObservedAt)).toISOString(), ageMs: cls.ageMs },
+    // ageMs is the older of trade and quote, so the recorded age never flatters the snapshot.
+    quote: { symbol: e.symbol, bid, ask, last: num(f.lastPrice), feed: 'iex', observedAt: new Date(quoteAt).toISOString(), ageMs: Math.max(cls.ageMs, quoteAgeMs), tradeAgeMs: cls.ageMs, quoteAgeMs },
   }
 }

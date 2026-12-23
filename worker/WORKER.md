@@ -16,6 +16,7 @@ The worker is a long-running Node.js process that sits beside the API server. It
 >   - Missing-stop alerts are `AlertFire` rows (`feed='broker'`, kinds `no_stop` / `stop_removed` / `no_stop_reminder`), delivered by the same alert dispatcher (started here if `ALERT_DISPATCH_ENABLED` didn't already).
 >   - Check it with `WorkerStatus.health.v2BrokerSync` (`started` / `disabled`) and `v2BrokerSyncStats`.
 > - **SHADOW execution (Slice 2A)**: `worker/src/v2/executionLoop.js` runs only with `V2_EXECUTION_ENABLED=true` **and** `V2_EXECUTION_MODE=shadow`. Any other value, including `paper` and `live`, leaves it off. It turns `trigger` alerts on blocks armed for `auto_buy` into `BrokerOrder` rows (`mode=shadow`, "Shadow · not sent"), and releases expired shadow budget reservations. It never calls a broker and opens no socket. Check `WorkerStatus.health.v2Execution` (`off` / `shadow`) and `v2ExecutionStats`.
+> - **Quotes:** the IEX stream subscribes quotes alongside trades and writes `MarketFeedState.bid` / `ask` / `quoteObservedAt`, in the same one-write-per-second-per-symbol as trades. `lastObservedAt` stays the trade time, so display states and alerts are unchanged. Execution gates require **both** the trade and the quote to be under 3 s old.
 > - **How to check in prod:** `WorkerStatus.health.v2LiveFeed` should read `started`.
 
 ---
