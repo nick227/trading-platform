@@ -1,7 +1,7 @@
 // Close-out feed: reconstruct today's lock-state changes from fills + RiskDayState, plus recorded
 // mental-stop acknowledgments and unplanned_broker flags. No event log table exists.
 import { simulationSession } from '../execution/simulation/calendar.js'
-import { riskDayFromFills } from './fills.js'
+import { riskDayFromFills } from './ledger.js'
 import { loadRiskProfile } from './settings.js'
 
 const iso = (d) => (d ? new Date(d).toISOString() : null)

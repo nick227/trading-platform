@@ -1,7 +1,8 @@
 // L8: the month's process dots. Gathers each day's facts from the database, derives cooldown / lock windows
 // from the fills (P&L is used here, never inside the classifier), classifies, and words the tooltips.
 import { classifyProcessDay, formatCalendarTooltip, widenFigures, reasonPhrases, LIMITS } from './discipline.js'
-import { tradesFromFills, riskDayFromFills } from './fills.js'
+import { tradesFromFills } from './fills.js'
+import { riskDayFromFills } from './ledger.js'
 import { RISK_DEFAULTS } from './risk.js'
 import { macroFor } from './macro.js'
 import { simulationSession, isSimulationTradingDay } from '../execution/simulation/calendar.js'

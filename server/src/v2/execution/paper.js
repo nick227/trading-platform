@@ -26,7 +26,7 @@ import { createAlpacaPaperAdapter } from './alpacaPaperAdapter.js'
 import { withUserLock, loadGateContext, executionConnection, openTradeRiskCents, ExecutionRefusal } from './shadow.js'
 import { decrypt } from '../../utils/encryption.js'
 import { RISK_DEFAULTS } from '../risk.js'
-import { rebuildDay } from '../fills.js'
+import { rebuildDay } from '../ledger.js'
 
 const num = (v) => (v == null ? null : Number(v))
 const inTx = (prisma, fn) => (typeof prisma.$transaction === 'function'
