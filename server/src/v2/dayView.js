@@ -15,6 +15,7 @@ import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
+import { isSchwabConfigured } from './brokers/schwabOAuth.js'
 import { executionMode } from './execution/ExecutionAdapter.js'
 import { paperOrderView } from './execution/paper.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
@@ -205,26 +206,63 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
   return { month, today, days: out }
 }
 
+const RECONNECT_WARNING_MS = 48 * 60 * 60 * 1000
+
+const snapAccount = (snap) => (snap
+  ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) }
+  : null)
+
 /**
  * Read-only broker sync state for the desk: connection status, account figures and each broker position with its
- * missing-stop banner (shown once the 90 s grace has passed). { connected: false } without a key connection.
+ * missing-stop banner (shown once the 90 s grace has passed). { connected: false } without an active sync connection.
  */
-export async function loadBroker(prisma, { userId, now = new Date(), events = [] }) {
-  if (!prisma.brokerConnection?.findFirst) return { connected: false, positions: [] }
-  const conn = await prisma.brokerConnection.findFirst({
-    where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } },
-    select: { id: true, environment: true, syncStatus: true, lastSyncedAt: true, lastError: true, accountSnapshot: true },
-    orderBy: { createdAt: 'desc' },
+export async function loadBroker(prisma, { userId, now = new Date(), events = [], env = process.env }) {
+  const configured = isSchwabConfigured(env)
+  if (!prisma.brokerConnection?.findFirst) {
+    return { connected: false, positions: [], schwab: { connected: false, configured } }
+  }
+  const select = {
+    id: true, provider: true, authMode: true, environment: true, syncStatus: true,
+    lastSyncedAt: true, lastError: true, refreshExpiresAt: true, accountSnapshot: true,
+  }
+  const [alpacaConn, schwabConn] = await Promise.all([
+    prisma.brokerConnection.findFirst({
+      where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } },
+      select,
+      orderBy: { createdAt: 'desc' },
+    }),
+    prisma.brokerConnection.findFirst({
+      where: { userId, status: 'active', provider: 'schwab', authMode: 'oauth2', syncStatus: { not: 'legacy' } },
+      select,
+      orderBy: { createdAt: 'desc' },
+    }),
+  ])
+  const schwab = schwabConn
+    ? {
+        connected: true,
+        configured: true,
+        syncStatus: schwabConn.syncStatus ?? 'idle',
+        lastSyncedAt: schwabConn.lastSyncedAt ?? null,
+        lastError: schwabConn.lastError ?? null,
+        refreshExpiresAt: schwabConn.refreshExpiresAt ?? null,
+        reconnectWarning: Boolean(schwabConn.refreshExpiresAt && new Date(schwabConn.refreshExpiresAt).getTime() - now.getTime() <= RECONNECT_WARNING_MS),
+        account: snapAccount(schwabConn.accountSnapshot),
+      }
+    : { connected: false, configured }
+  const conn = alpacaConn ?? schwabConn
+  if (!conn) return { connected: false, positions: [], schwab }
+  const activeIds = [alpacaConn?.id, schwabConn?.id].filter(Boolean)
+  const rows = await prisma.brokerPosition.findMany({
+    where: activeIds.length === 1
+      ? { userId, brokerConnectionId: activeIds[0] }
+      : { userId, brokerConnectionId: { in: activeIds } },
   })
-  if (!conn) return { connected: false, positions: [] }
-  const rows = await prisma.brokerPosition.findMany({ where: { userId, brokerConnectionId: conn.id } })
   const eventById = indexBy(events, 'id')
   const planStop = (eventId) => {
     const e = eventById.get(eventId)
     const v = e?.versions?.[0] ?? e?.current ?? null
     return v?.stopPrice == null ? null : Number(v.stopPrice)
   }
-  const snap = conn.accountSnapshot ?? null
   const positions = rows.map((p) => {
     const qty = Number(p.qty)
     const unprotected = p.protection !== 'protected'
@@ -234,8 +272,9 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
       coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue }
     return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: planStop(p.eventId) }) : null }
   })
-  const paperExecutionEnabled = executionMode().mode === 'paper' && conn.environment === 'alpaca_paper'
-  const paperRows = prisma.brokerOrder?.findMany && conn.environment === 'alpaca_paper'
+  const isAlpacaPaper = conn.provider === 'alpaca' && conn.environment === 'alpaca_paper'
+  const paperExecutionEnabled = isAlpacaPaper && executionMode(env).mode === 'paper'
+  const paperRows = prisma.brokerOrder?.findMany && isAlpacaPaper
     ? await prisma.brokerOrder.findMany({
         where: { userId, session: todaySession(now), mode: 'paper', leg: 'entry' },
         orderBy: { createdAt: 'desc' },
@@ -243,12 +282,17 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
       })
     : []
   return {
-    connected: true, provider: 'alpaca', environment: conn.environment, syncStatus: conn.syncStatus ?? 'idle',
-    lastSyncedAt: conn.lastSyncedAt ?? null, lastError: conn.lastError ?? null,
+    connected: true,
+    provider: conn.provider ?? 'alpaca',
+    environment: conn.environment,
+    syncStatus: conn.syncStatus ?? 'idle',
+    lastSyncedAt: conn.lastSyncedAt ?? null,
+    lastError: conn.lastError ?? null,
     paperExecutionEnabled,
     paperOrders: paperRows.map(paperOrderView),
-    account: snap ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) } : null,
+    account: snapAccount(conn.accountSnapshot),
     positions,
+    schwab,
   }
 }
 

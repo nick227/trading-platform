@@ -11,7 +11,8 @@
 import { simulationSessionDateAt } from '../../execution/simulation/calendar.js'
 import { logAdminAction } from '../../services/adminService.js'
 import { BrokerReadError } from './adapter.js'
-import { adapterFor } from './connect.js'
+import { adapterForConnection, isKeySyncConnection, isSchwabSyncConnection } from './connect.js'
+import { isSchwabConfigured } from './schwabOAuth.js'
 import { matchFill, openShortQty } from './match.js'
 import { protectionOf, guardStep, GUARD_KINDS } from './guard.js'
 import { sessionStart } from './cadence.js'
@@ -159,13 +160,22 @@ export async function runGuard(prisma, { connection, positions, openOrders, now 
  */
 export async function syncBrokerConnection(prisma, connectionId, { now = new Date(), log = console, onFire = null, env = process.env, fetchImpl = globalThis.fetch, makeAdapter = null } = {}) {
   const claimed = await prisma.brokerConnection.updateMany({
-    where: { id: connectionId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' }, OR: [{ syncLeaseUntil: null }, { syncLeaseUntil: { lt: now } }] },
+    where: {
+      id: connectionId,
+      status: 'active',
+      syncStatus: { not: 'legacy' },
+      OR: [
+        { provider: 'alpaca', authMode: 'api_key' },
+        { provider: 'schwab', authMode: 'oauth2' },
+      ],
+      AND: [{ OR: [{ syncLeaseUntil: null }, { syncLeaseUntil: { lt: now } }] }],
+    },
     data: { syncLeaseUntil: new Date(now.getTime() + LEASE_MS), syncStatus: 'syncing' },
   })
   if (!claimed.count) return { ok: false, skipped: 'busy_or_inactive', imported: 0 }
   const connection = await prisma.brokerConnection.findUnique({ where: { id: connectionId } })
   try {
-    const adapter = makeAdapter ? makeAdapter(connection) : adapterFor(connection, { env, fetchImpl })
+    const adapter = makeAdapter ? makeAdapter(connection) : await adapterForConnection(prisma, connection, { env, fetchImpl, now })
     const account = await adapter.getAccount()
     const after = connection.lastCursor
       ? new Date(new Date(connection.lastCursor).getTime() - CURSOR_OVERLAP_MS)
@@ -205,11 +215,16 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
   }
 }
 
-/** POST /api/v2/broker/refresh and /api/connections/:id/sync: syncs the user's active key connections now. */
+/** POST /api/v2/broker/refresh and /api/connections/:id/sync: syncs the user's active sync connections now. */
 export async function refreshUserConnections(prisma, userId, opts = {}) {
-  const rows = await prisma.brokerConnection.findMany({ where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: 'legacy' } }, select: { id: true } })
+  const rows = await prisma.brokerConnection.findMany({
+    where: { userId, status: 'active', syncStatus: { not: 'legacy' } },
+    select: { id: true, provider: true, authMode: true, status: true, syncStatus: true },
+  })
+  const env = opts.env ?? process.env
+  const eligible = rows.filter((r) => isKeySyncConnection(r) || (isSchwabSyncConnection(r) && (isSchwabConfigured(env) || Boolean(opts.makeAdapter))))
   const out = []
-  for (const r of rows) out.push({ id: r.id, ...(await syncBrokerConnection(prisma, r.id, opts)) })
+  for (const r of eligible) out.push({ id: r.id, ...(await syncBrokerConnection(prisma, r.id, opts)) })
   return out
 }
 

@@ -10,6 +10,8 @@ import { randomUUID } from 'node:crypto'
 import { encrypt, decrypt } from '../../utils/encryption.js'
 import { BrokerReadError } from './adapter.js'
 import { createAlpacaReadAdapter } from './alpacaRead.js'
+import { createSchwabReadAdapter } from './schwabRead.js'
+import { ensureFreshSchwabAccessToken } from './schwabOAuth.js'
 
 export const KEY_ENVIRONMENTS = Object.freeze(['alpaca_paper', 'alpaca_live'])
 
@@ -33,6 +35,9 @@ export function keyEnvironmentsFor(userId, env = process.env) {
 export const LEGACY_SYNC_STATUS = 'legacy'
 export const isKeySyncConnection = (row) => row?.provider === 'alpaca' && (row.authMode ?? 'api_key') === 'api_key' && row.status === 'active'
   && row.syncStatus !== LEGACY_SYNC_STATUS
+export const isSchwabSyncConnection = (row) => row?.provider === 'schwab' && row?.authMode === 'oauth2' && row?.status === 'active'
+  && row?.syncStatus !== LEGACY_SYNC_STATUS
+export const isSyncConnection = (row) => isKeySyncConnection(row) || isSchwabSyncConnection(row)
 
 /** The read adapter for a stored connection (decrypts its keys). Refuses live without the allowlist. */
 export function adapterFor(connection, { env = process.env, fetchImpl = globalThis.fetch } = {}) {
@@ -46,6 +51,16 @@ export function adapterFor(connection, { env = process.env, fetchImpl = globalTh
     throw new BrokerReadError('credentials_unreadable', { credential: true })
   }
   return createAlpacaReadAdapter({ apiKey, apiSecret, environment: connection.environment, fetchImpl })
+}
+
+/** Async read adapter builder supporting both Alpaca API-key sync and Schwab OAuth2 sync (with token refresh). */
+export async function adapterForConnection(db, connection, { env = process.env, fetchImpl = globalThis.fetch, now = new Date() } = {}) {
+  if (isKeySyncConnection(connection)) return adapterFor(connection, { env, fetchImpl })
+  if (isSchwabSyncConnection(connection)) {
+    const accessToken = await ensureFreshSchwabAccessToken(db, connection, { env, fetchImpl, now })
+    return createSchwabReadAdapter({ accessToken, accountHash: connection.externalAccountId, fetchImpl })
+  }
+  throw new BrokerReadError('not_a_sync_connection')
 }
 
 /**

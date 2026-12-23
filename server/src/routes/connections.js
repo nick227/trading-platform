@@ -2,6 +2,7 @@
 import prisma from '../loaders/prisma.js'
 import { ConnectionError, disconnectConnection, listConnections, startConnection, syncConnection } from '../services/shell/connections.js'
 import { BrokerConnectError, connectAlpacaKeys } from '../v2/brokers/connect.js'
+import { completeSchwabOAuth } from '../v2/brokers/schwabOAuth.js'
 
 export default async function connectionRoutes(fastify) {
   const fail = (reply, err) => {
@@ -29,8 +30,25 @@ export default async function connectionRoutes(fastify) {
     }
   })
 
+  fastify.get('/oauth/schwab/callback', async (request, reply) => {
+    const { code, state, error } = request.query ?? {}
+    if (error) {
+      return reply.redirect(`/settings/connections?schwab=error&reason=${encodeURIComponent(String(error).slice(0, 48))}`)
+    }
+    try {
+      const { id, rotated } = await completeSchwabOAuth(prisma, { userId: request.user.id, code, state })
+      request.log.info({ userId: request.user.id, connectionId: id, rotated }, 'schwab_oauth_connected') // ids only
+      return reply.redirect('/settings/connections?schwab=connected')
+    } catch (err) {
+      if (err instanceof BrokerConnectError) {
+        return reply.redirect(`/settings/connections?schwab=error&reason=${encodeURIComponent(String(err.code).toLowerCase())}`)
+      }
+      throw err
+    }
+  })
+
   fastify.post('/:provider/start', async (request, reply) => {
-    try { return await startConnection(request.params.provider) } catch (err) { return fail(reply, err) }
+    try { return await startConnection(request.params.provider, { userId: request.user.id }) } catch (err) { return fail(reply, err) }
   })
 
   fastify.post('/:id/sync', async (request, reply) => {

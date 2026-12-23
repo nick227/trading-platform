@@ -32,7 +32,7 @@ const ago = (iso, now) => {
 /** TopBar pill: { text, tone, title } or null when no broker is connected. */
 export function brokerPill(broker, now = new Date()) {
   if (!broker?.connected) return null
-  const label = broker.environment === 'alpaca_live' ? 'Alpaca live' : 'Alpaca paper'
+  const label = broker.provider === 'schwab' ? 'Schwab' : broker.environment === 'alpaca_live' ? 'Alpaca live' : 'Alpaca paper'
   const unprotected = (broker.positions ?? []).filter((p) => p.bannerDue && !p.mentalStopAt).length
   if (broker.syncStatus === 'error') return { text: `${label} · sync error`, tone: 'down', title: `Last error: ${broker.lastError ?? 'unknown'}. Click to retry.` }
   if (unprotected) return { text: `${label} · ${unprotected} without stop`, tone: 'warn', title: 'A broker position has no full stop order. Click to refresh.' }
