@@ -6,12 +6,8 @@ import { isEmailVerified, isOnboardingComplete } from './shell/authUtils.js'
 import { useDocumentShellTheme } from './shell/useShellHelpers.js'
 import { RequireVerified, RequireOnboarded, RequireAdmin } from './shell/RouteGuards.jsx'
 import { HomePage } from './pages/HomePage.jsx'
-import { AboutPage } from './pages/AboutPage.jsx'
-import { PricingPage } from './pages/PricingPage.jsx'
-import { DisclosuresPage } from './pages/DisclosuresPage.jsx'
 import { TermsPage } from './pages/TermsPage.jsx'
 import { PrivacyPage } from './pages/PrivacyPage.jsx'
-import { StatusPage } from './pages/StatusPage.jsx'
 import { SignupPage } from './pages/SignupPage.jsx'
 import { LoginPage } from './pages/LoginPage.jsx'
 import { VerifyEmailPage } from './pages/VerifyEmailPage.jsx'
@@ -58,13 +54,12 @@ export function AppRoutes() {
       <Route path="/" element={<RootRoute />} />
 
       {/* Public pages */}
-      <Route path="/about" element={<AboutPage />} />
-      <Route path="/pricing" element={<PricingPage />} />
-      <Route path="/disclosures" element={<DisclosuresPage />} />
-      <Route path="/methodology" element={<Navigate to="/disclosures" replace />} />
       <Route path="/terms" element={<TermsPage />} />
       <Route path="/privacy" element={<PrivacyPage />} />
-      <Route path="/status" element={<StatusPage />} />
+      {/* Old intro pages folded into the homepage */}
+      {['/about', '/pricing', '/disclosures', '/methodology', '/status'].map((path) => (
+        <Route key={path} path={path} element={<Navigate to="/" replace />} />
+      ))}
       <Route path="/request-access" element={<Navigate to="/signup" replace />} />
       <Route path="/profiles/:handle" element={<MemberProfilePage />} />
 

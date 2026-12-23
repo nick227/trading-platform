@@ -56,7 +56,7 @@ describe('v2 calendar shell', () => {
   it('shows sign-in when there is no session', async () => {
     mockApi({ signedIn: false })
     render(<App />)
-    expect(await screen.findByRole('button', { name: 'Sign in' })).toBeInTheDocument()
+    expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
   it('renders the three columns with honest empty states', async () => {

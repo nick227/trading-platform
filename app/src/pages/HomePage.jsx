@@ -3,6 +3,12 @@ import { PublicLayout } from '../shell/PublicLayout.jsx'
 import { SessionRuler } from '../shell/SessionRuler.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
 
+const STEPS = [
+  { title: 'Plan', text: 'Before the open, add your trades to today’s schedule with an entry, stop and target. We size each one from your risk limit.' },
+  { title: 'Watch', text: 'Live shows your levels on the chart and alerts you when price reaches them. You place the order with your broker.' },
+  { title: 'Review', text: 'After the close, see which trades went to plan.' },
+]
+
 export function HomePage() {
   usePageTitle(null)
   return (
@@ -14,13 +20,20 @@ export function HomePage() {
             <br />
             to day trade.
           </h1>
-          <p className="cd-lead">A daily planner built around the market session.</p>
-          <p className="cd-note cd-home-note">
-            Plan your trades before the open and track whether you followed your rules. No trade recommendations.
-          </p>
-          <Link to="/signup" className="cd-btn cd-btn-primary">
-            Create account
-          </Link>
+          <ol className="cd-home-steps">
+            {STEPS.map((step) => (
+              <li key={step.title}>
+                <strong>{step.title}</strong>
+                <span>{step.text}</span>
+              </li>
+            ))}
+          </ol>
+          <div className="cd-stack-2">
+            <Link to="/signup" className="cd-btn cd-btn-primary">
+              Create account
+            </Link>
+            <p className="cd-note">Free during beta.</p>
+          </div>
         </div>
         <div className="cd-home-visual">
           <SessionRuler />

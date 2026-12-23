@@ -30,12 +30,3 @@ export const SOURCE_LABELS = Object.freeze({
 })
 export const sourceLabel = (key) => SOURCE_LABELS[key] ?? 'Note'
 
-/** /disclosures: "Methodology" in the top nav, page title and buttons; "Disclosures" in the footer (shell spec §1, §2.4). */
-export const DISCLOSURES = Object.freeze({
-  path: '/disclosures',
-  navLabel: 'Methodology',
-  footerLabel: 'Disclosures',
-  pageTitle: 'Methodology',
-  eyebrow: 'Methodology and disclosures',
-  cta: 'Read methodology',
-})

@@ -1,6 +1,5 @@
 import { Link } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
-import { DISCLOSURES } from '../../../server/src/v2/copyTokens.js'
 
 export function BrandWordmark() {
   const raw = BRAND.wordmark
@@ -18,9 +17,8 @@ export function ShellFooter() {
   return (
     <footer className="cd-footer">
       <div className="cd-container-1120 cd-footer-inner">
-        <p>Planning and risk-discipline software only. Not investment advice or a broker.</p>
+        <p>Planning software. Not investment advice.</p>
         <nav className="cd-footer-links" aria-label="Legal">
-          <Link to={DISCLOSURES.path}>{DISCLOSURES.footerLabel}</Link>
           <Link to="/terms">Terms</Link>
           <Link to="/privacy">Privacy</Link>
         </nav>
