@@ -169,8 +169,16 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
     const [fills, positions, openOrders] = [await adapter.listFills({ after }), await adapter.listPositions(), await adapter.listOpenOrders()]
     const brokerShortSymbols = new Set(positions.filter((p) => p.qty < 0).map((p) => p.symbol))
     const onLockChange = (session, was, next) => log.info?.({ userId: connection.userId, session, was, now: next, connectionId }, 'v2_broker_lock_changed')
+    // The cursor overlap re-reads the last minute every sync: drop what is already imported in one query, not one per fill.
+    const known = fills.length
+      ? new Set((await prisma.tradeFill.findMany({
+          where: { brokerConnectionId: connectionId, externalFillId: { in: fills.map((f) => f.externalFillId) } },
+          select: { externalFillId: true },
+        })).map((r) => r.externalFillId))
+      : new Set()
     const imported = []
     for (const fill of fills) {
+      if (known.has(fill.externalFillId)) continue
       const r = await importFill(prisma, { connection, fill, brokerShortSymbols, now, log, onLockChange })
       if (r) imported.push(r)
     }

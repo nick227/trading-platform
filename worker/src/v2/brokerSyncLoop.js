@@ -6,7 +6,7 @@
 // a time. Isolated by design: it never touches worker/src/broker (clientCache), queues/orderWorker or
 // simulationConfig, which hand back the internal simulator in simulated mode, and it opens no stream connection,
 // so the v2 IEX feed keeps Alpaca's single market-data socket.
-import { syncDue } from '../../../server/src/v2/brokers/cadence.js'
+import { CADENCE, syncDue } from '../../../server/src/v2/brokers/cadence.js'
 import { syncBrokerConnection } from '../../../server/src/v2/brokers/sync.js'
 import { SYNC_CONNECTION_WHERE, SYNC_ELIGIBILITY_SELECT, syncEligibility } from '../../../server/src/v2/brokers/registry.js'
 import { simulationSessionDateAt } from '../../../server/src/execution/simulation/calendar.js'
@@ -31,6 +31,17 @@ export function createBrokerSyncLoop({ prisma, log = console, now = () => new Da
     return blocks > 0 || positions > 0
   }
 
+  /**
+   * syncDue, asking isHot (two counts) only when the answer can change: in market hours, with the cool interval not
+   * yet up. Overnight, pre-open, post-close and already-due rows cost no queries.
+   */
+  async function dueNow(c, at, session) {
+    const cool = syncDue({ lastSyncedAt: c.lastSyncedAt, hot: false, now: at, session })
+    if (cool.due || cool.reason !== 'market') return cool
+    if (at.getTime() - new Date(c.lastSyncedAt).getTime() < CADENCE.hotMs) return cool
+    return syncDue({ lastSyncedAt: c.lastSyncedAt, hot: await isHot(c, session), now: at, session })
+  }
+
   async function tick() {
     if (running) return
     running = true
@@ -41,12 +52,14 @@ export function createBrokerSyncLoop({ prisma, log = console, now = () => new Da
         select: { ...SYNC_ELIGIBILITY_SELECT, lastSyncedAt: true },
       })
       health.connections = rows.length
+      const live = new Set(rows.map((c) => c.id))
+      for (const id of backoffUntil.keys()) if (!live.has(id)) backoffUntil.delete(id) // disconnected: forget it
       const session = simulationSessionDateAt(at)
       for (const c of rows) {
         // Not enabled for its user (Schwab allowlist) or needs reconnecting: skipped, whichever `sync` is injected.
         if (!syncEligibility(c, { env, now: at }).ok) continue
         if ((backoffUntil.get(c.id) ?? 0) > at.getTime()) continue
-        const { due, reason } = syncDue({ lastSyncedAt: c.lastSyncedAt, hot: await isHot(c, session), now: at, session })
+        const { due, reason } = await dueNow(c, at, session)
         if (!due) continue
         const r = await sync(prisma, c.id, { now: at, log, onFire, env })
         if (r.skipped) continue

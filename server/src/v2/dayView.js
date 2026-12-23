@@ -74,7 +74,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const watchlist = await loadWatchlist(prisma, userId)
   const nonUniverse = watchlist.filter((s) => !UNIVERSE_SET.has(s))
   // Everything that needs only the user, session and watchlist goes in one round trip.
-  const [feedRows, backfills, predictions, events, profile, day, ritual, prefs, archivedCount, earnings, journal, opens, loggedTrades] = await Promise.all([
+  const [feedRows, backfills, predictions, events, profile, day, ritual, prefs, archivedCount, earnings, journal, opens, loggedTrades, connections] = await Promise.all([
     prisma.marketFeedState.findMany({ where: { symbol: { in: watchlist } } }),
     prisma.symbolBackfillStatus.findMany({ where: { symbol: { in: nonUniverse } } }),
     prisma.setupPrediction.findMany({ where: { session }, orderBy: [{ windowStartAt: 'asc' }, { symbol: 'asc' }] }),
@@ -91,9 +91,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     loadJournal(prisma, { userId, now }),
     cal && t >= Date.parse(cal.openAt) ? loadOpens(prisma, { session, openAt: cal.openAt }) : {},
     prisma.tradeFill.count({ where: { userId, side: 'sell', supersededById: null } }), // all-time closed trades: the guide strip's default
+    // One read of the user's connections serves both the broker panel (loadBroker) and Paper isolation.
+    prisma.brokerConnection?.findMany ? prisma.brokerConnection.findMany({ where: { userId }, select: BROKER_CONNECTION_SELECT }) : null,
   ])
   const eventIds = events.map((e) => e.id)
-  const [fired, fills, broker, connRows] = await Promise.all([
+  const [fired, fills, broker] = await Promise.all([
     eventIds.length
       ? prisma.alertFire.findMany({ where: { eventId: { in: eventIds }, feed: { not: 'user' } },
         select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
@@ -102,18 +104,12 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     eventIds.length
       ? prisma.tradeFill.findMany({ where: { eventId: { in: eventIds }, supersededById: null }, orderBy: { filledAt: 'asc' } })
       : [],
-    loadBroker(prisma, { userId, now, events }),
-    prisma.brokerConnection?.findMany
-      ? prisma.brokerConnection.findMany({
-          where: { userId },
-          select: { id: true, provider: true, authMode: true, environment: true, status: true, syncStatus: true },
-        })
-      : [],
+    loadBroker(prisma, { userId, now, events, connections }),
     // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
     cal ? resolveOrbLevels(prisma, { predictions, session, openAt: cal.openAt, now }) : null,
   ])
-  const providerByConnId = new Map((connRows ?? []).map((c) => [c.id, c.provider]))
-  const isolation = paperIsolationFromConnections(connRows ?? [])
+  const providerByConnId = new Map((connections ?? []).map((c) => [c.id, c.provider]))
+  const isolation = paperIsolationFromConnections(connections ?? [])
   const brokerWithIsolation = { ...broker, paperRiskIsolated: Boolean(isolation.hasLiveBroker && broker.alpaca?.connected) }
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
@@ -232,13 +228,25 @@ const snapAccount = (snap) => (snap && (snap.equity != null || snap.buyingPower 
   ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) }
   : null)
 
+const BROKER_CONNECTION_SELECT = Object.freeze({
+  id: true, provider: true, authMode: true, environment: true, status: true, syncStatus: true,
+  lastSyncedAt: true, lastError: true, refreshExpiresAt: true, accountSnapshot: true, createdAt: true,
+})
+
+/** The newest active, non-legacy connection of one provider: what the desk shows (pending_account included). */
+const displayConnection = (rows, provider, authMode) => rows
+  .filter((r) => r.status === 'active' && r.provider === provider && r.authMode === authMode && r.syncStatus !== LEGACY_SYNC_STATUS)
+  .sort((a, b) => new Date(b.createdAt) - new Date(a.createdAt))[0] ?? null
+
 /**
  * Read-only broker sync state for the desk: connection status, account figures and each broker position with its
  * missing-stop banner (shown once the 90 s grace has passed). { connected: false } without an active sync connection.
+ * `connections` is every BrokerConnection row of the user with
+ * BROKER_CONNECTION_SELECT, when the caller already has them (loadDay); otherwise they are read here.
  */
-export async function loadBroker(prisma, { userId, now = new Date(), events = [], env = process.env }) {
+export async function loadBroker(prisma, { userId, now = new Date(), events = [], env = process.env, connections = null }) {
   const configured = isSchwabEnabledForUser(userId, env)
-  if (!prisma.brokerConnection?.findFirst) {
+  if (!connections && !prisma.brokerConnection?.findMany) {
     return {
       connected: false,
       positions: [],
@@ -247,23 +255,10 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
       providers: { alpaca: { connected: false }, schwab: { connected: false, needsAccountSelection: false, configured } },
     }
   }
-  const select = {
-    id: true, provider: true, authMode: true, environment: true, syncStatus: true,
-    lastSyncedAt: true, lastError: true, refreshExpiresAt: true, accountSnapshot: true,
-  }
-  const [alpacaConn, schwabConn] = await Promise.all([
-    prisma.brokerConnection.findFirst({
-      // Display, not sync: pending_account rows are included so the desk can ask for the account (registry.js decides syncing).
-      where: { userId, status: 'active', provider: 'alpaca', authMode: 'api_key', syncStatus: { not: LEGACY_SYNC_STATUS } },
-      select,
-      orderBy: { createdAt: 'desc' },
-    }),
-    prisma.brokerConnection.findFirst({
-      where: { userId, status: 'active', provider: 'schwab', authMode: 'oauth2', syncStatus: { not: LEGACY_SYNC_STATUS } },
-      select,
-      orderBy: { createdAt: 'desc' },
-    }),
-  ])
+  // Display, not sync: pending_account rows are included so the desk can ask for the account (registry.js decides syncing).
+  const rows = connections ?? await prisma.brokerConnection.findMany({ where: { userId }, select: BROKER_CONNECTION_SELECT })
+  const alpacaConn = displayConnection(rows, 'alpaca', 'api_key')
+  const schwabConn = displayConnection(rows, 'schwab', 'oauth2')
   const needsAccountSelection = Boolean(schwabConn && schwabConn.syncStatus === PENDING_ACCOUNT_SYNC_STATUS)
   const readySchwab = schwabConn && !needsAccountSelection ? schwabConn : null
   const msLeft = schwabConn?.refreshExpiresAt ? new Date(schwabConn.refreshExpiresAt).getTime() - now.getTime() : null
@@ -301,7 +296,7 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
   const providerByConnId = new Map()
   if (alpacaConn) providerByConnId.set(alpacaConn.id, 'alpaca')
   if (readySchwab) providerByConnId.set(readySchwab.id, 'schwab')
-  const rows = await prisma.brokerPosition.findMany({
+  const positionRows = await prisma.brokerPosition.findMany({
     where: activeIds.length === 1
       ? { userId, brokerConnectionId: activeIds[0] }
       : { userId, brokerConnectionId: { in: activeIds } },
@@ -312,7 +307,7 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
     const v = e?.versions?.[0] ?? e?.current ?? null
     return v?.stopPrice == null ? null : Number(v.stopPrice)
   }
-  const positions = rows.map((p) => {
+  const positions = positionRows.map((p) => {
     const qty = Number(p.qty)
     const unprotected = p.protection !== 'protected'
     const bannerDue = unprotected && p.unprotectedSince != null && now - new Date(p.unprotectedSince) >= GUARD.graceMs
@@ -394,8 +389,7 @@ export async function loadAgenda(prisma, { userId, now = new Date() }) {
   })
   const ids = events.map((e) => e.id)
   const allFills = ids.length && prisma.tradeFill?.findMany
-    ? (await prisma.tradeFill.findMany({ where: { eventId: { in: ids } }, orderBy: { filledAt: 'asc' } }))
-      .filter((f) => f.supersededById == null)
+    ? await prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } })
     : []
   const fillsByEvent = groupBy(allFills, 'eventId')
   const items = events.map((e) => {
