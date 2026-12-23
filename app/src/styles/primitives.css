@@ -76,19 +76,43 @@
   opacity: 0.55;
 }
 
-.cd-btn-primary {
-  background-color: var(--accent-green);
-  border-color: var(--accent-green);
-  color: var(--text-on-accent);
+.cd-btn-primary,
+.cd-shell a.cd-btn-primary,
+.cd-shell button.cd-btn-primary {
+  background-color: var(--btn-primary-bg);
+  border-color: var(--btn-primary-bg);
+  color: var(--btn-primary-text);
   padding: 0 var(--space-6);
 }
 
-.cd-btn-primary:hover:not(:disabled) {
-  background-color: var(--accent-green-hover);
-  border-color: var(--accent-green-hover);
+.cd-btn-primary:hover:not(:disabled),
+.cd-shell a.cd-btn-primary:hover,
+.cd-shell button.cd-btn-primary:hover:not(:disabled) {
+  background-color: var(--btn-primary-hover);
+  border-color: var(--btn-primary-hover);
+  color: var(--btn-primary-text);
 }
 
-.cd-btn-secondary {
+.cd-btn-go,
+.cd-shell a.cd-btn-go,
+.cd-shell button.cd-btn-go {
+  background-color: var(--btn-go-bg);
+  border-color: var(--btn-go-bg);
+  color: var(--btn-go-text);
+  padding: 0 var(--space-6);
+}
+
+.cd-btn-go:hover:not(:disabled),
+.cd-shell a.cd-btn-go:hover,
+.cd-shell button.cd-btn-go:hover:not(:disabled) {
+  background-color: var(--btn-go-hover);
+  border-color: var(--btn-go-hover);
+  color: var(--btn-go-text);
+}
+
+.cd-btn-secondary,
+.cd-shell a.cd-btn-secondary,
+.cd-shell button.cd-btn-secondary {
   background-color: transparent;
   border-color: var(--border-strong);
   color: var(--text-primary);
@@ -98,18 +122,22 @@
   background-color: var(--bg-subtle);
 }
 
-.cd-btn-danger {
+.cd-btn-danger,
+.cd-shell button.cd-btn-danger {
   background-color: transparent;
   border-color: var(--state-red);
   color: var(--state-red);
 }
 
 .cd-btn-danger:hover:not(:disabled) {
-  background-color: var(--state-red);
+  background-color: var(--btn-danger-fill);
+  border-color: var(--btn-danger-fill);
   color: var(--text-on-accent);
 }
 
-.cd-btn-ghost {
+.cd-btn-ghost,
+.cd-shell a.cd-btn-ghost,
+.cd-shell button.cd-btn-ghost {
   background-color: transparent;
   border-color: transparent;
   color: var(--text-muted);
