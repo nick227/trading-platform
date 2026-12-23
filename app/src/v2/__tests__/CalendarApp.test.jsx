@@ -650,7 +650,8 @@ describe('L5 Settings and display time zone', () => {
     window.history.replaceState(null, '', '/?view=live&ticker=SPY')
     render(<App />)
     const banner = await screen.findByRole('banner')
-    expect(within(banner).getByText(/Close-out in 8 min/)).toBeInTheDocument()
+    // The header renders before the day loads; wait for the countdown rather than racing it.
+    expect(await within(banner).findByText(/Close-out in 8 min/)).toBeInTheDocument()
     const live = await screen.findByRole('region', { name: 'Live' })
     expect(within(live).getByText('DELAYED · 15s')).toBeInTheDocument()
 
