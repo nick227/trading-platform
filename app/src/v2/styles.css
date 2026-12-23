@@ -1007,3 +1007,8 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .desk-resolved { display: flex; align-items: center; gap: 8px; }
 .desk-resolved .desk-check { border-color: var(--emerald); }
 .desk-resolved-text { flex: 1; min-width: 0; }
+
+/* Pinned budget card (budgetCard.js): stays at the top of the feed while it scrolls; tone follows the limits. */
+.desk-budget { position: sticky; top: 0; z-index: 1; flex: none; border-left: 3px solid var(--emerald); }
+.desk-budget-near { border-left-color: var(--amber); }
+.desk-budget-locked { border-left-color: var(--coral); background: color-mix(in srgb, var(--coral) 12%, var(--panel-2)); }

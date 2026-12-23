@@ -12,6 +12,7 @@ import { PROMPTS, QA, allowedActions } from '../../../server/src/v2/deskTemplate
 import { CopyButton } from './alerts.jsx'
 import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
+import { liveBudgetCard } from './budgetCard.js'
 
 const STANCE = { take: 'Matches your rules', wait: 'Check caution', skip: 'Conflicts with your rules' }
 const LEVEL = { noise: 'Noise', watch: 'Watch', high_risk: 'High risk' }
@@ -175,6 +176,21 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
   )
 }
 
+/** Pinned at the top of the feed: re-rendered from each day refresh, so it changes in place and never piles up. */
+function BudgetCard({ day }) {
+  const card = liveBudgetCard(day)
+  if (!card) return null
+  const status = card.phase === 'pre'
+    ? `Market opens at ${ctTime(day.calendar.openAt)} ${zoneLabel()}`
+    : 'Market open'
+  return (
+    <section className={`ai-card desk-budget desk-budget-${card.tone}`} aria-label="Today’s limits" aria-live="polite">
+      <div className="ai-card-head"><strong>{card.title}</strong><span className="muted tiny">{status}</span></div>
+      <p className="small desk-body">{card.body}</p>
+    </section>
+  )
+}
+
 function labelFor(day, id) {
   const p = day?.plan?.predictions?.find((x) => x.id === id)
   if (p) return `${p.symbol} · ${setupName(p.setupId)}`
@@ -325,6 +341,7 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
         </div>
       )}
       <div className="ai-body" ref={listRef}>
+        <BudgetCard day={day} />
         {items.length > 0 && (
           <ol className="ai-thread">
             {items.map((t) => (t.type === 'ai'
