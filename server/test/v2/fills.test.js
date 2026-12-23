@@ -1,6 +1,7 @@
 import { describe, it, expect } from 'vitest'
 import { planFromIdea, setState } from '../../src/v2/events.js'
-import { recordFill, undoLastFill, checkIn, riskDayFromFills, tradesFromFills, moveStop } from '../../src/v2/fills.js'
+import { recordFill, undoLastFill, checkIn, tradesFromFills, moveStop } from '../../src/v2/fills.js'
+import { riskDayFromFills } from '../../src/v2/ledger.js'
 import { positionOf } from '../../src/v2/explain.js'
 import { canEnter } from '../../src/v2/risk.js'
 import { memoryPrisma } from './support/memoryPrisma.js'

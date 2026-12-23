@@ -2,7 +2,8 @@
 // held, trades counted per idea, losing streak and step-back on the final sale, undo recomputing the state.
 import { describe, it, expect } from 'vitest'
 import { planFromIdea } from '../../src/v2/events.js'
-import { recordFill, undoLastFill, checkIn, riskDayFromFills, tradesFromFills, moveStop } from '../../src/v2/fills.js'
+import { recordFill, undoLastFill, checkIn, tradesFromFills, moveStop } from '../../src/v2/fills.js'
+import { riskDayFromFills } from '../../src/v2/ledger.js'
 import { positionOf, openRiskCents } from '../../src/v2/position.js'
 import { computeRiskBudget } from '../../src/v2/risk.js'
 import { reviewOf } from '../../src/v2/review.js'

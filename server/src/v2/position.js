@@ -20,13 +20,15 @@ export const trackedFills = (fills = []) => (fills ?? []).filter(isTrackedFill)
  *   qty (shares bought in total), buy (average buy), sell (average sale, only once closed), boughtAt, soldAt (last
  *   sale, only once closed), pnlCents (only once closed), r (only once closed).
  * Added for scale-outs: openQty, soldQty, avgSell, realizedCents, realizedR, lastSoldAt, closed, buys, sells.
+ * Each sale: { qty, price, filledAt, fillId, realizedCents (that sale), closes (it sold the last share),
+ * tradePnlCents (realized since the position was last flat, on the closing sale; else null) }.
  */
 export function positionOf(fills = [], entry = null, stop = null) {
   const ordered = trackedFills(fills).sort((a, b) => at(a) - at(b))
   const buys = ordered.filter((f) => f.side === 'buy')
   if (!buys.length) return null
   let held = 0; let cost = 0; let bought = 0; let buyValue = 0
-  let sold = 0; let sellValue = 0; let realized = 0
+  let sold = 0; let sellValue = 0; let realized = 0; let sinceFlat = 0
   const sells = []
   for (const f of ordered) {
     const p = Number(f.price); const q = Number(f.qty)
@@ -35,9 +37,13 @@ export function positionOf(fills = [], entry = null, stop = null) {
       held += q; bought += q; buyValue += p * q
     } else if (f.side === 'sell' && held > 0) {
       const s = Math.min(q, held)
-      realized += (p - cost) * s
+      const r = (p - cost) * s
+      realized += r; sinceFlat += r
       held -= s; sold += s; sellValue += p * s
-      sells.push({ qty: s, price: p, filledAt: f.filledAt })
+      const closes = held === 0
+      sells.push({ qty: s, price: p, filledAt: f.filledAt, fillId: f.id ?? null, realizedCents: Math.round(r * 100), closes,
+        tradePnlCents: closes ? Math.round(sinceFlat * 100) : null })
+      if (closes) sinceFlat = 0
     }
   }
   const per = entry != null && stop != null ? Number(entry) - Number(stop) : null

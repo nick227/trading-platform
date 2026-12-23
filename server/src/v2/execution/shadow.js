@@ -7,7 +7,7 @@ import { bracketClientOrderIds, assertSameIdentity, ClientOrderIdError } from '.
 import { ORDER_STATUS, assertTransition } from './orderStatus.js'
 import { executionMode, shadowGuardAdapter } from './ExecutionAdapter.js'
 import { computeRiskBudget, RISK_DEFAULTS } from '../risk.js'
-import { rebuildDay } from '../fills.js'
+import { rebuildDay } from '../ledger.js'
 import { loadRiskProfile } from '../settings.js'
 import { simulationSession, simulationSessionDateAt } from '../../execution/simulation/calendar.js'
 import { groupBy } from '../group.js'

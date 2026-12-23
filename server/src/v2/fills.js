@@ -1,16 +1,13 @@
 // "I got in at…" / "I got out at…" (B3). TradeLoom only alerts, so the user's broker is the truth: these
 // reported fills are what make the day's P&L, trade count, loss limit, losing streak and step-back real.
-// RiskDayState is rebuilt from all of the session's fills on every change, so an undo is exact.
+// Every change here writes its rows and then calls the ledger's settle() (ledger.js), which brings the block's
+// state, the session's RiskDayState and its metric facts in line with the fills.
 import { EventError } from './events.js'
 import { loadRiskProfile } from './settings.js'
 import { RISK_DEFAULTS } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
-import { rollupSessions } from './tradeMetricRollup.js'
+import { settle } from './ledger.js'
 
-// Post-write: refresh the session's per-trade metric facts, as broker sync does. rollupSessions never throws.
-const refreshMetrics = (prisma, userId, session) => rollupSessions(prisma, { userId, sessions: [session] })
-
-export const COOLDOWN_MS = 10 * 60_000 // step back 10 minutes after a losing exit before arming another block
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
 
@@ -47,83 +44,6 @@ export function tradesFromFills(fills) {
   }
   closed.sort((a, b) => new Date(a.soldAt) - new Date(b.soldAt))
   return { closed, open }
-}
-
-/** Every sale across the day in time order: what it realized, and (on the last share) the whole trade's result. */
-export function salesFromFills(fills) {
-  const held = new Map() // eventId -> { qty, cost, realized }
-  const out = []
-  for (const f of trackedFills(fills).sort(byTime)) {
-    const h = held.get(f.eventId) ?? { qty: 0, cost: 0, realized: 0 }
-    const p = Number(f.price); const q = Number(f.qty)
-    if (f.side === 'buy') {
-      h.cost = (h.cost * h.qty + p * q) / (h.qty + q)
-      h.qty += q
-    } else if (f.side === 'sell' && h.qty > 0) {
-      const s = Math.min(q, h.qty)
-      const realizedCents = cents((p - h.cost) * s)
-      h.realized += (p - h.cost) * s
-      h.qty -= s
-      out.push({ eventId: f.eventId, at: f.filledAt, realizedCents, closes: h.qty === 0, tradePnlCents: h.qty === 0 ? cents(h.realized) : null })
-      if (h.qty === 0) h.realized = 0
-    }
-    held.set(f.eventId, h)
-  }
-  return out
-}
-
-/**
- * The risk day implied by the fills. A manual lock is kept; every other lock is derived. Pure.
- * Trades taken counts ideas bought into (a split fill is still one trade). Every sale counts toward the day's P&L
- * and the daily loss limit as it happens; the losing streak and the step-back are judged on the final sale.
- */
-export function riskDayFromFills(fills, profile, previous = null) {
-  const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
-  // A short the desk can't track still counts toward the trade limit (its P&L can't be seen: see brokers/sync.js).
-  const tradesTaken = new Set([
-    ...trackedFills(fills).filter((f) => f.side === 'buy').map((f) => f.eventId),
-    ...fills.filter((f) => !f.supersededById && f.matchStatus === 'short_untracked').map((f) => f.eventId),
-  ]).size
-  let realized = 0
-  let streak = 0
-  let lockedAt = null
-  let lockReason = null
-  let cooldownUntil = null
-  for (const s of salesFromFills(fills)) {
-    realized += s.realizedCents
-    if (s.closes) {
-      streak = s.tradePnlCents < 0 ? streak + 1 : 0
-      if (s.tradePnlCents < 0) cooldownUntil = new Date(new Date(s.at).getTime() + (p.cooldownMinutes != null ? p.cooldownMinutes * 60_000 : COOLDOWN_MS))
-    }
-    if (!lockedAt && realized <= -p.dailyLossLimitCents) { lockedAt = new Date(s.at); lockReason = 'daily_loss' }
-    if (!lockedAt && s.closes && streak >= p.maxConsecutiveLosses) { lockedAt = new Date(s.at); lockReason = 'consecutive_losses' }
-  }
-  if (previous?.lockReason === 'manual') { lockedAt = previous.lockedAt; lockReason = 'manual' }
-  return { realizedPnlCents: realized, tradesTaken, consecutiveLosses: streak, lockedAt, lockReason, cooldownUntil }
-}
-
-/** The block state its fills imply: nothing yet → planned, shares still held → in_trade, all sold → done. */
-export function stateFromFills(fills) {
-  const pos = positionOf(fills)
-  if (!pos) return 'planned'
-  return pos.openQty > 0 ? 'in_trade' : 'done'
-}
-
-/**
- * Rebuilds the session's RiskDayState from every fill that still counts (superseded manual fills never do).
- * `onLockChange(previous, next)` is told when the lock appears, clears or changes reason (broker sync logs it).
- */
-export async function rebuildDay(prisma, userId, session, { onLockChange = null } = {}) {
-  const [fills, profile, previous] = await Promise.all([
-    prisma.tradeFill.findMany({ where: { userId, session, supersededById: null } }),
-    loadRiskProfile(prisma, userId),
-    prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } }),
-  ])
-  const data = riskDayFromFills(fills, profile, previous)
-  const was = { locked: Boolean(previous?.lockedAt), lockReason: previous?.lockReason ?? null }
-  const now = { locked: Boolean(data.lockedAt), lockReason: data.lockReason ?? null }
-  if (onLockChange && (was.locked !== now.locked || was.lockReason !== now.lockReason)) onLockChange(was, now)
-  return prisma.riskDayState.upsert({ where: { userId_session: { userId, session } }, create: { userId, session, ...data }, update: data })
 }
 
 /** A broker fill (still counting) on this side of the block: the broker is the record, so manual entry stops. */
@@ -176,12 +96,9 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
   }
   if (!Number.isInteger(q) || q <= 0) throw new EventError('Enter how many shares', 'BAD_QTY')
   const fill = await prisma.tradeFill.create({ data: { userId, eventId, session: event.session, side, price: p, qty: q, filledAt } })
-  const state = stateFromFills([...fills, fill])
-  await prisma.calendarEvent.update({ where: { id: eventId }, data: { state } })
   await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
-  const day = await rebuildDay(prisma, userId, event.session)
-  await refreshMetrics(prisma, userId, event.session)
-  return { fill, state, day }
+  const { states, day } = await settle(prisma, { userId, session: event.session, eventIds: [eventId] })
+  return { fill, state: states[eventId], day }
 }
 
 /** Removes the block's latest fill (a typo) and rebuilds the day. */
@@ -192,12 +109,10 @@ export async function undoLastFill(prisma, { userId, eventId }) {
   if (!last) throw new EventError('Nothing to undo', 'NO_FILLS', 409)
   if (last.source === 'broker') throw new EventError('That fill came from your broker — reassign it instead of undoing it', 'BROKER_FILL', 409)
   await prisma.tradeFill.delete({ where: { id: last.id } })
-  const state = stateFromFills(fills.slice(1))
   // Undoing a sale reopens the trade, so its check-in (answered after the last sale) no longer applies.
-  await prisma.calendarEvent.update({ where: { id: eventId }, data: { state, ...(last.side === 'sell' ? { checkIn: null, checkInAt: null } : {}) } })
-  const day = await rebuildDay(prisma, userId, event.session)
-  await refreshMetrics(prisma, userId, event.session)
-  return { removed: last.id, state, day }
+  if (last.side === 'sell') await prisma.calendarEvent.update({ where: { id: eventId }, data: { checkIn: null, checkInAt: null } })
+  const { states, day } = await settle(prisma, { userId, session: event.session, eventIds: [eventId] })
+  return { removed: last.id, state: states[eventId], day }
 }
 
 
@@ -244,7 +159,7 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
   await prisma.calendarEvent.update({ where: { id: eventId }, data: { currentVersionId: next.id } })
   await prisma.alertFire.create({ data: { eventId, versionId: next.id, kind: widening ? 'stop_widened' : 'stop_moved', price: stop, feed: 'user' } })
   // The first get-out on an unplanned broker trade becomes its risk stop, so its R changes.
-  await refreshMetrics(prisma, userId, event.session)
+  await settle(prisma, { userId, session: event.session, eventIds: [eventId] })
   return { current: next, widened: widening, lossCents }
 }
 
@@ -261,6 +176,6 @@ export async function checkIn(prisma, { userId, eventId, answer, note = null, no
   if (!pos?.soldQty) throw new EventError('Check in after you sell', 'NOT_SOLD', 409)
   if (!pos.closed) throw new EventError(`Check in after you sell the last ${pos.openQty} shares`, 'NOT_SOLD', 409)
   const updated = await prisma.calendarEvent.update({ where: { id: event.id }, data: { checkIn: answer, checkInAt: now, checkInNote: text || null } })
-  await refreshMetrics(prisma, userId, event.session) // adherence
+  await settle(prisma, { userId, session: event.session, eventIds: [event.id] }) // adherence
   return updated
 }

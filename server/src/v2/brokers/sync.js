@@ -16,10 +16,9 @@ import { isSchwabConfigured } from './schwabOAuth.js'
 import { matchFill, openShortQty } from './match.js'
 import { protectionOf, guardStep, GUARD_KINDS } from './guard.js'
 import { sessionStart } from './cadence.js'
-import { rebuildDay, stateFromFills } from '../fills.js'
+import { settle } from '../ledger.js'
 import { UNTRACKED_MATCH } from '../position.js'
 import { EventError } from '../events.js'
-import { rollupSessions } from '../tradeMetricRollup.js'
 import { groupBy } from '../group.js'
 
 export const LEASE_MS = 60_000
@@ -37,22 +36,6 @@ export async function supersedeManual(prisma, { eventId, side, brokerFillId }) {
   const ids = manual.filter((f) => f.source !== 'broker').map((f) => f.id)
   if (ids.length) await prisma.tradeFill.updateMany({ where: { id: { in: ids } }, data: { supersededById: brokerFillId } })
   return ids
-}
-
-/** The block's state after its fills change. Untracked shorts / exits never hold a desk position. */
-async function settleEventState(prisma, eventId) {
-  const event = await prisma.calendarEvent.findUnique({ where: { id: eventId } })
-  if (!event || ['cancelled', 'archived'].includes(event.state)) return event?.state ?? null
-  const fills = await prisma.tradeFill.findMany({ where: { eventId, supersededById: null } })
-  let state
-  if (!fills.length) state = event.origin === 'unplanned_broker' ? 'cancelled' : (event.state === 'in_trade' || event.state === 'done' ? 'planned' : event.state)
-  else if (fills.every((f) => UNTRACKED_MATCH.includes(f.matchStatus))) state = 'done'
-  else {
-    state = stateFromFills(fills)
-    if (state === 'planned') state = event.state
-  }
-  if (state !== event.state) await prisma.calendarEvent.update({ where: { id: eventId }, data: { state } })
-  return state
 }
 
 async function createSyntheticEvent(prisma, { userId, session, fill, matchStatus }) {
@@ -75,8 +58,11 @@ async function createSyntheticEvent(prisma, { userId, session, fill, matchStatus
   return event
 }
 
-/** Imports one normalized broker fill. Returns null if it was already imported. */
-export async function importFill(prisma, { connection, fill, brokerShortSymbols = new Set() }) {
+/**
+ * Imports one normalized broker fill, then settles its block, day and metric facts (ledger.settle), so the next
+ * fill of the same sync is matched against the block's new state. Returns null if it was already imported.
+ */
+export async function importFill(prisma, { connection, fill, brokerShortSymbols = new Set(), now = new Date(), log = console, onLockChange = null }) {
   const { userId } = connection
   const dup = await prisma.tradeFill.findFirst({ where: { brokerConnectionId: connection.id, externalFillId: fill.externalFillId } })
   if (dup) return null
@@ -103,8 +89,8 @@ export async function importFill(prisma, { connection, fill, brokerShortSymbols 
     throw err
   }
   const superseded = UNTRACKED_MATCH.includes(m.matchStatus) ? [] : await supersedeManual(prisma, { eventId, side, brokerFillId: row.id })
-  const state = await settleEventState(prisma, eventId)
-  return { fill: row, eventId, session, matchStatus: m.matchStatus, candidates: m.candidates, synthetic: m.synthetic, superseded, state }
+  const { states } = await settle(prisma, { userId, session, eventIds: [eventId], now, log, onLockChange: onLockChange && ((was, next) => onLockChange(session, was, next)) })
+  return { fill: row, eventId, session, matchStatus: m.matchStatus, candidates: m.candidates, synthetic: m.synthetic, superseded, state: states[eventId] ?? null }
 }
 
 /** The desk block a broker position belongs to (today's session), with its current version. */
@@ -182,19 +168,13 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
       : sessionStart(simulationSessionDateAt(now))
     const [fills, positions, openOrders] = [await adapter.listFills({ after }), await adapter.listPositions(), await adapter.listOpenOrders()]
     const brokerShortSymbols = new Set(positions.filter((p) => p.qty < 0).map((p) => p.symbol))
+    const onLockChange = (session, was, next) => log.info?.({ userId: connection.userId, session, was, now: next, connectionId }, 'v2_broker_lock_changed')
     const imported = []
     for (const fill of fills) {
-      const r = await importFill(prisma, { connection, fill, brokerShortSymbols })
+      const r = await importFill(prisma, { connection, fill, brokerShortSymbols, now, log, onLockChange })
       if (r) imported.push(r)
     }
     const sessions = [...new Set(imported.map((r) => r.session))]
-    for (const session of sessions) {
-      await rebuildDay(prisma, connection.userId, session, {
-        onLockChange: (was, next) => log.info?.({ userId: connection.userId, session, was, now: next, connectionId }, 'v2_broker_lock_changed'),
-      })
-    }
-    // Post-import: refresh the per-trade metric facts of the sessions that took fills (never fails the sync).
-    if (sessions.length) await rollupSessions(prisma, { userId: connection.userId, sessions, now, log })
     const alerts = await runGuard(prisma, { connection, positions, openOrders, now, onFire })
     const newest = fills.reduce((m, f) => (f.filledAt > m ? f.filledAt : m), connection.lastCursor ? new Date(connection.lastCursor) : new Date(0))
     await prisma.brokerConnection.update({
@@ -252,9 +232,8 @@ export async function reassignBrokerFill(prisma, { userId, fillId, eventId, ipAd
     const other = await prisma.tradeFill.findFirst({ where: { eventId: from.id, side: fill.side, source: 'broker', supersededById: null } })
     if (other && !UNTRACKED_MATCH.includes(other.matchStatus)) await supersedeManual(prisma, { eventId: from.id, side: fill.side, brokerFillId: other.id })
   }
-  const [fromState, toState] = [from ? await settleEventState(prisma, from.id) : null, await settleEventState(prisma, to.id)]
-  const day = await rebuildDay(prisma, userId, fill.session)
-  await rollupSessions(prisma, { userId, sessions: [fill.session] })
+  const { states, day } = await settle(prisma, { userId, session: fill.session, eventIds: [from?.id, to.id] })
+  const [fromState, toState] = [from ? states[from.id] ?? null : null, states[to.id] ?? null]
   await logAdminAction({
     adminId: userId, action: 'user_reassign_broker_fill', targetType: 'trade_fill', targetId: fill.id,
     payload: { fromEventId: from?.id ?? null, toEventId: to.id, session: fill.session, externalFillId: fill.externalFillId }, ipAddress, prismaClient: prisma,
