@@ -1,5 +1,6 @@
 import prisma from '../loaders/prisma.js'
 import { COOKIE_NAME, loadLiveSession } from '../services/auth/sessions.js'
+import { emailIsVerified } from '../services/auth/betaFlags.js'
 
 /**
  * Resolves the signed-in user from the access_token JWT ({ sub, sid }) and its Session row.
@@ -66,7 +67,7 @@ export async function authenticate(request, reply) {
 
 /** For desk data (/api/v2): the email must be verified. Runs after authenticate. */
 export async function requireVerified(request, reply) {
-  if (request.user && !request.user.emailVerifiedAt) {
+  if (request.user && !emailIsVerified(request.user)) {
     return reply.code(403).send({ error: { code: 'EMAIL_UNVERIFIED', message: 'Verify your email to open the desk.' } })
   }
 }

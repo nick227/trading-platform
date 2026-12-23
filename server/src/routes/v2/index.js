@@ -21,6 +21,7 @@ import { morningView, saveMorning, eveningView, saveEvening, RitualError } from 
 import { aeContextFor, newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
+import { stripLiveIexFromChart, userMayUseSharedIex } from '../../v2/sharedIex.js'
 
 const fetchBars = alpacaBarsFetcher()
 const symbolDeps = defaultSymbolDeps() // L7: asset lookup, snapshots, rate-limited backfill
@@ -39,11 +40,12 @@ export default async function v2Routes(fastify) {
     throw err
   }
   const userId = (request) => request.user.id
+  const sharedIex = (request) => userMayUseSharedIex(request.user)
 
   fastify.get('/day', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
-      return { data: await loadDay(prisma, { userId: userId(request), session }) }
+      return { data: await loadDay(prisma, { userId: userId(request), session, sharedIex: sharedIex(request) }) }
     } catch (err) { return fail(reply, err) }
   })
   fastify.get('/month', async (request, reply) => {
@@ -195,7 +197,7 @@ export default async function v2Routes(fastify) {
   fastify.get('/brief', async (request, reply) => {
     try {
       const session = parseSession(request.query?.session)
-      return { data: deskBriefFromDay(await loadDay(prisma, { userId: userId(request), session })) }
+      return { data: deskBriefFromDay(await loadDay(prisma, { userId: userId(request), session, sharedIex: sharedIex(request) })) }
     } catch (err) { return fail(reply, err) }
   })
 
@@ -209,10 +211,10 @@ export default async function v2Routes(fastify) {
 
   // Idea Lab (L6): generated tray cards for a session, and promotion onto the grid (re-derived server-side).
   fastify.get('/ideas/tray', async (request, reply) => {
-    try { return { data: await loadTray(prisma, { userId: userId(request), session: parseSession(request.query?.session), fetchBars }) } } catch (err) { return fail(reply, err) }
+    try { return { data: await loadTray(prisma, { userId: userId(request), session: parseSession(request.query?.session), fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
   })
   fastify.post('/ideas/tray/:cardId/promote', async (request, reply) => {
-    try { return { data: await promoteCard(prisma, { userId: userId(request), cardId: request.params.cardId, body: request.body ?? {}, fetchBars }) } } catch (err) { return fail(reply, err) }
+    try { return { data: await promoteCard(prisma, { userId: userId(request), cardId: request.params.cardId, body: request.body ?? {}, fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
   })
 
   // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.
@@ -295,7 +297,8 @@ export default async function v2Routes(fastify) {
       const symbol = normalize(request.query?.symbol)
       if (!(await knownSymbol(prisma, symbol))) return reply.code(400).send({ error: { code: 'UNKNOWN_SYMBOL', message: 'Unknown stock' } })
       markViewed(prisma, symbol) // Live has it open: the stream allocator's second priority
-      return { data: await loadChart(prisma, { symbol, session, fetchBars }) }
+      const chart = await loadChart(prisma, { symbol, session, fetchBars })
+      return { data: sharedIex(request) ? chart : stripLiveIexFromChart(chart) }
     } catch (err) { return fail(reply, err) }
   })
   // ─── Alert channels: Web Push devices + Discord / Telegram webhooks (SPEC_PUSH_ALERTS_AND_RITUALS.md §2.6) ───

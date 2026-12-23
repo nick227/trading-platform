@@ -177,30 +177,36 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('No active incidents.')).toBeInTheDocument()
   })
 
-  it('submits waitlist form on /request-access', async () => {
-    const calls = mockFetch({
-      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
-      'POST /api/public/waitlist': () => [{ data: { ok: true } }, 201],
-    })
-    renderAt('/request-access')
-    fireEvent.change(await screen.findByLabelText('Email'), { target: { value: 'trader@example.test' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Join waitlist' }))
-    expect(await screen.findByText(/You are on the list\./)).toBeInTheDocument()
-    expect(calls.find((c) => c.key === 'POST /api/public/waitlist')?.body?.email).toBe('trader@example.test')
-  })
-
-  it('validates invite code on /signup and rejects unsafe next redirects', async () => {
+  it('redirects /request-access to /signup and rejects unsafe next redirects', async () => {
     expect(safeNextPath('/live?ticker=SPY')).toBe('/live?ticker=SPY')
     expect(safeNextPath('//evil.example')).toBe('/schedule')
     expect(safeNextPath('https://evil.example')).toBe('/schedule')
 
     mockFetch({
       'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
-      'GET /api/auth/invites/validate': () => [{ data: { valid: true } }],
     })
-    renderAt('/signup?code=BETA-42')
-    expect(await screen.findByText('Invite code accepted.')).toBeInTheDocument()
-    expect(screen.getByLabelText('Invite code')).toHaveValue('BETA-42')
+    renderAt('/request-access')
+    expect(await screen.findByRole('heading', { name: 'Create your account' })).toBeInTheDocument()
+    expect(screen.queryByLabelText(/Rule you want most help keeping/)).toBeNull()
+    expect(screen.queryByLabelText(/Typical trading hours/)).toBeNull()
+  })
+
+  it('creates an account from /signup without requiring an invite code', async () => {
+    const calls = mockFetch({
+      'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401],
+      'POST /api/auth/signup': () => [{
+        id: 'u-new', email: 'trader@example.test', role: 'user',
+        emailVerifiedAt: '2026-12-22T00:00:00Z', onboardingCompletedAt: null,
+      }, 201],
+    })
+    renderAt('/signup')
+    fireEvent.change(await screen.findByLabelText('Full name'), { target: { value: 'New Trader' } })
+    fireEvent.change(screen.getByLabelText('Email'), { target: { value: 'trader@example.test' } })
+    fireEvent.change(screen.getByLabelText(/Password/), { target: { value: 'correct-horse-battery' } })
+    fireEvent.click(screen.getByRole('checkbox'))
+    fireEvent.click(screen.getByRole('button', { name: 'Create account' }))
+    await waitFor(() => expect(calls.find((c) => c.key === 'POST /api/auth/signup')?.body?.email).toBe('trader@example.test'))
+    expect(calls.find((c) => c.key === 'POST /api/auth/signup')?.body?.inviteCode).toBeUndefined()
   })
 
   it('handles login 2FA challenge step', async () => {

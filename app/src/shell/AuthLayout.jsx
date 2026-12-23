@@ -2,7 +2,7 @@ import { Link } from 'react-router-dom'
 import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useDocumentShellTheme } from './useShellHelpers.js'
 
-export function AuthLayout({ children, topLink = { to: '/request-access', label: 'Request access' }, theme = 'light' }) {
+export function AuthLayout({ children, topLink = { to: '/signup', label: 'Create account' }, theme = 'light' }) {
   useDocumentShellTheme(theme)
 
   return (

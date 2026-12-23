@@ -82,7 +82,7 @@ function regimeToday(spyDaily) {
 }
 
 /** Everything generateTray needs for one user and session. */
-export async function trayContext(prisma, { userId, session, now = new Date(), fetchBars = null }) {
+export async function trayContext(prisma, { userId, session, now = new Date(), fetchBars = null, sharedIex = true }) {
   const cal = simulationSession(session)
   const today = simulationSessionDateAt(now) === session
   const [profile, watchlist, predictions, events, riskDay, feedRows] = await Promise.all([
@@ -94,7 +94,9 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
   ])
   const p = { ...RISK_DEFAULTS, ...(profile ?? {}) }
   p.riskPerTradeCents = await riskPerTradeFor(prisma, { userId, session, profileRiskCents: p.riskPerTradeCents })
-  const feed = new Map(feedRows.map((r) => [r.symbol, { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }]))
+  const feed = new Map(feedRows.map((r) => [r.symbol, sharedIex
+    ? { state: classifyFeed(r, now.getTime()).state, price: r.lastPrice != null ? Number(r.lastPrice) : null }
+    : { state: 'NO_FEED', price: null }]))
   const ctx = {
     session, now, today: today && Boolean(cal), openAt: cal?.openAt ?? null, closeAt: cal?.closeAt ?? null, previousSession: previousSession(session),
     closeOutMin: p.closeOutMinutesBeforeClose, riskCents: p.riskPerTradeCents, cooldownUntil: today ? riskDay?.cooldownUntil ?? null : null,
@@ -110,12 +112,14 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
   ctx.symbols = []
   for (const symbol of watchlist) ctx.symbols.push(await (async () => {
     let chart = null
-    try { chart = await loadChart(prisma, { symbol, session, now, fetchBars }) } catch (err) { console.warn('v2_idea_lab_chart_failed', symbol, String(err?.message ?? err)) }
+    if (sharedIex) {
+      try { chart = await loadChart(prisma, { symbol, session, now, fetchBars }) } catch (err) { console.warn('v2_idea_lab_chart_failed', symbol, String(err?.message ?? err)) }
+    }
     const hist = await barsHistory({ symbol, session, fetchBars })
     const lv = chart?.levels ?? {}
     return {
       symbol, prevHigh: lv.previousHigh ?? hist?.daily.at(-1)?.h ?? null, prevLow: lv.previousLow ?? hist?.daily.at(-1)?.l ?? null,
-      prevClose: lv.previousClose ?? hist?.daily.at(-1)?.c ?? null, typical: lv.typicalRange ?? null, bars: chart?.bars ?? [], live: feed.get(symbol) ?? null,
+      prevClose: lv.previousClose ?? hist?.daily.at(-1)?.c ?? null, typical: lv.typicalRange ?? null, bars: sharedIex ? (chart?.bars ?? []) : [], live: feed.get(symbol) ?? null,
       history: hist ? { daily: hist.daily, rows: pastDayRows({ daily: hist.daily, first15: hist.first15, spyRegime: reg }) } : null,
     }
   })())
@@ -129,8 +133,8 @@ export async function trayContext(prisma, { userId, session, now = new Date(), f
   return ctx
 }
 
-export async function loadTray(prisma, { userId, session, now = new Date(), fetchBars = null }) {
-  const ctx = await trayContext(prisma, { userId, session, now, fetchBars })
+export async function loadTray(prisma, { userId, session, now = new Date(), fetchBars = null, sharedIex = true }) {
+  const ctx = await trayContext(prisma, { userId, session, now, fetchBars, sharedIex })
   const { cards, countsByTier } = generateTray(ctx)
   const overall = [...ctx.feed.values()].some((f) => f.state === 'LIVE') ? 'LIVE' : ([...ctx.feed.values()][0]?.state ?? 'NO_FEED')
   return { session, generatedAt: now.toISOString(), feedState: overall, countsByTier, cards }
@@ -142,12 +146,12 @@ const overlaps = (a0, a1, b0, b1) => Date.parse(a0) < Date.parse(b1) && Date.par
  * POST /ideas/tray/:cardId/promote. The card is re-derived on the server; tier, risk cap and practice-only
  * come from that card, never from the request.
  */
-export async function promoteCard(prisma, { userId, cardId, body = {}, now = new Date(), fetchBars = null }) {
+export async function promoteCard(prisma, { userId, cardId, body = {}, now = new Date(), fetchBars = null, sharedIex = true }) {
   const session = String(cardId).split(':')[1]
   if (!/^\d{4}-\d{2}-\d{2}$/.test(session ?? '')) throw new EventError('Unknown idea', 'NOT_FOUND', 404)
   const existing = await prisma.calendarEvent.findFirst({ where: { userId, session, originCardId: cardId } })
   if (existing) throw new EventError('This idea is already on your schedule', 'ALREADY_PROMOTED', 409)
-  const ctx = await trayContext(prisma, { userId, session, now, fetchBars })
+  const ctx = await trayContext(prisma, { userId, session, now, fetchBars, sharedIex })
   const { cards } = generateTray({ ...ctx, promoted: new Set() })
   const c = cards.find((x) => x.id === cardId)
   if (!c) throw new EventError('This idea is no longer available — its conditions changed or its window passed', 'CARD_GONE', 409)

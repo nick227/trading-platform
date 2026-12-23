@@ -422,6 +422,7 @@ model User {
   twoFactorSecretEnc      String?                  @db.Text // AES-256-GCM encrypted TOTP seed
   twoFactorRecoveryHashes Json? // SHA-256 hex of the unused single-use recovery codes
   inviteCodeId            String?                  @db.VarChar(191)
+  sharedIexFeed           Boolean                  @default(false) // shared platform IEX; existing rows backfilled true
   marketDataAttestation   String                   @default("none") @db.VarChar(20) // none | non_professional | professional
   marketDataAttestedAt    DateTime?                @db.DateTime(3)
   stripeCustomerId        String?                  @unique @db.VarChar(191)

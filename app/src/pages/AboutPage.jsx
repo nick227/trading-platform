@@ -43,8 +43,8 @@ export function AboutPage() {
               Version 1 does not replace full charting platforms, display confidence percentages on setups or AI outputs, publish raw-dollar leaderboards, place live brokerage orders, or place core risk limits behind a paywall. Included in the closed beta: Process Calendar Dots (Clean, Minor slip, Rule break), the Tilt Tax Ledger, partial-exit fill tracking, server-side push and webhook alerts (Web Push, Discord, or Telegram), and optional morning and evening check-ins.
             </p>
             <div>
-              <Link to="/request-access" className="cd-btn cd-btn-primary">
-                Request access
+              <Link to="/signup" className="cd-btn cd-btn-primary">
+                Create account
               </Link>
             </div>
           </section>

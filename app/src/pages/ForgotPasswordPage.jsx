@@ -32,7 +32,7 @@ export function ForgotPasswordPage() {
           <p className="cd-label-mono">Account recovery</p>
           <h1 className="cd-page-title">Reset your password</h1>
           <p className="cd-muted cd-small">
-            Enter the email linked to your account. Reset links expire after one hour.
+            Self-serve password resets are off during beta. Contact support if you lose access.
           </p>
         </header>
 

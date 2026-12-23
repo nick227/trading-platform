@@ -96,7 +96,7 @@ const DEFAULTS = {
   }),
   bot: () => ({ enabled: true, deletedAt: null, config: {} }),
   botRule: () => ({ enabled: true, config: {} }),
-  user: () => ({ role: 'user', twoFactorEnabled: false }),
+  user: () => ({ role: 'user', twoFactorEnabled: false, sharedIexFeed: true }),
   inviteCode: () => ({ maxUses: 1, usesCount: 0, expiresAt: null, revokedAt: null, note: null }),
   waitlistEntry: () => ({ status: 'waiting', inviteCodeId: null, invitedAt: null }),
   emailVerificationToken: () => ({ usedAt: null }),

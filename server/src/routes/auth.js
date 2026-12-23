@@ -18,10 +18,11 @@ import {
   issuePasswordReset,
   resendVerification,
   sendVerification,
-  signupWithInvite,
+  signupAccount,
   userView,
   verifyEmailToken
 } from '../services/auth/lifecycle.js'
+import { openRegistrationEnabled, skipEmailVerification } from '../services/auth/betaFlags.js'
 
 const CHALLENGE_TYP = '2fa_challenge'
 const INVALID_LOGIN = 'Invalid email or password.'
@@ -48,81 +49,51 @@ export default async function authRoutes(fastify, opts = {}) {
     return userView(user)
   }
 
-  // POST /api/auth/register — the old open sign-up. CadenceDesk is invite-only (POST /signup), so this is
-  // off unless ALLOW_OPEN_REGISTRATION=true; it would otherwise bypass the invite gate.
-  fastify.post('/register', async (request, reply) => {
-    if (process.env.ALLOW_OPEN_REGISTRATION !== 'true') {
-      return reply.code(403).send({ error: 'Sign-up is invite-only. Use your invite link.', code: 'INVITE_ONLY' })
+  const provisionDefaultPaper = async (dbClient, userId) => {
+    if (typeof dbClient?.portfolio?.upsert !== 'function') return null
+    const portfolioId = defaultPaperPortfolioIdForUser(userId)
+    const createdPortfolio = await dbClient.portfolio.upsert({
+      where: { id: portfolioId },
+      update: { accountKind: DEFAULT_PAPER_ACCOUNT_KIND },
+      create: {
+        id: portfolioId,
+        userId,
+        accountKind: DEFAULT_PAPER_ACCOUNT_KIND,
+        name: 'Simulated Paper Portfolio',
+        cashBalance: DEFAULT_PAPER_STARTING_CASH,
+        totalValue: DEFAULT_PAPER_STARTING_CASH
+      }
+    })
+    if (typeof dbClient?.defaultPaperPortfolio?.create === 'function') {
+      await dbClient.defaultPaperPortfolio.create({
+        data: { userId, portfolioId: createdPortfolio.id }
+      })
     }
-    const { email, password, fullName } = request.body ?? {}
-    if (!email || !password || !fullName) {
-      return reply.code(400).send({ error: 'email, password, and fullName are required' })
-    }
+    return createdPortfolio
+  }
 
-    const who = { ip: request.ip, email }
+  // POST /api/auth/register — self-serve sign-up. Kill-switch: ALLOW_OPEN_REGISTRATION=false.
+  fastify.post('/register', async (request, reply) => {
+    if (!openRegistrationEnabled()) {
+      return reply.code(403).send({ error: 'Sign-up is paused. Try again later.', code: 'REGISTRATION_CLOSED' })
+    }
+    const body = request.body ?? {}
+    const who = { ip: request.ip, email: body.email }
     const wait = throttle.retryAfter('register', who)
     if (wait > 0) return tooMany(reply, wait, 'Too many sign-up attempts. Please try again later.')
     throttle.record('register', who)
-
-    const existing = await db.user.findUnique({ where: { email } })
-    if (existing) return reply.code(409).send({ error: 'Email already registered' })
-
-    const passwordHash = await bcrypt.hash(password, 12)
-    const userData = {
-      email,
-      passwordHash,
-      fullName,
-      subscription: {
-        create: {
-          status: 'ACTIVE',
-          plan: 'BASIC',
-          endsAt: new Date(Date.now() + 30 * 24 * 60 * 60 * 1000) // 30-day trial
-        }
-      }
-    }
-
-    const provisionDefaultPaper = async (dbClient, userId) => {
-      if (typeof dbClient?.portfolio?.upsert !== 'function') return null
-      const portfolioId = defaultPaperPortfolioIdForUser(userId)
-      const createdPortfolio = await dbClient.portfolio.upsert({
-        where: { id: portfolioId },
-        update: { accountKind: DEFAULT_PAPER_ACCOUNT_KIND },
-        create: {
-          id: portfolioId,
-          userId,
-          accountKind: DEFAULT_PAPER_ACCOUNT_KIND,
-          name: 'Simulated Paper Portfolio',
-          cashBalance: DEFAULT_PAPER_STARTING_CASH,
-          totalValue: DEFAULT_PAPER_STARTING_CASH
-        }
+    try {
+      const user = await signupAccount(db, body)
+      const portfolio = await provisionDefaultPaper(db, user.id)
+      await signIn(fastify, db, reply, { user, request })
+      if (!skipEmailVerification()) await sendVerification(db, user).catch((err) => request.log.warn({ err: err?.message }, 'signup_verification_not_sent'))
+      return reply.code(201).send({
+        ...userView(user),
+        ...(portfolio ? { defaultPaperPortfolioId: portfolio.id } : {})
       })
-      if (typeof dbClient?.defaultPaperPortfolio?.create === 'function') {
-        await dbClient.defaultPaperPortfolio.create({
-          data: { userId, portfolioId: createdPortfolio.id }
-        })
-      }
-      return createdPortfolio
+    } catch (err) {
+      return sendAuthError(reply, err)
     }
-
-    const { user, portfolio } = typeof db.$transaction === 'function'
-      ? await db.$transaction(async (tx) => {
-          const createdUser = await tx.user.create({ data: userData })
-          const createdPortfolio = await provisionDefaultPaper(tx, createdUser.id)
-          return { user: createdUser, portfolio: createdPortfolio }
-        })
-      : await (async () => {
-          const createdUser = await db.user.create({ data: userData })
-          const createdPortfolio = await provisionDefaultPaper(db, createdUser.id)
-          return { user: createdUser, portfolio: createdPortfolio }
-        })()
-
-    return reply.code(201).send({
-      id: user.id,
-      email: user.email,
-      fullName: user.fullName,
-      role: user.role || 'user',
-      ...(portfolio ? { defaultPaperPortfolioId: portfolio.id } : {})
-    })
   })
 
   // POST /api/auth/login — email + password; a 2FA account gets a 5-minute challenge token instead of a session.
@@ -193,7 +164,7 @@ export default async function authRoutes(fastify, opts = {}) {
     return validateInvite(db, request.query?.code)
   })
 
-  // POST /api/auth/signup — invite-gated account creation; signs in and emails a verification link.
+  // POST /api/auth/signup — self-serve account creation; invite optional while registration is open.
   fastify.post('/signup', async (request, reply) => {
     const body = request.body ?? {}
     const who = { ip: request.ip, email: body.email }
@@ -201,9 +172,9 @@ export default async function authRoutes(fastify, opts = {}) {
     if (wait > 0) return tooMany(reply, wait, 'Too many sign-up attempts. Please try again later.')
     throttle.record('register', who)
     try {
-      const user = await signupWithInvite(db, body)
+      const user = await signupAccount(db, body)
       await signIn(fastify, db, reply, { user, request })
-      await sendVerification(db, user).catch((err) => request.log.warn({ err: err?.message }, 'signup_verification_not_sent'))
+      if (!skipEmailVerification()) await sendVerification(db, user).catch((err) => request.log.warn({ err: err?.message }, 'signup_verification_not_sent'))
       return reply.code(201).send(userView(user))
     } catch (err) {
       return sendAuthError(reply, err)
