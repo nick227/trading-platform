@@ -23,21 +23,24 @@ export function readUrl(pathname = '/', search = '') {
   const t = (q.get('ticker') ?? '').toUpperCase()
   const d = q.get('day') ?? ''
   const f = (q.get('focus') ?? '').toLowerCase()
+  const tab = view === 'portfolio' && q.get('tab') === 'history' ? 'history' : null
   return {
     view,
     ticker: /^[A-Z][A-Z.]{0,9}$/.test(t) ? t : null,
     day: /^\d{4}-\d{2}-\d{2}$/.test(d) ? d : null,
     focus: VALID_FOCUS.has(f) ? f : null,
+    ...(tab ? { tab } : {}),
   }
 }
 
 /** The canonical URL for a state. */
-export function urlFor({ view, ticker, day, focus = null }) {
+export function urlFor({ view, ticker, day, focus = null, tab = null }) {
   const q = new URLSearchParams()
   const path = `/${DESK_VIEWS.includes(view) ? view : 'schedule'}`
   if (ticker) q.set('ticker', ticker)
   if (day) q.set('day', day)
   if (focus && VALID_FOCUS.has(focus)) q.set('focus', focus)
+  if (view === 'portfolio' && tab === 'history') q.set('tab', 'history')
   const s = q.toString()
   return `${path}${s ? `?${s}` : ''}`
 }
@@ -68,6 +71,7 @@ export function useUrlState() {
       && next.ticker === ref.current.ticker
       && next.day === ref.current.day
       && next.focus === ref.current.focus
+      && (next.tab ?? null) === (ref.current.tab ?? null)
     ) return
     ref.current = next
     navigate(urlFor(next), { replace: !push })

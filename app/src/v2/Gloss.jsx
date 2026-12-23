@@ -6,11 +6,14 @@ const TIP_W = 240
 const VIEWPORT_PAD = 12
 
 export function Gloss({ term }) {
-  const [open, setOpen] = useState(false)
+  const [hovered, setHovered] = useState(false)
+  const [pinned, setPinned] = useState(false)
   const [pos, setPos] = useState(null)
+  const wrapRef = useRef(null)
   const btnRef = useRef(null)
   const id = useId()
   const text = GLOSS[term]
+  const open = hovered || pinned
 
   useLayoutEffect(() => {
     if (!open || !btnRef.current) {
@@ -34,27 +37,37 @@ export function Gloss({ term }) {
 
   useEffect(() => {
     if (!open) return undefined
+    const closeAll = () => {
+      setPinned(false)
+      setHovered(false)
+    }
     const onKey = (e) => {
       if (e.key === 'Escape') {
         e.preventDefault()
         e.stopPropagation()
-        setOpen(false)
+        closeAll()
       }
     }
-    const close = () => setOpen(false)
+    const onPointerDown = (e) => {
+      if (wrapRef.current && !wrapRef.current.contains(e.target)) {
+        closeAll()
+      }
+    }
     window.addEventListener('keydown', onKey, true)
-    window.addEventListener('scroll', close, true)
-    window.addEventListener('resize', close)
+    window.addEventListener('pointerdown', onPointerDown)
+    window.addEventListener('scroll', closeAll, true)
+    window.addEventListener('resize', closeAll)
     return () => {
       window.removeEventListener('keydown', onKey, true)
-      window.removeEventListener('scroll', close, true)
-      window.removeEventListener('resize', close)
+      window.removeEventListener('pointerdown', onPointerDown)
+      window.removeEventListener('scroll', closeAll, true)
+      window.removeEventListener('resize', closeAll)
     }
   }, [open])
 
   if (!text) return null
   return (
-    <span className="gloss" onMouseEnter={() => setOpen(true)} onMouseLeave={() => setOpen(false)}>
+    <span ref={wrapRef} className="gloss" onMouseEnter={() => setHovered(true)} onMouseLeave={() => setHovered(false)}>
       <button
         ref={btnRef}
         type="button"
@@ -62,9 +75,9 @@ export function Gloss({ term }) {
         aria-label={`About ${term}`}
         aria-expanded={open}
         aria-describedby={open ? id : undefined}
-        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setOpen((x) => !x) }}
-        onFocus={() => setOpen(true)}
-        onBlur={() => setOpen(false)}
+        onClick={(e) => { e.preventDefault(); e.stopPropagation(); setPinned((x) => !x) }}
+        onFocus={() => setHovered(true)}
+        onBlur={() => setHovered(false)}
       >?</button>
       {open && (
         <span

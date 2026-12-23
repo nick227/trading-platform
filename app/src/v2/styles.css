@@ -206,14 +206,19 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 
 /* Phone: review only — stack calendar → details → month → AI (blueprint §4.0). */
 @media (max-width: 1100px) {
-  .app { grid-template-rows: auto 1fr; min-height: 0; }
-  .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 10px; }
+  .app { grid-template-rows: auto 1fr; min-height: 0; max-width: 100%; overflow-x: clip; }
+  .topbar { flex-wrap: wrap; padding: 10px 14px; gap: 8px; max-width: 100%; }
+  .segmented.views { max-width: 100%; overflow-x: auto; }
   .columns,
   .app.view-portfolio .columns,
-  .app.view-portfolio.has-detail .columns { grid-template-columns: 1fr; display: flex; flex-direction: column; justify-content: flex-start; }
+  .app.view-portfolio.has-detail .columns { grid-template-columns: 1fr; display: flex; flex-direction: column; justify-content: flex-start; padding: 12px; gap: 12px; max-width: 100%; min-width: 0; }
   .left { display: contents; }
-  .center { order: 1; height: 70vh; }
-  .right { order: 2; min-height: 420px; }
+  .center { order: 1; height: 70vh; width: 100%; min-width: 0; }
+  .app.view-portfolio .center { height: auto; }
+  .right { order: 2; min-height: 0; width: 100%; min-width: 0; }
+  .panel { max-width: 100%; min-width: 0; }
+  .metric-strip { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
+  .card dl.detail-kv > div { flex-wrap: wrap; gap: 2px 12px; }
   .month { order: 3; }
   .ai { order: 4; min-height: 260px; }
 }
