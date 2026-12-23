@@ -23,6 +23,7 @@ import webPush from 'web-push'
 import { createIexStream, isEnabled as v2LiveFeedEnabled } from './v2/iexStream.js'
 import { createSnapshotPoller } from './v2/snapshotPoller.js'
 import { createBrokerSyncLoop, isEnabled as v2BrokerSyncEnabled } from './v2/brokerSyncLoop.js'
+import { createExecutionLoop, isShadowEnabled as v2ExecutionShadowEnabled } from './v2/executionLoop.js'
 import { allocate, loadDemand, slotSnapshot } from './v2/streamAllocator.js'
 import { alpacaSnapshotFetcher } from '../../server/src/v2/symbols.js'
 import { sweepStaleDrafts, lastCompletedSession } from '../../server/src/v2/drafts.js'
@@ -38,6 +39,7 @@ let v2Alerts = null
 let v2Dispatch = null
 let v2Poller = null
 let v2BrokerSync = null
+let v2Execution = null
 let v2AllocTimer = null
 let v2DraftTimer = null
 let v2DraftSweptFor = null
@@ -74,6 +76,7 @@ async function main() {
   const simProcessing = process.env.WORKER_ORDER_PROCESSING === 'simulated'
   startV2LiveFeed({ legacyStream: !(simProcessing || sim.requested) && process.env.WORKER_ORDER_PROCESSING !== 'disabled' })
   startV2BrokerSync()
+  startV2ExecutionShadow()
   if (simProcessing || sim.requested) {
     await prisma.$queryRaw`SELECT 1`
     log.info('db_connectivity_ok')
@@ -271,6 +274,16 @@ function startV2BrokerSync() {
   log.info('v2_broker_sync_started')
 }
 
+// Slice 2A SHADOW execution: records would-have-sent brackets, never calls a broker. Only with
+// V2_EXECUTION_ENABLED=true and V2_EXECUTION_MODE=shadow.
+function startV2ExecutionShadow() {
+  if (!v2ExecutionShadowEnabled()) { healthState.v2Execution = 'off'; return }
+  if (process.env.WORKER_ORDER_PROCESSING === 'disabled') { healthState.v2Execution = 'blocked_by_disabled_mode'; return }
+  v2Execution = createExecutionLoop({ prisma, log }).start()
+  healthState.v2Execution = 'shadow'
+  log.info('v2_execution_shadow_started')
+}
+
 function startHeartbeat() {
   const tick = async () => {
     try {
@@ -282,7 +295,7 @@ function startHeartbeat() {
       const v2WsOk = Boolean(v2Ws?.authenticated && v2Ws.lastMessageAt && now - Date.parse(v2Ws.lastMessageAt) < 60_000)
       const v2Rest = v2Poller?.health()
       const v2RestOk = Boolean(v2Rest?.lastPollAt && now - Date.parse(v2Rest.lastPollAt) < 60_000)
-      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, v2Dispatcher: v2Dispatch?.stats() ?? null, v2BrokerSyncStats: v2BrokerSync?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
+      const health = { marketData: { ...quoteSyncHealth(), stream: dataStreamHealth() }, ...healthState, v2Feed: v2Feed?.health() ?? null, v2Poller: v2Poller?.health() ?? null, v2Alerts: v2Alerts?.health() ?? null, v2Dispatcher: v2Dispatch?.stats() ?? null, v2BrokerSyncStats: v2BrokerSync?.health() ?? null, v2ExecutionStats: v2Execution?.health() ?? null, alpacaWs: connected ? 'up' : healthState.alpacaWs }
       await prisma.workerStatus.upsert({
         where:  { id: WORKER_ID },
         update: {
@@ -338,6 +351,7 @@ async function shutdown(signal) {
   stopStrategyEvidenceLoop()
   v2Alerts?.stop()
   v2BrokerSync?.stop()
+  v2Execution?.stop()
   v2Dispatch?.stop()
   v2Poller?.stop()
   if (v2AllocTimer) clearInterval(v2AllocTimer)

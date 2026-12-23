@@ -2436,3 +2436,56 @@ model AlertDelivery {
   @@index([alertFireId])
   @@index([channelId, sentAt])
 }
+
+/// v2 execution ledger (V2_EXECUTION_ADAPTER_SPEC §4): one row per bracket leg. Slice 2A writes SHADOW rows only
+/// (mode=shadow, INTENT_CREATED → SHADOW_LOGGED); nothing is sent to a broker. clientOrderId is the deterministic
+/// hash of (userId, planId, planVersion, leg), stored next to its inputs so a collision is detectable.
+model BrokerOrder {
+  id                    String    @id @default(cuid()) @db.VarChar(191)
+  userId                String    @db.VarChar(191)
+  brokerConnectionId    String    @db.VarChar(191)
+  planId                String    @db.VarChar(191) // CalendarEvent.id
+  planVersion           Int // CalendarEventVersion.version at intent time
+  session               String    @db.VarChar(10)
+  symbol                String    @db.VarChar(16)
+  leg                   String    @db.VarChar(16) // entry | stop | target | flatten | replace_stop
+  intent                String    @db.VarChar(12) // one_click | auto | kill_switch | close_out
+  parentClientOrderId   String?   @db.VarChar(48) // null on the entry leg
+  clientOrderId         String    @unique @db.VarChar(48)
+  brokerOrderId         String?   @unique @db.VarChar(191)
+  status                String    @db.VarChar(20) // INTENT_CREATED … UNKNOWN, SHADOW_LOGGED (shadow only)
+  mode                  String    @db.VarChar(8) // shadow | paper
+  qty                   Int
+  filledQty             Int       @default(0)
+  limitPrice            Decimal?  @db.Decimal(14, 4)
+  stopPrice             Decimal?  @db.Decimal(14, 4)
+  targetPrice           Decimal?  @db.Decimal(14, 4)
+  quoteBid              Decimal?  @db.Decimal(14, 4)
+  quoteAsk              Decimal?  @db.Decimal(14, 4)
+  quoteLast             Decimal?  @db.Decimal(14, 4)
+  quoteAgeMs            Int?
+  quoteObservedAt       DateTime? @db.DateTime(3)
+  reservedRiskCents     Int       @default(0) // entry leg only
+  reservationReleasedAt DateTime? @db.DateTime(3)
+  releaseReason         String?   @db.VarChar(24) // window_end | disarmed | session_close | rejected | cancelled
+  request               Json? // the exact SubmitBracketRequest (SHADOW: what would have been sent)
+  submitAttemptedAt     DateTime? @db.DateTime(3) // set before the broker call; never set in SHADOW
+  lastBrokerSyncAt      DateTime? @db.DateTime(3)
+  rejectReason          String?   @db.VarChar(64)
+  createdAt             DateTime  @default(now()) @db.DateTime(3)
+  updatedAt             DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([userId, session, status])
+  @@index([planId, planVersion])
+}
+
+/// Per-user execution switches and the row every budget reservation locks (V2_EXECUTION_ADAPTER_SPEC §5.4, §7).
+model UserExecutionState {
+  userId            String    @id @db.VarChar(191)
+  optedInAt         DateTime? @db.DateTime(3) // execution opt-in; default off
+  pausedAt          DateTime? @db.DateTime(3) // kill switch step 1 (Pause Auto)
+  flattenGeneration Int       @default(0) // planVersion of a kill-switch flatten (planId "flatten-all")
+  lockVersion       Int       @default(0) // bumped inside each reservation transaction: serializes per user
+  createdAt         DateTime  @default(now()) @db.DateTime(3)
+  updatedAt         DateTime  @updatedAt @db.DateTime(3)
+}

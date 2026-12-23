@@ -13,6 +13,7 @@ import { sendTestPing } from '../../v2/alertDispatcher.js'
 import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { refreshUserConnections, reassignBrokerFill, markMentalStop } from '../../v2/brokers/sync.js'
+import { runShadowIntent, executionStatus, setExecutionOptIn, pauseExecution, resumeExecution, armAuto, ExecutionRefusal } from '../../v2/execution/shadow.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
@@ -33,6 +34,7 @@ export default async function v2Routes(fastify) {
     if (err instanceof EventError) {
       return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
     }
+    if (err instanceof ExecutionRefusal) return reply.code(409).send({ error: { code: err.code, message: err.message, detail: err.detail ?? undefined } })
     if (err?.statusCode === 400) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: err.message } })
     throw err
   }
@@ -149,6 +151,45 @@ export default async function v2Routes(fastify) {
   })
   fastify.post('/broker/positions/:id/mental-stop', async (request, reply) => {
     try { return { data: await markMentalStop(prisma, { userId: userId(request), positionId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+
+  // Slice 2A execution, SHADOW only: intents are recorded as "Shadow · not sent"; no route reaches a broker.
+  // Every mutating route re-runs the server-side gates; the browser preview is never authoritative.
+  fastify.get('/execution/status', async (request) => ({ data: await executionStatus(prisma, { userId: userId(request) }) }))
+  fastify.post('/execution/opt-in', async (request) => {
+    const on = request.body?.on === true
+    const state = await setExecutionOptIn(prisma, { userId: userId(request), on })
+    return { data: { optedIn: Boolean(state.optedInAt) } }
+  })
+  fastify.post('/execution/one-click', async (request, reply) => {
+    const planId = String(request.body?.planId ?? '')
+    const planVersion = Number(request.body?.planVersion)
+    if (!planId || !Number.isInteger(planVersion)) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'planId and planVersion are required' } })
+    try {
+      const ev = await prisma.calendarEvent.findUnique({ where: { id: planId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
+      const current = ev?.userId === userId(request) ? ev.versions?.[0] : null
+      // The confirmed ticket must be the plan as it is now: an edit since the preview is a new intent.
+      if (!current || Number(current.version) !== planVersion) return reply.code(409).send({ error: { code: 'PLAN_CHANGED', message: 'This block changed since you opened the ticket. Review it again.' } })
+      const r = await runShadowIntent(prisma, { userId: userId(request), eventId: planId, intent: 'one_click', log: request.log })
+      if (!r.ok) return reply.code(409).send({ error: { code: r.reason, message: `Not sent: ${r.reason}`, detail: r.detail } })
+      return { data: r }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/execution/arm-auto', async (request, reply) => {
+    try {
+      const planId = String(request.body?.planId ?? '')
+      if (!planId) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'planId is required' } })
+      const r = await armAuto(prisma, { userId: userId(request), eventId: planId, on: request.body?.on !== false })
+      return { data: { planId, mode: r.current.mode, planVersion: r.current.version, changed: r.changed } }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/execution/pause', async (request) => {
+    const s = await pauseExecution(prisma, { userId: userId(request) })
+    return { data: { paused: true, pausedAt: s.pausedAt } }
+  })
+  fastify.post('/execution/resume', async (request) => {
+    await resumeExecution(prisma, { userId: userId(request) })
+    return { data: { paused: false } }
   })
 
   fastify.get('/brief', async (request, reply) => {

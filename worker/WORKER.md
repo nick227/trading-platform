@@ -15,6 +15,7 @@ The worker is a long-running Node.js process that sits beside the API server. It
 >   - Paper accounts only. A live account syncs only for user ids listed in `V2_BROKER_LIVE_READ_USER_IDS` (off by default). Connection rows made before Slice 1 are `syncStatus='legacy'` and never sync until the user connects again.
 >   - Missing-stop alerts are `AlertFire` rows (`feed='broker'`, kinds `no_stop` / `stop_removed` / `no_stop_reminder`), delivered by the same alert dispatcher (started here if `ALERT_DISPATCH_ENABLED` didn't already).
 >   - Check it with `WorkerStatus.health.v2BrokerSync` (`started` / `disabled`) and `v2BrokerSyncStats`.
+> - **SHADOW execution (Slice 2A)**: `worker/src/v2/executionLoop.js` runs only with `V2_EXECUTION_ENABLED=true` **and** `V2_EXECUTION_MODE=shadow`. Any other value, including `paper` and `live`, leaves it off. It turns `trigger` alerts on blocks armed for `auto_buy` into `BrokerOrder` rows (`mode=shadow`, "Shadow · not sent"), and releases expired shadow budget reservations. It never calls a broker and opens no socket. Check `WorkerStatus.health.v2Execution` (`off` / `shadow`) and `v2ExecutionStats`.
 > - **How to check in prod:** `WorkerStatus.health.v2LiveFeed` should read `started`.
 
 ---
@@ -570,6 +571,8 @@ That's the complete surface area for a new rule. The worker picks it up on the n
 | `DATABASE_URL` | Yes | — | MySQL connection string (`mysql://user:pass@host:3306/db`) |
 | `ALLOW_LIVE_TRADING` | No | `false` | Set to `true` to allow non-paper Alpaca accounts |
 | `V2_BROKER_SYNC_ENABLED` | No | `false` | Starts the CadenceDesk read-only broker sync loop |
+| `V2_EXECUTION_ENABLED` | No | unset | Master arm for v2 execution. Unset = off whatever the mode says. Set the same value on api and worker |
+| `V2_EXECUTION_MODE` | No | `off` | `off` \| `shadow`. Slice 2A has no submitting adapter: `paper` is refused (treated as off) and `live` always is |
 | `V2_BROKER_LIVE_READ_USER_IDS` | No | — | Comma-separated user ids allowed to sync a live Alpaca account (read-only). Empty = paper only. Needed on api and worker |
 | `ENGINE_URL` | For research bots | `http://localhost:8090` | Alpha Engine internal read API (same value as the API server) |
 | `INTERNAL_READ_KEY` | For research bots | — | Alpha Engine internal key (same value as the API server). Without it research bots fail closed (`research_unavailable`) |

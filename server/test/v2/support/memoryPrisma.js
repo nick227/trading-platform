@@ -20,12 +20,18 @@ function matches(row, where = {}) {
   })
 }
 
+// Prisma's { increment: n } update operator.
+function apply(row, data) {
+  for (const [k, v] of Object.entries(data)) row[k] = v && typeof v === 'object' && 'increment' in v ? (row[k] ?? 0) + v.increment : v
+  return row
+}
+
 function table(rows, prefix, { defaults = {}, key = null } = {}) {
   const t = {
     rows,
     async findUnique({ where }) {
       if (key) { const k = key.every((f) => f in where) ? where : Object.values(where)[0]; return rows.find((r) => key.every((f) => r[f] === k[f])) ?? null }
-      return rows.find((r) => r.id === where.id) ?? null
+      return rows.find((r) => (where.id != null ? r.id === where.id : matches(r, where))) ?? null
     },
     async findFirst({ where, orderBy }) { return (await t.findMany({ where, orderBy }))[0] ?? null },
     async findMany({ where, orderBy, take } = {}) {
@@ -37,7 +43,11 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
       const row = { id: id(prefix), createdAt: new Date(), updatedAt: new Date(), ...defaults, ...data }
       rows.push(row); return row
     },
-    async update({ where, data }) { const r = key && key.every((f) => f in where) ? rows.find((x) => key.every((f) => x[f] === where[f])) : rows.find((x) => x.id === where.id); Object.assign(r, data, { updatedAt: new Date() }); return r },
+    async update({ where, data }) {
+      const r = key && key.every((f) => f in where) ? rows.find((x) => key.every((f) => x[f] === where[f])) : rows.find((x) => (where.id != null ? x.id === where.id : matches(x, where)))
+      if (!r) throw Object.assign(new Error('Record to update not found'), { code: 'P2025' })
+      apply(r, data); r.updatedAt = new Date(); return r
+    },
     async updateMany({ where, data }) { const hit = rows.filter((r) => matches(r, where)); hit.forEach((r) => Object.assign(r, data)); return { count: hit.length } },
     async createMany({ data }) { for (const d of data) await t.create({ data: d }); return { count: data.length } },
     async count({ where }) { return rows.filter((r) => matches(r, where)).length },
@@ -45,7 +55,7 @@ function table(rows, prefix, { defaults = {}, key = null } = {}) {
     async delete({ where }) { const i = rows.findIndex((r) => r.id === where.id); return rows.splice(i, 1)[0] },
     async upsert({ where, create, update }) {
       const found = await t.findUnique({ where })
-      if (found) { Object.assign(found, update); return found }
+      if (found) { apply(found, update); return found }
       return t.create({ data: create })
     },
   }
@@ -71,7 +81,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     async findUnique(args) { const e = await events.findUnique(args); return e && withVersions(e, args.include) },
     async findMany(args = {}) { return (await events.findMany(args)).map((e) => withVersions(e, args.include)) },
   }
-  return {
+  const db = {
     setupPrediction: table(predictions, 'pred'),
     calendarEvent,
     calendarEventVersion: versions,
@@ -99,5 +109,13 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     userPreference: table([], 'pref', { key: ['userId'] }),
     sessionRitual: table([], 'rit', { key: ['userId', 'session'], defaults: { sitOutBandsPlaced: false, riskOverrideCents: null, limitsConfirmedAt: null, sessionNote: null } }),
     userWatchlistItem: table([], 'wl'),
+    user: table([], 'usr'),
+    // Slice 2A execution ledger.
+    brokerOrder: table([], 'bord', { defaults: { brokerOrderId: null, filledQty: 0, reservedRiskCents: 0, reservationReleasedAt: null, releaseReason: null,
+      submitAttemptedAt: null, lastBrokerSyncAt: null, rejectReason: null, limitPrice: null, stopPrice: null, targetPrice: null, request: null, parentClientOrderId: null } }),
+    userExecutionState: table([], 'ues', { key: ['userId'], defaults: { optedInAt: null, pausedAt: null, flattenGeneration: 0, lockVersion: 0 } }),
   }
+  // No isolation here; withUserLock serializes per user in-process, and that is what the race tests exercise.
+  db.$transaction = async (fn) => fn(db)
+  return db
 }
