@@ -222,11 +222,19 @@ export function createAlertDispatcher({
     return finish(id, result, 'failed')
   }
 
+  const fireEvent = (fire) => prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+
+  /** Sends one message to the chosen push devices and webhooks, then logs the dispatch. */
+  async function deliver(fire, subs, hooks, message) {
+    await Promise.all([...subs.map((x) => toPush(fire, x, message)), ...hooks.map((h) => toWebhook(fire, h, message))])
+    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: hooks.length }, 'v2_alert_dispatched')
+  }
+
   async function handle(fire) {
     if (fire.kind === COOLDOWN_KIND) return handleCooldown(fire)
     if (GUARD_KINDS.includes(fire.kind)) return handleGuard(fire)
     if (!DISPATCH_KINDS.includes(fire.kind)) { stats.skipped += 1; return }
-    const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+    const event = await fireEvent(fire)
     if (!event?.userId) { stats.skipped += 1; return }
     if (fire.kind === 'stale_feed') {
       const last = lastStale.get(event.userId)
@@ -242,8 +250,7 @@ export function createAlertDispatcher({
     const wanted = hooks.filter((h) => Array.isArray(h.eventKinds) && h.eventKinds.includes(fire.kind))
     if (!subs.length && !wanted.length) return
     const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl })
-    await Promise.all([...subs.map((s) => toPush(fire, s, message)), ...wanted.map((h) => toWebhook(fire, h, message))])
-    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: wanted.length }, 'v2_alert_dispatched')
+    await deliver(fire, subs, wanted, message)
   }
 
   /**
@@ -251,7 +258,7 @@ export function createAlertDispatcher({
    * alerts ('stop' in their kinds, or the guard kind itself). The guard itself limits it to 1 alert + 1 reminder.
    */
   async function handleGuard(fire) {
-    const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+    const event = await fireEvent(fire)
     if (!event?.userId) { stats.skipped += 1; return }
     const [version, guard, subs, hooks] = await Promise.all([
       fire.versionId ? prisma.calendarEventVersion.findUnique({ where: { id: fire.versionId } }) : null,
@@ -262,13 +269,12 @@ export function createAlertDispatcher({
     const wanted = hooks.filter((h) => Array.isArray(h.eventKinds) && (h.eventKinds.includes('stop') || h.eventKinds.includes(fire.kind)))
     if (!subs.length && !wanted.length) return
     const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl, guard })
-    await Promise.all([...subs.map((x) => toPush(fire, x, message)), ...wanted.map((h) => toWebhook(fire, h, message))])
-    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: wanted.length }, 'v2_alert_dispatched')
+    await deliver(fire, subs, wanted, message)
   }
 
   /** "Step-back over": opt-in, so it goes to every active channel of a user who turned it on, and nowhere else. */
   async function handleCooldown(fire) {
-    const event = await prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+    const event = await fireEvent(fire)
     if (!event?.userId || !(await cooldownAlertsOn(event.userId))) { stats.skipped += 1; return }
     const [subs, hooks] = await Promise.all([
       prisma.pushSubscription.findMany({ where: { userId: event.userId, active: true } }),
@@ -276,8 +282,7 @@ export function createAlertDispatcher({
     ])
     if (!subs.length && !hooks.length) return
     const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version: null, appUrl })
-    await Promise.all([...subs.map((x) => toPush(fire, x, message)), ...hooks.map((h) => toWebhook(fire, h, message))])
-    log.info?.({ alertFireId: fire.id, kind: fire.kind, push: subs.length, webhooks: hooks.length }, 'v2_alert_dispatched')
+    await deliver(fire, subs, hooks, message)
   }
 
   async function cooldownAlertsOn(userId) {

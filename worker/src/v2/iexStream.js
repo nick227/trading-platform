@@ -72,7 +72,10 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   }
 
   async function queue(symbol, part, value) {
-    pending.set(symbol, { ...(pending.get(symbol) ?? {}), [part]: value })
+    // One mutable slot per symbol (flushTrade removes it before its write), not a new object per message.
+    const slot = pending.get(symbol)
+    if (slot) slot[part] = value
+    else pending.set(symbol, { [part]: value })
     const last = lastWrite.get(symbol) ?? 0
     if (now().getTime() - last >= STATE_WRITE_MS) await flushTrade(symbol)
     else scheduleFlush()
@@ -94,8 +97,9 @@ export function createIexStream({ prisma, credentials, WebSocketImpl = globalThi
   async function onTrade(m) {
     if (!current.has(m.S)) return // unsubscribed a moment ago
     health.trades += 1
-    observe({ symbol: m.S, kind: 'trade', price: m.p, at: new Date(m.t) })
-    await queue(m.S, 'trade', { price: m.p, at: new Date(m.t) })
+    const at = new Date(m.t)
+    observe({ symbol: m.S, kind: 'trade', price: m.p, at })
+    await queue(m.S, 'trade', { price: m.p, at })
   }
 
   // Top of book for SHADOW / execution gates (spread cap, no-chase limit). Not an observation: alerts stay on trades.

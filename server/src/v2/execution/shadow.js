@@ -10,6 +10,7 @@ import { computeRiskBudget, RISK_DEFAULTS } from '../risk.js'
 import { rebuildDay } from '../fills.js'
 import { loadRiskProfile } from '../settings.js'
 import { simulationSession, simulationSessionDateAt } from '../../execution/simulation/calendar.js'
+import { groupBy } from '../group.js'
 
 export class ExecutionRefusal extends Error {
   constructor(reason, detail = {}) { super(reason); this.code = reason; this.reason = reason; this.detail = detail }
@@ -84,7 +85,8 @@ async function openTradeRiskCents(tx, { userId, session, profile, day }) {
   const events = await tx.calendarEvent.findMany({ where: { userId, session, kind: 'trade', state: 'in_trade' }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
   if (!events.length) return 0
   const fills = await tx.tradeFill.findMany({ where: { eventId: { in: events.map((e) => e.id) }, supersededById: null }, orderBy: { filledAt: 'asc' } })
-  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: fills.filter((f) => f.eventId === e.id).map((f) => ({ ...f, price: Number(f.price), qty: Number(f.qty) })) }))
+  const fillsByEvent = groupBy(fills, 'eventId')
+  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: (fillsByEvent.get(e.id) ?? []).map((f) => ({ ...f, price: Number(f.price), qty: Number(f.qty) })) }))
   return computeRiskBudget({ profile, day, events: shaped }).openTradeRiskCents
 }
 

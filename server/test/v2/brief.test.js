@@ -124,8 +124,8 @@ describe('journal', () => {
     const db = memoryPrisma({ predictions: [{ ...PD }] })
     db.calendarEvent.rows.push({ id: 'e1', userId: 'u1', session: '2026-12-18', symbol: 'NVDA', predictionId: PD.id, checkIn: 'moved_stop' })
     db.tradeFill.rows.push(
-      { id: 'f1', userId: 'u1', eventId: 'e1', side: 'buy', price: 141.8, qty: 50, filledAt: new Date('2026-12-18T16:00:00Z') },
-      { id: 'f2', userId: 'u1', eventId: 'e1', side: 'sell', price: 139.8, qty: 50, filledAt: new Date('2026-12-18T16:40:00Z') })
+      { id: 'f1', userId: 'u1', eventId: 'e1', side: 'buy', price: 141.8, qty: 50, supersededById: null, filledAt: new Date('2026-12-18T16:00:00Z') },
+      { id: 'f2', userId: 'u1', eventId: 'e1', side: 'sell', price: 139.8, qty: 50, supersededById: null, filledAt: new Date('2026-12-18T16:40:00Z') })
     const j = await loadJournal(db, { userId: 'u1', now: new Date('2026-12-21T14:00:00Z') })
     expect(j).toEqual([{ session: '2026-12-18', symbol: 'NVDA', setupId: 'pd_reclaim', pnlCents: -10_000, checkIn: 'moved_stop', soldAt: new Date('2026-12-18T16:40:00Z') }])
   })
