@@ -20,40 +20,9 @@
   max-width: 640px;
 }
 
-.cd-shell .cd-home-steps {
-  list-style: none;
-  margin: 0;
-  padding: 0;
-  max-width: 560px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cd-home-steps li {
-  display: grid;
-  grid-template-columns: 4.5rem 1fr;
-  gap: var(--space-3);
-  line-height: 1.5;
-}
-
-.cd-home-steps strong {
-  font-weight: 600;
-  color: var(--text-primary);
-}
-
-.cd-home-steps span {
-  color: var(--text-muted);
-}
-
 @media (max-width: 768px) {
   .cd-home-main {
     min-height: auto;
     align-items: flex-start;
-  }
-
-  .cd-home-steps li {
-    grid-template-columns: 1fr;
-    gap: var(--space-1);
   }
 }

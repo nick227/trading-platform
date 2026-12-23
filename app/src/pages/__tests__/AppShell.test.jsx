@@ -97,7 +97,7 @@ describe('CadenceDesk app shell polish utilities', () => {
 })
 
 describe('CadenceDesk app shell', () => {
-  it('renders the one-page homepage: brand, three steps, skip link, theme sync, no extra tabs', async () => {
+  it('renders the one-page homepage: brand, skip link, theme sync, no extra tabs', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     const { unmount } = renderAt('/')
     expect(await screen.findByRole('heading', { name: `${BRAND.name} recommends day trades and helps you plan, watch, and review them.` })).toBeInTheDocument()
@@ -106,7 +106,6 @@ describe('CadenceDesk app shell', () => {
       expect(document.title).toBe(BRAND.name)
     })
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content')
-    for (const step of ['Plan', 'Watch', 'Review']) expect(screen.getByText(step)).toBeInTheDocument()
     expect(screen.getByText('Free during the beta.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: BRAND.name })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
