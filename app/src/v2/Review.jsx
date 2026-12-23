@@ -88,7 +88,7 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
             <thead><tr><th /><th>Planned</th><th>Got</th><th>Per share</th><th>Cost</th></tr></thead>
             <tbody>
               <SlipRow label="Entry" s={s.entry} worseWord="worse" />
-              {s.exit ? <SlipRow label={s.exitKind === 'goal' ? 'Goal' : 'Get-out'} s={s.exit} worseWord="worse" />
+              {s.exit ? <SlipRow label={s.exitKind === 'goal' ? 'Target' : 'Stop'} s={s.exit} worseWord="worse" />
                 : <tr><th scope="row">Exit</th><td colSpan={4} className="muted">By hand at {px(rv.sell)} — no planned exit price to compare</td></tr>}
             </tbody>
           </table>

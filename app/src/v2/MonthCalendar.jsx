@@ -12,6 +12,7 @@ export function MonthCalendar({ month, data, error, selected, onPick, onMonth, d
   const first = new Date(`${month}-01T12:00:00Z`).getUTCDay() // 0 = Sunday
   const lead = (first + 6) % 7 // Monday-first
   const days = data?.days ?? []
+  const hasGradedDays = days.some((d) => (d.processState && !['inactive', 'future_planned'].includes(d.processState)) || d.realizedPnlCents != null || d.trades > 0)
   const focusIdx = Math.max(0, days.findIndex((d) => d.date === selected))
   const onDayKeyDown = (e, idx) => {
     if (!days.length) return
@@ -55,16 +56,20 @@ export function MonthCalendar({ month, data, error, selected, onPick, onMonth, d
           )
         })}
       </div>
-      <div className="dot-mode" role="group" aria-label="Calendar dots">
-        {[['process', 'Process'], ['pnl', 'P&L']].map(([k, t]) => (
-          <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}>{t}</button>
-        ))}
-      </div>
-      <div className="month-legend" aria-label="Legend">
-        {mode === 'pnl'
-          ? <><span><i className="dot up" /> Up</span><span><i className="dot down" /> Down</span><span><i className="dot hollow" /> Ideas only</span></>
-          : <><span><i className="dot p-clean" /> Clean</span><span><i className="dot p-slip" /> Minor slip</span><span><i className="dot p-break" /> Rule break</span><span><i className="dot p-wait" /> Waited</span></>}
-      </div>
+      {hasGradedDays && (
+        <>
+          <div className="dot-mode" role="group" aria-label="Calendar dots">
+            {[['process', 'Discipline'], ['pnl', 'P&L']].map(([k, t]) => (
+              <button key={k} type="button" aria-pressed={mode === k} onClick={() => setMode(k)}>{t}</button>
+            ))}
+          </div>
+          <div className="month-legend" aria-label="Legend">
+            {mode === 'pnl'
+              ? <><span><i className="dot up" /> Up</span><span><i className="dot down" /> Down</span><span><i className="dot hollow" /> Ideas only</span></>
+              : <><span><i className="dot p-clean" /> Clean</span><span><i className="dot p-slip" /> Minor slip</span><span><i className="dot p-break" /> Rule break</span><span><i className="dot p-wait" /> Skipped</span></>}
+          </div>
+        </>
+      )}
     </section>
   )
 }

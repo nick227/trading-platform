@@ -16,12 +16,19 @@ const money = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
 function Claims({ claims }) {
   if (!claims?.length) return null
+  const hasOpinion = claims.some((c) => c.source === 'opinion')
   return (
-    <ul className="ai-claims">
-      {claims.map((c, i) => (
-        <li key={i}><span className={`src src-${c.source}`}>{sourceLabel(c.source)}</span><span>{c.text}</span></li>
-      ))}
-    </ul>
+    <>
+      <ul className="ai-claims">
+        {claims.map((c, i) => (
+          <li key={i}>
+            {c.source !== 'opinion' && <span className={`src src-${c.source}`}>{sourceLabel(c.source)}</span>}
+            <span>{c.text}</span>
+          </li>
+        ))}
+      </ul>
+      {hasOpinion && <p className="muted tiny ai-opinion-note">Suggestion only — not backtested</p>}
+    </>
   )
 }
 
@@ -39,37 +46,38 @@ function StanceCard({ u, label }) {
   )
 }
 
-function ProposalCard({ p, turnId, riskLimitCents, onPreview, previewing, onDecided, enabled }) {
+function ProposalCard({ p, turnId, onPreview, previewing, onDecided, enabled }) {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
-  const limitCents = p.risk_limit_cents ?? riskLimitCents
   const decide = async (decision) => {
     setBusy(true); setError(null)
     try { await postV2(`/v2/ai/turns/${turnId}/proposal`, { decision }); await onDecided?.() } catch (e) { setError(e.message) } finally { setBusy(false) }
   }
-  const rows = [['Buy', 'entry'], ['Get out', 'stop'], ['Goal', 'goal']]
+  const diffs = [['entry', 'Move entry'], ['stop', 'Move stop'], ['goal', 'Move target']]
+    .filter(([k]) => p.before[k] !== p.after[k])
+    .map(([k, verb]) => `${verb} ${money(p.before[k])} → ${money(p.after[k])}`)
+  if (p.after.window_end_ct) {
+    diffs.push(`Window end → ${p.after.window_end_ct}`)
+  }
+  const headline = `${p.symbol} · ${diffs.length ? diffs.join(' · ') : 'Proposed update'}`
+  const riskValue = Number(p.risk_dollars)
+  const impactText = Number.isFinite(riskValue)
+    ? `${p.shares} shares · $${riskValue.toFixed(2)} risk`
+    : `${p.shares} shares`
   return (
-    <div className="ai-card proposal">
-      <div className="ai-card-head"><strong>Proposed change · {p.symbol}</strong><span className="badge pill-idea">AI-proposed</span></div>
-      <table className="diff">
-        <thead><tr><th /><th>Before</th><th>After</th></tr></thead>
-        <tbody>
-          {rows.map(([label, k]) => {
-            const changed = p.before[k] !== p.after[k]
-            return <tr key={k} className={changed ? 'changed' : ''}><td>{label}</td><td>{money(p.before[k])}</td><td>{money(p.after[k])}</td></tr>
-          })}
-          {p.after.window_end_ct && <tr className="changed"><td>Window ends</td><td>{p.before.window_ct?.split('–')[1] ?? '—'}</td><td>{p.after.window_end_ct}</td></tr>}
-        </tbody>
-      </table>
-      <p className="small">Re-checked with your risk math: {p.shares} shares, still risks ${Number(p.risk_dollars).toFixed(2)}{limitCents != null ? ` (limit ${dollars(limitCents)})` : ''}.</p>
-      <Claims claims={[p.reason]} />
+    <div className="ai-card proposal proposal-compact">
+      <p className="proposal-line1"><strong>{headline}</strong></p>
+      <p className="proposal-line2 muted small tabular-nums">{impactText}</p>
       {p.status === 'pending' ? (
         <div className="ai-actions">
-          <button type="button" className={`btn outline small${previewing ? ' on' : ''}`} onClick={() => onPreview(previewing ? null : p)}>{previewing ? 'Hide preview' : 'Preview on grid'}</button>
+          <button type="button" className={`btn outline small${previewing ? ' on' : ''}`} onClick={() => onPreview(previewing ? null : p)}>{previewing ? 'Hide preview' : 'Preview'}</button>
           <button type="button" className="btn primary small" disabled={busy || !enabled} onClick={() => decide('apply')}>Apply</button>
-          <button type="button" className="btn ghost small" disabled={busy || !enabled} onClick={() => decide('ignore')}>Ignore</button>
+          <button type="button" className="btn ghost small" disabled={busy || !enabled} onClick={() => decide('ignore')}>Dismiss</button>
         </div>
-      ) : <p className="muted small">{p.status === 'applied' ? 'Applied — saved as a new version (AI-proposed, you approved).' : 'Ignored.'}</p>}
+      ) : (
+        <p className="muted small proposal-status">{p.status === 'applied' ? 'Applied' : 'Dismissed'}</p>
+      )}
+      <p className="muted tiny ai-opinion-note">Suggestion only — not backtested</p>
       {error && <p className="error small" role="alert">{error}</p>}
     </div>
   )
@@ -104,12 +112,12 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   const r = t.reply ?? {}
   return (
     <li className="ai-turn">
-      <div className="ai-user">{t.action === 'desk_view' ? 'Desk view, please.' : t.message}</div>
+      <div className="ai-user">{t.action === 'desk_view' ? 'Review today’s plan' : t.message}</div>
       <div className="ai-reply">
         <Claims claims={r.claims} />
         {r.impact && <ImpactCard impact={r.impact} />}
         {(r.stance_updates ?? []).map((u) => <StanceCard key={u.idea_id} u={u} label={labelFor(day, u.idea_id)} />)}
-        {r.proposal && <ProposalCard p={r.proposal} turnId={t.id} riskLimitCents={day?.risk?.riskPerTradeCents ?? null} onPreview={onPreview} previewing={preview?.turnId === t.id} enabled={enabled}
+        {r.proposal && <ProposalCard p={r.proposal} turnId={t.id} onPreview={onPreview} previewing={preview?.turnId === t.id} enabled={enabled}
           onDecided={async () => { onPreview(null); await Promise.all([onReload(), onChanged()]) }} />}
         {(r.removed?.length ?? 0) > 0 && <p className="muted tiny">{r.removed.length} statement{r.removed.length > 1 ? 's' : ''} removed — {r.removed.length > 1 ? 'they' : 'it'} used a number that is not present in {BRAND.name}’s data.</p>}
       </div>
@@ -117,7 +125,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function AskAiPanel({ selected = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
+export function AskAiPanel({ selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const th = usePolling(session ? '/v2/ai/thread' : null, { session }, 0)
   const [text, setText] = useState('')
@@ -125,8 +133,6 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
   const [error, setError] = useState(null)
   const listRef = useRef(null)
   const enabled = Boolean(usage.data?.enabled)
-  const spent = usage.data?.spentCents ?? 0
-  const cap = usage.data?.budgetCents ?? 2500
   const ideaId = selectedIdeaId(selected)
   const turns = th.data?.turns ?? []
 
@@ -134,7 +140,7 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
 
   async function send({ message = '', action = 'chat', selectedId = ideaId }) {
     if (!enabled || sending) return
-    setSending(action === 'desk_view' ? 'Desk view, please.' : message); setError(null)
+    setSending(action === 'desk_view' ? 'Review today’s plan' : message); setError(null)
     try {
       await postV2('/v2/ai/turn', { session, message, action, selectedId })
       setText('')
@@ -183,7 +189,7 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
             {expanded ? '⤡ Dock' : '⤢ Expand'}
           </button>
         </div>
-        <span className="muted small guardrail">Proposals only · never touches watching or open trades · ${(spent / 100).toFixed(2)} / ${cap / 100} this month</span>
+        <span className="muted small guardrail">Suggests edits · never trades</span>
       </div>
       {expanded && (
         <div className="ai-context" aria-label="Context">
@@ -194,13 +200,13 @@ export function AskAiPanel({ selected = null, day = null, session = null, expand
         </div>
       )}
       <div className="ai-body" ref={listRef}>
-        {!enabled && !usage.loading && <p className="muted small">Ask AI is off right now. When it’s on, suggestions come back as Before → After cards you can preview on the calendar, then Apply or Ignore.</p>}
+        {!enabled && !usage.loading && <p className="muted small">Ask AI is off right now.</p>}
         {turns.length > 0 && <ol className="ai-thread">{turns.map((t) => <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />)}</ol>}
         {sending && <p className="ai-user pending">{sending}</p>}
         {sending && <p className="muted small" role="status">Reading the plan and checking the numbers…</p>}
         <div className="starters">
-          <button type="button" className="starter strong" disabled={!enabled || Boolean(sending)} onClick={() => send({ action: 'desk_view' })}>Get the desk view</button>
-          {starterPrompts(selected).map((t) => (
+          <button type="button" className="starter strong" disabled={!enabled || Boolean(sending)} onClick={() => send({ action: 'desk_view' })}>Review today’s plan</button>
+          {starterPrompts(selected, activeTicker).map((t) => (
             <button key={t} type="button" className="starter" disabled={!enabled || Boolean(sending)} onClick={() => starter(t)}>{t}</button>
           ))}
         </div>

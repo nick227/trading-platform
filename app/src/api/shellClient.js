@@ -86,6 +86,7 @@ export const deleteAccount = (payload) => call(
 
 // Billing
 export const getBillingSummary = () => call(() => get('/billing/summary'), 'Could not load billing summary.')
+export const getV2AiUsage = () => call(() => get('/v2/ai/usage'), 'Could not load AI usage.')
 export const saveMarketDataAttestation = (attestation) => call(() => put('/billing/attestation', { attestation }), 'Could not save subscriber status.')
 export const createCheckoutSession = () => call(() => post('/billing/checkout', {}), 'Could not open checkout.')
 export const createBillingPortal = () => call(() => post('/billing/portal', {}), 'Could not open billing portal.')

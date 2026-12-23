@@ -44,15 +44,15 @@ const DAY = {
 }
 
 describe('blocks', () => {
-  it('writes blocks as plain sentences', () => {
+  it('writes compact time-anchored blocks without share or risk prose', () => {
     const { blocks, rule } = buildBlocks(DAY)
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
     expect(by['idea:p1']).toMatchObject({ kind: 'idea', badge: 'Idea', start: 8 * 60 + 35, windowEnd: 9 * 60 + 30,
-      title: 'NVDA · Morning breakout: buy a push above the first 5-minute high', subtitle: '8:35 – 9:30 AM · Risk $100 · level set at 8:35 AM' })
-    expect(by['idea:p2']).toMatchObject({ title: 'SPY · Watch for a move back above today’s average price', subtitle: '9 AM – 1:30 PM' })
-    expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Watching',
-      title: 'Watching AMD for a push above $164.20', subtitle: '10 – 11 AM · Starts 10 AM · Risk $99 to make $198' })
-    expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window', 'status', 'money'])
+      title: 'NVDA · Morning Breakout', subtitle: '8:35 – 9:30 AM' })
+    expect(by['idea:p2']).toMatchObject({ title: 'SPY · Back Above Today’s Avg Price', subtitle: '9 AM – 1:30 PM' })
+    expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Armed',
+      title: 'AMD · Buy @ $164.20', subtitle: '10 – 11 AM' })
+    expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window'])
     expect(rule).toMatchObject({ title: '2:55 PM · Close-out time', subtitle: 'Sell anything you bought for today’s ideas — we don’t hold overnight', start: 14 * 60 + 55 })
   })
   it('shows an idea once when a trade was planned from it, and lays cards out by their visual height', () => {
@@ -62,11 +62,11 @@ describe('blocks', () => {
     expect(blocks.every((b) => b.lanes === 1)).toBe(true) // 8:35, 9:00, 10:00 do not collide at 20 min tall
   })
 
-  it('shows the level and the money once a breakout level exists', () => {
+  it('shows the entry price once a breakout level exists', () => {
     const day = { ...DAY, now: '2026-12-21T14:40:00.000Z', risk: { ...DAY.risk, riskPerTradeCents: 10000 },
       plan: { published: true, predictions: [{ ...DAY.plan.predictions[0], rules: { entry: 138.4, stop: 136.9, goal: 141.4 } }] } }
     expect(buildBlocks(day).blocks.find((b) => b.id === 'idea:p1')).toMatchObject({
-      title: 'NVDA · Watch for a push above the first 5-minute high, $138.40', subtitle: '8:35 – 9:30 AM · Risk $99 to make $198' })
+      title: 'NVDA · Buy @ $138.40', subtitle: '8:35 – 9:30 AM' })
   })
 
   it('filters by stock and keeps the rule', () => {
@@ -97,8 +97,8 @@ describe('blocks', () => {
 describe('sizing and evidence copy', () => {
   it('sizes a long trade to the $ risk', () => {
     expect(sizeLong({ entry: 138.4, stop: 136.9, goal: 141.4, riskCents: 10000 })).toMatchObject({ qty: 66, sentence: 'Risk $99 to make $198 · 66 shares' })
-    expect(sizeLong({ entry: 10, stop: 11, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Get out price must be below the buy price' })
-    expect(sizeLong({ entry: 500, stop: 1, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Get out price is too far away for the risk per trade' })
+    expect(sizeLong({ entry: 10, stop: 11, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Stop must be below entry' })
+    expect(sizeLong({ entry: 500, stop: 1, riskCents: 10000 })).toMatchObject({ ok: false, sentence: 'Stop is too far from entry for your risk per trade' })
     expect(sizeLong({ riskCents: 10000 })).toBeNull()
   })
   it('never shows a win rate without its count and label', () => {
@@ -108,7 +108,7 @@ describe('sizing and evidence copy', () => {
     expect(evidenceSentence(null)).toBe('No track record yet')
   })
   it('words the budget pill and lockouts', () => {
-    expect(budgetText({ locked: false, lossBudgetLeftCents: 15000, tradesLeft: 2 })).toBe('Budget left: $150 · 2 trades left')
+    expect(budgetText({ locked: false, lossBudgetLeftCents: 15000, tradesLeft: 2 })).toBe('$150 left · 2 trades')
     expect(budgetText({ locked: true, lockReason: 'daily_loss' })).toBe('Done for today — loss budget used')
     expect(budgetText({ locked: true, lockReason: 'consecutive_losses', maxConsecutiveLosses: 2 })).toBe('Done for today — 2 losses in a row')
   })

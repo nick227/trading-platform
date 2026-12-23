@@ -68,6 +68,18 @@ export function shiftDay(session, delta) {
   return new Date(Date.parse(`${session}T12:00:00Z`) + delta * 86_400_000).toISOString().slice(0, 10)
 }
 
+/** Next weekday (Mon–Fri) after `session` for planning tomorrow's session after hours. */
+export function nextTradingDay(session) {
+  if (!session) return null
+  let next = shiftDay(session, 1)
+  let dow = new Date(`${next}T12:00:00Z`).getUTCDay()
+  while (dow === 0 || dow === 6) {
+    next = shiftDay(next, 1)
+    dow = new Date(`${next}T12:00:00Z`).getUTCDay()
+  }
+  return next
+}
+
 /** Assign overlapping [start, end) items to side-by-side lanes. Returns items with lane and lanes. */
 export function layoutLanes(items) {
   const sorted = [...items].sort((a, b) => a.start - b.start || a.end - b.end)
