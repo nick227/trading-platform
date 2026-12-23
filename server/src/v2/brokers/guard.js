@@ -80,3 +80,22 @@ export function guardBanner({ symbol, qty, protection, stopPrice = null, planSto
     default: return null
   }
 }
+
+/** Builds a clean stop-order ticket for thinkorswim / Schwab (or any broker) from an open position. Shared by the
+ * desk banner and the Partner missing-stop card; the app imports it, so this file stays free of server-only imports. */
+export function stopOrderTicket(position) {
+  const absQty = Math.abs(Number(position?.qty ?? 0))
+  if (!position?.symbol || !(absQty > 0)) return null
+  const covered = Math.max(0, Number(position.coveredQty ?? 0))
+  const shares = position.protection === 'partial' && covered < absQty
+    ? Math.max(1, Math.round((absQty - covered) * 1000) / 1000)
+    : absQty
+  const side = position.short ? 'BUY TO COVER' : 'SELL'
+  const sym = String(position.symbol).toUpperCase()
+  const stopPx = position.planStop != null && Number.isFinite(Number(position.planStop))
+    ? Number(position.planStop)
+    : null
+  return stopPx != null
+    ? `${side} ${shares} ${sym} @ $${stopPx.toFixed(2)} STOP DAY`
+    : `${side} ${shares} ${sym} STOP DAY`
+}

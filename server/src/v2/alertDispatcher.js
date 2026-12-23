@@ -11,7 +11,8 @@
  */
 import { alertSentence, orderTicket } from './explain.js'
 import { DISPATCH_KINDS, PUSH_KINDS, webhookTarget } from './alertChannels.js'
-import { GUARD_KINDS, guardBanner } from './brokers/guard.js'
+import { GUARD_KINDS } from './brokers/guard.js'
+import { stopGuardText } from './deskTemplates.js'
 
 export const REQUEST_TIMEOUT_MS = 4_000
 export const RETRY_DELAYS_MS = Object.freeze([1_000, 3_000])
@@ -110,10 +111,12 @@ export function alertMessage(fire, { symbol, session, version, appUrl, guard = n
   } else if (fire.kind === 'stale_feed') {
     lines.push('Price alerts are paused until live prices return.')
   } else if (GUARD_KINDS.includes(fire.kind)) {
-    // Missing-stop guard (Slice 1): what the broker shows, and that the desk can't place the order for you.
-    const line = guard ? guardBanner({ symbol, qty: guard.qty, protection: guard.protection, stopPrice: guard.stopPrice, planStop: version?.stopPrice ?? null, short: Number(guard.qty) < 0 }) : null
-    if (line) lines.push(line)
-    lines.push('CadenceDesk only reads your account: add the stop at your broker, or mark a mental stop on the desk.')
+    // Missing-stop guard (Slice 1): the same sentences as the Partner feed's card (deskTemplates.stopGuardText).
+    const short = guard ? Number(guard.qty) < 0 : false
+    lines.push(guard
+      ? stopGuardText({ symbol, qty: guard.qty, short, protection: guard.protection, coveredQty: Number(guard.coveredQty ?? 0),
+        stopPrice: guard.stopPrice == null ? null : Number(guard.stopPrice), planStop: short || version?.stopPrice == null ? null : Number(version.stopPrice) })
+      : 'The desk only reads your account, so add the stop at your broker or confirm that you are watching the price yourself.')
   } else if (fire.kind === 'cooldown_ended') {
     lines.push(`Your pause after the ${symbol} loss ended at ${timeCT(fire.firedAt)}. Check your plan before the next trade.`)
   }

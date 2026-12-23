@@ -2558,17 +2558,18 @@ model UserExecutionState {
   updatedAt         DateTime  @updatedAt @db.DateTime(3)
 }
 
-// Partner panel system messages (welcome, getting-started checklist, canned answers). Written from
-// server/src/v2/deskTemplates.js, never by a model; Ask AI turns stay in AiDeskTurn. session null = account-wide.
+// Partner panel messages (welcome, getting-started checklist, canned answers, desk events). Written from
+// server/src/v2/deskTemplates.js and deskEvents.js, never by a model; Ask AI turns stay in AiDeskTurn. session null = account-wide.
 model DeskMessage {
   id          String    @id @default(cuid()) @db.VarChar(191)
   userId      String    @db.VarChar(191)
-  kind        String    @default("system") @db.VarChar(16) // system (S2 adds event messages)
-  templateKey String    @db.VarChar(64) // welcome | getting_started | qa.<key>
-  dedupeKey   String    @db.VarChar(128) // welcome:v1, getting_started:v1, qa:<key>:<session>
+  kind        String    @default("system") @db.VarChar(16) // system | event (deskEvents.js)
+  templateKey String    @db.VarChar(64) // welcome | getting_started | qa.<key> | market_open | stop_guard | loss_lock | schwab_reconnect | eod_summary
+  dedupeKey   String    @db.VarChar(128) // welcome:v1, qa:<key>:<session>, loss_lock:<session>, stop_guard:<session>:<connection>:<symbol>, …
   session     String?   @db.VarChar(10)
   body        String    @db.Text // the text as written, for rows whose template is later removed
   actions     Json // declarative buttons; re-checked against the allowlist on every read
+  params      Json? // event messages: what to look up when rendering from live state (connectionId, symbol, …)
   dismissedAt DateTime? @db.DateTime(3)
   createdAt   DateTime  @default(now()) @db.DateTime(3)
 

@@ -9,6 +9,7 @@ import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
 import { PROMPTS, QA, allowedActions } from '../../../server/src/v2/deskTemplates.js'
+import { CopyButton } from './alerts.jsx'
 import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
 
@@ -117,7 +118,11 @@ function ActionButtons({ actions, enabled, busy, onAction, onPrompt }) {
             </button>
           )
         }
-        return <button key={a.id ?? a.label} type="button" className={`btn ${a.primary ? 'primary' : 'outline'} small`} onClick={() => onAction(a)}>{a.label}</button>
+        // Copy stop order only puts the ticket on the clipboard; the trade itself is placed at the broker.
+        if (a.type === 'client' && a.handler === 'copy_stop_order') {
+          return <CopyButton key={a.id ?? a.label} text={a.text} label={a.label} className={`btn ${a.primary ? 'primary' : 'outline'} small`} />
+        }
+        return <button key={a.id ?? a.label} type="button" className={`btn ${a.primary ? 'primary' : 'outline'} small`} disabled={busy} onClick={() => onAction(a)}>{a.label}</button>
       })}
     </div>
   )
@@ -127,6 +132,16 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
   const dismiss = m.dismissible && !String(m.id).startsWith('local:')
     ? <button type="button" className="btn ghost small desk-dismiss" aria-label={`Dismiss ${m.title ?? m.question ?? 'message'}`} onClick={() => onDismiss(m.id)}>×</button>
     : null
+  // A resolved issue: one quiet line, so only open items draw attention.
+  if (m.resolved) {
+    return (
+      <li className={`ai-turn desk-msg desk-resolved desk-${m.templateKey}`}>
+        <span className="desk-check" aria-hidden="true">✓</span>
+        <span className="small muted desk-resolved-text">{m.resolvedText}{m.resolvedAt ? ` · ${ctTime(m.resolvedAt)} ${zoneLabel()}` : ''}</span>
+        {dismiss}
+      </li>
+    )
+  }
   if (m.question) {
     return (
       <li className="ai-turn desk-msg desk-qa">
@@ -217,6 +232,13 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
   }
   const asked = new Set(items.filter((i) => i.question && String(i.templateKey).startsWith('qa.')).map((i) => i.templateKey.slice(3)))
   const questions = (th.data?.questions ?? QA.map(({ key, question }) => ({ key, question }))).filter((q) => !asked.has(q.key))
+  async function act(a) {
+    setError(null)
+    try {
+      await onAction(a)
+      if (a.handler === 'acknowledge_mental_stop') await th.reload()
+    } catch (e) { setError(e?.message ?? 'Something went wrong — try again') }
+  }
   const prompt = (key) => { const p = PROMPTS[key]; if (p) send({ message: p.message, action: p.action, days: p.days }) }
 
 
@@ -307,7 +329,7 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
           <ol className="ai-thread">
             {items.map((t) => (t.type === 'ai'
               ? <Turn key={t.id} t={t} day={day} onPreview={(p) => onPreview(p ? { ...p, turnId: t.id } : null)} preview={preview} onReload={th.reload} onChanged={onChanged} enabled={enabled} />
-              : <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={onAction} onPrompt={prompt} onDismiss={dismiss} />))}
+              : <SystemMessage key={t.id} m={t} enabled={enabled} busy={Boolean(sending)} onAction={act} onPrompt={prompt} onDismiss={dismiss} />))}
           </ol>
         )}
         {sending && <p className="ai-user pending">{sending}</p>}

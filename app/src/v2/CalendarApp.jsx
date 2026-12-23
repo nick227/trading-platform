@@ -656,12 +656,14 @@ export function CalendarApp() {
     }
   }
 
-  // A button in the Partner feed (deskTemplates.js). Only these handlers and in-app pages; none touches a trade.
+  // A button in the Partner feed (deskTemplates.js). Only these handlers and in-app pages; none places or changes a trade.
   function handleDeskAction(action) {
-    if (!action) return
+    if (!action) return undefined
+    // "I'm watching it myself" records the choice (the same call as the banner's button) and stays in the feed.
+    if (action.type === 'client' && action.handler === 'acknowledge_mental_stop') return actions.mentalStop(action.positionId)
     if (useSlideOverAi) setAiOpen(false)
-    if (action.type === 'route') { navigate(action.to); return }
-    if (action.type !== 'client') return
+    if (action.type === 'route') { navigate(action.to); return undefined }
+    if (action.type !== 'client') return undefined
     if (action.handler === 'start_sample_day') {
       setView('schedule')
       if (!sampleMode && todaySession) enterSampleMode()
@@ -675,6 +677,7 @@ export function CalendarApp() {
       setView('schedule')
       setRitual('evening')
     }
+    return undefined
   }
 
   function handleReviewWeek(days = 7) {
