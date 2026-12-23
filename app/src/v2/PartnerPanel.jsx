@@ -8,7 +8,7 @@ import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
-import { PROMPTS, QA, allowedActions } from '../../../server/src/v2/deskTemplates.js'
+import { PROMPTS, QA, allowedActions, matchQuestions } from '../../../server/src/v2/deskTemplates.js'
 import { CopyButton } from './alerts.jsx'
 import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
@@ -277,7 +277,9 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
   // A request from another view (News triage, Weekly review): send it once, quietly.
   const handled = useRef(null)
   useEffect(() => {
-    if (!request || handled.current === request.id || !enabled) return
+    if (!request || handled.current === request.id) return
+    if (request.qaKey) { handled.current = request.id; Promise.resolve(request.qaKey).then(ask); return } // a written answer: no AI needed
+    if (!enabled) return
     handled.current = request.id
     send({ message: request.message, action: request.action, selectedId: request.selectedId, days: request.days })
   }, [request, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -401,6 +403,9 @@ export function PartnerPanel({ onAction = () => {}, selected = null, activeTicke
         const msg = text.trim()
         if (!msg) return
         if (enabled) { send({ message: msg }); return }
+        // AI is off: answer from the closest written question instead of a dead end.
+        const match = matchQuestions(msg, 1)[0]
+        if (match) { setText(''); ask(match.key); return }
         setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'AI is off right now, so I can’t answer free-text questions. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
         setText('')
       }}>

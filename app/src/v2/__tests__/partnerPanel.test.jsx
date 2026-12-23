@@ -167,7 +167,7 @@ describe('Partner feed (no AI)', () => {
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/feed/m1/dismiss'))).toBe(true))
     const input = screen.getByLabelText('Ask or paste news')
     expect(input).toBeEnabled()
-    fireEvent.change(input, { target: { value: 'should I buy TSLA?' } })
+    fireEvent.change(input, { target: { value: 'zebra quartz?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
     expect(await screen.findByText(/AI is off right now, so I can’t answer/)).toBeInTheDocument()
     expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn'))).toBe(false)
@@ -275,5 +275,38 @@ describe('pinned budget card', () => {
     expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
     rerender(<PartnerPanel session="2026-12-18" day={today({ session: '2026-12-18' })} />)
     expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
+  })
+})
+
+describe('AI off: typed questions', () => {
+  it('answers from the closest written question instead of a dead end', async () => {
+    const calls = []
+    globalThis.fetch = vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), 'http://localhost')
+      calls.push(`${init.method ?? 'GET'} ${url.pathname}${init.body ? ` ${init.body}` : ''}`)
+      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      return json({ data: {} })
+    })
+    render(<PartnerPanel session="2026-12-23" />)
+    const input = await screen.findByLabelText('Ask or paste news')
+    fireEvent.change(input, { target: { value: 'my schwab keeps disconnecting' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    await screen.findByText(/Schwab ends the desk’s sign-in 7 days after you connect/) // shown at once, then kept by the server
+    await waitFor(() => expect(calls).toContain('POST /api/v2/feed/qa {"session":"2026-12-23","key":"schwab"}'))
+    expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn'))).toBe(false)
+  })
+
+  it('a question handed over by the command palette is answered with AI off', async () => {
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      return json({ data: {} })
+    })
+    render(<PartnerPanel session="2026-12-23" request={{ id: 1, qaKey: 'lock' }} />)
+    await screen.findByText(/The desk locks the rest of the day/)
   })
 })
