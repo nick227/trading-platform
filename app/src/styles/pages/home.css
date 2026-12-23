@@ -1,4 +1,4 @@
-/* pages/home.css — Single-screen (100svh) hero grid and intraday ruler visual. */
+/* pages/home.css — Single-page public introduction. */
 
 .cd-home-main {
   flex: 1 0 auto;
@@ -9,25 +9,22 @@
   padding-bottom: var(--space-8);
 }
 
-.cd-home-grid {
-  display: grid;
-  grid-template-columns: 52fr 48fr;
-  align-items: center;
-  gap: var(--space-12);
-}
-
 .cd-home-copy {
   display: flex;
   flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-6);
+  gap: var(--space-8);
+}
+
+.cd-home-copy .cd-display {
+  max-width: 640px;
 }
 
 .cd-shell .cd-home-steps {
   list-style: none;
   margin: 0;
   padding: 0;
-  max-width: 440px;
+  max-width: 560px;
   display: flex;
   flex-direction: column;
   gap: var(--space-4);
@@ -37,7 +34,6 @@
   display: grid;
   grid-template-columns: 4.5rem 1fr;
   gap: var(--space-3);
-  font-size: var(--text-sm);
   line-height: 1.5;
 }
 
@@ -50,76 +46,14 @@
   color: var(--text-muted);
 }
 
-.cd-home-visual {
-  display: flex;
-  align-items: center;
-  justify-content: center;
-}
-
-.cd-ruler {
-  width: 100%;
-  max-width: 480px;
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-}
-
-.cd-ruler-scroll {
-  width: 100%;
-  overflow-x: auto;
-  -webkit-overflow-scrolling: touch;
-}
-
-.cd-ruler-svg {
-  width: 100%;
-  height: auto;
-  display: block;
-}
-
-.cd-ruler-legend {
-  display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: var(--space-4);
-  font-family: var(--font-mono);
-  font-size: var(--text-xs);
-  color: var(--text-muted);
-}
-
-.cd-ruler-swatch-hatch {
-  display: inline-block;
-  width: 14px;
-  height: 10px;
-  border: var(--border-1) solid var(--state-amber);
-  background-color: var(--state-amber-soft);
-  background-image: repeating-linear-gradient(-45deg, var(--state-amber-hatch) 0 2px, transparent 2px 5px);
-  flex-shrink: 0;
-}
-
 @media (max-width: 768px) {
   .cd-home-main {
     min-height: auto;
     align-items: flex-start;
-    padding-top: var(--space-8);
-    padding-bottom: var(--space-8);
   }
 
-  .cd-home-grid {
+  .cd-home-steps li {
     grid-template-columns: 1fr;
-    gap: var(--space-8);
-  }
-
-  .cd-home-copy .cd-btn-primary {
-    width: 100%;
-  }
-
-  .cd-ruler {
-    max-width: 100%;
-  }
-}
-
-@media (max-width: 640px) {
-  .cd-ruler-svg {
-    min-width: 380px;
+    gap: var(--space-1);
   }
 }

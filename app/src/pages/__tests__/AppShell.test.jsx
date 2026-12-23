@@ -6,14 +6,6 @@ import { buildApiUrl } from '../../api/shellClient.js'
 import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
 import { safeNextPath } from '../../shell/authUtils.js'
-import {
-  TRACK_START_X,
-  TRACK_END_X,
-  TRACK_WIDTH,
-  SESSION_MINUTES,
-  CLOSE_OUT_MINUTE,
-  xForMinute,
-} from '../../shell/sessionRulerMath.js'
 import { closeOutExample } from '../onboarding/onboardingUtils.js'
 import {
   FIRST_STAGE_X,
@@ -75,13 +67,6 @@ afterEach(async () => {
 })
 
 describe('CadenceDesk app shell polish utilities', () => {
-  it('computes true linear SessionRuler coordinates including 15:55 close-out', () => {
-    expect(xForMinute(0)).toBe(TRACK_START_X)
-    expect(xForMinute(SESSION_MINUTES)).toBe(TRACK_END_X)
-    expect(xForMinute(CLOSE_OUT_MINUTE)).toBeCloseTo(TRACK_END_X - (5 / SESSION_MINUTES) * TRACK_WIDTH, 5)
-    expect(xForMinute(195)).toBeCloseTo(TRACK_START_X + TRACK_WIDTH / 2, 5)
-  })
-
   it('computes DST-safe closeOutExample for EST, EDT, and non-DST America/Phoenix', () => {
     const winter = new Date('2026-12-22T15:00:00Z') // EST (-05:00)
     const summer = new Date('2026-07-15T15:00:00Z') // EDT (-04:00)
@@ -112,20 +97,20 @@ describe('CadenceDesk app shell polish utilities', () => {
 })
 
 describe('CadenceDesk app shell', () => {
-  it('renders the one-page homepage: brand, three steps, ruler, skip link, theme sync, no extra tabs', async () => {
+  it('renders the one-page homepage: brand, three steps, skip link, theme sync, no extra tabs', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
     const { unmount } = renderAt('/')
-    expect(await screen.findByRole('heading', { name: /A calmer way\s*to day trade\./i })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: `${BRAND.name} helps you plan and review your day trades.` })).toBeInTheDocument()
     await waitFor(() => {
       expect(document.documentElement.dataset.shellTheme).toBe('light')
       expect(document.title).toBe(BRAND.name)
     })
     expect(screen.getByRole('link', { name: 'Skip to content' })).toHaveAttribute('href', '#main-content')
     for (const step of ['Plan', 'Watch', 'Review']) expect(screen.getByText(step)).toBeInTheDocument()
-    expect(screen.getByText('Free during beta.')).toBeInTheDocument()
+    expect(screen.getByText('Free during the beta.')).toBeInTheDocument()
     expect(screen.getByRole('link', { name: BRAND.name })).toBeInTheDocument()
     expect(screen.getByRole('link', { name: 'Sign in' })).toHaveAttribute('href', '/login')
-    expect(screen.getByRole('img', { name: /9:30 and 16:00 ET/i })).toBeInTheDocument()
+    expect(document.querySelector('.cd-ruler')).toBeNull()
     const header = document.querySelector('header.cd-topnav')
     for (const gone of ['How it works', 'Methodology', 'Pricing', 'Status']) {
       expect(within(header).queryByRole('link', { name: gone })).toBeNull()
@@ -139,7 +124,7 @@ describe('CadenceDesk app shell', () => {
     for (const path of ['/about', '/pricing', '/disclosures', '/methodology', '/status']) {
       mockFetch({ 'GET /api/auth/me': () => [{ error: 'unauthorized' }, 401] })
       const { unmount } = renderAt(path)
-      expect(await screen.findByRole('heading', { name: /A calmer way\s*to day trade\./i })).toBeInTheDocument()
+      expect(await screen.findByRole('heading', { name: `${BRAND.name} helps you plan and review your day trades.` })).toBeInTheDocument()
       unmount()
     }
   })

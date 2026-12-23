@@ -1,42 +1,42 @@
 import { Link } from 'react-router-dom'
+import { BRAND } from '../config/brand.js'
 import { PublicLayout } from '../shell/PublicLayout.jsx'
-import { SessionRuler } from '../shell/SessionRuler.jsx'
 import { usePageTitle } from '../shell/useShellHelpers.js'
 
 const STEPS = [
-  { title: 'Plan', text: 'Before the open, add your trades to today’s schedule with an entry, stop and target. We size each one from your risk limit.' },
-  { title: 'Watch', text: 'Live shows your levels on the chart and alerts you when price reaches them. You place the order with your broker.' },
-  { title: 'Review', text: 'After the close, see which trades went to plan.' },
+  {
+    title: 'Plan',
+    text: 'Before the market opens, add each trade to your schedule with an entry, a stop, and a target. The app sets the share count from your risk limit.',
+  },
+  {
+    title: 'Watch',
+    text: 'During the session, the Live view shows your levels on the chart and alerts you when the price reaches them. You place orders with your own broker.',
+  },
+  {
+    title: 'Review',
+    text: 'After the close, compare each trade with your plan.',
+  },
 ]
 
 export function HomePage() {
   usePageTitle(null)
   return (
     <PublicLayout mainClassName="cd-home-main">
-      <section className="cd-container-1120 cd-home-grid" aria-label="Introduction">
-        <div className="cd-home-copy">
-          <h1 className="cd-display">
-            A calmer way
-            <br />
-            to day trade.
-          </h1>
-          <ol className="cd-home-steps">
-            {STEPS.map((step) => (
-              <li key={step.title}>
-                <strong>{step.title}</strong>
-                <span>{step.text}</span>
-              </li>
-            ))}
-          </ol>
-          <div className="cd-stack-2">
-            <Link to="/signup" className="cd-btn cd-btn-primary">
-              Create account
-            </Link>
-            <p className="cd-note">Free during beta.</p>
-          </div>
-        </div>
-        <div className="cd-home-visual">
-          <SessionRuler />
+      <section className="cd-container-1120 cd-home-copy" aria-label="Introduction">
+        <h1 className="cd-display">{BRAND.name} helps you plan and review your day trades.</h1>
+        <ol className="cd-home-steps">
+          {STEPS.map((step) => (
+            <li key={step.title}>
+              <strong>{step.title}</strong>
+              <span>{step.text}</span>
+            </li>
+          ))}
+        </ol>
+        <div className="cd-stack-2">
+          <Link to="/signup" className="cd-btn cd-btn-primary">
+            Create account
+          </Link>
+          <p className="cd-small cd-muted">Free during the beta.</p>
         </div>
       </section>
     </PublicLayout>

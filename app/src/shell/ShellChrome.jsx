@@ -17,7 +17,6 @@ export function ShellFooter() {
   return (
     <footer className="cd-footer">
       <div className="cd-container-1120 cd-footer-inner">
-        <p>Planning software. Not investment advice.</p>
         <nav className="cd-footer-links" aria-label="Legal">
           <Link to="/terms">Terms</Link>
           <Link to="/privacy">Privacy</Link>
