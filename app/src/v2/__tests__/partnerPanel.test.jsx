@@ -126,7 +126,7 @@ describe('Partner feed (no AI)', () => {
       if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini' } })
       if (url.pathname === '/api/v2/feed') return json({ data: { items: [WELCOME, LIST, ...asked], stances: {}, questions: [{ key: 'sizing', question: 'How is my position size worked out?' }, { key: 'lock', question: 'What happens when I hit my daily loss limit?' }] } })
       if (url.pathname === '/api/v2/feed/qa') {
-        asked.push({ type: 'system', id: 'q1', templateKey: 'qa.sizing', question: 'How is my position size worked out?', body: 'Shares = your risk per trade ÷ (entry − stop).', actions: [], dismissible: true, at: '2026-12-23T14:05:00Z' })
+        asked.push({ type: 'system', id: 'q1', templateKey: 'qa.sizing', question: 'How is my position size worked out?', body: 'The desk divides the amount you are willing to lose on one trade by the distance between your entry price and your stop price.', actions: [], dismissible: true, at: '2026-12-23T14:05:00Z' })
         return json({ data: {} })
       }
       if (url.pathname === '/api/v2/feed/m1/dismiss') return json({ data: { id: 'm1' } })
@@ -159,9 +159,9 @@ describe('Partner feed (no AI)', () => {
     const calls = feedApi()
     render(<PartnerPanel session="2026-12-23" />)
     fireEvent.click(await screen.findByRole('button', { name: 'How is my position size worked out?' }))
-    await screen.findByText(/Shares = your risk per trade/) // at once, from the template
+    await screen.findByText(/The desk divides the amount you are willing to lose/) // at once, from the template
     await waitFor(() => expect(calls).toContain('POST /api/v2/feed/qa {"session":"2026-12-23","key":"sizing"}'))
-    await waitFor(() => expect(screen.getAllByText(/Shares = your risk per trade/)).toHaveLength(1)) // the kept copy replaces it
+    await waitFor(() => expect(screen.getAllByText(/The desk divides the amount you are willing to lose/)).toHaveLength(1)) // the kept copy replaces it
     expect(screen.queryByRole('button', { name: 'How is my position size worked out?' })).toBeNull() // asked today
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss Welcome to the desk' }))
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/feed/m1/dismiss'))).toBe(true))
@@ -180,5 +180,51 @@ describe('Partner feed (no AI)', () => {
     await waitFor(() => expect(btn).toBeEnabled())
     fireEvent.click(btn)
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn') && c.includes('"action":"weekly_review"') && c.includes('"days":7'))).toBe(true))
+  })
+})
+
+describe('Partner event cards', () => {
+  const GUARD = { type: 'system', id: 'g1', templateKey: 'stop_guard', title: 'NVDA has no stop at your broker', dismissible: true, at: '2026-12-21T15:03:00Z',
+    body: 'Your open position of 100 shares of NVDA does not have a stop-loss order at your broker yet. The desk only reads your account, so add the stop at your broker or confirm that you are watching the price yourself.',
+    actions: [{ id: 'copy', label: 'Copy stop order', type: 'client', handler: 'copy_stop_order', text: 'SELL 100 NVDA @ $139.90 STOP DAY', primary: true },
+      { id: 'ack', label: 'I’m watching it myself', type: 'client', handler: 'acknowledge_mental_stop', positionId: 'bpos_1' }] }
+  const LOCK_DONE = { type: 'system', id: 'l1', templateKey: 'loss_lock', resolved: true, resolvedText: 'Trading is no longer locked for this day, because your recorded trades changed.', dismissible: true, at: '2026-12-21T16:10:00Z', actions: [] }
+
+  function api(items) {
+    const calls = []
+    let feed = items
+    globalThis.fetch = vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), 'http://localhost')
+      calls.push(`${init.method ?? 'GET'} ${url.pathname}`)
+      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: feed, stances: {}, questions: [] } })
+      return json({ error: 'not found' }, 404)
+    })
+    return { calls, set: (next) => { feed = next } }
+  }
+
+  it('copies the stop ticket to the clipboard without calling the desk; acknowledging records it and reloads into one line', async () => {
+    const { calls, set } = api([GUARD])
+    const writeText = vi.fn(async () => {})
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+    const onAction = vi.fn(async () => { set([{ ...GUARD, resolved: true, resolvedText: 'You confirmed that you are watching the NVDA stop yourself.', resolvedAt: '2026-12-21T15:10:00Z', title: null, body: null, actions: [] }]) })
+    render(<PartnerPanel session="2026-12-21" onAction={onAction} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Copy stop order' }))
+    await waitFor(() => expect(writeText).toHaveBeenCalledWith('SELL 100 NVDA @ $139.90 STOP DAY'))
+    expect(onAction).not.toHaveBeenCalled()
+    fireEvent.click(screen.getByRole('button', { name: 'I’m watching it myself' }))
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ handler: 'acknowledge_mental_stop', positionId: 'bpos_1' }))
+    expect(await screen.findByText(/You confirmed that you are watching the NVDA stop yourself\./)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy stop order' })).toBeNull()
+    expect(calls.filter((c) => c === 'GET /api/v2/feed').length).toBeGreaterThan(1)
+  })
+
+  it('a resolved issue is one quiet line with no buttons', async () => {
+    api([LOCK_DONE])
+    render(<PartnerPanel session="2026-12-21" />)
+    const line = (await screen.findByText(/Trading is no longer locked/)).closest('li')
+    expect(line).toHaveClass('desk-resolved')
+    expect(within(line).getAllByRole('button').map((b) => b.getAttribute('aria-label'))).toEqual(['Dismiss message'])
   })
 })

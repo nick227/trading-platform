@@ -1004,3 +1004,6 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .desk-questions-label { flex-basis: 100%; margin: 0; }
 .desk-question { text-align: left; }
 .desk-more { padding: 2px 8px; }
+.desk-resolved { display: flex; align-items: center; gap: 8px; }
+.desk-resolved .desk-check { border-color: var(--emerald); }
+.desk-resolved-text { flex: 1; min-width: 0; }

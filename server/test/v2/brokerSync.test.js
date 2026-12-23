@@ -15,6 +15,7 @@ import { reviewOf } from '../../src/v2/review.js'
 import { decrypt } from '../../src/utils/encryption.js'
 import { syncConnection } from '../../src/services/shell/connections.js'
 import { createAlertDispatcher } from '../../src/v2/alertDispatcher.js'
+import { loadFeed } from '../../src/v2/deskFeed.js'
 import { createBrokerSyncLoop } from '../../../worker/src/v2/brokerSyncLoop.js'
 
 const U = 'usr_1'
@@ -321,8 +322,25 @@ describe('missing-stop guard', () => {
     dispatcher.enqueue(fired[0])
     await dispatcher.drain()
     expect(sent[0].title).toBe('NVDA: no full stop order at your broker')
-    expect(sent[0].body).toContain('No stop at your broker for 100 NVDA shares.')
-    expect(sent[0].body).toContain('CadenceDesk only reads your account')
+    expect(sent[0].body).toContain('Your open position of 100 shares of NVDA does not have a stop-loss order at your broker yet.')
+    expect(sent[0].body).toContain('The desk only reads your account')
+
+    // The Partner feed reads the same guard state and shows the same sentences, with a ticket and an acknowledge button.
+    const feed = await loadFeed(db, { userId: U, session: S, now: at('15:09') })
+    const card = feed.items.find((i) => i.templateKey === 'stop_guard')
+    expect(card.title).toBe('NVDA has no stop at your broker')
+    expect(sent[0].body).toContain(card.body)
+    expect(card.at).toEqual(at('15:03'))
+    const planStop = Number(db.calendarEventVersion.rows.find((v) => v.eventId === e.id).stopPrice).toFixed(2)
+    expect(card.actions).toEqual([
+      expect.objectContaining({ label: 'Copy stop order', handler: 'copy_stop_order', text: `SELL 100 NVDA @ $${planStop} STOP DAY` }),
+      expect.objectContaining({ label: 'I’m watching it myself', handler: 'acknowledge_mental_stop', positionId: db.brokerPosition.rows[0].id }),
+    ])
+    // The reminder doesn't add a second card; acknowledging shrinks the card to one line.
+    await markMentalStop(db, { userId: U, positionId: db.brokerPosition.rows[0].id, now: at('15:10') })
+    const after = (await loadFeed(db, { userId: U, session: S, now: at('15:11') })).items.filter((i) => i.templateKey === 'stop_guard')
+    expect(after).toHaveLength(1)
+    expect(after[0]).toMatchObject({ resolved: true, resolvedText: 'You confirmed that you are watching the NVDA stop yourself.', resolvedAt: at('15:10') })
   })
 
   it('"I use a mental stop" silences the push and records a process break on the day’s dot', async () => {

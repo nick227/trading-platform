@@ -1,8 +1,9 @@
 // The Partner panel's feed: system messages (DeskMessage) and Ask AI turns (AiDeskTurn) in one timeline. System
-// messages are written from deskTemplates.js and cost no AI call; AiDeskTurn stays as it was, for the evals.
+// messages are written from deskTemplates.js and cost no AI call (event messages: deskEvents.js); AiDeskTurn stays as it was, for the evals.
 import { DeskError } from './deskError.js'
 import { TEMPLATES, WELCOME_KEY, CHECKLIST_KEY, QA, qaByKey, allowedActions, checklistSteps } from './deskTemplates.js'
 import { thread } from './ai/service.js'
+import { deskEventState, deskEvents, emitDeskEvents, renderEvent } from './deskEvents.js'
 
 const SCHEDULED_STATES = ['planned', 'watching', 'in_trade', 'done']
 // RiskProfile is created at signup with the defaults; a later save (onboarding or Settings → Risk) is "set".
@@ -45,8 +46,15 @@ async function seed(prisma, userId, rows, now) {
 }
 
 /** A row as the panel reads it. Copy comes from the template when there is one, so edits reach old rows. */
-function present(row, facts) {
+function present(row, facts, state = null) {
   const base = { type: 'system', id: row.id, templateKey: row.templateKey, at: row.createdAt, dismissible: true }
+  if (row.kind === 'event') {
+    const m = renderEvent(row, state)
+    if (!m) return null
+    return m.resolved
+      ? { ...base, resolved: true, resolvedText: m.resolvedText, resolvedAt: m.resolvedAt ?? null, title: null, body: null, actions: [] }
+      : { ...base, title: m.title, body: m.body, actions: allowedActions(m.actions) }
+  }
   if (row.templateKey === 'getting_started') {
     const steps = checklistSteps(facts ?? {})
     const complete = steps.every((s) => s.done)
@@ -68,11 +76,13 @@ function present(row, facts) {
 export async function loadFeed(prisma, { userId, session, now = new Date() }) {
   let rows = await prisma.deskMessage.findMany({ where: { userId, OR: [{ session: null }, { session }] }, orderBy: { createdAt: 'asc' } })
   rows = await seed(prisma, userId, rows, now)
+  const state = await deskEventState(prisma, { userId, session, now })
+  rows = await emitDeskEvents(prisma, { userId, rows, events: deskEvents(state) })
   const visible = rows.filter((r) => !r.dismissedAt)
   const facts = visible.some((r) => r.templateKey === 'getting_started') ? await checklistFacts(prisma, userId) : null
   const ai = await thread(prisma, { userId, session })
   const items = [
-    ...visible.map((r) => present(r, facts)),
+    ...visible.map((r) => present(r, facts, state)).filter(Boolean),
     ...ai.turns.map((t) => ({ type: 'ai', ...t })),
   ].sort((a, b) => new Date(a.at) - new Date(b.at))
   return { items, stances: ai.stances, questions: QA.map(({ key, question }) => ({ key, question })) }

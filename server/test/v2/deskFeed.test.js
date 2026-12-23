@@ -3,6 +3,9 @@ import { loadFeed, askCanned, dismissMessage, checklistFacts } from '../../src/v
 import { allowedActions, QA, CLIENT_HANDLERS } from '../../src/v2/deskTemplates.js'
 import { memoryPrisma } from './support/memoryPrisma.js'
 
+// S1 messages only; the desk's event messages (deskEvents.test.js) also show on a trading day.
+const s1 = (items) => items.filter((i) => i.type === 'ai' || !['market_open', 'stop_guard', 'loss_lock', 'schwab_reconnect', 'eod_summary'].includes(i.templateKey))
+
 const S = '2026-12-23'
 const NOW = new Date('2026-12-23T14:00:00Z')
 
@@ -10,11 +13,11 @@ describe('Partner feed', () => {
   it('seeds the welcome and the checklist once, with no AI', async () => {
     const db = memoryPrisma()
     const first = await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(first.items.map((i) => i.templateKey)).toEqual(['welcome', 'getting_started'])
-    expect(first.items[0].actions.map((a) => a.label)).toEqual(['Try a sample day', 'Connect Alpaca Paper', 'Set risk limits'])
+    expect(s1(first.items).map((i) => i.templateKey)).toEqual(['welcome', 'getting_started'])
+    expect(s1(first.items)[0].actions.map((a) => a.label)).toEqual(['Try a sample day', 'Connect Alpaca Paper', 'Set risk limits'])
     expect(first.questions).toHaveLength(QA.length)
     await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(db.deskMessage.rows).toHaveLength(2)
+    expect(db.deskMessage.rows.filter((r) => r.kind !== 'event')).toHaveLength(2)
     expect(db.aiDeskTurn.rows).toHaveLength(0)
   })
 
@@ -41,7 +44,7 @@ describe('Partner feed', () => {
     db.calendarEvent.rows[0].checkInAt = NOW
     const done = (await loadFeed(db, { userId: 'u1', session: S, now: NOW })).items.find((i) => i.templateKey === 'getting_started')
     expect(done.complete).toBe(true)
-    expect(done.body).toMatch(/set up/)
+    expect(done.body).toMatch(/finished every setup step/)
   })
 
   it('a paper connection that is revoked or live does not count', async () => {
@@ -59,10 +62,10 @@ describe('Partner feed', () => {
     await askCanned(db, { userId: 'u1', session: S, key: 'lock', now: new Date('2026-12-23T14:02:00Z') })
     await askCanned(db, { userId: 'u1', session: S, key: 'sizing', now: new Date('2026-12-23T14:03:00Z') })
     const feed = await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(feed.items.map((i) => i.templateKey)).toEqual(['welcome', 'getting_started', 'qa.lock', 'qa.sizing'])
+    expect(s1(feed.items).map((i) => i.templateKey)).toEqual(['welcome', 'getting_started', 'qa.lock', 'qa.sizing'])
     // Another day's feed doesn't carry today's answers.
     const tomorrow = await loadFeed(db, { userId: 'u1', session: '2026-12-24', now: NOW })
-    expect(tomorrow.items.map((i) => i.templateKey)).toEqual(['welcome', 'getting_started'])
+    expect(s1(tomorrow.items).map((i) => i.templateKey)).toEqual(['welcome', 'getting_started'])
     await expect(askCanned(db, { userId: 'u1', session: S, key: 'nope' })).rejects.toMatchObject({ statusCode: 400 })
   })
 
@@ -76,7 +79,7 @@ describe('Partner feed', () => {
     const count = db.brokerConnection.count
     db.brokerConnection.count = async (a) => { reads += 1; return count(a) }
     const after = await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(after.items.map((i) => i.templateKey)).toEqual(['welcome'])
+    expect(s1(after.items).map((i) => i.templateKey)).toEqual(['welcome'])
     expect(reads).toBe(0)
   })
 
@@ -84,8 +87,8 @@ describe('Partner feed', () => {
     const db = memoryPrisma()
     db.aiDeskTurn.rows.push({ id: 't1', userId: 'u1', session: S, action: 'chat', selectedId: null, message: 'hi', reply: { claims: [] }, createdAt: new Date('2026-12-23T15:00:00Z') })
     const feed = await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(feed.items.map((i) => i.type)).toEqual(['system', 'system', 'ai'])
-    expect(feed.items[2]).toMatchObject({ id: 't1', message: 'hi' })
+    expect(s1(feed.items).map((i) => i.type)).toEqual(['system', 'system', 'ai'])
+    expect(s1(feed.items)[2]).toMatchObject({ id: 't1', message: 'hi' })
   })
 
   it('drops buttons outside the allowlist', () => {
