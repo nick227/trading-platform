@@ -299,7 +299,7 @@ export default async function v2Routes(fastify) {
   fastify.post('/ai/turn', async (request, reply) => {
     try {
       const b = request.body ?? {}
-      return { data: await runDeskTurn(prisma, { userId: userId(request), session: parseSession(b.session), message: b.message, action: b.action ?? 'chat', selectedId: b.selectedId ?? null }, liveDeps({ governor })) }
+      return { data: await runDeskTurn(prisma, { userId: userId(request), session: parseSession(b.session), message: b.message, action: b.action ?? 'chat', selectedId: b.selectedId ?? null, days: b.days }, liveDeps({ governor })) }
     } catch (err) { return aiFail(reply, err) }
   })
 

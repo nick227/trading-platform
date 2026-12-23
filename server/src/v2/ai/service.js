@@ -8,8 +8,10 @@ import { proposalProblem } from './desk.js'
 import { readDeskBrief } from './reads.js'
 import { planFromIdea, editBlock, EventError } from '../events.js'
 import { loadSharedIexAccess } from '../sharedIex.js'
+import { loadWeeklyReview } from '../weeklyReview.js'
 
-const ACTIONS = new Set(['chat', 'desk_view', 'news'])
+const ACTIONS = new Set(['chat', 'desk_view', 'news', 'weekly_review'])
+const DEFAULT_WEEKLY_REVIEW_PROMPT = 'Review my week: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.'
 
 export async function currentStances(prisma, { userId, session }) {
   const rows = await prisma.aiStance.findMany({ where: { userId, session }, orderBy: { createdAt: 'asc' } })
@@ -26,20 +28,36 @@ export async function thread(prisma, { userId, session }) {
 /**
  * deps (injectable for tests): governor, llm(messages, model), fetchContext(symbol, session), fetchNews(symbol), now.
  */
-export async function runDeskTurn(prisma, { userId, session, message = '', action = 'chat', selectedId = null }, deps) {
+export async function runDeskTurn(prisma, { userId, session, message = '', action = 'chat', selectedId = null, days = 7 }, deps) {
   if (!ACTIONS.has(action)) throw Object.assign(new Error('Unknown action'), { statusCode: 400 })
-  const text = String(message ?? '').trim().slice(0, 2000)
+  const rawText = String(message ?? '').trim().slice(0, 2000)
+  const text = action === 'weekly_review' && !rawText ? DEFAULT_WEEKLY_REVIEW_PROMPT : rawText
   if (action === 'chat' && !text) throw Object.assign(new Error('Write a message first'), { statusCode: 400 })
   deps.governor.assertEnabled()
-  const day = await loadDay(prisma, { userId, session, now: deps.now?.() ?? new Date(), sharedIex: await loadSharedIexAccess(prisma, userId) })
+  const now = deps.now?.() ?? new Date()
+  const day = await loadDay(prisma, { userId, session, now, sharedIex: await loadSharedIexAccess(prisma, userId) })
   const prior = await prisma.aiDeskTurn.findMany({ where: { userId, session }, orderBy: { createdAt: 'desc' }, take: 6 })
   const history = prior.reverse().filter((t) => t.action === 'chat').map((t) => ({ message: t.message, replyText: replyText(t.reply) }))
   const stances = await currentStances(prisma, { userId, session })
   const reservation = await deps.governor.reserve({ userId, model: deps.governor.model, jobKey: `desk:${session}` })
   let turn
   try {
-    turn = await deskTurn({ day, message: text, action, selectedId, history, stances,
-      deps: { llm: (messages) => deps.llm(messages, deps.governor.model), fetchContext: deps.fetchContext, fetchNews: deps.fetchNews, fetchPastMoves: deps.fetchPastMoves } })
+    turn = await deskTurn({
+      day,
+      message: text,
+      action,
+      selectedId,
+      days,
+      history,
+      stances,
+      deps: {
+        llm: (messages) => deps.llm(messages, deps.governor.model),
+        fetchContext: deps.fetchContext,
+        fetchNews: deps.fetchNews,
+        fetchPastMoves: deps.fetchPastMoves,
+        fetchWeeklyReview: deps.fetchWeeklyReview ?? ((d) => loadWeeklyReview(prisma, { userId, days: d ?? days, now })),
+      },
+    })
   } catch (err) {
     await deps.governor.release(reservation, err?.code ?? 'failed')
     throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Ask AI isn’t configured' : 'Ask AI couldn’t answer just now — try again'), { statusCode: 502, cause: err })
