@@ -63,12 +63,6 @@
   color: var(--accent-green);
 }
 
-.cd-nav-links {
-  display: flex;
-  align-items: center;
-  gap: var(--space-6);
-}
-
 .cd-nav-link {
   font-size: var(--text-sm);
   color: var(--text-muted);
@@ -90,14 +84,6 @@
   display: flex;
   align-items: center;
   gap: var(--space-3);
-}
-
-.cd-nav-toggle {
-  display: none;
-}
-
-.cd-mobile-menu {
-  display: none;
 }
 
 /* Slim footer */
@@ -191,28 +177,9 @@
 }
 
 @media (max-width: 768px) {
-  .cd-nav-links,
-  .cd-nav-actions {
+  /* The hero already carries Create account; keep the header to Sign in. */
+  .cd-nav-signup {
     display: none;
-  }
-
-  .cd-nav-toggle {
-    display: inline-flex;
-  }
-
-  .cd-mobile-menu {
-    display: flex;
-    flex-direction: column;
-    border-bottom: var(--border-1) solid var(--border-hairline);
-    background-color: var(--bg-canvas);
-    padding: var(--space-3) var(--space-6) var(--space-4);
-    gap: var(--space-2);
-  }
-
-  .cd-mobile-menu a,
-  .cd-mobile-menu button {
-    width: 100%;
-    justify-content: flex-start;
   }
 
   .cd-footer-inner {
