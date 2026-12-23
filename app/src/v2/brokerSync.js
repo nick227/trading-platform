@@ -5,7 +5,7 @@ export const UNTRACKED_EXIT = 'Sold shares bought before sync started — not tr
 
 const hasBroker = (e) => (e?.fills ?? []).some((f) => f.source === 'broker')
 
-/** The block's sync badge: Synced from Alpaca · Unplanned · Check this match · Short — not tracked. null without broker fills. */
+/** The block's sync badge: Synced from Schwab / Alpaca · Unplanned · Check this match · Short — not tracked. null without broker fills. */
 export function syncBadge(e) {
   if (!hasBroker(e)) return null
   const fills = e.fills ?? []
@@ -13,7 +13,8 @@ export function syncBadge(e) {
   if (fills.some((f) => f.matchStatus === 'untracked_exit')) return { key: 'untracked', text: 'Earlier shares', tone: 'plain' }
   if (fills.some((f) => f.matchStatus === 'ambiguous')) return { key: 'check', text: 'Check this match', tone: 'warn' }
   if (e.origin === 'unplanned_broker') return { key: 'unplanned', text: 'Unplanned', tone: 'warn' }
-  return { key: 'synced', text: 'Synced from Alpaca', tone: 'plain' }
+  const provider = fills.find((f) => f.source === 'broker' && f.brokerProvider)?.brokerProvider ?? null
+  return { key: 'synced', text: provider === 'schwab' ? 'Synced from Schwab' : 'Synced from Alpaca', tone: 'plain' }
 }
 
 /** Other blocks a broker fill could belong to: same symbol, same day, still a trade on the desk. */

@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { Link, useNavigate } from 'react-router-dom'
+import { startConnectionOAuth } from '../api/shellClient.js'
 import { usePolling, postV2, delV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, nextTradingDay } from './format.js'
@@ -55,6 +56,8 @@ export function CalendarApp() {
   const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, DAY_POLL_MS)
   const dayData = viewingToday ? today.data : (session ? day.data : null)
   const [sampleDay, setSampleDay] = useState(null)
+  const [schwabBannerDismissed, setSchwabBannerDismissed] = useState(false)
+  const [schwabReconnecting, setSchwabReconnecting] = useState(false)
   const sampleMode = sampleDay != null
   const activeDay = sampleDay ?? dayData
   const lastSampleAlertIdRef = useRef(null)
@@ -668,6 +671,49 @@ export function CalendarApp() {
             </span>
           </div>
         )}
+        {!sampleMode && view === 'schedule' && today.data?.broker?.schwab?.needsAccountSelection && (
+          <div className="schwab-reconnect-banner" role="status">
+            <span><strong>Schwab</strong> · Finish setup — pick which account to sync.</span>
+            <span className="schwab-reconnect-actions">
+              <Link to="/settings/connections" className="btn outline small">Choose account</Link>
+            </span>
+          </div>
+        )}
+        {!sampleMode && view === 'schedule' && !schwabBannerDismissed && !today.data?.broker?.schwab?.needsAccountSelection
+          && today.data?.broker?.schwab?.connected && today.data?.broker?.schwab?.reconnectUrgent && (() => {
+            const expMs = today.data.broker.schwab.refreshExpiresAt ? Date.parse(today.data.broker.schwab.refreshExpiresAt) : null
+            const nowMs = today.data.now ? Date.parse(today.data.now) : null
+            const hoursLeft = expMs != null && nowMs != null ? Math.ceil((expMs - nowMs) / 3_600_000) : null
+            const expired = hoursLeft != null && hoursLeft <= 0
+              || ['schwab_refresh_expired', 'schwab_refresh_failed'].includes(today.data.broker.schwab.lastError)
+            const reconnectNow = async () => {
+              setSchwabReconnecting(true)
+              try {
+                const res = await startConnectionOAuth('schwab', { returnTo: '/schedule' })
+                if (res?.authorizeUrl) window.location.assign(res.authorizeUrl)
+                else navigate('/settings/connections')
+              } catch {
+                navigate('/settings/connections')
+              } finally {
+                setSchwabReconnecting(false)
+              }
+            }
+            return (
+              <div className="schwab-reconnect-banner" role="status">
+                <span>
+                  <strong>Schwab</strong> · {expired
+                    ? 'Fill sync paused — 7-day token expired.'
+                    : `Reconnect needed${hoursLeft != null ? ` in ${hoursLeft}h` : ''} to keep fill sync active.`}
+                </span>
+                <span className="schwab-reconnect-actions">
+                  <button type="button" className="btn outline small" disabled={schwabReconnecting} onClick={reconnectNow}>
+                    {schwabReconnecting ? 'Opening…' : 'Reconnect Schwab'}
+                  </button>
+                  <button type="button" className="btn ghost small" aria-label="Dismiss Schwab reconnect banner" onClick={() => setSchwabBannerDismissed(true)}>×</button>
+                </span>
+              </div>
+            )
+          })()}
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
       </div>
       <div className="columns">

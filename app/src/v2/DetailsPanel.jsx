@@ -372,7 +372,11 @@ function ReportDetails({ block, day }) {
                   })}
                 </ul>
               )}
-              <p className="muted small">Calculated from the fills recorded in this workspace. {BRAND.name} does not connect to your brokerage account.</p>
+              <p className="muted small">
+                {day?.broker?.connected
+                  ? 'Calculated from synced broker fills and fills recorded in this workspace.'
+                  : 'Calculated from the fills recorded in this workspace. Connect Schwab or Alpaca in Settings for automatic read-only fill sync.'}
+              </p>
             </div>
           </>
         )}

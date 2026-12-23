@@ -15,7 +15,7 @@ import { processMonth } from './processMonth.js'
 import { computeRiskBudget, closeOutTimer } from './risk.js'
 import { draftAge, ARCHIVE_DEFAULT } from './drafts.js'
 import { GUARD, guardBanner } from './brokers/guard.js'
-import { isSchwabConfigured } from './brokers/schwabOAuth.js'
+import { isSchwabEnabledForUser, PENDING_ACCOUNT_SYNC_STATUS, SCHWAB_TERMINAL_REFRESH_ERRORS } from './brokers/schwabOAuth.js'
 import { executionMode } from './execution/ExecutionAdapter.js'
 import { paperOrderView } from './execution/paper.js'
 import { stripLiveIexFromDay } from './sharedIex.js'
@@ -92,7 +92,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     prisma.tradeFill.count({ where: { userId, side: 'sell', supersededById: null } }), // all-time closed trades: the guide strip's default
   ])
   const eventIds = events.map((e) => e.id)
-  const [fired, fills, broker] = await Promise.all([
+  const [fired, fills, broker, connRows] = await Promise.all([
     eventIds.length
       ? prisma.alertFire.findMany({ where: { eventId: { in: eventIds }, feed: { not: 'user' } },
         select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
@@ -102,9 +102,13 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       ? prisma.tradeFill.findMany({ where: { eventId: { in: eventIds }, supersededById: null }, orderBy: { filledAt: 'asc' } })
       : [],
     loadBroker(prisma, { userId, now, events }),
+    prisma.brokerConnection?.findMany
+      ? prisma.brokerConnection.findMany({ where: { userId }, select: { id: true, provider: true } })
+      : [],
     // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
     cal ? resolveOrbLevels(prisma, { predictions, session, openAt: cal.openAt, now }) : null,
   ])
+  const providerByConnId = new Map((connRows ?? []).map((c) => [c.id, c.provider]))
   const bySymbol = new Map(feedRows.map((r) => [r.symbol, r]))
   // The user's watchlist decides which tickers the desk shows, and in what order (L5); L7 adds any listed stock.
   const byBackfill = new Map(backfills.map((r) => [r.symbol, r]))
@@ -124,8 +128,11 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     return {
       ...e, current: versions[0] ?? null,
       alerts: (alertsByEvent.get(e.id) ?? []).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
-      fills: own.map((f) => ({ id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
-        source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null })),
+      fills: own.map((f) => ({
+        id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
+        source: f.source ?? 'manual', matchStatus: f.matchStatus ?? null,
+        brokerProvider: f.source === 'broker' ? (providerByConnId.get(f.brokerConnectionId) ?? broker.provider ?? 'alpaca') : null,
+      })),
       // Slice 1: a broker short the long-only desk can't track (counted toward trades; its P&L is invisible to the lock).
       shortUntracked: own.some((f) => f.matchStatus === 'short_untracked'),
       brokerPosition: positionByEvent.get(e.id) ?? null,
@@ -207,8 +214,9 @@ export async function loadMonth(prisma, { userId, month, now = new Date(), loadE
 }
 
 const RECONNECT_WARNING_MS = 48 * 60 * 60 * 1000
+const RECONNECT_URGENT_MS = 24 * 60 * 60 * 1000
 
-const snapAccount = (snap) => (snap
+const snapAccount = (snap) => (snap && (snap.equity != null || snap.buyingPower != null)
   ? { equity: snap.equity == null ? null : Number(snap.equity), buyingPower: snap.buyingPower == null ? null : Number(snap.buyingPower) }
   : null)
 
@@ -217,9 +225,15 @@ const snapAccount = (snap) => (snap
  * missing-stop banner (shown once the 90 s grace has passed). { connected: false } without an active sync connection.
  */
 export async function loadBroker(prisma, { userId, now = new Date(), events = [], env = process.env }) {
-  const configured = isSchwabConfigured(env)
+  const configured = isSchwabEnabledForUser(userId, env)
   if (!prisma.brokerConnection?.findFirst) {
-    return { connected: false, positions: [], schwab: { connected: false, configured } }
+    return {
+      connected: false,
+      positions: [],
+      alpaca: { connected: false },
+      schwab: { connected: false, needsAccountSelection: false, configured },
+      providers: { alpaca: { connected: false }, schwab: { connected: false, needsAccountSelection: false, configured } },
+    }
   }
   const select = {
     id: true, provider: true, authMode: true, environment: true, syncStatus: true,
@@ -237,21 +251,43 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
       orderBy: { createdAt: 'desc' },
     }),
   ])
+  const needsAccountSelection = Boolean(schwabConn && schwabConn.syncStatus === PENDING_ACCOUNT_SYNC_STATUS)
+  const readySchwab = schwabConn && !needsAccountSelection ? schwabConn : null
+  const msLeft = schwabConn?.refreshExpiresAt ? new Date(schwabConn.refreshExpiresAt).getTime() - now.getTime() : null
+  const terminalErr = Boolean(schwabConn && SCHWAB_TERMINAL_REFRESH_ERRORS.includes(schwabConn.lastError))
   const schwab = schwabConn
     ? {
-        connected: true,
+        connected: Boolean(readySchwab),
+        needsAccountSelection,
         configured: true,
+        accountLabel: schwabConn.accountSnapshot?.accountLabel ?? schwabConn.accountSnapshot?.accountNumberMasked ?? null,
         syncStatus: schwabConn.syncStatus ?? 'idle',
         lastSyncedAt: schwabConn.lastSyncedAt ?? null,
         lastError: schwabConn.lastError ?? null,
         refreshExpiresAt: schwabConn.refreshExpiresAt ?? null,
-        reconnectWarning: Boolean(schwabConn.refreshExpiresAt && new Date(schwabConn.refreshExpiresAt).getTime() - now.getTime() <= RECONNECT_WARNING_MS),
+        reconnectWarning: terminalErr || (msLeft != null && msLeft <= RECONNECT_WARNING_MS),
+        reconnectUrgent: terminalErr || (msLeft != null && msLeft <= RECONNECT_URGENT_MS),
         account: snapAccount(schwabConn.accountSnapshot),
       }
-    : { connected: false, configured }
-  const conn = alpacaConn ?? schwabConn
-  if (!conn) return { connected: false, positions: [], schwab }
-  const activeIds = [alpacaConn?.id, schwabConn?.id].filter(Boolean)
+    : { connected: false, needsAccountSelection: false, configured }
+  const alpaca = alpacaConn
+    ? {
+        connected: true,
+        environment: alpacaConn.environment,
+        syncStatus: alpacaConn.syncStatus ?? 'idle',
+        lastSyncedAt: alpacaConn.lastSyncedAt ?? null,
+        lastError: alpacaConn.lastError ?? null,
+        account: snapAccount(alpacaConn.accountSnapshot),
+      }
+    : { connected: false }
+  const providers = { alpaca, schwab }
+  // Prefer ready Schwab as the primary desk broker so connecting Schwab alongside Alpaca Paper isn't shadowed.
+  const conn = readySchwab ?? alpacaConn
+  if (!conn) return { connected: false, positions: [], alpaca, schwab, providers }
+  const activeIds = [alpacaConn?.id, readySchwab?.id].filter(Boolean)
+  const providerByConnId = new Map()
+  if (alpacaConn) providerByConnId.set(alpacaConn.id, 'alpaca')
+  if (readySchwab) providerByConnId.set(readySchwab.id, 'schwab')
   const rows = await prisma.brokerPosition.findMany({
     where: activeIds.length === 1
       ? { userId, brokerConnectionId: activeIds[0] }
@@ -267,14 +303,19 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
     const qty = Number(p.qty)
     const unprotected = p.protection !== 'protected'
     const bannerDue = unprotected && p.unprotectedSince != null && now - new Date(p.unprotectedSince) >= GUARD.graceMs
-    const view = { id: p.id, symbol: p.symbol, qty, short: qty < 0, avgEntryPrice: p.avgEntryPrice == null ? null : Number(p.avgEntryPrice),
-      eventId: p.eventId ?? null, protection: p.protection, stopPrice: p.stopPrice == null ? null : Number(p.stopPrice),
-      coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue }
+    const view = {
+      id: p.id, symbol: p.symbol, qty, short: qty < 0,
+      avgEntryPrice: p.avgEntryPrice == null ? null : Number(p.avgEntryPrice),
+      eventId: p.eventId ?? null, protection: p.protection,
+      stopPrice: p.stopPrice == null ? null : Number(p.stopPrice),
+      coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue,
+      provider: providerByConnId.get(p.brokerConnectionId) ?? conn.provider ?? 'alpaca',
+    }
     return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: planStop(p.eventId) }) : null }
   })
-  const isAlpacaPaper = conn.provider === 'alpaca' && conn.environment === 'alpaca_paper'
-  const paperExecutionEnabled = isAlpacaPaper && executionMode(env).mode === 'paper'
-  const paperRows = prisma.brokerOrder?.findMany && isAlpacaPaper
+  const hasAlpacaPaper = Boolean(alpacaConn && alpacaConn.environment === 'alpaca_paper')
+  const paperExecutionEnabled = hasAlpacaPaper && executionMode(env).mode === 'paper'
+  const paperRows = prisma.brokerOrder?.findMany && hasAlpacaPaper
     ? await prisma.brokerOrder.findMany({
         where: { userId, session: todaySession(now), mode: 'paper', leg: 'entry' },
         orderBy: { createdAt: 'desc' },
@@ -285,6 +326,7 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
     connected: true,
     provider: conn.provider ?? 'alpaca',
     environment: conn.environment,
+    accountLabel: conn.accountSnapshot?.accountLabel ?? conn.accountSnapshot?.accountNumberMasked ?? null,
     syncStatus: conn.syncStatus ?? 'idle',
     lastSyncedAt: conn.lastSyncedAt ?? null,
     lastError: conn.lastError ?? null,
@@ -292,7 +334,9 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
     paperOrders: paperRows.map(paperOrderView),
     account: snapAccount(conn.accountSnapshot),
     positions,
+    alpaca,
     schwab,
+    providers,
   }
 }
 

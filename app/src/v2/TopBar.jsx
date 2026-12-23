@@ -168,8 +168,8 @@ export function TopBar({
   }
 
   const bPill = brokerPill(today?.broker, today?.now ?? new Date())
-  const alpacaConnected = Boolean(today?.broker?.connected && today?.broker?.provider !== 'schwab')
-  const alpacaAccount = alpacaConnected ? (today?.broker?.account ?? null) : null
+  const alpacaConnected = Boolean(today?.broker?.alpaca?.connected ?? (today?.broker?.connected && today?.broker?.provider !== 'schwab'))
+  const alpacaAccount = alpacaConnected ? (today?.broker?.alpaca?.account ?? today?.broker?.account ?? null) : null
   const schwab = today?.broker?.schwab ?? (today?.broker?.provider === 'schwab' ? today.broker : null)
   const schwabConnected = Boolean(schwab?.connected)
   const schwabConfigured = Boolean(schwab?.configured)

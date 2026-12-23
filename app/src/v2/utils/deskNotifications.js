@@ -17,6 +17,7 @@ export function buildAlertId(eventType, symbolOrDay, entityId) {
 }
 
 function brokerEnvLabel(broker) {
+  if (broker?.provider === 'schwab') return 'Schwab'
   if (broker?.environment === 'alpaca_live') return 'Alpaca Live'
   return 'Alpaca Paper'
 }

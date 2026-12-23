@@ -12,7 +12,7 @@ import { simulationSessionDateAt } from '../../execution/simulation/calendar.js'
 import { logAdminAction } from '../../services/adminService.js'
 import { BrokerReadError } from './adapter.js'
 import { adapterForConnection, isKeySyncConnection, isSchwabSyncConnection } from './connect.js'
-import { isSchwabConfigured } from './schwabOAuth.js'
+import { isSchwabEnabledForUser } from './schwabOAuth.js'
 import { matchFill, openShortQty } from './match.js'
 import { protectionOf, guardStep, GUARD_KINDS } from './guard.js'
 import { sessionStart } from './cadence.js'
@@ -149,7 +149,7 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
     where: {
       id: connectionId,
       status: 'active',
-      syncStatus: { not: 'legacy' },
+      syncStatus: { notIn: ['legacy', 'pending_account'] },
       OR: [
         { provider: 'alpaca', authMode: 'api_key' },
         { provider: 'schwab', authMode: 'oauth2' },
@@ -177,12 +177,16 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
     const sessions = [...new Set(imported.map((r) => r.session))]
     const alerts = await runGuard(prisma, { connection, positions, openOrders, now, onFire })
     const newest = fills.reduce((m, f) => (f.filledAt > m ? f.filledAt : m), connection.lastCursor ? new Date(connection.lastCursor) : new Date(0))
+    const prevSnap = connection.accountSnapshot && typeof connection.accountSnapshot === 'object' ? connection.accountSnapshot : {}
     await prisma.brokerConnection.update({
       where: { id: connectionId },
       data: {
         lastSyncedAt: now, syncStatus: 'ok', lastError: null, syncLeaseUntil: null,
         lastCursor: newest.getTime() > 0 ? newest.toISOString() : connection.lastCursor ?? null,
-        accountSnapshot: { equity: account.equity, buyingPower: account.buyingPower, cash: account.cash, currency: account.currency, status: account.status, at: now.toISOString() },
+        accountSnapshot: {
+          ...prevSnap,
+          equity: account.equity, buyingPower: account.buyingPower, cash: account.cash, currency: account.currency, status: account.status, at: now.toISOString(),
+        },
       },
     })
     if (imported.length) log.info?.({ connectionId, imported: imported.length, sessions }, 'v2_broker_fills_imported')
@@ -198,11 +202,11 @@ export async function syncBrokerConnection(prisma, connectionId, { now = new Dat
 /** POST /api/v2/broker/refresh and /api/connections/:id/sync: syncs the user's active sync connections now. */
 export async function refreshUserConnections(prisma, userId, opts = {}) {
   const rows = await prisma.brokerConnection.findMany({
-    where: { userId, status: 'active', syncStatus: { not: 'legacy' } },
+    where: { userId, status: 'active', syncStatus: { notIn: ['legacy', 'pending_account'] } },
     select: { id: true, provider: true, authMode: true, status: true, syncStatus: true },
   })
   const env = opts.env ?? process.env
-  const eligible = rows.filter((r) => isKeySyncConnection(r) || (isSchwabSyncConnection(r) && (isSchwabConfigured(env) || Boolean(opts.makeAdapter))))
+  const eligible = rows.filter((r) => isKeySyncConnection(r) || (isSchwabSyncConnection(r) && (isSchwabEnabledForUser(userId, env) || Boolean(opts.makeAdapter))))
   const out = []
   for (const r of eligible) out.push({ id: r.id, ...(await syncBrokerConnection(prisma, r.id, opts)) })
   return out

@@ -20,14 +20,56 @@ import { createSchwabReadAdapter } from './schwabRead.js'
 export const SCHWAB_AUTHORIZE_URL = 'https://api.schwabapi.com/v1/oauth/authorize'
 export const SCHWAB_TOKEN_URL = 'https://api.schwabapi.com/v1/oauth/token'
 export const SCHWAB_ACCOUNT_NUMBERS_URL = 'https://api.schwabapi.com/trader/v1/accounts/accountNumbers'
+export const SCHWAB_ACCOUNTS_URL = 'https://api.schwabapi.com/trader/v1/accounts'
 export const SCHWAB_ACCESS_REFRESH_BUFFER_MS = 5 * 60 * 1000
 export const SCHWAB_REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const SCHWAB_STATE_TTL_MS = 10 * 60 * 1000
 export const SCHWAB_TERMINAL_REFRESH_ERRORS = Object.freeze(['schwab_refresh_expired', 'schwab_refresh_failed'])
+export const PENDING_ACCOUNT_SYNC_STATUS = 'pending_account'
+const ALLOWED_RETURN_TO = Object.freeze(['/schedule', '/settings/connections'])
 const DEFAULT_ACCESS_TTL_SEC = 1800
 const DEFAULT_TIMEOUT_MS = 8_000
 
 const b64url = (input) => Buffer.from(input).toString('base64url')
+
+export function sanitizeReturnTo(value) {
+  const s = typeof value === 'string' ? value.trim() : ''
+  return ALLOWED_RETURN_TO.includes(s) ? s : '/settings/connections'
+}
+
+/** Optional allowlist for Individual-app dogfooding; empty = Commercial mode (all users). */
+export function schwabAllowedForUser(userId, env = process.env) {
+  const ids = String(env?.V2_SCHWAB_ALLOWED_USER_IDS ?? '').split(',').map((s) => s.trim()).filter(Boolean)
+  if (!ids.length) return true
+  return Boolean(userId) && ids.includes(String(userId))
+}
+
+export function isSchwabEnabledForUser(userId, env = process.env) {
+  return isSchwabConfigured(env) && schwabAllowedForUser(userId, env)
+}
+
+export function maskAccountNumber(num) {
+  const digits = String(num ?? '').replace(/\D/g, '')
+  if (digits.length >= 4) return `••••${digits.slice(-4)}`
+  const raw = String(num ?? '').trim()
+  if (raw.length >= 4) return `••••${raw.slice(-4)}`
+  return '••••'
+}
+
+export function formatAccountLabel({ accountType = null, nickname = null, description = null, masked = '••••' } = {}) {
+  const raw = [nickname, accountType, description].filter((v) => typeof v === 'string' && v.trim()).join(' ').toUpperCase()
+  let kind = null
+  if (raw.includes('ROTH')) kind = 'Roth IRA'
+  else if (raw.includes('ROLLOVER')) kind = 'Rollover IRA'
+  else if (raw.includes('IRA')) kind = 'IRA'
+  else if (raw.includes('MARGIN')) kind = 'Margin'
+  else if (raw.includes('CASH')) kind = 'Cash'
+  else if (typeof nickname === 'string' && nickname.trim()) kind = nickname.trim().slice(0, 32)
+  else if (typeof accountType === 'string' && accountType.trim()) {
+    kind = accountType.trim().replace(/_/g, ' ').toLowerCase().replace(/\b\w/g, (c) => c.toUpperCase()).slice(0, 32)
+  }
+  return kind ? `${kind} · ${masked}` : `Account · ${masked}`
+}
 
 export function schwabConfig(env = process.env) {
   return {
@@ -58,12 +100,13 @@ function signStatePayload(encodedPayload, env = process.env) {
   return createHmac('sha256', stateSigningSecret(env)).update(encodedPayload).digest('base64url')
 }
 
-export function createSchwabState({ userId, now = new Date(), env = process.env } = {}) {
+export function createSchwabState({ userId, now = new Date(), env = process.env, returnTo = '/settings/connections' } = {}) {
   if (!userId) throw new BrokerConnectError('User required to start Schwab OAuth.', 'BAD_STATE', 400)
   const payload = {
     u: String(userId),
     exp: now.getTime() + SCHWAB_STATE_TTL_MS,
     n: randomBytes(8).toString('hex'),
+    r: sanitizeReturnTo(returnTo),
   }
   const encoded = b64url(JSON.stringify(payload))
   const sig = signStatePayload(encoded, env)
@@ -97,15 +140,15 @@ export function verifySchwabState(state, { expectedUserId, now = new Date(), env
   if (!expectedUserId || String(payload.u) !== String(expectedUserId)) {
     return { ok: false, reason: 'invalid_state' }
   }
-  return { ok: true, userId: String(payload.u) }
+  return { ok: true, userId: String(payload.u), returnTo: sanitizeReturnTo(payload.r) }
 }
 
-export function buildSchwabAuthorizeUrl({ userId, env = process.env, now = new Date() } = {}) {
+export function buildSchwabAuthorizeUrl({ userId, env = process.env, now = new Date(), returnTo = '/settings/connections' } = {}) {
   if (!isSchwabConfigured(env)) {
     throw new BrokerConnectError('Schwab OAuth is not configured in this environment.', 'SCHWAB_NOT_CONFIGURED', 503)
   }
   const { clientId, redirectUri } = schwabConfig(env)
-  const state = createSchwabState({ userId, now, env })
+  const state = createSchwabState({ userId, now, env, returnTo })
   const url = new URL(SCHWAB_AUTHORIZE_URL)
   url.searchParams.set('client_id', clientId)
   url.searchParams.set('redirect_uri', redirectUri)
@@ -288,6 +331,54 @@ export async function fetchSchwabAccountNumbers({
   return entries
 }
 
+export async function fetchSchwabAccountsWithMetadata({
+  accessToken,
+  fetchImpl = globalThis.fetch,
+  timeoutMs = DEFAULT_TIMEOUT_MS,
+} = {}) {
+  const numbers = await fetchSchwabAccountNumbers({ accessToken, fetchImpl, timeoutMs })
+  const metaByNumber = new Map()
+  try {
+    const res = await fetchImpl(SCHWAB_ACCOUNTS_URL, {
+      method: 'GET',
+      headers: {
+        authorization: `Bearer ${accessToken}`,
+        accept: 'application/json',
+      },
+      signal: AbortSignal.timeout(timeoutMs),
+    })
+    if (res?.ok) {
+      const list = await res.json()
+      for (const item of Array.isArray(list) ? list : []) {
+        const sa = item?.securitiesAccount ?? item ?? null
+        const num = String(sa?.accountNumber ?? '').trim()
+        if (!num) continue
+        metaByNumber.set(num, {
+          accountType: sa?.type ?? sa?.accountType ?? null,
+          nickname: sa?.nickname ?? null,
+          description: sa?.description ?? null,
+        })
+      }
+    }
+  } catch {
+    // Best-effort enrichment only; /accountNumbers remains authoritative.
+  }
+
+  // Never persist raw account numbers — only hashValue + masked label.
+  return numbers.map((entry) => {
+    const meta = metaByNumber.get(entry.accountNumber) ?? {}
+    const masked = maskAccountNumber(entry.accountNumber)
+    const accountType = meta.accountType ?? null
+    const label = formatAccountLabel({
+      accountType,
+      nickname: meta.nickname ?? null,
+      description: meta.description ?? null,
+      masked,
+    })
+    return { hashValue: entry.hashValue, masked, accountType, label }
+  })
+}
+
 export async function completeSchwabOAuth(db, {
   userId,
   code,
@@ -300,6 +391,9 @@ export async function completeSchwabOAuth(db, {
   if (!isSchwabConfigured(env)) {
     throw new BrokerConnectError('Schwab OAuth is not configured in this environment.', 'SCHWAB_NOT_CONFIGURED', 503)
   }
+  if (!schwabAllowedForUser(userId, env)) {
+    throw new BrokerConnectError('Schwab OAuth is restricted to allowlisted accounts in this environment.', 'SCHWAB_NOT_ALLOWED', 403)
+  }
   if (!String(code ?? '').trim()) {
     throw new BrokerConnectError('Missing Schwab authorization code.', 'INVALID_CODE', 400)
   }
@@ -309,20 +403,56 @@ export async function completeSchwabOAuth(db, {
   }
 
   const tokens = await exchangeSchwabCode({ code, env, fetchImpl, now })
-  const accounts = await fetchSchwabAccountNumbers({ accessToken: tokens.accessToken, fetchImpl })
-  const primary = accounts[0]
+  const availableAccounts = await fetchSchwabAccountsWithMetadata({ accessToken: tokens.accessToken, fetchImpl })
 
-  let account
-  try {
-    account = await makeAdapter({ accessToken: tokens.accessToken, accountHash: primary.hashValue, fetchImpl }).getAccount()
-  } catch (err) {
-    if (err instanceof BrokerReadError && err.credential) {
-      throw new BrokerConnectError('Schwab denied read access to the account.', 'ACCOUNT_LOOKUP_FAILED', 400)
-    }
-    throw new BrokerConnectError('Could not reach Schwab to verify the account.', 'BROKER_UNREACHABLE', 502)
+  const existing = await db.brokerConnection.findFirst({
+    where: { userId, provider: 'schwab', environment: 'schwab_live' },
+    orderBy: { createdAt: 'desc' },
+  })
+
+  let chosen = null
+  let needsAccountSelection = false
+  if (availableAccounts.length === 1) {
+    chosen = availableAccounts[0]
+  } else if (existing && existing.syncStatus !== PENDING_ACCOUNT_SYNC_STATUS) {
+    chosen = availableAccounts.find((a) => a.hashValue === existing.externalAccountId) ?? null
+    if (!chosen) needsAccountSelection = true
+  } else {
+    needsAccountSelection = true
   }
 
+  let accountSnapshot
+  if (needsAccountSelection) {
+    accountSnapshot = {
+      availableAccounts,
+      at: now.toISOString(),
+    }
+  } else {
+    let account
+    try {
+      account = await makeAdapter({ accessToken: tokens.accessToken, accountHash: chosen.hashValue, fetchImpl }).getAccount()
+    } catch (err) {
+      if (err instanceof BrokerReadError && err.credential) {
+        throw new BrokerConnectError('Schwab denied read access to the account.', 'ACCOUNT_LOOKUP_FAILED', 400)
+      }
+      throw new BrokerConnectError('Could not reach Schwab to verify the account.', 'BROKER_UNREACHABLE', 502)
+    }
+    accountSnapshot = {
+      equity: account.equity,
+      buyingPower: account.buyingPower,
+      cash: account.cash,
+      currency: account.currency,
+      status: account.status,
+      accountNumberMasked: chosen.masked,
+      accountLabel: chosen.label,
+      availableAccounts,
+      at: now.toISOString(),
+    }
+  }
+
+  const externalAccountId = String((chosen ?? availableAccounts[0]).hashValue).slice(0, 128)
   const data = {
+    externalAccountId,
     encryptedApiKey: '',
     encryptedApiSecret: '',
     encryptedAccessToken: encrypt(tokens.accessToken),
@@ -336,32 +466,104 @@ export async function completeSchwabOAuth(db, {
     lastVerifiedAt: now,
     disconnectedAt: null,
     revokedAt: null,
-    syncStatus: 'idle',
+    syncStatus: needsAccountSelection ? PENDING_ACCOUNT_SYNC_STATUS : 'idle',
     lastError: null,
     syncLeaseUntil: null,
-    accountSnapshot: {
-      equity: account.equity,
-      buyingPower: account.buyingPower,
-      cash: account.cash,
-      currency: account.currency,
-      status: account.status,
-      at: now.toISOString(),
-    },
+    accountSnapshot,
   }
 
-  const externalAccountId = String(primary.hashValue).slice(0, 128)
-  const existing = await db.brokerConnection.findFirst({
-    where: { userId, provider: 'schwab', environment: 'schwab_live', externalAccountId },
-    select: { id: true },
-  })
   if (existing) {
     await db.brokerConnection.update({ where: { id: existing.id }, data })
-    return { id: existing.id, rotated: true }
+    return { id: existing.id, rotated: true, needsAccountSelection, returnTo: verified.returnTo }
   }
   const row = await db.brokerConnection.create({
-    data: { id: `bcn_${randomUUID()}`, userId, provider: 'schwab', environment: 'schwab_live', externalAccountId, ...data },
+    data: { id: `bcn_${randomUUID()}`, userId, provider: 'schwab', environment: 'schwab_live', ...data },
   })
-  return { id: row.id, rotated: false }
+  return { id: row.id, rotated: false, needsAccountSelection, returnTo: verified.returnTo }
+}
+
+/** Selects or switches the active Schwab account hash on an existing OAuth2 connection (no re-auth). */
+export async function selectSchwabAccount(db, {
+  userId,
+  connectionId,
+  accountHash,
+  env = process.env,
+  fetchImpl = globalThis.fetch,
+  now = new Date(),
+  makeAdapter = createSchwabReadAdapter,
+} = {}) {
+  if (!schwabAllowedForUser(userId, env)) {
+    throw new BrokerConnectError('Schwab OAuth is restricted to allowlisted accounts in this environment.', 'SCHWAB_NOT_ALLOWED', 403)
+  }
+  const connection = await db.brokerConnection.findFirst({
+    where: { id: String(connectionId), userId, provider: 'schwab', authMode: 'oauth2', status: 'active' },
+  })
+  if (!connection) {
+    throw new BrokerConnectError('Active Schwab connection not found.', 'NOT_FOUND', 404)
+  }
+  const targetHash = String(accountHash ?? '').trim()
+  if (!targetHash) {
+    throw new BrokerConnectError('Pick a Schwab account to continue.', 'INVALID_ACCOUNT', 400)
+  }
+
+  let accessToken
+  try {
+    accessToken = await ensureFreshSchwabAccessToken(db, connection, { env, fetchImpl, now })
+  } catch (err) {
+    if (err instanceof BrokerReadError) {
+      throw new BrokerConnectError('Your Schwab session expired. Please reconnect.', String(err.code).toUpperCase(), 409)
+    }
+    throw err
+  }
+
+  let availableAccounts = Array.isArray(connection.accountSnapshot?.availableAccounts)
+    ? connection.accountSnapshot.availableAccounts
+    : []
+  let chosen = availableAccounts.find((a) => a.hashValue === targetHash) ?? null
+  if (!chosen) {
+    availableAccounts = await fetchSchwabAccountsWithMetadata({ accessToken, fetchImpl })
+    chosen = availableAccounts.find((a) => a.hashValue === targetHash) ?? null
+  }
+  if (!chosen) {
+    throw new BrokerConnectError('Selected Schwab account was not found on this login.', 'INVALID_ACCOUNT', 400)
+  }
+
+  let account
+  try {
+    account = await makeAdapter({ accessToken, accountHash: chosen.hashValue, fetchImpl }).getAccount()
+  } catch (err) {
+    if (err instanceof BrokerReadError && err.credential) {
+      throw new BrokerConnectError('Schwab denied read access to the selected account.', 'ACCOUNT_LOOKUP_FAILED', 400)
+    }
+    throw new BrokerConnectError('Could not reach Schwab to verify the selected account.', 'BROKER_UNREACHABLE', 502)
+  }
+
+  const switched = connection.externalAccountId !== chosen.hashValue || connection.syncStatus === PENDING_ACCOUNT_SYNC_STATUS
+  await db.brokerConnection.update({
+    where: { id: connection.id },
+    data: {
+      externalAccountId: String(chosen.hashValue).slice(0, 128),
+      syncStatus: 'idle',
+      lastError: null,
+      lastVerifiedAt: now,
+      ...(switched ? { lastCursor: null } : {}),
+      accountSnapshot: {
+        equity: account.equity,
+        buyingPower: account.buyingPower,
+        cash: account.cash,
+        currency: account.currency,
+        status: account.status,
+        accountNumberMasked: chosen.masked,
+        accountLabel: chosen.label,
+        availableAccounts,
+        at: now.toISOString(),
+      },
+    },
+  })
+  if (switched && db.brokerPosition?.deleteMany) {
+    await db.brokerPosition.deleteMany({ where: { brokerConnectionId: connection.id } })
+  }
+  return { id: connection.id, accountLabel: chosen.label, accountHash: chosen.hashValue }
 }
 
 export async function ensureFreshSchwabAccessToken(db, connection, {
