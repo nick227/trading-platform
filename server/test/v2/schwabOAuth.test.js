@@ -526,9 +526,14 @@ describe('schwabOAuth', () => {
         accountSnapshot: { equity: 72000, buyingPower: 144000, accountLabel: 'Margin · ••••3334' },
       },
     })
-    await db.brokerPosition.create({ data: { id: 'bp_s', userId: 'usr_s1', brokerConnectionId: 'bcn_schwab', symbol: 'NVDA', qty: 10, protection: 'none' } })
+    const ev = await db.calendarEvent.create({
+      data: {
+        id: 'evt_mb', userId: 'usr_s1', session: '2026-12-22', symbol: 'NVDA', kind: 'trade', state: 'in_trade',
+        versions: [{ id: 'v_mb', eventId: 'evt_mb', version: 1, stopPrice: 136.5 }],
+      },
+    })
+    await db.brokerPosition.create({ data: { id: 'bp_s', userId: 'usr_s1', brokerConnectionId: 'bcn_schwab', eventId: ev.id, symbol: 'NVDA', qty: 10, protection: 'none' } })
     await db.brokerPosition.create({ data: { id: 'bp_a', userId: 'usr_s1', brokerConnectionId: 'bcn_alpaca', symbol: 'SPY', qty: 5, protection: 'none' } })
-    const ev = await db.calendarEvent.create({ data: { id: 'evt_mb', userId: 'usr_s1', session: '2026-12-22', symbol: 'NVDA', kind: 'trade', state: 'in_trade', versions: [] } })
     await db.tradeFill.create({ data: { id: 'tf_s', userId: 'usr_s1', eventId: ev.id, session: '2026-12-22', side: 'buy', price: 140, qty: 10, filledAt: now, source: 'broker', brokerConnectionId: 'bcn_schwab' } })
 
     const prevMode = { a: process.env.V2_EXECUTION_ENABLED, b: process.env.V2_EXECUTION_MODE, c: process.env.V2_PAPER_EXECUTION_ENABLED }
@@ -536,7 +541,7 @@ describe('schwabOAuth', () => {
     process.env.V2_EXECUTION_MODE = 'paper'
     process.env.V2_PAPER_EXECUTION_ENABLED = 'true'
     try {
-      const broker = await loadBroker(db, { userId: 'usr_s1', now, env: { ...ENV, V2_EXECUTION_ENABLED: 'true', V2_EXECUTION_MODE: 'paper', V2_PAPER_EXECUTION_ENABLED: 'true' } })
+      const broker = await loadBroker(db, { userId: 'usr_s1', now, events: [ev], env: { ...ENV, V2_EXECUTION_ENABLED: 'true', V2_EXECUTION_MODE: 'paper', V2_PAPER_EXECUTION_ENABLED: 'true' } })
       expect(broker.provider).toBe('schwab')
       expect(broker.accountLabel).toBe('Margin · ••••3334')
       expect(broker.account.equity).toBe(72000)
@@ -544,6 +549,7 @@ describe('schwabOAuth', () => {
       expect(broker.schwab.reconnectUrgent).toBe(true)
       expect(broker.paperExecutionEnabled).toBe(true)
       expect(broker.positions.find((p) => p.symbol === 'NVDA').provider).toBe('schwab')
+      expect(broker.positions.find((p) => p.symbol === 'NVDA').planStop).toBe(136.5)
       expect(broker.positions.find((p) => p.symbol === 'SPY').provider).toBe('alpaca')
 
       const day = await loadDay(db, { userId: 'usr_s1', session: '2026-12-22', now, loadEarnings: async () => ({ items: [] }) })

@@ -316,15 +316,17 @@ export async function loadBroker(prisma, { userId, now = new Date(), events = []
     const qty = Number(p.qty)
     const unprotected = p.protection !== 'protected'
     const bannerDue = unprotected && p.unprotectedSince != null && now - new Date(p.unprotectedSince) >= GUARD.graceMs
+    const plannedStop = planStop(p.eventId)
     const view = {
       id: p.id, symbol: p.symbol, qty, short: qty < 0,
       avgEntryPrice: p.avgEntryPrice == null ? null : Number(p.avgEntryPrice),
       eventId: p.eventId ?? null, protection: p.protection,
       stopPrice: p.stopPrice == null ? null : Number(p.stopPrice),
+      planStop: plannedStop,
       coveredQty: Number(p.coveredQty ?? 0), mentalStopAt: p.mentalStopAt ?? null, bannerDue,
       provider: providerByConnId.get(p.brokerConnectionId) ?? conn.provider ?? 'alpaca',
     }
-    return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: planStop(p.eventId) }) : null }
+    return { ...view, banner: bannerDue ? guardBanner({ ...view, planStop: plannedStop }) : null }
   })
   const hasAlpacaPaper = Boolean(alpacaConn && alpacaConn.environment === 'alpaca_paper')
   const paperExecutionEnabled = hasAlpacaPaper && executionMode(env).mode === 'paper'

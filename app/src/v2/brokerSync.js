@@ -30,10 +30,19 @@ const ago = (iso, now) => {
   return `${Math.round(s / 3600)}h ago`
 }
 
+/** Collapses "Margin · ••••1234" to "Margin ••••1234" for compact TopBar display. */
+export function formatSchwabAccountShort(accountLabel) {
+  if (!accountLabel) return null
+  return String(accountLabel).replace(/\s*·\s*/g, ' ').trim() || null
+}
+
 /** TopBar pill: { text, tone, title } or null when no broker is connected. */
 export function brokerPill(broker, now = new Date()) {
   if (!broker?.connected) return null
-  const label = broker.provider === 'schwab' ? 'Schwab' : broker.environment === 'alpaca_live' ? 'Alpaca live' : 'Alpaca paper'
+  const schwabAcct = broker.provider === 'schwab' ? formatSchwabAccountShort(broker.accountLabel ?? broker.schwab?.accountLabel) : null
+  const label = broker.provider === 'schwab'
+    ? (schwabAcct ? `Schwab · ${schwabAcct}` : 'Schwab')
+    : broker.environment === 'alpaca_live' ? 'Alpaca live' : 'Alpaca paper'
   const unprotected = (broker.positions ?? []).filter((p) => p.bannerDue && !p.mentalStopAt).length
   if (broker.syncStatus === 'error') return { text: `${label} · sync error`, tone: 'down', title: `Last error: ${broker.lastError ?? 'unknown'}. Click to retry.` }
   if (unprotected) return { text: `${label} · ${unprotected} without stop`, tone: 'warn', title: 'A broker position has no full stop order. Click to refresh.' }

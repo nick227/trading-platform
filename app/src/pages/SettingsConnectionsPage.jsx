@@ -336,6 +336,9 @@ export function SettingsConnectionsPage() {
               state={loading ? 'Loading…' : loadError && !data ? 'Unavailable' : needsAccount ? 'Select account' : conn ? 'Connected' : 'Not connected'}
               tone={loading ? 'muted' : loadError && !data ? 'red' : needsAccount ? 'amber' : conn ? 'green' : 'muted'}
             />
+            {conn?.accountLabel && !needsAccount && (
+              <StatusBadge state={conn.accountLabel} tone="muted" />
+            )}
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
           {!loading && !conn && provider.id === 'schwab' && !enabled && (

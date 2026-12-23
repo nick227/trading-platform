@@ -298,6 +298,9 @@ export function TopBar({
               <li className={schwabConnected || schwabConfigured ? undefined : 'is-disabled'}>
                 <div>
                   <strong>Charles Schwab</strong>
+                  {schwabConnected && schwab?.accountLabel && (
+                    <span className="muted tiny"> · {schwab.accountLabel}</span>
+                  )}
                   <span className="muted tiny">
                     {schwabConnected
                       ? `${schwabAccount?.equity != null ? `Equity $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`

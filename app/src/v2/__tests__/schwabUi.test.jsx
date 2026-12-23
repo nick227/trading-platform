@@ -2,7 +2,8 @@ import { describe, it, expect, vi, beforeEach } from 'vitest'
 import { render, screen, fireEvent, within } from '@testing-library/react'
 import { MemoryRouter } from 'react-router-dom'
 import { TopBar } from '../TopBar.jsx'
-import { brokerPill, syncBadge } from '../brokerSync.js'
+import { brokerPill, formatSchwabAccountShort, syncBadge } from '../brokerSync.js'
+import { BrokerBanner, stopOrderTicket } from '../BrokerBanner.jsx'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
 import { DetailsPanel } from '../DetailsPanel.jsx'
 import { TradeSection } from '../TradeSection.jsx'
@@ -50,6 +51,23 @@ describe('Schwab UI', () => {
       positions: [],
     }, new Date('2026-12-22T15:00:00.000Z'))
     expect(pill.text).toBe('Schwab · 30s ago')
+    expect(formatSchwabAccountShort('Margin · ••••1234')).toBe('Margin ••••1234')
+    expect(brokerPill({
+      connected: true,
+      provider: 'schwab',
+      accountLabel: 'Margin · ••••1234',
+      syncStatus: 'ok',
+      lastSyncedAt: '2026-12-22T14:59:30.000Z',
+      positions: [],
+    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Schwab · Margin ••••1234 · 30s ago')
+    expect(brokerPill({
+      connected: true,
+      provider: 'schwab',
+      accountLabel: 'Roth IRA · ••••5678',
+      syncStatus: 'ok',
+      lastSyncedAt: '2026-12-22T14:59:30.000Z',
+      positions: [],
+    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Schwab · Roth IRA ••••5678 · 30s ago')
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Synced from Schwab')
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Synced from Alpaca')
     expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Synced from Alpaca')
@@ -130,10 +148,11 @@ describe('Schwab UI', () => {
             broker: {
               connected: true,
               provider: 'schwab',
+              accountLabel: 'Margin · ••••1234',
               syncStatus: 'ok',
               lastSyncedAt: '2026-12-22T14:59:30.000Z',
               positions: [],
-              schwab: { connected: true, configured: true, reconnectWarning: true, account: { equity: 52300 } },
+              schwab: { connected: true, configured: true, accountLabel: 'Margin · ••••1234', reconnectWarning: true, account: { equity: 52300 } },
             },
           }}
           view="schedule"
@@ -142,7 +161,9 @@ describe('Schwab UI', () => {
         />
       </MemoryRouter>,
     )
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: /Schwab · Margin ••••1234/ })).toBeInTheDocument()
     drawer = screen.getByRole('region', { name: 'Feed and broker status' })
+    expect(within(drawer).getByText('Charles Schwab').closest('li')).toHaveTextContent('Margin · ••••1234')
     expect(drawer).toHaveTextContent('Equity $52,300 · Routing disabled')
     expect(drawer).toHaveTextContent('Reconnect')
     expect(within(drawer).getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/settings/connections')
@@ -298,5 +319,56 @@ describe('Schwab UI', () => {
       </MemoryRouter>,
     )
     expect(screen.getByText('Paper test fill — excluded from your live daily loss limit and trade count.')).toBeInTheDocument()
+  })
+
+  it('BrokerBanner renders 1-click Copy stop order ticket for thinkorswim/Schwab and handles partial & short positions', () => {
+    expect(stopOrderTicket({ symbol: 'NVDA', qty: 50, planStop: 139, protection: 'none' }))
+      .toBe('SELL 50 NVDA @ $139.00 STOP DAY')
+    expect(stopOrderTicket({ symbol: 'NVDA', qty: 50, coveredQty: 20, planStop: 139, protection: 'partial' }))
+      .toBe('SELL 30 NVDA @ $139.00 STOP DAY')
+    expect(stopOrderTicket({ symbol: 'TSLA', qty: -25, short: true, planStop: 410, protection: 'none' }))
+      .toBe('BUY TO COVER 25 TSLA @ $410.00 STOP DAY')
+    expect(stopOrderTicket({ symbol: 'AAPL', qty: 10, protection: 'none' }))
+      .toBe('SELL 10 AAPL STOP DAY')
+
+    const writeText = vi.fn().mockResolvedValue(undefined)
+    Object.defineProperty(navigator, 'clipboard', { value: { writeText }, configurable: true })
+
+    const { rerender } = render(
+      <BrokerBanner
+        position={{
+          id: 'bp_1',
+          provider: 'schwab',
+          symbol: 'NVDA',
+          qty: 50,
+          coveredQty: 0,
+          protection: 'none',
+          planStop: 139,
+          banner: 'No stop order at your broker for 50 NVDA shares.',
+        }}
+        actions={{ mentalStop: vi.fn() }}
+      />,
+    )
+    expect(screen.getByText(/thinkorswim \/ Schwab/i)).toBeInTheDocument()
+    expect(screen.getByText('SELL 50 NVDA @ $139.00 STOP DAY')).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Copy stop order' }))
+    expect(writeText).toHaveBeenCalledWith('SELL 50 NVDA @ $139.00 STOP DAY')
+
+    rerender(
+      <BrokerBanner
+        position={{
+          id: 'bp_1',
+          provider: 'schwab',
+          symbol: 'NVDA',
+          qty: 50,
+          protection: 'none',
+          planStop: 139,
+          mentalStopAt: '2026-12-22T15:10:00Z',
+          banner: 'Mental stop noted for 50 NVDA shares.',
+        }}
+        actions={{ mentalStop: vi.fn() }}
+      />,
+    )
+    expect(screen.queryByRole('button', { name: 'Copy stop order' })).toBeNull()
   })
 })
