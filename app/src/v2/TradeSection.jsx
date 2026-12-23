@@ -180,6 +180,7 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
   const fillsCount = (event?.fills ?? []).length
   const undoKey = `${event?.id ?? ''}:${fillsCount}`
   const [confirmUndoFor, setConfirmUndoFor] = useState(null)
+  const [confirmPaper, setConfirmPaper] = useState(false)
   const confirmUndo = confirmUndoFor === undoKey
   if (!event || event.kind !== 'trade') return null
   const today = day?.session === day?.today
@@ -208,6 +209,16 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
   ))
   const sync = syncBadge(event)
   const connected = Boolean(day?.broker?.connected)
+  const paperOrder = (day?.broker?.paperOrders ?? []).find((o) => o.planId === event.id && Number(o.planVersion) === Number(event.current?.version)) ?? null
+  const paperReady = Boolean(
+    connected
+    && day?.broker?.environment === 'alpaca_paper'
+    && day?.broker?.paperExecutionEnabled
+    && event.state === 'watching'
+    && !practiceOnly
+    && !lockBanner
+    && actions?.submitPaperOrder,
+  )
   if (!canBuy && !pos && !sync) return null
   return (
     <section id="sheet-trade" className={`card trade-card${flash === 'trade' ? ' flash' : ''}`} aria-label="Your trade">
@@ -240,7 +251,40 @@ export function TradeSection({ event, input, day, actions, flash, cautions = [] 
               <pre>{ticket.text}</pre>
               <div className="ticket-actions">
                 <CopyButton text={ticket.text} label="Copy order" className={lockBanner ? 'btn ghost small' : 'btn outline small'} />
-                <button type="button" className="btn ghost small btn-broker-disabled" disabled title="Alpaca & Schwab live order routing is disabled during beta">Send to broker · Soon</button>
+                {paperOrder ? (
+                  <span className="paper-order-status" role="status">
+                    Paper order · {paperOrder.status}
+                    {['ACCEPTED', 'WORKING', 'SUBMITTING'].includes(paperOrder.status) && paperOrder.brokerOrderId && actions?.cancelPaperOrder && (
+                      <button
+                        type="button"
+                        className="btn ghost small"
+                        disabled={busy}
+                        onClick={() => run(() => actions.cancelPaperOrder(paperOrder.brokerOrderId))}
+                      >
+                        Cancel paper order
+                      </button>
+                    )}
+                  </span>
+                ) : paperReady ? (
+                  confirmPaper ? (
+                    <div className="inline-confirm paper-order-confirm" role="group" aria-label="Confirm Alpaca Paper order">
+                      <span className="small">Paper bracket: BUY {event.current?.sizedQty} {input.symbol} · Stop {px(input.stop)} · Target {px(input.goal)}</span>
+                      <button type="button" className="btn ghost small" disabled={busy} onClick={() => setConfirmPaper(false)}>Cancel</button>
+                      <button
+                        type="button"
+                        className="btn go small"
+                        disabled={busy}
+                        onClick={() => run(async () => { await actions.submitPaperOrder(event.id, Number(event.current?.version ?? 1)); setConfirmPaper(false) })}
+                      >
+                        Confirm Paper order
+                      </button>
+                    </div>
+                  ) : (
+                    <button type="button" className="btn go small" disabled={busy} onClick={() => setConfirmPaper(true)}>Send to Alpaca Paper</button>
+                  )
+                ) : (
+                  <button type="button" className="btn ghost small btn-broker-disabled" disabled title="Alpaca & Schwab live order routing is disabled during beta">Send to broker · Soon</button>
+                )}
               </div>
               <p className="muted tiny ticket-hint">1. Place at your broker → 2. Tap <strong>Log buy fill</strong> below.</p>
             </div>

@@ -14,6 +14,8 @@ import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
 import { refreshUserConnections, reassignBrokerFill, markMentalStop } from '../../v2/brokers/sync.js'
 import { runShadowIntent, executionStatus, setExecutionOptIn, pauseExecution, resumeExecution, armAuto, ExecutionRefusal } from '../../v2/execution/shadow.js'
+import { executionMode } from '../../v2/execution/ExecutionAdapter.js'
+import { runPaperOneClick, cancelPaperOrder, reconcilePaperOrder } from '../../v2/execution/paper.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
@@ -177,9 +179,26 @@ export default async function v2Routes(fastify) {
       const current = ev?.userId === userId(request) ? ev.versions?.[0] : null
       // The confirmed ticket must be the plan as it is now: an edit since the preview is a new intent.
       if (!current || Number(current.version) !== planVersion) return reply.code(409).send({ error: { code: 'PLAN_CHANGED', message: 'This block changed since you opened the ticket. Review it again.' } })
-      const r = await runShadowIntent(prisma, { userId: userId(request), eventId: planId, intent: 'one_click', log: request.log })
+      const m = executionMode()
+      const r = m.mode === 'paper'
+        ? await runPaperOneClick(prisma, { userId: userId(request), eventId: planId, planVersion, log: request.log })
+        : await runShadowIntent(prisma, { userId: userId(request), eventId: planId, intent: 'one_click', log: request.log })
       if (!r.ok) return reply.code(409).send({ error: { code: r.reason, message: `Not sent: ${r.reason}`, detail: r.detail } })
       return { data: r }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/execution/paper/cancel', async (request, reply) => {
+    try {
+      const brokerOrderId = String(request.body?.brokerOrderId ?? '').trim()
+      if (!brokerOrderId) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'brokerOrderId is required' } })
+      return { data: await cancelPaperOrder(prisma, { userId: userId(request), brokerOrderId }) }
+    } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/execution/paper/reconcile', async (request, reply) => {
+    try {
+      const clientOrderId = String(request.body?.clientOrderId ?? '').trim()
+      if (!clientOrderId) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: 'clientOrderId is required' } })
+      return { data: await reconcilePaperOrder(prisma, { userId: userId(request), clientOrderId }) }
     } catch (err) { return fail(reply, err) }
   })
   fastify.post('/execution/arm-auto', async (request, reply) => {
