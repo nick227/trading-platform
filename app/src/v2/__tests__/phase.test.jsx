@@ -282,7 +282,7 @@ describe('Report #5 safety & honest failures', () => {
     }
     const { unmount } = render(<DecisionSheet day={nearDay} event={watchingEvent} actions={{ setState }} showChart={false} showReview={false} />)
     fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))
-    expect(screen.getByRole('group', { name: 'Confirm pause watching' })).toHaveTextContent('NVDA is near your buy price ($99.80). Pause watching?')
+    expect(screen.getByRole('group', { name: 'Confirm pause watching' })).toHaveTextContent('NVDA is near your entry ($99.80). Pause watching?')
     fireEvent.click(screen.getByRole('button', { name: 'Keep watching' }))
     expect(setState).not.toHaveBeenCalled()
     fireEvent.click(screen.getByRole('button', { name: 'Pause watching' }))

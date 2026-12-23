@@ -125,7 +125,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function AskAiPanel({ selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
+export function AskAiPanel({ selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const th = usePolling(session ? '/v2/ai/thread' : null, { session }, 0)
   const [text, setText] = useState('')
@@ -180,14 +180,30 @@ export function AskAiPanel({ selected = null, activeTicker = null, day = null, s
   const debriefText = lastClosed ? `Debrief my ${lastClosed.symbol} trade in two sentences: what went to plan, and what didn’t.` : null
   const debriefAsked = debriefText && turns.some((t) => t.message === debriefText)
   const watching = [...new Set((day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'watching').map((e) => e.symbol))].slice(0, 2)
+  if (collapsed && !expanded) {
+    return (
+      <section className="panel ai ai-collapsed" aria-label="Ask AI">
+        <button type="button" className="ai-collapsed-bar" aria-expanded={false} onClick={() => onToggleCollapse?.(false)}>
+          <strong>Ask AI</strong>
+          <span className="muted tiny">Suggests edits · never trades</span>
+          <span className="ai-collapsed-caret" aria-hidden="true">▴</span>
+        </button>
+      </section>
+    )
+  }
   return (
     <section className={`panel ai${expanded ? ' expanded' : ''}`} aria-label="Ask AI">
       <div className="panel-head stacked">
         <div className="ai-title">
           <h2>Ask AI</h2>
-          <button type="button" className="btn ghost small expand" aria-keyshortcuts="Control+Shift+A Meta+Shift+A" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Ask AI' : 'Expand Ask AI'}>
-            {expanded ? '⤡ Dock' : '⤢ Expand'}
-          </button>
+          <div className="ai-head-actions">
+            {onToggleCollapse && !expanded && (
+              <button type="button" className="btn ghost small" aria-label="Collapse Ask AI" onClick={() => onToggleCollapse(true)}>▾</button>
+            )}
+            <button type="button" className="btn ghost small expand" aria-keyshortcuts="Control+Shift+A Meta+Shift+A" onClick={onToggleExpand} title={`${expanded ? 'Dock' : 'Expand'} (Ctrl/⌘ + Shift + A${expanded ? ', Esc' : ''})`} aria-label={expanded ? 'Dock Ask AI' : 'Expand Ask AI'}>
+              {expanded ? '⤡ Dock' : '⤢ Expand'}
+            </button>
+          </div>
         </div>
         <span className="muted small guardrail">Suggests edits · never trades</span>
       </div>

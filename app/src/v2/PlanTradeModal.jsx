@@ -1,9 +1,9 @@
-// 1-step "+ Plan trade" modal: Ticker, Entry / Stop / Target, Time window, live share & dollar-risk sizing.
-// Primary CTA schedules directly onto the grid (state: 'planned'); secondary saves to Drafts (state: 'unscheduled').
+// 1-step "+ Schedule trade" modal: Date, Ticker, Entry / Stop / Target (with 1.5R/2R/3R presets),
+// Time window presets, live share & dollar-risk sizing, and honest Reminders / Alpaca / Schwab selector.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { Link } from 'react-router-dom'
 import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
-import { ctMinutes, dollars, longDate, zoneLabel } from './format.js'
-import { ctTimeToIso } from './tray.js'
+import { ctMinutes, dollars, longDate, nextTradingDay, zoneLabel } from './format.js'
 import { sizeLong } from './sizing.js'
 import { placeWarning } from './budgetCopy.js'
 
@@ -14,23 +14,53 @@ const hhmm = (min) => {
 }
 const blankToNull = (o) => Object.fromEntries(Object.entries(o).map(([k, x]) => [k, x === '' ? null : x]))
 
+/** Anchor for 9:30 AM ET (8:30 AM CT) on a given YYYY-MM-DD trading day, DST-safe. */
+function sessionOpenIso(session, referenceDay = null) {
+  if (referenceDay?.session === session && referenceDay?.calendar?.openAt) return referenceDay.calendar.openAt
+  // Check both UTC offsets for 9:30 AM Eastern (EDT = 13:30Z, EST = 14:30Z).
+  const est = new Date(`${session}T14:30:00.000Z`)
+  const edt = new Date(`${session}T13:30:00.000Z`)
+  const fmt = new Intl.DateTimeFormat('en-US', { timeZone: 'America/New_York', hour: 'numeric', minute: '2-digit', hourCycle: 'h23' })
+  return fmt.format(edt) === '09:30' ? edt.toISOString() : est.toISOString()
+}
+
+/** Convert "HH:MM" in the user's display timezone on `session` (YYYY-MM-DD) to ISO UTC. */
+export function sessionTimeToIso(session, timeStr, referenceDay = null) {
+  const m = /^(\d{1,2}):(\d{2})$/.exec(timeStr ?? '')
+  if (!m || !/^\d{4}-\d{2}-\d{2}$/.test(session ?? '')) return null
+  const openIso = sessionOpenIso(session, referenceDay)
+  const min = Number(m[1]) * 60 + Number(m[2]) - zoneShiftMin(openIso)
+  return new Date(Date.parse(openIso) + (min - (8 * 60 + 30)) * 60_000).toISOString()
+}
+
 /** Default 1-hour window starting at `startMinCt` (or the next half hour after now / open), clamped inside the session. */
-export function defaultPlanWindow(day, startMinCt = null) {
-  const open = day?.calendar ? ctMinutes(day.calendar.openAt) : 510
-  const closeOutMin = day?.calendar
+export function defaultPlanWindow(day, startMinCt = null, targetSession = null) {
+  const s = targetSession ?? day?.session
+  const isToday = s != null && s === day?.today
+  const open = isToday && day?.calendar ? ctMinutes(day.calendar.openAt) : 510
+  const closeOutMin = isToday && day?.calendar
     ? ctMinutes(day.calendar.closeAt) - (day?.risk?.closeOutMinutesBeforeClose ?? 5)
     : 895
   let start
   if (startMinCt != null) {
     start = Math.max(open, Math.min(closeOutMin - 15, startMinCt))
-  } else {
-    const now = day?.session === day?.today ? ctMinutes(day.now) : open
+  } else if (isToday) {
+    const now = ctMinutes(day.now)
     const nextHalf = Math.max(open + 5, Math.ceil((now + 1) / 30) * 30)
     start = Math.min(closeOutMin - 15, nextHalf)
+  } else {
+    start = open + 5
   }
   const end = Math.min(closeOutMin, start + 60)
-  const shift = zoneShiftMin(day?.calendar?.openAt ?? Date.now())
+  const openIso = s ? sessionOpenIso(s, day) : (day?.calendar?.openAt ?? Date.now())
+  const shift = zoneShiftMin(openIso)
   return { start: hhmm(start + shift), end: hhmm(Math.max(start + 5, end) + shift) }
+}
+
+function windowPreset(session, day, startCtMin, endCtMin) {
+  const openIso = session ? sessionOpenIso(session, day) : (day?.calendar?.openAt ?? Date.now())
+  const shift = zoneShiftMin(openIso)
+  return { start: hhmm(startCtMin + shift), end: hhmm(endCtMin + shift) }
 }
 
 export function PlanTradeModal({
@@ -42,6 +72,13 @@ export function PlanTradeModal({
   onSaveDraft,
   onClose,
 }) {
+  const todayStr = day?.today ?? day?.session ?? ''
+  const tomorrowStr = todayStr ? nextTradingDay(todayStr) : ''
+  const initialSession = initialStartMin == null && day?.session === todayStr && day && !day.marketOpen && tomorrowStr
+    ? tomorrowStr
+    : (day?.session ?? todayStr)
+
+  const [targetSession, setTargetSession] = useState(initialSession)
   const [v, setV] = useState(() => ({
     symbol: symbols.includes(defaultSymbol) ? defaultSymbol : (symbols[0] ?? ''),
     title: '',
@@ -51,7 +88,7 @@ export function PlanTradeModal({
     goalPrice: '',
   }))
   const [other, setOther] = useState('')
-  const [win, setWin] = useState(() => defaultPlanWindow(day, initialStartMin))
+  const [win, setWin] = useState(() => defaultPlanWindow(day, initialStartMin, initialSession))
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const firstInputRef = useRef(null)
@@ -65,6 +102,13 @@ export function PlanTradeModal({
   const stop = v.stopPrice === '' ? null : Number(v.stopPrice)
   const goal = v.goalPrice === '' ? null : Number(v.goalPrice)
 
+  const canPresetTarget = entry != null && stop != null && Number.isFinite(entry) && Number.isFinite(stop) && entry > stop
+  const applyR = (mult) => {
+    if (!canPresetTarget) return
+    const nextGoal = entry + mult * (entry - stop)
+    setV((prev) => ({ ...prev, goalPrice: nextGoal.toFixed(2) }))
+  }
+
   const sizing = useMemo(
     () => (entry != null && stop != null ? sizeLong({ entry, stop, goal, riskCents }) : null),
     [entry, stop, goal, riskCents],
@@ -72,17 +116,18 @@ export function PlanTradeModal({
   const rMultiple = sizing?.ok && sizing.riskCents > 0 && sizing.rewardCents != null
     ? (sizing.rewardCents / sizing.riskCents).toFixed(1)
     : null
-  const warning = sizing?.ok ? placeWarning(day, sizing.riskCents) : null
+  const warning = sizing?.ok && targetSession === day?.session ? placeWarning(day, sizing.riskCents) : null
 
-  const canSchedule = Boolean(day?.calendar && day.session >= day.today && win.start && win.end && (!sizing || sizing.ok))
+  const canSchedule = Boolean(targetSession && targetSession >= todayStr && win.start && win.end && (!sizing || sizing.ok))
   const resolvedSymbol = v.symbol === OTHER ? other.trim().toUpperCase() : (v.symbol || symbols[0] || '')
+  const alpacaConnected = Boolean(day?.broker?.connected)
 
   async function submitSchedule(e) {
     e.preventDefault()
     if (!resolvedSymbol) { setError('Pick a ticker.'); return }
     if (sizing && !sizing.ok) { setError(sizing.sentence); return }
-    const windowStartAt = ctTimeToIso(day, win.start)
-    const windowEndAt = ctTimeToIso(day, win.end)
+    const windowStartAt = sessionTimeToIso(targetSession, win.start, day)
+    const windowEndAt = sessionTimeToIso(targetSession, win.end, day)
     if (!windowStartAt || !windowEndAt) { setError('Pick a start and end time.'); return }
     setBusy(true); setError(null)
     try {
@@ -91,7 +136,7 @@ export function PlanTradeModal({
         symbol: resolvedSymbol,
         custom: true,
         state: 'planned',
-        session: day?.session,
+        session: targetSession,
         windowStartAt,
         windowEndAt,
       }))
@@ -112,7 +157,7 @@ export function PlanTradeModal({
         symbol: resolvedSymbol,
         custom: true,
         state: 'unscheduled',
-        session: day?.session,
+        session: targetSession || day?.session,
       }))
       onClose()
     } catch (err) {
@@ -126,10 +171,25 @@ export function PlanTradeModal({
     <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal-sheet" role="dialog" aria-modal="true" aria-labelledby="plan-trade-title">
         <div className="modal-head">
-          <h2 id="plan-trade-title">Plan trade{day?.session ? ` · ${longDate(day.session)}` : ''}</h2>
+          <h2 id="plan-trade-title">Schedule trade{targetSession ? ` · ${longDate(targetSession)}` : ''}</h2>
           <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <form className="plan-modal-form" onSubmit={submitSchedule}>
+          <div className="tray-form-row plan-date-row">
+            <div className="preset-row" role="group" aria-label="Quick date">
+              {todayStr && (
+                <button type="button" className={`preset-chip${targetSession === todayStr ? ' on' : ''}`} onClick={() => setTargetSession(todayStr)}>Today</button>
+              )}
+              {tomorrowStr && (
+                <button type="button" className={`preset-chip${targetSession === tomorrowStr ? ' on' : ''}`} onClick={() => setTargetSession(tomorrowStr)}>Tomorrow</button>
+              )}
+            </div>
+            <label>
+              Session date
+              <input type="date" aria-label="Session date" min={todayStr || undefined} value={targetSession} onChange={(e) => setTargetSession(e.target.value)} />
+            </label>
+          </div>
+
           <div className="tray-form-row">
             <label>
               Ticker
@@ -145,8 +205,8 @@ export function PlanTradeModal({
               </label>
             )}
             <label className="grow">
-              Title <span className="muted">(optional)</span>
-              <input maxLength={80} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Morning breakout" />
+              Note <span className="muted">(optional)</span>
+              <input maxLength={80} value={v.title} onChange={(e) => setV({ ...v, title: e.target.value })} placeholder="Opening range breakout" />
             </label>
           </div>
 
@@ -165,6 +225,15 @@ export function PlanTradeModal({
             </label>
           </div>
 
+          {canPresetTarget && (
+            <div className="preset-row" role="group" aria-label="Target R-multiple presets">
+              <span className="muted tiny">Set target:</span>
+              {[1.5, 2, 3].map((mult) => (
+                <button key={mult} type="button" className="preset-chip" onClick={() => applyR(mult)}>{mult}R</button>
+              ))}
+            </div>
+          )}
+
           {sizing && (
             <p className={`plan-sizing-preview${sizing.ok ? '' : ' error'}`} role="status">
               {sizing.ok
@@ -173,6 +242,13 @@ export function PlanTradeModal({
             </p>
           )}
           {warning && <p className="budget-warn small" role="note">{warning}</p>}
+
+          <div className="preset-row" role="group" aria-label="Window presets">
+            <span className="muted tiny">Window:</span>
+            <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(targetSession, day, 515, 570))}>Open</button>
+            <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(targetSession, day, 540, 660))}>Morning</button>
+            <button type="button" className="preset-chip" onClick={() => setWin(windowPreset(targetSession, day, 515, 895))}>Session</button>
+          </div>
 
           <div className="tray-form-row plan-window-row">
             <label>
@@ -183,13 +259,40 @@ export function PlanTradeModal({
               To
               <input type="time" step={300} aria-label="To" value={win.end} onChange={(e) => setWin({ ...win, end: e.target.value })} />
             </label>
-            <span className="muted tiny plan-tz">{zoneLabel()} · Risk limit {dollars(riskCents)}/trade</span>
+            <span className="muted tiny plan-tz">{zoneLabel()} · {dollars(riskCents)}/trade</span>
           </div>
 
-          <label>
-            Note <span className="muted">(optional)</span>
-            <textarea rows={2} maxLength={500} value={v.thesis} onChange={(e) => setV({ ...v, thesis: e.target.value })} placeholder="What confirms this setup?" />
-          </label>
+          <fieldset className="exec-options" aria-label="When triggered">
+            <legend className="muted tiny">When triggered</legend>
+            <label className="exec-option on">
+              <input type="radio" name="exec-route" value="reminders" checked readOnly />
+              <span>
+                <strong>Reminders only</strong>
+                <small className="muted">Desk, push &amp; webhook alerts + copyable order ticket</small>
+              </span>
+              <span className="badge pill-live">Active</span>
+            </label>
+            <div className="exec-option disabled" aria-disabled="true">
+              <input type="radio" name="exec-route" value="alpaca" disabled aria-label="Route to Alpaca (disabled in beta)" />
+              <span>
+                <strong>Alpaca</strong>
+                <small className="muted">
+                  {alpacaConnected ? 'Fill sync connected · live order routing disabled in beta' : 'Live order routing disabled in beta'}
+                  {' · '}
+                  <Link to="/settings/connections" onClick={onClose}>{alpacaConnected ? 'Manage' : 'Connect paper sync'}</Link>
+                </small>
+              </span>
+              <span className="badge pill-muted">Beta</span>
+            </div>
+            <div className="exec-option disabled" aria-disabled="true">
+              <input type="radio" name="exec-route" value="schwab" disabled aria-label="Route to Schwab (disabled in beta)" />
+              <span>
+                <strong>Charles Schwab</strong>
+                <small className="muted">Commercial OAuth pending · live order routing disabled in beta</small>
+              </span>
+              <span className="badge pill-muted">Soon</span>
+            </div>
+          </fieldset>
 
           {error && <p className="form-error" role="alert">{error}</p>}
 

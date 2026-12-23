@@ -6,6 +6,8 @@ import { MonthCalendar } from '../MonthCalendar.jsx'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
 import { DetailsPanel } from '../DetailsPanel.jsx'
 import { DayGrid } from '../DayGrid.jsx'
+import { TradeSection } from '../TradeSection.jsx'
+import { AskAiPanel } from '../AskAiPanel.jsx'
 import { nextTradingDay } from '../format.js'
 import { SettingsAccountPage } from '../../pages/SettingsAccountPage.jsx'
 
@@ -124,9 +126,78 @@ describe('clarity & deduplication pass', () => {
     expect(within(details).queryByText(/Live prices/)).toBeNull()
     expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
 
-    fireEvent.click(within(details).getByRole('button', { name: 'Watch' }))
+    fireEvent.click(within(details).getByRole('button', { name: 'Arm' }))
     expect(setState).toHaveBeenCalledWith('e1', 'watching')
     expect(within(details).getByRole('button', { name: 'Review' })).toBeInTheDocument()
+  })
+
+  it('TopBar shows always-visible Broker: Reminders pill and beta broker popover', () => {
+    render(
+      <MemoryRouter>
+        <TopBar today={DAY} view="schedule" onView={() => {}} />
+      </MemoryRouter>,
+    )
+    const banner = screen.getByRole('banner')
+    const brokerBtn = within(banner).getByRole('button', { name: 'Broker: Reminders' })
+    fireEvent.click(brokerBtn)
+    const drawer = screen.getByRole('region', { name: 'Broker and reminders' })
+    expect(drawer).toHaveTextContent('Reminders')
+    expect(drawer).toHaveTextContent('Active')
+    expect(drawer).toHaveTextContent('Alpaca')
+    expect(drawer).toHaveTextContent('Charles Schwab')
+    expect(drawer).toHaveTextContent('Routing disabled')
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(screen.queryByRole('region', { name: 'Broker and reminders' })).toBeNull()
+    expect(brokerBtn).toHaveFocus()
+  })
+
+  it('TradeSection shows disabled broker routing button and quick exit presets', () => {
+    const heldEvent = {
+      id: 'e1',
+      kind: 'trade',
+      state: 'in_trade',
+      fills: [{ side: 'buy', price: 141.72, qty: 36, filledAt: '2026-12-22T15:05:00Z' }],
+      current: { id: 'v1', sizedQty: 36 },
+    }
+    const input = { symbol: 'NVDA', kind: 'trade', entry: 141.72, stop: 139.0, goal: 144.45, riskCents: 10000, live: { state: 'LIVE', price: 142.5 } }
+    render(<TradeSection event={heldEvent} input={input} day={DAY} actions={{}} />)
+    expect(screen.getByRole('button', { name: 'Close at broker · Soon' })).toBeDisabled()
+    fireEvent.click(screen.getByRole('button', { name: 'Target $144.45' }))
+    expect(screen.getByLabelText('I got out at')).toHaveValue('144.45')
+    fireEvent.click(screen.getByRole('button', { name: 'Stop $139.00' }))
+    expect(screen.getByLabelText('I got out at')).toHaveValue('139.00')
+  })
+
+  it('AskAiPanel renders compact collapsed bar and calls onToggleCollapse', () => {
+    const onToggleCollapse = vi.fn()
+    render(<AskAiPanel collapsed onToggleCollapse={onToggleCollapse} session="2026-12-22" />)
+    fireEvent.click(screen.getByRole('button', { name: /Ask AI/ }))
+    expect(onToggleCollapse).toHaveBeenCalledWith(false)
+  })
+
+  it('DetailsPanel agenda tabs fetch upcoming & past trades and jump to their session', async () => {
+    globalThis.fetch = vi.fn(async () => ({
+      ok: true,
+      status: 200,
+      json: async () => ({
+        data: {
+          today: '2026-12-22',
+          upcoming: [{ id: 'u1', session: '2026-12-23', symbol: 'AAPL', sizedQty: 50, entryPrice: 230, stopPrice: 228, goalPrice: 234, windowStartAt: '2026-12-23T14:35:00Z', windowEndAt: '2026-12-23T15:30:00Z' }],
+          past: [{ id: 'p1', session: '2026-12-18', symbol: 'SPY', state: 'done', checkIn: 'followed', position: { buy: 600, sell: 602, pnlCents: 20000, r: 2 } }],
+        },
+      }),
+    }))
+    const onPickSession = vi.fn()
+    render(<DetailsPanel selected={null} day={DAY} today={DAY} onClose={() => {}} onSelect={() => {}} actions={{}} onPickSession={onPickSession} />)
+    fireEvent.click(screen.getByRole('tab', { name: 'Upcoming' }))
+    const upRow = await screen.findByRole('button', { name: /AAPL · 50 sh @ \$230\.00/ })
+    fireEvent.click(upRow)
+    expect(onPickSession).toHaveBeenCalledWith('2026-12-23', 'u1')
+
+    fireEvent.click(screen.getByRole('tab', { name: 'Past' }))
+    const pastRow = await screen.findByRole('button', { name: /SPY.*Bought \$600\.00 → Sold \$602\.00/ })
+    expect(pastRow).toHaveTextContent('+$200 (+2.0R)')
+    expect(pastRow).toHaveTextContent('Followed')
   })
 
   it('Day results link appears on past days and post-close with logged trades', () => {
@@ -143,22 +214,29 @@ describe('clarity & deduplication pass', () => {
     const onSaveDraft = vi.fn(async () => {})
     const onClose = vi.fn()
     render(
-      <PlanTradeModal
-        day={DAY}
-        symbols={['NVDA', 'SPY']}
-        defaultSymbol="NVDA"
-        initialStartMin={600}
-        onSchedule={onSchedule}
-        onSaveDraft={onSaveDraft}
-        onClose={onClose}
-      />,
+      <MemoryRouter>
+        <PlanTradeModal
+          day={DAY}
+          symbols={['NVDA', 'SPY']}
+          defaultSymbol="NVDA"
+          initialStartMin={600}
+          onSchedule={onSchedule}
+          onSaveDraft={onSaveDraft}
+          onClose={onClose}
+        />
+      </MemoryRouter>,
     )
-    const dialog = screen.getByRole('dialog', { name: /Plan trade/ })
+    const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
     expect(within(dialog).getByLabelText('From')).toHaveValue('10:00')
     expect(within(dialog).getByLabelText('To')).toHaveValue('11:00')
+    expect(within(dialog).getByRole('radio', { name: /Reminders only/ })).toBeChecked()
+    expect(within(dialog).getByRole('radio', { name: /Route to Alpaca/ })).toBeDisabled()
+    expect(within(dialog).getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
 
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '141.72' } })
     fireEvent.change(within(dialog).getByLabelText('Stop'), { target: { value: '139.00' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: '2R' }))
+    expect(within(dialog).getByLabelText('Target')).toHaveValue('147.16')
     fireEvent.change(within(dialog).getByLabelText('Target'), { target: { value: '144.45' } })
     expect(within(dialog).getByRole('status')).toHaveTextContent('36 sh · Risk $97.92 → +$98.28 (1.0R)')
 

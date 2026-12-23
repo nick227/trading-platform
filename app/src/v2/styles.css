@@ -802,3 +802,57 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .plan-sizing-preview { margin: 0; font-size: 13px; font-weight: 600; color: var(--emerald); font-variant-numeric: tabular-nums; }
 .plan-sizing-preview.error { color: var(--coral); }
 .plan-modal-actions { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 4px; }
+
+/* Trade scheduler controls, multi-day agenda, and beta broker execution UI — tokens only */
+.plan-date-row { align-items: end; justify-content: space-between; }
+.plan-date-row label { width: 150px; }
+.preset-row { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; }
+.preset-chip { font-size: 11.5px; font-weight: 600; border: 1px solid var(--line-control); background: transparent; color: var(--muted); border-radius: var(--radius); padding: 3px 9px; cursor: pointer; font-variant-numeric: tabular-nums; }
+.preset-chip:hover, .preset-chip:focus-visible { color: var(--text); border-color: var(--muted); }
+.preset-chip.on { background: var(--panel-2); color: var(--text); border-color: var(--text); }
+.exec-options { margin: 0; padding: 8px 10px; border: 1px solid var(--line); border-radius: var(--radius); display: grid; gap: 6px; }
+.exec-options legend { padding: 0 4px; }
+.exec-option { display: flex; align-items: center; gap: 8px; padding: 6px 8px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--bg); font-size: 12.5px; }
+.exec-option.on { border-color: var(--emerald); background: var(--emerald-bg); }
+.exec-option.disabled { opacity: 0.65; }
+.exec-option span { display: grid; gap: 1px; flex: 1; min-width: 0; }
+.exec-option small { font-size: 11px; }
+.exec-option small a { color: var(--text); }
+.exec-option .badge { flex: none; }
+.broker-drawer { width: min(340px, 90vw); padding: 10px; gap: 8px; }
+.broker-drawer-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.broker-drawer-list li { display: flex; align-items: center; justify-content: space-between; gap: 8px; padding: 7px 8px; border: 1px solid var(--line-soft); border-radius: var(--radius); background: var(--panel-2); }
+.broker-drawer-list li > div:first-child { display: grid; gap: 1px; min-width: 0; }
+.broker-drawer-list li.is-disabled { opacity: 0.65; }
+.broker-drawer-right { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+.broker-drawer-right a { color: var(--text); }
+.agenda-head { gap: 8px; }
+.agenda-tabs { width: fit-content; }
+.agenda-groups { display: grid; gap: 12px; }
+.agenda-group { display: grid; gap: 6px; }
+.agenda-date { margin: 0; text-transform: uppercase; letter-spacing: 0.04em; }
+.agenda-row-btn { display: grid; gap: 2px; width: 100%; grid-column: 1 / -1; text-align: left; border: 0; background: transparent; padding: 0; color: inherit; cursor: pointer; }
+.agenda-row-btn:hover strong { text-decoration: underline; }
+.agenda-past-top { display: flex; align-items: baseline; justify-content: space-between; gap: 8px; }
+.sheet-title-row { display: flex; align-items: center; justify-content: space-between; gap: 8px; width: 100%; }
+.levels.levels-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin-top: 8px; }
+.levels.levels-grid .level { display: grid; grid-template-columns: 1fr; gap: 3px; margin: 0; font-size: 12px; color: var(--muted); }
+.levels.levels-grid .level input { text-align: left; }
+.levels-grid-actions { grid-column: 1 / -1; }
+.primary-action-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; padding: 0; border-top: 0; }
+.primary-action-row .btn.primary, .primary-action-row .btn.go { flex: 1 1 auto; }
+.sheet-open-live { justify-self: start; }
+.sheet-next { padding: 0; }
+.ticket { flex-direction: column; align-items: stretch; }
+.ticket-actions { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.btn-broker-disabled { border: 1px dashed var(--line-control); color: var(--muted); }
+.fill-presets { grid-column: 1 / -1; }
+.review-stats { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 8px 10px; }
+.review-stats > summary { cursor: pointer; font-size: 12.5px; color: var(--muted); font-weight: 600; }
+.review-stats[open] > summary { margin-bottom: 8px; }
+.panel.ai.ai-collapsed { flex: none; }
+.ai-collapsed-bar { display: flex; align-items: center; gap: 8px; width: 100%; padding: 10px 14px; border: 0; background: transparent; color: var(--text); text-align: left; cursor: pointer; }
+.ai-collapsed-bar:hover, .ai-collapsed-bar:focus-visible { background: var(--panel-2); }
+.ai-collapsed-caret { margin-left: auto; color: var(--muted); }
+.ai-head-actions { display: inline-flex; align-items: center; gap: 4px; }
+.left:has(.ai-collapsed) { grid-template-rows: auto auto; align-content: start; }
