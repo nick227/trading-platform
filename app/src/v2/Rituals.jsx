@@ -7,6 +7,7 @@ import { formatClock, zoneShortLabel } from '../../../server/src/v2/displayTime.
 import { budgetReadout, budgetSegments, practiceNote, draftAgeText } from './budgetCopy.js'
 import { Gloss } from './Gloss.jsx'
 import { price as px } from '../../../server/src/v2/explain.js'
+import { ReconciliationSummaryCard } from './components/ReconciliationSummaryCard.jsx'
 
 const STATE_LABEL = { clean: 'Clean', minor_slip: 'Minor slip', rule_break: 'Rule break', disciplined_wait: 'Watched, no triggers', missed_trigger: 'Trigger missed', inactive: 'No blocks planned', future_planned: 'Scheduled' }
 const READINESS = [['rested', 'Rested'], ['steady', 'Steady'], ['rushed', 'Rushed'], ['tired', 'Tired'], ['distracted', 'Distracted']]
@@ -231,6 +232,9 @@ export function CloseOutRitual({ day, onClose, onChanged, onSelect }) {
             {e.process?.tiltTaxCents > 0 && <li>Tilt Tax {dollars(e.process.tiltTaxCents)} <Gloss term="tilt" /></li>}
             {e.process?.unpaidRiskCents > 0 && <li>Extra risk taken {dollars(e.process.unpaidRiskCents)}</li>}
           </ul>
+          {e.reconciliation?.connected
+            ? <ReconciliationSummaryCard report={e.reconciliation.report} />
+            : <p className="small muted">No broker connected</p>}
           <label className="ritual-note">Note for tomorrow <span className="muted">(optional)</span>
             <textarea rows={2} maxLength={280} value={note} onChange={(x) => setNote(x.target.value)} placeholder="One line about today." />
           </label>

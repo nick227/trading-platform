@@ -16,7 +16,7 @@ const TRADE = {
   afterExit: { minutes: 30, high: { price: 101.6, perShare: 0.8, cents: 800 }, close: { price: 100.5 } },
   checkIn: 'followed', note: 'Took the goal early',
 }
-const EVENING = { session: '2026-12-22', openTrades: [], missingCheckIns: [], process: null, realizedPnlCents: 770, tradesTaken: 1, drafts: [], trades: [TRADE] }
+const EVENING = { session: '2026-12-22', openTrades: [], missingCheckIns: [], process: null, realizedPnlCents: 770, tradesTaken: 1, drafts: [], trades: [TRADE], reconciliation: { connected: false, report: null } }
 const day = { session: '2026-12-22' }
 
 beforeEach(() => { api.data = EVENING; api.posts.length = 0 })
@@ -40,6 +40,32 @@ describe('wrap-up review', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Skip for today' }))
     await waitFor(() => expect(onClose).toHaveBeenCalled())
     expect(api.posts).toEqual([['/v2/rituals/2026-12-22/evening', { skip: true }]])
+  })
+
+  it('shows No broker connected on the review step when sync is inactive', () => {
+    render(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByText('No broker connected')).toBeTruthy()
+    expect(screen.queryByRole('region', { name: 'Broker reconciliation' })).toBeNull()
+  })
+
+  it('mounts the reconciliation card from the evening report when a broker is connected', () => {
+    api.data = {
+      ...EVENING,
+      reconciliation: {
+        connected: true,
+        report: {
+          deskRealizedPnlCents: 770, pnlDriftCents: 0, isExactMatch: true,
+          unplannedCount: 0, unplannedSymbols: [], entrySlippageByEvent: {},
+          untrackedBrokerPositions: [], shortNotTrackedCount: 0,
+        },
+      },
+    }
+    render(<CloseOutRitual day={day} onClose={() => {}} onChanged={async () => {}} onSelect={() => {}} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Next' }))
+    expect(screen.getByRole('region', { name: 'Broker reconciliation' })).toBeTruthy()
+    expect(screen.getByRole('status')).toHaveTextContent('Exact match')
+    expect(screen.queryByText('No broker connected')).toBeNull()
   })
 
   it('the budget bar stops offering "Wrap up today" once it was skipped', () => {
