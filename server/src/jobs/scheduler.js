@@ -75,6 +75,33 @@ async function runBackfillReconciler() {
   }
 }
 
+let v2CronsArmed = false
+
+/**
+ * CadenceDesk (v2) crons. Armed on every API start, independent of ENABLE_AI_SCHEDULER, so turning the
+ * legacy AI fleet off never silences the desk's own checks. Returns whether they are armed.
+ */
+export async function startV2Crons({ loadCron = async () => (await import('node-cron')).default } = {}) {
+  if (v2CronsArmed) return true
+  let cron
+  try {
+    cron = await loadCron()
+  } catch {
+    console.warn('[scheduler] node-cron not available; v2 feed health check not scheduled')
+    return false
+  }
+  // v2 price-worker health: 10 min after the open and 10 min before the close; pass/fail lands in ScheduledJobRun.
+  for (const expr of V2_FEED_HEALTH_CRON) {
+    cron.schedule(expr, () => {
+      if (!isCheckTime(new Date())) return
+      tracked(FEED_HEALTH_JOB, () => runFeedHealthCheck(prisma))().catch((err) => console.error('[scheduler] v2 feed health check failed:', err?.message ?? err))
+    }, { timezone: TASK_TIMEZONE })
+  }
+  v2CronsArmed = true
+  console.log('[scheduler] v2 feed health check scheduled (independent of ENABLE_AI_SCHEDULER)')
+  return true
+}
+
 /**
  * Starts background schedulers for the API server process.
  *
@@ -87,6 +114,8 @@ async function runBackfillReconciler() {
  *
  * Authoritative guard:
  * - Controlled by `ENABLE_AI_SCHEDULER` (defaults to true; set to false to disable).
+ * - The legacy backfill reconciler (TradeMetricFact for legacy Executions) stays behind it.
+ * - The v2 crons (`startV2Crons`) are not behind it.
  *
  * Fallback behavior:
  * - If `node-cron` is not installed, uses a simple setTimeout-based scheduler
@@ -96,6 +125,8 @@ export async function startSchedulers() {
   startMarketDataJob()
   startSimulationProcessingJob()
   applySavedTaskControls()
+  // CadenceDesk crons run whatever ENABLE_AI_SCHEDULER says: that flag only governs the legacy AI/research jobs.
+  await startV2Crons()
   if (process.env.ENABLE_AI_SCHEDULER === 'false') {
     console.log('[scheduler] AI scheduler disabled by ENABLE_AI_SCHEDULER=false')
     return false
@@ -177,14 +208,6 @@ async function startCronSchedulers() {
   cron.schedule(BACKFILL_RECONCILER_CRON, () => tracked('backfill_reconciler', () => runBackfillReconciler())().catch(() => {}), {
     timezone: 'America/New_York'
   })
-  // v2 price-worker health: 10 min after the open and 10 min before the close; pass/fail lands in ScheduledJobRun.
-  for (const expr of V2_FEED_HEALTH_CRON) {
-    cron.schedule(expr, () => {
-      if (!isCheckTime(new Date())) return
-      tracked(FEED_HEALTH_JOB, () => runFeedHealthCheck(prisma))().catch((err) => console.error('[scheduler] v2 feed health check failed:', err?.message ?? err))
-    }, { timezone: TASK_TIMEZONE })
-  }
-
   console.log('[scheduler] AI fleet open pass scheduled (9:50 AM ET, Mon–Fri)')
   console.log('[scheduler] regime snapshot cron scheduled (4:15 PM ET, Mon–Fri)')
   console.log('[scheduler] AI fleet close pass scheduled (6:30 PM and 8:30 PM ET, Mon–Fri)')

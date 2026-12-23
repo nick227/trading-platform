@@ -2,6 +2,15 @@
 
 The worker is a long-running Node.js process that sits beside the API server. It owns everything that touches a real broker: market data, bot evaluation, and order submission. The API server never calls Alpaca directly.
 
+> **CadenceDesk runtime rule: read before changing `WORKER_ORDER_PROCESSING` or `BROKER_MODE`.**
+>
+> The worker must stay in simulated mode in every environment that runs the CadenceDesk live feed. That means `WORKER_ORDER_PROCESSING=simulated`, `BROKER_MODE=simulated` and `SIM_REPLAY_SESSION` set, alongside `V2_LIVE_FEED_ENABLED=true`.
+>
+> - **Why:** the Alpaca market-data plan allows **one** stream connection per account. With `WORKER_ORDER_PROCESSING` unset (the normal legacy mode), `main()` starts the legacy `market/dataStream.js` socket. `startV2LiveFeed` then refuses to start (`healthState.v2LiveFeed = 'blocked_by_legacy_stream'`, log `v2_live_feed_skipped`), and the desk's IEX stream, alert loop and push alerts all go dark.
+> - **`disabled` mode is not a safe alternative either:** it skips the v2 feed too.
+> - **Broker sync (CadenceDesk Slice 1 onward)** lives in `server/src/v2/brokers/` and its own worker loop. It must not use `broker/clientCache.js`, `queues/orderWorker.js` or `simulationConfig()`: in simulated mode those hand back the internal simulator, not the user's broker.
+> - **How to check in prod:** `WorkerStatus.health.v2LiveFeed` should read `started`.
+
 ---
 
 ## Table of Contents

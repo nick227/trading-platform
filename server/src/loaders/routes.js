@@ -5,15 +5,11 @@ import predictionsRoutes from '../routes/predictions.js'
 import operatorBotRoutes from '../routes/bot.js'
 import executionRoutes from '../routes/executions.js'
 import portfolioRoutes from '../routes/portfolios.js'
-import brokerRoutes from '../routes/broker.js'
 import opsRoutes from '../routes/ops.js'
 import engineRoutes from '../routes/engine.js'
-import alpacaRoutes from '../routes/alpaca.js'
 import performanceRoutes from '../routes/performance.js'
 import accountRoutes from '../routes/account.js'
-import tradeRoutes from '../routes/trade.js'
 import marketRoutes from '../routes/market.js'
-import ordersRoutes from '../routes/orders.js'
 import botRoutes from '../routes/bots/index.js'
 import riskRoutes from '../routes/risk.js'
 import metricsRoutes from '../routes/metrics.js'
@@ -21,7 +17,6 @@ import backtestRoutes from '../routes/backtests.js'
 import publicStrategyRoutes from '../routes/publicStrategies.js'
 import publicPlatformBotRoutes from '../routes/publicPlatformBots.js'
 import publicAiStockTraderRoutes from '../routes/publicAiStockTrader.js'
-import publicProfileRoutes from '../routes/publicProfiles.js'
 import publicResearchRoutes from '../routes/publicResearch.js'
 import publicBuyListRoutes from '../routes/publicBuyLists.js'
 import communityRoutes from '../routes/community.js'
@@ -41,6 +36,12 @@ import connectionRoutes from '../routes/connections.js'
 import { authenticate, attachUser, requireVerified } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
+// Unmounted for CadenceDesk (PR #0): /api/broker (legacy BrokerAccount dual write), /api/alpaca, /api/trade,
+// /api/orders and /api/public/profiles (old AI personality roster). The modules and their unit tests stay for
+// reference; broker connections now go through /api/connections only. LEGACY_UNMOUNTED_PREFIXES is asserted
+// by the API contract test.
+export const LEGACY_UNMOUNTED_PREFIXES = Object.freeze(['/api/broker', '/api/alpaca', '/api/trade', '/api/orders', '/api/public/profiles'])
+
 export default async function registerRoutes(app) {
   await app.register(authRoutes,        { prefix: '/api/auth' })
   await app.register(adminRoutes,       { prefix: '/api/admin' })
@@ -57,7 +58,6 @@ export default async function registerRoutes(app) {
   // Public: recorded paper-trading results of TradeLoom's own bots (not backtests).
   await app.register(publicPlatformBotRoutes, { prefix: '/api/public/platform-bots' })
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
-  await app.register(publicProfileRoutes, { prefix: '/api/public/profiles' })
   await app.register(publicResearchRoutes, { prefix: '/api/public/research' })
   await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
   await app.register(async (directory) => {
@@ -92,15 +92,11 @@ export default async function registerRoutes(app) {
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
   await app.register(portfolioRoutes,   { prefix: '/api/portfolios' })
-  await app.register(brokerRoutes,      { prefix: '/api/broker' })
   await app.register(opsRoutes,         { prefix: '/api/ops' })
   await app.register(engineRoutes,      { prefix: '/api/engine' })
-  await app.register(alpacaRoutes,      { prefix: '/api/alpaca' })
   await app.register(performanceRoutes, { prefix: '/api/performance' })
   await app.register(accountRoutes,     { prefix: '/api/account' })
-  await app.register(tradeRoutes,       { prefix: '/api/trade' })
   await app.register(marketRoutes,     { prefix: '/api/market' })
-  await app.register(ordersRoutes,      { prefix: '/api/orders' })
   await app.register(riskRoutes,        { prefix: '/api/risk' })
   await app.register(metricsRoutes,     { prefix: '/api/metrics' })
 
