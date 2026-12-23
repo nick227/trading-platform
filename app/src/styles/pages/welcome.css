@@ -81,7 +81,8 @@
     align-items: flex-start;
   }
 
-  .cd-welcome-actions .cd-btn-primary {
+  .cd-welcome-actions .cd-btn-primary,
+  .cd-welcome-actions .cd-btn-go {
     width: 100%;
   }
 }

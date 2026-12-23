@@ -21,6 +21,15 @@
   --accent-green-alt: #0F766E;
   --accent-green-soft: rgba(20, 83, 60, 0.08);
 
+  /* Primary is ink. Green fill is reserved for rare start/go actions. */
+  --btn-primary-bg: #111312;
+  --btn-primary-hover: #2A2E2C;
+  --btn-primary-text: #F6F7F5;
+  --btn-go-bg: #14533C;
+  --btn-go-hover: #0F3F2D;
+  --btn-go-text: #F6F7F5;
+  --btn-danger-fill: #991B1B;
+
   --state-amber: #B45309;
   --state-amber-text: #92400E;
   --state-amber-soft: rgba(180, 83, 9, 0.08);
@@ -112,12 +121,21 @@ html:not([data-shell-theme]),
 
   --text-primary: #ECEEEB;
   --text-muted: #949B97;
-  --text-on-accent: #101211;
+  --text-on-accent: #F6F7F5;
 
-  --accent-green: #2F8F6B;
-  --accent-green-hover: #267859;
-  --accent-green-alt: #2F8F6B;
-  --accent-green-soft: rgba(47, 143, 107, 0.14);
+  --accent-green: #3D9B74;
+  --accent-green-hover: #4CB88A;
+  --accent-green-alt: #3D9B74;
+  --accent-green-soft: rgba(61, 155, 116, 0.14);
+
+  /* Dark desk: primary is inverted ink. Go stays a dark green fill with white text. */
+  --btn-primary-bg: #ECEEEB;
+  --btn-primary-hover: #FFFFFF;
+  --btn-primary-text: #101211;
+  --btn-go-bg: #1B6B4A;
+  --btn-go-hover: #14533C;
+  --btn-go-text: #F6F7F5;
+  --btn-danger-fill: #9F2A2A;
 
   --state-amber: #D97706;
   --state-amber-text: #F59E0B;

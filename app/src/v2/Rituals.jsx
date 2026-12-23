@@ -146,7 +146,7 @@ export function MorningCheckIn({ day, onClose, onChanged }) {
           <BudgetBar day={day} />
           <div className="ritual-actions">
             <button type="button" className="btn ghost small" onClick={() => setStep(2)}>Back</button>
-            <button type="button" className="btn primary small" disabled={busy} onClick={async () => { if (await save({ complete: true })) onClose() }}>Begin session</button>
+            <button type="button" className="btn go small" disabled={busy} onClick={async () => { if (await save({ complete: true })) onClose() }}>Begin session</button>
           </div>
         </div>
       )}

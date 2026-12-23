@@ -17,7 +17,7 @@ export function PublicLayout({ children, mainClassName = 'cd-main', theme = 'lig
           <BrandWordmark />
           <div className="cd-nav-actions">
             {user ? (
-              <Link to="/schedule" className="cd-btn cd-btn-primary">
+              <Link to="/schedule" className="cd-btn cd-btn-go">
                 Open desk
               </Link>
             ) : (

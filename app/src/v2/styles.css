@@ -31,7 +31,8 @@
 
 * { box-sizing: border-box; }
 html, body, #root { height: 100%; margin: 0; }
-button, input, select { font: inherit; color: inherit; }
+button, input, select { font: inherit; }
+input, select { color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.55; }
 h1, h2, h3 { margin: 0; font-weight: 600; }
@@ -47,9 +48,13 @@ h1, h2, h3 { margin: 0; font-weight: 600; }
 .boot { display: grid; place-items: center; height: 100%; color: var(--muted); }
 
 /* ── Buttons ─────────────────────────────────────────────── */
-.btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--radius); padding: 8px 14px; }
-.btn.primary { background: var(--emerald); border-color: var(--emerald); color: var(--text-on-accent); font-weight: 600; }
+.btn { border: 1px solid var(--line); background: var(--panel-2); border-radius: var(--radius); padding: 8px 14px; color: var(--text); }
+.btn.primary { background: var(--btn-primary-bg); border-color: var(--btn-primary-bg); color: var(--btn-primary-text); font-weight: 600; }
+.btn.primary:hover:not(:disabled) { background: var(--btn-primary-hover); border-color: var(--btn-primary-hover); color: var(--btn-primary-text); }
 .btn.primary:disabled { background: var(--panel-2); border-color: var(--line); color: var(--muted); opacity: 1; }
+.btn.go { background: var(--btn-go-bg); border-color: var(--btn-go-bg); color: var(--btn-go-text); font-weight: 600; }
+.btn.go:hover:not(:disabled) { background: var(--btn-go-hover); border-color: var(--btn-go-hover); color: var(--btn-go-text); }
+.btn.go:disabled { background: var(--panel-2); border-color: var(--line); color: var(--muted); opacity: 1; }
 .btn.outline { background: transparent; border-color: var(--line-control); }
 .btn.outline.on { border-color: var(--muted); }
 .btn.ghost { background: transparent; border-color: transparent; }
