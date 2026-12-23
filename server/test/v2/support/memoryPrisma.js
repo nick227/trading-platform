@@ -6,6 +6,7 @@ const id = (p) => `${p}_${++seq}`
 function matches(row, where = {}) {
   return Object.entries(where).every(([k, cond]) => {
     if (k === 'OR') return cond.some((w) => matches(row, w))
+    if (k === 'AND') return cond.every((w) => matches(row, w))
     const v = row[k]
     if (cond && typeof cond === 'object' && !(cond instanceof Date)) {
       if ('in' in cond) return cond.in.includes(v)

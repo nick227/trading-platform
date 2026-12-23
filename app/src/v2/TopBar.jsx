@@ -168,8 +168,12 @@ export function TopBar({
   }
 
   const bPill = brokerPill(today?.broker, today?.now ?? new Date())
-  const connected = Boolean(today?.broker?.connected)
-  const account = today?.broker?.account ?? null
+  const alpacaConnected = Boolean(today?.broker?.connected && today?.broker?.provider !== 'schwab')
+  const alpacaAccount = alpacaConnected ? (today?.broker?.account ?? null) : null
+  const schwab = today?.broker?.schwab ?? (today?.broker?.provider === 'schwab' ? today.broker : null)
+  const schwabConnected = Boolean(schwab?.connected)
+  const schwabConfigured = Boolean(schwab?.configured)
+  const schwabAccount = schwab?.account ?? null
   const isMarketClosed = Boolean(today && !today.marketOpen && !error)
   const statusShortLabel = error ? 'OFFLINE' : (isMarketClosed ? 'Closed' : FEED_LABEL[feed])
   const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'Reminders'
@@ -276,26 +280,40 @@ export function TopBar({
                 <div>
                   <strong>Alpaca</strong>
                   <span className="muted tiny">
-                    {connected
-                      ? `${account?.equity != null ? `Equity $${Math.round(account.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                    {alpacaConnected
+                      ? `${alpacaAccount?.equity != null ? `Equity $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
                       : 'Paper fill sync ready · Routing disabled'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
-                  {connected && onBrokerRefresh && (
+                  {alpacaConnected && onBrokerRefresh && (
                     <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
                   )}
                   <span className="badge pill-muted">Beta</span>
-                  <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{connected ? 'Manage' : 'Connect'}</Link>
+                  <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{alpacaConnected ? 'Manage' : 'Connect'}</Link>
                 </div>
               </li>
-              <li className="is-disabled">
+              <li className={schwabConnected || schwabConfigured ? undefined : 'is-disabled'}>
                 <div>
                   <strong>Charles Schwab</strong>
-                  <span className="muted tiny">Commercial OAuth pending · Routing disabled</span>
+                  <span className="muted tiny">
+                    {schwabConnected
+                      ? `${schwabAccount?.equity != null ? `Equity $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                      : schwabConfigured
+                        ? 'Read-only fill sync ready · Routing disabled'
+                        : 'Commercial OAuth pending · Routing disabled'}
+                  </span>
                 </div>
                 <div className="broker-drawer-right">
-                  <span className="badge pill-muted">Soon</span>
+                  {schwabConnected && onBrokerRefresh && (
+                    <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
+                  )}
+                  <span className="badge pill-muted">
+                    {schwabConnected ? (schwab?.reconnectWarning ? 'Reconnect' : 'Beta') : schwabConfigured ? 'Beta' : 'Soon'}
+                  </span>
+                  {(schwabConnected || schwabConfigured) && (
+                    <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
+                  )}
                 </div>
               </li>
             </ul>

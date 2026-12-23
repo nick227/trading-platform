@@ -1,4 +1,5 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
+import { useSearchParams } from 'react-router-dom'
 import {
   listConnections,
   startConnectionOAuth,
@@ -134,12 +135,36 @@ function isExpiringSoon(iso) {
   return new Date(iso).getTime() - Date.now() <= 48 * 60 * 60 * 1000
 }
 
+const SCHWAB_OAUTH_ERROR = {
+  invalid_state: 'Schwab sign-in session did not match. Please try connecting again.',
+  expired_state: 'Schwab sign-in session expired. Please try connecting again.',
+  invalid_code: 'Schwab did not return an authorization code.',
+  schwab_not_configured: 'Schwab OAuth credentials are not configured in this environment.',
+  token_exchange_failed: 'Could not complete token exchange with Schwab. Please try again.',
+  account_lookup_failed: 'Schwab denied read access to the account.',
+  no_schwab_account: 'No Schwab trading accounts were found for that login.',
+  broker_unreachable: 'Could not reach Schwab to verify the account. Please try again.',
+}
+
 export function SettingsConnectionsPage() {
   usePageTitle('Connections')
+  const [searchParams, setSearchParams] = useSearchParams()
   const { data, loading, error: loadError, reload, setData } = useShellQuery(listConnections)
-  const [message, setMessage] = useState(null)
-  const [error, setError] = useState(null)
+  const initialSchwabStatus = searchParams.get('schwab')
+  const initialSchwabReason = searchParams.get('reason') ?? ''
+  const [message, setMessage] = useState(() => (initialSchwabStatus === 'connected' ? 'Schwab connected for read-only fill sync.' : null))
+  const [error, setError] = useState(() => (initialSchwabStatus === 'error'
+    ? (SCHWAB_OAUTH_ERROR[initialSchwabReason] ?? `Schwab connection could not be completed${initialSchwabReason ? ` (${initialSchwabReason})` : ''}.`)
+    : null))
   const [busyId, setBusyId] = useState(null)
+
+  useEffect(() => {
+    if (!searchParams.get('schwab')) return
+    const next = new URLSearchParams(searchParams)
+    next.delete('schwab')
+    next.delete('reason')
+    setSearchParams(next, { replace: true })
+  }, [searchParams, setSearchParams])
 
   const connections = Array.isArray(data?.connections) ? data.connections : Array.isArray(data) ? data : []
   // Key-sync rows (Alpaca API keys) have their own card; the provider rows are the OAuth connections.
@@ -200,7 +225,11 @@ export function SettingsConnectionsPage() {
 
   function renderProvider(provider, allowSync) {
     const conn = byProvider(provider.id)
+    const providerMeta = (data?.providers ?? []).find((p) => p.id === provider.id)
+    const enabled = Boolean(providerMeta?.enabled)
     const expiring = conn?.provider === 'schwab' && isExpiringSoon(conn.refreshExpiresAt)
+    const syncMeta = conn?.sync ?? null
+    const [syncLabel, syncTone] = syncMeta ? (SYNC_STATE[syncMeta.status] ?? SYNC_STATE.idle) : [null, null]
     return (
       <div key={provider.id} className="cd-connection-row">
         <div className="cd-stack-2">
@@ -212,6 +241,21 @@ export function SettingsConnectionsPage() {
             />
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
+          {!loading && !conn && provider.id === 'schwab' && !enabled && (
+            <p className="cd-small cd-muted">Commercial OAuth credentials pending in this environment.</p>
+          )}
+          {syncMeta && (
+            <div className="cd-stack-2">
+              <div className="cd-row-wrap">
+                <StatusBadge state={syncLabel} tone={syncTone} />
+                <span className="cd-small cd-muted">Last synced {when(syncMeta.lastSyncedAt)}</span>
+                {syncMeta.lastError && <span className="cd-small cd-muted">({syncMeta.lastError})</span>}
+              </div>
+              {syncMeta.account && (
+                <p className="cd-small">Equity <strong>{usd(syncMeta.account.equity)}</strong> · Buying power <strong>{usd(syncMeta.account.buyingPower)}</strong></p>
+              )}
+            </div>
+          )}
           {expiring && (
             <FeedbackNote tone="amber">
               Schwab refresh token expires within 48 hours ({conn.refreshExpiresAt}). Reconnect to keep fill sync active.

@@ -8,7 +8,8 @@
  */
 import { disconnectUserBrokerConnections } from '../accountDomainService.js'
 import { logAdminAction } from '../adminService.js'
-import { isKeySyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
+import { isKeySyncConnection, isSchwabSyncConnection, keyEnvironmentsFor } from '../../v2/brokers/connect.js'
+import { buildSchwabAuthorizeUrl, isSchwabConfigured } from '../../v2/brokers/schwabOAuth.js'
 import { syncBrokerConnection } from '../../v2/brokers/sync.js'
 import { loadHealthSummary } from '../../v2/healthSummary.js'
 
@@ -24,9 +25,8 @@ export class ConnectionError extends Error {
   constructor(message, code, statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
 }
 
-// The OAuth flows themselves (authorize URL, callback, token exchange) arrive with each partner approval.
-// Until then a provider is never "enabled", even if a client id is present.
-export const providerEnabled = () => false
+// Providers stay disabled until partner OAuth credentials are configured in the environment.
+export const providerEnabled = (id, env = process.env) => (id === 'schwab' ? isSchwabConfigured(env) : false)
 
 /** Hook for the BYO-quotes slice: close this user's live stream for the connection. No per-user streams exist yet. */
 export async function closeUserStream(_userId, _connectionId) {
@@ -41,6 +41,7 @@ export function connectionView(row, now = new Date()) {
   const refresh = row.refreshExpiresAt ? new Date(row.refreshExpiresAt) : null
   // Slice 1: Alpaca API keys are read-only fill sync (the OAuth "quotes" connection is a different thing).
   const keySync = row.provider === 'alpaca' && (row.authMode ?? 'api_key') === 'api_key'
+  const schwabSync = row.provider === 'schwab' && row.authMode === 'oauth2'
   const snap = row.accountSnapshot ?? null
   return {
     id: row.id,
@@ -59,7 +60,7 @@ export function connectionView(row, now = new Date()) {
     disconnectedAt: iso(row.disconnectedAt),
     revokedAt: iso(row.revokedAt),
     createdAt: iso(row.createdAt),
-    sync: keySync ? {
+    sync: (keySync || schwabSync) ? {
       status: row.syncStatus ?? 'idle', lastSyncedAt: iso(row.lastSyncedAt), lastError: row.lastError ?? null,
       account: snap ? { equity: num(snap.equity), buyingPower: num(snap.buyingPower), cash: num(snap.cash), currency: snap.currency ?? 'USD', at: snap.at ?? null } : null,
     } : null,
@@ -84,8 +85,12 @@ export async function listConnections(db, userId, { now = new Date(), env = proc
   }
 }
 
-export async function startConnection(provider, { env = process.env } = {}) {
+export async function startConnection(provider, { userId = null, env = process.env, now = new Date() } = {}) {
   if (!PROVIDERS[provider]) throw new ConnectionError('Unknown provider.', 'UNKNOWN_PROVIDER', 404)
+  if (provider === 'schwab' && isSchwabConfigured(env) && userId) {
+    const { authorizeUrl } = buildSchwabAuthorizeUrl({ userId, env, now })
+    return { provider: 'schwab', enabled: true, authorizeUrl }
+  }
   return { provider, enabled: providerEnabled(provider, env), authorizeUrl: null }
 }
 
@@ -95,15 +100,15 @@ async function ownConnection(db, userId, id) {
   return row
 }
 
-/** "Refresh now". Key-sync connections sync at once (at most every 5 s); OAuth sync providers aren't live yet. */
+/** "Refresh now". Active sync connections sync at once (at most every 5 s); unconfigured OAuth sync stays disabled. */
 export const REFRESH_MIN_MS = 5_000
-export async function syncConnection(db, userId, id, { now = new Date(), log = null, sync = syncBrokerConnection } = {}) {
+export async function syncConnection(db, userId, id, { now = new Date(), log = null, env = process.env, sync = syncBrokerConnection } = {}) {
   const row = await ownConnection(db, userId, id)
-  if (isKeySyncConnection(row)) {
+  if (isKeySyncConnection(row) || (isSchwabSyncConnection(row) && isSchwabConfigured(env))) {
     if (row.lastSyncedAt && now.getTime() - new Date(row.lastSyncedAt).getTime() < REFRESH_MIN_MS) {
       return { ok: true, throttled: true, connection: connectionView(row, now) }
     }
-    const result = await sync(db, row.id, { now, ...(log ? { log } : {}) })
+    const result = await sync(db, row.id, { now, env, ...(log ? { log } : {}) })
     const after = await db.brokerConnection.findFirst({ where: { id: row.id, userId }, select: SAFE_SELECT })
     return { ok: result.ok, imported: result.imported ?? 0, error: result.error ?? null, skipped: result.skipped ?? null, connection: connectionView(after, now) }
   }
