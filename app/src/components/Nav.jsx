@@ -5,8 +5,8 @@ import { authPath, locationPath } from '../app/authDestination'
 import ModeBadge from './ModeBadge'
 import AccountMenu from './AccountMenu'
 
-// Public destinations are the same before and after sign-in. Signing in adds Dashboard
-// and Portfolio, in that order, plus the account menu.
+// Guests only see the public homepage and Sign in. Signing in reveals Dashboard,
+// Portfolio, and the main destinations, plus the account menu.
 const PUBLIC_DESTINATIONS = Object.freeze([
   { path: '/assets', label: 'Stocks', match: p => p === '/assets' || p.startsWith('/assets/') || p.startsWith('/opportunities') },
   { path: '/analysts', label: 'Analysts', match: p => p.startsWith('/analysts') || p.startsWith('/ai-stock-trader') },
@@ -17,7 +17,7 @@ const DASHBOARD = { path: '/dashboard', label: 'Dashboard', match: p => p === '/
 const PORTFOLIO = { path: '/portfolio', label: 'Portfolio', match: p => p === '/portfolio' }
 
 function destinationsFor(user) {
-  return user ? [DASHBOARD, PORTFOLIO, ...PUBLIC_DESTINATIONS] : [...PUBLIC_DESTINATIONS]
+  return user ? [DASHBOARD, PORTFOLIO, ...PUBLIC_DESTINATIONS] : []
 }
 
 function Mark() {
@@ -65,7 +65,7 @@ export default function Nav() {
               })}
             </div>
             {!user && <Link to={authPath(locationPath(location))} className="tl-nav-link tl-nav-signin">Sign in</Link>}
-            <AccountMenu user={user} destinations={destinations} />
+            {user && <AccountMenu user={user} destinations={destinations} />}
           </div>
         )}
       </div>

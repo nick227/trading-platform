@@ -194,9 +194,9 @@ export function AppShell() {
         <Route path="/" element={<HomeRoute />} />
         <Route path="/research" element={<Navigate to="/analysts" replace />} />
         <Route path="/research/calendar" element={<Navigate to="/analysts" replace />} />
-        <Route path="/research/accuracy" element={<Suspense fallback={<PageSkeleton />}><AccuracyPage /></Suspense>} />
-        <Route path="/research/:id/:slug?" element={<Suspense fallback={<PageSkeleton />}><PublicationPage /></Suspense>} />
-        <Route path="/alpha-engine" element={<Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense>}>
+        <Route path="/research/accuracy" element={<Protected><Suspense fallback={<PageSkeleton />}><AccuracyPage /></Suspense></Protected>} />
+        <Route path="/research/:id/:slug?" element={<Protected><Suspense fallback={<PageSkeleton />}><PublicationPage /></Suspense></Protected>} />
+        <Route path="/alpha-engine" element={<Protected><Suspense fallback={<PageSkeleton />}><AlphaEngineLayout /></Suspense></Protected>}>
           <Route index element={<Suspense fallback={null}><AlphaEngineIndex /></Suspense>} />
           <Route path="overview" element={<Suspense fallback={null}><AlphaEngineOverview /></Suspense>} />
           <Route path="library" element={<Suspense fallback={null}><AlphaEngineLibrary /></Suspense>} />
@@ -234,8 +234,8 @@ export function AppShell() {
         <Route path="/opportunities" element={<LegacyStocksRedirect />} />
         <Route path="/dashboard" element={<Protected><Suspense fallback={<PageSkeleton />}><DeskPage /></Suspense></Protected>} />
         <Route path="/portfolio" element={<Protected><Suspense fallback={<PageSkeleton />}><PortfolioPage /></Suspense></Protected>} />
-        <Route path="/assets" element={<AssetsIndex />} />
-        <Route path="/assets/:ticker" element={<Asset />} />
+        <Route path="/assets" element={<Protected><AssetsIndex /></Protected>} />
+        <Route path="/assets/:ticker" element={<Protected><Asset /></Protected>} />
         <Route path="/trade/:ticker" element={<Protected><TransactionPage /></Protected>} />
         <Route path="/bots" element={<LegacyBotsRedirect />} />
         {/* Canonical Algorithm Builder for creation and editing */}
@@ -250,25 +250,25 @@ export function AppShell() {
         {/* Former mock-data history page; the bot page timeline replaces it. */}
         <Route path="/bots/:botId/history" element={<BotHistoryRedirect />} />
         <Route path="/strategies/:templateId/history" element={<FeaturedRedirect />} />
-        {/* Public read-only flagship paper-trading evidence & intelligence. */}
-        <Route path="/analysts" element={<Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense>} />
-        <Route path="/analysts/paper-trading" element={<Suspense fallback={<PageSkeleton />}><AnalystsPaperTradingPage /></Suspense>} />
+        {/* Flagship paper-trading evidence & intelligence (signed-in only). */}
+        <Route path="/analysts" element={<Protected><Suspense fallback={<PageSkeleton />}><StockTraderDashboard /></Suspense></Protected>} />
+        <Route path="/analysts/paper-trading" element={<Protected><Suspense fallback={<PageSkeleton />}><AnalystsPaperTradingPage /></Suspense></Protected>} />
         <Route path="/ai-stock-trader" element={<KeepQueryRedirect to="/analysts" />} />
-        {/* Public: platform strategy evidence, no account needed. */}
+        {/* Platform strategy evidence (signed-in only). */}
         <Route path="/strategies" element={<CommunityCatalogRedirect />} />
-        <Route path="/strategies/:templateId" element={<Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense>} />
-        {/* Public: unified community member, platform personality, and showcased AI agent profiles. */}
-        <Route path="/profiles" element={<Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense>} />
-        <Route path="/lists/:id" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
+        <Route path="/strategies/:templateId" element={<Protected><Suspense fallback={<PageSkeleton />}><StrategyDetail /></Suspense></Protected>} />
+        {/* Unified community member, platform personality, and showcased AI agent profiles (signed-in only). */}
+        <Route path="/profiles" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfilesDirectoryPage /></Suspense></Protected>} />
+        <Route path="/lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense></Protected>} />
         {Object.entries(LEGACY_PROFILE_HANDLES).map(([from, to]) => (
           <Route key={from} path={`/${from}`} element={<Navigate to={profilePath(to)} replace />} />
         ))}
         <Route path="/buy-lists/new" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
         <Route path="/buy-lists/:id" element={<Protected><Suspense fallback={<PageSkeleton />}><BuyListPage /></Suspense></Protected>} />
-        <Route path="/u/:handle/lists/:listSlug" element={<Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense>} />
-        <Route path="/u/:handle/bots/:botSlug" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
+        <Route path="/u/:handle/lists/:listSlug" element={<Protected><Suspense fallback={<PageSkeleton />}><PublishedListPage /></Suspense></Protected>} />
+        <Route path="/u/:handle/bots/:botSlug" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense></Protected>} />
         <Route path="/u/:handle/programs/:botSlug" element={<LegacyProfileBotRedirect />} />
-        <Route path="/u/:handle" element={<Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense>} />
+        <Route path="/u/:handle" element={<Protected><Suspense fallback={<PageSkeleton />}><ProfileGate /></Suspense></Protected>} />
         <Route path="/schedule" element={<Protected><Suspense fallback={<PageSkeleton />}><SchedulePage /></Suspense></Protected>} />
         <Route path="/templates" element={<Navigate to="/bots/new" replace />} />
         <Route path="/templates/:templateSlug" element={<Navigate to="/bots/new" replace />} />

@@ -48,7 +48,10 @@ export async function bootstrap(prisma, userId) {
   const packs = await prisma.replayPack.findMany({ orderBy: { slug: 'asc' } })
   const sessions = await prisma.sessionDeskSession.findMany({
     where: { budgetProfile: { userId } },
-    include: { replayPack: true },
+    include: {
+      replayPack: true,
+      _count: { select: { journalTrades: true } }
+    },
     orderBy: { sessionDate: 'desc' }
   })
   return {
@@ -73,8 +76,12 @@ export async function bootstrap(prisma, userId) {
     sessions: sessions.map(session => ({
       id: session.id,
       packSlug: session.replayPack.slug,
+      title: session.replayPack.title,
       symbol: session.replayPack.symbol,
+      activePlaybookId: session.activePlaybookId,
       lifecycleState: session.lifecycleState,
+      isReplay: session.replayPack.isReplay,
+      tradeCount: session._count?.journalTrades ?? 0,
       sessionDate: session.sessionDate instanceof Date
         ? session.sessionDate.toISOString().slice(0, 10)
         : String(session.sessionDate).slice(0, 10)

@@ -43,6 +43,8 @@ export default function AccountMenu({ user, destinations = [] }) {
   const profileHref = useProfileHref(user)
   const path = location.pathname
 
+  if (!user && destinations.length === 0) return null
+
   useEffect(() => {
     if (!open) return undefined
     const onPointer = event => { if (root.current && !root.current.contains(event.target)) setOpen(false) }

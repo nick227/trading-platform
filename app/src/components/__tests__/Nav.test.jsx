@@ -22,10 +22,12 @@ const navLinks = () => screen.getAllByRole('link').filter((a) => a.classList.con
 const PUBLIC = ['Stocks', 'Analysts', 'Community', 'Alpha Engine']
 
 describe('Nav', () => {
-  it('shows the same public destinations before and after sign-in; sign-in adds Dashboard and Portfolio', () => {
+  it('hides Stocks, Analysts, Community, Alpha Engine for guests; sign-in reveals all destinations', () => {
     authState.user = null
     renderNav()
-    expect(navLinks()).toEqual(PUBLIC)
+    expect(navLinks()).toEqual([])
+    expect(screen.getByRole('link', { name: 'Sign in' })).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
     cleanup()
     authState.user = { fullName: 'Ada' }
     renderNav()
@@ -113,13 +115,16 @@ describe('Nav', () => {
     await waitFor(() => expect(authState.logout).toHaveBeenCalled())
   })
 
-  it('lists the destinations inside the menu for small screens', () => {
+  it('does not render a guest menu button when signed out, and lists destinations inside the menu when signed in', () => {
     authState.user = null
     renderNav()
-    fireEvent.click(screen.getByRole('button', { name: 'Menu' }))
+    expect(screen.queryByRole('button', { name: 'Menu' })).not.toBeInTheDocument()
+    cleanup()
+    authState.user = { fullName: 'Ada' }
+    renderNav()
+    fireEvent.click(screen.getByRole('button', { name: 'Account menu' }))
     const main = screen.getByRole('list', { name: 'Main destinations' })
-    expect(within(main).getAllByRole('link').map((a) => a.textContent)).toEqual(PUBLIC)
-    expect(screen.queryByRole('list', { name: 'Your account' })).not.toBeInTheDocument()
+    expect(within(main).getAllByRole('link').map((a) => a.textContent)).toEqual(['Dashboard', 'Portfolio', ...PUBLIC])
   })
 
   it.each(['admin', 'operator'])('puts Admin in the account menu for %s', (role) => {
