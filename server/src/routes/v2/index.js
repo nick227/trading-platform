@@ -4,43 +4,38 @@ import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../.
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
-import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, SymbolError } from '../../v2/symbols.js'
+import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize } from '../../v2/symbols.js'
 import { loadWatchlist } from '../../v2/settings.js'
-import { loadSettings, updateRisk, updatePreferences, updateWatchlist, SettingsError } from '../../v2/settings.js'
+import { loadSettings, updateRisk, updatePreferences, updateWatchlist } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
-import { AlertChannelError, listChannels, savePushSubscription, removePushSubscription, createWebhook, updateWebhook, deleteWebhook, saveAlertPreferences } from '../../v2/alertChannels.js'
+import { listChannels, savePushSubscription, removePushSubscription, createWebhook, updateWebhook, deleteWebhook, saveAlertPreferences } from '../../v2/alertChannels.js'
 import { sendTestPing } from '../../v2/alertDispatcher.js'
 import webPush from 'web-push'
 import { recordFill, undoLastFill, checkIn, moveStop } from '../../v2/fills.js'
-import { refreshUserConnections, reassignBrokerFill, markMentalStop } from '../../v2/brokers/sync.js'
-import { runShadowIntent, executionStatus, setExecutionOptIn, pauseExecution, resumeExecution, armAuto, ExecutionRefusal } from '../../v2/execution/shadow.js'
+import { refreshUserConnections, syncableConnections, reassignBrokerFill, markMentalStop } from '../../v2/brokers/sync.js'
+import { runShadowIntent, executionStatus, setExecutionOptIn, pauseExecution, resumeExecution, armAuto } from '../../v2/execution/shadow.js'
 import { executionMode } from '../../v2/execution/ExecutionAdapter.js'
 import { runPaperOneClick, cancelPaperOrder, reconcilePaperOrder } from '../../v2/execution/paper.js'
 import { loadChart, loadBackdrop, alpacaBarsFetcher } from '../../v2/chart.js'
 import { deskBriefFromDay } from '../../v2/brief.js'
 import { listArchived, restoreDraft } from '../../v2/drafts.js'
 import { loadWeeklyReview } from '../../v2/weeklyReview.js'
-import { morningView, saveMorning, eveningView, saveEvening, RitualError } from '../../v2/rituals.js'
+import { morningView, saveMorning, eveningView, saveEvening } from '../../v2/rituals.js'
 import { aeContextFor, newsFor, NewsError, universeEarnings } from '../../v2/marketContext.js'
 import { deskGovernor } from '../../v2/ai/governor.js'
 import { runDeskTurn, thread, liveDeps, decideProposal } from '../../v2/ai/service.js'
 import { stripLiveIexFromChart, userMayUseSharedIex } from '../../v2/sharedIex.js'
+import { errorResponse } from '../../v2/deskError.js'
 
 const fetchBars = alpacaBarsFetcher()
 const symbolDeps = defaultSymbolDeps() // L7: asset lookup, snapshots, rate-limited backfill
 
 export default async function v2Routes(fastify) {
+  // Desk errors (DeskError and its kinds) and plain 400s become { error: { code, message, ...details } }.
   const fail = (reply, err) => {
-    if (err instanceof SymbolError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
-    if (err instanceof AlertChannelError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
-    if (err instanceof RitualError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message } })
-    if (err instanceof SettingsError) return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, field: err.field ?? undefined } })
-    if (err instanceof EventError) {
-      return reply.code(err.statusCode).send({ error: { code: err.code, message: err.message, reasons: err.reasons ?? undefined } })
-    }
-    if (err instanceof ExecutionRefusal) return reply.code(409).send({ error: { code: err.code, message: err.message, detail: err.detail ?? undefined } })
-    if (err?.statusCode === 400) return reply.code(400).send({ error: { code: 'BAD_REQUEST', message: err.message } })
-    throw err
+    const r = errorResponse(err)
+    if (!r) throw err
+    return reply.code(r.statusCode).send(r.body)
   }
   const userId = (request) => request.user.id
   const sharedIex = (request) => userMayUseSharedIex(request.user)
@@ -145,8 +140,8 @@ export default async function v2Routes(fastify) {
   // The desk brief: the same read the calendar renders, for anything that reads the day whole (Ask AI later).
   // Slice 1 broker sync (read-only). Refresh syncs the user's key connections now (each at most every 5 s).
   fastify.post('/broker/refresh', async (request) => {
-    const rows = await prisma.brokerConnection.findMany({ where: { userId: userId(request), status: 'active', provider: 'alpaca', authMode: 'api_key' }, select: { id: true, lastSyncedAt: true } })
     const now = new Date()
+    const rows = await syncableConnections(prisma, userId(request), { now }) // every provider that would sync, Schwab included
     if (rows.length && rows.every((r) => r.lastSyncedAt && now - new Date(r.lastSyncedAt) < 5_000)) return { data: { throttled: true, results: [] } }
     const results = await refreshUserConnections(prisma, userId(request), { now, log: request.log })
     return { data: { results: results.map(({ id, ok, imported, error, skipped }) => ({ id, ok, imported, error: error ?? null, skipped: skipped ?? null })) } }

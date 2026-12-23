@@ -13,7 +13,7 @@
  */
 import { createHmac, randomBytes, randomUUID, timingSafeEqual } from 'node:crypto'
 import { decrypt, encrypt } from '../../utils/encryption.js'
-import { BrokerReadError } from './adapter.js'
+import { BrokerReadError, PENDING_ACCOUNT_SYNC_STATUS } from './adapter.js'
 import { BrokerConnectError } from './connect.js'
 import { createSchwabReadAdapter } from './schwabRead.js'
 
@@ -25,7 +25,6 @@ export const SCHWAB_ACCESS_REFRESH_BUFFER_MS = 5 * 60 * 1000
 export const SCHWAB_REFRESH_TTL_MS = 7 * 24 * 60 * 60 * 1000
 export const SCHWAB_STATE_TTL_MS = 10 * 60 * 1000
 export const SCHWAB_TERMINAL_REFRESH_ERRORS = Object.freeze(['schwab_refresh_expired', 'schwab_refresh_failed'])
-export const PENDING_ACCOUNT_SYNC_STATUS = 'pending_account'
 const ALLOWED_RETURN_TO = Object.freeze(['/schedule', '/settings/connections'])
 const DEFAULT_ACCESS_TTL_SEC = 1800
 const DEFAULT_TIMEOUT_MS = 8_000

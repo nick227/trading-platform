@@ -10,9 +10,10 @@ import { sessionBars } from './chart.js'
 import { eveningReconciliation } from './eveningReconciliation.js'
 import { loadLockEvents } from './lockEvents.js'
 import { aeContextFor, buildRegimeTag } from './marketContext.js'
+import { DeskError } from './deskError.js'
 
-export class RitualError extends Error {
-  constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
+export class RitualError extends DeskError {
+  constructor(message, code = 'BAD_REQUEST', statusCode = 400) { super(message, code, statusCode) }
 }
 
 export const READINESS = Object.freeze(['rested', 'steady', 'rushed', 'tired', 'distracted'])

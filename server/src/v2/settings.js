@@ -7,9 +7,10 @@ import { effectiveRiskProfile } from './risk.js'
 import { UNIVERSE } from './feedState.js'
 import { validateSymbol, requestBackfill, capabilitiesFor, normalize, DAILY_NEW_BACKFILLS } from './symbols.js'
 import { simulationSession, simulationSessionDateAt, isSimulationTradingDay } from '../execution/simulation/calendar.js'
+import { DeskError } from './deskError.js'
 
-export class SettingsError extends Error {
-  constructor(message, code, statusCode = 400, field = null) { super(message); this.code = code; this.statusCode = statusCode; this.field = field }
+export class SettingsError extends DeskError {
+  constructor(message, code, statusCode = 400, field = null) { super(message, code, statusCode, { field: field ?? undefined }); this.field = field }
 }
 
 // [min, max, stricter direction]. Money in cents.

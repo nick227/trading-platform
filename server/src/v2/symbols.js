@@ -13,6 +13,7 @@
 import { UNIVERSE } from './feedState.js'
 import { typicalDailyRange, previousSession } from './chart.js'
 import { simulationSession, simulationSessionDateAt } from '../execution/simulation/calendar.js'
+import { DeskError } from './deskError.js'
 
 export const CORE = UNIVERSE
 export const SYMBOL_RE = /^[A-Z]{1,5}(\.[A-Z]{1,2})?$/
@@ -23,9 +24,7 @@ export const PAST_DAYS_MIN = 60
 export const PAST_DAYS_FULL = 252
 const STUCK_MS = 10 * 60_000
 
-export class SymbolError extends Error {
-  constructor(message, code, statusCode = 400) { super(message); this.code = code; this.statusCode = statusCode }
-}
+export class SymbolError extends DeskError {}
 
 export const isCore = (s) => CORE.includes(s)
 export const normalize = (s) => String(s ?? '').trim().toUpperCase()
