@@ -69,9 +69,9 @@ describe('Schwab UI', () => {
       lastSyncedAt: '2026-12-22T14:59:30.000Z',
       positions: [],
     }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Schwab · Roth IRA ••••5678 · 30s ago')
-    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Synced from Schwab')
-    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Synced from Alpaca')
-    expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Synced from Alpaca')
+    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Confirmed · Schwab')
+    expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Confirmed · Alpaca')
+    expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Confirmed · Alpaca')
   })
 
   it('PlanTradeModal checks provider === alpaca and DetailsPanel removes false disclaimer when connected', () => {
@@ -114,7 +114,7 @@ describe('Schwab UI', () => {
       </MemoryRouter>,
     )
     expect(screen.queryByText(/does not connect to your brokerage account/i)).toBeNull()
-    expect(screen.getByText(/synced broker fills/i)).toBeInTheDocument()
+    expect(screen.getByText(/confirmed brokerage activity/i)).toBeInTheDocument()
   })
 
   it('TopBar shows pending, ready, and connected Schwab states with Routing disabled', () => {
@@ -138,7 +138,7 @@ describe('Schwab UI', () => {
     )
     drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     const schwabReadyRow = within(drawer).getByText('Charles Schwab').closest('li')
-    expect(schwabReadyRow).toHaveTextContent('Read-only fill sync ready · Routing disabled')
+    expect(schwabReadyRow).toHaveTextContent('Read-only broker confirmation ready · Routing disabled')
     expect(within(schwabReadyRow).getByRole('link', { name: 'Connect' })).toHaveAttribute('href', '/settings/connections')
 
     rerender(
@@ -165,10 +165,10 @@ describe('Schwab UI', () => {
     expect(within(screen.getByRole('banner')).getByRole('button', { name: /Schwab · Margin ••••1234/ })).toBeInTheDocument()
     drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(within(drawer).getByText('Charles Schwab').closest('li')).toHaveTextContent('Margin · ••••1234')
-    expect(drawer).toHaveTextContent('Equity $52,300 · Routing disabled')
+    expect(drawer).toHaveTextContent('Account value $52,300 · Routing disabled')
     expect(drawer).toHaveTextContent('Reconnect')
     expect(within(drawer).getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/settings/connections')
-    expect(drawer).toHaveTextContent('Paper fill sync ready · Routing disabled')
+    expect(drawer).toHaveTextContent('Paper practice confirmation ready · Routing disabled')
     fireEvent.click(within(drawer).getByRole('button', { name: 'Refresh' }))
     expect(onBrokerRefresh).toHaveBeenCalledTimes(1)
   })
@@ -297,7 +297,7 @@ describe('Schwab UI', () => {
     )
     fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Closed.*Schwab/ }))
     const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
-    expect(drawer).toHaveTextContent('Paper isolated from live limits · Routing disabled')
+    expect(drawer).toHaveTextContent('Paper practice isolated from real-money limits · Routing disabled')
     unmount()
 
     render(

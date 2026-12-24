@@ -283,9 +283,9 @@ export function TopBar({
                   <span className="muted tiny">
                     {alpacaConnected
                       ? today?.broker?.paperRiskIsolated
-                        ? 'Paper isolated from live limits · Routing disabled'
-                        : `${alpacaAccount?.equity != null ? `Equity $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
-                      : 'Paper fill sync ready · Routing disabled'}
+                        ? 'Paper practice isolated from real-money limits · Routing disabled'
+                        : `${alpacaAccount?.equity != null ? `Account value $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
+                      : 'Paper practice confirmation ready · Routing disabled'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
@@ -304,9 +304,9 @@ export function TopBar({
                   )}
                   <span className="muted tiny">
                     {schwabConnected
-                      ? `${schwabAccount?.equity != null ? `Equity $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Fill sync connected'} · Routing disabled`
+                      ? `${schwabAccount?.equity != null ? `Account value $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
                       : schwabConfigured
-                        ? 'Read-only fill sync ready · Routing disabled'
+                        ? 'Read-only broker confirmation ready · Routing disabled'
                         : 'Commercial OAuth pending · Routing disabled'}
                   </span>
                 </div>

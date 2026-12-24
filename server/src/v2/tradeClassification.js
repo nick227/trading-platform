@@ -40,9 +40,9 @@ export const VERIFICATION_LABEL = Object.freeze({
 })
 
 export const ENVIRONMENT_LABEL = Object.freeze({
-  [ENVIRONMENT.LIVE]: 'Live',
-  [ENVIRONMENT.PAPER]: 'Paper',
-  [ENVIRONMENT.UNSPECIFIED]: 'Unspecified',
+  [ENVIRONMENT.LIVE]: 'Real money',
+  [ENVIRONMENT.PAPER]: 'Paper practice',
+  [ENVIRONMENT.UNSPECIFIED]: 'Not set',
 })
 
 /** Normalize broker/portfolio environment strings into live | paper | unspecified. */

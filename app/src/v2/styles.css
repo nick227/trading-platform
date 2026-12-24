@@ -1047,6 +1047,10 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .agenda-reminder-note { margin: 6px 2px 4px; line-height: 1.4; }
 .metric-value { font-size: 18px; font-weight: 600; line-height: 1.2; }
 .history-filters { display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 8px; }
+.history-filters-right { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+.history-date-row { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.history-date-field { display: inline-flex; align-items: center; gap: 6px; }
+.history-date-field input[type="date"] { background: var(--panel-2); border: 1px solid var(--line-control); border-radius: var(--radius); padding: 5px 8px; font-size: 13px; color-scheme: dark; }
 .table-wrap { border: 1px solid var(--line); border-radius: var(--radius); overflow-x: auto; background: var(--panel); }
 .data-table { width: 100%; border-collapse: collapse; font-size: 13px; }
 .data-table th { text-align: left; font-size: 11.5px; font-weight: 600; color: var(--muted); padding: 9px 12px; border-bottom: 1px solid var(--line-soft); background: var(--panel-2); white-space: nowrap; }

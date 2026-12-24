@@ -16,7 +16,7 @@ const v = { windowStartAt: `${S}T14:35:00Z`, windowEndAt: `${S}T15:35:00Z`, entr
 describe('sync badges', () => {
   it('names where a block’s fills came from', () => {
     expect(syncBadge({ fills: [f('buy', 100, 10, '14:40', { source: 'manual', matchStatus: null })] })).toBeNull()
-    expect(syncBadge({ fills: [f('buy', 100, 10, '14:40')] }).text).toBe('Synced from Alpaca')
+    expect(syncBadge({ fills: [f('buy', 100, 10, '14:40')] }).text).toBe('Confirmed · Alpaca')
     expect(syncBadge({ origin: 'unplanned_broker', fills: [f('buy', 100, 10, '14:40', { matchStatus: 'unplanned' })] }).text).toBe('Unplanned')
     expect(syncBadge({ fills: [f('buy', 100, 10, '14:40', { matchStatus: 'ambiguous' })] }).text).toBe('Check this match')
     expect(syncBadge({ shortUntracked: true, fills: [f('sell', 100, 10, '14:40', { matchStatus: 'short_untracked' })] }).text).toBe('Short — not tracked')
@@ -28,7 +28,7 @@ describe('sync badges', () => {
       { id: 'e2', kind: 'trade', symbol: 'AMD', state: 'in_trade', origin: 'unplanned_broker', title: 'Unplanned AMD', current: { ...v, stopPrice: null, goalPrice: null }, fills: [f('buy', 250, 10, '14:50', { matchStatus: 'unplanned' })] },
     ]
     const { blocks } = buildBlocks({ ...day, events, calendar: {}, feed: { symbols: [] } })
-    expect(blocks.find((b) => b.id === 'event:e1').sync.text).toBe('Synced from Alpaca')
+    expect(blocks.find((b) => b.id === 'event:e1').sync.text).toBe('Confirmed · Alpaca')
     expect(blocks.find((b) => b.id === 'event:e2')).toMatchObject({ title: 'Unplanned AMD', subtitle: 'From your broker', sync: { key: 'unplanned' } })
   })
 })
@@ -37,7 +37,7 @@ describe('trade card with a broker connected', () => {
   it('shows the badge, folds hand entry away, and hides undo for broker fills', () => {
     const event = { id: 'e1', kind: 'trade', state: 'in_trade', current: v, fills: [f('buy', 100, 100, '14:40')] }
     render(<TradeSection event={event} input={input} day={day} actions={{ fill: vi.fn(), undoFill: vi.fn() }} />)
-    expect(screen.getByText('Synced from Alpaca')).toBeTruthy()
+    expect(screen.getByText('Confirmed · Alpaca')).toBeTruthy()
     expect(screen.getByText('Record a fill by hand (another broker)')).toBeTruthy()
     expect(screen.queryByText(/Undo buy fill/)).toBeNull()
   })
@@ -83,8 +83,8 @@ describe('TopBar broker pill', () => {
   it('reads freshness, unprotected positions, and errors', () => {
     const now = `${S}T15:00:00Z`
     expect(brokerPill(null)).toBeNull()
-    expect(brokerPill(broker, now).text).toBe('Alpaca paper · 10s ago')
-    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Alpaca paper · 1 without stop', tone: 'warn' })
+    expect(brokerPill(broker, now).text).toBe('Alpaca · Paper practice · 10s ago')
+    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Alpaca · Paper practice · 1 without stop', tone: 'warn' })
     expect(brokerPill({ ...broker, syncStatus: 'error', lastError: 'HTTP 401' }, now)).toMatchObject({ tone: 'down' })
   })
 })

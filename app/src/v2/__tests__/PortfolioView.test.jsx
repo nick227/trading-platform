@@ -249,4 +249,65 @@ describe('PortfolioView', () => {
     expect(await screen.findByText('$50,000.00')).toBeInTheDocument()
     expect(screen.getByText('Alpaca Live ••1111')).toBeInTheDocument()
   })
+
+  it('filters Trade History by date presets and custom date range with validation', async () => {
+    const today = new Date().toISOString().slice(0, 10)
+    const sevenDaysFrom = new Date(Date.parse(`${today}T12:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10)
+    const makeResp = (items, realizedPnlCents) => ({
+      availableEnvironments: ['paper'],
+      symbols: ['AAPL', 'MSFT'],
+      countsByVerification: { all: items.length, confirmed: items.length, partially_confirmed: 0, self_logged: 0 },
+      summary: { closedTrades: items.length, wins: items.length, losses: 0, realizedPnlCents, winRatePct: items.length ? 100 : null, mixedLiveAndPaper: false },
+      pagination: { page: 1, pageSize: 25, total: items.length, totalPages: 1 },
+      items,
+    })
+    const allItems = [
+      { id: 't1', session: today, symbol: 'AAPL', qty: 10, pnlCents: 12000, verification: 'confirmed', environment: 'paper' },
+      { id: 't2', session: '2026-11-01', symbol: 'MSFT', qty: 5, pnlCents: 8000, verification: 'confirmed', environment: 'paper' },
+    ]
+    const calls = []
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const key = `${url.pathname}${url.search}`
+      calls.push(key)
+      if (url.searchParams.get('from') === sevenDaysFrom && url.searchParams.get('to') === today) {
+        return { ok: true, status: 200, statusText: '', json: async () => ({ data: makeResp([allItems[0]], 12000) }) }
+      }
+      if (url.searchParams.get('from') === '2026-11-01' && url.searchParams.get('to') === '2026-11-30') {
+        return { ok: true, status: 200, statusText: '', json: async () => ({ data: makeResp([allItems[1]], 8000) }) }
+      }
+      return { ok: true, status: 200, statusText: '', json: async () => ({ data: makeResp(allItems, 20000) }) }
+    })
+
+    const onClearSelection = vi.fn()
+    render(
+      <MemoryRouter initialEntries={['/portfolio?tab=history']}>
+        <PortfolioView onClearSelection={onClearSelection} />
+      </MemoryRouter>,
+    )
+
+    expect(await screen.findByText('+$200.00')).toBeInTheDocument()
+    const select = screen.getByLabelText('Filter by date range')
+
+    fireEvent.change(select, { target: { value: '7d' } })
+    expect(onClearSelection).toHaveBeenCalled()
+    expect(await screen.findByText('+$120.00')).toBeInTheDocument()
+    expect(calls.some((u) => u.includes(`from=${sevenDaysFrom}`) && u.includes(`to=${today}`))).toBe(true)
+
+    fireEvent.change(screen.getByLabelText('Filter by date range'), { target: { value: 'custom' } })
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-11-01' } })
+    fireEvent.change(screen.getByLabelText('To date'), { target: { value: '2026-11-30' } })
+    expect(await screen.findByText('+$80.00')).toBeInTheDocument()
+    expect(calls.some((u) => u.includes('from=2026-11-01') && u.includes('to=2026-11-30'))).toBe(true)
+
+    const countBeforeInvalid = calls.length
+    fireEvent.change(screen.getByLabelText('From date'), { target: { value: '2026-12-05' } })
+    expect(await screen.findByRole('alert')).toHaveTextContent('Start date must be on or before the end date.')
+    expect(calls.length).toBe(countBeforeInvalid)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Clear dates' }))
+    expect(await screen.findByText('+$200.00')).toBeInTheDocument()
+    expect(screen.getByLabelText('From date')).toHaveValue('')
+    expect(screen.getByLabelText('To date')).toHaveValue('')
+  })
 })

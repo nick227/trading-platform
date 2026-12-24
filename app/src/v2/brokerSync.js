@@ -1,12 +1,12 @@
 // Read-only broker sync on the desk (Slice 1): badges, the TopBar pill, the short caveat. Pure; tested.
-import { ENVIRONMENT, VERIFICATION, VERIFICATION_LABEL, verificationOf } from '../../../server/src/v2/tradeClassification.js'
+import { ENVIRONMENT, ENVIRONMENT_LABEL, VERIFICATION, VERIFICATION_LABEL, verificationOf } from '../../../server/src/v2/tradeClassification.js'
 
 export const SHORT_CAVEAT = 'Short — not tracked. It counts toward your trade limit, but the daily loss lock can’t see this trade’s P&L.'
 export const UNTRACKED_EXIT = 'Sold shares bought before sync started — not tracked in today’s P&L or limits.'
 
 const hasBroker = (e) => (e?.fills ?? []).some((f) => f.source === 'broker')
 
-/** The block's sync badge: Synced from Schwab / Alpaca · Unplanned · Check this match · Short — not tracked. null without broker fills. */
+/** The block's sync badge: Confirmed · Schwab / Alpaca · Unplanned · Check this match · Short — not tracked. null without broker fills. */
 export function syncBadge(e) {
   if (!hasBroker(e)) return null
   const fills = e.fills ?? []
@@ -15,7 +15,7 @@ export function syncBadge(e) {
   if (fills.some((f) => f.matchStatus === 'ambiguous')) return { key: 'check', text: 'Check this match', tone: 'warn' }
   if (e.origin === 'unplanned_broker') return { key: 'unplanned', text: 'Unplanned', tone: 'warn' }
   const provider = fills.find((f) => f.source === 'broker' && f.brokerProvider)?.brokerProvider ?? null
-  return { key: 'synced', text: provider === 'schwab' ? 'Synced from Schwab' : 'Synced from Alpaca', tone: 'plain' }
+  return { key: 'synced', text: provider === 'schwab' ? 'Confirmed · Schwab' : 'Confirmed · Alpaca', tone: 'plain' }
 }
 
 /** Other blocks a broker fill could belong to: same symbol, same day, still a trade on the desk. */
@@ -43,7 +43,7 @@ export function brokerPill(broker, now = new Date()) {
   const schwabAcct = broker.provider === 'schwab' ? formatSchwabAccountShort(broker.accountLabel ?? broker.schwab?.accountLabel) : null
   const label = broker.provider === 'schwab'
     ? (schwabAcct ? `Schwab · ${schwabAcct}` : 'Schwab')
-    : broker.environment === 'alpaca_live' ? 'Alpaca live' : 'Alpaca paper'
+    : broker.environment === 'alpaca_live' ? `Alpaca · ${ENVIRONMENT_LABEL[ENVIRONMENT.LIVE]}` : `Alpaca · ${ENVIRONMENT_LABEL[ENVIRONMENT.PAPER]}`
   const unprotected = (broker.positions ?? []).filter((p) => p.bannerDue && !p.mentalStopAt).length
   if (broker.syncStatus === 'error') return { text: `${label} · sync error`, tone: 'down', title: `Last error: ${broker.lastError ?? 'unknown'}. Click to retry.` }
   if (unprotected) return { text: `${label} · ${unprotected} without stop`, tone: 'warn', title: 'A broker position has no full stop order. Click to refresh.' }
@@ -66,7 +66,7 @@ export function verificationBadge(eventOrItem) {
 
 /** Subtle account-type tag for real-money or practice trades/accounts; null when unspecified. */
 export function environmentBadge(env) {
-  if (env === ENVIRONMENT.LIVE) return { key: env, text: 'Real money', tone: 'up' }
-  if (env === ENVIRONMENT.PAPER) return { key: env, text: 'Paper practice', tone: 'warn' }
+  if (env === ENVIRONMENT.LIVE) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'up' }
+  if (env === ENVIRONMENT.PAPER) return { key: env, text: ENVIRONMENT_LABEL[env], tone: 'warn' }
   return null
 }
