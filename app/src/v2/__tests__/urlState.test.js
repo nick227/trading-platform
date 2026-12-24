@@ -20,4 +20,18 @@ describe('urlState', () => {
     expect(canonicalUrl('/live', '?ticker=QQQ')).toBeNull()
     expect(canonicalUrl('/live', '?view=settings')).toBe('/settings/risk') // the old desk preferences overlay
   })
+  it('supports /explore with a dataset query param and omits dataset on other views', () => {
+    expect(readUrl('/explore', '?dataset=alfred%3ADCOILWTICO')).toEqual({
+      view: 'explore', ticker: null, day: null, focus: null, dataset: 'alfred:DCOILWTICO',
+    })
+    expect(readUrl('/explore', '?dataset=bad<script>')).toEqual({
+      view: 'explore', ticker: null, day: null, focus: null,
+    })
+    expect(readUrl('/portfolio', '?dataset=alfred%3ADCOILWTICO')).toEqual({
+      view: 'portfolio', ticker: null, day: null, focus: null,
+    })
+    expect(urlFor({ view: 'explore', dataset: 'alfred:DCOILWTICO' })).toBe('/explore?dataset=alfred%3ADCOILWTICO')
+    expect(urlFor({ view: 'news', dataset: 'alfred:DCOILWTICO' })).toBe('/news')
+    expect(canonicalUrl('/schedule', '?view=explore')).toBe('/explore')
+  })
 })
