@@ -16,6 +16,32 @@ const SUB_TABS = Object.freeze([
 
 const HISTORY_PAGE_SIZE = 25
 
+const DATE_PRESETS = Object.freeze([
+  ['all', 'All dates'],
+  ['7d', 'Last 7 days'],
+  ['30d', 'Last 30 days'],
+  ['90d', 'Last 90 days'],
+  ['custom', 'Custom range'],
+])
+
+const isoDateUtc = (ms) => new Date(ms).toISOString().slice(0, 10)
+
+const resolveDateRange = (preset, customFrom, customTo, nowIso = null) => {
+  if (preset === 'all') return { from: null, to: null, invalid: false }
+  if (preset === 'custom') {
+    const from = customFrom || null
+    const to = customTo || null
+    const invalid = Boolean(from && to && from > to)
+    return { from, to, invalid }
+  }
+  const days = preset === '7d' ? 7 : preset === '30d' ? 30 : preset === '90d' ? 90 : null
+  if (!days) return { from: null, to: null, invalid: false }
+  const anchorMs = nowIso && Number.isFinite(Date.parse(nowIso)) ? Date.parse(nowIso) : Date.now()
+  const today = isoDateUtc(anchorMs)
+  const from = isoDateUtc(Date.parse(`${today}T12:00:00Z`) - (days - 1) * 86_400_000)
+  return { from, to: today, invalid: false }
+}
+
 const formatExactUsd = (amount) => {
   if (amount == null || !Number.isFinite(Number(amount))) return null
   const n = Number(amount)
@@ -182,36 +208,37 @@ function SyncStatusLine({ account, nowIso }) {
   )
 }
 
-function usePortfolioQuery(path, params, reloadKey) {
+function usePortfolioQuery(path, params, reloadKey, { paused = false } = {}) {
   const key = path ? `${path}?${new URLSearchParams(Object.entries(params).filter(([, v]) => v != null && v !== '')).toString()}` : null
-  const [state, setState] = useState({ key: null, data: null, error: null, loading: Boolean(key) })
+  const [state, setState] = useState({ path: null, key: null, data: null, error: null, loading: Boolean(key && !paused) })
 
   useEffect(() => {
-    if (!key || !path) return undefined
+    if (!key || !path || paused) return undefined
     let active = true
     const clean = Object.fromEntries(Object.entries(params).filter(([, v]) => v != null && v !== ''))
     setState((prev) => ({
+      path,
       key,
-      data: prev.key === key ? prev.data : null,
+      data: prev.path === path ? prev.data : null,
       error: null,
       loading: true,
     }))
     getV2(path, clean)
       .then((data) => {
         if (!active) return
-        setState({ key, data, error: null, loading: false })
+        setState({ path, key, data, error: null, loading: false })
       })
       .catch((err) => {
         if (!active) return
-        setState({ key, data: null, error: err?.message ?? 'Could not load data.', loading: false })
+        setState({ path, key, data: null, error: err?.message ?? 'Could not load data.', loading: false })
       })
     return () => { active = false }
-  }, [key, path, reloadKey]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [key, path, reloadKey, paused]) // eslint-disable-line react-hooks/exhaustive-deps
 
   return {
-    data: state.key === key ? state.data : null,
+    data: state.path === path ? state.data : null,
     error: state.key === key ? state.error : null,
-    loading: state.key !== key || state.loading,
+    loading: !paused && (state.key !== key || state.loading),
   }
 }
 
@@ -231,12 +258,19 @@ export function PortfolioView({
   const [portfolioVerifyFilter, setPortfolioVerifyFilter] = useState('all')
   const [verifyFilter, setVerifyFilter] = useState('all')
   const [symbolFilter, setSymbolFilter] = useState('')
+  const [datePreset, setDatePreset] = useState('all')
+  const [customFrom, setCustomFrom] = useState('')
+  const [customTo, setCustomTo] = useState('')
   const [page, setPage] = useState(1)
   const [manualReload, setManualReload] = useState(0)
   const [refreshing, setRefreshing] = useState(false)
   const [refreshError, setRefreshError] = useState(null)
 
   const reloadKey = `${revision}:${manualReload}`
+  const dateRange = useMemo(
+    () => resolveDateRange(datePreset, customFrom, customTo),
+    [datePreset, customFrom, customTo],
+  )
 
   const portfolio = usePortfolioQuery(
     subTab === 'portfolio' ? '/v2/portfolio' : null,
@@ -253,10 +287,13 @@ export function PortfolioView({
       verification: verifyFilter,
       environment: envFilter !== 'all' ? envFilter : undefined,
       symbol: symbolFilter || undefined,
+      from: dateRange.from || undefined,
+      to: dateRange.to || undefined,
       page,
       pageSize: HISTORY_PAGE_SIZE,
     },
     reloadKey,
+    { paused: dateRange.invalid },
   )
 
   const activeAvailableEnvs = useMemo(() => (
@@ -333,6 +370,31 @@ export function PortfolioView({
 
   const changeSymbol = (next) => {
     setSymbolFilter(next)
+    setPage(1)
+  }
+
+  const changeDatePreset = (next) => {
+    if (next !== datePreset) onClearSelection?.()
+    setDatePreset(next)
+    setPage(1)
+  }
+
+  const changeCustomFrom = (next) => {
+    onClearSelection?.()
+    setCustomFrom(next)
+    setPage(1)
+  }
+
+  const changeCustomTo = (next) => {
+    onClearSelection?.()
+    setCustomTo(next)
+    setPage(1)
+  }
+
+  const clearCustomDates = () => {
+    onClearSelection?.()
+    setCustomFrom('')
+    setCustomTo('')
     setPage(1)
   }
 
@@ -614,16 +676,58 @@ export function PortfolioView({
               </button>
             ))}
           </div>
-          {symbols.length > 0 && (
+          <div className="history-filters-right">
             <label className="select small">
-              <span className="sr-only">Filter by symbol</span>
-              <select aria-label="Filter by symbol" value={symbolFilter} onChange={(e) => changeSymbol(e.target.value)}>
-                <option value="">All symbols</option>
-                {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+              <span className="sr-only">Filter by date range</span>
+              <select aria-label="Filter by date range" value={datePreset} onChange={(e) => changeDatePreset(e.target.value)}>
+                {DATE_PRESETS.map(([k, label]) => <option key={k} value={k}>{label}</option>)}
               </select>
             </label>
-          )}
+            {symbols.length > 0 && (
+              <label className="select small">
+                <span className="sr-only">Filter by symbol</span>
+                <select aria-label="Filter by symbol" value={symbolFilter} onChange={(e) => changeSymbol(e.target.value)}>
+                  <option value="">All symbols</option>
+                  {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+                </select>
+              </label>
+            )}
+          </div>
         </div>
+
+        {datePreset === 'custom' && (
+          <div className="history-date-row">
+            <label className="history-date-field">
+              <span className="muted tiny">From</span>
+              <input
+                type="date"
+                aria-label="From date"
+                value={customFrom}
+                onChange={(e) => changeCustomFrom(e.target.value)}
+              />
+            </label>
+            <label className="history-date-field">
+              <span className="muted tiny">To</span>
+              <input
+                type="date"
+                aria-label="To date"
+                value={customTo}
+                onChange={(e) => changeCustomTo(e.target.value)}
+              />
+            </label>
+            {(customFrom || customTo) && (
+              <button type="button" className="btn ghost small" onClick={clearCustomDates}>
+                Clear dates
+              </button>
+            )}
+          </div>
+        )}
+
+        {dateRange.invalid && (
+          <p className="sync-status-banner tone-down small refresh-error-banner" role="alert">
+            Start date must be on or before the end date.
+          </p>
+        )}
 
         {items.length === 0 ? (
           <div className="card empty-table-card">

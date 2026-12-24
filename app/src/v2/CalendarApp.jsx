@@ -131,6 +131,23 @@ export function CalendarApp() {
   const closeComposer = useCallback(() => {
     setComposer(null)
   }, [])
+  const closeDetails = useCallback(() => {
+    if (view === 'portfolio') {
+      setPortfolioSelection(null)
+      setSelectedBrokerPosition(null)
+      return
+    }
+    setSelectedRaw(null)
+    requestAnimationFrame(() => {
+      const target = lastSelectedTriggerRef.current
+      if (target?.isConnected && typeof target.focus === 'function') {
+        target.focus()
+      } else {
+        document.getElementById('main-content')?.focus()
+      }
+      lastSelectedTriggerRef.current = null
+    })
+  }, [view])
   useEffect(() => {
     const onKey = (e) => {
       if ((e.ctrlKey || e.metaKey) && !e.shiftKey && !e.altKey && (e.key === 'k' || e.key === 'K')) {
@@ -155,7 +172,7 @@ export function CalendarApp() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, ritual, composing, aiExpanded, aiOpen, useSlideOverAi, closeComposer, portfolioHasSelection])
+  }, [view, ritual, composing, aiExpanded, aiOpen, useSlideOverAi, closeComposer, closeDetails, portfolioHasSelection])
 
   useEffect(() => {
     if (isMobile && view === 'portfolio' && portfolioHasSelection) {
@@ -398,23 +415,6 @@ export function CalendarApp() {
     setSelectedRaw(next)
     const sym = typeof next === 'function' ? null : symbolOf(next, activeDay)
     if (sym) setUrl({ ticker: sym })
-  }
-  function closeDetails() {
-    if (view === 'portfolio') {
-      setPortfolioSelection(null)
-      setSelectedBrokerPosition(null)
-      return
-    }
-    setSelectedRaw(null)
-    requestAnimationFrame(() => {
-      const target = lastSelectedTriggerRef.current
-      if (target?.isConnected && typeof target.focus === 'function') {
-        target.focus()
-      } else {
-        document.getElementById('main-content')?.focus()
-      }
-      lastSelectedTriggerRef.current = null
-    })
   }
   function openScheduleTrade(targetSession, eventId) {
     if (sampleMode) exitSampleMode()

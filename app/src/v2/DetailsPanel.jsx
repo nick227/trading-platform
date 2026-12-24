@@ -505,8 +505,8 @@ function ReportDetails({ block, day }) {
               )}
               <p className="muted small">
                 {day?.broker?.connected
-                  ? 'Calculated from synced broker fills and fills recorded in this workspace.'
-                  : 'Calculated from the fills recorded in this workspace. Connect Schwab or Alpaca in Settings for automatic read-only fill sync.'}
+                  ? 'Calculated from confirmed brokerage activity and trades recorded in this workspace.'
+                  : 'Calculated from trades recorded in this workspace. Connect Charles Schwab or Alpaca in Settings to confirm completed trades automatically.'}
               </p>
             </div>
           </>
