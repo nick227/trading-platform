@@ -15,6 +15,7 @@ export async function serviceState() {
 
 export async function recoverJobs() {
   const store = getStore()
+  await store.purgeFinishedTasks(new Date(Date.now() - 60_000))
   const running = await store.listJobsByStatus('running')
   const cutoff = Date.now() - JOB_STALE_MS
   for (const job of running) {

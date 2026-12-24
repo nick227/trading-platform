@@ -64,6 +64,15 @@ export function createPrismaStore(db = prisma) {
     async completeTask(id, patch) {
       return db.researchTask.update({ where: { id }, data: patch })
     },
+    async deleteTask(id) {
+      await db.researchTask.delete({ where: { id } }).catch(() => null)
+      return true
+    },
+    async purgeFinishedTasks(before) {
+      await db.researchTask.deleteMany({
+        where: { status: { in: ['completed', 'failed'] }, claimedAt: { lt: before } }
+      })
+    },
     async listJobs(userId) {
       return db.researchJob.findMany({ where: { userId }, orderBy: { createdAt: 'desc' } })
     },

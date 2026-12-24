@@ -51,6 +51,14 @@ export function createMemoryStore() {
       Object.assign(row, patch)
       return clone(row)
     },
+    async deleteTask(id) { return tasks.delete(id) },
+    async purgeFinishedTasks(before) {
+      for (const [id, row] of tasks) {
+        if ((row.status === 'completed' || row.status === 'failed') && row.claimedAt && row.claimedAt < before) {
+          tasks.delete(id)
+        }
+      }
+    },
     async listJobs(userId) {
       return [...jobs.values()].filter((row) => row.userId === userId)
         .sort((a, b) => b.createdAt - a.createdAt).map(clone)

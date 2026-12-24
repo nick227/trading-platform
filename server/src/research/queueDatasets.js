@@ -77,14 +77,21 @@ async function waitForTask(taskId) {
   const deadline = Date.now() + TASK_WAIT_MS
   while (Date.now() < deadline) {
     const task = await getStore().getTask(taskId)
-    if (task.status === 'completed') return task.result
-    if (task.status === 'failed') throw httpError(400, task.error || 'import failed')
+    if (task.status === 'completed') {
+      await getStore().deleteTask(taskId)
+      return task.result
+    }
+    if (task.status === 'failed') {
+      await getStore().deleteTask(taskId)
+      throw httpError(400, task.error || 'import failed')
+    }
     await new Promise((resolve) => setTimeout(resolve, 150))
   }
   const service = await serviceState()
-  throw httpError(503, service.worker === 'offline'
+  const message = service.worker === 'offline'
     ? 'Research service unavailable'
-    : 'Research import is still queued', { body: { error: 'Research service unavailable', service } })
+    : 'Research import is still queued'
+  throw httpError(503, message, { body: { error: message, service } })
 }
 
 function assertUpload(body) {

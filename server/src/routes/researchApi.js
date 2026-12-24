@@ -1,5 +1,5 @@
 import { researchFetch } from '../clients/researchEngine.js'
-import { researchMode } from '../research/limits.js'
+import { researchMode, UPLOAD_BODY_LIMIT } from '../research/limits.js'
 import researchQueueApi from './researchQueueApi.js'
 import { route } from './helpers/routeWrapper.js'
 
@@ -44,9 +44,10 @@ export default async function researchApiRoutes(fastify) {
     message: 'CadenceDesk is proxying to the local Research API.'
   })))
   fastify.get('/datasets', route((request, reply) => proxy(request, reply, '/research/v1/datasets')))
-  fastify.post('/datasets/preview', route((request, reply) =>
+  const upload = { bodyLimit: UPLOAD_BODY_LIMIT }
+  fastify.post('/datasets/preview', upload, route((request, reply) =>
     proxy(request, reply, '/research/v1/datasets/preview', { method: 'POST', upload: true })))
-  fastify.post('/datasets', route((request, reply) =>
+  fastify.post('/datasets', upload, route((request, reply) =>
     proxy(request, reply, '/research/v1/datasets', { method: 'POST', upload: true })))
   fastify.get('/datasets/:datasetId/preview', route((request, reply) =>
     proxy(request, reply, `/research/v1/datasets/${encodeURIComponent(request.params.datasetId)}/preview`)))
@@ -54,7 +55,7 @@ export default async function researchApiRoutes(fastify) {
     proxy(request, reply, `/research/v1/datasets/${encodeURIComponent(request.params.datasetId)}`)))
   fastify.patch('/datasets/:datasetId', route((request, reply) =>
     proxy(request, reply, `/research/v1/datasets/${encodeURIComponent(request.params.datasetId)}`, { method: 'PATCH' })))
-  fastify.put('/datasets/:datasetId', route((request, reply) =>
+  fastify.put('/datasets/:datasetId', upload, route((request, reply) =>
     proxy(request, reply, `/research/v1/datasets/${encodeURIComponent(request.params.datasetId)}`, { method: 'PUT', upload: true })))
   fastify.delete('/datasets/:datasetId', route((request, reply) =>
     proxy(request, reply, `/research/v1/datasets/${encodeURIComponent(request.params.datasetId)}`, { method: 'DELETE' })))
