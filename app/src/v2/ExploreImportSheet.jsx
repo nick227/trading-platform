@@ -127,7 +127,7 @@ export function ExploreImportSheet({ open, onClose, onImported }) {
         confirm: true,
         mapping,
       })
-      const createdId = created?.dataset_id || created?.id || `user:${slug}`
+      const createdId = created?.datasets?.[0]?.dataset_id || created?.dataset_id || created?.id || `user:${slug}`
       if (friendlyTitle && friendlyTitle !== slug) {
         try {
           await renamePersonalDataset(createdId, friendlyTitle)

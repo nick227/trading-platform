@@ -38,12 +38,59 @@ const FREQUENCY_LABELS = {
   irregular: 'Irregular',
 }
 
+const EXAMPLE_QUESTIONS = {
+  wti_xle_v2: 'Do crude oil prices and energy stocks move together?',
+  wti_brent_v1: 'How closely do US and global oil prices track each other?',
+  spy_unrate_v1: 'Does the stock market move with the unemployment rate?',
+  unrate_icsa_v1: 'Do jobless claims move with the unemployment rate?',
+}
+
+const TRANSFORM_LABELS = {
+  pct_change: 'percentage change',
+  rate_pp: 'percentage-point change',
+  rate_bp: 'basis-point change',
+  diff: 'period change',
+  count_change: 'count change',
+  level: 'recorded level',
+}
+
 const AVAILABILITY_LABELS = {
   pit_validated: 'Historical availability verified',
   point_in_time: 'Historical availability verified',
   declared: 'Historical availability verified',
+  realtime_start: 'Historical availability verified',
+  session_close: 'Historical availability verified',
+  sec_filed: 'Historical availability verified',
   descriptive_only: 'Historical release timing unverified',
   unknown: 'Historical release timing unverified',
+}
+
+export function formatExampleQuestion(example) {
+  if (!example) return ''
+  return EXAMPLE_QUESTIONS[example.id] ?? example.title ?? example.id ?? ''
+}
+
+export function formatTransformLabel(transform) {
+  if (!transform) return null
+  const key = String(transform).toLowerCase()
+  return TRANSFORM_LABELS[key] ?? key.replace(/_/g, ' ')
+}
+
+export function formatTransformedValue(value, transform) {
+  if (value == null || Number.isNaN(Number(value))) return '—'
+  const n = Number(value)
+  const key = String(transform ?? '').toLowerCase()
+  if (key === 'pct_change') {
+    const pct = n * 100
+    if (Math.abs(pct) < 1e-9) return '0%'
+    const formatted = Math.abs(pct) >= 10
+      ? pct.toLocaleString('en-US', { maximumFractionDigits: 1 })
+      : pct.toLocaleString('en-US', { maximumFractionDigits: 2 })
+    return `${formatted}%`
+  }
+  if (key === 'rate_pp') return `${formatValue(n)} pp`
+  if (key === 'rate_bp') return `${formatValue(n)} bp`
+  return formatValue(n)
 }
 
 export function datasetDisplayName(row) {
@@ -147,8 +194,12 @@ export function formatAvailability(knowable) {
   if (knowable === true) return 'Historical availability verified'
   if (knowable === false) return 'Historical release timing unverified'
   if (!knowable) return null
-  const key = String(knowable).toLowerCase()
-  return AVAILABILITY_LABELS[key] ?? null
+  const text = String(knowable).trim()
+  const key = text.toLowerCase()
+  if (AVAILABILITY_LABELS[key]) return AVAILABILITY_LABELS[key]
+  if (key.startsWith('published ')) return 'Historical availability verified'
+  if (key.includes('forward-only') || key.includes('no history')) return 'Collected forward-only'
+  return null
 }
 
 export function formatDateShort(isoDate) {
@@ -203,6 +254,44 @@ export function pickPrimaryComparison(relationships = []) {
   return sorted[0]
 }
 
+export function summarizeReliability(relationships = [], primary = null) {
+  const list = Array.isArray(relationships) ? relationships.filter(Boolean) : []
+  const total = list.length
+  const chosen = primary ?? pickPrimaryComparison(list)
+  if (total === 0) {
+    return { label: formatReliability(chosen?.validation_status), tone: reliabilityTone(chosen?.validation_status), detail: null }
+  }
+  const supportedTotal = list.filter((r) => r.validation_status === 'supported').length
+  const primaryLag = Number(chosen?.lag ?? 0)
+  const sameLag = list.filter((r) => Number(r.lag ?? 0) === primaryLag)
+  const supportedAtLag = sameLag.filter((r) => r.validation_status === 'supported').length
+  if (sameLag.length > 0 && supportedAtLag === sameLag.length) {
+    return {
+      label: 'Historically supported',
+      tone: 'supported',
+      detail: total > 1 ? `${supportedTotal} of ${total} checks supported` : null,
+    }
+  }
+  if (supportedTotal > 0) {
+    return {
+      label: 'Mixed results',
+      tone: 'mixed',
+      detail: `${supportedTotal} of ${total} checks supported`,
+    }
+  }
+  if (chosen?.validation_status === 'insufficient_sample') {
+    return { label: 'Not enough data', tone: 'unsupported', detail: null }
+  }
+  if (chosen?.validation_status === 'exploratory') {
+    return { label: 'Exploratory', tone: 'neutral', detail: null }
+  }
+  return {
+    label: 'Not statistically supported',
+    tone: 'unsupported',
+    detail: total > 1 ? `0 of ${total} checks supported` : null,
+  }
+}
+
 export function groupDiscoveryRelationships(relationships = []) {
   const list = Array.isArray(relationships) ? relationships.filter(Boolean) : []
   const byDataset = new Map()
@@ -224,7 +313,9 @@ export function groupDiscoveryRelationships(relationships = []) {
       datasetId: group.datasetId || group.key,
       name: group.primary.right_name || datasetDisplayName(group.datasetId || group.key),
       primary: group.primary,
+      rows: group.rows,
       testCount: group.rows.length,
+      reliability: summarizeReliability(group.rows, group.primary),
     }))
     .sort((a, b) => compareRankTuples(rowRankTuple(a.primary), rowRankTuple(b.primary)))
 }

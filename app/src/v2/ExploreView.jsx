@@ -16,13 +16,14 @@ import {
   formatCount,
   formatDateRange,
   formatDirection,
+  formatExampleQuestion,
   formatFrequency,
   formatPhase,
-  formatReliability,
   formatStrength,
+  formatTransformLabel,
   groupDiscoveryRelationships,
   pickPrimaryComparison,
-  reliabilityTone,
+  summarizeReliability,
 } from './researchFormat.js'
 import { ExploreChart } from './ExploreChart.jsx'
 import { ExploreImportSheet } from './ExploreImportSheet.jsx'
@@ -47,11 +48,22 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
   const [mode, setMode] = useState('dataset') // 'dataset' | 'comparison' | 'discovery'
   const [compareOpen, setCompareOpen] = useState(false)
   const [compareTargetId, setCompareTargetId] = useState('')
+  const [editLeftId, setEditLeftId] = useState('')
+  const [editRightId, setEditRightId] = useState('')
   const [importOpen, setImportOpen] = useState(false)
 
   const [activeJob, setActiveJob] = useState(null)
   const [jobError, setJobError] = useState(null)
-  const [resultState, setResultState] = useState({ result: null, row: null, title: null, fromDiscovery: false, loading: false, error: null })
+  const [resultState, setResultState] = useState({
+    result: null,
+    row: null,
+    rows: [],
+    configuration: null,
+    title: null,
+    fromDiscovery: false,
+    loading: false,
+    error: null,
+  })
   const [discoveryState, setDiscoveryState] = useState({ result: null, sort: 'reliability', asc: true })
 
   const mountedRef = useRef(true)
@@ -144,24 +156,38 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
     })
   }, [datasets, query])
 
-  const compareChoices = useMemo(
-    () => datasets.filter((d) => d.eligible !== false && d.dataset_id !== activeId),
-    [datasets, activeId],
+  const eligibleChoices = useMemo(
+    () => datasets.filter((d) => d.eligible !== false),
+    [datasets],
   )
+
+  const compareChoices = useMemo(
+    () => eligibleChoices.filter((d) => d.dataset_id !== activeId),
+    [eligibleChoices, activeId],
+  )
+
+  const transformFor = useCallback((datasetId, configSide = null) => {
+    if (configSide?.transform) return configSide.transform
+    const match = datasets.find((d) => d.dataset_id === datasetId)
+    return match?.transform ?? null
+  }, [datasets])
 
   const effectiveCompareTargetId = compareTargetId && compareTargetId !== activeId && compareChoices.some((d) => d.dataset_id === compareTargetId)
     ? compareTargetId
     : (compareChoices[0]?.dataset_id ?? '')
 
-  const openResultPayload = useCallback((result, operation, { title = null } = {}) => {
+  const openResultPayload = useCallback((result, operation, { title = null, configuration = null } = {}) => {
     if (operation === 'discover' || result?.kind === 'discovery') {
       setDiscoveryState({ result, sort: 'reliability', asc: true })
-      setResultState({ result: null, row: null, title: null, fromDiscovery: false, loading: false, error: null })
+      setResultState({ result: null, row: null, rows: [], configuration: null, title: null, fromDiscovery: false, loading: false, error: null })
       setMode('discovery')
       return
     }
-    const row = pickPrimaryComparison(result?.relationships)
-    setResultState({ result, row, title, fromDiscovery: false, loading: false, error: null })
+    const rows = Array.isArray(result?.relationships) ? result.relationships : []
+    const row = pickPrimaryComparison(rows)
+    setEditLeftId(row?.left_dataset_id ?? '')
+    setEditRightId(row?.right_dataset_id ?? '')
+    setResultState({ result, row, rows, configuration, title, fromDiscovery: false, loading: false, error: null })
     setMode('comparison')
   }, [])
 
@@ -173,7 +199,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
         if (!mountedRef.current) return
         setActiveJob(null)
         setJobError(null)
-        openResultPayload(result, job.operation)
+        openResultPayload(result, job.operation, { configuration: job.configuration ?? null })
       } catch (err) {
         if (!mountedRef.current) return
         setActiveJob(null)
@@ -243,6 +269,15 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
     }
   }
 
+  const handleModifyComparison = (e, leftId, rightId, canRerun) => {
+    e.preventDefault()
+    if (!canRerun) return
+    runResearch('compare', {
+      left: { dataset_id: leftId },
+      right: { dataset_id: rightId },
+    })
+  }
+
   const handleCancelJob = async () => {
     const jobId = activeJob?.job_id
     setActiveJob(null)
@@ -265,17 +300,20 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
     setActiveJob(null)
     setJobError(null)
     setCompareOpen(false)
-    setResultState({ result: null, row: null, title: null, fromDiscovery: false, loading: true, error: null })
+    setResultState({ result: null, row: null, rows: [], configuration: null, title: null, fromDiscovery: false, loading: true, error: null })
     setMode('comparison')
     try {
       const ex = await getResearchExample(exampleId)
       if (!mountedRef.current) return
       const result = ex?.result
-      const row = pickPrimaryComparison(result?.relationships)
-      setResultState({ result, row, title: ex?.title ?? null, fromDiscovery: false, loading: false, error: null })
+      const rows = Array.isArray(result?.relationships) ? result.relationships : []
+      const row = pickPrimaryComparison(rows)
+      setEditLeftId(row?.left_dataset_id ?? '')
+      setEditRightId(row?.right_dataset_id ?? '')
+      setResultState({ result, row, rows, configuration: ex?.configuration ?? null, title: ex?.title ?? null, fromDiscovery: false, loading: false, error: null })
     } catch (err) {
       if (!mountedRef.current) return
-      setResultState({ result: null, row: null, title: null, fromDiscovery: false, loading: false, error: err?.message || 'Could not open this example.' })
+      setResultState({ result: null, row: null, rows: [], configuration: null, title: null, fromDiscovery: false, loading: false, error: err?.message || 'Could not open this example.' })
     }
   }
 
@@ -337,7 +375,14 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
   const offlineBanner = service?.worker === 'offline' ? (service.message || 'Research worker is offline. Available examples remain readable.') : null
 
   return (
-    <div className="explore-shell">
+    <div className="explore-wrap">
+      <header className="explore-intro">
+        <h2>Explore</h2>
+        <p className="muted small">
+          Inspect historical data, import your own spreadsheet, compare two data series, or find relationships across the catalog.
+        </p>
+      </header>
+      <div className="explore-shell">
       <aside className="explore-rail panel" aria-label="Data series">
         <div className="explore-rail-top">
           <input
@@ -349,7 +394,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
             onChange={(e) => setQuery(e.target.value)}
           />
           <button type="button" className="btn outline small" onClick={() => setImportOpen(true)}>
-            Import
+            Import data
           </button>
         </div>
 
@@ -386,8 +431,8 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
         </div>
 
         {examples.length > 0 && (
-          <div className="explore-examples" aria-label="Historical examples">
-            <span className="explore-examples-label muted tiny">Examples</span>
+          <div className="explore-examples" aria-label="Example questions">
+            <span className="explore-examples-label muted tiny">Example questions</span>
             {examples.map((ex) => (
               <button
                 key={ex.id}
@@ -395,7 +440,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                 className="explore-example-item"
                 onClick={() => handleOpenExample(ex.id)}
               >
-                {ex.title}
+                {formatExampleQuestion(ex)}
               </button>
             ))}
           </div>
@@ -413,7 +458,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
           <>
             <div className="panel-head explore-head">
               <div className="explore-head-left">
-                <h2>{activeDataset ? datasetDisplayName(activeDataset) : 'Historical data'}</h2>
+                <h3>{activeDataset ? datasetDisplayName(activeDataset) : 'Historical data'}</h3>
                 {metaParts.length > 0 && (
                   <p className="explore-meta muted tiny tabular-nums">{metaParts.join(' · ')}</p>
                 )}
@@ -434,7 +479,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                     disabled={Boolean(activeJob)}
                     onClick={() => runResearch('discover', { left: { dataset_id: activeDataset.dataset_id } })}
                   >
-                    Discover
+                    Find relationships
                   </button>
                 </div>
               )}
@@ -499,13 +544,25 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
           const heading = row
             ? `${row.left_name || datasetDisplayName(row.left_dataset_id)} and ${row.right_name || datasetDisplayName(row.right_dataset_id)}`
             : (resultState.title || 'Comparison result')
+          const leftTransform = transformFor(row?.left_dataset_id, resultState.configuration?.left)
+          const rightTransform = transformFor(row?.right_dataset_id, resultState.configuration?.right)
+          const leftMeasure = formatTransformLabel(leftTransform)
+          const rightMeasure = formatTransformLabel(rightTransform)
+          const comparisonMeta = [
+            period?.start && period?.end ? formatDateRange(period.start, period.end) : null,
+            leftMeasure && rightMeasure ? `Comparing ${leftMeasure} against ${rightMeasure}` : null,
+          ].filter(Boolean).join(' · ')
+          const reliability = summarizeReliability(resultState.rows, row)
+          const currentLeft = editLeftId || row?.left_dataset_id || ''
+          const currentRight = editRightId || row?.right_dataset_id || ''
+          const canRerun = Boolean(currentLeft && currentRight && currentLeft !== currentRight && !activeJob)
           return (
             <>
               <div className="panel-head explore-head">
                 <div className="explore-head-left">
-                  <h2>{heading}</h2>
-                  {period?.start && period?.end && (
-                    <p className="explore-meta muted tiny tabular-nums">{formatDateRange(period.start, period.end)}</p>
+                  <h3>{heading}</h3>
+                  {comparisonMeta && (
+                    <p className="explore-meta muted tiny tabular-nums">{comparisonMeta}</p>
                   )}
                 </div>
                 <button
@@ -518,6 +575,50 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
               </div>
 
               <div className="explore-body">
+                {eligibleChoices.length >= 2 && row && (
+                  <form
+                    className="explore-compare-bar"
+                    aria-label="Modify comparison"
+                    onSubmit={(e) => handleModifyComparison(e, currentLeft, currentRight, canRerun)}
+                  >
+                    <select
+                      aria-label="First data series"
+                      value={currentLeft}
+                      onChange={(e) => setEditLeftId(e.target.value)}
+                    >
+                      {eligibleChoices.map((d) => (
+                        <option key={d.dataset_id} value={d.dataset_id}>{datasetDisplayName(d)}</option>
+                      ))}
+                    </select>
+                    <span className="muted tiny">and</span>
+                    <select
+                      aria-label="Second data series"
+                      value={currentRight}
+                      onChange={(e) => setEditRightId(e.target.value)}
+                    >
+                      {eligibleChoices.map((d) => (
+                        <option key={d.dataset_id} value={d.dataset_id}>{datasetDisplayName(d)}</option>
+                      ))}
+                    </select>
+                    <button type="submit" className="btn primary small" disabled={!canRerun}>
+                      Compare
+                    </button>
+                  </form>
+                )}
+
+                {activeJob && (
+                  <div className="explore-job-strip" role="status">
+                    <span className="small">
+                      <strong>Research in progress</strong> · {formatPhase(activeJob.progress?.phase)}
+                    </span>
+                    <button type="button" className="btn ghost small" onClick={handleCancelJob}>Cancel</button>
+                  </div>
+                )}
+
+                {jobError && (
+                  <p className="error small" role="alert">{jobError}</p>
+                )}
+
                 {resultState.loading && <p className="muted small">Loading result…</p>}
                 {!resultState.loading && resultState.error && <p className="error small" role="alert">{resultState.error}</p>}
                 {!resultState.loading && !resultState.error && row && (
@@ -530,9 +631,12 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                       <div>
                         <dt>Reliability</dt>
                         <dd>
-                          <span className={`explore-pill tone-${reliabilityTone(row.validation_status)}`}>
-                            {formatReliability(row.validation_status)}
+                          <span className={`explore-pill tone-${reliability.tone}`}>
+                            {reliability.label}
                           </span>
+                          {reliability.detail && (
+                            <span className="explore-reliability-detail muted tiny">{reliability.detail}</span>
+                          )}
                         </dd>
                       </div>
                       <div>
@@ -549,6 +653,8 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                       chart={row.chart}
                       leftLabel={row.left_name || datasetDisplayName(row.left_dataset_id)}
                       rightLabel={row.right_name || datasetDisplayName(row.right_dataset_id)}
+                      leftTransform={leftTransform}
+                      rightTransform={rightTransform}
                     />
 
                     <p className="explore-footnote muted tiny">{NON_CAUSATION_FOOTER}</p>
@@ -563,7 +669,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
           <>
             <div className="panel-head explore-head">
               <div className="explore-head-left">
-                <h2>{activeDataset ? `${datasetDisplayName(activeDataset)} — Related data` : 'Related data'}</h2>
+                <h3>{activeDataset ? `${datasetDisplayName(activeDataset)} — Related data` : 'Related data'}</h3>
                 {discoveryState.result?.comparison_period?.start && (
                   <p className="explore-meta muted tiny tabular-nums">
                     {formatDateRange(discoveryState.result.comparison_period.start, discoveryState.result.comparison_period.end)}
@@ -578,6 +684,19 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
             </div>
 
             <div className="explore-body">
+              {activeJob && (
+                <div className="explore-job-strip" role="status">
+                  <span className="small">
+                    <strong>Research in progress</strong> · {formatPhase(activeJob.progress?.phase)}
+                  </span>
+                  <button type="button" className="btn ghost small" onClick={handleCancelJob}>Cancel</button>
+                </div>
+              )}
+
+              {jobError && (
+                <p className="error small" role="alert">{jobError}</p>
+              )}
+
               {discoveryGroups.length === 0 ? (
                 <p className="muted small">No related data series were returned.</p>
               ) : (
@@ -602,21 +721,26 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                     <tbody>
                       {discoveryGroups.map((group) => {
                         const row = group.primary
+                        const openGroupRow = () => {
+                          setEditLeftId(row.left_dataset_id ?? '')
+                          setEditRightId(row.right_dataset_id ?? '')
+                          setResultState({
+                            result: discoveryState.result,
+                            row,
+                            rows: group.rows,
+                            configuration: null,
+                            title: null,
+                            fromDiscovery: true,
+                            loading: false,
+                            error: null,
+                          })
+                          setMode('comparison')
+                        }
                         return (
                           <tr
                             key={group.datasetId}
                             className="is-clickable"
-                            onClick={() => {
-                              setResultState({
-                                result: discoveryState.result,
-                                row,
-                                title: null,
-                                fromDiscovery: true,
-                                loading: false,
-                                error: null,
-                              })
-                              setMode('comparison')
-                            }}
+                            onClick={openGroupRow}
                           >
                             <td>
                               <button
@@ -624,15 +748,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                                 className="row-link-btn"
                                 onClick={(e) => {
                                   e.stopPropagation()
-                                  setResultState({
-                                    result: discoveryState.result,
-                                    row,
-                                    title: null,
-                                    fromDiscovery: true,
-                                    loading: false,
-                                    error: null,
-                                  })
-                                  setMode('comparison')
+                                  openGroupRow()
                                 }}
                               >
                                 <strong>{group.name}</strong>
@@ -641,8 +757,8 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                             <td>{formatDirection(row.direction, row.lag)}</td>
                             <td>{formatStrength(row.strength)}</td>
                             <td>
-                              <span className={`explore-pill tone-${reliabilityTone(row.validation_status)}`}>
-                                {formatReliability(row.validation_status)}
+                              <span className={`explore-pill tone-${group.reliability.tone}`}>
+                                {group.reliability.label}
                               </span>
                             </td>
                             <td className="num tabular-nums">{formatCount(row.observation_count ?? row.sample?.n_paired)}</td>
@@ -666,6 +782,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
         onClose={() => setImportOpen(false)}
         onImported={handleImported}
       />
+      </div>
     </div>
   )
 }

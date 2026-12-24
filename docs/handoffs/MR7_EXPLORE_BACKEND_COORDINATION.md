@@ -4,17 +4,19 @@ This note captures the six backend coordination items discovered while designing
 
 No files in Cursor's active working trees (`tp-v2` or `alpha-engine`) were modified by the Explore 7A frontend branch.
 
-### Live Research API verification (`127.0.0.1:8091`)
-Explore 7A was verified end-to-end against the actual local `alpha-engine` Research API (`python -m app.research.research_api`) with zero mocked Research responses:
+### Live Research API + worker E2E verification (`127.0.0.1:8091`)
+Explore 7A was verified end-to-end (`select → example → modify & live Compare → live Find relationships → live Import + DELETE cleanup`) against the actual local `alpha-engine` Research API and `research_worker` with zero mocked research responses:
 - `GET /research/v1/datasets` → `200` (`37` datasets, `32` eligible).
-- `GET /research/v1/datasets/alfred%3ADCOILWTICO/preview` → `200` returning keys `["dataset_id", "n", "preview_rows", "name"]` (`20` rows from Jan 2005 out of `5,938` observations; no `series` field yet). Explore displays the honest caption `Showing first 20 of 5,938 observations.` and formats same-month X-axis ticks cleanly (`Jan 3 · Jan 14 · Jan 31`).
-- `GET /research/v1/examples` → `200` (`4` precomputed examples); inspected both `wti_xle_v2` (`Weak`, `Historically supported`, `654` paired observations) and `spy_unrate_v1` (`Weak`, `Not statistically supported`, `101` paired observations) rendered as stacked synchronized tracks.
-- `POST /research/v1/datasets/preview` (read-only CSV paste probe) → `200` (`frequency: "monthly"`).
+- `GET /research/v1/datasets/alfred%3ADCOILWTICO/preview` → `200` returning keys `["dataset_id", "n", "preview_rows", "name"]` (`20` rows from Jan 2005 out of `5,938` observations; no `series` field yet). Explore displays the honest scope banner above the chart: `Showing first 20 of 5,938 observations (Jan 3, 2005 – Jan 31, 2005). Full-history chart preview is pending backend support.`
+- Starter example `wti_xle_v2` → `200`, accurately rendered as **`Weak` / `Mixed results` (`1 of 6 checks supported`) / `Moved together` / `654`** with percentage-change units (`%`) on stacked tracks.
+- Modified comparison inline (`WTI crude oil price` vs `Brent crude oil price`) → live worker job `job_fbf825a3080c` completed (`Strong` / `Historically supported` / `2 of 4 checks supported` / `436`).
+- `Find relationships` (`Discover`) → live worker job `job_ce4eba8cc577` completed (`31` grouped data series rows returned).
+- Live CSV paste preview + import (`user:verify_temp_series`) → `POST /datasets/preview`, `POST /datasets` (`datasets[0].dataset_id`), `PATCH` friendly title, and preview load all returned `200` (temporary dataset deleted via `DELETE`).
 - Zero browser page errors on desktop (`1440×900`) and mobile (`390×844`).
 
 ---
 
-## 1. Compact full-history preview series (`alpha-engine/app/research/dataset_browse.py`, `catalog_snapshot.py`)
+## 1. [Functional Requirement] Compact full-history preview series (`alpha-engine/app/research/dataset_browse.py`, `catalog_snapshot.py`)
 - **Current state:** `preview_observations()` returns `frame.head(20)` — only the first 20 rows from the beginning of history.
 - **Needed:** Add a downsampled full-history series alongside `preview_rows`:
   ```json
@@ -39,7 +41,7 @@ Explore 7A was verified end-to-end against the actual local `alpha-engine` Resea
 
 ## 4. Dataset provenance, publication delay & entity metadata (`dataset_browse.py`, `catalog_eligibility.py`)
 - **Current state:** `list_catalog()` returns `dataset_id`, `name`, `frequency`, `transform`, `knowable`, `eligible`, `reason`, and `visibility`, but omits `source`, `last_updated`, `publication_delay`, and available `entities[]` for `entity_required` datasets (such as `wiki_pageviews` or `apewisdom_mentions`).
-- **Needed:** Include lightweight display fields (`source`, `last_updated`, `publication_delay`, and `entities[]` for `entity_required` series) so Explore can display accurate provenance without hardcoding catalog metadata or erroring on multi-entity previews.
+- **Needed:** Include lightweight display fields (`source`, `unit`, `last_updated`, `publication_delay`, and `entities[]` for `entity_required` series) so Explore can show exact units on single-series dataset charts (e.g., USD/barrel, percent, index level), display accurate provenance without hardcoding catalog metadata, and avoid erroring on multi-entity previews.
 - **7A frontend posture:** Renders `source` and `last_updated` automatically whenever returned by `/datasets` or `/datasets/:id`, and omits unavailable fields cleanly rather than inventing values.
 
 ## 5. Friendly `title` on `POST /datasets` (`alpha-engine/app/research/import_lifecycle.py`)

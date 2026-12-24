@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { formatCount, formatDateShort, formatValue, niceTicks } from './researchFormat.js'
+import { formatCount, formatDateShort, formatTransformLabel, formatTransformedValue, formatValue, niceTicks } from './researchFormat.js'
 
 const SINGLE_PAD = { top: 20, right: 20, bottom: 32, left: 60 }
 const DUAL_PAD = { top: 26, right: 20, bottom: 32, left: 60 }
@@ -89,6 +89,8 @@ export function ExploreChart({
   label = 'Historical data',
   leftLabel = '',
   rightLabel = '',
+  leftTransform = null,
+  rightTransform = null,
   totalCount = 0,
   isPartialPreview = false,
   loading = false,
@@ -181,9 +183,21 @@ export function ExploreChart({
   }
 
   const activeHover = hoverIdx != null && !model.empty && hoverIdx < model.len ? hoverIdx : null
+  const leftUnitLabel = formatTransformLabel(leftTransform)
+  const rightUnitLabel = formatTransformLabel(rightTransform)
+  const topTrackTitle = `${leftLabel || 'First series'}${leftUnitLabel ? ` — ${leftUnitLabel}` : ''}`
+  const bottomTrackTitle = `${rightLabel || 'Second series'}${rightUnitLabel ? ` — ${rightUnitLabel}` : ''}`
+  const partialBanner = !loading && !error && !model.empty && isPartialPreview && totalCount > model.len
+    ? `Showing first ${formatCount(model.len)} of ${formatCount(totalCount)} observations (${formatDateShort(model.dates[0])} – ${formatDateShort(model.dates[model.len - 1])}). Full-history chart preview is pending backend support.`
+    : null
 
   return (
     <div className="explore-chart-block">
+      {partialBanner && (
+        <p className="explore-preview-banner small tabular-nums" role="status">
+          {partialBanner}
+        </p>
+      )}
       <div
         className={`explore-chart-wrap${dualMode ? ' is-dual' : ''}`}
         ref={wrapRef}
@@ -217,13 +231,13 @@ export function ExploreChart({
                 <g className="explore-track">
                   <rect className="explore-track-swatch-left" x={model.pad.left} y={model.topTrack.top - 14} width={10} height={2} rx={1} />
                   <text className="explore-track-label" x={model.pad.left + 16} y={model.topTrack.top - 9}>
-                    {leftLabel || 'First series'}
+                    {topTrackTitle}
                   </text>
                   {model.topTrack.ticks.map((t) => (
                     <g key={`top-${t.v}`}>
                       <line className="explore-grid" x1={model.pad.left} x2={width - model.pad.right} y1={t.y} y2={t.y} />
                       <text className="explore-axis-text tabular-nums" x={model.pad.left - 8} y={t.y + 4} textAnchor="end">
-                        {formatValue(t.v)}
+                        {formatTransformedValue(t.v, leftTransform)}
                       </text>
                     </g>
                   ))}
@@ -238,13 +252,13 @@ export function ExploreChart({
                 <g className="explore-track">
                   <rect className="explore-track-swatch-right" x={model.pad.left} y={model.bottomTrack.top - 14} width={10} height={2} rx={1} />
                   <text className="explore-track-label" x={model.pad.left + 16} y={model.bottomTrack.top - 9}>
-                    {rightLabel || 'Second series'}
+                    {bottomTrackTitle}
                   </text>
                   {model.bottomTrack.ticks.map((t) => (
                     <g key={`bot-${t.v}`}>
                       <line className="explore-grid" x1={model.pad.left} x2={width - model.pad.right} y1={t.y} y2={t.y} />
                       <text className="explore-axis-text tabular-nums" x={model.pad.left - 8} y={t.y + 4} textAnchor="end">
-                        {formatValue(t.v)}
+                        {formatTransformedValue(t.v, rightTransform)}
                       </text>
                     </g>
                   ))}
@@ -301,8 +315,8 @@ export function ExploreChart({
             <strong>{formatDateShort(model.dates[activeHover])}</strong>
             {model.dual ? (
               <>
-                <span>{leftLabel}: {formatValue(model.left[activeHover])}</span>
-                <span>{rightLabel}: {formatValue(model.right[activeHover])}</span>
+                <span>{leftLabel}: {formatTransformedValue(model.left[activeHover], leftTransform)}</span>
+                <span>{rightLabel}: {formatTransformedValue(model.right[activeHover], rightTransform)}</span>
               </>
             ) : (
               <span>{formatValue(model.values[activeHover])}</span>
@@ -310,12 +324,6 @@ export function ExploreChart({
           </div>
         )}
       </div>
-
-      {!loading && !error && !model.empty && isPartialPreview && totalCount > model.len && (
-        <p className="explore-chart-caption muted tiny tabular-nums">
-          Showing first {formatCount(model.len)} of {formatCount(totalCount)} observations.
-        </p>
-      )}
     </div>
   )
 }
