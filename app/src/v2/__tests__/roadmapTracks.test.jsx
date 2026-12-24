@@ -91,7 +91,8 @@ describe('Track 2: deep-link focus URL and browser notification click', () => {
       return json({ data: {} })
     })
     render(<App />)
-    const trade = await screen.findByRole('region', { name: 'Your trade' })
+    // The full suite runs files in parallel; the desk's first render can take over a second under that load.
+    const trade = await screen.findByRole('region', { name: 'Your trade' }, { timeout: 5000 })
     expect(within(trade).getByRole('button', { name: 'Log buy fill' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.search).toBe('?ticker=NVDA'))
   })

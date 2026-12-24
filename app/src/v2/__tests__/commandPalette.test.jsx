@@ -47,10 +47,12 @@ describe('palette registry', () => {
     const sample = paletteRows({ commands: cmds, query: 'sample' })
     expect(sample[0].label).toBe('Try a sample day')
     const off = paletteRows({ commands: cmds, query: 'should I buy TSLA', aiEnabled: false })
-    expect(off.at(-1)).toMatchObject({ label: 'Ask Partner: “should I buy TSLA”', disabled: true, note: 'AI is off' })
-    expect(paletteRows({ commands: cmds, query: 'should I buy TSLA', aiEnabled: true }).at(-1)).toMatchObject({ ask: 'should I buy TSLA', disabled: false })
-    const week = paletteRows({ commands: cmds, query: 'week', aiEnabled: false }).find((r) => r.label === 'Review my week')
-    expect(week).toMatchObject({ disabled: true, note: 'AI is off' })
+    expect(off.some((r) => r.ask)).toBe(false)
+    expect(paletteRows({ commands: cmds, query: 'should I buy TSLA', aiEnabled: true }).at(-1)).toMatchObject({ ask: 'should I buy TSLA' })
+    // AI rows are left out while AI is off, and listed while it is on.
+    expect(paletteRows({ commands: cmds, query: 'week', aiEnabled: false }).find((r) => r.label === 'Review my week')).toBeUndefined()
+    expect(paletteRows({ commands: cmds, query: 'week', aiEnabled: true }).find((r) => r.label === 'Review my week')).toBeTruthy()
+    expect(paletteRows({ commands: cmds, query: '', aiEnabled: false }).some((r) => r.action?.type === 'prompt' || r.disabled)).toBe(false)
     expect(paletteRows({ commands: cmds, query: '' }).some((r) => r.ask)).toBe(false)
   })
 
@@ -103,14 +105,14 @@ describe('CommandPalette', () => {
     expect(onRun).not.toHaveBeenCalled()
   })
 
-  it('with AI off, AI rows are marked and skipped; Enter on free text does nothing', async () => {
+  it('with AI off, there is no Ask row: unmatched text says so plainly and Enter does nothing', async () => {
     api({ enabled: false })
     const onRun = vi.fn()
     render(<CommandPalette session="2026-12-21" onRun={onRun} onClose={() => {}} />)
     const input = screen.getByRole('combobox')
     fireEvent.change(input, { target: { value: 'zzz qqq' } })
-    await waitFor(() => expect(screen.getByRole('option', { name: /Ask Partner/ })).toHaveAttribute('aria-disabled', 'true'))
-    expect(screen.getByRole('option', { name: /Ask Partner/ })).toHaveTextContent('AI is off')
+    expect(await screen.findByRole('status')).toHaveTextContent('Nothing matches that. Try other words, or pick one of the common questions in Partner.')
+    expect(screen.queryByRole('option', { name: /Ask Partner/ })).toBeNull()
     fireEvent.keyDown(input, { key: 'Enter' })
     expect(onRun).not.toHaveBeenCalled()
   })

@@ -23,7 +23,7 @@ const tokens = (text) => String(text ?? '').toLowerCase().split(/\s+/).filter(Bo
 
 /**
  * The rows for a query: commands whose words contain every typed word (labels first), questions that share words
- * with it, and — when something is typed — a last row that asks Partner (disabled, marked "AI is off", when off).
+ * with it, and — when something is typed and AI is on — a last row that asks Partner. With AI off, AI rows are left out.
  */
 export function paletteRows({ commands, query = '', aiEnabled = false }) {
   const typed = tokens(query)
@@ -46,10 +46,9 @@ export function paletteRows({ commands, query = '', aiEnabled = false }) {
     rows = scored.sort((a, b) => b.score - a.score || GROUP_ORDER.indexOf(a.c.group) - GROUP_ORDER.indexOf(b.c.group)).map((x) => x.c)
   }
   if (!typed.length) rows.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group))
-  rows = rows.map((c) => (isAi(c) && !aiEnabled ? { ...c, disabled: true, note: 'AI is off' } : c))
-  if (typed.length) {
-    rows.push({ id: 'ask', group: 'Ask AI', label: `Ask Partner: “${query.trim()}”`, description: aiEnabled ? 'Sends your question to the AI in Partner.' : 'Free-text questions need AI, which is off right now.',
-      ask: query.trim(), disabled: !aiEnabled, note: aiEnabled ? null : 'AI is off' })
+  if (!aiEnabled) rows = rows.filter((c) => !isAi(c))
+  if (typed.length && aiEnabled) {
+    rows.push({ id: 'ask', group: 'Ask AI', label: `Ask Partner: “${query.trim()}”`, description: 'Sends your question to the AI in Partner.', ask: query.trim() })
   }
   return rows
 }

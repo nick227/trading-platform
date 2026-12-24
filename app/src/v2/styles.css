@@ -1116,3 +1116,8 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .desk-ticket { font-family: var(--font-mono); font-size: 12.5px; padding: 6px 8px; border: 1px solid var(--line); border-radius: var(--radius); background: var(--bg); color: var(--text); overflow-wrap: anywhere; }
 .ai-toggle-btn { position: relative; }
 .ai-toggle-dot { display: inline-block; width: 7px; height: 7px; margin-left: 6px; border-radius: 50%; background: var(--amber); vertical-align: middle; }
+/* Partner header: how many open items there are; jumps to them in the small wide-layout panel. */
+.desk-attention { display: inline-flex; align-items: center; gap: 6px; align-self: flex-start; margin-top: 4px; padding: 0; border: 0; background: none; color: var(--text); font: inherit; font-size: 13px; cursor: pointer; }
+.desk-attention:hover { text-decoration: underline; }
+.desk-attention .ai-toggle-dot { margin-left: 0; }
+.palette-empty { margin: 0; padding: 12px 14px; }

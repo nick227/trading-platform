@@ -107,16 +107,15 @@ function ImpactCard({ impact }) {
 }
 
 function ActionButtons({ actions, enabled, busy, onAction, onPrompt }) {
-  const list = allowedActions(actions)
+  // AI buttons only appear while AI is on; with AI off they are left out rather than shown disabled.
+  const list = allowedActions(actions).filter((a) => enabled || a.type !== 'prompt')
   if (!list.length) return null
   return (
     <div className="ai-actions desk-actions">
       {list.map((a) => {
         if (a.type === 'prompt') {
           return (
-            <button key={a.id ?? a.label} type="button" className="btn outline small" disabled={!enabled || busy} title={enabled ? undefined : 'AI is off'} onClick={() => onPrompt(a.prompt)}>
-              {a.label}{enabled ? '' : ' · AI is off'}
-            </button>
+            <button key={a.id ?? a.label} type="button" className="btn outline small" disabled={busy} onClick={() => onPrompt(a.prompt)}>{a.label}</button>
           )
         }
         // Copy stop order only puts the ticket on the clipboard; the trade itself is placed at the broker.
@@ -170,6 +169,7 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
           <div className="desk-preview">
             {m.previewLabel && <span className="muted tiny">{m.previewLabel}</span>}
             <code className="desk-ticket">{m.preview}</code>
+            {m.previewNote && <span className="small">{m.previewNote}</span>}
           </div>
         )}
         {m.checklist && (
@@ -178,7 +178,7 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
               <li key={step.key} className={step.done ? 'done' : ''}>
                 <span className="desk-check" aria-hidden="true">{step.done ? '✓' : ''}</span>
                 <span className="desk-step-label">{step.label}<span className="sr-only">{step.done ? ' (done)' : ' (to do)'}</span></span>
-                {step.action && <ActionButtons actions={[step.action]} enabled={enabled} busy={busy} onAction={onAction} onPrompt={onPrompt} />}
+                {(step.actions?.length > 0 || step.action) && <ActionButtons actions={step.actions ?? [step.action]} enabled={enabled} busy={busy} onAction={onAction} onPrompt={onPrompt} />}
               </li>
             ))}
           </ol>
@@ -228,7 +228,7 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
   )
 }
 
-export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
+export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
   const usage = usePolling('/v2/ai/usage', {}, 60_000)
   const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
   const [text, setText] = useState('')
@@ -254,6 +254,14 @@ export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, sele
     if (followRef.current || sending) { el.scrollTo({ top: el.scrollHeight }); if (!sending) followRef.current = false }
     else if (openKey) el.scrollTo({ top: 0 })
   }, [items.length, sending, openKey])
+  // `signal` names today's open issues from the 5-second day data (missing stop, lock, Schwab sign-in). When it changes,
+  // the feed is read again right away instead of at the next 60-second refresh, so the card arrives with the issue.
+  const lastSignal = useRef(signal)
+  useEffect(() => {
+    if (signal === lastSignal.current) return
+    lastSignal.current = signal
+    th.reload()
+  }, [signal]) // eslint-disable-line react-hooks/exhaustive-deps
   // The top bar shows a dot on the Partner button while it is closed and something here needs attention.
   useEffect(() => { onAttention(openItems.length) }, [openItems.length]) // eslint-disable-line react-hooks/exhaustive-deps
 
@@ -279,7 +287,7 @@ export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, sele
     setError(null)
     try {
       await onAction(a)
-      if (a.handler === 'acknowledge_mental_stop') await th.reload()
+      if (a.handler === 'acknowledge_mental_stop' || a.handler === 'keep_risk_limits') await th.reload()
     } catch (e) { setError(e?.message ?? 'Something went wrong — try again') }
   }
   const prompt = (key) => { const p = PROMPTS[key]; if (p) send({ message: p.message, action: p.action, days: p.days }) }
@@ -361,6 +369,12 @@ export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, sele
           </div>
         </div>
         <span className="muted small guardrail">Suggests edits · never trades</span>
+        {openItems.length > 0 && (
+          <button type="button" className="desk-attention" onClick={() => listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' })}>
+            <span className="ai-toggle-dot" aria-hidden="true" />
+            {openItems.length === 1 ? '1 item needs your attention' : `${openItems.length} items need your attention`}
+          </button>
+        )}
       </div>
       {expanded && (
         <div className="ai-context" aria-label="Context">
@@ -447,7 +461,7 @@ export function PartnerPanel({ onAttention = () => {}, onAction = () => {}, sele
         setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'AI is off right now, so I can’t answer free-text questions. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
         setText('')
       }}>
-        <input placeholder={enabled ? 'Ask or paste news…' : 'AI is off · pick a question above'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
+        <input placeholder={enabled ? 'Ask or paste news…' : 'Type a question, or pick one above.'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
         <button type="submit" className="btn ghost" disabled={Boolean(sending) || !text.trim()} aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.5 8h10.5M9 4l4 4-4 4" />

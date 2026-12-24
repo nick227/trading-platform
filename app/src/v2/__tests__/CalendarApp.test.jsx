@@ -3,6 +3,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, fireEvent } from '@testing-library/react'
 import { resetSessionCache } from '../../api/profileClient.js'
 import App from '../../App.jsx'
+import * as deskAudio from '../utils/deskAudio.js'
 
 const USER = { id: 'u1', email: 'owner@example.test', fullName: 'Owner' }
 const SYMBOLS = ['SPY', 'QQQ']
@@ -59,6 +60,26 @@ describe('v2 calendar shell', () => {
     expect(await screen.findByRole('link', { name: 'Sign in' })).toBeInTheDocument()
   })
 
+  it('a missing stop chimes once across polls (no toast), and Keep these limits saves the risk limits unchanged', async () => {
+    const chime = vi.spyOn(deskAudio, 'playAlertSound').mockReturnValue({ played: true })
+    const NVDA = { id: 'pos_nvda', symbol: 'NVDA', qty: 100, short: false, protection: 'none', bannerDue: true, unprotectedSince: '2026-12-21T15:10:00Z', mentalStopAt: null }
+    const CHECK = { type: 'system', id: 'c1', templateKey: 'getting_started', title: 'Getting started', body: 'Steps.', at: '2026-12-21T13:00:00Z', dismissible: true, actions: [],
+      checklist: [{ key: 'risk', label: 'Set your risk limits', done: false, actions: [{ id: 'keep', label: 'Keep these limits', type: 'client', handler: 'keep_risk_limits', primary: true }] }] }
+    const calls = mockApi({ day: { broker: { connected: true, positions: [NVDA] } }, routes: {
+      'GET /api/v2/feed': () => [{ data: { items: [CHECK], stances: {} } }],
+      'PUT /api/v2/settings/risk': (body) => [{ data: { ok: true, body } }],
+    } })
+    render(<App />)
+    await screen.findByRole('banner')
+    await vi.waitFor(() => expect(chime).toHaveBeenCalledWith('urgent'))
+    expect(chime).toHaveBeenCalledTimes(1)
+    expect(screen.queryByRole('alert', { name: /MISSING STOP/ })).toBeNull()
+    await vi.advanceTimersByTimeAsync(6000)
+    expect(chime).toHaveBeenCalledTimes(1)
+    fireEvent.click((await screen.findAllByRole('button', { name: 'Keep these limits' }))[0])
+    await vi.waitFor(() => expect(calls).toContain('PUT /api/v2/settings/risk'))
+  })
+
   it('Ctrl/Cmd + K opens the command palette; a command runs the desk’s own handler and closes it', async () => {
     mockApi()
     render(<App />)
@@ -96,7 +117,7 @@ describe('v2 calendar shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
     // AI off: the AI starters are gone, the feed and its common questions still work.
-    expect(screen.getByPlaceholderText('AI is off · pick a question above')).toBeEnabled()
+    expect(screen.getByPlaceholderText('Type a question, or pick one above.')).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Review today’s plan' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Stress-test SPY' })).toBeNull()
     expect(screen.getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()

@@ -53,6 +53,7 @@ export function CommandPalette({ onClose, onRun, session = null }) {
           onChange={(e) => { setQuery(e.target.value); setActive(0) }}
           onKeyDown={onKeyDown}
         />
+        {rows.length === 0 && <p className="palette-empty muted small" role="status">Nothing matches that. Try other words, or pick one of the common questions in Partner.</p>}
         <ul className="palette-list" id={listId} role="listbox" aria-label="Commands">
           {rows.map((r, i) => {
             const head = i === 0 || rows[i - 1].group !== r.group ? r.group : null
