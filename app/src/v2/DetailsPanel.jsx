@@ -1,4 +1,5 @@
 import { useState } from 'react'
+import { Link, useInRouterContext } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
 import { usePolling } from './api.js'
 import { dollars, longDate, price, minutesLabel, zoneLabel, ctTime } from './format.js'
@@ -130,13 +131,13 @@ function formatScorecardRow(bucket, label, toneClass) {
 
 function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewWeek = null }) {
   if (!data || !(data.totalTrades > 0)) return null
-  const adhText = data.adherence?.pct != null ? `${data.adherence.pct}% adherence` : 'No check-ins yet'
+  const adhText = data.adherence?.pct != null ? `${data.adherence.pct}% followed plan` : 'No check-ins yet'
   const slipCents = data.avgEntrySlippageCents
   const slipText = slipCents == null
-    ? '—'
+    ? null
     : slipCents === 0
-      ? 'On plan'
-      : `${slipCents > 0 ? '+' : '−'}$${(Math.abs(slipCents) / 100).toFixed(2)}/sh`
+      ? 'Entries on plan'
+      : `Avg. price difference ${slipCents > 0 ? '+' : '−'}$${(Math.abs(slipCents) / 100).toFixed(2)}/share`
   const sortedWindows = [...(data.byWindow ?? [])].sort((a, b) => b.pnlCents - a.pnlCents)
   const bestWin = sortedWindows[0] ?? null
   const sc = data.disciplineScorecard ?? null
@@ -169,12 +170,16 @@ function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewW
         <span>{data.totalTrades} trade{data.totalTrades === 1 ? '' : 's'}</span>
         <span>·</span>
         <span>{adhText}</span>
-        <span>·</span>
-        <span>Slip {slipText}</span>
+        {slipText && (
+          <>
+            <span>·</span>
+            <span>{slipText}</span>
+          </>
+        )}
         {data.avgHoldMinutes != null && (
           <>
             <span>·</span>
-            <span>Hold {data.avgHoldMinutes}m</span>
+            <span>Avg. hold {data.avgHoldMinutes} min</span>
           </>
         )}
       </div>
@@ -208,20 +213,39 @@ function WeeklyReviewCard({ data, reviewDays = 7, onChangeDays = null, onReviewW
   )
 }
 
+function HistoryLink() {
+  const inRouter = useInRouterContext()
+  if (inRouter) {
+    return (
+      <Link to="/portfolio?tab=history" className="btn ghost small agenda-history-link">
+        View all completed trades in Trade History →
+      </Link>
+    )
+  }
+  return (
+    <a href="/portfolio?tab=history" className="btn ghost small agenda-history-link">
+      View all completed trades in Trade History →
+    </a>
+  )
+}
+
 function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, onReviewWeek, onPickSession }) {
   const card = <WeeklyReviewCard data={weekly} reviewDays={reviewDays} onChangeDays={onChangeDays} onReviewWeek={onReviewWeek} />
   const reminderList = reminders.length > 0 && (
     <details className="agenda-reminders">
       <summary className="muted tiny">Past reminders ({reminders.length})</summary>
+      <p className="muted tiny agenda-reminder-note">
+        These reminders had no recorded trades and are not counted in your portfolio or performance totals.
+      </p>
       <ul className="game-plan">
         {reminders.map((r) => (
           <li key={r.id} className="plan-row status-planned">
             <button type="button" className="agenda-row-btn" onClick={() => onPickSession?.(r.session, r.id)}>
               <div className="agenda-past-top">
                 <strong className="tabular-nums">{r.symbol} <span className="muted tiny">{longDate(r.session)}</span></strong>
-                <span className="muted tiny">{r.lifecycle === 'skipped' ? 'Skipped' : 'Unfilled'}</span>
+                <span className="muted tiny">{r.lifecycle === 'skipped' ? 'Skipped' : 'Not traded'}</span>
               </div>
-              {r.entryPrice != null && <span className="muted small tabular-nums">Planned {price(r.entryPrice)}</span>}
+              {r.entryPrice != null && <span className="muted small tabular-nums">Planned buy price {price(r.entryPrice)}</span>}
             </button>
           </li>
         ))}
@@ -233,8 +257,9 @@ function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, o
       <>
         {card}
         <div className="card">
-          <p>No past executions yet.</p>
-          <p className="muted small">Logged fills and closed trades appear here for quick review.</p>
+          <p>You do not have any completed scheduled trades here yet.</p>
+          <p className="muted small">Scheduled trades appear here after you record a buy or sell, or after your brokerage confirms one.</p>
+          <HistoryLink />
         </div>
         {reminderList}
       </>
@@ -280,6 +305,7 @@ function AgendaPast({ items, reminders = [], weekly, reviewDays, onChangeDays, o
           )
         })}
       </ul>
+      <HistoryLink />
       {reminderList}
     </>
   )
@@ -495,29 +521,17 @@ function ReportDetails({ block, day }) {
   )
 }
 
-function PortfolioEmptyDetails() {
-  return (
-    <>
-      <div className="panel-head"><h2>Trade review</h2></div>
-      <div className="details-body">
-        <div className="card">
-          <p>Select an open position or completed trade to inspect its plan, fills, and review.</p>
-          <p className="muted small">Original recommendations, scheduled windows, recorded fills, notes, and outcomes open here.</p>
-        </div>
-      </div>
-    </>
-  )
-}
-
 function BrokerPositionDetails({ position, onOpenLive }) {
   const eb = environmentBadge(position.environment)
   const pnl = position.unrealizedPnlCents
   const pnlTone = pnl == null ? '' : pnl > 0 ? 'up' : pnl < 0 ? 'down' : ''
+  const hasNoStop = !['protected', 'partial', 'wider'].includes(position.protection)
   const stopLabel = position.protection === 'protected'
-    ? (position.stopPrice != null ? `Stop at ${price(position.stopPrice)}` : 'Protected')
-    : position.protection === 'partial' ? 'Partially covered stop'
-      : position.protection === 'wider' ? 'Stop wider than plan'
-        : 'No stop order detected'
+    ? (position.stopPrice != null ? `Stop order set at ${price(position.stopPrice)}` : 'Stop order active')
+    : position.protection === 'partial' ? 'Stop order covers part of these shares'
+      : position.protection === 'wider' ? 'Stop order is wider than your plan'
+        : 'None set at your broker'
+  const accountTypePrefix = eb?.key === 'paper' ? 'Paper practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
   return (
     <>
       <div className="panel-head stacked sheet-head">
@@ -526,20 +540,25 @@ function BrokerPositionDetails({ position, onOpenLive }) {
           <span className="verify-pill verify-confirmed">Confirmed</span>
         </div>
         <span className="muted small">
-          {eb ? `${eb.text} · ` : ''}Imported from broker — no scheduled calendar event
+          {accountTypePrefix}This position came directly from your connected brokerage account and was not planned on your schedule.
         </span>
       </div>
       <div className="details-body">
         <div className="card">
           <h3>Open position</h3>
           <dl className="detail-kv tabular-nums">
-            <div><dt>Quantity</dt><dd>{position.qty}{position.side === 'short' ? ' (short)' : ''}</dd></div>
-            <div><dt>Avg. entry</dt><dd>{position.avgEntryPrice != null ? price(position.avgEntryPrice) : '—'}</dd></div>
+            <div><dt>Shares</dt><dd>{position.qty}{position.side === 'short' ? ' (short)' : ''}</dd></div>
+            <div><dt>Avg. buy price</dt><dd>{position.avgEntryPrice != null ? price(position.avgEntryPrice) : '—'}</dd></div>
             <div><dt>Current price</dt><dd>{position.currentPrice != null ? price(position.currentPrice) : '—'}</dd></div>
-            <div><dt>Open P&amp;L</dt><dd className={pnlTone}>{pnl != null ? dollars(pnl, { signed: true }) : '—'}</dd></div>
-            <div><dt>Protection</dt><dd>{stopLabel}</dd></div>
+            <div><dt>Open profit / loss</dt><dd className={pnlTone}>{pnl != null ? dollars(pnl, { signed: true }) : '—'}</dd></div>
+            <div><dt>Stop-loss order</dt><dd>{stopLabel}</dd></div>
             {position.accountLabel && <div><dt>Account</dt><dd>{position.accountLabel}</dd></div>}
           </dl>
+          {hasNoStop && (
+            <p className="muted small detail-note">
+              No active stop-loss order was found for these shares in your brokerage account.
+            </p>
+          )}
           {onOpenLive && (
             <button type="button" className="btn outline small" onClick={() => onOpenLive(position.symbol)}>
               Open in Live →
@@ -556,6 +575,12 @@ function UnplannedTradeReview({ detail, onOpenLive }) {
   const pos = positionOf(ev.fills ?? [])
   const vb = verificationBadge({ verification: detail.classification?.verification, fills: ev.fills })
   const eb = environmentBadge(detail.classification?.environment)
+  const accountTypePrefix = eb?.key === 'paper' ? 'Paper practice account. ' : eb?.key === 'live' ? 'Real-money account. ' : ''
+  const fillSourceText = (source) => {
+    if (source === 'broker') return 'Confirmed by broker'
+    if (source === 'paper') return 'Practice account'
+    return 'Recorded by you'
+  }
   return (
     <>
       <div className="panel-head stacked sheet-head">
@@ -564,7 +589,7 @@ function UnplannedTradeReview({ detail, onOpenLive }) {
           {vb && <span className={`verify-pill verify-${vb.key}`}>{vb.text}</span>}
         </div>
         <span className="muted small">
-          {eb ? `${eb.text} · ` : ''}Imported from broker — no scheduled calendar event
+          {accountTypePrefix}This trade came directly from your connected brokerage account and was not planned on your schedule.
         </span>
       </div>
       <div className="details-body">
@@ -572,22 +597,22 @@ function UnplannedTradeReview({ detail, onOpenLive }) {
           <div className="card">
             <h3>{pos.closed ? 'Completed trade' : 'Open trade'}</h3>
             <dl className="detail-kv tabular-nums">
-              <div><dt>Quantity</dt><dd>{pos.qty}</dd></div>
-              <div><dt>Avg. entry</dt><dd>{price(pos.buy)}</dd></div>
-              {pos.sell != null && <div><dt>Avg. exit</dt><dd>{price(pos.sell)}</dd></div>}
+              <div><dt>Shares</dt><dd>{pos.qty}</dd></div>
+              <div><dt>Avg. buy price</dt><dd>{price(pos.buy)}</dd></div>
+              {pos.sell != null && <div><dt>Avg. sell price</dt><dd>{price(pos.sell)}</dd></div>}
               {pos.pnlCents != null && (
-                <div><dt>Realized P&amp;L</dt><dd className={pos.pnlCents >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents, { signed: true })}</dd></div>
+                <div><dt>Completed profit / loss</dt><dd className={pos.pnlCents >= 0 ? 'up' : 'down'}>{dollars(pos.pnlCents, { signed: true })}</dd></div>
               )}
             </dl>
           </div>
         )}
         <div className="card">
-          <h3>Recorded fills</h3>
+          <h3>Recorded activity</h3>
           <ul className="summary-trades tabular-nums">
             {(ev.fills ?? []).map((f) => (
               <li key={f.id}>
-                <strong>{f.side === 'buy' ? 'Bought' : 'Sold'}</strong> {f.qty} @ {price(f.price)}
-                <span className="muted tiny"> · {ctTime(f.filledAt)} {zoneLabel()} · {f.source}</span>
+                <strong>{f.side === 'buy' ? 'Bought' : 'Sold'}</strong> {f.qty} share{Number(f.qty) === 1 ? '' : 's'} at {price(f.price)}
+                <span className="muted tiny"> at {ctTime(f.filledAt)} {zoneLabel()} ({fillSourceText(f.source)})</span>
               </li>
             ))}
           </ul>
@@ -640,7 +665,7 @@ export function DetailsPanel({
     if (selectedBrokerPosition) {
       body = <BrokerPositionDetails position={selectedBrokerPosition} onOpenLive={onOpenLive} />
     } else if (!selected) {
-      body = <PortfolioEmptyDetails />
+      body = null
     } else if (tradeDetailLoading && !tradeDetail) {
       body = <div className="panel-empty">Loading trade review…</div>
     } else if (tradeDetailError && !tradeDetail) {
@@ -660,12 +685,14 @@ export function DetailsPanel({
           onOpenLive={onOpenLive}
           onOpenSchedule={onOpenSchedule}
           onDuplicate={onDuplicate}
+          portfolioMode={true}
+          verification={tradeDetail.classification?.verification ?? null}
         />
       )
     } else if (tradeDetail?.event) {
       body = <UnplannedTradeReview detail={tradeDetail} onOpenLive={onOpenLive} />
     } else {
-      body = <PortfolioEmptyDetails />
+      body = null
     }
   } else {
     const event = selected?.id?.startsWith('event:') ? day?.events?.find((e) => `event:${e.id}` === selected.id) : null

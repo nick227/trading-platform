@@ -15,7 +15,7 @@ describe('phases and the Next line', () => {
     expect(nextStep({ phase: 'watching' })).toBe('Copy the bracket to your broker. Log your fill once triggered.')
     expect(nextStep({ phase: 'planned', input: { entry: 141.72 } })).toMatch(/Start watching.*\$141\.72/)
     expect(nextStep({ phase: 'in_trade', input: { stop: 140.2, goal: 144.45 } })).toMatch(/stop \$140\.20, target \$144\.45/)
-    expect(nextStep({ phase: 'closed', event: { fills: [{ side: 'buy' }, { side: 'sell' }], checkIn: null } })).toMatch(/check-in/)
+    expect(nextStep({ phase: 'closed', event: { fills: [{ side: 'buy' }, { side: 'sell' }], checkIn: null } })).toMatch(/followed your plan/)
     expect(nextStep({ phase: 'planned', pastDay: true })).toBeNull()
   })
 })

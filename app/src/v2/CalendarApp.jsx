@@ -88,7 +88,7 @@ export function CalendarApp() {
     mq.addEventListener?.('change', onChange)
     return () => mq.removeEventListener?.('change', onChange)
   }, [])
-  const useSlideOverAi = leftRailCollapsed || isMobile
+  const useSlideOverAi = leftRailCollapsed || isMobile || view === 'portfolio'
   const [aiExpanded, setAiExpanded] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const toggleLeftRail = useCallback((nextCollapsed) => {
@@ -114,6 +114,8 @@ export function CalendarApp() {
   const [portfolioSelection, setPortfolioSelection] = useState(null) // { id, session, symbol, kind }
   const [selectedBrokerPosition, setSelectedBrokerPosition] = useState(null)
   const [tradeDetailState, setTradeDetailState] = useState({ id: null, data: null, error: null, loading: false })
+  const portfolioAsideRef = useRef(null)
+  const portfolioHasSelection = Boolean(portfolioSelection || selectedBrokerPosition)
   const triggerPulse = useCallback((eventId) => {
     if (!eventId) return
     if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current)
@@ -144,6 +146,7 @@ export function CalendarApp() {
         else if (composing) { e.preventDefault(); closeComposer() }
         else if (aiExpanded) { e.preventDefault(); setAiExpanded(false) }
         else if (useSlideOverAi && aiOpen) { e.preventDefault(); setAiOpen(false) }
+        else if (view === 'portfolio' && portfolioHasSelection) { e.preventDefault(); closeDetails() }
       }
       // L9: Alt+P opens the Pre-Market Check-In on Schedule; never while typing.
       else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'p' || e.key === 'P') && !isTyping(e.target) && view === 'schedule') {
@@ -152,7 +155,13 @@ export function CalendarApp() {
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [view, ritual, composing, aiExpanded, aiOpen, useSlideOverAi, closeComposer])
+  }, [view, ritual, composing, aiExpanded, aiOpen, useSlideOverAi, closeComposer, portfolioHasSelection])
+
+  useEffect(() => {
+    if (isMobile && view === 'portfolio' && portfolioHasSelection) {
+      portfolioAsideRef.current?.scrollIntoView?.({ behavior: 'smooth', block: 'start' })
+    }
+  }, [isMobile, view, portfolioHasSelection, portfolioSelection?.id, selectedBrokerPosition?.id])
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
   const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
@@ -763,7 +772,7 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
+    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
         <TopBar
@@ -780,7 +789,7 @@ export function CalendarApp() {
           aiOpen={useSlideOverAi ? aiOpen : false}
           onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
           aiAttention={partnerAttention}
-          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' ? () => toggleLeftRail(false) : null}
+          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' && view !== 'portfolio' ? () => toggleLeftRail(false) : null}
         />
         {sampleMode && (
           <div className="sample-mode-banner" role="status">
@@ -941,7 +950,8 @@ export function CalendarApp() {
                 if (pos?.symbol) setUrl({ ticker: pos.symbol })
               }}
               onOpenLive={openLive}
-              onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})}
+              onBrokerRefresh={() => actions.brokerRefresh()}
+              onClearSelection={closeDetails}
               revision={portfolioRevision}
             />
           </main>
@@ -952,8 +962,8 @@ export function CalendarApp() {
               onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
-        {view !== 'news' && (
-          <aside className="right" aria-label="Trade details">
+        {view !== 'news' && (view !== 'portfolio' || portfolioHasSelection) && (
+          <aside ref={view === 'portfolio' ? portfolioAsideRef : undefined} className="right" aria-label="Trade details">
             <DetailsPanel
               selected={view === 'portfolio'
                 ? (portfolioSelection

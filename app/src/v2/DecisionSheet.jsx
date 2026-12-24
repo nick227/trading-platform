@@ -16,6 +16,7 @@ import { watchWarning } from './budgetCopy.js'
 import { TradeSection } from './TradeSection.jsx'
 import { phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
+import { verificationBadge } from './brokerSync.js'
 import { buildSampleChart } from './sampleDay.js'
 import { isoToClockInput, sessionTimeToIso, windowPreset } from './PlanTradeModal.jsx'
 
@@ -112,7 +113,7 @@ function Section({ id, title, flash, children, className = '' }) {
   )
 }
 
-export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null, onDuplicate = null, onOpenSchedule = null }) {
+export function DecisionSheet({ day, prediction = null, event = null, actions, focus = null, showChart = true, showReview = true, onOpenLive = null, onDuplicate = null, onOpenSchedule = null, portfolioMode = false, verification = null }) {
   const v = event?.current ?? null
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
@@ -173,7 +174,9 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const stepBack = stepBackText(day?.risk, day?.now)
   // One card, four phases: Planned → Watching → In trade → Closed. Later phases fold the planning detail away.
   const phase = phaseOf(event)
-  const next = nextStep({ phase, event, input, idea: !event, windowOpen: windowOpenLeft, pastDay: isPastDay(day), moving, stepBack })
+  const hideClosedPortfolioNoise = Boolean(portfolioMode && phase === 'closed')
+  const verifyBadge = portfolioMode && verification ? verificationBadge({ verification }) : null
+  const next = hideClosedPortfolioNoise ? null : nextStep({ phase, event, input, idea: !event, windowOpen: windowOpenLeft, pastDay: isPastDay(day), moving, stepBack })
 
   // Arriving from a card: scroll to the section that matches what was clicked and flash it.
   useEffect(() => {
@@ -195,9 +198,14 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
       <div className="panel-head stacked sheet-head">
         <div className="sheet-title-row">
           <h2>{copy.headline}</h2>
-          <span className={`badge pill-${copy.pill.tone}`}>{copy.pill.label}</span>
+          <span className="source-cell">
+            {verifyBadge && <span className={`verify-pill verify-${verifyBadge.key}`}>{verifyBadge.text}</span>}
+            <span className={`badge pill-${copy.pill.tone}`}>{copy.pill.label}</span>
+          </span>
         </div>
-        <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
+        {!hideClosedPortfolioNoise && (
+          <span className={`muted small status-line tone-${copy.pill.tone}`}>{copy.status}</span>
+        )}
         {onOpenSchedule && event?.session && event.hasCalendarEvent !== false && (
           <button type="button" className="btn ghost small sheet-open-schedule" onClick={() => onOpenSchedule(event.session, event.id)}>
             View on Schedule →
@@ -305,7 +313,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                 <button type="button" className="btn ghost small" disabled={busy} title="Move back to Ideas. The plan is kept; it won’t watch or alert until you schedule it again."
                   onClick={() => run(() => actions.toTray(event.id))}>Move to Ideas</button>
               )}
-              {onDuplicate && event.kind === 'trade' && v?.entryPrice != null && (
+              {onDuplicate && !hideClosedPortfolioNoise && event.kind === 'trade' && v?.entryPrice != null && (
                 <button type="button" className="btn ghost small" disabled={busy} onClick={() => onDuplicate(event)}>Duplicate to tomorrow</button>
               )}
             </div>

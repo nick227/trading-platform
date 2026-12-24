@@ -8,10 +8,13 @@ import { money, price as px } from '../../../server/src/v2/explain.js'
 import { useAction } from './actionsUi.jsx'
 import { Gloss } from './Gloss.jsx'
 
-export const CHECK_IN_TAGS = Object.freeze([['followed', 'Followed'], ['late', 'Entered late'], ['moved_stop', 'Moved my stop'], ['other', 'Other']])
+export const CHECK_IN_TAGS = Object.freeze([['followed', 'Followed the plan'], ['late', 'Entered late'], ['moved_stop', 'Moved my stop'], ['other', 'Other']])
 const NOTE_MAX = 140
 const ctClock = (iso) => ctTime(iso)
-const perShare = (v) => `${Math.abs(Math.round(v * 100))}¢`
+const perShare = (v) => {
+  const abs = Math.abs(v)
+  return abs >= 1 ? `$${abs.toFixed(2)}` : `${Math.round(abs * 100)}¢`
+}
 const signedR = (r) => (r == null ? null : `${r >= 0 ? '+' : '−'}${Math.abs(r).toFixed(1)}R`)
 
 function SlipRow({ label, s, worseWord }) {
@@ -71,7 +74,7 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
         <strong className={red ? 'down' : rv.pnlCents > 0 ? 'up' : ''}>
           {rv.pnlCents > 0 ? `Made ${money(rv.pnlCents)}` : rv.pnlCents < 0 ? `Lost ${money(Math.abs(rv.pnlCents))}` : `Break-even ${money(0)}`}
         </strong>
-        {rv.r != null && <span className={red ? 'down' : 'up'}>{signedR(rv.r)} <Gloss term="r" /></span>}
+        {rv.r != null && <span className="muted small">{signedR(rv.r)} <Gloss term="r" /></span>}
         <span className="muted small">{rv.qty} shares · bought {px(rv.buy)} at {ctClock(rv.boughtAt)}, sold {px(rv.sell)} at {ctClock(rv.soldAt)}</span>
       </div>
 
@@ -83,15 +86,15 @@ export function Review({ event, day, bars = null, feed = null, actions }) {
 
       {s.entry && (
         <p className="muted small tabular-nums">
-          Entry slippage: {s.entry.perShare === 0 ? 'on plan' : `${perShare(s.entry.perShare)} ${s.entry.perShare > 0 ? 'worse' : 'better'}`}
-          {s.exit ? ` · Exit: ${s.exit.perShare === 0 ? 'on plan' : `${perShare(s.exit.perShare)} ${s.exit.perShare > 0 ? 'worse' : 'better'}`}` : ''}
+          Entry price: {s.entry.perShare === 0 ? 'on plan' : `${perShare(s.entry.perShare)} per share ${s.entry.perShare > 0 ? 'worse' : 'better'}`}.
+          {s.exit ? ` Exit price: ${s.exit.perShare === 0 ? 'on plan' : `${perShare(s.exit.perShare)} per share ${s.exit.perShare > 0 ? 'worse' : 'better'}`}.` : ''}
         </p>
       )}
 
       <CheckIn key={`${event.id}:${rv.checkIn}:${rv.note}`} event={event} rv={rv} actions={actions} />
 
       <details className="review-stats">
-        <summary>Execution stats</summary>
+        <summary>Price and move details</summary>
         <div className="review-grid">
           <div className="review-block">
             <h4>Slippage <Gloss term="slippage" /></h4>
