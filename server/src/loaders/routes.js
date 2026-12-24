@@ -34,6 +34,8 @@ import publicStatusRoutes from '../routes/publicStatusRoutes.js'
 import publicWaitlistRoutes from '../routes/publicWaitlist.js'
 import billingRoutes from '../routes/billing.js'
 import connectionRoutes from '../routes/connections.js'
+import researchApiRoutes from '../routes/researchApi.js'
+import researchWorkerRoutes from '../routes/researchWorker.js'
 import { authenticate, attachUser, requireVerified } from '../middleware/authenticate.js'
 import { engineClient } from '../clients/engine.js'
 
@@ -63,6 +65,8 @@ export default async function registerRoutes(app) {
   await app.register(publicAiStockTraderRoutes, { prefix: '/api/public/ai-stock-trader' })
   await app.register(publicResearchRoutes, { prefix: '/api/public/research' })
   await app.register(publicBuyListRoutes, { prefix: '/api/public/buy-lists' })
+  // Local research worker polls outbound; authenticated by RESEARCH_WORKER_KEY, not a user session.
+  await app.register(researchWorkerRoutes, { prefix: '/api/internal/research' })
   await app.register(async (directory) => {
     directory.addHook('preHandler', attachUser)
     await directory.register(stocksRoutes, { prefix: '/api/stocks' })
@@ -91,6 +95,7 @@ export default async function registerRoutes(app) {
     await secured.register(async (desk) => {
       desk.addHook('preHandler', requireVerified)
       await desk.register(v2Routes, { prefix: '/api/v2' })
+      await desk.register(researchApiRoutes, { prefix: '/api/research' })
     })
   })
   await app.register(executionRoutes,   { prefix: '/api/executions' })
