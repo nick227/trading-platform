@@ -80,6 +80,25 @@ describe('v2 calendar shell', () => {
     await vi.waitFor(() => expect(calls).toContain('PUT /api/v2/settings/risk'))
   })
 
+  it('Partner focus: the rail divider makes Partner larger, the month becomes a strip in the same spot, and the strip or Esc gives it back', async () => {
+    mockApi()
+    render(<App />)
+    await screen.findByRole('banner')
+    const rail = await screen.findByRole('complementary', { name: 'Calendar and Partner' })
+    expect(within(rail).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    fireEvent.click(within(rail).getByRole('button', { name: 'Make Partner larger' }))
+    expect(document.querySelector('.app')).toHaveClass('ai-wide')
+    expect(within(rail).getByRole('button', { name: 'Show calendar' })).toHaveTextContent('Mon, Dec 21')
+    expect(within(rail).queryByRole('button', { name: 'Collapse sidebar' })).toBeNull()
+    expect(within(rail).getByRole('button', { name: 'Make Partner smaller and show the calendar' })).toHaveAttribute('aria-pressed', 'true')
+    fireEvent.click(within(rail).getByRole('button', { name: 'Show calendar' }))
+    expect(document.querySelector('.app')).not.toHaveClass('ai-wide')
+    expect(within(rail).getByRole('button', { name: 'Collapse sidebar' })).toBeInTheDocument()
+    fireEvent.click(within(rail).getByRole('button', { name: 'Make Partner larger' }))
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(document.querySelector('.app')).not.toHaveClass('ai-wide')
+  })
+
   it('Ctrl/Cmd + K opens the command palette; a command runs the desk’s own handler and closes it', async () => {
     mockApi()
     render(<App />)
