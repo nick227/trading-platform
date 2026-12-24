@@ -400,6 +400,17 @@ describe('Partner review fixes', () => {
     await waitFor(() => expect(calls.n).toBe(2))
   })
 
+  it('clicking the attention count makes a small Partner larger; once large it only scrolls', async () => {
+    api([STOP, SCHWAB])
+    const onToggleExpand = vi.fn()
+    const { rerender } = render(<PartnerPanel session="2026-12-21" onToggleExpand={onToggleExpand} />)
+    fireEvent.click(await screen.findByRole('button', { name: '2 items need your attention' }))
+    expect(onToggleExpand).toHaveBeenCalledTimes(1)
+    rerender(<PartnerPanel session="2026-12-21" onToggleExpand={onToggleExpand} expanded />)
+    fireEvent.click(await screen.findByRole('button', { name: '2 items need your attention' }))
+    expect(onToggleExpand).toHaveBeenCalledTimes(1)
+  })
+
   it('shows how many items need attention in its own header, and the note for a stop order with no price', async () => {
     api([STOP, SCHWAB])
     render(<PartnerPanel session="2026-12-21" />)
