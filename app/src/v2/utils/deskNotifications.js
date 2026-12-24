@@ -37,7 +37,7 @@ export function buildFillSyncedToast(fillsInput, { brokerLabel = 'Alpaca Paper' 
 
   if (fills.length === 1) {
     const f = fills[0]
-    const side = String(f.side ?? 'fill').toUpperCase()
+    const side = String(f.side ?? 'buy')
     const qty = Number(f.qty ?? 0)
     return {
       id,
@@ -48,9 +48,9 @@ export function buildFillSyncedToast(fillsInput, { brokerLabel = 'Alpaca Paper' 
       autoDismissMs: INFO_AUTO_DISMISS_MS,
       symbol: sym,
       eventId,
-      title: `FILL SYNCED · ${sym}`,
-      body: `${side} ${qty} @ ${price(f.price)} imported from ${brokerLabel}.`,
-      actions: [{ label: 'View block', kind: 'open_symbol', symbol: sym, eventId, primary: true }],
+      title: `${sym} fill recorded`,
+      body: `${verbFor(side)} ${shares(qty)} of ${sym} at ${price(f.price)}, recorded from ${brokerLabel}.`,
+      actions: [{ label: 'Open the trade', kind: 'open_symbol', symbol: sym, eventId, primary: true }],
     }
   }
 
@@ -72,9 +72,9 @@ export function buildFillSyncedToast(fillsInput, { brokerLabel = 'Alpaca Paper' 
     autoDismissMs: INFO_AUTO_DISMISS_MS,
     symbol: sym,
     eventId,
-    title: `FILL SYNCED · ${sym}`,
-    body: `${fills.length} fills (${totalQty} sh avg ${price(avgPrice)}) imported from ${brokerLabel}.`,
-    actions: [{ label: 'View block', kind: 'open_symbol', symbol: sym, eventId, primary: true }],
+    title: `${sym} fills recorded`,
+    body: `${fills.length} fills for ${shares(totalQty)} of ${sym} at an average price of ${price(avgPrice)} were recorded from ${brokerLabel}.`,
+    actions: [{ label: 'Open the trade', kind: 'open_symbol', symbol: sym, eventId, primary: true }],
   }
 }
 
@@ -96,6 +96,16 @@ export function buildFillSyncedToastsBySymbol(fills, { brokerLabel = 'Alpaca Pap
   return out
 }
 
+/** Seconds as plain words: "45 sec", "3 min", "1 hr 5 min". */
+export function plainDuration(sec) {
+  const s = Math.max(0, Math.round(Number(sec) || 0))
+  if (s < 60) return `${s} sec`
+  const m = Math.floor(s / 60)
+  if (m < 60) return `${m} min`
+  const h = Math.floor(m / 60)
+  return m % 60 ? `${h} hr ${m % 60} min` : `${h} hr`
+}
+
 function resolveUnprotectedAgeSec(position, nowMs, seenUnprotectedAt) {
   if (position.unprotectedSince != null) {
     const sinceMs = Date.parse(position.unprotectedSince)
@@ -114,6 +124,9 @@ function resolveUnprotectedAgeSec(position, nowMs, seenUnprotectedAt) {
   }
   return DEFAULT_FALLBACK_UNPROTECTED_SEC
 }
+
+const shares = (n) => `${n} ${Number(n) === 1 ? 'share' : 'shares'}`
+const verbFor = (side) => (String(side).toLowerCase() === 'sell' ? 'Sold' : 'Bought')
 
 /**
  * Derives active condition toasts and persistent Live Activity pills from /v2/day payload. A missing stop and the
@@ -138,7 +151,9 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
     if (!p?.bannerDue || p.mentalStopAt || p.protection === 'protected') continue
     activePosIds.add(p.id)
     const sym = String(p.symbol ?? '').toUpperCase()
-    const ageSec = resolveUnprotectedAgeSec(p, safeNowMs, seenUnprotectedAt)
+    // Only a real start time gives a duration; otherwise the pill shows no number rather than a guessed one.
+    const knownSince = p.unprotectedSince != null || p.unprotectedAgeSec != null
+    const ageSec = knownSince ? resolveUnprotectedAgeSec(p, safeNowMs, seenUnprotectedAt) : null
     const id = buildAlertId('missing_stop', sym, p.id)
 
     // The warning itself is the Partner feed's missing-stop card (deskEvents.js); only the pill stays here.
@@ -147,8 +162,8 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       eventType: 'missing_stop',
       accent: 'danger',
       pulsing: true,
-      label: `${sym} · NO STOP`,
-      metric: `${ageSec}s`,
+      label: `${sym} has no stop`,
+      metric: ageSec == null ? null : plainDuration(ageSec),
       symbol: sym,
       eventId: p.eventId ?? null,
     })
@@ -168,7 +183,7 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       eventType: 'loss_lock_trip',
       accent: 'danger',
       pulsing: true,
-      label: 'DAILY LOSS LOCKED',
+      label: 'Trading locked for today',
       metric: null,
       symbol: null,
       eventId: null,
@@ -190,8 +205,8 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       isCondition: true,
       symbol: sym,
       eventId: e.id,
-      title: 'SHORT · NOT TRACKED',
-      body: `${sym} sell with no open position. Daily loss lock cannot see short P&L.`,
+      title: `${sym} sale not matched`,
+      body: `Your broker shows a sale of ${sym} with no open position on the desk. The daily loss limit cannot count gains or losses on short sales.`,
       actions: [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: e.id, primary: true }],
     })
   }
@@ -211,9 +226,9 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
           isCondition: true,
           symbol: sym,
           eventId: e.id,
-          title: `CHECK MATCH · ${sym}`,
-          body: `Broker fill ${f.qty} @ ${price(f.price)} matched ambiguously.`,
-          actions: [{ label: 'Reassign block', kind: 'open_symbol', symbol: sym, eventId: e.id, primary: true }],
+          title: `Check this ${sym} fill`,
+          body: `A broker fill of ${shares(f.qty)} at ${price(f.price)} could belong to more than one trade. Open the trade to choose the right one.`,
+          actions: [{ label: 'Open the trade', kind: 'open_symbol', symbol: sym, eventId: e.id, primary: true }],
         })
       }
     }
@@ -235,9 +250,9 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       accent: hardFault ? 'danger' : 'amber',
       sticky: true,
       isCondition: true,
-      title: 'FEED DEGRADED',
-      body: `IEX stream stale (${ageSec}s). Auto-execution gates are paused.`,
-      actions: [{ label: 'Sync health', kind: 'sync_health', primary: true }],
+      title: 'Prices are delayed',
+      body: `Live prices have not updated for ${plainDuration(ageSec)}, so the desk has paused watching your trades until they return.`,
+      actions: [{ label: 'Open connections', kind: 'sync_health', primary: true }],
     })
 
     liveActivities.push({
@@ -245,8 +260,8 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       eventType: 'feed_degraded',
       accent: hardFault ? 'danger' : 'amber',
       pulsing: hardFault,
-      label: 'FEED STALE',
-      metric: `${ageSec}s`,
+      label: 'Prices delayed',
+      metric: plainDuration(ageSec),
       symbol: null,
       eventId: null,
     })
@@ -261,8 +276,6 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       const side = String(o.side ?? 'buy').toUpperCase()
       const qty = Number(o.qty ?? 0)
       const limit = o.limitPrice ?? o.limit ?? null
-      const bid = o.quote?.bid ?? o.bid ?? null
-      const ask = o.quote?.ask ?? o.ask ?? null
       conditionToasts.push({
         id: buildAlertId('shadow_intent', sym, o.id ?? `${side}-${qty}`),
         eventType: 'shadow_intent',
@@ -273,9 +286,9 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
         isCondition: true,
         symbol: sym,
         eventId: o.eventId ?? o.planId ?? null,
-        title: 'SHADOW · NOT SENT',
-        body: `${sym} ${side} ${qty} @ ${price(limit)} logged (bid ${price(bid)} / ask ${price(ask)}).`,
-        actions: [{ label: 'Inspect', kind: 'open_symbol', symbol: sym, eventId: o.eventId ?? o.planId ?? null, primary: true }],
+        title: 'Order recorded, not sent',
+        body: `The desk recorded an order to ${String(side).toLowerCase() === 'sell' ? 'sell' : 'buy'} ${shares(qty)} of ${sym}${limit != null ? ` at ${price(limit)}` : ''}, but did not send it to your broker because sending orders is turned off.`,
+        actions: [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: o.eventId ?? o.planId ?? null, primary: true }],
       })
     }
 
@@ -284,7 +297,7 @@ export function deriveDeskConditions(dayData, { now, seenUnprotectedAt } = {}) {
       eventType: 'shadow_intent',
       accent: 'steel',
       pulsing: false,
-      label: `${shadowOrders.length} SHADOW · NOT SENT`,
+      label: shadowOrders.length === 1 ? '1 order not sent' : `${shadowOrders.length} orders not sent`,
       metric: null,
       symbol: String(shadowOrders[0]?.symbol ?? '').toUpperCase() || null,
       eventId: shadowOrders[0]?.eventId ?? shadowOrders[0]?.planId ?? null,
@@ -334,28 +347,28 @@ export function adaptWorkerAlert(alert, dayData = null) {
   let severity = 'info'
   let accent = 'green'
   let sticky = false
-  let title = sym ? `TRIGGER · ${sym}` : 'DESK ALERT'
+  let title = sym ? `${sym} reached your entry` : 'Desk update'
 
   if (kind === 'stop') {
     severity = 'urgent'
     accent = 'danger'
     sticky = true
-    title = sym ? `STOP HIT · ${sym}` : 'STOP HIT'
+    title = sym ? `${sym} reached your stop` : 'A stop was reached'
   } else if (kind === 'stale_feed' || kind === 'close_out' || kind === 'close_out_warning') {
     severity = 'warning'
     accent = 'amber'
     sticky = true
-    title = kind === 'stale_feed' ? 'FEED DEGRADED' : 'CLOSE-OUT WARNING'
+    title = kind === 'stale_feed' ? 'Prices are delayed' : kind === 'close_out' ? 'Time to close your position' : 'The market closes soon'
   } else if (kind === 'goal') {
     severity = 'info'
     accent = 'green'
     sticky = false
-    title = sym ? `GOAL HIT · ${sym}` : 'GOAL HIT'
+    title = sym ? `${sym} reached your target` : 'A target was reached'
   } else if (kind === 'shadow_intent') {
     severity = 'info'
     accent = 'steel'
     sticky = false
-    title = 'SHADOW · NOT SENT'
+    title = 'Order recorded, not sent'
   }
 
   let actions = []
@@ -365,9 +378,9 @@ export function adaptWorkerAlert(alert, dayData = null) {
     autoDismissMs = 12000
     actions = [
       { label: 'Log fill', kind: 'log_fill', symbol: sym, eventId: alert.eventId ?? null, primary: true },
-      ...(alert.eventId ? [{ label: 'Skip', kind: 'skip_trade', symbol: sym, eventId: alert.eventId, primary: false }] : []),
+      ...(alert.eventId ? [{ label: 'Skip this trade', kind: 'skip_trade', symbol: sym, eventId: alert.eventId, primary: false }] : []),
     ]
-    hint = alert.ticket ? 'Place at broker, then tap Log fill' : null
+    hint = alert.ticket ? 'Place the order at your broker, then select Log fill.' : null
   } else if (sym) {
     actions = [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: alert.eventId ?? null, primary: true }]
   }

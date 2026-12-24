@@ -89,9 +89,9 @@ describe('Track 1: actionable entry alert toasts', () => {
     })
     expect(triggerToast.actions).toEqual([
       { label: 'Log fill', kind: 'log_fill', symbol: 'SPY', eventId: 'e1', primary: true },
-      { label: 'Skip', kind: 'skip_trade', symbol: 'SPY', eventId: 'e1', primary: false },
+      { label: 'Skip this trade', kind: 'skip_trade', symbol: 'SPY', eventId: 'e1', primary: false },
     ])
-    expect(triggerToast.hint).toBe('Place at broker, then tap Log fill')
+    expect(triggerToast.hint).toBe('Place the order at your broker, then select Log fill.')
     expect(triggerToast.ticket).toBe('BUY 100 SPY LIMIT $600.30')
 
     const stopToast = adaptWorkerAlert({ id: 'a2', kind: 'stop', symbol: 'SPY', eventId: 'e1', sentence: 'Stop hit' })
@@ -147,7 +147,7 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
     })
     render(<App />)
     await screen.findByText('SPY hit $600.05 — your buy price')
-    expect(screen.getByText('Place at broker, then tap Log fill')).toBeInTheDocument()
+    expect(screen.getByText('Place the order at your broker, then select Log fill.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy order' })).toBeInTheDocument()
 
     // Click Log fill -> jumps to /live?ticker=SPY and opens the trade fill form.
@@ -171,7 +171,7 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
     }]
     await vi.advanceTimersByTimeAsync(2_100)
     const secondToast = (await screen.findByText('SPY crossed $600.10 again')).closest('[data-toast-id]')
-    fireEvent.click(within(secondToast).getByRole('button', { name: 'Skip' }))
+    fireEvent.click(within(secondToast).getByRole('button', { name: 'Skip this trade' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v2/events/e1/state' && c.body?.state === 'skipped')).toBe(true))
     expect(screen.queryByText('SPY crossed $600.10 again')).toBeNull()
   })
@@ -185,7 +185,7 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
     // Simulated NVDA entry alert toast fires on entry to Sample Day.
     expect(await screen.findByText('NVDA hit $141.75 — your planned entry')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy order' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Skip' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: 'Skip this trade' })).toBeInTheDocument()
 
     // Click Log fill -> switches to /live?ticker=NVDA with synthetic candles and ZERO chart/backdrop API calls.
     fireEvent.click(screen.getByRole('button', { name: 'Log fill' }))

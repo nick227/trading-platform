@@ -2,7 +2,7 @@ import './deskToasts.css'
 
 /**
  * Compact 32px rounded pill tucked beneath TopBar when an urgent/active condition exists
- * (e.g. NVDA · NO STOP · 94s, FEED STALE · 14s, 1 SHADOW · NOT SENT).
+ * (e.g. NVDA has no stop · 3 min, Prices delayed · 14 sec, 1 order not sent).
  * Persists even when the corresponding toast banner is dismissed, until resolved.
  */
 export function LiveActivityPill({ items = [], onSelect }) {

@@ -169,23 +169,23 @@ describe('DeskToastStack & LiveActivityPill', () => {
     }
 
     const { rerender } = render(<ToastHarness dayData={staleDay} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('FEED DEGRADED')
-    expect(screen.getByRole('alert')).toHaveTextContent('IEX stream stale (14s).')
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 14s')
+    expect(screen.getByRole('alert')).toHaveTextContent('Prices are delayed')
+    expect(screen.getByRole('alert')).toHaveTextContent('Live prices have not updated for 14 sec, so the desk has paused watching your trades until they return.')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('Prices delayed · 14 sec')
     // Urgent double-beep played ONCE (880 Hz + 660 Hz).
     expect(MOCK_OSC_SPY).toHaveBeenCalledTimes(2)
 
     // Subsequent poll ticks with updated age — updates text, MUST NOT re-chime.
     const nextPoll = { ...staleDay, now: '2026-12-22T15:01:49Z', feed: { ...staleDay.feed, symbols: [{ symbol: 'SPY', state: 'STALE', ageMs: 29_000 }] } }
     rerender(<ToastHarness dayData={nextPoll} />)
-    expect(screen.getByRole('alert')).toHaveTextContent('29s')
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 29s')
+    expect(screen.getByRole('alert')).toHaveTextContent('29 sec')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('Prices delayed · 29 sec')
     expect(MOCK_OSC_SPY).toHaveBeenCalledTimes(2)
 
     // Dismissing banner removes toast but Live Activity pill MUST persist.
     fireEvent.click(screen.getByRole('button', { name: 'Dismiss' }))
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('FEED STALE · 29s')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('Prices delayed · 29 sec')
 
     // Next poll resolves it — pill disappears cleanly.
     rerender(<ToastHarness dayData={{ ...nextPoll, feed: { overall: 'LIVE', symbols: [] } }} />)
@@ -221,7 +221,7 @@ describe('DeskToastStack & LiveActivityPill', () => {
     const { rerender } = render(<ToastHarness dayData={unprotectedDay} />)
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
     expect(MOCK_OSC_SPY).not.toHaveBeenCalled()
-    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA · NO STOP · 94s')
+    expect(screen.getByRole('region', { name: 'Live activity' })).toHaveTextContent('NVDA has no stop · 1 min')
 
     const coveredDay = {
       ...unprotectedDay,
@@ -308,7 +308,7 @@ describe('DeskToastStack & LiveActivityPill', () => {
     expect(screen.getByRole('button', { name: 'Show less' })).toBeInTheDocument()
   })
 
-  it('collapses multiple partial fills in the same poll into one FILL SYNCED toast with weighted average', () => {
+  it('collapses multiple partial fills in the same poll into one fill toast with weighted average', () => {
     const toast = buildFillSyncedToast([
       { id: 'f3', symbol: 'NVDA', side: 'buy', qty: 20, price: 138.30, eventId: 'e1' },
       { id: 'f1', symbol: 'NVDA', side: 'buy', qty: 10, price: 138.50, eventId: 'e1' },
@@ -319,12 +319,12 @@ describe('DeskToastStack & LiveActivityPill', () => {
       severity: 'info',
       accent: 'green',
       sticky: false,
-      title: 'FILL SYNCED · NVDA',
-      body: '3 fills (50 sh avg $138.42) imported from Alpaca Paper.',
+      title: 'NVDA fills recorded',
+      body: '3 fills for 50 shares of NVDA at an average price of $138.42 were recorded from Alpaca Paper.',
     })
   })
 
-  it('renders FEED STALE and SHADOW LiveActivityPill states and fires onSelect', () => {
+  it('renders delayed-price and not-sent LiveActivityPill states and fires onSelect', () => {
     const { liveActivities } = deriveDeskConditions({
       session: '2026-12-22',
       marketOpen: true,
@@ -335,8 +335,8 @@ describe('DeskToastStack & LiveActivityPill', () => {
     const onSelect = vi.fn()
     render(<LiveActivityPill items={liveActivities} onSelect={onSelect} />)
 
-    const feedPill = screen.getByRole('button', { name: /FEED STALE.*14s/ })
-    const shadowPill = screen.getByRole('button', { name: /1 SHADOW · NOT SENT/ })
+    const feedPill = screen.getByRole('button', { name: /Prices delayed.*14 sec/ })
+    const shadowPill = screen.getByRole('button', { name: /1 order not sent/ })
     expect(feedPill).toHaveAttribute('data-accent', 'amber')
     expect(shadowPill).toHaveAttribute('data-accent', 'steel')
 
