@@ -833,7 +833,15 @@ export function CalendarApp() {
       <div className="columns">
         {!useSlideOverAi && (
           <aside className="left" aria-label="Calendar and Partner">
-            {view === 'schedule' && (
+            {view === 'schedule' && aiExpanded && (
+              // Partner focus: the month becomes a one-line strip in the same spot, so the way back is where the calendar was.
+              <button type="button" className="panel month-strip" onClick={() => setAiExpanded(false)} aria-label="Show calendar" title="Show calendar (Esc)">
+                <span className="muted small">Calendar</span>
+                <strong className="month-strip-day">{session ? new Date(`${session}T12:00:00Z`).toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', timeZone: 'UTC' }) : ''}</strong>
+                <span className="month-strip-action small">Show calendar</span>
+              </button>
+            )}
+            {view === 'schedule' && !aiExpanded && (
               <MonthCalendar
                 month={shownMonth}
                 data={monthState.data?.month === shownMonth ? monthState.data : null}
@@ -849,7 +857,6 @@ export function CalendarApp() {
             )}
             <PartnerPanel
               onAttention={setPartnerAttention}
-            signal={partnerSignal}
               signal={partnerSignal}
               onAction={handleDeskAction}
               selected={selected}
@@ -863,6 +870,15 @@ export function CalendarApp() {
               onPreview={onPreview}
               onChanged={reloadAll}
               request={aiRequest}
+            />
+            {/* A quiet divider on the rail's edge: one click gives Partner the room, another gives it back. */}
+            <button
+              type="button"
+              className={`rail-divider${aiExpanded ? ' on' : ''}`}
+              aria-label={aiExpanded ? 'Make Partner smaller and show the calendar' : 'Make Partner larger'}
+              title={aiExpanded ? 'Make Partner smaller (Esc)' : 'Make Partner larger (Ctrl/⌘ + Shift + A)'}
+              aria-pressed={aiExpanded}
+              onClick={() => setAiExpanded((x) => !x)}
             />
           </aside>
         )}

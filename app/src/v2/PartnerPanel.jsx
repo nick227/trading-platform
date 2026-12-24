@@ -370,7 +370,7 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
         </div>
         <span className="muted small guardrail">Suggests edits · never trades</span>
         {openItems.length > 0 && (
-          <button type="button" className="desk-attention" onClick={() => listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' })}>
+          <button type="button" className="desk-attention" onClick={() => { if (!expanded) onToggleExpand(); listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }) }}>
             <span className="ai-toggle-dot" aria-hidden="true" />
             {openItems.length === 1 ? '1 item needs your attention' : `${openItems.length} items need your attention`}
           </button>
@@ -381,7 +381,8 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
           <span><b>{ideaId ? labelFor(day, ideaId) : 'No idea selected'}</b></span>
           {risk && <span>Budget left ${((risk.lossBudgetLeftCents ?? 0) / 100).toFixed(0)} · {risk.tradesLeft} trade{risk.tradesLeft === 1 ? '' : 's'} left{risk.locked ? ' · locked' : ''}</span>}
           {limitsSummary && <span>{limitsSummary}</span>}
-          {usage.data?.model && <span className="muted">{usage.data.model}</span>}
+          {/* The model name only matters while AI is on. */}
+          {enabled && usage.data?.model && <span className="muted">{usage.data.model}</span>}
         </div>
       )}
       <div className="ai-body" ref={listRef}>

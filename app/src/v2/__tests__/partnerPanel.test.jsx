@@ -400,6 +400,17 @@ describe('Partner review fixes', () => {
     await waitFor(() => expect(calls.n).toBe(2))
   })
 
+  it('clicking the attention count makes a small Partner larger; once large it only scrolls', async () => {
+    api([STOP, SCHWAB])
+    const onToggleExpand = vi.fn()
+    const { rerender } = render(<PartnerPanel session="2026-12-21" onToggleExpand={onToggleExpand} />)
+    fireEvent.click(await screen.findByRole('button', { name: '2 items need your attention' }))
+    expect(onToggleExpand).toHaveBeenCalledTimes(1)
+    rerender(<PartnerPanel session="2026-12-21" onToggleExpand={onToggleExpand} expanded />)
+    fireEvent.click(await screen.findByRole('button', { name: '2 items need your attention' }))
+    expect(onToggleExpand).toHaveBeenCalledTimes(1)
+  })
+
   it('shows how many items need attention in its own header, and the note for a stop order with no price', async () => {
     api([STOP, SCHWAB])
     render(<PartnerPanel session="2026-12-21" />)
@@ -416,6 +427,25 @@ describe('Partner review fixes', () => {
     api([EOD], { enabled: true })
     render(<PartnerPanel session="2026-12-21" />)
     expect(await screen.findByRole('button', { name: 'Review my week' })).toBeEnabled()
+  })
+
+  it('the expanded context line names the AI model only while AI is on', async () => {
+    const usage = (enabled) => { globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini', used: 0, limit: 20 } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      return json({ data: {} })
+    }) }
+    usage(false)
+    const { unmount } = render(<PartnerPanel session="2026-12-21" expanded />)
+    const context = await screen.findByLabelText('Context')
+    await screen.findByText(/AI is off right now/)
+    expect(context).not.toHaveTextContent('gpt-5.4-mini')
+    unmount()
+    usage(true)
+    render(<PartnerPanel session="2026-12-21" expanded />)
+    expect(await screen.findByText('gpt-5.4-mini')).toBeInTheDocument()
   })
 
   it('the risk step offers Keep these limits and Change limits, and the placeholder invites typing', async () => {
