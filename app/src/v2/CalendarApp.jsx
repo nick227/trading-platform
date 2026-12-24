@@ -28,6 +28,7 @@ import { DetailsPanel } from './DetailsPanel.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { PortfolioView } from './PortfolioView.jsx'
+import { ExploreView } from './ExploreView.jsx'
 import { urlFor, useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { countIdeasForDay } from './IdeasPanel.jsx'
@@ -88,7 +89,7 @@ export function CalendarApp() {
     mq.addEventListener?.('change', onChange)
     return () => mq.removeEventListener?.('change', onChange)
   }, [])
-  const useSlideOverAi = leftRailCollapsed || isMobile || view === 'portfolio'
+  const useSlideOverAi = leftRailCollapsed || isMobile || view === 'portfolio' || view === 'explore'
   const [aiExpanded, setAiExpanded] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const toggleLeftRail = useCallback((nextCollapsed) => {
@@ -808,7 +809,7 @@ export function CalendarApp() {
           aiOpen={useSlideOverAi ? aiOpen : false}
           onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
           aiAttention={partnerAttention}
-          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' && view !== 'portfolio' ? () => toggleLeftRail(false) : null}
+          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' && view !== 'portfolio' && view !== 'explore' ? () => toggleLeftRail(false) : null}
         />
         {sampleMode && (
           <div className="sample-mode-banner" role="status">
@@ -993,13 +994,21 @@ export function CalendarApp() {
             />
           </main>
         )}
+        {view === 'explore' && (
+          <main id="main-content" className="center" tabIndex={-1}>
+            <ExploreView
+              selectedDatasetId={url.dataset ?? null}
+              onSelectDataset={(datasetId) => setUrl({ dataset: datasetId || null })}
+            />
+          </main>
+        )}
         {view === 'news' && (
           <main id="main-content" className="center wide" tabIndex={-1}>
             <NewsView day={activeDay} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
               onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
-        {view !== 'news' && (view !== 'portfolio' || portfolioHasSelection) && (
+        {view !== 'news' && view !== 'explore' && (view !== 'portfolio' || portfolioHasSelection) && (
           <aside ref={view === 'portfolio' ? portfolioAsideRef : undefined} className="right" aria-label="Trade details">
             <DetailsPanel
               selected={view === 'portfolio'

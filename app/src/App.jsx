@@ -112,6 +112,14 @@ export function AppRoutes() {
         }
       />
       <Route
+        path="/explore"
+        element={
+          <RequireOnboarded>
+            <DeskRoute />
+          </RequireOnboarded>
+        }
+      />
+      <Route
         path="/news"
         element={
           <RequireOnboarded>
