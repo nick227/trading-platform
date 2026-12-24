@@ -429,6 +429,25 @@ describe('Partner review fixes', () => {
     expect(await screen.findByRole('button', { name: 'Review my week' })).toBeEnabled()
   })
 
+  it('the expanded context line names the AI model only while AI is on', async () => {
+    const usage = (enabled) => { globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini', used: 0, limit: 20 } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      return json({ data: {} })
+    }) }
+    usage(false)
+    const { unmount } = render(<PartnerPanel session="2026-12-21" expanded />)
+    const context = await screen.findByLabelText('Context')
+    await screen.findByText(/AI is off right now/)
+    expect(context).not.toHaveTextContent('gpt-5.4-mini')
+    unmount()
+    usage(true)
+    render(<PartnerPanel session="2026-12-21" expanded />)
+    expect(await screen.findByText('gpt-5.4-mini')).toBeInTheDocument()
+  })
+
   it('the risk step offers Keep these limits and Change limits, and the placeholder invites typing', async () => {
     api([CHECK])
     const onAction = vi.fn(async () => {})

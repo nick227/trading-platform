@@ -381,7 +381,8 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
           <span><b>{ideaId ? labelFor(day, ideaId) : 'No idea selected'}</b></span>
           {risk && <span>Budget left ${((risk.lossBudgetLeftCents ?? 0) / 100).toFixed(0)} · {risk.tradesLeft} trade{risk.tradesLeft === 1 ? '' : 's'} left{risk.locked ? ' · locked' : ''}</span>}
           {limitsSummary && <span>{limitsSummary}</span>}
-          {usage.data?.model && <span className="muted">{usage.data.model}</span>}
+          {/* The model name only matters while AI is on. */}
+          {enabled && usage.data?.model && <span className="muted">{usage.data.model}</span>}
         </div>
       )}
       <div className="ai-body" ref={listRef}>
