@@ -2576,3 +2576,101 @@ model DeskMessage {
   @@unique([userId, dedupeKey])
   @@index([userId, session])
 }
+
+// Explore research queue: compact metadata on CadenceDesk; warehouse stays local.
+model ResearchCatalog {
+  id          String   @id @db.VarChar(32)
+  payload     Json
+  publishedAt DateTime @db.DateTime(3)
+}
+
+model ResearchExample {
+  id          String   @id @db.VarChar(64)
+  title       String   @db.VarChar(191)
+  payload     Json
+  publishedAt DateTime @db.DateTime(3)
+}
+
+model ResearchDataset {
+  id        String    @id @db.VarChar(191)
+  userId    String    @db.VarChar(191)
+  title     String?   @db.VarChar(191)
+  metadata  Json
+  preview   Json?
+  version   Int       @default(1)
+  bytes     Int       @default(0)
+  deletedAt DateTime? @db.DateTime(3)
+  updatedAt DateTime  @updatedAt @db.DateTime(3)
+
+  @@index([userId])
+}
+
+model ResearchTask {
+  id        String    @id @db.VarChar(191)
+  userId    String    @db.VarChar(191)
+  ownerId   String    @db.VarChar(32)
+  kind      String    @db.VarChar(16)
+  datasetId String?   @db.VarChar(191)
+  body      Json
+  status    String    @db.VarChar(16)
+  result    Json?
+  error     String?   @db.Text
+  createdAt DateTime  @default(now()) @db.DateTime(3)
+  claimedAt DateTime? @db.DateTime(3)
+
+  @@index([status, createdAt])
+}
+
+model ResearchJob {
+  id              String    @id @db.VarChar(191)
+  userId          String    @db.VarChar(191)
+  ownerId         String    @db.VarChar(32)
+  operation       String    @db.VarChar(16)
+  configuration   Json
+  fingerprint     String    @db.VarChar(64)
+  datasetVersions Json
+  status          String    @db.VarChar(16)
+  progress        Json
+  cancelRequested Boolean   @default(false)
+  resultId        String?   @db.VarChar(191)
+  error           String?   @db.Text
+  claimedBy       String?   @db.VarChar(64)
+  heartbeatAt     DateTime? @db.DateTime(3)
+  createdAt       DateTime  @default(now()) @db.DateTime(3)
+  startedAt       DateTime? @db.DateTime(3)
+  finishedAt      DateTime? @db.DateTime(3)
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+  @@index([userId, fingerprint, status])
+}
+
+model ResearchResult {
+  id          String   @id @db.VarChar(191)
+  userId      String   @db.VarChar(191)
+  jobId       String   @db.VarChar(191)
+  fingerprint String   @db.VarChar(64)
+  payload     Json
+  bytes       Int
+  createdAt   DateTime @default(now()) @db.DateTime(3)
+
+  @@index([userId])
+}
+
+model ResearchSaved {
+  id            String   @id @db.VarChar(191)
+  userId        String   @db.VarChar(191)
+  title         String   @db.VarChar(191)
+  notes         String   @db.Text
+  resultId      String   @db.VarChar(191)
+  configuration Json
+  createdAt     DateTime @default(now()) @db.DateTime(3)
+  updatedAt     DateTime @updatedAt @db.DateTime(3)
+
+  @@index([userId, updatedAt])
+}
+
+model ResearchWorkerState {
+  id         String   @id @db.VarChar(32)
+  lastSeenAt DateTime @db.DateTime(3)
+}

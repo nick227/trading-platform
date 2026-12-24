@@ -1,4 +1,6 @@
 import { researchFetch } from '../clients/researchEngine.js'
+import { researchMode } from '../research/limits.js'
+import researchQueueApi from './researchQueueApi.js'
 import { route } from './helpers/routeWrapper.js'
 
 function userId(request) {
@@ -12,20 +14,35 @@ function send(reply, error) {
 
 async function proxy(request, reply, path, { method = request.method, upload = false } = {}) {
   try {
-    const data = await researchFetch(path, {
+    return await researchFetch(path, {
       method,
       userId: userId(request),
       body: ['GET', 'HEAD'].includes(method) ? undefined : request.body,
       query: request.query,
       upload
     })
-    return data
   } catch (error) {
+    if (error.statusCode === 502) {
+      return reply.code(503).send({
+        error: 'Research service unavailable',
+        service: { mode: 'proxy', worker: 'offline',
+          message: 'The local Research API is unreachable. Completed examples need that service in proxy mode.' }
+      })
+    }
     return send(reply, error)
   }
 }
 
 export default async function researchApiRoutes(fastify) {
+  if (researchMode() === 'queue') {
+    await fastify.register(researchQueueApi)
+    return
+  }
+
+  fastify.get('/status', route(async () => ({
+    mode: 'proxy', worker: 'local',
+    message: 'CadenceDesk is proxying to the local Research API.'
+  })))
   fastify.get('/datasets', route((request, reply) => proxy(request, reply, '/research/v1/datasets')))
   fastify.post('/datasets/preview', route((request, reply) =>
     proxy(request, reply, '/research/v1/datasets/preview', { method: 'POST', upload: true })))
