@@ -143,7 +143,7 @@ describe('Partner feed (no AI)', () => {
     await screen.findByText('Welcome to the desk')
     expect(panel).toHaveTextContent('AI is off right now. Setup steps and common questions still work.')
     expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Review my week · AI is off' })).toBeDisabled()
+    expect(screen.queryByRole('button', { name: /Review my week/ })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: 'Try a sample day' }))
     expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'client', handler: 'start_sample_day' }))
     fireEvent.click(screen.getByRole('button', { name: 'Set risk limits' }))
@@ -365,5 +365,66 @@ describe('Partner output: urgency grouping and structured rows', () => {
     expect(screen.queryByRole('separator')).toBeNull()
     expect(screen.queryByRole('list', { name: 'Needs your attention' })).toBeNull()
     await waitFor(() => expect(onAttention).toHaveBeenLastCalledWith(0))
+  })
+})
+
+describe('Partner review fixes', () => {
+  const STOP = { type: 'system', id: 's1', templateKey: 'stop_guard', open: true, title: 'NVDA has no stop at your broker', at: '2026-12-21T15:03:00Z', dismissible: true,
+    body: 'Your open position of 100 shares of NVDA does not have a stop-loss order at your broker yet.', preview: 'SELL 100 NVDA STOP DAY', previewLabel: 'Stop order to place at your broker',
+    previewNote: 'Add your stop price to this order before you send it.', actions: [], rows: [] }
+  const SCHWAB = { type: 'system', id: 'k1', templateKey: 'schwab_reconnect', open: true, title: 'Schwab needs you to sign in again', at: '2026-12-21T15:04:00Z', dismissible: true, body: 'x.', actions: [], rows: [] }
+  const EOD = { type: 'system', id: 'e1', templateKey: 'eod_summary', title: 'Today’s summary', body: 'The market is closed.', at: '2026-12-21T21:00:00Z', dismissible: true, rows: [],
+    actions: [{ id: 'review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review' }, { id: 'week', label: 'Review my week', type: 'prompt', prompt: 'review_week' }] }
+  const CHECK = { type: 'system', id: 'c1', templateKey: 'getting_started', title: 'Getting started', body: 'Steps.', at: '2026-12-21T13:00:00Z', dismissible: true, actions: [],
+    checklist: [{ key: 'risk', label: 'Set your risk limits', done: false, actions: [{ id: 'keep', label: 'Keep these limits', type: 'client', handler: 'keep_risk_limits', primary: true }, { id: 'risk', label: 'Change limits', type: 'route', to: '/settings/risk' }] }] }
+
+  function api(items, { enabled = false } = {}) {
+    const feedCalls = { n: 0 }
+    globalThis.fetch = vi.fn(async (input) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, used: 0, limit: 20 } })
+      if (url.pathname === '/api/v2/feed') { feedCalls.n += 1; return json({ data: { items, stances: {}, questions: [] } }) }
+      return json({ data: {} })
+    })
+    return feedCalls
+  }
+
+  it('reads the feed again as soon as the day data shows a new issue, not at the next minute', async () => {
+    const calls = api([])
+    const { rerender } = render(<PartnerPanel session="2026-12-21" signal="stops:|lock:0|schwab:0" />)
+    await waitFor(() => expect(calls.n).toBe(1))
+    rerender(<PartnerPanel session="2026-12-21" signal="stops:|lock:0|schwab:0" />)
+    expect(calls.n).toBe(1)
+    rerender(<PartnerPanel session="2026-12-21" signal="stops:pos_1|lock:0|schwab:0" />)
+    await waitFor(() => expect(calls.n).toBe(2))
+  })
+
+  it('shows how many items need attention in its own header, and the note for a stop order with no price', async () => {
+    api([STOP, SCHWAB])
+    render(<PartnerPanel session="2026-12-21" />)
+    expect(await screen.findByRole('button', { name: '2 items need your attention' })).toBeInTheDocument()
+    expect(screen.getByText('Add your stop price to this order before you send it.')).toBeInTheDocument()
+  })
+
+  it('leaves AI buttons out while AI is off and shows them while it is on', async () => {
+    api([EOD])
+    const { unmount } = render(<PartnerPanel session="2026-12-21" />)
+    await screen.findByRole('button', { name: 'Open the day’s review' })
+    expect(screen.queryByRole('button', { name: /Review my week/ })).toBeNull()
+    unmount()
+    api([EOD], { enabled: true })
+    render(<PartnerPanel session="2026-12-21" />)
+    expect(await screen.findByRole('button', { name: 'Review my week' })).toBeEnabled()
+  })
+
+  it('the risk step offers Keep these limits and Change limits, and the placeholder invites typing', async () => {
+    api([CHECK])
+    const onAction = vi.fn(async () => {})
+    render(<PartnerPanel session="2026-12-21" onAction={onAction} />)
+    fireEvent.click(await screen.findByRole('button', { name: 'Keep these limits' }))
+    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'client', handler: 'keep_risk_limits' }))
+    expect(screen.getByRole('button', { name: 'Change limits' })).toBeInTheDocument()
+    expect(screen.getByPlaceholderText('Type a question, or pick one above.')).toBeInTheDocument()
   })
 })

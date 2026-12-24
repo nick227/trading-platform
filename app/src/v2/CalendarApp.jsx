@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
-import { usePolling, getV2, postV2, delV2 } from './api.js'
+import { usePolling, getV2, postV2, delV2, putV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, nextTradingDay } from './format.js'
 import { formatDurationShort } from './dragMath.js'
@@ -9,7 +9,7 @@ import { useAlerts, askNotificationPermission } from './alerts.jsx'
 import { TopBar } from './TopBar.jsx'
 import { DeskToastStack } from './components/DeskToastStack.jsx'
 import { LiveActivityPill } from './components/LiveActivityPill.jsx'
-import { initDeskAudioUnlock } from './utils/deskAudio.js'
+import { initDeskAudioUnlock, playAlertSound } from './utils/deskAudio.js'
 import {
   adaptWorkerAlert,
   brokerLabelForDay,
@@ -215,6 +215,23 @@ export function CalendarApp() {
     if (!today.data) return
     reconcileConditions(conditionToasts)
   }, [today.data, conditionToasts, reconcileConditions])
+
+  // A missing stop is warned about in the Partner card, but it still chimes once per position as soon as it appears.
+  const chimedStopsRef = useRef(new Set())
+  useEffect(() => {
+    const ids = liveActivities.filter((a) => a.eventType === 'missing_stop').map((a) => a.id)
+    const fresh = ids.filter((id) => !chimedStopsRef.current.has(id))
+    chimedStopsRef.current = new Set(ids)
+    if (fresh.length && soundEnabled) playAlertSound('urgent')
+  }, [liveActivities, soundEnabled])
+
+  // Today's open issues from the 5-second day data; Partner reads its feed again the moment this changes.
+  const partnerSignal = useMemo(() => {
+    const d = today.data
+    if (!d) return ''
+    const stops = (d.broker?.positions ?? []).filter((p) => p.bannerDue && !p.mentalStopAt).map((p) => p.id).sort().join(',')
+    return `stops:${stops}|lock:${d.risk?.locked ? 1 : 0}|schwab:${d.broker?.schwab?.reconnectUrgent ? 1 : 0}`
+  }, [today.data])
 
   useEffect(() => {
     if (!today.data) return
@@ -720,6 +737,8 @@ export function CalendarApp() {
     if (!action) return undefined
     // "I'm watching it myself" records the choice (the same call as the banner's button) and stays in the feed.
     if (action.type === 'client' && action.handler === 'acknowledge_mental_stop') return actions.mentalStop(action.positionId)
+    // "Keep these limits" saves the current risk limits unchanged (the checklist counts a save as "set").
+    if (action.type === 'client' && action.handler === 'keep_risk_limits') return putV2('/v2/settings/risk', {})
     if (useSlideOverAi) setAiOpen(false)
     if (action.type === 'route') { navigate(action.to); return undefined }
     if (action.type !== 'client') return undefined
@@ -830,6 +849,8 @@ export function CalendarApp() {
             )}
             <PartnerPanel
               onAttention={setPartnerAttention}
+            signal={partnerSignal}
+              signal={partnerSignal}
               onAction={handleDeskAction}
               selected={selected}
               activeTicker={filter !== 'ALL' ? filter : ticker}

@@ -38,8 +38,8 @@ describe('Partner feed', () => {
     const list = feed.items.find((i) => i.templateKey === 'getting_started')
     expect(list.complete).toBe(false)
     expect(list.checklist.map((s) => [s.key, s.done])).toEqual([['risk', true], ['alpaca', true], ['scheduled', true], ['reviewed', false]])
-    expect(list.checklist[3].action).toMatchObject({ type: 'client', handler: 'open_evening_review' })
-    expect(list.checklist[0].action).toBeNull()
+    expect(list.checklist[3].actions).toEqual([expect.objectContaining({ type: 'client', handler: 'open_evening_review' })])
+    expect(list.checklist[0].actions).toEqual([])
 
     db.calendarEvent.rows[0].checkInAt = NOW
     const done = (await loadFeed(db, { userId: 'u1', session: S, now: NOW })).items.find((i) => i.templateKey === 'getting_started')

@@ -20,6 +20,7 @@
 
 export const CLIENT_HANDLERS = Object.freeze([
   'start_sample_day', 'open_composer', 'open_ideas', 'open_evening_review', 'copy_stop_order', 'acknowledge_mental_stop',
+  'keep_risk_limits', // saves the current risk limits unchanged, so the checklist step can be done without editing them
 ])
 export const ROUTE_PREFIXES = Object.freeze(['/settings/', '/schedule', '/live', '/news', '/welcome'])
 export const PROMPTS = Object.freeze({
@@ -71,7 +72,10 @@ export const TEMPLATES = Object.freeze({
 /** The checklist, in order. `fact` names a field of checklistFacts(); each step's button is how to do it. */
 export const CHECKLIST = Object.freeze([
   { key: 'risk', fact: 'riskSet', label: 'Set your risk limits', done: 'Risk limits saved',
-    action: { id: 'risk', label: 'Set risk limits', type: 'route', to: '/settings/risk' } },
+    actions: [
+      { id: 'keep', label: 'Keep these limits', type: 'client', handler: 'keep_risk_limits', primary: true },
+      { id: 'risk', label: 'Change limits', type: 'route', to: '/settings/risk' },
+    ] },
   { key: 'alpaca', fact: 'alpacaPaper', label: 'Connect Alpaca Paper', done: 'Alpaca Paper connected',
     action: { id: 'alpaca', label: 'Connect', type: 'route', to: '/settings/connections' } },
   { key: 'scheduled', fact: 'scheduled', label: 'Schedule your first trade', done: 'First trade scheduled',
@@ -81,7 +85,8 @@ export const CHECKLIST = Object.freeze([
 ])
 
 export function checklistSteps(facts = {}) {
-  return CHECKLIST.map((s) => ({ key: s.key, label: facts[s.fact] ? s.done : s.label, done: Boolean(facts[s.fact]), action: facts[s.fact] ? null : s.action }))
+  return CHECKLIST.map((s) => ({ key: s.key, label: facts[s.fact] ? s.done : s.label, done: Boolean(facts[s.fact]),
+    actions: facts[s.fact] ? [] : s.actions ?? [s.action] }))
 }
 
 /** Canned questions: instant, written answers. Free text goes to AI (when it is on). */
@@ -207,7 +212,7 @@ export function stopGuardMessage({ position, ticket, symbol }) {
   if (ticket) actions.push({ id: 'copy', label: 'Copy stop order', type: 'client', handler: 'copy_stop_order', text: ticket, primary: true })
   actions.push({ id: 'ack', label: 'I’m watching it myself', type: 'client', handler: 'acknowledge_mental_stop', positionId: position.id })
   return { title: `${symbol} has no stop at your broker`, body: stopGuardText({ ...position, symbol }), preview: ticket ?? null,
-    previewLabel: 'Stop order to place at your broker', actions }
+    previewLabel: 'Stop order to place at your broker', previewNote: ticket && !ticket.includes(' @ $') ? 'Add your stop price to this order before you send it.' : null, actions }
 }
 
 /** Daily loss lock: what tripped it, in numbers. */
@@ -246,7 +251,7 @@ export function schwabReconnectMessage({ current, expired }) {
 export function endOfDayMessage({ tradesTaken, maxTradesPerDay = null, realizedPnlCents, locked, lockReason = null, isToday }) {
   const result = realizedPnlCents > 0 ? `Made ${usd(realizedPnlCents)}` : realizedPnlCents < 0 ? `Lost ${usd(realizedPnlCents)}` : 'Broke even'
   const limit = !locked ? 'Not reached'
-    : { daily_loss: 'Locked at the daily loss limit', consecutive_losses: 'Locked after losing trades in a row', manual: 'Locked by you' }[lockReason] ?? 'Locked by your risk limits'
+    : { daily_loss: 'Reached, trading locked', consecutive_losses: 'Locked after losses in a row', max_trades: 'Trade limit reached', manual: 'Locked by you' }[lockReason] ?? 'Locked by your risk limits'
   return {
     title: isToday ? 'Today’s summary' : 'Day summary',
     body: `The market is closed. Here is how ${isToday ? 'today' : 'that day'} went.`,

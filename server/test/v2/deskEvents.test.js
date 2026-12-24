@@ -116,9 +116,10 @@ describe('end of day', () => {
 
   it('reads a loss and a lock plainly', () => {
     expect(endOfDayMessage({ tradesTaken: 1, maxTradesPerDay: 3, realizedPnlCents: -10000, locked: true, lockReason: 'daily_loss', isToday: true }).rows)
-      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1 of 3' }, { label: 'Daily limit', value: 'Locked at the daily loss limit' }])
+      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1 of 3' }, { label: 'Daily limit', value: 'Reached, trading locked' }])
     expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, locked: true, lockReason: 'consecutive_losses', isToday: true }).rows.map((r) => r.value))
-      .toEqual(['Broke even', '2', 'Locked after losing trades in a row'])
+      .toEqual(['Broke even', '2', 'Locked after losses in a row'])
+    expect(endOfDayMessage({ tradesTaken: 3, maxTradesPerDay: 3, realizedPnlCents: 500, locked: true, lockReason: 'max_trades', isToday: true }).rows[2].value).toBe('Trade limit reached')
   })
 })
 
@@ -131,7 +132,9 @@ describe('missing stop', () => {
       .toMatch(/is at \$137\.50, further away than your plan’s stop of \$139\.00\./)
     expect(stopGuardMessage({ symbol: 'NVDA', position: null })).toEqual({ resolved: true, resolvedText: 'Your NVDA position is closed.' })
     expect(stopGuardMessage({ symbol: 'NVDA', ticket: 'SELL 30 NVDA @ $139.00 STOP DAY', position: { ...base, protection: 'partial' } }))
-      .toMatchObject({ preview: 'SELL 30 NVDA @ $139.00 STOP DAY', previewLabel: 'Stop order to place at your broker' })
+      .toMatchObject({ preview: 'SELL 30 NVDA @ $139.00 STOP DAY', previewLabel: 'Stop order to place at your broker', previewNote: null })
+    expect(stopGuardMessage({ symbol: 'NVDA', ticket: 'SELL 30 NVDA STOP DAY', position: { ...base, protection: 'none' } }))
+      .toMatchObject({ preview: 'SELL 30 NVDA STOP DAY', previewNote: 'Add your stop price to this order before you send it.' })
   })
 })
 

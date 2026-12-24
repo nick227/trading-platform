@@ -56,7 +56,8 @@ function present(row, facts, state = null) {
     return m.resolved
       ? { ...base, resolved: true, resolvedText: m.resolvedText, resolvedAt: m.resolvedAt ?? null, title: null, body: null, actions: [] }
       : { ...base, title: m.title, body: m.body, actions: allowedActions(m.actions), open: OPEN_ACTION.has(row.templateKey),
-          rows: allowedRows(m.rows), preview: allowedPreview(m.preview), previewLabel: m.preview ? m.previewLabel ?? null : null }
+          rows: allowedRows(m.rows), preview: allowedPreview(m.preview), previewLabel: m.preview ? m.previewLabel ?? null : null,
+          previewNote: m.preview ? m.previewNote ?? null : null }
   }
   if (row.templateKey === 'getting_started') {
     const steps = checklistSteps(facts ?? {})
