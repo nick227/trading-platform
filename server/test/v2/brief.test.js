@@ -49,12 +49,12 @@ describe('Case against (measured, deterministic)', () => {
     expect(CAUTION_RULES.goalStretch).toBe(0.6)
   })
 
-  it('reads your limits, and only for trades not yet taken', () => {
-    expect(keys(day({ risk: { ...RISK, tradesLeft: 1 } }))).toContain('last_trade')
-    expect(keys(day({ risk: { ...RISK, lossBudgetLeftCents: 5_000 } }))[0]).toBe('budget_thin')
-    expect(keys(day({ risk: { ...RISK, tradesLeft: 0 } }))[0]).toBe('no_trades_left')
+  it('never reads hard limits; notes only when a trade goes past the suggested count', () => {
+    expect(keys(day({ risk: { ...RISK, tradesLeft: 0, locked: true, lossBudgetLeftCents: 0 } }))).not.toEqual(expect.arrayContaining(['no_trades_left', 'budget_thin', 'last_trade']))
+    const c = Object.fromEntries(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 } }), { prediction: PD }).map((x) => [x.key, x.text]))
+    expect(c.past_suggested_count).toBe('You have taken 3 trades today; your risk style suggests 3.')
     const done = { id: 'e1', predictionId: PD.id, symbol: 'NVDA', state: 'done', kind: 'trade', current: { entryPrice: 141.72, stopPrice: 139.9, goalPrice: 145.36, windowStartAt: PD.windowStartAt, windowEndAt: PD.windowEndAt } }
-    expect(caseAgainst(day({ risk: { ...RISK, tradesLeft: 0 }, events: [done] }), { event: done }).map((c) => c.key)).not.toContain('no_trades_left')
+    expect(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 }, events: [done] }), { event: done }).map((c) => c.key)).not.toContain('past_suggested_count')
   })
 
   it('reads your own record on this setup and your stop habit', () => {

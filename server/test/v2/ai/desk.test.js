@@ -83,13 +83,13 @@ describe('proposal guardrails', () => {
     const r = await run(P({ goal: 144.5 }))
     expect(r.proposal).toMatchObject({ before: { goal: 145.36 }, after: { entry: 141.72, stop: 139.9, goal: 144.5 }, shares: 54, risk_dollars: 98.28 })
   })
-  it('refuses past the close-out, an unsized change, a watching trade, and no trades left', async () => {
+  it('refuses past the close-out, an unsized change and a watching trade; never refuses for a trade count', async () => {
     expect((await run(P({ window_end_ct: '3:30 PM' }))).blocked[0].reason).toMatch(/2:55 PM/)
     expect((await run(P({ stop: 142.5 }))).blocked[0].reason).toMatch(/doesn’t size/)
     const watching = fixtureDay({ events: [{ id: 'e1', predictionId: NV_PD, symbol: 'NVDA', kind: 'trade', state: 'watching', current: { entryPrice: 141.72, stopPrice: 139.9, goalPrice: 145.36, windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T19:30:00Z' } }] })
     expect((await run(P({ idea_id: 'e1', goal: 144 }), watching)).blocked[0].reason).toMatch(/watching/)
-    expect((await run(P({ goal: 144 }), fixtureDay({ risk: { ...fixtureDay().risk, tradesLeft: 0 } }))).blocked[0].reason).toBe('no trades are left today')
-    expect((await run(P({ goal: 150 }))).blocked[0].reason).toBe('the goal needs more than a whole typical day’s move (NVDA usually moves $7.28 high-to-low)')
+    expect((await run(P({ goal: 144 }), fixtureDay({ risk: { ...fixtureDay().risk, tradesLeft: 0, locked: true } }))).blocked).toEqual([]) // no hard limits
+    expect((await run(P({ goal: 150 }))).blocked[0].reason).toBe('the target needs more than a whole typical day’s move (NVDA usually moves $7.28 high-to-low)')
     expect(base).toBeTruthy()
   })
 })

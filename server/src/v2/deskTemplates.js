@@ -147,9 +147,9 @@ export const PALETTE_COMMANDS = Object.freeze([
     action: { id: 'alert_settings', label: 'Open alert settings', type: 'route', to: '/settings/alerts' } },
   { id: 'manual', group: 'Go to', label: 'Read the desk manual', description: 'Open the five-step guide to how a trading day works on the desk.', keywords: 'manual help guide welcome how',
     action: { id: 'manual', label: 'Read the desk manual', type: 'route', to: '/welcome' } },
-  { id: 'review_today', group: 'Ask AI', label: 'Review today’s plan', description: 'Ask AI to check today’s plan against your rules.', keywords: 'ai review plan check',
+  { id: 'review_today', group: 'Ask Partner', label: 'Review today’s plan', description: 'Partner checks today’s plan.', keywords: 'ai review plan check',
     action: { id: 'review_today', label: 'Review today’s plan', type: 'prompt', prompt: 'review_today' } },
-  { id: 'review_week', group: 'Ask AI', label: 'Review my week', description: 'Ask AI to compare the days you followed your plan with the days you did not.', keywords: 'ai review week habits',
+  { id: 'review_week', group: 'Ask Partner', label: 'Review my week', description: 'Partner compares the days you followed your plan with the days you did not.', keywords: 'ai review week habits',
     action: { id: 'review_week', label: 'Review my week', type: 'prompt', prompt: 'review_week' } },
 ])
 
@@ -216,22 +216,18 @@ export function schwabReconnectMessage({ current, expired }) {
   }
 }
 
-/** End of day: a one-sentence lead and three key/value rows (closed-trade result, trades taken, the daily limit). */
-export function endOfDayMessage({ tradesTaken, maxTradesPerDay = null, realizedPnlCents, locked, lockReason = null, isToday }) {
+/** End of day: a one-sentence lead, the closed-trade result and the trade count, and one button. No limits. */
+export function endOfDayMessage({ tradesTaken, realizedPnlCents, isToday }) {
   const result = realizedPnlCents > 0 ? `Made ${usd(realizedPnlCents)}` : realizedPnlCents < 0 ? `Lost ${usd(realizedPnlCents)}` : 'Broke even'
-  const limit = !locked ? 'Not reached'
-    : { daily_loss: 'Reached, trading locked', consecutive_losses: 'Locked after losses in a row', max_trades: 'Trade limit reached', manual: 'Locked by you' }[lockReason] ?? 'Locked by your risk limits'
   return {
     title: isToday ? 'Today’s summary' : 'Day summary',
     body: `The market is closed. Here is how ${isToday ? 'today' : 'that day'} went.`,
     rows: [
       { label: 'Closed trades', value: result },
-      { label: 'Trades taken', value: maxTradesPerDay ? `${tradesTaken} of ${maxTradesPerDay}` : String(tradesTaken) },
-      { label: 'Daily limit', value: limit },
+      { label: 'Trades taken', value: String(tradesTaken) },
     ],
     actions: [
-      { id: 'review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review', primary: true },
-      { id: 'week', label: 'Review my week', type: 'prompt', prompt: 'review_week' },
+      { id: 'review', label: 'Review the day', type: 'client', handler: 'open_evening_review', primary: true },
     ],
   }
 }

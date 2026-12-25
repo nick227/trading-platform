@@ -56,7 +56,7 @@ describe('Schwab sign-in', () => {
 })
 
 describe('end of day', () => {
-  it('summarises trades, closed-trade result and the lock after the close; nothing on a day without trades', async () => {
+  it('summarises trades and the closed-trade result after the close; nothing on a day without trades', async () => {
     const db = db0({ day: { realizedPnlCents: 4520, tradesTaken: 2 } })
     expect(one(await loadFeed(db, { userId: U, session: S, now: at('20:00') }), 'eod_summary')).toBeUndefined()
     const card = one(await loadFeed(db, { userId: U, session: S, now: at('21:15') }), 'eod_summary')
@@ -64,11 +64,10 @@ describe('end of day', () => {
     expect(card.body).toBe('The market is closed. Here is how today went.')
     expect(card.rows).toEqual([
       { label: 'Closed trades', value: 'Made $45.20' },
-      { label: 'Trades taken', value: '2 of 3' },
-      { label: 'Daily limit', value: 'Not reached' },
+      { label: 'Trades taken', value: '2' },
     ])
     expect(card.at).toEqual(at('21:00'))
-    expect(card.actions.map((a) => a.label)).toEqual(['Open the day’s review', 'Review my week'])
+    expect(card.actions.map((a) => a.label)).toEqual(['Review the day'])
     const past = one(await loadFeed(db, { userId: U, session: S, now: at('15:00', '2026-12-22') }), 'eod_summary')
     expect(past).toMatchObject({ id: card.id, title: 'Day summary' })
     expect(past.body).toBe('The market is closed. Here is how that day went.')
@@ -76,12 +75,10 @@ describe('end of day', () => {
     expect(one(await loadFeed(quiet, { userId: U, session: S, now: at('21:15') }), 'eod_summary')).toBeUndefined()
   })
 
-  it('reads a loss and a lock plainly', () => {
+  it('reads a loss plainly and never mentions a limit, even on a day the old ledger locked', () => {
     expect(endOfDayMessage({ tradesTaken: 1, maxTradesPerDay: 3, realizedPnlCents: -10000, locked: true, lockReason: 'daily_loss', isToday: true }).rows)
-      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1 of 3' }, { label: 'Daily limit', value: 'Reached, trading locked' }])
-    expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, locked: true, lockReason: 'consecutive_losses', isToday: true }).rows.map((r) => r.value))
-      .toEqual(['Broke even', '2', 'Locked after losses in a row'])
-    expect(endOfDayMessage({ tradesTaken: 3, maxTradesPerDay: 3, realizedPnlCents: 500, locked: true, lockReason: 'max_trades', isToday: true }).rows[2].value).toBe('Trade limit reached')
+      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1' }])
+    expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, isToday: true }).rows.map((r) => r.value)).toEqual(['Broke even', '2'])
   })
 })
 

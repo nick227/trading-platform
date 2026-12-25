@@ -1,9 +1,9 @@
 // Partner — the desk's message feed. Docked in the left rail by default; ⤢ widens it (Ctrl/Cmd+Shift+A, Esc docks).
-// Most of it costs no AI call: the welcome, the getting-started checklist (ticked off from account facts) and canned
-// answers come from server/src/v2/deskTemplates.js, and their buttons are declarative (client handler, page, or an AI
-// prompt that only runs on a click). It works with AI off. Ask AI replies are typed cards: the message (each statement tagged with its source), view changes, a Before → After
-// proposal (Preview on grid · Apply · Ignore) and a news/catalyst impact card. Nothing here changes a trade by
-// itself: Apply goes through the server's guardrails and saves a version marked AI-proposed, user-approved.
+// Most of it costs no AI call: issue cards (missing stop, Schwab sign-in, end of day) and the common questions are
+// written in server/src/v2/deskTemplates.js, and their buttons are declarative. With AI off it never says so: the AI
+// buttons are simply absent. Partner AI replies are typed cards: statements tagged with their source, a view change,
+// a Before → After proposal (Preview · Apply · Ignore) and a news impact card. Nothing here changes a trade by itself:
+// Apply goes through the server's checks and saves a version marked AI-proposed, user-approved.
 import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'

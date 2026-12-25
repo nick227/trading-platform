@@ -60,7 +60,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
     })
   } catch (err) {
     await deps.governor.release(reservation, err?.code ?? 'failed')
-    throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Ask AI isn’t configured' : 'Ask AI couldn’t answer just now — try again'), { statusCode: 502, cause: err })
+    throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Partner AI isn’t set up yet.' : 'Partner couldn’t answer just now. Try again in a minute.'), { statusCode: 502, cause: err })
   }
   const costCents = await deps.governor.settle(reservation, { usage: turn.usage })
   const saved = await prisma.aiDeskTurn.create({ data: {

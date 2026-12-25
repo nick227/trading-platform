@@ -39,8 +39,8 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | W3 Live: remove illustrative path, plain context strip; Day review replaces Start Day / Close Out rituals | F5 F6 F8 | done | `4e8af69e` |
 | W4 Polling and dead requests | F7 | done | `1f6d8410` |
 | W5 Paper vs real labelling | F10 | done | `724f3f2d` |
-| W6 Research integrity audit + fixes | F11 F9 | done | (next) |
-| W7 Partner audit + mocked AI tests | F12 | todo | |
+| W6 Research integrity audit + fixes | F11 F9 | done | `9c384825` |
+| W7 Partner audit + mocked AI tests | F12 | done | (next) |
 | W8 Legacy agents inventory | F13 | todo | |
 | W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | todo | |
 | W10 Full journey UAT (new + returning user), fix what it finds | F14 | todo | |
@@ -67,3 +67,19 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | Calendars, holidays, time zones | `nextTradingDay` skipped weekends only — on Dec 31 the desk would have opened New Year's Day. Now uses the XNYS calendar shared with the server (2020–2028). Times render in the user's chosen zone. |
 | Hard limits | The dead `canEnter` call and its "Done for today" / "Step back after a loss" messages were removed from manual watching (canEnter already always allowed). Automation keeps its own guard in `execution/gates.js`. |
 | Jargon | "get-out" → "stop", "goal" → "target" in server messages users see. |
+
+## W7 Partner audit (2026-12-25)
+
+**Architecture.** `PartnerPanel` reads `/v2/feed` (60 s, paused in hidden tabs) and `/v2/ai/usage` (once while AI is off, 60 s while on). Issue cards and common questions are written templates (`deskTemplates.js`); they cost nothing and work with AI off. AI turns go `POST /v2/ai/turn` → `service.js` → `governor.js` (off switch `V2_AI_ENABLED`, monthly app and per-user budgets) → `desk.js` (server-chosen reads → model with strict JSON → at most one extra read round → number grounding → stance rule → proposal checks). The raw model output is stored beside the reply for evals.
+
+**Honesty checks already in place.** Every statement carries a source (measured / user / opinion); any number not found in the reads or the user's own words is removed and the reply says so; opinions are marked "not backtested"; the model is told every setup has no proven edge and that ranges are history, not direction.
+
+**Fixed in W7.**
+- The system prompt and the desk brief read still described hard limits (daily loss limit, trades left, locked) and the deleted Decision Sheet. Now: no limits, "never tell the user they are out of trades or locked", edit prices on the Trade screen.
+- Proposal checks refused changes with "no trades are left today"; removed. The close-out check used a hard-coded 2:55 PM; now uses the day's sell-by time (early closes).
+- Case-against cautions "No trades left", "loss budget left", "last trade" replaced by one calm note when a trade goes past the risk style's suggested count.
+- End-of-day card: dropped the "Daily limit" row and the second (AI) button; one button, "Review the day".
+- User-visible "Ask AI" errors renamed to Partner in plain sentences.
+- New mocked test: a failed AI turn shows the server's message and keeps the typed question.
+
+**Not changed.** Production AI stays off (`V2_AI_ENABLED` unset). No live model calls were made; all AI tests use injected mock models.

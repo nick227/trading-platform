@@ -161,6 +161,27 @@ describe('Partner feed (no AI)', () => {
   })
 })
 
+describe('Partner AI failure (mocked model, no API call)', () => {
+  it('a failed turn shows the server’s plain message and keeps the question box usable', async () => {
+    globalThis.fetch = vi.fn(async (input, init = {}) => {
+      const url = new URL(String(input), 'http://localhost')
+      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: true, model: 'mock' } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
+      if (url.pathname === '/api/v2/ai/turn') return json({ error: 'Partner couldn’t answer just now. Try again in a minute.' }, 502)
+      return json({ error: 'not found' }, 404)
+    })
+    render(<PartnerPanel session="2026-12-23" />)
+    const box = await screen.findByRole('textbox', { name: 'Ask or paste news' })
+    await waitFor(() => expect(box).toHaveAttribute('placeholder', 'Ask or paste news…'))
+    fireEvent.change(box, { target: { value: 'Is NVDA extended?' } })
+    fireEvent.click(screen.getByRole('button', { name: 'Send' }))
+    expect(await screen.findByRole('alert')).toHaveTextContent('Partner couldn’t answer just now. Try again in a minute.')
+    expect(box).toBeEnabled()
+    expect(box).toHaveValue('Is NVDA extended?')
+  })
+})
+
 describe('Partner event cards', () => {
   const GUARD = { type: 'system', id: 'g1', templateKey: 'stop_guard', title: 'NVDA has no stop at your broker', dismissible: true, at: '2026-12-21T15:03:00Z',
     body: 'Your open position of 100 shares of NVDA does not have a stop-loss order at your broker yet. The desk only reads your account, so add the stop at your broker or confirm that you are watching the price yourself.',
