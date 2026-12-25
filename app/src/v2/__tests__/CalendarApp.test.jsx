@@ -383,7 +383,7 @@ describe('L2 training wheels', () => {
     const banner = await screen.findByRole('banner')
     expect(within(banner).getByText('CadenceDesk')).toBeInTheDocument()
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    expect(within(banner).getByRole('menuitem', { name: 'How it works' })).toHaveAttribute('href', '/welcome')
     expect(screen.queryByRole('note', { name: /Guide for/ })).toBeNull()
     expect(screen.queryByRole('button', { name: /Show guide|Hide guide/ })).toBeNull()
   })
@@ -550,12 +550,12 @@ describe('L5 Settings and display time zone', () => {
     mockApi({ day: { events: [{ id: 'e1', kind: 'trade', symbol: 'SPY', state: 'planned', current: { entryPrice: '600', stopPrice: '599', goalPrice: '602', sizedQty: 100, windowStartAt: '2026-12-21T15:30:00Z', windowEndAt: '2026-12-21T16:30:00Z' } }] }, routes: {
       'GET /api/v2/settings': () => [{ data: settings({ preferences: { ...settings().preferences, displayTimezone: zone } }) }],
       'PUT /api/v2/settings/preferences': (b) => { calls.push(b); zone = b.displayTimezone; return [{ data: {} }] } } })
-    window.history.replaceState(null, '', '/settings/desk')
+    window.history.replaceState(null, '', '/settings/account')
     render(<App />)
-    const display = await screen.findByRole('region', { name: 'Display' })
+    const display = await screen.findByRole('region', { name: 'Time zone' })
     fireEvent.change(within(display).getByLabelText('Time zone'), { target: { value: 'America/New_York' } })
     await vi.waitFor(() => expect(calls[0]).toEqual({ displayTimezone: 'America/New_York' }))
-    fireEvent.click(screen.getByRole('link', { name: 'Schedule' }))
+    fireEvent.click(within(screen.getByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Schedule' }))
     expect(await screen.findByText('TIME ET')).toBeInTheDocument()
     expect(screen.getAllByText('9 AM').length).toBeGreaterThan(0) // the 8 AM CT hour line
     expect(screen.queryByText('7 AM')).toBeNull() // grid still starts at 7 AM CT = 8 AM ET
@@ -652,8 +652,8 @@ describe('L5 Settings and display time zone', () => {
 
     // Desk settings live on the Settings home: the account menu links there (no in-desk overlay any more).
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Risk limits' })).toHaveAttribute('href', '/settings/risk')
-    expect(within(banner).getByRole('menuitem', { name: 'Desk settings' })).toHaveAttribute('href', '/settings/desk')
+    expect(within(banner).getByRole('menuitem', { name: 'Risk style' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(banner).getByRole('menuitem', { name: 'Your stocks' })).toHaveAttribute('href', '/settings/desk')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
 
     // NewsView shows compact open-trade pill

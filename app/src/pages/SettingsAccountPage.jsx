@@ -1,6 +1,7 @@
 import { useState } from 'react'
-import { Link } from 'react-router-dom'
-import { getTwoFactorStatus, getV2AiUsage } from '../api/shellClient.js'
+import { getTwoFactorStatus } from '../api/shellClient.js'
+import { usePolling } from '../v2/api.js'
+import { TimeZoneSection } from './settings/DeskSettingsSections.jsx'
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader } from '../shell/ShellPrimitives.jsx'
@@ -17,7 +18,7 @@ export function SettingsAccountPage() {
   const { user } = useShellAuth()
   usePageTitle('Account')
   const tfaQuery = useShellQuery(getTwoFactorStatus)
-  const aiUsageQuery = useShellQuery(getV2AiUsage)
+  const settings = usePolling('/v2/settings', {}, 0)
   const [localTfaOverride, setLocalTfaOverride] = useState(undefined)
 
   const twoFactorEnabled =
@@ -27,27 +28,12 @@ export function SettingsAccountPage() {
         ? tfaQuery.data.enabled
         : Boolean(user?.twoFactorEnabled)
 
-  const aiSpentCents = aiUsageQuery.data?.spentCents ?? 0
-  const aiBudgetCents = aiUsageQuery.data?.budgetCents ?? 2500
-
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader
-          eyebrow="Settings"
-          title="Account"
-          description="Account profile, sign-in credentials, active sessions, and full account data export."
-          containerClassName="cd-stack-2"
-        />
+        <PageHeader title="Account" containerClassName="cd-stack-2" />
         <ProfileSection />
-        <section className="cd-section cd-stack-2" aria-labelledby="ai-usage-heading">
-          <h2 id="ai-usage-heading" className="cd-section-title">Ask AI monthly usage</h2>
-          <p className="cd-small cd-muted tabular-nums">
-            ${(aiSpentCents / 100).toFixed(2)} / ${Math.round(aiBudgetCents / 100)} this month
-            {' · '}
-            <Link to="/settings/billing">Billing details</Link>
-          </p>
-        </section>
+        {settings.data?.preferences && settings.data?.limits && <TimeZoneSection settings={settings.data} onSaved={settings.reload} />}
         <MemberProfileSettingsSection />
         <PasswordSection />
         <TwoFactorSection enabled={twoFactorEnabled} onStatusChange={setLocalTfaOverride} />

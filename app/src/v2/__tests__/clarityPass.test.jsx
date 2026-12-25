@@ -331,7 +331,7 @@ describe('clarity & deduplication pass', () => {
     expect(nextTradingDay('2026-12-22')).toBe('2026-12-23')
   })
 
-  it('SettingsAccountPage shows Ask AI monthly usage', async () => {
+  it('SettingsAccountPage does not repeat Ask AI usage (Billing has it)', async () => {
     globalThis.fetch = vi.fn(async (input) => {
       const url = new URL(String(input), 'http://localhost')
       const json = (body) => ({ ok: true, status: 200, json: async () => body })
@@ -346,6 +346,8 @@ describe('clarity & deduplication pass', () => {
         <SettingsAccountPage />
       </MemoryRouter>,
     )
-    expect(await screen.findByText(/\$0\.05 \/ \$25 this month/)).toBeInTheDocument()
+    // AI usage lives on Billing only; Account holds profile, time zone and sign-in.
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    expect(screen.queryByText(/this month/)).toBeNull()
   })
 })

@@ -36,7 +36,7 @@ describe('SettingsAlertsPage', () => {
     expect(await screen.findByText('Discord …ghij')).toBeTruthy()
     expect(screen.getByText(/Discord alert paused\. The webhook returned an error\. Update or test it to resume alerts\./)).toBeTruthy()
     expect(screen.getByText(/Last 24 h: 3 sent · 1 failed/)).toBeTruthy()
-    expect(screen.getByText(/Push is not switched on for this environment yet/)).toBeTruthy()
+    expect(screen.getByText(/Push alerts aren’t available yet/)).toBeTruthy()
   })
 
   it('connects a Discord webhook and resumes a paused one', async () => {
@@ -52,14 +52,10 @@ describe('SettingsAlertsPage', () => {
     await waitFor(() => expect(api.updateAlertWebhook).toHaveBeenCalledWith('wh1', { active: true }))
   })
 
-  it('step-back alert is off by default and the checkbox saves the opt-in', async () => {
-    api.saveAlertPreferences.mockResolvedValue({ cooldownEnded: true })
+  it('has no step-back alert: manual trading has no cooldown', async () => {
     render(<SettingsAlertsPage />)
-    const box = await screen.findByRole('checkbox', { name: 'Tell me when a step-back after a loss ends' })
-    expect(box.checked).toBe(false)
-    fireEvent.click(box)
-    await waitFor(() => expect(api.saveAlertPreferences).toHaveBeenCalledWith({ cooldownEnded: true }))
-    expect(await screen.findByText('You’ll get an alert when a step-back ends.')).toBeTruthy()
+    await screen.findByRole('heading', { name: 'Alerts' })
+    expect(screen.queryByText(/step-back/i)).toBeNull()
   })
 
   it('desk chime and browser-notification toggles live here too (one place for every alert setting)', async () => {

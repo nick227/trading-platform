@@ -1,68 +1,45 @@
-import { Link, NavLink, useNavigate } from 'react-router-dom'
+import { NavLink, useNavigate } from 'react-router-dom'
 import { useShellAuth } from './shellAuthContext.js'
 import { isAdminUser } from './authUtils.js'
-import { BrandWordmark, ShellFooter } from './ShellChrome.jsx'
 import { useDocumentShellTheme } from './useShellHelpers.js'
+import { TopBar } from '../v2/TopBar.jsx'
+import { usePolling } from '../v2/api.js'
 
-// The one Settings home. Desk & Trading holds what used to be the desk's own preferences panel.
+// The one Settings home, inside the desk: same top bar, same dark theme, same type and spacing.
 export const SETTINGS_GROUPS = Object.freeze([
-  { title: 'Desk & Trading', links: [{ to: '/settings/risk', label: 'Risk style' }, { to: '/settings/desk', label: 'Desk' }, { to: '/settings/alerts', label: 'Alerts' }] },
-  { title: 'Account & Access', links: [{ to: '/settings/account', label: 'Account' }, { to: '/settings/connections', label: 'Connections' }, { to: '/settings/billing', label: 'Billing' }] },
+  { title: 'Trading', links: [{ to: '/settings/risk', label: 'Risk style' }, { to: '/settings/desk', label: 'Your stocks' }, { to: '/settings/alerts', label: 'Alerts' }] },
+  { title: 'Account', links: [{ to: '/settings/account', label: 'Account' }, { to: '/settings/connections', label: 'Broker' }, { to: '/settings/billing', label: 'Billing' }] },
   { title: 'Platform', adminOnly: true, links: [{ to: '/admin', label: 'Admin' }] },
 ])
 
-export function SettingsLayout({ children, wide = false, theme = 'light' }) {
-  const { user, logout } = useShellAuth()
+export function SettingsLayout({ children, wide = false }) {
+  const { user } = useShellAuth()
   const navigate = useNavigate()
-  useDocumentShellTheme(theme)
-
-  const handleLogout = async () => {
-    await logout()
-    navigate('/login')
-  }
+  useDocumentShellTheme('dark')
+  // One read for the top bar (risk style, market status). No polling: settings pages are not live.
+  const today = usePolling('/v2/day', {}, 0)
 
   return (
-    <div className="cd-shell" data-theme={theme}>
-      <a href="#main-content" className="cd-skip-link">
-        Skip to content
-      </a>
-      <header className="cd-topnav">
-        <div className="cd-container-1120 cd-topnav-inner">
-          <BrandWordmark />
-          <div className="cd-row">
-            <Link to="/schedule" className="cd-nav-link">
-              Schedule
-            </Link>
-            <Link to="/live" className="cd-nav-link">
-              Live
-            </Link>
-            <Link to="/news" className="cd-nav-link">
-              News
-            </Link>
-            <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={handleLogout}>
-              Sign out
-            </button>
-          </div>
-        </div>
-      </header>
-      <main id="main-content" className="cd-main" tabIndex={-1}>
-        <div className="cd-container-1120">
-          <div className={wide ? 'cd-settings-layout cd-settings-layout-wide' : 'cd-settings-layout'}>
-            <nav className="cd-settings-nav" aria-label="Settings">
-              {SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdminUser(user)).map((g) => (
-                <div key={g.title} className="cd-settings-nav-group" role="group" aria-label={g.title}>
-                  <p className="cd-settings-nav-heading">{g.title}</p>
-                  {g.links.map((l) => (
-                    <NavLink key={l.to} to={l.to} className="cd-settings-nav-link">{l.label}</NavLink>
-                  ))}
-                </div>
-              ))}
-            </nav>
-            <div className={wide ? 'cd-settings-content-wide' : 'cd-container-640'}>{children}</div>
-          </div>
+    <div className="app settings-app cd-shell" data-theme="dark">
+      <a href="#main-content" className="cd-skip-link">Skip to content</a>
+      <TopBar today={today.data} error={today.error} view={null} onView={(v) => navigate(`/${v}`)}
+        onOpenAlerts={() => navigate('/schedule')} />
+      <main id="main-content" className="settings-main" tabIndex={-1}>
+        <div className={wide ? 'settings-grid settings-grid-wide' : 'settings-grid'}>
+          <nav className="settings-nav" aria-label="Settings">
+            <p className="settings-nav-title">Settings</p>
+            {SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdminUser(user)).map((g) => (
+              <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
+                <p className="settings-nav-heading">{g.title}</p>
+                {g.links.map((l) => (
+                  <NavLink key={l.to} to={l.to} className="settings-nav-link">{l.label}</NavLink>
+                ))}
+              </div>
+            ))}
+          </nav>
+          <div className="settings-content">{children}</div>
         </div>
       </main>
-      <ShellFooter />
     </div>
   )
 }

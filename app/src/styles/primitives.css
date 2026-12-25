@@ -370,7 +370,8 @@
 .symbol-search-list li.symbol-search-empty { cursor: default; color: var(--text-muted); font-size: 0.875rem; }
 
 /* Risk style cards (onboarding + settings). */
-.risk-style-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(160px, 1fr)); gap: 12px; }
+.risk-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .risk-style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
 .risk-style-card {
   display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; cursor: pointer;
   background: var(--bg-surface); color: var(--text-primary);

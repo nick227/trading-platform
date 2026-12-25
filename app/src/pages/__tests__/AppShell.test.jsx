@@ -231,7 +231,7 @@ describe('CadenceDesk app shell', () => {
     expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    expect(within(banner).getByRole('menuitem', { name: 'How it works' })).toHaveAttribute('href', '/welcome')
   })
 
   it('does not redirect dismissed users back to /welcome and keeps /welcome reachable directly', async () => {
@@ -248,7 +248,7 @@ describe('CadenceDesk app shell', () => {
     const { unmount } = renderAt('/schedule')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    expect(within(banner).getByRole('menuitem', { name: 'How it works' })).toHaveAttribute('href', '/welcome')
     unmount()
 
     renderAt('/welcome')
@@ -320,7 +320,7 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('worker-1')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Settings' })
-    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Desk & Trading', 'Account & Access', 'Platform'])
+    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Trading', 'Account', 'Platform'])
     expect(within(nav).getByRole('link', { name: 'Risk style' })).toHaveAttribute('href', '/settings/risk')
   })
 
@@ -400,7 +400,7 @@ describe('CadenceDesk app shell', () => {
     renderAt('/live?view=live&ticker=QQQ')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    const manual = await screen.findByRole('menuitem', { name: 'Manual' })
+    const manual = await screen.findByRole('menuitem', { name: 'How it works' })
     fireEvent.click(manual)
     expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Start now' }))
@@ -408,7 +408,7 @@ describe('CadenceDesk app shell', () => {
     window.history.replaceState(null, '', '/')
   })
 
-  it('shows Open desk on public pages when signed in and Live/News links in SettingsLayout', async () => {
+  it('shows Open desk on public pages when signed in and the desk top bar in SettingsLayout', async () => {
     mockFetch({
       'GET /api/auth/me': () => [{
         id: 'u10',
@@ -435,8 +435,10 @@ describe('CadenceDesk app shell', () => {
       'GET /api/billing/summary': () => [{ data: { plan: 'BETA', aiUsage: { spentCents: 0, budgetCents: 2500 } } }],
     })
     renderAt('/settings/billing')
-    expect(await screen.findByRole('link', { name: 'Live' })).toHaveAttribute('href', '/live')
-    expect(screen.getByRole('link', { name: 'News' })).toHaveAttribute('href', '/news')
+    // Settings sit inside the desk: the same top bar with the desk views.
+    const views = await screen.findByRole('navigation', { name: 'View' })
+    expect(within(views).getByRole('button', { name: 'Live' })).toBeInTheDocument()
+    expect(within(views).getByRole('button', { name: 'News' })).toBeInTheDocument()
   })
 
 })

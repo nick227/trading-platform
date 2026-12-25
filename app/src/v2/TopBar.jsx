@@ -102,7 +102,7 @@ export function TopBar({
   }
 
   const risk = today?.risk
-  const feed = today?.feed.overall ?? 'NO_FEED'
+  const feed = today?.feed?.overall ?? 'NO_FEED'
   const closeOut = closeOutText(today?.closeOutTimer)
   const manualFrom = `${location.pathname || '/'}${location.search || ''}`
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
@@ -393,18 +393,18 @@ export function TopBar({
         </button>
         {menuOpen && (
           <div className="topbar-popover account-menu" role="menu" aria-label="Account menu">
-            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Risk limits</Link>
-            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Desk settings</Link>
+            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Risk style</Link>
+            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Your stocks</Link>
             <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
             <div className="menu-sep" role="separator" />
             <Link to="/settings/account" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Account</Link>
-            <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Connections</Link>
+            <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Broker</Link>
             <Link to="/settings/billing" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Billing</Link>
             {isAdminUser(user) && (
               <Link to="/admin" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Admin</Link>
             )}
             <div className="menu-sep" role="separator" />
-            <Link to="/welcome" state={{ from: manualFrom }} role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Manual</Link>
+            <Link to="/welcome" state={{ from: manualFrom }} role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>How it works</Link>
             <button type="button" role="menuitem" className="menu-item menu-danger" onClick={handleLogout}>Sign out</button>
           </div>
         )}

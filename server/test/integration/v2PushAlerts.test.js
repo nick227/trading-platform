@@ -338,6 +338,17 @@ describe('cooldown_ended (opt-in step-back over)', () => {
     expect(fetchSpy).not.toHaveBeenCalled()
   })
 
+  it('the sweep never writes step-back alerts (manual trading has no cooldown), even when opted in', async () => {
+    await addPush()
+    await stepBack()
+    await optIn()
+    const { d, webPush } = dispatcher()
+    await d.sweep()
+    await d.drain()
+    expect(await h.db.alertFire.findMany({})).toEqual([])
+    expect(webPush.sendNotification).not.toHaveBeenCalled()
+  })
+
   it('opted in: one alert per step-back to push and every active webhook, written and sent once', async () => {
     await addPush()
     await addDiscord({ eventKinds: ['trigger'] }) // per-webhook kinds don't gate this opt-in alert

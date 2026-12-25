@@ -19,7 +19,7 @@ export function RiskStylePicker({ value, onChange }) {
           <strong>{s.label}</strong>
           <span className="risk-style-amount">{whole(s.riskPerTradeCents)}</span>
           <span className="risk-style-line">risk per trade</span>
-          <span className="risk-style-line">up to {whole(s.dailyLossLimitCents)} a day · {s.maxTradesPerDay} trades suggested</span>
+          <span className="risk-style-line">{s.maxTradesPerDay} trades suggested a day</span>
         </button>
       ))}
     </div>

@@ -323,7 +323,8 @@ export function createAlertDispatcher({
   /** Alerts written in the last 10 minutes that this process has not handled (e.g. fired just before a restart). */
   async function sweep() {
     const since = new Date(now().getTime() - SWEEP_LOOKBACK_MS)
-    await checkCooldowns()
+    // No step-back alerts from the sweep: manual trading has no cooldown any more (cockpit lift). checkCooldowns stays
+    // for a future automation mode, where per-agent rules may bring cooldowns back.
     const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND, ...GUARD_KINDS] } }, orderBy: { firedAt: 'asc' }, take: 500 })
     let queued = 0
     for (const f of fires) if (!seen.has(f.id)) { enqueue(f); queued += 1 }

@@ -211,7 +211,7 @@ describe('Schwab UI', () => {
     expect(await screen.findByText('Schwab sign-in session did not match. Please try connecting again.')).toBeInTheDocument()
   })
 
-  it('SettingsConnectionsPage puts Schwab & Alpaca first, tucks Coming later, and supports multi-account picker', async () => {
+  it('SettingsConnectionsPage shows only Alpaca Paper and Schwab, and supports the multi-account picker', async () => {
     mockListConnections.mockResolvedValue({
       connections: [
         {
@@ -269,11 +269,8 @@ describe('Schwab UI', () => {
     expect(mockSelectConnectionAccount).toHaveBeenCalledWith('bcn_multi', 'HASH_ROTH')
     expect(await screen.findByText('Schwab syncing Roth IRA · ••••7778.')).toBeInTheDocument()
 
-    // Coming later disclosure starts collapsed
-    const disclosure = screen.getByText(/Coming later/i).closest('details')
-    expect(disclosure).not.toHaveAttribute('open')
-    expect(within(disclosure).getByText('Tradier Partner OAuth')).toBeInTheDocument()
-    expect(within(disclosure).getByText('SnapTrade (20+ retail brokers)')).toBeInTheDocument()
+    // No "Coming later" brokers: only what can be connected today.
+    expect(screen.queryByText(/Coming later|Tradier|SnapTrade/i)).toBeNull()
   })
 
   it('shows Paper isolation copy in TopBar and TradeSection when Schwab Live is active', () => {

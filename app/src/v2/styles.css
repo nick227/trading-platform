@@ -1307,3 +1307,24 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .week-day.on { border-color: var(--text); color: var(--text); background: var(--panel-2); }
 .week-day-name { font-size: 11px; }
 .week-day-num { font-size: 15px; font-variant-numeric: tabular-nums; }
+
+/* ── Settings inside the desk ─────────────────────────────── */
+.settings-app { height: 100vh; min-height: 0; }
+.settings-main { overflow-y: auto; min-height: 0; outline: none; }
+.settings-grid { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 180px minmax(0, 680px); gap: 48px; align-items: start; }
+.settings-grid-wide { grid-template-columns: 180px minmax(0, 1fr); }
+.settings-nav { position: sticky; top: 0; display: grid; gap: 20px; }
+.settings-nav-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.settings-nav-group { display: grid; gap: 2px; }
+.settings-nav-heading { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.settings-nav-link { display: block; padding: 6px 10px; border-radius: var(--radius); color: var(--muted); text-decoration: none; font-size: 14px; }
+.settings-nav-link:hover { color: var(--text); background: var(--tint); }
+.settings-nav-link[aria-current="page"] { color: var(--text); background: var(--panel-2); font-weight: 600; }
+.settings-content { min-width: 0; }
+.settings-content .cd-input, .settings-content .cd-select, .settings-content textarea { background: var(--panel); color: var(--text); border-color: var(--line-control); }
+@media (max-width: 760px) {
+  .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 20px 16px 64px; }
+  .settings-nav { position: static; grid-auto-flow: column; overflow-x: auto; gap: 12px; }
+  .settings-nav-title, .settings-nav-heading { display: none; }
+  .settings-nav-group { grid-auto-flow: column; }
+}
