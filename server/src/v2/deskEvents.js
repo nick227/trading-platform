@@ -53,9 +53,7 @@ export function deskEvents(state) {
     out.push({ dedupeKey: `stop_guard:${session}:${p.brokerConnectionId}:${p.symbol}`, templateKey: 'stop_guard', session, createdAt: new Date(p.alertedAt),
       params: { connectionId: p.brokerConnectionId, symbol: p.symbol } })
   }
-  if (day?.lockedAt) {
-    out.push({ dedupeKey: `loss_lock:${session}`, templateKey: 'loss_lock', session, createdAt: new Date(day.lockedAt), params: {} })
-  }
+  // No loss-lock card since the cockpit lift: the desk never locks the user's own trading.
   if (isToday) {
     for (const c of schwab) {
       if (!schwabState(c, now).due) continue

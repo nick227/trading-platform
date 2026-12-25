@@ -52,15 +52,9 @@ describe('pinned budget card (replaces the one-off market-open message)', () => 
 })
 
 describe('daily loss lock', () => {
-  it('explains what tripped it, links to the day’s trades, sorts at the lock time, and shrinks if the lock is lifted', async () => {
+  it('shows no lock card: the desk never locks the user’s own trading (cockpit lift)', async () => {
     const db = db0({ day: { realizedPnlCents: -26240, tradesTaken: 2, consecutiveLosses: 2, lockedAt: at('16:10'), lockReason: 'daily_loss' } })
-    const card = one(await loadFeed(db, { userId: U, session: S, now: at('16:20') }), 'loss_lock')
-    expect(card.title).toBe('Trading is locked')
-    expect(card.body).toBe('You reached your daily loss limit of $250.00: your closed trades lost $262.40 today. No new trade can start watching for the rest of today, but you can still plan and review.')
-    expect(card.at).toEqual(at('16:10'))
-    expect(card.actions.map((a) => [a.label, a.handler ?? a.to])).toEqual([['See the day’s trades', 'open_evening_review'], ['Review risk limits', '/settings/risk']])
-    db.riskDayState.rows[0].lockedAt = null
-    expect(one(await loadFeed(db, { userId: U, session: S, now: at('16:30') }), 'loss_lock')).toMatchObject({ resolved: true })
+    expect(one(await loadFeed(db, { userId: U, session: S, now: at('16:20') }), 'loss_lock')).toBeUndefined()
   })
 
   it('names losing trades in a row and a manual stop plainly', () => {

@@ -140,8 +140,10 @@ describe('hard gates (pure)', () => {
     const c7 = base(); c7.event.current.sizingInputs = { practiceOnly: true }; expect(reason(c7)).toBe('PRACTICE_ONLY')
     const c8 = base(); c8.setupId = 'vwap_reclaim'; expect(reason(c8)).toBe('MOVING_LEVEL')
     const c9 = base(); c9.intent = 'auto'; expect(reason(c9)).toBe('NOT_ARMED') // not auto_buy
-    const c10 = base(); c10.day = { lockedAt: at('15:00'), lockReason: 'daily_loss' }; expect(reason(c10)).toBe('DAY_LOCKED')
-    const c11 = base(); c11.day = { cooldownUntil: at('15:35') }; expect(reason(c11)).toBe('COOLDOWN')
+    // One-click (the user's own order) ignores daily limits; automatic buying still respects them.
+    const c10 = base(); c10.day = { lockedAt: at('15:00'), lockReason: 'daily_loss' }; expect(reason(c10)).not.toBe('DAY_LOCKED')
+    const c10a = base(); c10a.intent = 'auto'; c10a.event.current.mode = 'auto_buy'; c10a.day = { lockedAt: at('15:00'), lockReason: 'daily_loss' }; expect(reason(c10a)).toBe('DAY_LOCKED')
+    const c11 = base(); c11.intent = 'auto'; c11.event.current.mode = 'auto_buy'; c11.day = { cooldownUntil: at('15:35') }; expect(reason(c11)).toBe('COOLDOWN')
     const c12 = base(); c12.capabilities = { supportsNativeBracket: false }; expect(reason(c12)).toBe('NO_NATIVE_BRACKET')
     const c13 = base(); c13.profile = { riskPerTradeCents: 50 }; expect(reason(c13)).toBe('BUFFERED_RISK_EXCEEDS_CAP')
     const c14 = base(); c14.user = { emailVerifiedAt: null }; expect(reason(c14)).toBe('NOT_VERIFIED')

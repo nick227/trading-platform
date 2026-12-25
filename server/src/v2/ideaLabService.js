@@ -4,7 +4,7 @@
 import { riskPerTradeFor } from './riskOverride.js'
 import { generateTray, chaseCheck, pastDayRows, LONG_SHOT_RISK_CAP_CENTS, TIER_LABEL } from './ideaLab.js'
 import { loadChart, previousSession, alpacaBarsFetcher } from './chart.js'
-import { alpacaAssetFetcher, alpacaSnapshotFetcher, backfillBucket } from './symbols.js'
+import { alpacaAssetFetcher, alpacaAssetListFetcher, alpacaSnapshotFetcher, backfillBucket } from './symbols.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { classifyFeed } from './feedState.js'
 import { checkWindow, EventError, setState } from './events.js'
@@ -63,7 +63,7 @@ export function defaultSymbolDeps(env = process.env) {
   const limited = async (...args) => { await backfillBucket.take(); return globalThis.fetch(...args) }
   const fetchBars = alpacaBarsFetcher(env, limited)
   return {
-    fetchAsset: alpacaAssetFetcher(env), fetchSnapshot: alpacaSnapshotFetcher(env), fetchBars,
+    fetchAsset: alpacaAssetFetcher(env), listAssets: alpacaAssetListFetcher(env), fetchSnapshot: alpacaSnapshotFetcher(env), fetchBars,
     loadHistory: (symbol, session) => barsHistory({ symbol, session, fetchBars }), countSessions: historySessions,
   }
 }

@@ -83,7 +83,6 @@ function checkRisk(changes) {
   }
   return out
 }
-const stricter = (k, from, to) => (RISK_BOUNDS[k][2] === 'lower' ? to < from : to > from)
 
 function riskView(p) {
   return {
@@ -104,9 +103,10 @@ export async function updateRisk(prisma, { userId, changes = {}, now = new Date(
   const pending = cancelPending ? {} : { ...(current?.pendingChanges ?? {}) }
   const active = await sessionActive(prisma, userId, now)
   const apply = {}; const queue = {}
+  // Cockpit lift: limits only guide sizing and suggestions now, so every change applies at once (no ratchet).
   for (const [k, v] of Object.entries(wanted)) {
-    if (v === base[k]) { delete pending[k]; continue }
-    if (!active || stricter(k, base[k], v)) { apply[k] = v; delete pending[k] } else queue[k] = v
+    delete pending[k]
+    if (v !== base[k]) apply[k] = v
   }
   const next = { ...base, ...apply }
   const later = { ...next, ...pending, ...queue }
@@ -162,9 +162,9 @@ function rateLimit(userId, now) {
  */
 export async function updateWatchlist(prisma, { userId, symbols, now = new Date(), deps = {} }) {
   if (!Array.isArray(symbols)) throw new SettingsError('Send a list of tickers', 'BAD_VALUE')
-  const list = [...new Set(symbols.map((s) => normalize(s)).filter(Boolean))]
-  if (list.length < 1) throw new SettingsError('Keep at least one ticker', 'EMPTY_WATCHLIST')
-  if (list.length > MAX_WATCHLIST) throw new SettingsError(`At most ${MAX_WATCHLIST} tickers (${STREAM_ELIGIBLE} live + ${MAX_WATCHLIST - STREAM_ELIGIBLE} radar)`, 'TOO_MANY')
+  // The desk's core assets are always watched; a list only adds the user's own stocks after them.
+  const list = [...new Set([...UNIVERSE, ...symbols.map((s) => normalize(s)).filter(Boolean)])]
+  if (list.length > MAX_WATCHLIST) throw new SettingsError(`You can add up to ${MAX_WATCHLIST - UNIVERSE.length} of your own stocks`, 'TOO_MANY')
   rateLimit(userId, now)
   const checked = []
   for (const s of list) {
@@ -192,7 +192,7 @@ const watchlistView = (list, caps = []) => list.map((symbol, sortOrder) => ({
 /** The user's watchlist symbols in order; the full desk when they haven't picked. */
 export async function loadWatchlist(prisma, userId) {
   const rows = await prisma.userWatchlistItem.findMany({ where: { userId }, orderBy: { sortOrder: 'asc' } })
-  return rows.length ? rows.map((r) => r.symbol) : [...UNIVERSE]
+  return [...new Set([...UNIVERSE, ...rows.map((r) => r.symbol)])]
 }
 
 export async function loadSettings(prisma, { userId, now = new Date(), deps = null }) {

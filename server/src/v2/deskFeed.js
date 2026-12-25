@@ -25,8 +25,11 @@ export async function checklistFacts(prisma, userId) {
   return { riskSet, alpacaPaper: alpaca > 0, scheduled: scheduled > 0, reviewed: checkedIn + evening > 0 }
 }
 
-/** First visit: the welcome and the checklist, once per account (dedupeKey is unique per user). */
-async function seed(prisma, userId, rows, now) {
+/** Retired 2026-12-25 (cockpit lift): kept so the old rows can be recognised and hidden. */
+const RETIRED_TEMPLATES = new Set(['welcome', 'getting_started', 'loss_lock'])
+
+/** First visit seeding (retired with the cockpit lift; kept for reference by tests of the templates). */
+export async function seed(prisma, userId, rows, now) {
   const have = new Set(rows.map((r) => r.dedupeKey))
   const missing = [
     { key: WELCOME_KEY, templateKey: 'welcome', at: now },
@@ -79,7 +82,8 @@ function present(row, facts, state = null) {
  */
 export async function loadFeed(prisma, { userId, session, now = new Date() }) {
   let rows = await prisma.deskMessage.findMany({ where: { userId, OR: [{ session: null }, { session }] }, orderBy: { createdAt: 'asc' } })
-  rows = await seed(prisma, userId, rows, now)
+  // Cockpit lift: no welcome or getting-started cards any more (and old ones stay hidden).
+  rows = rows.filter((r) => !RETIRED_TEMPLATES.has(r.templateKey))
   const state = await deskEventState(prisma, { userId, session, now })
   rows = await emitDeskEvents(prisma, { userId, rows, events: deskEvents(state) })
   const visible = rows.filter((r) => !r.dismissedAt)

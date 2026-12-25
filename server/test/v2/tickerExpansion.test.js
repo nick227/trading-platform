@@ -84,7 +84,7 @@ describe('L7 ticker expansion — symbols and backfill', () => {
   it('8. a 6th new uncached stock in one Eastern day is refused (BACKFILL_DAILY_LIMIT, 429)', async () => {
     const db = memoryPrisma(); const d = deps()
     await updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'RIVN'], now: NOW, deps: d })
-    await expect(updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'RIVN', 'ARM'], now: NOW, deps: d }))
+    await expect(updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'ARM'], now: NOW, deps: d }))
       .rejects.toMatchObject({ code: 'BACKFILL_DAILY_LIMIT', statusCode: 429 })
     // Cached ones never count, and the next Eastern day resets it.
     await updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'ARM'], now: new Date('2026-12-22T15:00:00Z'), deps: d })

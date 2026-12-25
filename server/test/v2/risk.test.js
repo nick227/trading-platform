@@ -20,10 +20,9 @@ describe('sizeLong', () => {
 })
 
 describe('canEnter', () => {
-  it('respects the lock, trades left and concurrent positions', () => {
+  it('never blocks: a locked day, trades taken and open positions all still allow watching (cockpit lift)', () => {
     expect(canEnter({ day: null, profile: null })).toEqual({ ok: true, reason: null })
-    expect(canEnter({ day: { lockedAt: new Date(), lockReason: 'daily_loss' } })).toEqual({ ok: false, reason: 'daily_loss' })
-    expect(canEnter({ day: { tradesTaken: 3 } })).toEqual({ ok: false, reason: 'max_trades' })
-    expect(canEnter({ day: null, activeCount: 3 })).toEqual({ ok: false, reason: 'max_concurrent' })
-  })
-})
+    expect(canEnter({ day: { lockedAt: new Date(), lockReason: 'daily_loss' } })).toEqual({ ok: true, reason: null })
+    expect(canEnter({ day: { tradesTaken: 3 } })).toEqual({ ok: true, reason: null })
+    expect(canEnter({ day: null, activeCount: 3 })).toEqual({ ok: true, reason: null })
+  })})

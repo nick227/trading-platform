@@ -44,13 +44,13 @@ describe('Slice A block writes', () => {
     expect(db.alertFire.rows.map((a) => `${a.kind}/${a.feed}`)).toEqual(['armed/user', 'paused/user', 'skipped/user'])
   })
 
-  it('refuses to start watching when locked, out of trades, or after the window', async () => {
+  it('starts watching even on a locked or busy day, but not after the window', async () => {
     const locked = memoryPrisma({ predictions: [NVDA], riskDays: [{ userId: U, session: '2026-12-21', lockedAt: new Date(), lockReason: 'daily_loss', tradesTaken: 1 }] })
     const a = await planned(locked)
-    await expect(setState(locked, { userId: U, eventId: a.event.id, state: 'watching', now: BEFORE })).rejects.toMatchObject({ code: 'DAILY_LOSS', statusCode: 409 })
+    await expect(setState(locked, { userId: U, eventId: a.event.id, state: 'watching', now: BEFORE })).resolves.toBeTruthy()
     const full = memoryPrisma({ predictions: [NVDA], riskDays: [{ userId: U, session: '2026-12-21', tradesTaken: 3 }] })
     const b = await planned(full)
-    await expect(setState(full, { userId: U, eventId: b.event.id, state: 'watching', now: BEFORE })).rejects.toMatchObject({ code: 'MAX_TRADES' })
+    await expect(setState(full, { userId: U, eventId: b.event.id, state: 'watching', now: BEFORE })).resolves.toBeTruthy()
     const late = memoryPrisma({ predictions: [NVDA] })
     const c = await planned(late)
     await expect(setState(late, { userId: U, eventId: c.event.id, state: 'watching', now: new Date('2026-12-21T15:31:00Z') })).rejects.toMatchObject({ code: 'WINDOW_CLOSED' })

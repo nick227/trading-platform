@@ -20,7 +20,7 @@ async function setup() {
 }
 
 describe('reported fills', () => {
-  it('a buy and a sell make a real trade: P&L, count, state and a step-back after a loss', async () => {
+  it('a buy and a sell make a real trade: P&L, count, state and a recorded step-back after a loss', async () => {
     const { db, ids: [nvda, amd] } = await setup()
     const buy = await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.55, now: at('14:41') })
     expect(buy).toMatchObject({ state: 'in_trade', fill: { qty: 66, price: 138.55 }, day: { tradesTaken: 1, realizedPnlCents: 0 } })
@@ -28,20 +28,19 @@ describe('reported fills', () => {
     expect(sell.state).toBe('done')
     expect(sell.day).toMatchObject({ realizedPnlCents: -11220, consecutiveLosses: 1, lockedAt: null })
     expect(sell.day.cooldownUntil).toEqual(at('15:02'))
-    expect(canEnter({ day: sell.day, profile: null, now: at('14:55') })).toMatchObject({ ok: false, reason: 'cooldown' })
-    await expect(setState(db, { userId: U, eventId: amd, state: 'watching', now: at('14:55') }))
-      .rejects.toThrow('Step back after a loss — new watching opens at 9:02 AM CT')
-    await setState(db, { userId: U, eventId: amd, state: 'watching', now: at('15:03') })
+    // The step-back is recorded (automation reads it) but never blocks the user's own watching.
+    expect(canEnter({ day: sell.day, profile: null, now: at('14:55') })).toMatchObject({ ok: true })
+    await setState(db, { userId: U, eventId: amd, state: 'watching', now: at('14:55') })
   })
 
-  it('locks the day after two losses in a row or the loss limit, and still records what happened', async () => {
+  it('records the lock after two losses in a row without blocking the user', async () => {
     const { db, ids: [nvda, amd, tsla] } = await setup()
     await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.4, now: at('14:41') })
     await recordFill(db, { userId: U, eventId: nvda, side: 'sell', price: 136.9, now: at('14:50') })
     await recordFill(db, { userId: U, eventId: amd, side: 'buy', price: 160, now: at('15:20') })
     const r = await recordFill(db, { userId: U, eventId: amd, side: 'sell', price: 159, now: at('15:30') })
     expect(r.day).toMatchObject({ consecutiveLosses: 2, lockReason: 'consecutive_losses', tradesTaken: 2 })
-    await expect(setState(db, { userId: U, eventId: tsla, state: 'watching', now: at('16:00') })).rejects.toThrow('two losses in a row')
+    await setState(db, { userId: U, eventId: tsla, state: 'watching', now: at('16:00') }) // recorded, not enforced
     const late = await recordFill(db, { userId: U, eventId: tsla, side: 'buy', price: 400, now: at('16:05') })
     expect(late.day.tradesTaken).toBe(3)
   })

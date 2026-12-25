@@ -5,7 +5,7 @@ import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portf
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
-import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize } from '../../v2/symbols.js'
+import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
@@ -285,6 +285,11 @@ export default async function v2Routes(fastify) {
   })
   fastify.put('/settings/watchlist', async (request, reply) => {
     try { return { data: await updateWatchlist(prisma, { userId: userId(request), symbols: request.body?.symbols, deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
+  })
+
+  // Autocomplete for adding stocks: ?q=app → [{ symbol, name, exchange, core }]. Only listed US stocks and ETFs.
+  fastify.get('/symbols/search', async (request, reply) => {
+    try { return { data: await searchSymbols(prisma, request.query?.q, { listAssets: symbolDeps.listAssets }) } } catch (err) { return fail(reply, err) }
   })
 
   // L7: look a ticker up (validates; a new one gets daily context only) and say what the desk can do for it.

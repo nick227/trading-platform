@@ -75,7 +75,9 @@ export function evaluateGates(ctx) {
   if (ctx.intent === 'auto' && v.mode !== 'auto_buy') return refuse('NOT_ARMED', { mode: v.mode })
   if (v.windowEndAt && t > ms(v.windowEndAt)) return refuse('WINDOW_CLOSED')
 
-  const gate = canEnter({ day: ctx.day, profile: p, activeCount: ctx.activeCount ?? 0, now })
+  // The user's own one-click orders are never blocked by daily limits (canEnter). Automatic buying keeps the guard
+  // rails: limits belong to automation, not to the person at the desk.
+  const gate = ctx.intent === 'auto' ? automationGuard({ day: ctx.day, profile: p, activeCount: ctx.activeCount ?? 0, now }) : canEnter()
   if (!gate.ok) {
     const map = { cooldown: 'COOLDOWN', max_trades: 'MAX_TRADES', max_concurrent: 'MAX_CONCURRENT' }
     return refuse(map[gate.reason] ?? 'DAY_LOCKED', { lockReason: gate.reason })
@@ -111,4 +113,14 @@ export function evaluateGates(ctx) {
     // ageMs is the older of trade and quote, so the recorded age never flatters the snapshot.
     quote: { symbol: e.symbol, bid, ask, last: num(f.lastPrice), feed: 'iex', observedAt: new Date(quoteAt).toISOString(), ageMs: Math.max(cls.ageMs, quoteAgeMs), tradeAgeMs: cls.ageMs, quoteAgeMs },
   }
+}
+
+/** Daily guard rails for automatic buying only: a locked day, a step-back after a loss, trades taken, open positions. */
+export function automationGuard({ day, profile, activeCount = 0, now = new Date() }) {
+  const p = effectiveRiskProfile(profile)
+  if (day?.lockedAt) return { ok: false, reason: day.lockReason ?? 'locked' }
+  if (day?.cooldownUntil && new Date(now) < new Date(day.cooldownUntil)) return { ok: false, reason: 'cooldown' }
+  if ((day?.tradesTaken ?? 0) >= p.maxTradesPerDay) return { ok: false, reason: 'max_trades' }
+  if (activeCount >= p.maxConcurrentPositions) return { ok: false, reason: 'max_concurrent' }
+  return { ok: true, reason: null }
 }
