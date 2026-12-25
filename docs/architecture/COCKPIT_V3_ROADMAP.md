@@ -40,8 +40,8 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | W4 Polling and dead requests | F7 | done | `1f6d8410` |
 | W5 Paper vs real labelling | F10 | done | `724f3f2d` |
 | W6 Research integrity audit + fixes | F11 F9 | done | `9c384825` |
-| W7 Partner audit + mocked AI tests | F12 | done | (next) |
-| W8 Legacy agents inventory | F13 | todo | |
+| W7 Partner audit + mocked AI tests | F12 | done | `75fd575a` |
+| W8 Legacy agents inventory ([LEGACY_AGENTS_INVENTORY.md](LEGACY_AGENTS_INVENTORY.md)) | F13 | done | (next) |
 | W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | todo | |
 | W10 Full journey UAT (new + returning user), fix what it finds | F14 | todo | |
 
