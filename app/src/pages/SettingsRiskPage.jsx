@@ -5,13 +5,13 @@ import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { RiskSection } from './settings/DeskSettingsSections.jsx'
 
 export function SettingsRiskPage() {
-  usePageTitle('Risk limits')
+  usePageTitle('Risk style')
   const settings = usePolling('/v2/settings', {}, 0)
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader eyebrow="Desk & Trading" title="Risk limits" containerClassName="cd-stack-2"
-          description="The dollar limits the desk enforces before you watch a plan and while you trade." />
+        <PageHeader eyebrow="Desk & Trading" title="Risk style" containerClassName="cd-stack-2"
+          description="How much we suggest risking on each trade. Nothing here blocks a trade." />
         {settings.data
           ? <RiskSection settings={settings.data} onSaved={settings.reload} />
           : settings.error ? (

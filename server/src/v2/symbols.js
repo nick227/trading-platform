@@ -76,7 +76,9 @@ export function alpacaAssetListFetcher(env = process.env, fetchImpl = globalThis
     const res = await fetchImpl(`${base}/v2/assets?status=active&asset_class=us_equity`, { headers, signal: AbortSignal.timeout(20_000) })
     if (!res.ok) throw Object.assign(new Error(`alpaca assets ${res.status}`), { status: res.status })
     const rows = await res.json()
-    return rows.filter((a) => a.tradable !== false && ALLOWED_EXCHANGES.includes(a.exchange) && SYMBOL_RE.test(a.symbol))
+    // Stocks and ETFs only: warrants, rights and units are listed too, but they aren't what a day trader means.
+    return rows.filter((a) => a.tradable !== false && ALLOWED_EXCHANGES.includes(a.exchange) && SYMBOL_RE.test(a.symbol)
+      && !/\b(warrants?|rights?|units?)\b/i.test(a.name ?? ''))
       .map((a) => ({ symbol: a.symbol, name: a.name ?? '', exchange: a.exchange }))
   }
 }

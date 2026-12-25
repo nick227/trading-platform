@@ -8,24 +8,20 @@ import { useDocumentShellTheme, usePageTitle } from '../shell/useShellHelpers.js
 
 const STEPS = [
   {
-    title: 'Pick your trades',
-    text: <>Each morning, new trade ideas appear in the <b>Ideas</b> tab with an entry, stop, target, and time window. Click <b>+ Schedule</b> (or drag onto the timeline) to add a trade—today’s trades start <b>Watching</b> automatically.</>,
+    title: 'See today’s suggested trades',
+    text: <>Each trading morning, suggested trades appear on your <b>Schedule</b>. Each one says what has to happen first, for example “If SPY trades above $740.48”.</>,
   },
   {
-    title: 'Watch live & get alerts',
-    text: <>Open <b>Live</b> during your scheduled window to follow the tape. The desk alerts you when price reaches your entry, stop, or target.</>,
+    title: 'Add the ones you want',
+    text: <>Open a suggestion, set how much to risk, and choose <b>Add to schedule</b>. We alert you when the price condition is met.</>,
   },
   {
-    title: 'Place the order at your broker',
-    text: <>Click <b>Copy order</b> to copy the sized ticket for your broker. {BRAND.name} does not place orders for you.</>,
+    title: 'Buy and sell at your broker',
+    text: <>{BRAND.name} does not place orders. After you buy or sell, tap <b>I bought</b> or <b>I sold</b>, or connect your broker to sync it.</>,
   },
   {
-    title: 'Log fills or sync automatically',
-    text: <>Tap <b>Log fill</b> after buying or selling, or connect <b>Alpaca Paper</b> or <b>Charles Schwab</b> (read-only) in Connections so fills and positions sync automatically.</>,
-  },
-  {
-    title: 'Review against your plan',
-    text: <>Once closed, click <b>Review</b> to check execution discipline and outcome against your original plan.</>,
+    title: 'Check how it went',
+    text: <>After you sell, answer one question: did you follow the plan?</>,
   },
 ]
 
@@ -51,7 +47,7 @@ export function WelcomePage() {
   }
 
   function openDesk() {
-    dismissAndNavigate(returnTo)
+    dismissAndNavigate(returnTo.includes('sample=') ? '/schedule' : returnTo)
   }
 
   return (
@@ -60,16 +56,13 @@ export function WelcomePage() {
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">
           <BrandWordmark />
-          <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" onClick={openDesk}>
-            Open the desk
-          </button>
         </div>
       </header>
       <main id="main-content" className="cd-welcome-main" tabIndex={-1}>
         <article className="cd-container-640-center cd-welcome-article">
           <header className="cd-stack-3">
             <h1 className="cd-page-title">Welcome to {BRAND.name}</h1>
-            <p className="cd-lead">Here is how a trading day works on the desk.</p>
+            <p className="cd-lead">You’re set up. Here is how a trading day works.</p>
           </header>
 
           <ol className="cd-welcome-steps">
@@ -84,36 +77,11 @@ export function WelcomePage() {
             ))}
           </ol>
 
-          <section className="cd-stack-3" aria-labelledby="welcome-limits">
-            <h2 id="welcome-limits" className="cd-section-title">Your limits</h2>
-            <ul className="cd-welcome-limits">
-              <li>Each trade is sized from the risk amount you set.</li>
-              <li>After a losing trade, alerts pause for a short cooldown.</li>
-              <li>When you reach your daily loss limit, the desk stops new trades for the day.</li>
-              <li>You can change your limits anytime in Settings.</li>
-            </ul>
-          </section>
+          <p className="cd-small cd-muted">Your risk style sets the amount we suggest for each trade. You can change it on any trade, or in Settings.</p>
 
           <footer className="cd-section cd-welcome-actions">
-            <p className="cd-small cd-muted">To read this again, choose Manual in the account menu.</p>
             <div className="cd-welcome-btn-row">
-              <button
-                type="button"
-                className="cd-btn cd-btn-secondary"
-                onClick={() => dismissAndNavigate('/schedule?sample=1')}
-              >
-                Try a sample day
-              </button>
-              <button
-                type="button"
-                className="cd-btn cd-btn-secondary"
-                onClick={() => dismissAndNavigate('/settings/connections')}
-              >
-                Connect broker
-              </button>
-              <button type="button" className="cd-btn cd-btn-go" onClick={openDesk}>
-                Open the desk
-              </button>
+              <button type="button" className="cd-btn cd-btn-go" onClick={openDesk}>Start now</button>
             </div>
           </footer>
         </article>

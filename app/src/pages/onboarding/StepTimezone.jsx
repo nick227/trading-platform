@@ -72,7 +72,7 @@ export function StepTimezone({
 
       <div className="cd-row-end">
         <button type="submit" className="cd-btn cd-btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Continue to risk caps'}
+          {busy ? 'Saving…' : 'Continue'}
         </button>
       </div>
     </form>

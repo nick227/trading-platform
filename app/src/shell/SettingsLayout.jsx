@@ -6,7 +6,7 @@ import { useDocumentShellTheme } from './useShellHelpers.js'
 
 // The one Settings home. Desk & Trading holds what used to be the desk's own preferences panel.
 export const SETTINGS_GROUPS = Object.freeze([
-  { title: 'Desk & Trading', links: [{ to: '/settings/risk', label: 'Risk limits' }, { to: '/settings/desk', label: 'Desk' }, { to: '/settings/alerts', label: 'Alerts' }] },
+  { title: 'Desk & Trading', links: [{ to: '/settings/risk', label: 'Risk style' }, { to: '/settings/desk', label: 'Desk' }, { to: '/settings/alerts', label: 'Alerts' }] },
   { title: 'Account & Access', links: [{ to: '/settings/account', label: 'Account' }, { to: '/settings/connections', label: 'Connections' }, { to: '/settings/billing', label: 'Billing' }] },
   { title: 'Platform', adminOnly: true, links: [{ to: '/admin', label: 'Admin' }] },
 ])

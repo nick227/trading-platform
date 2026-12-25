@@ -605,27 +605,17 @@ describe('L5 Settings and display time zone', () => {
   // Desk settings live on the one Settings home now (/settings/risk, /settings/desk); old ?view=settings links redirect.
   beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=settings') })
 
-  it('a looser limit mid-session is queued, says when it starts, and can be cancelled', async () => {
-    let s = settings()
+  it('Risk style: picking a style fills the numbers, and saving applies them at once', async () => {
     mockApi({ routes: {
-      'GET /api/v2/settings': () => [{ data: s }],
-      'PUT /api/v2/settings/risk': (b) => {
-        calls.push(b)
-        if (b.cancelPending) { s = settings(); return [{ data: { ...s, appliedNow: [], queuedForNextSession: [] } }] }
-        s = settings({ pendingRiskChanges: { effectiveSession: '2026-12-22', changes: { dailyLossLimitCents: 40_000 } } })
-        return [{ data: { riskProfile: RISK, pendingRiskChanges: s.pendingRiskChanges, appliedNow: [], queuedForNextSession: ['dailyLossLimitCents'] } }]
-      } } })
+      'GET /api/v2/settings': () => [{ data: settings() }],
+      'PUT /api/v2/settings/risk': (b) => { calls.push(b); return [{ data: { riskProfile: { ...RISK, ...b }, pendingRiskChanges: null, appliedNow: Object.keys(b), queuedForNextSession: [] } }] } } })
     render(<App />)
-    const risk = await screen.findByRole('region', { name: 'Risk limits' })
-    expect(risk).toHaveTextContent('A session is active: stricter limits apply now; looser ones start at the next session’s open.')
-    fireEvent.change(within(risk).getByLabelText('Daily loss limit'), { target: { value: '400' } })
-    fireEvent.click(within(risk).getByRole('button', { name: 'Save limits' }))
-    await vi.waitFor(() => expect(calls[0]).toEqual({ dailyLossLimitCents: 40_000 }))
-    expect(await within(risk).findByText('Starts Tue, Dec 22 at the open: daily loss limit $400. Today’s active session remains at $250.')).toBeInTheDocument()
-    expect(await within(risk).findByText('Starts Tue, Dec 22: Daily loss limit $250 → $400')).toBeInTheDocument()
-    fireEvent.click(within(risk).getByRole('button', { name: 'Cancel change' }))
-    await vi.waitFor(() => expect(calls[1]).toEqual({ cancelPending: true }))
-    await vi.waitFor(() => expect(within(risk).queryByText(/→ \$400/)).toBeNull())
+    const risk = await screen.findByRole('region', { name: 'Risk style' })
+    expect(risk).not.toHaveTextContent(/Cooldown|Losses in a row/)
+    fireEvent.click(within(risk).getByRole('radio', { name: /Micro/ }))
+    fireEvent.click(within(risk).getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(calls[0]).toMatchObject({ riskPerTradeCents: 1_000, dailyLossLimitCents: 3_000, maxTradesPerDay: 2 }))
+    expect(await within(risk).findByText('Saved.')).toBeInTheDocument()
   })
 
   it('switching to Eastern relabels the grid without moving the session', async () => {
@@ -644,41 +634,21 @@ describe('L5 Settings and display time zone', () => {
     expect(screen.queryByText('7 AM')).toBeNull() // grid still starts at 7 AM CT = 8 AM ET
   })
 
-  it('the watchlist reorders and saves desk tickers', async () => {
-    mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings() }], 'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return [{ data: [] }] } } })
-    window.history.replaceState(null, '', '/settings/desk')
-    render(<App />)
-    const wl = await screen.findByRole('region', { name: 'Watchlist' })
-    fireEvent.click(within(wl).getByRole('button', { name: '+ NVDA' }))
-    fireEvent.click(within(wl).getByRole('button', { name: 'Move NVDA up' }))
-    fireEvent.click(within(wl).getByRole('button', { name: 'Remove SPY' }))
-    fireEvent.click(within(wl).getByRole('button', { name: 'Save watchlist' }))
-    await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['NVDA', 'QQQ'] }))
-  })
-
-  it('L7: any listed ticker can be added, and each line says what the desk can do for it', async () => {
-    const coin = { symbol: 'COIN', tier: 'expanded', morningIdeas: false, priceLevels: true, pastDaysStatus: 'unavailable', pastDaysSessions: 0, pastDaysProgressPct: 40,
-      backfill: 'warming', liveFeedSlot: 'polling', earningsChecked: false, radar: false }
+  it('Your stocks: core tickers are not listed; search adds a real ticker and saves at once', async () => {
     const watchlist = [
       { symbol: 'SPY', sortOrder: 0, hasMorningIdeas: true, capabilities: { tier: 'core', backfill: 'ready', radar: false } },
-      { symbol: 'COIN', sortOrder: 1, hasMorningIdeas: false, capabilities: coin }]
+      { symbol: 'COIN', sortOrder: 1, hasMorningIdeas: false, capabilities: { symbol: 'COIN', tier: 'expanded', backfill: 'ready', liveFeedSlot: 'polling', pastDaysStatus: 'full', earningsChecked: false, radar: false } }]
     mockApi({ routes: { 'GET /api/v2/settings': () => [{ data: settings({ watchlist }) }],
-      'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return b.symbols.includes('ARM') ? [{ error: { code: 'BACKFILL_DAILY_LIMIT', message: 'You can add 5 new stocks a day (0 left today)' } }, 429] : [{ data: [] }] } } })
+      'GET /api/v2/symbols/search': () => [{ data: [{ symbol: 'ARM', name: 'Arm Holdings', exchange: 'NASDAQ', core: false }] }],
+      'PUT /api/v2/settings/watchlist': (b) => { calls.push(b); return [{ data: [] }] } } })
     window.history.replaceState(null, '', '/settings/desk')
     render(<App />)
-    const wl = await screen.findByRole('region', { name: 'Watchlist' })
-    expect(within(wl).getByText('Core · morning ideas · full year of past days')).toBeInTheDocument()
-    expect(within(wl).getByText('Added · your own plans · Loading 1-year history · 40% · Delayed prices · every 15 s · earnings not checked')).toBeInTheDocument()
-    const input = within(wl).getByLabelText('Add a ticker')
-    fireEvent.change(input, { target: { value: 'bad ticker' } })
-    fireEvent.click(within(wl).getByRole('button', { name: 'Add' }))
-    expect(within(wl).getByText('“BAD TICKER” isn’t a ticker')).toBeInTheDocument()
-    fireEvent.change(input, { target: { value: 'arm' } })
-    fireEvent.click(within(wl).getByRole('button', { name: 'Add' }))
-    expect(within(wl).getByText('Checked when you save')).toBeInTheDocument()
-    fireEvent.click(within(wl).getByRole('button', { name: 'Save watchlist' }))
-    await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['SPY', 'COIN', 'ARM'] }))
-    expect(await within(wl).findByRole('alert')).toHaveTextContent('You can add 5 new stocks a day (0 left today)')
+    const wl = await screen.findByRole('region', { name: 'Your stocks' })
+    expect(within(wl).queryByText('SPY')).toBeNull()
+    expect(within(wl).getByText('COIN')).toBeInTheDocument()
+    fireEvent.change(within(wl).getByRole('combobox', { name: 'Add a stock' }), { target: { value: 'arm' } })
+    fireEvent.mouseDown(await within(wl).findByRole('option', { name: /ARM/ }))
+    await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['COIN', 'ARM'] }))
   })
 
   it('L9: budget bar renders on active days without duplicating readout, Alt+P opens Start Day (not while typing), Esc closes it', async () => {
