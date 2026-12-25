@@ -72,6 +72,13 @@ export function conditionLabel(p) {
   return setupName(p.setupId)
 }
 
+/** "Sell when it is up twice what you risked", from the published reward multiple (2 when not given). */
+function targetText(p) {
+  const r = Number(p?.rules?.spec?.goal?.r ?? 2)
+  const words = { 1: 'as much as', 1.5: 'one and a half times', 2: 'twice', 3: 'three times' }[r] ?? `${r} times`
+  return `Sell when it is up ${words} what you risked.`
+}
+
 /**
  * The plan as plain steps. Each step is { label, text }. Numbers only appear when they are known now.
  * riskCents sizes the share count when the buy and stop prices are known.
@@ -86,12 +93,12 @@ export function planSteps(p, day, { riskCents = null } = {}) {
     steps.push({ label: 'Then', text: 'Buy at that price.' })
     const d = num(p.rules?.spec?.stop?.distance)
     steps.push({ label: 'Stop', text: d != null ? `Sell if it falls ${usd(d)} below your buy price.` : 'Sell if it falls back under the average price.' })
-    steps.push({ label: 'Target', text: 'Sell when it is up twice what you risked.' })
+    steps.push({ label: 'Target', text: targetText(p) })
   } else if (p.setupId === 'orb' && lv.entry == null) {
     steps.push({ label: 'If', text: `${sym} trades above its first 5-minute high (known at ${clock(Date.parse(p.windowStartAt))}), ${win}.` })
     steps.push({ label: 'Then', text: 'Buy at that price.' })
     steps.push({ label: 'Stop', text: 'Sell if it falls a cent under the first 5-minute low.' })
-    steps.push({ label: 'Target', text: 'Sell when it is up twice what you risked.' })
+    steps.push({ label: 'Target', text: targetText(p) })
   } else {
     const why = p.setupId === 'pd_reclaim' ? ' (yesterday’s high)' : p.setupId === 'orb' ? ' (the first 5-minute high)' : ''
     steps.push({ label: 'If', text: `${sym} trades above ${usd(lv.entry)}${why}, ${win}.` })
@@ -138,8 +145,10 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
   if (bt?.n) {
     const avg = Number(bt.avg_r) * riskCents
     const goal = bt.goal_rate != null ? ` ${Math.round(Number(bt.goal_rate) * 100)}% reached the target.` : ''
-    lines.push({ key: 'record', label: 'Track record',
-      text: `Tested on ${bt.stock_days ?? bt.n} past days, it triggered ${bt.n} times.${goal} On average a trade made ${signedWhole(avg)} on a ${whole(riskCents)} risk.` })
+    lines.push({ key: 'record', label: 'In past tests',
+      text: `Tested on ${bt.stock_days ?? bt.n} past days, it would have triggered ${bt.n} times.${goal.replace('reached', 'would have reached')} On average a trade would have made ${signedWhole(avg)} on a ${whole(riskCents)} risk. This is history, not a forecast.` })
+  } else {
+    lines.push({ key: 'record', label: 'In past tests', text: 'No test results for this setup yet.' })
   }
   const fw = p.evidence?.forward
   if (fw?.n) {

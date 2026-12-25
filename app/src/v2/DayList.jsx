@@ -46,7 +46,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
   if (!day) empty = 'Loading…'
   else if (!day.calendar) empty = 'The market is closed this day.'
   else if (!rows.length && isPast) empty = 'No trades this day.'
-  else if (!rows.length && !day.plan?.published) empty = 'Today’s suggestions are published by 8:00 AM CT.'
+  else if (!rows.length && !day.plan?.published) empty = 'Today’s suggestions appear before the market opens.'
   else if (!rows.length) empty = 'No open suggestions left today.'
   return (
     <section className="panel day-list" aria-label="Today">

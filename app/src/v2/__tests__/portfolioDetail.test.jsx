@@ -51,3 +51,19 @@ describe('Portfolio detail', () => {
     expect(screen.getByText(/Real-money account · Not on your schedule/)).toBeInTheDocument()
   })
 })
+
+describe('Morning Breakout scheduled before 8:35', () => {
+  const pred = { id: 'p1', symbol: 'NVDA', setupId: 'orb', windowStartAt: '2026-12-28T14:35:00Z', windowEndAt: '2026-12-28T19:30:00Z', rules: { entry: null, stop: null, goal: null } }
+  const event = { id: 'ev2', kind: 'trade', symbol: 'NVDA', state: 'planned', predictionId: 'p1', title: 'NVDA · Above first 5-min high', current: { id: 'v1', entryPrice: null, stopPrice: null, goalPrice: null, sizedQty: null, windowStartAt: pred.windowStartAt, windowEndAt: pred.windowEndAt }, fills: [] }
+  it('stays conditional with no price until the range is measured', () => {
+    render(<TradeScreen item={{ kind: 'event', event }} day={{ ...day, plan: { predictions: [pred] } }} actions={{}} />)
+    expect(screen.getByText(/first 5-minute high/)).toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: 'Copy order' })).toBeNull()
+  })
+  it('shows the measured prices once 8:35 has passed', () => {
+    const resolved = { ...pred, resolved: { entry: 141.2, stop: 140.1, goal: 143.4 } }
+    render(<TradeScreen item={{ kind: 'event', event }} day={{ ...day, plan: { predictions: [resolved] } }} actions={{}} />)
+    expect(screen.getByText(/trades above \$141\.20/)).toBeInTheDocument()
+    expect(screen.getByText('Sell if it falls to $140.10.')).toBeInTheDocument()
+  })
+})

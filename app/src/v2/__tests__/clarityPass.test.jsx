@@ -236,9 +236,11 @@ describe('clarity & deduplication pass', () => {
     expect(container.querySelector('.block-pulse')).toBeInTheDocument()
   })
 
-  it('nextTradingDay advances Friday to Monday', () => {
+  it('nextTradingDay skips weekends and market holidays', () => {
     expect(nextTradingDay('2026-12-25')).toBe('2026-12-28')
     expect(nextTradingDay('2026-12-22')).toBe('2026-12-23')
+    expect(nextTradingDay('2026-12-31')).toBe('2027-01-04') // New Year's Day is a market holiday
+    expect(nextTradingDay('2027-01-15')).toBe('2027-01-19') // Martin Luther King Jr. Day
   })
 
   it('SettingsAccountPage does not repeat Ask AI usage (Billing has it)', async () => {

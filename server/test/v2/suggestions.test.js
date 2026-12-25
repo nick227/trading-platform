@@ -78,8 +78,18 @@ describe('lineage', () => {
     const by = Object.fromEntries(lines.map((l) => [l.key, l.text]))
     expect(by.numbers).toMatch(/Yesterday’s high was \$740.47/)
     expect(by.numbers).toMatch(/a quarter of SPY’s typical daily range \(\$9.64 over 20 days\)/)
-    expect(by.record).toBe('Tested on 254 past days, it triggered 214 times. 22% reached the target. On average a trade made +$2 on a $100 risk.')
+    expect(by.record).toBe('Tested on 254 past days, it would have triggered 214 times. 22% would have reached the target. On average a trade would have made +$2 on a $100 risk. This is history, not a forecast.')
     expect(by.honest).toMatch(/not shown a reliable edge/)
     expect(by.source).toMatch(/^Alpha Engine day plan, published Mon, Dec 28, 7:55 AM CT\. Plan id dp1:2026-12-28:SPY:pd_reclaim:v1\.$/)
+  })
+
+  it('every suggestion has a past-tests line, even with no evidence, and the target follows the published multiple', () => {
+    const p = { id: 'x', symbol: 'SPY', setupId: 'orb', windowStartAt: '2026-12-28T14:35:00Z', windowEndAt: '2026-12-28T19:30:00Z', rules: { spec: { goal: { r: 3 } } } }
+    const lines = lineage(p, {}, { riskCents: 10_000 })
+    expect(lines.find((l) => l.key === 'record').text).toBe('No test results for this setup yet.')
+    const steps = planSteps(p, {}).steps
+    expect(steps.find((x) => x.label === 'Target').text).toBe('Sell when it is up three times what you risked.')
+    expect(steps.find((x) => x.label === 'If').text).toMatch(/first 5-minute high/)
+    expect(steps.map((x) => x.text).join(' ')).not.toMatch(/\$\d/) // no price before the range is known
   })
 })

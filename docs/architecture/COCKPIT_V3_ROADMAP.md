@@ -38,8 +38,8 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | W2 Portfolio trade detail uses the Trade screen; remove DecisionSheet stack | F4 F8 | done | `6e02b159` |
 | W3 Live: remove illustrative path, plain context strip; Day review replaces Start Day / Close Out rituals | F5 F6 F8 | done | `4e8af69e` |
 | W4 Polling and dead requests | F7 | done | `1f6d8410` |
-| W5 Paper vs real labelling | F10 | done | (next) |
-| W6 Research integrity audit + fixes | F11 F9 | todo | |
+| W5 Paper vs real labelling | F10 | done | `724f3f2d` |
+| W6 Research integrity audit + fixes | F11 F9 | done | (next) |
 | W7 Partner audit + mocked AI tests | F12 | todo | |
 | W8 Legacy agents inventory | F13 | todo | |
 | W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | todo | |
@@ -52,3 +52,18 @@ Checked by screenshotting every route as a returning user and tracing the code.
 ## Optional enhancements (not required for this release)
 
 (filled in as found)
+
+## W6 research integrity audit (2026-12-25)
+
+| Check | Result |
+|---|---|
+| Every setup has lineage | Trade screen "Why this trade": the idea, where each number comes from, past tests, source (plan id + publish time). A setup with no test data now says "No test results for this setup yet." instead of omitting the line. |
+| Conditionals stay conditional | Cards: "Above $X" / "Above first 5-min high" / "Back above avg price". Plan steps: If / Then / Otherwise. A Morning Breakout scheduled before 8:35 shows no price and no Copy order; once the range is measured, the measured prices appear (fixed: the Trade screen used to ignore `resolved` levels for scheduled trades). |
+| Unknown prices never shown as known | No price is printed before it exists. The Holding screen used to print the last feed price as "Now" even when stale; it now says "No live price (last $X)" unless the feed is live or delayed, and labels delayed prices. |
+| History vs forecast | Past tests are written in the conditional ("would have triggered … would have made") and end "This is history, not a forecast." Live context: "$X – $Y (forecast)" and "Past: rose in N% of M similar weeks"; tooltip states the forecast's measured coverage. |
+| Reproducible statistics | All numbers come from the published SetupPrediction evidence (`backtest.n`, `stock_days`, `goal_rate`, `avg_r`) times the user's risk; nothing is computed client-side beyond that multiplication. |
+| Target wording | Was hard-coded "twice what you risked"; now follows the published reward multiple. |
+| Missing / stale / unavailable | Missing plan: "Today's suggestions appear before the market opens." (was a hard-coded "8:00 AM CT", wrong for other zones). Research offline: "Research is offline right now. Finished studies are still readable." (was "Research API unreachable … proxy mode"). |
+| Calendars, holidays, time zones | `nextTradingDay` skipped weekends only — on Dec 31 the desk would have opened New Year's Day. Now uses the XNYS calendar shared with the server (2020–2028). Times render in the user's chosen zone. |
+| Hard limits | The dead `canEnter` call and its "Done for today" / "Step back after a loss" messages were removed from manual watching (canEnter already always allowed). Automation keeps its own guard in `execution/gates.js`. |
+| Jargon | "get-out" → "stop", "goal" → "target" in server messages users see. |

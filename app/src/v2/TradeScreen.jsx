@@ -24,7 +24,9 @@ export function planOf(event, day) {
     id: pred?.id ?? event?.id, symbol: event?.symbol, setupId: pred?.setupId ?? null,
     windowStartAt: v.windowStartAt ?? pred?.windowStartAt, windowEndAt: v.windowEndAt ?? pred?.windowEndAt,
     rules: { ...(pred?.rules ?? {}), ...Object.fromEntries(Object.entries(rules).filter(([, x]) => x != null)) },
-    resolved: undefined,
+    // The trade's own prices win. A Morning Breakout scheduled before 8:35 has none yet: then the levels measured
+    // at 8:35 (pred.resolved) fill in, and until they exist the plan stays conditional.
+    resolved: rules.entry == null && pred?.resolved ? pred.resolved : undefined,
   }
 }
 
@@ -238,7 +240,10 @@ function Holding({ event, day, actions, focus }) {
   const v = event.current ?? {}
   const pos = positionOf(event.fills ?? [])
   const feed = feedFor(day, event.symbol)
-  const live = feed?.lastPrice ?? null
+  // Only a fresh price is shown as "now"; a stale one is labelled with its state, never passed off as current.
+  const fresh = feed?.state === 'LIVE' || feed?.state === 'DELAYED'
+  const live = fresh ? feed?.lastPrice ?? null : null
+  const lastSeen = !fresh && feed?.lastPrice != null ? feed.lastPrice : null
   const openQty = pos?.openQty ?? 0
   const pnlNow = pos && live != null ? Math.round((live - pos.buy) * openQty * 100) + (pos.realizedCents ?? 0) : null
   const moveStop = (confirmWiden = false) => run(async () => {
@@ -254,7 +259,7 @@ function Holding({ event, day, actions, focus }) {
     <>
       <dl className="ts-facts">
         <div><dt>You hold</dt><dd>{openQty} shares at {price(pos?.buy)}</dd></div>
-        <div><dt>Now</dt><dd className={pnlNow == null ? '' : pnlNow >= 0 ? 'up' : 'down'}>{live != null ? price(live) : 'No live price'}{pnlNow != null ? ` · ${dollars(pnlNow, { signed: true })}` : ''}</dd></div>
+        <div><dt>Now</dt><dd className={pnlNow == null ? '' : pnlNow >= 0 ? 'up' : 'down'}>{live != null ? `${price(live)}${feed.state === 'DELAYED' ? ' (delayed)' : ''}` : lastSeen != null ? `No live price (last ${price(lastSeen)})` : 'No live price'}{pnlNow != null ? ` · ${dollars(pnlNow, { signed: true })}` : ''}</dd></div>
         <div><dt>Stop</dt><dd>{price(v.stopPrice)}</dd></div>
         <div><dt>Target</dt><dd>{price(v.goalPrice)}</dd></div>
       </dl>

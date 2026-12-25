@@ -1,3 +1,4 @@
+import { isSimulationTradingDay } from '../../../server/src/execution/simulation/calendar.js'
 // Display rules (blueprint §4.6): times in CT with AM/PM, money in dollars, plain-English names.
 export const GRID_START_MIN = 7 * 60   // 7:00 AM CT
 export const GRID_END_MIN = 16 * 60    // 4:00 PM CT
@@ -68,16 +69,15 @@ export function shiftDay(session, delta) {
   return new Date(Date.parse(`${session}T12:00:00Z`) + delta * 86_400_000).toISOString().slice(0, 10)
 }
 
-/** Next weekday (Mon–Fri) after `session` for planning tomorrow's session after hours. */
+/** The next NYSE trading day after `session`: skips weekends and market holidays (XNYS calendar, 2020–2028). */
 export function nextTradingDay(session) {
   if (!session) return null
-  let next = shiftDay(session, 1)
-  let dow = new Date(`${next}T12:00:00Z`).getUTCDay()
-  while (dow === 0 || dow === 6) {
+  let next = session
+  for (let i = 0; i < 10; i += 1) {
     next = shiftDay(next, 1)
-    dow = new Date(`${next}T12:00:00Z`).getUTCDay()
+    if (isSimulationTradingDay(next)) return next
   }
-  return next
+  return null
 }
 
 /** Assign overlapping [start, end) items to side-by-side lanes. Returns items with lane and lanes. */

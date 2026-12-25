@@ -101,7 +101,7 @@ function priceLevelCards(ctx, s, f) {
       out.push(card(ctx, {
         tier: 'price_level', symbol: s.symbol, ruleId: 'level_failed_breakdown_long', headline: `${s.symbol} · Dipped below ${day} low and climbed back`,
         whyLines: [{ text: `Fell to ${price(probeLow)}, under ${day} low of ${price(L)}, then a 1-minute bar closed back above it.`, source: minute },
-          { text: `Buy above that bar’s high, ${price(entry)}; get-out just under the dip.`, source: 'Rule' }],
+          { text: `Buy above that bar’s high, ${price(entry)}; stop just under the dip.`, source: 'Rule' }],
         window: w, levels: twoToOne(entry, probeLow - 0.05), evidence: { status: 'level_only', summary: 'No test record — price level only.' },
       }))
     } else if (w) {
@@ -147,7 +147,7 @@ function priceLevelCards(ctx, s, f) {
       out.push(card(ctx, {
         tier: 'price_level', symbol: s.symbol, ruleId: 'level_gap_down_fill', headline: `${s.symbol} · Gap-down fill toward ${day} close, ${price(C)}`,
         whyLines: [{ text: `Opened ${price(f.open)}, ${(Math.abs(gap) * 100).toFixed(1)}% under ${day} close of ${price(C)}.`, source: minute },
-          { text: `Buy above the first 15-minute high (${price(f.first15.high)}); get-out at its low; goal ${day} close.`, source: 'Rule' }],
+          { text: `Buy above the first 15-minute high (${price(f.first15.high)}); stop at its low; sell by ${day} close.`, source: 'Rule' }],
         window: w, levels: { entryPrice: r2(f.first15.high), stopPrice: r2(f.first15.low), goalPrice: r2(C) },
         evidence: { status: 'level_only', summary: 'No test record — price level only.' },
       }))
@@ -239,7 +239,7 @@ function longShotCards(ctx, bySym) {
       if (w && lag.typical > 0) {
         const fact = `${lead.symbol} ${pct1(change(lead))}, ${lag.symbol} ${pct1(change(lag))} since ${previousDayName(ctx.session, ctx.previousSession)} close.`
         out.push(card(ctx, { tier: 'long_shot', symbol: lag.symbol, ruleId: 'spec_index_divergence', headline: `${lag.symbol} · Trailing ${lead.symbol} by ${(Math.abs(a - b) * 100).toFixed(1)}% this morning`,
-          whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a new high of the day; get-out a quarter of a typical day below.', source: 'Rule' }],
+          whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a new high of the day; stop a quarter of a typical day below.', source: 'Rule' }],
           window: w, levels: pushHigh(lag), evidence: ev(fact) }))
       }
     }
@@ -256,7 +256,7 @@ function longShotCards(ctx, bySym) {
         if (!w) continue
         const fact = `${lead.symbol} ${pct1(cl)} today; ${lag.symbol} ${pct1(cg)}.`
         out.push(card(ctx, { tier: 'long_shot', symbol: lag.symbol, ruleId: 'spec_peer_catchup', headline: `${lag.symbol} · Peer ${lead.symbol} moved ${pct1(cl)}; ${lag.symbol} still quiet`,
-          whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a new high of the day; get-out a quarter of a typical day below.', source: 'Rule' }],
+          whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a new high of the day; stop a quarter of a typical day below.', source: 'Rule' }],
           window: w, levels: pushHigh(lag), evidence: ev(fact) }))
       }
     }
@@ -271,7 +271,7 @@ function longShotCards(ctx, bySym) {
       if (!w) continue
       const fact = `Last price ${price(p)}, ${price(round - p)} under ${price(round)}.`
       out.push(card(ctx, { tier: 'long_shot', symbol: s.symbol, ruleId: 'spec_round_number', headline: `${s.symbol} · Just below round mark ${price(round)}`,
-        whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a trade at the round mark; get-out a quarter of a typical day below.', source: 'Rule' }],
+        whyLines: [{ text: fact, source: 'Live prices (IEX)' }, { text: 'Buy a trade at the round mark; stop a quarter of a typical day below.', source: 'Rule' }],
         window: w, levels: twoToOne(round, round - s.typical / 4), evidence: ev(fact) }))
     }
   }
@@ -371,7 +371,7 @@ export function fillTray(cards) {
 /** Chase check at promotion, only on a LIVE price. */
 export function chaseCheck({ feedState, livePrice, entryPrice, stopPrice, goalPrice, riskCents }) {
   if (feedState !== 'LIVE' || livePrice == null) return null
-  if (livePrice <= stopPrice) return { chased: false, alreadyBroken: true, livePrice, message: 'Price is already at or below your get-out price — review before watching.' }
+  if (livePrice <= stopPrice) return { chased: false, alreadyBroken: true, livePrice, message: 'Price is already at or below your stop price. Check the plan before watching.' }
   if (livePrice <= entryPrice) return { chased: false, alreadyBroken: false, livePrice }
   const plannedRR = (goalPrice - entryPrice) / (entryPrice - stopPrice)
   const liveRR = Math.max(0, (goalPrice - livePrice) / (livePrice - stopPrice))

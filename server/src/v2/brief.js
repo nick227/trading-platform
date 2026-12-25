@@ -135,7 +135,7 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
       add('extended_entry', 'watch', `The buy price is ${price(entry - prevClose)} above ${prevName} close — ${pct((entry - prevClose) / typical)} of a typical day already used.`, 'measured')
     }
     if (entry != null && stop != null && entry > stop && (entry - stop) / typical < CAUTION_RULES.tightStop) {
-      add('tight_stop', 'watch', `The get-out is only ${price(entry - stop)} below the buy — ${pct((entry - stop) / typical)} of a typical day, so ordinary wiggles can reach it.`, 'measured')
+      add('tight_stop', 'watch', `The stop is only ${price(entry - stop)} below the buy — ${pct((entry - stop) / typical)} of a typical day, so ordinary wiggles can reach it.`, 'measured')
     }
     const open = n(day?.opens?.[symbol])
     if (open != null && prevClose != null && Math.abs(open - prevClose) / typical > CAUTION_RULES.gap) {

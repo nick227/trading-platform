@@ -132,7 +132,7 @@ export function tradeLine(rv, after = null) {
   const parts = [`${rv.symbol} ${rv.closed ? signed(rv.pnlCents) : 'still open'}`]
   const s = rv.slippage
   if (s.entry && s.entry.perShare !== 0) parts.push(`entry ${s.entry.perShare > 0 ? 'cost' : 'saved'} ${usd(Math.abs(s.entry.perShare))}/share`)
-  if (rv.closed) parts.push(s.exitKind === 'stop' ? 'exit at get-out' : s.exitKind === 'goal' ? 'exit at goal' : 'exit by hand')
+  if (rv.closed) parts.push(s.exitKind === 'stop' ? 'sold at the stop' : s.exitKind === 'goal' ? 'sold at the target' : 'exit by hand')
   if (after?.high && after.high.perShare > 0) parts.push(`ran ${usd(after.high.perShare)} more within ${after.minutes} min after you sold`)
   else if (after?.low && after.low.perShare < 0) parts.push(`fell ${usd(Math.abs(after.low.perShare))} within ${after.minutes} min after you sold`)
   return parts.join(' · ')

@@ -44,7 +44,7 @@ describe('Case against (measured, deterministic)', () => {
     const by = Object.fromEntries(c.map((x) => [x.key, x.text]))
     expect(by.goal_stretch).toBe('The goal needs a $4.80 rise after buying — 66% of NVDA’s typical day ($7.28 high-to-low over 20 sessions).')
     expect(by.extended_entry).toBe('The buy price is $3.70 above Friday’s close — 51% of a typical day already used.')
-    expect(by.tight_stop).toBe('The get-out is only $0.80 below the buy — 11% of a typical day, so ordinary wiggles can reach it.')
+    expect(by.tight_stop).toBe('The stop is only $0.80 below the buy — 11% of a typical day, so ordinary wiggles can reach it.')
     expect(by.gap).toMatch(/^NVDA opened \$4\.20 above Friday’s close \(58% of a typical day\)/)
     expect(CAUTION_RULES.goalStretch).toBe(0.6)
   })

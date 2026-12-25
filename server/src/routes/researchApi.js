@@ -26,7 +26,7 @@ async function proxy(request, reply, path, { method = request.method, upload = f
       return reply.code(503).send({
         error: 'Research service unavailable',
         service: { mode: 'proxy', worker: 'offline',
-          message: 'The local Research API is unreachable. Completed examples need that service in proxy mode.' }
+          message: 'Research is offline right now. Finished studies are still readable; new ones will run when it is back.' }
       })
     }
     return send(reply, error)

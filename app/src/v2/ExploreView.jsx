@@ -372,7 +372,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
     return parts
   }, [activeDataset, detail, preview.totalCount])
 
-  const offlineBanner = service?.worker === 'offline' ? (service.message || 'Research worker is offline. Available examples remain readable.') : null
+  const offlineBanner = service?.worker === 'offline' ? (service.message || 'Research is offline right now. Finished studies are still readable.') : null
 
   return (
     <div className="explore-wrap">

@@ -114,14 +114,14 @@ export async function undoLastFill(prisma, { userId, eventId }) {
  */
 export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
   const { event, current } = await ownedEvent(prisma, userId, eventId)
-  if (event.state !== 'in_trade' || !current) throw new EventError('The get-out can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
+  if (event.state !== 'in_trade' || !current) throw new EventError('The stop can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
   const stop = Math.round(Number(stopPrice) * 100) / 100
-  if (!Number.isFinite(stop) || stop <= 0) throw new EventError('Enter a get-out price', 'BAD_STOP')
+  if (!Number.isFinite(stop) || stop <= 0) throw new EventError('Enter a stop price', 'BAD_STOP')
   const goal = current.goalPrice == null ? null : Number(current.goalPrice)
-  if (goal != null && stop >= goal) throw new EventError('The get-out has to stay below the goal', 'BAD_STOP')
+  if (goal != null && stop >= goal) throw new EventError('The stop has to stay below the target', 'BAD_STOP')
   // An unplanned broker trade starts with no get-out: the first one set is its planned risk.
   const was = current.stopPrice == null ? null : Number(current.stopPrice)
-  if (stop === was) throw new EventError('That’s already your get-out', 'NO_CHANGE')
+  if (stop === was) throw new EventError('That’s already your stop', 'NO_CHANGE')
   const { open } = tradesFromFills(await prisma.tradeFill.findMany({ where: { eventId, supersededById: null } }))
   if (!open.length) throw new EventError('Record the buy first', 'NOT_IN', 409)
   const lossCents = Math.max(0, cents((open[0].buy - stop) * open[0].qty))

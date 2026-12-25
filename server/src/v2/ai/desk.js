@@ -169,7 +169,7 @@ export function proposalProblem(p, { day, open }) {
   const r = day?.risk ?? {}
   if (r.locked || r.tradesLeft === 0) return 'no trades are left today'
   const entry = p.entry ?? idea.entry; const stop = p.stop ?? idea.stop; const goal = p.goal ?? idea.goal
-  if (entry == null || stop == null) return 'the buy and get-out prices aren’t known yet'
+  if (entry == null || stop == null) return 'the buy and stop prices aren’t known yet'
   const s = sizeLong({ entry, stop, goal, riskCents: r.riskPerTradeCents ?? 10_000 })
   if (!s.ok) return `it doesn’t size (${s.reasons.join(', ').toLowerCase()})`
   if (s.riskCents > (r.riskPerTradeCents ?? 10_000)) return 'it risks more than one trade’s limit'

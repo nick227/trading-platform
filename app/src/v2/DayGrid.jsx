@@ -200,7 +200,7 @@ export function DayGrid({
   else if (day && blocks.length === 0) {
     notice = day.session < day.today
       ? `No trades on ${longDate(day.session)}.`
-      : day.plan?.published ? 'No open suggestions left today. Click any hour to add your own trade.' : 'Today’s suggestions are published by 8:00 AM CT. Click any hour to add your own trade.'
+      : day.plan?.published ? 'No open suggestions left today. Click any hour to add your own trade.' : 'Today’s suggestions appear before the market opens. Click any hour to add your own trade.'
   }
 
   return (
