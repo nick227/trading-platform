@@ -71,7 +71,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
     await prisma.aiStance.create({ data: { userId, session, ideaId: u.idea_id, symbol: u.symbol, stance: u.stance, previous: u.from ?? null,
       reasons: u.reasons, condition: u.condition ?? null, cause: u.cause ?? null, turnId: saved.id } })
   }
-  return { turn: { id: saved.id, action, selectedId, message: text, reply: turn.reply, at: saved.createdAt }, stances: await currentStances(prisma, { userId, session }), usage: await deps.governor.usage() }
+  return { turn: { id: saved.id, action, selectedId, message: text, reply: turn.reply, at: saved.createdAt }, stances: await currentStances(prisma, { userId, session }) }
 }
 
 let barsFetcher

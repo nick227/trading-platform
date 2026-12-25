@@ -1338,3 +1338,9 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .dr-trade-head:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
 .dr-trade-head .up { color: var(--emerald); } .dr-trade-head .down { color: var(--coral); }
 .dr-facts { gap: 2px; font-size: 13px; color: var(--muted); }
+
+/* Phones: the Today list (or the open Trade screen) comes before the hour grid, which is too narrow to read first. */
+@media (max-width: 640px) {
+  .app.view-schedule .right { order: 0; }
+  .app.view-schedule .center { height: 60vh; }
+}

@@ -429,7 +429,7 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
         setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'I don’t have an answer for that yet. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
         setText('')
       }}>
-        <input placeholder={enabled ? 'Ask or paste news…' : 'Type a question, or pick one above.'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
+        <input placeholder={enabled ? 'Ask or paste news…' : 'Ask a question'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
         <button type="submit" className="btn ghost" disabled={Boolean(sending) || !text.trim()} aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.5 8h10.5M9 4l4 4-4 4" />

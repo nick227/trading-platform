@@ -85,18 +85,6 @@ function initialValuesFrom(initial, symbols, defaultSymbol) {
       goalPrice: lv.goal != null ? String(Number(lv.goal)) : '',
     }
   }
-  if (initial?.kind === 'card' && initial.card) {
-    const c = initial.card
-    const lv = c.levels ?? {}
-    return {
-      symbol: c.symbol || fallbackSym,
-      title: c.tier === 'tested' ? '' : String(c.headline ?? '').replace(`${c.symbol} · `, '').slice(0, 80),
-      thesis: (c.whyLines ?? []).map((w) => w.text).join(' ').slice(0, 500),
-      entryPrice: lv.entryPrice != null ? String(Number(lv.entryPrice)) : '',
-      stopPrice: lv.stopPrice != null ? String(Number(lv.stopPrice)) : '',
-      goalPrice: lv.goalPrice != null ? String(Number(lv.goalPrice)) : '',
-    }
-  }
   if ((initial?.kind === 'draft' || initial?.kind === 'duplicate') && initial.event) {
     const e = initial.event
     const v = e.current ?? {}
@@ -131,7 +119,7 @@ export function PlanTradeModal({
 }) {
   const kind = initial?.kind ?? null
   const isIdeaMode = initial?.mode === 'idea' && !kind
-  const isSystemFork = kind === 'prediction' || kind === 'card'
+  const isSystemFork = kind === 'prediction'
   const isDraftEdit = kind === 'draft'
   const isDuplicate = kind === 'duplicate'
   const todayStr = day?.today ?? day?.session ?? ''
@@ -140,7 +128,6 @@ export function PlanTradeModal({
   const initialSession = (() => {
     if (isDuplicate && initial.targetSession) return initial.targetSession
     if (kind === 'prediction' && initial.prediction?.session) return initial.prediction.session
-    if (kind === 'card' && initial.card?.session) return initial.card.session
     if (initialStartMin == null && !isDraftEdit && !isIdeaMode && day?.session === todayStr && day && !day.marketOpen && tomorrowStr) {
       return tomorrowStr
     }
@@ -153,9 +140,6 @@ export function PlanTradeModal({
     }
     if (kind === 'prediction' && initial.prediction?.windowStartAt && initial.prediction?.windowEndAt) {
       return { start: isoToClockInput(initial.prediction.windowStartAt), end: isoToClockInput(initial.prediction.windowEndAt) }
-    }
-    if (kind === 'card' && initial.card?.suggestedWindow?.startAt && initial.card?.suggestedWindow?.endAt) {
-      return { start: isoToClockInput(initial.card.suggestedWindow.startAt), end: isoToClockInput(initial.card.suggestedWindow.endAt) }
     }
     if ((isDraftEdit || isDuplicate) && initial.event?.current?.windowStartAt && initial.event?.current?.windowEndAt) {
       return { start: isoToClockInput(initial.event.current.windowStartAt), end: isoToClockInput(initial.event.current.windowEndAt) }
@@ -187,9 +171,7 @@ export function PlanTradeModal({
     else firstInputRef.current?.focus?.()
   }, [initial?.focusLevels])
 
-  const riskCents = initial?.kind === 'card' && initial.card?.practiceOnly
-    ? Math.min(initial.card.riskCapCents ?? 2500, day?.risk?.riskPerTradeCents ?? 10_000)
-    : (day?.risk?.riskPerTradeCents ?? 10_000)
+  const riskCents = day?.risk?.riskPerTradeCents ?? 10_000
   const entry = v.entryPrice === '' ? null : Number(v.entryPrice)
   const stop = v.stopPrice === '' ? null : Number(v.stopPrice)
   const goal = v.goalPrice === '' ? null : Number(v.goalPrice)

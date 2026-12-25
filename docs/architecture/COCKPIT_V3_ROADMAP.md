@@ -41,8 +41,8 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | W5 Paper vs real labelling | F10 | done | `724f3f2d` |
 | W6 Research integrity audit + fixes | F11 F9 | done | `9c384825` |
 | W7 Partner audit + mocked AI tests | F12 | done | `75fd575a` |
-| W8 Legacy agents inventory ([LEGACY_AGENTS_INVENTORY.md](LEGACY_AGENTS_INVENTORY.md)) | F13 | done | (next) |
-| W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | todo | |
+| W8 Legacy agents inventory ([LEGACY_AGENTS_INVENTORY.md](LEGACY_AGENTS_INVENTORY.md)) | F13 | done | `43084e64` |
+| W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | done | (next) |
 | W10 Full journey UAT (new + returning user), fix what it finds | F14 | todo | |
 
 ## Blocked / external
@@ -83,3 +83,12 @@ Checked by screenshotting every route as a returning user and tracing the code.
 - New mocked test: a failed AI turn shows the server's message and keeps the typed question.
 
 **Not changed.** Production AI stays off (`V2_AI_ENABLED` unset). No live model calls were made; all AI tests use injected mock models.
+
+## W9 quality pass (2026-12-25)
+
+- **Auth / isolation.** All 62 `/api/v2` handlers sit behind `secured` + `requireVerified`; every handler that reads or writes user data passes `userId(request)`. Unscoped handlers are shared market data only (symbols, chart, backdrop, market context).
+- **Leak fixed.** `/v2/ai/usage` returned the app-wide AI spend and budget to every user; it now returns only `enabled` and `model`. The AI turn response no longer carries it either.
+- **Dead code removed.** Idea Lab tray: `GET /v2/ideas/tray`, `POST /v2/ideas/tray/:cardId/promote`, `loadTray` / `promoteCard` / `trayContext`, the client `promote` action, the `idea_card` drop branch and the `card` kind in the Your own trade form. Nothing produced those payloads since W2. The pure `ideaLab.js` stays because the watchlist backfill counts history sessions with it. Disabled order-routing radios removed from the form (W5). Reachability check: every app module is reachable from `main.jsx`.
+- **Responsive.** Grid cards show the stock on line one and the condition on line two, so four lanes stay readable. On phones the Today list (or the open Trade screen) comes before the hour grid.
+- **A11y.** Every grid card has a full accessible name (stock · condition · time · state). Partner input placeholder shortened so it is not cut off.
+- **Polling / background.** See W4. Worker loops: heartbeat 5 s (feeds production health checks; one upsert), stream allocation 30 s (one demand query), draft sweep once per session. Broker sync and SHADOW execution are gated by env flags. Nothing new was added.

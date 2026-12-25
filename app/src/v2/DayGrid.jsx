@@ -442,7 +442,7 @@ export function DayGrid({
                   type="button"
                   draggable={isDraggable}
                   title={isDraggable ? 'Click to open · Drag to move · Drag edges to resize' : (isWatching ? 'Waiting to buy' : undefined)}
-                  aria-label={b.badge && b.lanes > 2 ? `${b.title} · ${b.badge}` : undefined}
+                  aria-label={[b.title, b.sync?.text, ...(b.parts ?? []).map((p) => p.text), b.stamp?.text ?? b.badge].filter(Boolean).join(' · ')}
                   className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
                   style={{ top: y(b.start), height: cardPx(b),
                     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
@@ -460,13 +460,26 @@ export function DayGrid({
                 >
                   <span className={`bdot ${b.kind === 'watching' || b.kind === 'in_trade' ? 'filled' : ''}`} />
                   <span className="btext">
-                    <strong data-focus="why">{b.title}</strong>
-                    {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
-                    {b.parts?.length > 0 && (
-                      <small>{b.parts.map((p, i) => (
-                        <span key={p.key}>{i > 0 && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>
-                      ))}</small>
-                    )}
+                    {/* "NVDA · Above $143.58": the stock on the first line, the condition under it, so narrow lanes stay readable. */}
+                    {(() => {
+                      const cut = String(b.title ?? '').indexOf(' · ')
+                      const head = cut > 0 ? b.title.slice(0, cut) : b.title
+                      const rest = cut > 0 ? b.title.slice(cut + 3) : null
+                      return (
+                        <>
+                          <strong data-focus="why" title={b.title}>{head}</strong>
+                          {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
+                          {(rest || b.parts?.length > 0) && (
+                            <small>
+                              {rest && <span className="part">{rest}</span>}
+                              {(b.parts ?? []).map((p, i) => (
+                                <span key={p.key}>{(i > 0 || rest) && ' · '}<span data-focus={p.key} className={`part${p.tone ? ` tone-${p.tone}` : ''}`}>{p.text}</span></span>
+                              ))}
+                            </small>
+                          )}
+                        </>
+                      )
+                    })()}
                   </span>
                   {b.stamp
                     ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>

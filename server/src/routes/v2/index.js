@@ -4,7 +4,7 @@ import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../.
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
-import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
+import { defaultSymbolDeps } from '../../v2/ideaLabService.js'
 import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist } from '../../v2/settings.js'
@@ -265,14 +265,6 @@ export default async function v2Routes(fastify) {
     } catch (err) { return fail(reply, err) }
   })
 
-  // Idea Lab (L6): generated tray cards for a session, and promotion onto the grid (re-derived server-side).
-  fastify.get('/ideas/tray', async (request, reply) => {
-    try { return { data: await loadTray(prisma, { userId: userId(request), session: parseSession(request.query?.session), fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
-  })
-  fastify.post('/ideas/tray/:cardId/promote', async (request, reply) => {
-    try { return { data: await promoteCard(prisma, { userId: userId(request), cardId: request.params.cardId, body: request.body ?? {}, fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
-  })
-
   // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.
   fastify.get('/settings', async (request, reply) => {
     try { return { data: await loadSettings(prisma, { userId: userId(request), deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
@@ -332,7 +324,8 @@ export default async function v2Routes(fastify) {
   const aiFail = (reply, err) => (err?.statusCode && err.statusCode < 600
     ? reply.code(err.statusCode).send({ error: { code: err.code ?? 'AI_ERROR', message: err.message } })
     : fail(reply, err))
-  fastify.get('/ai/usage', async () => ({ data: { enabled: process.env.V2_AI_ENABLED === 'true', model: governor.model, ...(await governor.usage()) } }))
+  // Only what the desk needs: whether Partner AI is on and which model. App-wide spend is not every user's business.
+  fastify.get('/ai/usage', async () => ({ data: { enabled: process.env.V2_AI_ENABLED === 'true', model: governor.model } }))
   fastify.get('/ai/thread', async (request, reply) => {
     try {
       return { data: await thread(prisma, { userId: userId(request), session: parseSession(request.query?.session) }) }

@@ -330,11 +330,6 @@ export function CalendarApp() {
       await postV2(`/v2/events/${eventId}/state`, { state: 'unscheduled' })
       await reloadAll(); setSelected(null)
     },
-    async promote(cardId, body) {
-      const r = await postV2(`/v2/ideas/tray/${encodeURIComponent(cardId)}/promote`, body)
-      await reloadAll()
-      return r
-    },
     async restore(eventId) {
       await postV2(`/v2/events/${eventId}/restore`, {})
       await reloadAll()
@@ -553,8 +548,6 @@ export function CalendarApp() {
           windowEndAt,
         })
         await reloadAll()
-      } else if (payload.kind === 'idea_card' && payload.card?.id) {
-        r = await actions.promote(payload.card.id, { session, windowStartAt, windowEndAt })
       } else if (payload.kind === 'idea_draft' && payload.event?.id) {
         r = await actions.schedule(payload.event.id, { windowStartAt, windowEndAt })
       }
@@ -916,17 +909,6 @@ export function CalendarApp() {
                 thesis: body.thesis,
               })
               await reloadAll()
-            } else if (meta?.kind === 'card' && meta.initial?.card?.id) {
-              r = await actions.promote(meta.initial.card.id, {
-                session: body.session,
-                entryPrice: body.entryPrice,
-                stopPrice: body.stopPrice,
-                goalPrice: body.goalPrice,
-                windowStartAt: body.windowStartAt,
-                windowEndAt: body.windowEndAt,
-                title: body.title,
-                thesis: body.thesis,
-              })
             } else if (meta?.kind === 'draft' && meta.initial?.event?.id) {
               r = await actions.schedule(meta.initial.event.id, {
                 entryPrice: body.entryPrice,

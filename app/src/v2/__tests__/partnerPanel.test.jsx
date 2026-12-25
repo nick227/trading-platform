@@ -417,6 +417,6 @@ describe('Partner review fixes', () => {
   it('the input placeholder invites typing while AI is off', async () => {
     api([])
     render(<PartnerPanel session="2026-12-21" />)
-    expect(await screen.findByPlaceholderText('Type a question, or pick one above.')).toBeInTheDocument()
+    expect(await screen.findByPlaceholderText('Ask a question')).toBeInTheDocument()
   })
 })

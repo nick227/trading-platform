@@ -131,7 +131,7 @@ describe('v2 calendar shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
     // AI off: no AI starters and no notice about it; the common questions still work.
-    expect(screen.getByPlaceholderText('Type a question, or pick one above.')).toBeEnabled()
+    expect(screen.getByPlaceholderText('Ask a question')).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Review today’s plan' })).toBeNull()
     expect(screen.getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
     expect(screen.getByRole('region', { name: 'Partner' })).not.toHaveTextContent(/never trades|AI is off|this month|Today’s limits/)
