@@ -42,16 +42,47 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | W6 Research integrity audit + fixes | F11 F9 | done | `9c384825` |
 | W7 Partner audit + mocked AI tests | F12 | done | `75fd575a` |
 | W8 Legacy agents inventory ([LEGACY_AGENTS_INVENTORY.md](LEGACY_AGENTS_INVENTORY.md)) | F13 | done | `43084e64` |
-| W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | done | (next) |
-| W10 Full journey UAT (new + returning user), fix what it finds | F14 | todo | |
+| W9 Quality pass: auth, isolation, responsive, a11y, dead routes | F15 | done | `b270df20` |
+| W10 Full journey UAT (new + returning user), fix what it finds | F14 | done | `f061ef6f` `e32b1cd1` `b1af54a8` |
 
 ## Blocked / external
 
-(none yet)
+| Item | Why blocked | What unblocks it |
+|---|---|---|
+| Full buy → sell → check-in walk-through in a browser on real data | Today is a market holiday and the next session (Mon 12-28) is in the future, so fills can't be recorded yet. Covered by automated tests (CalendarApp "records the buy and the sale…", fills integration tests). | UAT during Monday's session. |
+| Partner AI answers in a browser | Production AI stays off by instruction; no paid API calls were made. Mocked-model tests cover replies, refusals and failure. | Owner decision to set `V2_AI_ENABLED` and a budget. |
+| Schwab real-money read sync | Schwab commercial sign-in not approved; the desk says "Not available yet". | Schwab app approval + env. |
+| Push alerts | VAPID keys not set; the section is hidden until it is. | Set push env. |
+| Invite / password emails | Email env unset (since 12-22). | Email provider env. |
+| Explore studies locally | Research worker is not running locally; the page says so once. | Run the research service. |
 
 ## Optional enhancements (not required for this release)
 
-(filled in as found)
+- Agents as simulation-only plan generators (design in [LEGACY_AGENTS_INVENTORY.md](LEGACY_AGENTS_INVENTORY.md)).
+- Delete the legacy persona / bot-engine code once a v2 agent exists (one execution path).
+- Move the watchlist history helpers out of `ideaLabService.js` into a `symbolHistory.js` (naming only).
+- Phone top bar takes three rows; a compact menu would save space.
+- Partner "Review my week" is an AI prompt; a written weekly summary could exist with AI off.
+
+## W10 journey UAT (2026-12-25)
+
+Driven with Playwright against the local stack (API :3001, Vite :5173, real 12-28 plan), desktop 1440 and phone 390. A fresh account was created each run.
+
+| Step | Result |
+|---|---|
+| Sign up → Risk style → Your stocks (search COIN, PLTR; junk ticker refused) → Welcome → Start now | Works; one button on Welcome. |
+| First cockpit | Real Mon 12-28 suggestions on the grid and in the list; "market closed, showing Mon" note; no sample data. |
+| Suggestion → Trade screen → Add to schedule | Works; toast with Undo; status reads Scheduled. |
+| Not today | Asks why (News / Choppy market / Too late / Other). |
+| Suggested count | **Fixed:** scheduling used to refill suggestions past "3 a day"; now counts scheduled trades. |
+| Terms | **Fixed:** Trade screen said "Waiting to buy" while the list said "Scheduled"; Live strip said Watching / In trade. Now Scheduled / Waiting to buy / Holding everywhere. |
+| List rows | **Fixed:** scheduled rows now say what they wait for ("Scheduled · Above $683.50"); other setups are no longer tagged "Suggested". |
+| Live | **Fixed:** plan strip had Watch / Pause / I bought / I sold duplicating the Trade screen → one "Open trade"; context strip showed "—" cells and cut-off text → only facts it has. |
+| Phone | **Fixed:** grid lanes unreadable → list first; opened Trade screen was below the list and clipped → first and full height. |
+| Portfolio, Settings (Risk style, Your stocks, Alerts, Account, Broker, Billing) | Same dark shell. **Fixed:** Billing showed an AI spend meter while AI is off; Alerts showed an empty "Push" section. |
+| News | **Fixed:** "the usual $1 PM $CT statement" (JSX template bug) → "1:00 PM CT". |
+| Explore | **Fixed:** offline message shown three times → once. |
+
 
 ## W6 research integrity audit (2026-12-25)
 
