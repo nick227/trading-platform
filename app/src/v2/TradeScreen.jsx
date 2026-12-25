@@ -8,7 +8,7 @@ import { useMemo, useState } from 'react'
 import { planSteps, lineage } from '../../../server/src/v2/suggestions.js'
 import { orderTicket, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
-import { dollars, longDate, price, setupName } from './format.js'
+import { dollars, longDate, price, setupName, ctTime, zoneLabel } from './format.js'
 import { useAction } from './actionsUi.jsx'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
@@ -198,6 +198,38 @@ function Waiting({ event, day, actions, focus }) {
   )
 }
 
+/** Every buy and sell on this trade, newest last, and a way to take back the last one you typed in. */
+function Fills({ event, actions }) {
+  const [confirming, setConfirming] = useState(false)
+  const { busy, error, run } = useAction()
+  const fills = [...(event.fills ?? [])].sort((a, b) => String(a.filledAt).localeCompare(String(b.filledAt)))
+  if (!fills.length) return null
+  const last = fills[fills.length - 1]
+  const canUndo = last.source !== 'broker' && Boolean(actions?.undoFill)
+  return (
+    <section className="ts-fills-wrap" aria-label="Buys and sells">
+      <ul className="ts-fills tabular-nums">
+        {fills.map((f) => (
+          <li key={f.id}>
+            {f.side === 'buy' ? 'Bought' : 'Sold'} {Number(f.qty)} at {price(f.price)}
+            <span className="muted small"> · {ctTime(f.filledAt)} {zoneLabel()} · {f.source === 'broker' ? 'from your broker' : 'entered by you'}</span>
+          </li>
+        ))}
+      </ul>
+      {canUndo && (confirming ? (
+        <div className="ts-actions">
+          <span className="small">Remove “{last.side === 'buy' ? 'Bought' : 'Sold'} {Number(last.qty)} at {price(last.price)}”?</span>
+          <button type="button" className="btn outline small" disabled={busy} onClick={() => run(async () => { await actions.undoFill(event.id); setConfirming(false) })}>Remove it</button>
+          <button type="button" className="btn ghost small" onClick={() => setConfirming(false)}>Keep</button>
+        </div>
+      ) : (
+        <button type="button" className="btn ghost small" onClick={() => setConfirming(true)}>Undo last entry</button>
+      ))}
+      {error && <p className="error small" role="alert">{error}</p>}
+    </section>
+  )
+}
+
 function Holding({ event, day, actions, focus }) {
   const [mode, setMode] = useState(focus === 'trade' ? 'sell' : null) // null | 'sell' | 'stop'
   const [stop, setStop] = useState('')
@@ -226,6 +258,7 @@ function Holding({ event, day, actions, focus }) {
         <div><dt>Stop</dt><dd>{price(v.stopPrice)}</dd></div>
         <div><dt>Target</dt><dd>{price(v.goalPrice)}</dd></div>
       </dl>
+      {mode == null && <Fills event={event} actions={actions} />}
       {mode === 'sell' && (
         <FillForm label="Sale" side="sell" defaultPrice={live} defaultQty={openQty} maxQty={openQty}
           onSubmit={async (b) => { await actions.fill(event.id, b); setMode(null) }} onCancel={() => setMode(null)} />
@@ -272,6 +305,7 @@ function Closed({ event, actions }) {
           <span className="ts-result-sub"> · bought {pos.qty} at {price(pos.buy)}, sold at {price(pos.avgSell)}</span>
         </p>
       ) : <p className="ts-status">This trade closed without a buy.</p>}
+      <Fills event={event} actions={actions} />
       {editing ? (
         <section className="ts-task" aria-label="Did you follow the plan?">
           <h3 className="ts-question">Did you follow the plan?</h3>

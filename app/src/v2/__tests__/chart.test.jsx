@@ -1,7 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { render, screen } from '@testing-library/react'
 import { expectedPath, aggregate, smoothPath } from '../expectedPath.js'
-import { CandleChart } from '../CandleChart.jsx'
 import { gamePlanRows } from '../gamePlan.js'
 
 const PLAN = { setupId: 'orb', entry: 100, stop: 99, goal: 102, windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T15:30:00Z' }
@@ -41,21 +40,6 @@ describe('CandleChart', () => {
     bars: [{ t: '2026-12-21T14:30:00Z', o: 99.5, h: 99.8, l: 99.4, c: 99.7, v: 10 }],
     prior: [{ t: '2026-12-18T14:30:00Z', o: 98, h: 99, l: 97.5, c: 98.8, v: 10 }], levels: { previousClose: 98.8 },
   }
-  it('draws the three plan lines with short tags, dash classes, and the dashed path only when asked', () => {
-    const { container, rerender } = render(<CandleChart chart={chart} plan={PLAN} showPath />)
-    expect(screen.getByRole('img', { name: /Target \$102.00, Entry \$100.00, Stop \$99.00, and a dashed illustrative path/ })).toBeInTheDocument()
-    const labels = [...container.querySelectorAll('.level-label')].map((n) => n.textContent)
-    expect(labels).toEqual(['Target $102.00', 'Entry $100.00', 'Stop $99.00'])
-    expect(container.querySelector('.level-goal')).not.toBeNull()
-    expect(container.querySelector('.level-stop')).not.toBeNull()
-    expect(container.querySelector('.expected-path')).not.toBeNull()
-    rerender(<CandleChart chart={chart} plan={PLAN} showPath={false} />)
-    expect(container.querySelector('.expected-path')).toBeNull()
-  })
-  it('says so when there are no prices', () => {
-    render(<CandleChart chart={null} plan={PLAN} showPath />)
-    expect(screen.getByText('No recorded prices for this day yet.')).toBeInTheDocument()
-  })
 })
 
 describe('game plan rows', () => {

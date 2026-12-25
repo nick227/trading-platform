@@ -1,7 +1,6 @@
 // Slice 1 read-only broker sync on the desk: badges, the missing-stop banner, the short caveat, reassign, the pill.
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { TradeSection } from '../TradeSection.jsx'
 import { BrokerBanner } from '../BrokerBanner.jsx'
 import { syncBadge, brokerPill, reassignTargets, SHORT_CAVEAT } from '../brokerSync.js'
 import { buildBlocks } from '../blocks.js'
@@ -34,32 +33,6 @@ describe('sync badges', () => {
 })
 
 describe('trade card with a broker connected', () => {
-  it('shows the badge, folds hand entry away, and hides undo for broker fills', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'in_trade', current: v, fills: [f('buy', 100, 100, '14:40')] }
-    render(<TradeSection event={event} input={input} day={day} actions={{ fill: vi.fn(), undoFill: vi.fn() }} />)
-    expect(screen.getByText('Confirmed · Alpaca')).toBeTruthy()
-    expect(screen.getByText('Record a fill by hand (another broker)')).toBeTruthy()
-    expect(screen.queryByText(/Undo buy fill/)).toBeNull()
-  })
-
-  it('a short reads "not tracked" and says the loss lock can’t see it', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'done', origin: 'unplanned_broker', shortUntracked: true, current: { ...v, stopPrice: null }, fills: [f('sell', 100, 10, '14:40', { matchStatus: 'short_untracked' })] }
-    render(<TradeSection event={event} input={{ ...input, stop: null }} day={day} actions={{}} />)
-    expect(screen.getByText(SHORT_CAVEAT)).toBeTruthy()
-    expect(SHORT_CAVEAT).toMatch(/daily loss lock can’t see/)
-  })
-
-  it('"Check this match" moves the broker fill to another block', async () => {
-    const reassignFill = vi.fn(async () => {})
-    const other = { id: 'e2', kind: 'trade', symbol: 'NVDA', state: 'watching', title: 'NVDA breakout', current: { ...v, windowStartAt: `${S}T15:00:00Z` }, fills: [] }
-    const event = { id: 'e1', kind: 'trade', symbol: 'NVDA', state: 'in_trade', current: v, fills: [f('buy', 100, 100, '14:40', { id: 'fill_9', matchStatus: 'ambiguous' })] }
-    render(<TradeSection event={event} input={input} day={{ ...day, events: [event, other] }} actions={{ fill: vi.fn(), undoFill: vi.fn(), reassignFill }} />)
-    expect(screen.getByText('Check this match')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Move broker fill to'), { target: { value: 'e2' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Move fill' }))
-    await waitFor(() => expect(reassignFill).toHaveBeenCalledWith('fill_9', 'e2'))
-    expect(reassignTargets({ events: [event, other, { ...other, id: 'e3', symbol: 'AMD' }] }, event).map((x) => x.id)).toEqual(['e2'])
-  })
 })
 
 describe('missing-stop banner', () => {

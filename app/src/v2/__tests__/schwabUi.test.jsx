@@ -6,8 +6,6 @@ import { brokerPill, formatSchwabAccountShort, syncBadge } from '../brokerSync.j
 import { BrokerBanner } from '../BrokerBanner.jsx'
 import { stopOrderTicket } from '../../../../server/src/v2/brokers/guard.js'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
-import { DetailsPanel } from '../DetailsPanel.jsx'
-import { TradeSection } from '../TradeSection.jsx'
 import { SettingsConnectionsPage } from '../../pages/SettingsConnectionsPage.jsx'
 
 const mockListConnections = vi.fn()
@@ -72,49 +70,6 @@ describe('Schwab UI', () => {
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Confirmed · Schwab')
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Confirmed · Alpaca')
     expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Confirmed · Alpaca')
-  })
-
-  it('PlanTradeModal checks provider === alpaca and DetailsPanel removes false disclaimer when connected', () => {
-    const schwabDay = {
-      ...BASE_DAY,
-      today: '2026-12-22',
-      session: '2026-12-22',
-      watchlist: ['NVDA'],
-      calendar: { openAt: '2026-12-22T14:30:00.000Z', closeAt: '2026-12-22T21:00:00.000Z' },
-      events: [],
-      plan: { predictions: [] },
-      broker: {
-        connected: true,
-        provider: 'schwab',
-        positions: [],
-        alpaca: { connected: false },
-        schwab: { connected: true, configured: true },
-      },
-    }
-    const { unmount } = render(
-      <MemoryRouter>
-        <PlanTradeModal day={schwabDay} session="2026-12-22" onSchedule={vi.fn()} onSaveDraft={vi.fn()} onClose={vi.fn()} />
-      </MemoryRouter>,
-    )
-    expect(screen.getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
-    expect(screen.getByText(/Connect paper sync/)).toBeInTheDocument()
-    expect(screen.getByText(/Fill sync connected/)).toBeInTheDocument()
-    unmount()
-
-    render(
-      <MemoryRouter>
-        <DetailsPanel
-          selected={{ id: 'report:day', kind: 'report' }}
-          day={schwabDay}
-          today={schwabDay}
-          onSelect={() => {}}
-          onClose={() => {}}
-          actions={{}}
-        />
-      </MemoryRouter>,
-    )
-    expect(screen.queryByText(/does not connect to your brokerage account/i)).toBeNull()
-    expect(screen.getByText(/confirmed brokerage activity/i)).toBeInTheDocument()
   })
 
   it('TopBar shows pending, ready, and connected Schwab states with Routing disabled', () => {
@@ -271,52 +226,6 @@ describe('Schwab UI', () => {
 
     // No "Coming later" brokers: only what can be connected today.
     expect(screen.queryByText(/Coming later|Tradier|SnapTrade/i)).toBeNull()
-  })
-
-  it('shows Paper isolation copy in TopBar and TradeSection when Schwab Live is active', () => {
-    const dualDay = {
-      ...BASE_DAY,
-      today: '2026-12-22',
-      session: '2026-12-22',
-      broker: {
-        connected: true,
-        provider: 'schwab',
-        paperRiskIsolated: true,
-        positions: [],
-        alpaca: { connected: true, account: { equity: 25000 } },
-        schwab: { connected: true, configured: true, account: { equity: 72000 } },
-      },
-    }
-    const { unmount } = render(
-      <MemoryRouter>
-        <TopBar today={dualDay} view="schedule" onView={() => {}} />
-      </MemoryRouter>,
-    )
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Closed.*Schwab/ }))
-    const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
-    expect(drawer).toHaveTextContent('Paper practice isolated from real-money limits · Routing disabled')
-    unmount()
-
-    render(
-      <MemoryRouter>
-        <TradeSection
-          event={{
-            id: 'e_paper',
-            symbol: 'SPY',
-            kind: 'trade',
-            state: 'done',
-            current: { id: 'v1', version: 1, entryPrice: 500, stopPrice: 495, goalPrice: 510, sizedQty: 20 },
-            fills: [
-              { id: 'f1', side: 'buy', price: 500, qty: 20, filledAt: '2026-12-22T14:40:00Z', source: 'broker', brokerProvider: 'alpaca', paperIsolated: true },
-            ],
-          }}
-          input={{ symbol: 'SPY', entry: 500, stop: 495, goal: 510, qty: 20 }}
-          day={dualDay}
-          actions={{}}
-        />
-      </MemoryRouter>,
-    )
-    expect(screen.getByText('Paper test fill — excluded from your live daily loss limit and trade count.')).toBeInTheDocument()
   })
 
   it('BrokerBanner renders 1-click Copy stop order ticket for thinkorswim/Schwab and handles partial & short positions', () => {

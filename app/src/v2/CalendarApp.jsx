@@ -24,7 +24,7 @@ import { CommandPalette } from './CommandPalette.jsx'
 import { PROMPTS } from '../../../server/src/v2/deskTemplates.js'
 import { GUARD_KINDS } from '../../../server/src/v2/brokers/guard.js'
 import { DayGrid } from './DayGrid.jsx'
-import { DetailsPanel } from './DetailsPanel.jsx'
+import { PortfolioDetail } from './PortfolioDetail.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { PortfolioView } from './PortfolioView.jsx'
@@ -178,10 +178,9 @@ export function CalendarApp() {
   }, [isMobile, view, portfolioHasSelection, portfolioSelection?.id, selectedBrokerPosition?.id])
 
   // Idea Lab cards for the shown day (L6): refreshed every minute while the day is today or ahead.
-  const ideas = usePolling(session && session >= (todaySession ?? '') ? '/v2/ideas/tray' : null, { session }, 60_000)
   const reloadAll = () => {
     setPortfolioRevision((n) => n + 1)
-    return Promise.all([today.reload(), day.reload(), monthState.reload(), ideas.reload()])
+    return Promise.all([today.reload(), day.reload(), monthState.reload()])
   }
   useEffect(() => {
     const id = view === 'portfolio' ? portfolioSelection?.id ?? null : null
@@ -355,7 +354,6 @@ export function CalendarApp() {
   const symbols = useMemo(() => today.data?.feed.symbols.map((s) => s.symbol) ?? [], [today.data])
   const defaultActiveTicker = activeTradeSymbols(activeDay)[0]?.symbol ?? symbols[0] ?? null
   const ticker = url.ticker ?? symbolOf(selected, activeDay) ?? defaultActiveTicker
-  const activeIdeas = ideas.data
   // Today's suggestions (cockpit lift): the user's "trades suggested per day", picked from the published plan.
   const suggestionCount = activeDay?.risk?.maxTradesPerDay ?? 3
   const { picks: suggestions, more: moreSetups } = useMemo(() => (
@@ -396,12 +394,6 @@ export function CalendarApp() {
     setSelectedRaw(next)
     const sym = typeof next === 'function' ? null : (symbolOf(next, activeDay) ?? next?.prediction?.symbol ?? null)
     if (sym) setUrl({ ticker: sym })
-  }
-  function openScheduleTrade(targetSession, eventId) {
-    const nextDay = targetSession && targetSession !== todaySession ? targetSession : null
-    setUrl({ view: 'schedule', day: nextDay }, { push: true })
-    if (targetSession) setMonth(targetSession.slice(0, 7))
-    if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
   }
   function setView(v) {
     setUrl({ view: v }, { push: true })
@@ -531,34 +523,6 @@ export function CalendarApp() {
     })
   }
 
-  async function quickSchedulePrediction(p) {
-    const r = await postV2('/v2/events', { predictionId: p.id })
-    await reloadAll()
-    const watching = await tryAutoWatch(r?.event, r?.current, p.session ?? session)
-    setHoveredIdea(null)
-    notifyScheduled(r?.event, r?.current, p.symbol, watching)
-    return r
-  }
-
-  async function quickPromoteCard(c) {
-    const r = await actions.promote(c.id, {
-      windowStartAt: c.suggestedWindow?.startAt,
-      windowEndAt: c.suggestedWindow?.endAt,
-    })
-    const watching = await tryAutoWatch(r?.event, r?.current, c.session ?? session)
-    setHoveredIdea(null)
-    notifyScheduled(r?.event, r?.current, c.symbol ?? 'Sit out', watching)
-    return r
-  }
-
-  async function quickScheduleDraft(e, winBody) {
-    const r = await actions.schedule(e.id, winBody)
-    const watching = await tryAutoWatch(r?.event, r?.current, r?.event?.session ?? session)
-    setHoveredIdea(null)
-    notifyScheduled(r?.event, r?.current, e.symbol, watching)
-    return r
-  }
-
   function notifyDragError(symbol, err) {
     pushToast({
       id: `drag_error:${symbol ?? 'trade'}:${Date.now()}`,
@@ -671,24 +635,6 @@ export function CalendarApp() {
       return
     }
     Promise.resolve(handleDeskAction(row.action)).catch(() => {})
-  }
-
-  function handleReviewWeek(days = 7) {
-    if (useSlideOverAi) setAiOpen(true)
-    const msg = days === 30
-      ? 'Review my past 30 days: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.'
-      : 'Review my week: compare my results when I followed the plan vs. broke rules, and name one habit to focus on next.'
-    setAiRequest({ id: Date.now(), action: 'weekly_review', days, message: msg })
-  }
-
-  function handleDuplicate(event) {
-    if (!event) return
-    const baseSession = event.session || session || todaySession
-    openComposer({
-      kind: 'duplicate',
-      event,
-      targetSession: baseSession ? nextTradingDay(baseSession) : undefined,
-    })
   }
 
   return (
@@ -913,43 +859,15 @@ export function CalendarApp() {
         )}
         {view === 'portfolio' && portfolioHasSelection && (
           <aside ref={portfolioAsideRef} className="right" aria-label="Trade details">
-            <DetailsPanel
-              selected={view === 'portfolio'
-                ? (portfolioSelection
-                  ? { id: `event:${portfolioSelection.id}`, kind: portfolioSelection.kind === 'closed' ? 'done' : 'in_trade', focus: portfolioSelection.kind === 'closed' ? 'review' : null }
-                  : null)
-                : selected}
+            <PortfolioDetail
+              position={selectedBrokerPosition}
+              detail={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.data : null}
+              loading={tradeDetailState.id === portfolioSelection?.id && tradeDetailState.loading}
+              error={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.error : null}
               day={activeDay}
-              today={today.data}
-              ideas={activeIdeas}
-              railTab="schedule"
-              onRailTab={() => {}}
-              onClose={closeDetails}
-              onSelect={setSelected}
               actions={actions}
-              showChart={view !== 'live'}
-              showReview={view !== 'live'}
-              onOpenLive={view === 'schedule' || view === 'portfolio' ? openLive : null}
-              onOpenSchedule={openScheduleTrade}
-              portfolioMode={view === 'portfolio'}
-              selectedBrokerPosition={view === 'portfolio' ? selectedBrokerPosition : null}
-              tradeDetail={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.data : null}
-              tradeDetailLoading={tradeDetailState.id === portfolioSelection?.id && tradeDetailState.loading}
-              tradeDetailError={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.error : null}
-              onHoverIdea={setHoveredIdea}
-              draggingId={dragItem?.id ?? null}
-              onDragItem={setDragItem}
-              onAddIdea={() => openComposer({ mode: 'idea' })}
-              onEditIdea={(opts) => openComposer(opts)}
-              onQuickSchedulePrediction={quickSchedulePrediction}
-              onQuickPromoteCard={quickPromoteCard}
-              onQuickScheduleDraft={quickScheduleDraft}
-              onDuplicate={handleDuplicate}
-              onReviewWeek={handleReviewWeek}
-              onPickSession={(targetSession, eventId) => {
-                if (targetSession && targetSession !== session) pickDay(targetSession)
-                if (eventId) setSelectedRaw({ id: `event:${eventId}`, kind: 'planned', at: Date.now() })
-              }}
+              onClose={closeDetails}
+              onOpenLive={openLive}
             />
           </aside>
         )}

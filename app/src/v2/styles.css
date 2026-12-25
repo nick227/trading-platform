@@ -1328,3 +1328,6 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
   .settings-nav-title, .settings-nav-heading { display: none; }
   .settings-nav-group { grid-auto-flow: column; }
 }
+.ts-fills-wrap { display: grid; gap: 6px; justify-items: start; }
+.ts-fills { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
+.ts-fills-wrap .ts-actions { align-items: center; flex-wrap: wrap; }

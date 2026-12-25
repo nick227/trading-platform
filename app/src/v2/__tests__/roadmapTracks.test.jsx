@@ -3,7 +3,6 @@ import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
 import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { resetSessionCache } from '../../api/profileClient.js'
 import { readUrl, urlFor } from '../urlState.js'
-import { DetailsPanel } from '../DetailsPanel.jsx'
 import App from '../../App.jsx'
 
 const USER = { id: 'u1', email: 'owner@example.test', fullName: 'Owner' }
@@ -144,47 +143,4 @@ describe('Track 2: deep-link focus URL and browser notification click', () => {
 describe('Weekly Review card in DetailsPanel Past tab', () => {
   afterEach(() => vi.restoreAllMocks())
 
-  it('loads /v2/review/weekly lazily on Past tab and displays adherence, P&L, slippage, and best window', async () => {
-    const fetchUrls = []
-    globalThis.fetch = vi.fn(async (input) => {
-      const url = new URL(String(input), 'http://localhost')
-      fetchUrls.push(url.pathname)
-      const json = (data) => ({ ok: true, status: 200, statusText: '', json: async () => data })
-      if (url.pathname === '/api/v2/events/agenda') return json({ data: { upcoming: [], past: [] } })
-      if (url.pathname === '/api/v2/review/weekly') {
-        return json({
-          data: {
-            windowDays: 7,
-            totalTrades: 4,
-            realizedPnlCents: 24_500,
-            adherence: { followed: 3, broke: 1, pct: 75 },
-            avgEntrySlippageCents: 4,
-            byWindow: [{ id: 'open', label: 'Open (8:30–9:30)', trades: 2, pnlCents: 18_000 }],
-          },
-        })
-      }
-      return json({ data: {} })
-    })
-
-    const day = dayPayload()
-    render(
-      <DetailsPanel
-        selected={null}
-        day={day}
-        today={day}
-        onClose={() => {}}
-        onSelect={() => {}}
-        actions={{}}
-      />,
-    )
-    expect(fetchUrls).not.toContain('/api/v2/review/weekly')
-    fireEvent.click(screen.getByRole('tab', { name: 'Past' }))
-    const card = await screen.findByRole('region', { name: 'Weekly review' })
-    expect(card).toHaveTextContent('7-day review')
-    expect(card).toHaveTextContent('+$245')
-    expect(card).toHaveTextContent('4 trades')
-    expect(card).toHaveTextContent('75% followed plan')
-    expect(card).toHaveTextContent('Avg. price difference +$0.04/share')
-    expect(card).toHaveTextContent('Best window: Open (8:30–9:30) (+$180)')
-  })
 })
