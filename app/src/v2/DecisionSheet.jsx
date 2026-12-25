@@ -17,7 +17,6 @@ import { TradeSection } from './TradeSection.jsx'
 import { phaseOf, nextStep } from './phase.js'
 import { Review } from './Review.jsx'
 import { verificationBadge } from './brokerSync.js'
-import { buildSampleChart } from './sampleDay.js'
 import { isoToClockInput, sessionTimeToIso, windowPreset } from './PlanTradeModal.jsx'
 
 const LEVEL_FIELDS = [['entryPrice', 'entry', 'Entry'], ['stopPrice', 'stop', 'Stop'], ['goalPrice', 'goal', 'Target']]
@@ -118,9 +117,8 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   const p = prediction ?? (event?.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null)
   const symbol = event?.symbol ?? p?.symbol
   const live = day?.marketOpen && day?.session === day?.today
-  const isSample = Boolean(day?.isSample)
-  const chart = usePolling(!isSample && symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
-  const chartData = isSample ? buildSampleChart(symbol, day?.session) : chart.data
+  const chart = usePolling(symbol && day?.session ? '/v2/chart' : null, { symbol, session: day?.session }, live ? 5_000 : 0)
+  const chartData = chart.data
   const [form, setForm] = useState(() => Object.fromEntries(LEVEL_FIELDS.map(([k]) => [k, num(v?.[k])])))
   const initWin = { start: isoToClockInput(v?.windowStartAt), end: isoToClockInput(v?.windowEndAt) }
   const [win, setWin] = useState(() => initWin)
@@ -150,7 +148,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
   // The Case against measures a tight stop against the typical day; the Heads-up % note is the fallback for own plans.
   const notes = headsUp(input).filter((t) => !(cautions.some((c) => c.key === 'tight_stop') && t.startsWith('The stop price is very close')))
   const origin = originOf(day, { prediction: p, event })
-  const news = usePolling(!isSample && symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
+  const news = usePolling(symbol ? '/v2/news' : null, { symbol }, 5 * 60_000)
   const levelsDirty = Boolean(event && LEVEL_FIELDS.some(([k]) => form[k] !== num(v?.[k])))
   const windowDirty = Boolean(event && (win.start !== initWin.start || win.end !== initWin.end))
   const dirty = levelsDirty || windowDirty
@@ -344,7 +342,7 @@ export function DecisionSheet({ day, prediction = null, event = null, actions, f
                 </div>
               </div>
               <CandleChart chart={chartData} showPath={showPath} highlight={highlight} minutes={minutes} nowMs={live ? Date.parse(day.now) : null}
-                loading={!isSample && chart.loading} error={!isSample && chart.error}
+                loading={chart.loading} error={chart.error}
                 plan={{ setupId: p?.setupId, ...levels, windowStartAt: input.windowStartAt, windowEndAt: input.windowEndAt }} />
               <div className="chart-legend">
                 <span><i className="sw candle-sw" /> Recorded price</span>

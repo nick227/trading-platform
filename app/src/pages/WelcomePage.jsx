@@ -17,7 +17,7 @@ const STEPS = [
   },
   {
     title: 'Buy and sell at your broker',
-    text: <>{BRAND.name} does not place orders. After you buy or sell, tap <b>I bought</b> or <b>I sold</b>, or connect your broker to sync it.</>,
+    text: <>{BRAND.name} does not place orders. After you buy or sell, choose <b>I bought</b> or <b>I sold</b>, or connect your broker to sync it.</>,
   },
   {
     title: 'Check how it went',

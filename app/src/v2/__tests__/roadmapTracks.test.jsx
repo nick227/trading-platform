@@ -68,7 +68,7 @@ describe('Track 2: deep-link focus URL and browser notification click', () => {
     expect(urlFor({ view: 'live', ticker: 'NVDA', focus: 'trade' })).toBe('/live?ticker=NVDA&focus=trade')
   })
 
-  it('deep-links /live?ticker=NVDA&focus=trade straight to Your trade and clears focus param', async () => {
+  it('deep-links /live?ticker=NVDA&focus=trade straight to the buy form and clears focus param', async () => {
     window.history.replaceState(null, '', '/live?ticker=NVDA&focus=trade')
     const ev = {
       id: 'e-nvda',
@@ -92,8 +92,8 @@ describe('Track 2: deep-link focus URL and browser notification click', () => {
     })
     render(<App />)
     // The full suite runs files in parallel; the desk's first render can take over a second under that load.
-    const trade = await screen.findByRole('region', { name: 'Your trade' }, { timeout: 5000 })
-    expect(within(trade).getByRole('button', { name: 'Log buy fill' })).toBeInTheDocument()
+    const trade = await screen.findByRole('region', { name: 'NVDA trade' }, { timeout: 5000 })
+    expect(within(trade).getByRole('button', { name: 'Save buy' })).toBeInTheDocument()
     await waitFor(() => expect(window.location.search).toBe('?ticker=NVDA'))
   })
 

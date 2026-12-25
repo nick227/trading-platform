@@ -15,15 +15,6 @@ function useNow(ms = 15_000) {
   return now
 }
 
-function ClockIcon() {
-  return (
-    <svg className="rule-icon" width="14" height="14" viewBox="0 0 16 16" aria-hidden="true">
-      <circle cx="8" cy="8" r="6.5" fill="none" stroke="currentColor" strokeWidth="1.5" />
-      <path d="M8 4.5V8l2.5 1.5" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" />
-    </svg>
-  )
-}
-
 const m2 = (v) => (v == null ? '—' : `$${Number(v).toFixed(2)}`)
 
 const ZOOMS = [['day', 'Day'], ['hour', 'Hour']]
@@ -51,15 +42,10 @@ export function DayGrid({
   onRescheduleBlock = null,
   headAction = null,
   banner = null,
-  budget = null,
   ritual = null,
   leftAction = null,
   calendarPopover = null,
-  ideasCount = 0,
-  onScheduleNew = null,
-  onOpenIdeas = null,
-  onTrySample = null,
-  canTrySample = false,
+  suggestions = [],
 }) {
   const scrollRef = useRef(null)
   const laneRef = useRef(null)
@@ -96,7 +82,7 @@ export function DayGrid({
 
   const compact = zoom === 'day'
   const cardPx = () => (compact ? COMPACT_PX : CARD_PX)
-  const { blocks, rule } = buildBlocks(day, { symbol, visualMinutes: Math.ceil(((compact ? COMPACT_PX : CARD_PX) + 4) / ppm) })
+  const { blocks, sellBy } = buildBlocks(day, { symbol, suggestions, visualMinutes: Math.ceil(((compact ? COMPACT_PX : CARD_PX) + 4) / ppm) })
   const isToday = day && day.session === day.today
   const nowMin = isToday ? ctMinutes(now) : null
   const showNow = nowMin != null && nowMin >= GRID_START_MIN && nowMin <= GRID_END_MIN
@@ -208,16 +194,14 @@ export function DayGrid({
   const ticks = []
   if (zoom === 'min') for (let m = GRID_START_MIN; m < GRID_END_MIN; m += 15) if (m % 60) ticks.push(m)
 
-  const hasTimedMacro = (day?.macro?.items ?? []).some((m) => m.at)
-  const showStartHere = Boolean(day?.calendar && !loading && blocks.length === 0 && !hasTimedMacro && day.session >= day.today && !dragItem && !ghostBlock)
   let notice = null
   if (error && !day) notice = 'Couldn’t load this day. Retrying…'
   else if (loading) notice = 'Loading…'
-  else if (day && !day.calendar) notice = `Market closed — ${longDate(day.session)} is not a trading day.`
-  else if (day && blocks.length === 0 && !showStartHere) {
+  else if (day && !day.calendar) notice = `The market is closed on ${longDate(day.session)}.`
+  else if (day && blocks.length === 0) {
     notice = day.session < day.today
-      ? `No trades recorded for ${longDate(day.session)}.`
-      : `No trades scheduled for ${longDate(day.session)}. Click any hour to schedule a trade.`
+      ? `No trades on ${longDate(day.session)}.`
+      : day.plan?.published ? 'No open suggestions left today. Click any hour to add your own trade.' : 'Today’s suggestions are published by 8:00 AM CT. Click any hour to add your own trade.'
   }
 
   return (
@@ -274,28 +258,7 @@ export function DayGrid({
       {banner}
       {notice && <div className="notice" role="status">{notice}</div>}
       {ritual}
-      {budget}
       <div className="grid-scroll" ref={scrollRef}>
-        {showStartHere ? (
-          <div className="empty-schedule-card" role="region" aria-label="Start here">
-            <h3>No trades scheduled for {longDate(day.session)}</h3>
-            <ul className="empty-schedule-steps">
-              {ideasCount > 0 && <li>Click <strong>+ Schedule</strong> on an idea on the right →</li>}
-              <li>Or enter your own Ticker, Entry, Stop &amp; Target.</li>
-            </ul>
-            <div className="empty-schedule-actions">
-              {onScheduleNew && (
-                <button type="button" className="btn primary small" onClick={onScheduleNew}>+ Schedule trade</button>
-              )}
-              {ideasCount > 0 && onOpenIdeas && (
-                <button type="button" className="btn outline small" onClick={onOpenIdeas}>Browse Ideas ({ideasCount})</button>
-              )}
-              {canTrySample && onTrySample && (
-                <button type="button" className="btn outline small" onClick={onTrySample}>Try a sample day</button>
-              )}
-            </div>
-          </div>
-        ) : (
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME {zoneLabel()}</div>
           {day?.calendar && (
@@ -360,10 +323,10 @@ export function DayGrid({
                 data-hour-min={m}
                 className="hour-slot"
                 style={{ top: y(m), height: Math.max(24, Math.min(60, sessionEnd - m) * ppm) }}
-                aria-label={`Schedule trade at ${minutesLabel(m)}`}
+                aria-label={`Add your own trade at ${minutesLabel(m)}`}
                 onClick={() => onPickHour(m)}
               >
-                <span className="hour-slot-hint">+ Schedule {minutesLabel(m)}</span>
+                <span className="hour-slot-hint">+ Your own trade at {minutesLabel(m)}</span>
               </button>
             ))}
             {(() => {
@@ -480,7 +443,8 @@ export function DayGrid({
                   key={b.id}
                   type="button"
                   draggable={isDraggable}
-                  title={isDraggable ? 'Click to inspect · Drag to move · Drag edges to resize' : (isWatching ? 'Watching — pause in Inspector to move or resize' : undefined)}
+                  title={isDraggable ? 'Click to open · Drag to move · Drag edges to resize' : (isWatching ? 'Waiting to buy' : undefined)}
+                  aria-label={b.badge && b.lanes > 2 ? `${b.title} · ${b.badge}` : undefined}
                   className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
                   style={{ top: y(b.start), height: cardPx(b),
                     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
@@ -508,7 +472,7 @@ export function DayGrid({
                   </span>
                   {b.stamp
                     ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>
-                    : b.badge && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
+                    : b.badge && b.lanes <= 2 && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
                 </button>
               )
             })}
@@ -529,19 +493,14 @@ export function DayGrid({
                 </div>
               )
             })()}
-            {rule && (
-              <button type="button" className={`block block-rule${selectedId === rule.id ? ' selected' : ''}`}
-                style={{ top: y(rule.start), height: compact ? Math.max(26, (rule.end - rule.start) * ppm) : 46, left: 2, width: 'calc(100% - 4px)' }}
-                onClick={() => onSelect(rule)}>
-                <ClockIcon /><span className="btext"><strong>{rule.title}</strong>{!compact && rule.subtitle && <small>{rule.subtitle}</small>}</span><span className="badge rule-badge">Safety rule</span>
-              </button>
-            )}
           </div>
+          {sellBy && sellBy.min > GRID_START_MIN && sellBy.min < GRID_END_MIN && (
+            <div className="sell-by-line" style={{ top: y(sellBy.min) }} role="note"><span>{sellBy.label}</span></div>
+          )}
           {showNow && (
             <div className="now-line" style={{ top: y(nowMin) }}><span>NOW · {minutesLabel(nowMin)}</span></div>
           )}
         </div>
-        )}
       </div>
     </section>
   )

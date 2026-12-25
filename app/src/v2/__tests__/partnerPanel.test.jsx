@@ -49,7 +49,7 @@ describe('Ask AI panel', () => {
     expect(panel).toHaveTextContent(`From text you pasted — ${BRAND.name} cannot verify it.`)
     expect(panel).toHaveTextContent('1 statement removed')
     expect(panel).not.toHaveTextContent('$0.07 / $25 this month')
-    expect(panel).toHaveTextContent('Suggests edits · never trades')
+    expect(panel).not.toHaveTextContent('never trades')
   })
 
   it('Preview hands the proposal to the grid; Apply posts the decision and reloads', async () => {
@@ -77,23 +77,8 @@ describe('Ask AI panel', () => {
     render(<PartnerPanel day={DAY} session="2026-12-21" expanded selected={{ id: 'idea:p1', kind: 'idea', symbol: 'NVDA' }} />)
     const ctx = await screen.findByLabelText('Context')
     expect(within(ctx).getByText('NVDA · Back Above Yesterday’s High')).toBeInTheDocument()
-    expect(ctx).toHaveTextContent('Budget left $250 · 3 trades left')
-    expect(ctx).toHaveTextContent('$100 a trade · close-out 2:55 PM CT')
+    expect(ctx).not.toHaveTextContent(/Budget left|trades left|close-out/)
     expect(screen.getByRole('button', { name: 'Dock Partner' })).toBeInTheDocument()
-  })
-
-  it('uses live riskPerTradeCents and closeOutAt instead of hardcoded $100 / 2:55 PM', async () => {
-    mockApi()
-    const customDay = {
-      ...DAY,
-      closeOutTimer: { closeOutAt: '2026-11-27T17:55:00.000Z' },
-      risk: { ...DAY.risk, riskPerTradeCents: 5000, lossBudgetLeftCents: 12500 },
-    }
-    render(<PartnerPanel day={customDay} session="2026-11-27" expanded />)
-    const ctx = await screen.findByLabelText('Context')
-    expect(ctx).toHaveTextContent('$50 a trade · close-out 11:55 AM CT')
-    const panel = screen.getByRole('region', { name: 'Partner' })
-    expect(panel).toHaveTextContent('54 shares · $98.28 risk')
   })
 })
 
@@ -110,11 +95,9 @@ describe('helpers', () => {
 })
 
 describe('Partner feed (no AI)', () => {
-  const WELCOME = { type: 'system', id: 'm1', templateKey: 'welcome', title: 'Welcome to the desk', body: 'This panel is where the desk talks to you.', dismissible: true, at: '2026-12-23T14:00:00Z',
-    actions: [{ id: 'sample', label: 'Try a sample day', type: 'client', handler: 'start_sample_day', primary: true }, { id: 'risk', label: 'Set risk limits', type: 'route', to: '/settings/risk' },
+  const WELCOME = { type: 'system', id: 'm1', templateKey: 'eod_summary', title: 'Today’s summary', body: 'The market is closed. Here is how today went.', dismissible: true, at: '2026-12-23T14:00:00Z',
+    actions: [{ id: 'review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review', primary: true }, { id: 'risk', label: 'Open risk style', type: 'route', to: '/settings/risk' },
       { id: 'bad', label: 'Buy now', type: 'client', handler: 'place_order' }, { id: 'wk', label: 'Review my week', type: 'prompt', prompt: 'review_week' }] }
-  const LIST = { type: 'system', id: 'm2', templateKey: 'getting_started', title: 'Getting started', body: 'Each step ticks itself off.', dismissible: true, complete: false, at: '2026-12-23T14:00:01Z', actions: [],
-    checklist: [{ key: 'risk', label: 'Risk limits saved', done: true, action: null }, { key: 'scheduled', label: 'Schedule your first trade', done: false, action: { id: 's', label: 'Schedule a trade', type: 'client', handler: 'open_composer' } }] }
 
   function feedApi({ enabled = false } = {}) {
     const calls = []
@@ -124,7 +107,7 @@ describe('Partner feed (no AI)', () => {
       calls.push(`${init.method ?? 'GET'} ${url.pathname}${init.body ? ` ${init.body}` : ''}`)
       const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
       if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled, model: 'gpt-5.4-mini' } })
-      if (url.pathname === '/api/v2/feed') return json({ data: { items: [WELCOME, LIST, ...asked], stances: {}, questions: [{ key: 'sizing', question: 'How is my position size worked out?' }, { key: 'lock', question: 'What happens when I hit my daily loss limit?' }] } })
+      if (url.pathname === '/api/v2/feed') return json({ data: { items: [WELCOME, ...asked], stances: {}, questions: [{ key: 'sizing', question: 'How is my position size worked out?' }, { key: 'orders', question: 'Does the desk place trades for me?' }] } })
       if (url.pathname === '/api/v2/feed/qa') {
         asked.push({ type: 'system', id: 'q1', templateKey: 'qa.sizing', question: 'How is my position size worked out?', body: 'The desk divides the amount you are willing to lose on one trade by the distance between your entry price and your stop price.', actions: [], dismissible: true, at: '2026-12-23T14:05:00Z' })
         return json({ data: {} })
@@ -135,24 +118,19 @@ describe('Partner feed (no AI)', () => {
     return calls
   }
 
-  it('shows the welcome and checklist with AI off; buttons go to the desk, unknown ones are dropped, AI ones say off', async () => {
+  it('a card’s buttons go to the desk, unknown ones are dropped, AI ones are left out, and nothing says AI is off', async () => {
     feedApi()
     const onAction = vi.fn()
     render(<PartnerPanel session="2026-12-23" onAction={onAction} />)
     const panel = await screen.findByRole('region', { name: 'Partner' })
-    await screen.findByText('Welcome to the desk')
-    expect(panel).toHaveTextContent('AI is off right now. Setup steps and common questions still work.')
+    await screen.findByText('Today’s summary')
+    expect(panel).not.toHaveTextContent(/AI is off|Welcome to the desk|Getting started|sample/i)
     expect(screen.queryByRole('button', { name: 'Buy now' })).toBeNull()
     expect(screen.queryByRole('button', { name: /Review my week/ })).toBeNull()
-    fireEvent.click(screen.getByRole('button', { name: 'Try a sample day' }))
-    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'client', handler: 'start_sample_day' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Set risk limits' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open the day’s review' }))
+    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'client', handler: 'open_evening_review' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Open risk style' }))
     expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ type: 'route', to: '/settings/risk' }))
-    const steps = screen.getByRole('list', { name: 'Getting started steps' })
-    expect(steps).toHaveTextContent('Risk limits saved (done)')
-    expect(steps).toHaveTextContent('Schedule your first trade (to do)')
-    fireEvent.click(within(steps).getByRole('button', { name: 'Schedule a trade' }))
-    expect(onAction).toHaveBeenLastCalledWith(expect.objectContaining({ handler: 'open_composer' }))
   })
 
   it('answers a common question at once and keeps it; dismiss posts; free text with AI off gets a plain note', async () => {
@@ -163,13 +141,13 @@ describe('Partner feed (no AI)', () => {
     await waitFor(() => expect(calls).toContain('POST /api/v2/feed/qa {"session":"2026-12-23","key":"sizing"}'))
     await waitFor(() => expect(screen.getAllByText(/The desk divides the amount you are willing to lose/)).toHaveLength(1)) // the kept copy replaces it
     expect(screen.queryByRole('button', { name: 'How is my position size worked out?' })).toBeNull() // asked today
-    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Welcome to the desk' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Dismiss Today’s summary' }))
     await waitFor(() => expect(calls.some((c) => c.startsWith('POST /api/v2/feed/m1/dismiss'))).toBe(true))
     const input = screen.getByLabelText('Ask or paste news')
     expect(input).toBeEnabled()
     fireEvent.change(input, { target: { value: 'zebra quartz?' } })
     fireEvent.click(screen.getByRole('button', { name: 'Send' }))
-    expect(await screen.findByText(/AI is off right now, so I can’t answer/)).toBeInTheDocument()
+    expect(await screen.findByText(/I don’t have an answer for that yet/)).toBeInTheDocument()
     expect(calls.some((c) => c.startsWith('POST /api/v2/ai/turn'))).toBe(false)
   })
 
@@ -229,52 +207,21 @@ describe('Partner event cards', () => {
   })
 })
 
-describe('pinned budget card', () => {
-  const today = (over = {}) => ({
-    session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00.000Z',
-    calendar: { openAt: '2026-12-21T14:30:00.000Z', closeAt: '2026-12-21T21:00:00.000Z' },
-    risk: { lossBudgetLeftCents: 25000, riskPerTradeCents: 10000, tradesTaken: 0, maxTradesPerDay: 3, tradesLeft: 3, locked: false },
-    events: [], broker: { positions: [] }, ...over,
-  })
-  function quietApi() {
+describe('no budget card', () => {
+  it('Partner never shows daily limits or trades left', async () => {
     globalThis.fetch = vi.fn(async (input) => {
       const url = new URL(String(input), 'http://localhost')
-      const json = (body, status = 200) => ({ ok: status < 400, status, statusText: '', json: async () => body })
+      const json = (body) => ({ ok: true, status: 200, statusText: '', json: async () => body })
       if (url.pathname === '/api/v2/ai/usage') return json({ data: { enabled: false } })
       if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
-      return json({ error: 'not found' }, 404)
+      return json({ data: {} })
     })
-  }
-
-  it('sits at the top and updates in place as the day changes, without adding cards', async () => {
-    quietApi()
-    const { rerender } = render(<PartnerPanel session="2026-12-21" day={today()} />)
-    const card = screen.getByRole('region', { name: 'Today’s limits' })
-    expect(card).toHaveTextContent('Market open')
-    expect(card).toHaveTextContent('You can lose up to $250.00 more today before the desk locks trading. You have taken 0 of 3 trades today and you have no open positions.')
-    expect(card).toHaveClass('desk-budget-normal')
-    rerender(<PartnerPanel session="2026-12-21" day={today({
-      risk: { lossBudgetLeftCents: 6000, riskPerTradeCents: 10000, tradesTaken: 2, maxTradesPerDay: 3, tradesLeft: 1, locked: false },
-      events: [{ id: 'e1', symbol: 'NVDA', state: 'in_trade' }], broker: { positions: [{ symbol: 'NVDA', qty: 50 }, { symbol: 'AAPL', qty: 10 }] },
-    })} />)
-    const again = screen.getAllByRole('region', { name: 'Today’s limits' })
-    expect(again).toHaveLength(1)
-    expect(again[0]).toBe(card)
-    expect(card).toHaveTextContent('You can lose up to $60.00 more today before the desk locks trading, which is less than one full trade’s planned loss. You have taken 2 of 3 trades today and you have 2 open positions.')
-    expect(card).toHaveClass('desk-budget-near')
-    rerender(<PartnerPanel session="2026-12-21" day={today({ risk: { lossBudgetLeftCents: 0, riskPerTradeCents: 10000, tradesTaken: 3, maxTradesPerDay: 3, tradesLeft: 0, locked: true } })} />)
-    expect(card).toHaveClass('desk-budget-locked')
-    expect(card).toHaveTextContent('Trading is locked for the rest of today')
-  })
-
-  it('says when the market opens beforehand, and is gone after the close or on another day', () => {
-    quietApi()
-    const { rerender } = render(<PartnerPanel session="2026-12-21" day={today({ now: '2026-12-21T13:00:00.000Z' })} />)
-    expect(screen.getByRole('region', { name: 'Today’s limits' })).toHaveTextContent(/Market opens at 8:30 AM/)
-    rerender(<PartnerPanel session="2026-12-21" day={today({ now: '2026-12-21T21:05:00.000Z' })} />)
+    const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00.000Z', calendar: { openAt: '2026-12-21T14:30:00.000Z', closeAt: '2026-12-21T21:00:00.000Z' },
+      risk: { lossBudgetLeftCents: 25000, riskPerTradeCents: 10000, tradesTaken: 2, maxTradesPerDay: 3, tradesLeft: 1, locked: false }, events: [], broker: { positions: [] } }
+    render(<PartnerPanel session="2026-12-21" day={day} />)
+    const panel = await screen.findByRole('region', { name: 'Partner' })
     expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
-    rerender(<PartnerPanel session="2026-12-18" day={today({ session: '2026-12-18' })} />)
-    expect(screen.queryByRole('region', { name: 'Today’s limits' })).toBeNull()
+    expect(panel).not.toHaveTextContent(/lose up to|trades today|locks trading/)
   })
 })
 
@@ -306,8 +253,8 @@ describe('AI off: typed questions', () => {
       if (url.pathname === '/api/v2/feed') return json({ data: { items: [], stances: {}, questions: [] } })
       return json({ data: {} })
     })
-    render(<PartnerPanel session="2026-12-23" request={{ id: 1, qaKey: 'lock' }} />)
-    await screen.findByText(/The desk locks the rest of the day/)
+    render(<PartnerPanel session="2026-12-23" request={{ id: 1, qaKey: 'orders' }} />)
+    await screen.findByText(/Copy order gives you a ready-made order/)
   })
 })
 
@@ -375,8 +322,6 @@ describe('Partner review fixes', () => {
   const SCHWAB = { type: 'system', id: 'k1', templateKey: 'schwab_reconnect', open: true, title: 'Schwab needs you to sign in again', at: '2026-12-21T15:04:00Z', dismissible: true, body: 'x.', actions: [], rows: [] }
   const EOD = { type: 'system', id: 'e1', templateKey: 'eod_summary', title: 'Today’s summary', body: 'The market is closed.', at: '2026-12-21T21:00:00Z', dismissible: true, rows: [],
     actions: [{ id: 'review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review' }, { id: 'week', label: 'Review my week', type: 'prompt', prompt: 'review_week' }] }
-  const CHECK = { type: 'system', id: 'c1', templateKey: 'getting_started', title: 'Getting started', body: 'Steps.', at: '2026-12-21T13:00:00Z', dismissible: true, actions: [],
-    checklist: [{ key: 'risk', label: 'Set your risk limits', done: false, actions: [{ id: 'keep', label: 'Keep these limits', type: 'client', handler: 'keep_risk_limits', primary: true }, { id: 'risk', label: 'Change limits', type: 'route', to: '/settings/risk' }] }] }
 
   function api(items, { enabled = false } = {}) {
     const feedCalls = { n: 0 }
@@ -439,22 +384,18 @@ describe('Partner review fixes', () => {
     }) }
     usage(false)
     const { unmount } = render(<PartnerPanel session="2026-12-21" expanded />)
-    const context = await screen.findByLabelText('Context')
-    await screen.findByText(/AI is off right now/)
-    expect(context).not.toHaveTextContent('gpt-5.4-mini')
+    await waitFor(() => expect(globalThis.fetch).toHaveBeenCalled())
+    expect(screen.queryByText('gpt-5.4-mini')).toBeNull()
+    expect(screen.queryByText(/AI is off/)).toBeNull()
     unmount()
     usage(true)
     render(<PartnerPanel session="2026-12-21" expanded />)
     expect(await screen.findByText('gpt-5.4-mini')).toBeInTheDocument()
   })
 
-  it('the risk step offers Keep these limits and Change limits, and the placeholder invites typing', async () => {
-    api([CHECK])
-    const onAction = vi.fn(async () => {})
-    render(<PartnerPanel session="2026-12-21" onAction={onAction} />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Keep these limits' }))
-    expect(onAction).toHaveBeenCalledWith(expect.objectContaining({ type: 'client', handler: 'keep_risk_limits' }))
-    expect(screen.getByRole('button', { name: 'Change limits' })).toBeInTheDocument()
-    expect(screen.getByPlaceholderText('Type a question, or pick one above.')).toBeInTheDocument()
+  it('the input placeholder invites typing while AI is off', async () => {
+    api([])
+    render(<PartnerPanel session="2026-12-21" />)
+    expect(await screen.findByPlaceholderText('Type a question, or pick one above.')).toBeInTheDocument()
   })
 })

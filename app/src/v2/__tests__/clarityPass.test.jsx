@@ -57,7 +57,7 @@ describe('clarity & deduplication pass', () => {
       </MemoryRouter>,
     )
     const banner = screen.getByRole('banner')
-    expect(within(banner).getByText('$250 left · 3 trades')).toBeInTheDocument()
+    expect(within(banner).getByRole('link', { name: 'Standard · $100 a trade' })).toBeInTheDocument()
     expect(within(banner).queryByRole('group', { name: 'Zoom' })).toBeNull()
     expect(within(banner).queryByLabelText('Stock')).toBeNull()
 
@@ -226,7 +226,7 @@ describe('clarity & deduplication pass', () => {
         />
       </MemoryRouter>,
     )
-    const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
+    const dialog = screen.getByRole('dialog', { name: /Your own trade/ })
     expect(within(dialog).getByLabelText('From')).toHaveValue('10:00')
     expect(within(dialog).getByLabelText('To')).toHaveValue('11:00')
     expect(within(dialog).getByRole('radio', { name: /Reminders only/ })).toBeChecked()
@@ -320,7 +320,7 @@ describe('clarity & deduplication pass', () => {
         pulseEventId="e9"
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule trade at 10 AM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add your own trade at 10 AM' }))
     expect(onPickHour).toHaveBeenCalledWith(600)
     expect(container.querySelector('.block-ghost')).toHaveTextContent('Preview · SPY')
     expect(container.querySelector('.block-pulse')).toBeInTheDocument()

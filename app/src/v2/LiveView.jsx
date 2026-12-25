@@ -14,7 +14,6 @@ import { Review } from './Review.jsx'
 import { RegimeBackdropTag } from './components/RegimeBackdropTag.jsx'
 import { stepBackText } from './TopBar.jsx'
 import { useAction } from './actionsUi.jsx'
-import { buildSampleChart } from './sampleDay.js'
 import { money, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
@@ -179,12 +178,9 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
           {!earningsCovered ? 'Not checked' : earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
         </dd>
       </div>
-      <div title="What your open trades lose if every stop hits, against today’s loss budget left">
-        <dt>Open heat <Gloss term="openHeat" /></dt>
-        <dd className={heat.budgetLeftCents != null && heat.cents > heat.budgetLeftCents ? 'warn' : ''}>
-          {heat.trades ? `${dollars(heat.cents)} at stake` : 'No open trades'}
-          {heat.budgetLeftCents != null && <span className="sub muted">{heat.trades ? `${heat.trades} open · ` : ''}{dollars(heat.budgetLeftCents)} loss budget left</span>}
-        </dd>
+      <div title="What your open trades lose if every stop is hit">
+        <dt>At stake</dt>
+        <dd>{heat.trades ? `${dollars(heat.cents)} if every stop is hit` : 'No open trades'}</dd>
       </div>
       <div title={ae.title} data-testid="context-ae-backdrop">
         <dt>Backdrop (AE) <Gloss term="aeBackdrop" /></dt>
@@ -247,7 +243,7 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
         <div className="live-plan-metrics tabular-nums">
           <span className={`badge pill-${pill.tone}`}>{pill.label}</span>
           {winLabel && <span className="muted small">{winLabel}</span>}
-          {entry != null && <span>Entry <strong>{price(entry)}</strong></span>}
+          {entry != null && <span>Buy above <strong>{price(entry)}</strong></span>}
           {proxText && <span className={`live-plan-prox${livePrice >= entry ? ' up' : ' muted'}`}>{proxText}</span>}
           {stop != null && <span className="muted">Stop {price(stop)}</span>}
           {goal != null && <span className="muted">Target {price(goal)}</span>}
@@ -261,14 +257,14 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
           )}
           {event.state === 'watching' && (
             <>
-              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Log fill</button>
+              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>I bought</button>
               {actions?.setState && (
                 <button type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause</button>
               )}
             </>
           )}
           {event.state === 'in_trade' && (
-            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>Log fill</button>
+            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>I sold</button>
           )}
         </div>
         {error && <p className="error small" role="alert">{error}</p>}
@@ -285,17 +281,12 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
     return (
       <div className="live-plan-strip" role="region" aria-label="Active trade plan">
         <div className="live-plan-metrics tabular-nums">
-          <span className="badge pill-idea">Idea</span>
+          <span className="badge pill-idea">Suggested</span>
           {winLabel && <span className="muted small">{winLabel}</span>}
-          {entry != null && <span>Entry <strong>{price(entry)}</strong></span>}
+          {entry != null && <span>Buy above <strong>{price(entry)}</strong></span>}
           {stop != null && <span className="muted">Stop {price(stop)}</span>}
           {goal != null && <span className="muted">Target {price(goal)}</span>}
         </div>
-        {actions?.plan && (
-          <div className="live-plan-actions">
-            <button type="button" className="btn primary small" disabled={busy} onClick={() => run(() => actions.plan(prediction.id))}>+ Schedule</button>
-          </div>
-        )}
         {error && <p className="error small" role="alert">{error}</p>}
       </div>
     )
@@ -314,15 +305,14 @@ export function LiveView({
   onFocusTrade = null,
 }) {
   const session = day?.session
-  const isSample = Boolean(day?.isSample)
   const live = Boolean(day?.marketOpen && session === day?.today)
-  const chart = usePolling(!isSample && ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
-  const chartData = isSample ? buildSampleChart(ticker, session) : chart.data
+  const chart = usePolling(ticker && session ? '/v2/chart' : null, { symbol: ticker, session }, live ? 5_000 : 0)
+  const chartData = chart.data
   const [minutes, setMinutes] = useState(null)
   const [showPath, setShowPath] = useState(false)
   const plan = planFor(day, selected)
   const feed = day?.feed?.symbols?.find((s) => s.symbol === ticker)
-  const aeCovered = !isSample && (!feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false))
+  const aeCovered = (!feed || (feed.tier ? feed.tier === 'core' : feed.earningsChecked !== false))
   const ae = usePolling(ticker && session && aeCovered ? '/v2/market-context' : null, { symbol: ticker, session }, 0)
   const event = followedEvent(day, selected)
   const prediction = !event ? (selected?.prediction ?? null) : null
@@ -359,7 +349,7 @@ export function LiveView({
       {!plan && !event && (
         <div className="live-empty-bar" role="status">
           <div className="live-empty-copy">
-            <strong>{activeSymbols.length > 0 ? `No trade scheduled for ${ticker || 'this stock'} yet.` : 'No trades scheduled for this session yet.'}</strong>
+            <strong>{activeSymbols.length > 0 ? `Nothing on your schedule for ${ticker || 'this stock'} yet.` : 'Nothing on your schedule for this stock today.'}</strong>
             {activeSymbols.length > 0 && (
               <div className="live-empty-jumps">
                 <span className="muted small">Active today:</span>
@@ -373,7 +363,7 @@ export function LiveView({
           </div>
           <div className="live-empty-actions">
             {canScheduleHere && (
-              <button type="button" className="btn primary small" onClick={() => onScheduleTicker(ticker)}>+ Schedule {ticker}</button>
+              <button type="button" className="btn primary small" onClick={() => onScheduleTicker(ticker)}>+ Your own {ticker} trade</button>
             )}
             {onGoSchedule && (
               <button type="button" className="btn outline small" onClick={onGoSchedule}>Open Schedule →</button>
@@ -383,7 +373,7 @@ export function LiveView({
       )}
       <LiveChart chart={chartData} plan={plan} showPath={Boolean(plan) && showPath} minutes={minutes}
         nowMs={live ? Date.parse(day.now) : null} lastPrice={live && feed?.state === 'LIVE' ? feed.lastPrice : null}
-        fills={event?.fills ?? []} loading={!isSample && chart.loading} error={!isSample && chart.error} />
+        fills={event?.fills ?? []} loading={chart.loading} error={chart.error} />
       <ContextStrip day={day} ticker={ticker} levels={chartData?.levels} aeContext={aeCovered ? ae.data : null} aeError={aeCovered ? ae.error : null} aeLoading={aeCovered ? ae.loading : false} />
       {closed && (
         <div className={`review-drawer${drawerOpen ? ' open' : ''}`}>

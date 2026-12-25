@@ -40,10 +40,10 @@ describe('Partner feed', () => {
     await loadFeed(db, { userId: 'u1', session: S, now: NOW })
     const a = await askCanned(db, { userId: 'u1', session: S, key: 'sizing', now: new Date('2026-12-23T14:01:00Z') })
     expect(a).toMatchObject({ question: 'How is my position size worked out?', templateKey: 'qa.sizing' })
-    await askCanned(db, { userId: 'u1', session: S, key: 'lock', now: new Date('2026-12-23T14:02:00Z') })
+    await askCanned(db, { userId: 'u1', session: S, key: 'orders', now: new Date('2026-12-23T14:02:00Z') })
     await askCanned(db, { userId: 'u1', session: S, key: 'sizing', now: new Date('2026-12-23T14:03:00Z') })
     const feed = await loadFeed(db, { userId: 'u1', session: S, now: NOW })
-    expect(s1(feed.items).map((i) => i.templateKey)).toEqual(['qa.lock', 'qa.sizing'])
+    expect(s1(feed.items).map((i) => i.templateKey)).toEqual(['qa.orders', 'qa.sizing'])
     // Another day's feed doesn't carry today's answers.
     const tomorrow = await loadFeed(db, { userId: 'u1', session: '2026-12-24', now: NOW })
     expect(s1(tomorrow.items).map((i) => i.templateKey)).toEqual([])

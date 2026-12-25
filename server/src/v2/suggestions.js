@@ -6,7 +6,7 @@
 //   planSteps        the plan as if / then lines, with real numbers only when they are known
 //   lineage          where the trade came from and how this setup has done, in dollars
 import { setupName } from './copyTokens.js'
-import { formatClock, zoneShortLabel } from './displayTime.js'
+import { formatClock, zoneShortLabel, displayZone } from './displayTime.js'
 import { sizeLong } from './risk.js'
 
 export const MOVING_LEVEL = new Set(['vwap_reclaim'])
@@ -61,6 +61,15 @@ export function conditionShort(p) {
   if (p.setupId === 'orb' && lv.entry == null) return 'If it breaks above the first 5-minute high'
   if (lv.entry != null) return `If it trades above ${usd(lv.entry)}`
   return `If ${setupName(p.setupId).toLowerCase()}`
+}
+
+/** The shortest form, for grid cards and list rows: "Above $740.48", "Above first 5-min high". */
+export function conditionLabel(p) {
+  const lv = levelsOf(p)
+  if (MOVING_LEVEL.has(p.setupId)) return 'Back above avg price'
+  if (p.setupId === 'orb' && lv.entry == null) return 'Above first 5-min high'
+  if (lv.entry != null) return `Above ${usd(lv.entry)}`
+  return setupName(p.setupId)
 }
 
 /**
@@ -141,7 +150,8 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
     lines.push({ key: 'honest', label: 'Keep in mind', text: 'This setup has not shown a reliable edge yet. Treat it as practice and keep the risk small.' })
   }
   if (p.publishedAt) {
-    lines.push({ key: 'source', label: 'Source', text: `Alpha Engine day plan, published ${clock(p.publishedAt)} ${zoneShortLabel()}. Plan id ${p.id}.` })
+    const date = new Intl.DateTimeFormat('en-US', { timeZone: displayZone(), weekday: 'short', month: 'short', day: 'numeric' }).format(new Date(p.publishedAt))
+    lines.push({ key: 'source', label: 'Source', text: `Alpha Engine day plan, published ${date}, ${clock(p.publishedAt)} ${zoneShortLabel()}. Plan id ${p.id}.` })
   }
   return lines
 }

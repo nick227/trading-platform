@@ -222,8 +222,8 @@ export function PlanTradeModal({
       ? `${initial?.mode === 'idea' ? 'Edit idea' : 'Edit & schedule'} · ${resolvedSymbol || 'Trade'}`
       : isDuplicate
         ? `Duplicate to ${longDate(targetSession)} · ${resolvedSymbol || 'Trade'}`
-        : `Schedule trade${targetSession ? ` · ${longDate(targetSession)}` : ''}`
-  const saveIdeaLabel = isSystemFork ? 'Save as my idea' : 'Save to Ideas'
+        : `Your own trade${targetSession ? ` · ${longDate(targetSession)}` : ''}`
+  const saveIdeaLabel = isSystemFork ? 'Save as my idea' : 'Save for later'
 
   async function submitSchedule(e) {
     e.preventDefault()

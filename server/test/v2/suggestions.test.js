@@ -80,6 +80,6 @@ describe('lineage', () => {
     expect(by.numbers).toMatch(/a quarter of SPY’s typical daily range \(\$9.64 over 20 days\)/)
     expect(by.record).toBe('Tested on 254 past days, it triggered 214 times. 22% reached the target. On average a trade made +$2 on a $100 risk.')
     expect(by.honest).toMatch(/not shown a reliable edge/)
-    expect(by.source).toMatch(/^Alpha Engine day plan, published 7:55 AM CT\. Plan id dp1:2026-12-28:SPY:pd_reclaim:v1\.$/)
+    expect(by.source).toMatch(/^Alpha Engine day plan, published Mon, Dec 28, 7:55 AM CT\. Plan id dp1:2026-12-28:SPY:pd_reclaim:v1\.$/)
   })
 })

@@ -6,6 +6,7 @@ import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, pr
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
+import { riskStyleOf } from '../../../server/src/v2/riskStyles.js'
 import { CopyButton } from './alerts.jsx'
 import { VIEWS } from './urlState.js'
 import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
@@ -15,6 +16,13 @@ function ageText(ms) {
   if (ms < 60_000) return `${Math.round(ms / 1000)}s ago`
   if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min ago`
   return `${Math.round(ms / 3_600_000)} h ago`
+}
+
+/** The top bar's quiet risk line: "Standard · $100 a trade". Nothing here limits trading. */
+export function riskStyleLabel(risk) {
+  if (!risk) return 'Risk style'
+  const style = riskStyleOf(risk)
+  return `${style ? style.label : 'Custom'} · ${dollars(risk.riskPerTradeCents)} a trade`
 }
 
 export function budgetText(risk) {
@@ -161,13 +169,6 @@ export function TopBar({
     setStatusOpen((o) => !o)
   }
 
-  function handleToggleRisk() {
-    setMenuOpen(false)
-    setAlertsOpen(false)
-    setStatusOpen(false)
-    setRiskOpen((o) => !o)
-  }
-
   const bPill = brokerPill(today?.broker, today?.now ?? new Date())
   const alpacaConnected = Boolean(today?.broker?.alpaca?.connected ?? (today?.broker?.connected && today?.broker?.provider !== 'schwab'))
   const alpacaAccount = alpacaConnected ? (today?.broker?.alpaca?.account ?? today?.broker?.account ?? null) : null
@@ -191,35 +192,9 @@ export function TopBar({
         <button type="button" className="btn ghost small rail-toggle-btn" aria-label="Expand sidebar" title="Show sidebar" onClick={onExpandRail}>Sidebar</button>
       )}
       <div className="spacer" />
-      <div className="topbar-popover-wrap" ref={riskWrapRef}>
-        <button
-          ref={riskBtnRef}
-          type="button"
-          className={`budget budget-btn${risk?.locked ? ' locked' : ''}${riskOpen ? ' on' : ''}`}
-          aria-expanded={riskOpen}
-          aria-controls="topbar-risk-popover"
-          title="View sizing rules and daily limits"
-          onClick={handleToggleRisk}
-        >
-          {budgetText(risk)}
-        </button>
-        {riskOpen && (
-          <section id="topbar-risk-popover" className="topbar-popover risk-popover" aria-label="Risk limits">
-            <div className="alert-drawer-head">
-              <strong>Sizing &amp; daily limits</strong>
-            </div>
-            <dl className="risk-popover-grid tabular-nums">
-              <div><dt>Risk / trade</dt><dd>{risk ? dollars(risk.riskPerTradeCents) : '—'}</dd></div>
-              <div><dt>Daily loss limit</dt><dd>{risk ? dollars(risk.dailyLossLimitCents) : '—'}</dd></div>
-              <div><dt>Max trades</dt><dd>{risk ? `${risk.maxTradesPerDay} / day` : '—'}</dd></div>
-              <div><dt>Close-out</dt><dd>{risk ? `${risk.closeOutMinutesBeforeClose ?? 5} min before bell` : '—'}</dd></div>
-            </dl>
-            <p className="muted tiny alert-empty">Share count is sized automatically from your risk per trade and stop distance.</p>
-            <Link to="/settings/risk" className="btn outline small" onClick={() => setRiskOpen(false)}>Edit risk limits →</Link>
-          </section>
-        )}
-      </div>
-      {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
+      <Link to="/settings/risk" className="budget budget-btn" title="Your risk style">
+        {riskStyleLabel(risk)}
+      </Link>
       {closeOut && (
         <div className={`closeout-pill closeout-${today.closeOutTimer.level}`}>{closeOut}</div>
       )}

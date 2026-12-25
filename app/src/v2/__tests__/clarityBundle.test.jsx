@@ -4,7 +4,6 @@ import { render, screen, within, fireEvent, waitFor } from '@testing-library/rea
 import { MemoryRouter } from 'react-router-dom'
 import { resetSessionCache } from '../../api/profileClient.js'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
-import { DayNextStrip } from '../DayNextStrip.jsx'
 import App from '../../App.jsx'
 
 const USER = { id: 'u1', email: 'owner@example.test', fullName: 'Owner' }
@@ -88,41 +87,38 @@ describe('Phase 1 Clarity Bundle', () => {
     vi.restoreAllMocks()
   })
 
-  it('auto-opens Ideas tab when 0 trades are scheduled and shows the Start Here empty card', async () => {
+  it('lands on the real day: suggestions on the grid and in one Today list, no sample and no Start Here card', async () => {
     const IDEA = {
-      id: 'p1',
-      symbol: 'SPY',
-      setupId: 'pd_reclaim',
-      setupVersion: 'v1',
-      source: 'backfill',
-      windowStartAt: '2026-12-21T15:30:00.000Z',
-      windowEndAt: '2026-12-21T17:00:00.000Z',
-      rules: { entry: 600, stop: 599, goal: 602 },
+      id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
+      windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T17:00:00.000Z',
+      rules: { entry: 600, stop: 599, goal: 602 }, evidence: { verdict: 'no_proven_edge', backtest: { n: 214, avg_r: 0.0239, goal_rate: 0.22, stock_days: 254 } },
     }
-    mockApi({ day: { plan: { published: true, predictions: [IDEA] } } })
+    const posted = []
+    mockApi({
+      day: { plan: { published: true, predictions: [IDEA] } },
+      routes: { 'POST /api/v2/events': (body) => { posted.push(body); return [{ data: { event: { id: 'e1', symbol: 'SPY', kind: 'trade', session: '2026-12-21' }, current: { sizedQty: 100, windowEndAt: IDEA.windowEndAt } } }] } },
+    })
     render(<App />)
-    const details = await screen.findByRole('region', { name: 'Details' })
-    expect(await within(details).findByRole('tab', { name: /Ideas \(1\)/ })).toHaveAttribute('aria-selected', 'true')
-    const startHere = screen.getByRole('region', { name: 'Start here' })
-    expect(startHere).toHaveTextContent('Click + Schedule on an idea on the right →')
-    expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('Pick 1–3 trades from Ideas (1 ready)')
-  })
+    const grid = await screen.findByRole('region', { name: 'Trading day' })
+    expect(await within(grid).findByRole('button', { name: /SPY · Above \$600\.00/ })).toBeInTheDocument()
+    const list = screen.getByRole('region', { name: 'Today' })
+    expect(within(list).getByRole('button', { name: /SPY.*Suggested · Above \$600\.00/ })).toBeInTheDocument()
+    expect(screen.queryByText(/sample/i)).toBeNull()
+    expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
+    expect(screen.queryByRole('tab', { name: /Ideas/ })).toBeNull()
 
-  it('enters Sample Day sandbox with Watching, In trade, and Closed trades, and exits cleanly', async () => {
-    mockApi()
-    render(<App />)
-    const startHere = await screen.findByRole('region', { name: 'Start here' })
-    fireEvent.click(within(startHere).getByRole('button', { name: 'Try a sample day' }))
-
-    expect(await screen.findByText('Sample data')).toBeInTheDocument()
-    expect(await screen.findByRole('button', { name: /NVDA · Buy @ \$141\.72/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /SPY · In @ \$600\.00/ })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: /AAPL · \+\$180/ })).toBeInTheDocument()
-    expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('In SPY')
-
-    fireEvent.click(screen.getByRole('button', { name: 'Exit sample' }))
-    expect(screen.queryByText('Sample data')).toBeNull()
-    expect(await screen.findByRole('region', { name: 'Start here' })).toBeInTheDocument()
+    // One click opens the Trade screen: the plan as if/then steps, the amount, and one main button.
+    fireEvent.click(within(list).getByRole('button', { name: /SPY.*Suggested/ }))
+    const trade = await screen.findByRole('region', { name: 'SPY trade' })
+    expect(trade).toHaveTextContent('Suggested trade')
+    expect(trade).toHaveTextContent('SPY trades above $600.00 (yesterday’s high), between 9:30 AM and 11 AM CT.')
+    expect(trade).toHaveTextContent('If neither happens, sell by 2:55 PM.')
+    expect(trade).toHaveTextContent('100 shares')
+    expect(within(trade).queryByRole('img')).toBeNull() // no chart
+    fireEvent.change(within(trade).getByRole('textbox', { name: 'Risk in dollars' }), { target: { value: '50' } })
+    expect(trade).toHaveTextContent('50 shares')
+    fireEvent.click(within(trade).getByRole('button', { name: 'Add to schedule' }))
+    await waitFor(() => expect(posted).toEqual([{ predictionId: 'p1', riskCents: 5000 }]))
   })
 
   it('keeps the 3-column left rail open by default on desktop with clean MonthCalendar & Partner, and persists collapse', async () => {
@@ -139,9 +135,8 @@ describe('Phase 1 Clarity Bundle', () => {
     expect(within(left).queryByRole('group', { name: 'Calendar dots' })).toBeNull()
     expect(within(left).queryByLabelText('Legend')).toBeNull()
     const ai = within(left).getByRole('region', { name: 'Partner' })
-    expect(ai).toHaveTextContent('Suggests edits · never trades')
-    expect(await within(ai).findByText('AI is off right now. Setup steps and common questions still work.')).toBeInTheDocument()
-    expect(within(ai).getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
+    expect(ai).not.toHaveTextContent(/never trades|AI is off|Today’s limits|Welcome|Getting started/)
+    expect(await within(ai).findByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
     expect(within(banner).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open month calendar' })).toBeNull()
 
@@ -180,20 +175,12 @@ describe('Phase 1 Clarity Bundle', () => {
     expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('0')
   })
 
-  it('opens clickable risk-limits explainer popover from TopBar budget pill', async () => {
+  it('the top bar shows the risk style as a link, not a budget that limits trading', async () => {
     mockApi()
     render(<App />)
     const banner = await screen.findByRole('banner')
-    const budgetBtn = await within(banner).findByRole('button', { name: '$250 left · 3 trades' })
-    fireEvent.click(budgetBtn)
-    const popover = screen.getByRole('region', { name: 'Risk limits' })
-    expect(popover).toHaveTextContent('Sizing & daily limits')
-    expect(popover).toHaveTextContent('$100')
-    expect(popover).toHaveTextContent('$250')
-    expect(popover).toHaveTextContent('3 / day')
-    expect(within(popover).getByRole('link', { name: 'Edit risk limits →' })).toHaveAttribute('href', '/settings/risk')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('region', { name: 'Risk limits' })).toBeNull()
+    expect(await within(banner).findByRole('link', { name: 'Standard · $100 a trade' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(banner).queryByText(/left ·/)).toBeNull()
   })
 
   it('pins live Sizing summary math strip and Watch-by-default toggle in PlanTradeModal', async () => {
@@ -211,7 +198,7 @@ describe('Phase 1 Clarity Bundle', () => {
         />
       </MemoryRouter>,
     )
-    const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
+    const dialog = screen.getByRole('dialog', { name: /Your own trade/ })
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '140' } })
     fireEvent.change(within(dialog).getByLabelText('Stop'), { target: { value: '138' } })
     fireEvent.change(within(dialog).getByLabelText('Target'), { target: { value: '144' } })
@@ -225,72 +212,4 @@ describe('Phase 1 Clarity Bundle', () => {
     await waitFor(() => expect(onSchedule).toHaveBeenCalledWith(expect.any(Object), expect.objectContaining({ watchOnSchedule: true })))
   })
 
-  it('renders adaptive DayNextStrip states for planned, watching, in_trade, and post-close', () => {
-    const base = dayPayload()
-    const onWatchAll = vi.fn()
-    const onOpenLive = vi.fn()
-    const onReviewDay = vi.fn()
-    const onPlanTomorrow = vi.fn()
-
-    const { rerender } = render(
-      <DayNextStrip
-        day={{ ...base, events: [{ id: 'e1', kind: 'trade', symbol: 'NVDA', state: 'planned', current: { sizedQty: 50, entryPrice: '141' } }] }}
-        onWatchAll={onWatchAll}
-      />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Watch all' }))
-    expect(onWatchAll).toHaveBeenCalledTimes(1)
-
-    rerender(
-      <DayNextStrip
-        day={{ ...base, events: [{ id: 'e1', kind: 'trade', symbol: 'NVDA', state: 'watching', current: { sizedQty: 50, entryPrice: '141.00' } }] }}
-        onOpenLive={onOpenLive}
-      />,
-    )
-    expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('Watching NVDA @ $141.00 ($0.50 away)')
-    fireEvent.click(screen.getByRole('button', { name: 'Open Live →' }))
-    expect(onOpenLive).toHaveBeenCalledWith('NVDA')
-
-    rerender(
-      <DayNextStrip
-        day={{
-          ...base,
-          events: [{
-            id: 'e1',
-            kind: 'trade',
-            symbol: 'NVDA',
-            state: 'in_trade',
-            fills: [{ side: 'buy', price: 140, qty: 50 }],
-            current: { sizedQty: 50, entryPrice: '140.00', stopPrice: '138.00' },
-          }],
-        }}
-        onOpenLive={onOpenLive}
-      />,
-    )
-    expect(screen.getByRole('status', { name: 'Your day next step' })).toHaveTextContent('In NVDA · +$25 · Stop $138.00')
-    expect(screen.getByRole('button', { name: 'Manage in Live →' })).toBeInTheDocument()
-
-    rerender(
-      <DayNextStrip
-        day={{
-          ...base,
-          marketOpen: false,
-          risk: { ...base.risk, realizedPnlCents: 12_000 },
-          events: [{ id: 'e1', kind: 'trade', symbol: 'NVDA', state: 'done', fills: [{ side: 'buy', price: 140, qty: 50 }, { side: 'sell', price: 142.4, qty: 50 }], current: { sizedQty: 50 } }],
-        }}
-        onReviewDay={onReviewDay}
-      />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Review today →' }))
-    expect(onReviewDay).toHaveBeenCalledTimes(1)
-
-    rerender(
-      <DayNextStrip
-        day={{ ...base, marketOpen: false, events: [] }}
-        onPlanTomorrow={onPlanTomorrow}
-      />,
-    )
-    fireEvent.click(screen.getByRole('button', { name: 'Plan tomorrow’s session →' }))
-    expect(onPlanTomorrow).toHaveBeenCalledTimes(1)
-  })
 })

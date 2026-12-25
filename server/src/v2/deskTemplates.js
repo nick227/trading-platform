@@ -19,8 +19,7 @@
 // it myself" only records that choice.
 
 export const CLIENT_HANDLERS = Object.freeze([
-  'start_sample_day', 'open_composer', 'open_ideas', 'open_evening_review', 'copy_stop_order', 'acknowledge_mental_stop',
-  'keep_risk_limits', // saves the current risk limits unchanged, so the checklist step can be done without editing them
+  'open_composer', 'open_ideas', 'open_evening_review', 'copy_stop_order', 'acknowledge_mental_stop',
 ])
 export const ROUTE_PREFIXES = Object.freeze(['/settings/', '/schedule', '/live', '/news', '/welcome'])
 export const PROMPTS = Object.freeze({
@@ -55,7 +54,6 @@ export const TEMPLATES = Object.freeze({
     title: 'Welcome to the desk',
     body: 'This panel is where the desk tells you what needs your attention, answers common questions and, when you ask, gives AI suggestions. Each day you pick trade ideas, put them on the schedule, then record what you bought and sold and look back at how it went.',
     actions: [
-      { id: 'sample', label: 'Try a sample day', type: 'client', handler: 'start_sample_day', primary: true },
       { id: 'alpaca', label: 'Connect Alpaca Paper', type: 'route', to: '/settings/connections' },
       { id: 'risk', label: 'Set risk limits', type: 'route', to: '/settings/risk' },
     ],
@@ -73,8 +71,7 @@ export const TEMPLATES = Object.freeze({
 export const CHECKLIST = Object.freeze([
   { key: 'risk', fact: 'riskSet', label: 'Set your risk limits', done: 'Risk limits saved',
     actions: [
-      { id: 'keep', label: 'Keep these limits', type: 'client', handler: 'keep_risk_limits', primary: true },
-      { id: 'risk', label: 'Change limits', type: 'route', to: '/settings/risk' },
+      { id: 'risk', label: 'Pick a risk style', type: 'route', to: '/settings/risk' },
     ] },
   { key: 'alpaca', fact: 'alpacaPaper', label: 'Connect Alpaca Paper', done: 'Alpaca Paper connected',
     action: { id: 'alpaca', label: 'Connect', type: 'route', to: '/settings/connections' } },
@@ -91,27 +88,21 @@ export function checklistSteps(facts = {}) {
 
 /** Canned questions: instant, written answers. Free text goes to AI (when it is on). */
 export const QA = Object.freeze([
-  { key: 'sizing', keywords: 'position size shares how many risk per trade sizing', question: 'How is my position size worked out?',
-    answer: 'The desk divides the amount you are willing to lose on one trade by the distance between your entry price and your stop price, then rounds down to whole shares. If the stop is hit, you lose about that amount. You can change it in Settings → Risk.',
-    actions: [{ id: 'risk', label: 'Open risk settings', type: 'route', to: '/settings/risk' }] },
-  { key: 'ideas', keywords: 'ideas setups rules where come from watchlist', question: 'Where do trade ideas come from?',
-    answer: 'Each morning the desk applies a few fixed rules to the stocks on your watchlist and fills in an entry price, a stop price, a target and a time window for each idea. Each card shows how that rule has done before, and most have not been proven with real trades yet, so treat them as practice. You can also add your own ideas.',
-    actions: [{ id: 'ideas', label: 'Open Ideas', type: 'client', handler: 'open_ideas' }] },
-  { key: 'lock', keywords: 'lock locked daily loss limit stop trading losses', question: 'What happens when I hit my daily loss limit?',
-    answer: 'The desk locks the rest of the day. You can still plan and edit trades, but none of them can start watching for an entry until the next trading day. The same happens after your set number of losing trades in a row, and gains earlier in the day do not raise the limit.',
-    actions: [{ id: 'risk', label: 'Review risk limits', type: 'route', to: '/settings/risk' }] },
-  { key: 'stepback', keywords: 'pause paused wait after loss alerts break', question: 'Why are alerts paused after a loss?',
-    answer: 'After a losing trade, the desk waits a short time before any new trade can start watching, and entry alerts pause during that time. The wait is 10 minutes unless you changed it in Settings → Risk, and it is there to stop a rushed trade right after a loss.',
+  { key: 'sizing', keywords: 'position size shares how many risk per trade sizing style', question: 'How is my position size worked out?',
+    answer: 'The desk divides the amount you choose to risk on the trade by the distance between the buy price and the stop price, then rounds down to whole shares. If the stop is hit, you lose about that amount. Your risk style sets the starting amount, and you can change it on each trade before you add it.',
+    actions: [{ id: 'risk', label: 'Open risk style', type: 'route', to: '/settings/risk' }] },
+  { key: 'ideas', keywords: 'ideas suggestions suggested setups rules where come from', question: 'Where do suggested trades come from?',
+    answer: 'Each morning Alpha Engine checks a few fixed setups on SPY, QQQ, NVDA and the stocks you added, and publishes the price that would start each trade and the time window to watch. Each suggestion shows where its numbers come from and how the setup has done before. Most have not shown a reliable edge yet, so keep the risk small.',
+    actions: [{ id: 'ideas', label: 'Show today’s suggestions', type: 'client', handler: 'open_ideas' }] },
+  { key: 'count', keywords: 'how many suggestions per day more fewer number trades', question: 'Can I see more or fewer suggestions?',
+    answer: 'Yes. Use the minus and plus buttons next to "Suggest" above the day’s list. Your choice is saved, and other setups for the day are listed under it too.',
     actions: [] },
   { key: 'orders', keywords: 'orders place trade broker buy sell automatic execute', question: 'Does the desk place trades for me?',
-    answer: 'No. Copy order gives you a ready-made order to place at your broker yourself. Your fills come back when you tap Log fill, or on their own once Alpaca Paper or Schwab is connected, and an AI suggestion only changes a plan after you click Apply.',
+    answer: 'No. Copy order gives you a ready-made order to place at your broker yourself. Tap I bought and I sold to record it, or connect Alpaca Paper or Schwab and your fills come in on their own.',
     actions: [{ id: 'alpaca', label: 'Connect a broker', type: 'route', to: '/settings/connections' }] },
-  { key: 'closeout', keywords: 'close-out closeout close end bell market closes', question: 'What is close-out?',
-    answer: 'Your trade windows end a few minutes before the market closes, 5 minutes unless you changed it, so that day trades are planned to be finished before the closing bell. You can change it in Settings → Risk.',
+  { key: 'closeout', keywords: 'close-out closeout sell by close end bell market closes', question: 'What does "Sell by" mean?',
+    answer: 'Day trades are planned to be sold before the market closes. The dashed "Sell by" line is 5 minutes before the closing bell unless you changed it in settings.',
     actions: [] },
-  { key: 'sample', keywords: 'sample demo example practice try', question: 'What is the sample day?',
-    answer: 'The sample day is a made-up trading day with example trades that are waiting, open and finished, so you can try every button. Nothing is saved to your account, and Exit sample brings back your real day.',
-    actions: [{ id: 'sample', label: 'Try a sample day', type: 'client', handler: 'start_sample_day' }] },
   { key: 'schwab', keywords: 'schwab reconnect sign in expire token week connection', question: 'Why does Schwab need reconnecting every week?',
     answer: 'Schwab ends the desk’s sign-in 7 days after you connect. The desk tells you during the last day, and signing in again in Settings → Connections keeps your trades syncing.',
     actions: [{ id: 'connections', label: 'Open connections', type: 'route', to: '/settings/connections' }] },
@@ -136,22 +127,20 @@ export function matchQuestions(text, limit = 3) {
 // The same buttons the feed uses, with a plain description each; they run through allowedActions and the same
 // handlers. The palette also lists the open feed cards' buttons and the canned questions above.
 export const PALETTE_COMMANDS = Object.freeze([
-  { id: 'schedule_trade', group: 'Do', label: 'Schedule a trade', description: 'Open the form to plan a new trade with an entry, stop and target.', keywords: 'new plan add trade',
-    action: { id: 'schedule_trade', label: 'Schedule a trade', type: 'client', handler: 'open_composer' } },
-  { id: 'open_ideas', group: 'Do', label: 'Open trade ideas', description: 'Show today’s trade ideas so you can pick one to schedule.', keywords: 'ideas setups pick',
-    action: { id: 'open_ideas', label: 'Open trade ideas', type: 'client', handler: 'open_ideas' } },
+  { id: 'schedule_trade', group: 'Do', label: 'Add your own trade', description: 'Plan a trade of your own with a buy price, stop and target.', keywords: 'new plan add trade schedule own',
+    action: { id: 'schedule_trade', label: 'Add your own trade', type: 'client', handler: 'open_composer' } },
+  { id: 'open_ideas', group: 'Do', label: 'Show today’s suggestions', description: 'Go back to the day with today’s suggested trades.', keywords: 'ideas suggestions setups pick',
+    action: { id: 'open_ideas', label: 'Show today’s suggestions', type: 'client', handler: 'open_ideas' } },
   { id: 'day_review', group: 'Do', label: 'Open the day’s review', description: 'See the day’s trades and how each one went against its plan.', keywords: 'review wrap-up fills trades results evening',
     action: { id: 'day_review', label: 'Open the day’s review', type: 'client', handler: 'open_evening_review' } },
-  { id: 'sample_day', group: 'Do', label: 'Try a sample day', description: 'Open a made-up trading day to try every button. Nothing is saved to your account.', keywords: 'sample demo practice example',
-    action: { id: 'sample_day', label: 'Try a sample day', type: 'client', handler: 'start_sample_day' } },
   { id: 'go_schedule', group: 'Go to', label: 'Go to Schedule', description: 'Show today’s timeline of planned trades.', keywords: 'schedule timeline calendar today',
     action: { id: 'go_schedule', label: 'Go to Schedule', type: 'route', to: '/schedule' } },
   { id: 'go_live', group: 'Go to', label: 'Go to Live', description: 'Follow the price of a stock during its trade window.', keywords: 'live chart price watch',
     action: { id: 'go_live', label: 'Go to Live', type: 'route', to: '/live' } },
   { id: 'go_news', group: 'Go to', label: 'Go to News', description: 'Read today’s headlines for the stocks on your desk.', keywords: 'news headlines',
     action: { id: 'go_news', label: 'Go to News', type: 'route', to: '/news' } },
-  { id: 'risk_settings', group: 'Go to', label: 'Open risk settings', description: 'Change how much you are willing to lose on one trade and in one day.', keywords: 'risk limits loss settings daily per trade',
-    action: { id: 'risk_settings', label: 'Open risk settings', type: 'route', to: '/settings/risk' } },
+  { id: 'risk_settings', group: 'Go to', label: 'Open risk style', description: 'Change how much you usually risk on one trade.', keywords: 'risk style settings per trade amount',
+    action: { id: 'risk_settings', label: 'Open risk style', type: 'route', to: '/settings/risk' } },
   { id: 'connections', group: 'Go to', label: 'Open broker connections', description: 'Connect Alpaca Paper or Charles Schwab, or sign in to Schwab again.', keywords: 'broker connect alpaca schwab reconnect sync',
     action: { id: 'connections', label: 'Open broker connections', type: 'route', to: '/settings/connections' } },
   { id: 'alert_settings', group: 'Go to', label: 'Open alert settings', description: 'Choose which alerts reach your phone or your chat apps.', keywords: 'alerts notifications push phone discord telegram',
@@ -171,26 +160,6 @@ export const PALETTE_COMMANDS = Object.freeze([
 const usd = (cents) => `$${(Math.abs(Number(cents) || 0) / 100).toFixed(2)}`
 const plural = (n, one, many = `${one}s`) => `${n} ${n === 1 ? one : many}`
 const sharesOf = (qty) => { const n = Math.abs(Number(qty) || 0); return plural(n, 'share') }
-
-/**
- * The pinned budget card at the top of the Partner feed (today, while the market is not yet closed). The app renders
- * it from the day it already polls, so it updates in place and is never stored. Null once there is nothing to show.
- * tone: 'locked' (trading is locked), 'near' (close to a limit) or 'normal'.
- */
-export function budgetCardMessage({ phase, lossBudgetLeftCents, riskPerTradeCents, tradesTaken, maxTradesPerDay, openPositions, locked }) {
-  if (phase !== 'pre' && phase !== 'open') return null
-  const tradesLeft = Math.max(0, maxTradesPerDay - tradesTaken)
-  const thin = lossBudgetLeftCents < riskPerTradeCents
-  const money = locked
-    ? 'Trading is locked for the rest of today, so no new trade can start watching.'
-    : `You can lose up to ${usd(lossBudgetLeftCents)} more today before the desk locks trading${thin ? ', which is less than one full trade’s planned loss' : ''}.`
-  const open = openPositions > 0 ? `${plural(openPositions, 'open position')}` : 'no open positions'
-  const trades = tradesLeft === 0 && !locked
-    ? `You have taken ${tradesTaken} of ${maxTradesPerDay} trades today, which is your limit, and you have ${open}.`
-    : `You have taken ${tradesTaken} of ${maxTradesPerDay} trades today and you have ${open}.`
-  const tone = locked ? 'locked' : thin || tradesLeft <= 1 ? 'near' : 'normal'
-  return { title: 'Today’s limits', body: `${money} ${trades}`, tone }
-}
 
 /** The missing-stop sentence, shared by the Partner card and the push / webhook alert. */
 export function stopGuardText({ symbol, qty, short = false, protection = 'none', coveredQty = 0, stopPrice = null, planStop = null }) {
