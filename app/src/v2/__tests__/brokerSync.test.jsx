@@ -32,9 +32,6 @@ describe('sync badges', () => {
   })
 })
 
-describe('trade card with a broker connected', () => {
-})
-
 describe('missing-stop banner', () => {
   it('shows after the grace period with "I use a mental stop", which calls the action', async () => {
     const mentalStop = vi.fn(async () => {})

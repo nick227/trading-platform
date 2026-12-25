@@ -58,40 +58,29 @@ const NVDA_AE = {
 
 afterEach(() => vi.restoreAllMocks())
 
-describe('Backdrop (AE) in /live ContextStrip', () => {
-  it('renders 5-session range, base rate, and ? tooltip distinguishing AE backdrop from intraday IEX levels', () => {
+describe('Next 5 days (Alpha Engine) in the Live context strip', () => {
+  it('labels the range as a forecast and the up-share as the past, with the test record in the tooltip', () => {
     render(<ContextStrip day={BASE_DAY} ticker="NVDA" levels={null} aeContext={NVDA_AE} />)
     const cell = screen.getByTestId('context-ae-backdrop')
-    expect(within(cell).getByText(/Backdrop \(AE\)/)).toBeInTheDocument()
-    expect(within(cell).getByText(/5d 80%: \$126\.10 – \$144\.30/)).toBeInTheDocument()
-    expect(within(cell).getByText('Base rate: 54% up (5d, n=84)')).toBeInTheDocument()
-    const tag = within(cell).getByTestId('regime-backdrop-tag')
-    expect(tag).toHaveAttribute('data-status', 'available')
-    expect(tag).toHaveTextContent('Uptrend · Calm VIX')
-
+    expect(within(cell).getByText(/Next 5 days/)).toBeInTheDocument()
+    expect(cell).toHaveTextContent('$126.10 – $144.30 (forecast)')
+    expect(cell).toHaveTextContent('Past: rose in 54% of 84 similar weeks')
+    expect(cell).toHaveAttribute('title', expect.stringContaining('ended inside ranges like this 79% of the time'))
+    expect(cell).not.toHaveTextContent(/Calm VIX|n=|Regime|5d 80%/)
     fireEvent.click(within(cell).getByRole('button', { name: 'About aeBackdrop' }))
-    expect(within(cell).getByRole('tooltip')).toHaveTextContent(/Multi-session Alpha Engine backdrop/i)
-    expect(within(cell).getByRole('tooltip')).toHaveTextContent(/Separate from intraday IEX chart levels/i)
+    expect(within(cell).getByRole('tooltip')).toHaveTextContent(/history, not a prediction/)
   })
 
-  it('renders base rate and regime for a core ETF without a forecast price range', () => {
-    const spyAe = {
-      symbol: 'SPY',
-      session: '2026-12-21',
-      asOfSession: '2026-12-18',
-      covered: true,
-      status: 'available',
-      priceRange: null,
-      baseRate: { horizonSessions: 5, view: 'full', episodes: 110, insufficient: false, pctUp: 52, summary: null },
-      regime: { label: 'uptrend', close: 601.5 },
-    }
+  it('shows only the past when there is no forecast range', () => {
+    const spyAe = { symbol: 'SPY', asOfSession: '2026-12-18', covered: true, status: 'available', priceRange: null,
+      baseRate: { horizonSessions: 5, episodes: 110, insufficient: false, pctUp: 52 }, regime: { label: 'uptrend' } }
     render(<ContextStrip day={BASE_DAY} ticker="SPY" levels={null} aeContext={spyAe} />)
     const cell = screen.getByTestId('context-ae-backdrop')
-    expect(within(cell).getByText(/Base rate: 52% up \(5d\)/)).toBeInTheDocument()
-    expect(within(cell).getByText('n=110 · uptrend')).toBeInTheDocument()
+    expect(cell).toHaveTextContent('Past: rose in 52% of 110 similar weeks')
+    expect(cell).not.toHaveTextContent('forecast')
   })
 
-  it('gracefully shows Not checked / Core 10 only for expanded tickers and skips /api/v2/market-context', async () => {
+  it('says Not covered for an added stock and never asks Alpha Engine about it', async () => {
     const calls = []
     globalThis.fetch = vi.fn(async (input) => {
       const url = new URL(String(input), 'http://localhost')
@@ -99,40 +88,23 @@ describe('Backdrop (AE) in /live ContextStrip', () => {
       return { ok: true, status: 200, json: async () => ({ data: { symbol: 'COIN', bars: [], prior: [], levels: {} } }) }
     })
     render(<LiveView day={BASE_DAY} ticker="COIN" onTicker={() => {}} selected={null} actions={{}} />)
-    const cell = screen.getByTestId('context-ae-backdrop')
-    expect(within(cell).getByText('Not checked · Core 10 only')).toBeInTheDocument()
-    expect(within(cell).getByTestId('regime-backdrop-tag')).toHaveAttribute('data-status', 'not_checked')
+    expect(within(screen.getByTestId('context-ae-backdrop')).getByText('Not covered')).toBeInTheDocument()
     await waitFor(() => expect(calls).toContain('/api/v2/chart'))
     expect(calls).not.toContain('/api/v2/market-context')
   })
 
-  it('degrades cleanly on error and timeout without breaking LiveView', async () => {
-    const { rerender } = render(
-      <ContextStrip
-        day={BASE_DAY}
-        ticker="NVDA"
-        levels={null}
-        aeContext={{ symbol: 'NVDA', covered: true, status: 'unavailable', reason: 'timeout' }}
-      />,
-    )
-    let cell = screen.getByTestId('context-ae-backdrop')
-    expect(within(cell).getByText(/Couldn’t check/)).toBeInTheDocument()
-    expect(within(cell).getByText('Timed out')).toBeInTheDocument()
-
+  it('says it couldn’t check on error or timeout, without breaking Live', async () => {
+    const { rerender } = render(<ContextStrip day={BASE_DAY} ticker="NVDA" levels={null} aeContext={{ symbol: 'NVDA', covered: true, status: 'unavailable', reason: 'timeout' }} />)
+    expect(within(screen.getByTestId('context-ae-backdrop')).getByText('Couldn’t check')).toBeInTheDocument()
     rerender(<ContextStrip day={BASE_DAY} ticker="NVDA" levels={null} aeError={new Error('502')} />)
-    cell = screen.getByTestId('context-ae-backdrop')
-    expect(within(cell).getByText(/Couldn’t check/)).toBeInTheDocument()
-
+    expect(within(screen.getByTestId('context-ae-backdrop')).getByText('Couldn’t check')).toBeInTheDocument()
     globalThis.fetch = vi.fn(async (input) => {
       const url = new URL(String(input), 'http://localhost')
-      if (url.pathname === '/api/v2/market-context') {
-        return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({ error: { message: 'AE down' } }) }
-      }
+      if (url.pathname === '/api/v2/market-context') return { ok: false, status: 502, statusText: 'Bad Gateway', json: async () => ({ error: { message: 'AE down' } }) }
       return { ok: true, status: 200, json: async () => ({ data: { symbol: 'NVDA', bars: [], prior: [], levels: { typicalRange: 4.5, typicalSessions: 20 } } }) }
     })
     render(<LiveView day={BASE_DAY} ticker="NVDA" onTicker={() => {}} selected={null} actions={{}} />)
     expect(await screen.findByText('$4.50 high-to-low')).toBeInTheDocument()
-    const cells = screen.getAllByTestId('context-ae-backdrop')
-    expect(within(cells.at(-1)).getByText(/Couldn’t check/)).toBeInTheDocument()
+    expect(within(screen.getAllByTestId('context-ae-backdrop').at(-1)).getByText('Couldn’t check')).toBeInTheDocument()
   })
 })

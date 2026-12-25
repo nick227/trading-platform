@@ -31,14 +31,13 @@ import { PortfolioView } from './PortfolioView.jsx'
 import { ExploreView } from './ExploreView.jsx'
 import { useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
-import { MorningCheckIn, CloseOutRitual } from './Rituals.jsx'
+import { DayReview } from './DayReview.jsx'
 import { TradeScreen } from './TradeScreen.jsx'
 import { DayList } from './DayList.jsx'
 import { WeekStrip } from './WeekStrip.jsx'
 import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
 /** Keyboard shortcuts never fire while the user is typing in a field. */
-const isTyping = (el) => Boolean(el && (['INPUT', 'TEXTAREA', 'SELECT'].includes(el.tagName) || el.isContentEditable))
 
 const FEED_POLL_MS = 5_000
 const DAY_POLL_MS = 30_000
@@ -161,10 +160,6 @@ export function CalendarApp() {
         else if (aiExpanded) { e.preventDefault(); setAiExpanded(false) }
         else if (useSlideOverAi && aiOpen) { e.preventDefault(); setAiOpen(false) }
         else if (view === 'portfolio' && portfolioHasSelection) { e.preventDefault(); closeDetails() }
-      }
-      // L9: Alt+P opens the Pre-Market Check-In on Schedule; never while typing.
-      else if (e.altKey && !e.ctrlKey && !e.metaKey && (e.key === 'p' || e.key === 'P') && !isTyping(e.target) && view === 'schedule') {
-        e.preventDefault(); setRitual('morning')
       }
     }
     window.addEventListener('keydown', onKey)
@@ -745,6 +740,9 @@ export function CalendarApp() {
                   onAdded={addSuggestion}
                   onOpenLive={openLive}
                 />
+              ) : ritual === 'evening' && activeDay ? (
+                <DayReview key={`review:${session}`} day={activeDay} onClose={closeRitual} onChanged={reloadAll}
+                  onOpenTrade={(id) => { setRitual(null); setSelected({ id: `event:${id}`, kind: 'done', at: Date.now() }) }} />
               ) : (
               <DayGrid
                 session={session}
@@ -778,9 +776,6 @@ export function CalendarApp() {
                     <button type="button" className="btn outline small new-idea" aria-expanded={composing} onClick={() => openComposer(null)}>+ Your own trade</button>
                   </span>
                 )}
-                ritual={activeDay?.calendar && ritual === 'morning' ? <MorningCheckIn key={`m${session}`} day={activeDay} onClose={closeRitual} onChanged={reloadAll} />
-                  : activeDay?.calendar && ritual === 'evening' ? <CloseOutRitual key={`e${session}`} day={activeDay} onClose={closeRitual} onChanged={reloadAll} onSelect={setSelected} />
-                    : null}
               />
               )}
             </main>
@@ -840,6 +835,7 @@ export function CalendarApp() {
           <aside className="right" aria-label="Today">
             <DayList
               day={activeDay}
+              onReviewDay={() => { setSelectedRaw(null); setRitual('evening') }}
               picks={suggestions}
               more={moreSetups}
               suggestionCount={suggestionCount}

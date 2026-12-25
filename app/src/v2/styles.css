@@ -1331,3 +1331,10 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 .ts-fills-wrap { display: grid; gap: 6px; justify-items: start; }
 .ts-fills { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; font-size: 14px; }
 .ts-fills-wrap .ts-actions { align-items: center; flex-wrap: wrap; }
+.dr-needs, .dr-trades, .dr-facts { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.dr-needs li { display: flex; align-items: center; justify-content: space-between; gap: 12px; }
+.dr-trade { border: 1px solid var(--line-soft); border-radius: var(--radius); padding: 10px 12px; display: grid; gap: 6px; }
+.dr-trade-head { all: unset; cursor: pointer; display: grid; grid-template-columns: 56px 1fr auto; gap: 10px; align-items: baseline; }
+.dr-trade-head:focus-visible { outline: 2px solid var(--emerald); outline-offset: 2px; }
+.dr-trade-head .up { color: var(--emerald); } .dr-trade-head .down { color: var(--coral); }
+.dr-facts { gap: 2px; font-size: 13px; color: var(--muted); }

@@ -68,15 +68,6 @@ describe('live chart model', () => {
   })
 })
 
-describe('trade guardrails', () => {
-  const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 100.4 } }
-  const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {} }
-
-})
-
-describe('held risk bar', () => {
-})
-
 describe('Report #5 safety & honest failures', () => {
   const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 100.4 } }
   const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {} }

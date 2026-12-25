@@ -35,11 +35,13 @@ function Row({ r, selected, onSelect }) {
   )
 }
 
-export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null }) {
+export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null, onReviewDay = null }) {
   const [showMore, setShowMore] = useState(false)
   const rows = dayRows(day, picks)
   const extra = dayRows({ events: [] }, more)
   const isPast = day?.session && day?.today && day.session < day.today
+  const afterClose = day?.session === day?.today && day?.calendar?.closeAt && day?.now && Date.parse(day.now) >= Date.parse(day.calendar.closeAt)
+  const traded = (day?.events ?? []).some((e) => e.kind === 'trade' && (e.fills?.length ?? 0) > 0)
   let empty = null
   if (!day) empty = 'Loading…'
   else if (!day.calendar) empty = 'The market is closed this day.'
@@ -65,6 +67,11 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
           {rows.map((r) => <Row key={r.id} r={r} selected={selectedId === r.id} onSelect={onSelect} />)}
         </ul>
       )}
+      {onReviewDay && traded && (isPast || afterClose) && (
+        <div className="day-more">
+          <button type="button" className="btn outline small" onClick={onReviewDay}>Review the day</button>
+        </div>
+      )}
       {onOpenDraft && (day?.unscheduled ?? []).length > 0 && (
         <div className="day-more">
           <p className="muted small">Not scheduled yet</p>
@@ -74,7 +81,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
                 <button type="button" className="day-row day-row-draft" onClick={() => onOpenDraft(e)}>
                   <span className="day-row-time">—</span>
                   <strong className="day-row-sym tabular-nums">{e.symbol ?? '—'}</strong>
-                  <span className="day-row-status">{e.title || 'Your idea'} · pick a time</span>
+                  <span className="day-row-status">{e.title || 'Your trade'} · pick a time</span>
                 </button>
               </li>
             ))}
@@ -84,7 +91,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
       {extra.length > 0 && (
         <div className="day-more">
           <button type="button" className="link-btn small" aria-expanded={showMore} onClick={() => setShowMore((x) => !x)}>
-            {showMore ? 'Hide other setups' : `Other setups today (${extra.length})`}
+            {showMore ? 'Hide other setups' : `Other setups (${extra.length})`}
           </button>
           {showMore && <ul className="day-rows">{extra.map((r) => <Row key={r.id} r={r} selected={selectedId === r.id} onSelect={onSelect} />)}</ul>}
         </div>

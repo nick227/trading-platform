@@ -35,8 +35,8 @@ Checked by screenshotting every route as a returning user and tracing the code.
 | WS | Fixes | Status | Commit |
 |---|---|---|---|
 | W1 Settings in the desk shell: dark layout, desk top bar, shared form styles; consolidate and remove obsolete controls | F1 F2 F3 | done | `fb84c1b2` |
-| W2 Portfolio trade detail uses the Trade screen; remove DecisionSheet stack | F4 F8 | done | (next) |
-| W3 Live: remove illustrative path, plain context strip | F5 F6 | todo | |
+| W2 Portfolio trade detail uses the Trade screen; remove DecisionSheet stack | F4 F8 | done | `6e02b159` |
+| W3 Live: remove illustrative path, plain context strip; Day review replaces Start Day / Close Out rituals | F5 F6 F8 | done | (next) |
 | W4 Polling and dead requests | F7 | todo | |
 | W5 Paper vs real labelling | F10 | todo | |
 | W6 Research integrity audit + fixes | F11 F9 | todo | |

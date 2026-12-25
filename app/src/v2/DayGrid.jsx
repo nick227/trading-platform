@@ -42,7 +42,6 @@ export function DayGrid({
   onRescheduleBlock = null,
   headAction = null,
   banner = null,
-  ritual = null,
   leftAction = null,
   calendarPopover = null,
   suggestions = [],
@@ -257,7 +256,6 @@ export function DayGrid({
       </div>
       {banner}
       {notice && <div className="notice" role="status">{notice}</div>}
-      {ritual}
       <div className="grid-scroll" ref={scrollRef}>
         <div className="grid" style={{ height: SPAN * ppm }}>
           <div className="gutter-head">TIME {zoneLabel()}</div>

@@ -140,7 +140,3 @@ describe('Track 2: deep-link focus URL and browser notification click', () => {
   })
 })
 
-describe('Weekly Review card in DetailsPanel Past tab', () => {
-  afterEach(() => vi.restoreAllMocks())
-
-})

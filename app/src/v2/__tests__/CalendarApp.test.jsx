@@ -505,7 +505,7 @@ describe('L4 macro strip and Unscheduled tray', () => {
     const list = await screen.findByRole('region', { name: 'Today' })
     expect(await within(list).findByText('Not scheduled yet')).toBeInTheDocument()
     expect(within(list).getByRole('button', { name: /AAPL.*Pullback hold · pick a time/ })).toBeInTheDocument()
-    fireEvent.click(within(list).getByRole('button', { name: /NVDA.*Your idea · pick a time/ }))
+    fireEvent.click(within(list).getByRole('button', { name: /NVDA.*Your trade · pick a time/ }))
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
@@ -576,32 +576,6 @@ describe('L5 Settings and display time zone', () => {
     fireEvent.change(within(wl).getByRole('combobox', { name: 'Add a stock' }), { target: { value: 'arm' } })
     fireEvent.mouseDown(await within(wl).findByRole('option', { name: /ARM/ }))
     await vi.waitFor(() => expect(calls[0]).toEqual({ symbols: ['COIN', 'ARM'] }))
-  })
-
-  it('L9: no budget bar on the grid; Alt+P opens Start Day (not while typing), Esc closes it', async () => {
-    const budget = { dailyLossLimitCents: 25000, realizedLossCents: 10000, remainingLossBudgetCents: 15000, openTradeRiskCents: 0, watchingRiskCents: 10000,
-      plannedRiskCents: 10000, simultaneousExposureCents: 10000, totalPlannedExposureCents: 30000, plannedOverCapCents: 5000, simultaneousOverCapCents: 0,
-      practiceBlocksUsed: 1, practiceBlocksMax: 2, limitsConfirmed: true }
-    mockApi({ day: { riskBudget: budget, closeOutTimer: { visible: false }, ritual: null },
-      routes: { 'GET /api/v2/rituals/2026-12-21/morning': () => [{ data: { session: '2026-12-21', ritual: null, releases: [], earnings: [], earningsChecked: false, halfDay: null,
-        limits: { riskPerTradeCents: 10000, dailyLossLimitCents: 25000, maxTradesPerDay: 3, maxConsecutiveLosses: 2, closeOutMinutesBeforeClose: 5, closeOutAt: '2026-12-21T20:55:00.000Z', pendingEffectiveSession: null }, carryover: null } }] } })
-    window.history.replaceState(null, '', '/?view=schedule')
-    render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: 'Schedule' }))
-    expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
-    expect(screen.queryByLabelText('Risk budget')).toBeNull()
-    const input = document.createElement('input'); document.body.appendChild(input); input.focus()
-    fireEvent.keyDown(input, { key: 'p', altKey: true })
-    expect(screen.queryByRole('region', { name: 'Start Day' })).toBeNull()
-    input.remove()
-    fireEvent.keyDown(window, { key: 'p' })
-    expect(screen.queryByRole('region', { name: 'Start Day' })).toBeNull()
-    fireEvent.keyDown(window, { key: 'A', ctrlKey: true, shiftKey: true })
-    fireEvent.keyDown(window, { key: 'p', altKey: true })
-    expect(await screen.findByRole('region', { name: 'Start Day' })).toHaveTextContent('No scheduled releases today.')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(screen.queryByRole('region', { name: 'Start Day' })).toBeNull()
-    expect(screen.getByRole('button', { name: 'Dock Partner' })).toBeInTheDocument()
   })
 
   it('Phase 2: restores Live on settings close, shows closeOutTimer & alert history, per-symbol feed status, and roving tabIndex', async () => {

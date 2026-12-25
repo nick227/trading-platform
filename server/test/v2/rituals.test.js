@@ -142,45 +142,12 @@ describe('L9 rituals', () => {
     expect(day.riskBudget).toMatchObject({ limitsConfirmed: true, dailyLossLimitCents: 25_000 })
     expect(day.closeOutTimer).toMatchObject({ visible: false })
   })
-  it('evening view includes canonical AE regimeBackdrop and falls back to Not checked outside Core 10', async () => {
+  it('evening view makes no Alpha Engine request (the Day review shows only your trades)', async () => {
     const db = memoryPrisma()
     const { eveningView } = await import('../../src/v2/rituals.js')
-    const spyView = await eveningView(db, {
-      userId: 'u1',
-      session: '2026-12-22',
-      now: new Date('2026-12-22T21:10:00Z'),
-      loadAeContext: async (symbol) => ({
-        symbol,
-        regimeTag: {
-          status: 'available',
-          label: 'Uptrend · Calm VIX',
-          detail: 'AE daily · 5d episodes n=84 · descriptive, not a forecast',
-          tone: 'up',
-          source: 'alpha_engine',
-          horizon: 'multi_session',
-          descriptiveOnly: true,
-          asOfSession: '2026-12-22',
-        },
-      }),
-    })
-    expect(spyView.regimeBackdrop).toMatchObject({
-      symbol: 'SPY',
-      status: 'available',
-      label: 'Uptrend · Calm VIX',
-      source: 'alpha_engine',
-      descriptiveOnly: true,
-    })
-
-    // Single traded expanded symbol (COIN) -> Not checked / Core 10 only without calling Alpha Engine.
-    await db.symbolBackfillStatus.create({ data: { symbol: 'COIN', tier: 'expanded', exchange: 'NASDAQ', status: 'ready', progressPct: 100 } })
-    const { event: evt } = await createCustom(db, { userId: 'u1', body: { symbol: 'COIN', session: '2026-12-22', entryPrice: 200, stopPrice: 195 }, now: new Date('2026-12-22T14:00:00Z') })
-    await db.tradeFill.create({ data: { userId: 'u1', eventId: evt.id, session: '2026-12-22', side: 'buy', price: 200, qty: 1, filledAt: new Date('2026-12-22T15:00:00Z'), source: 'manual' } })
-    const coinView = await eveningView(db, { userId: 'u1', session: '2026-12-22', now: new Date('2026-12-22T21:10:00Z') })
-    expect(coinView.regimeBackdrop).toMatchObject({
-      symbol: 'COIN',
-      status: 'not_checked',
-      label: 'Not checked',
-      detail: 'Core 10 only · AE daily bars',
-    })
+    const view = await eveningView(db, { userId: 'u1', session: '2026-12-22', now: new Date('2026-12-22T21:10:00Z') })
+    expect(view).not.toHaveProperty('regimeBackdrop')
+    expect(view).toMatchObject({ session: '2026-12-22', trades: [], openTrades: [] })
   })
+
 })
