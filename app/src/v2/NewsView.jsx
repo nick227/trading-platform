@@ -81,7 +81,7 @@ function Releases({ backdrop }) {
               ))}
             </ul>
           )}
-      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual ${minutesLabel(780)} ${zoneLabel()} statement. Options expiration is the third Friday.</p>
+      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual {minutesLabel(780)} {zoneLabel()} statement. Options expiration is the third Friday.</p>
     </section>
   )
 }

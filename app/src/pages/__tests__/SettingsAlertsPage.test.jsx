@@ -36,7 +36,7 @@ describe('SettingsAlertsPage', () => {
     expect(await screen.findByText('Discord …ghij')).toBeTruthy()
     expect(screen.getByText(/Discord alert paused\. The webhook returned an error\. Update or test it to resume alerts\./)).toBeTruthy()
     expect(screen.getByText(/Last 24 h: 3 sent · 1 failed/)).toBeTruthy()
-    expect(screen.getByText(/Push alerts aren’t available yet/)).toBeTruthy()
+    expect(screen.queryByText(/Push on this device/)).toBeNull() // not offered until push is set up
   })
 
   it('connects a Discord webhook and resumes a paused one', async () => {

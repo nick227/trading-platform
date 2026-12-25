@@ -403,7 +403,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
             <p className="explore-rail-empty muted small">Loading data series…</p>
           )}
           {!datasetsLoading && datasetsError && (
-            <p className="explore-rail-empty muted small">{datasetsError}</p>
+            <p className="explore-rail-empty muted small">{offlineBanner ? 'No data series while research is offline.' : datasetsError}</p>
           )}
           {!datasetsLoading && !datasetsError && filteredDatasets.length === 0 && (
             <p className="explore-rail-empty muted small">No matching data series.</p>
@@ -532,7 +532,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                 totalCount={detail?.n ?? preview.totalCount}
                 isPartialPreview={preview.isPartialPreview}
                 loading={datasetsLoading || previewLoading}
-                error={!datasetsLoading ? (preview.error || datasetsError) : null}
+                error={!datasetsLoading && !offlineBanner ? (preview.error || datasetsError) : null}
               />
             </div>
           </>

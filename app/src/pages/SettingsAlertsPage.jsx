@@ -105,15 +105,14 @@ export function SettingsAlertsPage() {
           </div>
         )}
 
+        {/* Push only appears once it is set up on the server; until then Discord and Telegram cover it. */}
+        {data?.pushConfigured && (
         <section className="cd-section cd-stack-4" aria-labelledby="push-heading">
           <h2 id="push-heading" className="cd-section-title">Push on this device</h2>
           {support.iosNeedsHomeScreen && (
             <FeedbackNote tone="amber">
               On iPhone, push alerts require adding {BRAND.name} to your Home Screen (Share → Add to Home Screen). For immediate alerts, connect Discord or Telegram below.
             </FeedbackNote>
-          )}
-          {!loading && data && !data.pushConfigured && (
-            <p className="cd-small cd-muted">Push alerts aren’t available yet. Discord and Telegram work now.</p>
           )}
           {support.supported && data?.pushConfigured && (
             <div className="cd-row-wrap">
@@ -139,6 +138,7 @@ export function SettingsAlertsPage() {
             </ul>
           )}
         </section>
+        )}
 
         <section className="cd-section cd-stack-4" aria-labelledby="webhooks-heading">
           <h2 id="webhooks-heading" className="cd-section-title">Discord and Telegram</h2>

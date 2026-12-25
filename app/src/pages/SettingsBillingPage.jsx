@@ -74,9 +74,11 @@ export function SettingsBillingPage() {
           <p className="cd-small cd-muted">No commissions or per-trade fees.</p>
         </section>
 
+        {/* Only while Partner AI is on: a spend meter for a feature that is off would be noise. */}
+        {summary?.aiUsage?.enabled && (
         <section className="cd-section cd-stack-3" aria-labelledby="ai-usage-heading">
           <div className="cd-row-between">
-            <h2 id="ai-usage-heading" className="cd-section-title">Ask AI monthly usage</h2>
+            <h2 id="ai-usage-heading" className="cd-section-title">Partner AI this month</h2>
             <span className="tabular-nums cd-small">
               {loading || (loadError && !summary) ? '—' : `$${(aiSpentCents / 100).toFixed(2)} / $${(aiCapCents / 100).toFixed(2)}`}
             </span>
@@ -92,6 +94,7 @@ export function SettingsBillingPage() {
             Only spent when you ask Partner for an AI answer. It stops at the monthly cap.
           </p>
         </section>
+        )}
 
       </div>
     </SettingsLayout>
