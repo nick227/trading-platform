@@ -1344,4 +1344,7 @@ button.feed-pill:hover, button.feed-pill:focus-visible { background: var(--panel
 @media (max-width: 640px) {
   .app.view-schedule .right { order: 0; }
   .app.view-schedule .center { height: 60vh; }
+  /* An open Trade screen is the one task: it goes first and takes its natural height. */
+  .app.view-schedule.has-trade .center { order: -1; height: auto; flex: none; }
+  .app.view-schedule.has-trade .center .trade-screen { flex: none; overflow: visible; }
 }

@@ -629,7 +629,7 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}`} data-theme="dark">
+    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${useSlideOverAi ? ' left-collapsed' : ''}${view === 'schedule' && tradeItem ? ' has-trade' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
         <TopBar
@@ -838,7 +838,7 @@ export function CalendarApp() {
               onSuggestionCount={(n) => { setSuggestionCount(n).catch(() => {}) }}
               selectedId={selected?.id ?? null}
               onOpenDraft={(e) => openComposer({ kind: 'draft', event: e, focusLevels: true })}
-              onSelect={(r) => setSelected(r.kind === 'suggestion'
+              onSelect={(r) => setSelected(r.prediction
                 ? { id: r.id, kind: 'suggestion', symbol: r.symbol, prediction: r.prediction, at: Date.now() }
                 : { id: r.id, kind: r.event.state, symbol: r.symbol, at: Date.now() })}
             />

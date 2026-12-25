@@ -3,24 +3,26 @@
 import { useState } from 'react'
 import { conditionLabel } from '../../../server/src/v2/suggestions.js'
 import { positionOf } from '../../../server/src/v2/explain.js'
-import { ctTime, dollars, longDate } from './format.js'
+import { ctTime, dollars, longDate, price } from './format.js'
 
-function eventStatus(e) {
+function eventStatus(e, day) {
   const pos = positionOf(e.fills ?? [])
   if (e.state === 'done') return { text: pos?.pnlCents != null ? `Closed · ${dollars(pos.pnlCents, { signed: true })}` : 'Closed', tone: pos?.pnlCents > 0 ? 'up' : pos?.pnlCents < 0 ? 'down' : 'muted', todo: !e.checkIn ? 'Check in' : null }
   if (e.state === 'in_trade') return { text: 'Holding', tone: 'live' }
-  // Before the buy, say what it is waiting for: "Scheduled · Above $683.50".
-  const cut = String(e.title ?? '').indexOf(' · ')
-  const cond = cut > 0 ? e.title.slice(cut + 3) : null
-  if (e.state === 'watching') return { text: cond ? `Waiting to buy · ${cond}` : 'Waiting to buy', tone: 'live' }
-  return { text: cond ? `Scheduled · ${cond}` : 'Scheduled', tone: 'plain' }
+  // Before the buy, say what it is waiting for: "Scheduled · Above $683.50" (the trade's own price, else the setup's).
+  const entry = e.current?.entryPrice != null ? Number(e.current.entryPrice) : null
+  const pred = e.predictionId ? day?.plan?.predictions?.find((p) => p.id === e.predictionId) : null
+  const cond = entry != null ? `Above ${price(entry)}` : pred ? conditionLabel(pred) : null
+  const label = e.state === 'watching' ? 'Waiting to buy' : 'Scheduled'
+  return { text: cond ? `${label} · ${cond}` : label, tone: e.state === 'watching' ? 'live' : 'plain' }
 }
 
-export function dayRows(day, picks = []) {
+export function dayRows(day, picks = [], { kind = 'suggestion' } = {}) {
   const events = (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current && !['skipped', 'cancelled'].includes(e.state))
   const rows = [
-    ...events.map((e) => ({ id: `event:${e.id}`, kind: 'event', at: e.current.windowStartAt, symbol: e.symbol, event: e, ...eventStatus(e) })),
-    ...picks.map((p) => ({ id: `suggestion:${p.id}`, kind: 'suggestion', at: p.windowStartAt, symbol: p.symbol, prediction: p, text: conditionLabel(p), tone: 'suggested' })),
+    ...events.map((e) => ({ id: `event:${e.id}`, kind: 'event', at: e.current.windowStartAt, symbol: e.symbol, event: e, ...eventStatus(e, day) })),
+    // Suggestions are tagged "Suggested"; other setups are just the setup, so the tag keeps its meaning.
+    ...picks.map((p) => ({ id: `suggestion:${p.id}`, kind, at: p.windowStartAt, symbol: p.symbol, prediction: p, text: conditionLabel(p), tone: kind === 'suggestion' ? 'suggested' : 'plain' })),
   ]
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.kind === 'event' ? -1 : 1))
 }
@@ -41,7 +43,7 @@ function Row({ r, selected, onSelect }) {
 export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null, onReviewDay = null }) {
   const [showMore, setShowMore] = useState(false)
   const rows = dayRows(day, picks)
-  const extra = dayRows({ events: [] }, more)
+  const extra = dayRows({ events: [] }, more, { kind: 'setup' })
   const isPast = day?.session && day?.today && day.session < day.today
   const afterClose = day?.session === day?.today && day?.calendar?.closeAt && day?.now && Date.parse(day.now) >= Date.parse(day.calendar.closeAt)
   const traded = (day?.events ?? []).some((e) => e.kind === 'trade' && (e.fills?.length ?? 0) > 0)
