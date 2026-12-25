@@ -212,7 +212,7 @@ function Fills({ event, actions }) {
         {fills.map((f) => (
           <li key={f.id}>
             {f.side === 'buy' ? 'Bought' : 'Sold'} {Number(f.qty)} at {price(f.price)}
-            <span className="muted small"> · {ctTime(f.filledAt)} {zoneLabel()} · {f.source === 'broker' ? 'from your broker' : 'entered by you'}</span>
+            <span className="muted small"> · {ctTime(f.filledAt)} {zoneLabel()} · {f.source === 'broker' ? 'from your broker' : f.source === 'paper' ? 'from your paper account' : 'entered by you'}</span>
           </li>
         ))}
       </ul>

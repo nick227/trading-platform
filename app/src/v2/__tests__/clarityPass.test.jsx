@@ -59,7 +59,7 @@ describe('clarity & deduplication pass', () => {
     expect(within(banner).queryByRole('group', { name: 'Zoom' })).toBeNull()
     expect(within(banner).queryByLabelText('Stock')).toBeNull()
 
-    const feedBtn = within(banner).getByRole('button', { name: /LIVE/ })
+    const feedBtn = within(banner).getByRole('button', { name: /Live prices/ })
     fireEvent.click(feedBtn)
     const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(within(drawer).getByText('NVDA')).toBeInTheDocument()
@@ -94,21 +94,21 @@ describe('clarity & deduplication pass', () => {
     expect(screen.getByLabelText('Legend')).not.toHaveTextContent('Waited')
   })
 
-  it('TopBar shows always-visible Broker: Reminders pill and beta broker popover', () => {
+  it('TopBar status pill says No broker and the drawer separates practice from real money', () => {
     render(
       <MemoryRouter>
         <TopBar today={DAY} view="schedule" onView={() => {}} />
       </MemoryRouter>,
     )
     const banner = screen.getByRole('banner')
-    const brokerBtn = within(banner).getByRole('button', { name: /LIVE.*Reminders/ })
+    const brokerBtn = within(banner).getByRole('button', { name: /Live prices.*No broker/ })
     fireEvent.click(brokerBtn)
     const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
-    expect(drawer).toHaveTextContent('Reminders')
-    expect(drawer).toHaveTextContent('Active')
-    expect(drawer).toHaveTextContent('Alpaca')
+    expect(drawer).toHaveTextContent('Alpaca Paper')
+    expect(drawer).toHaveTextContent('Practice money')
     expect(drawer).toHaveTextContent('Charles Schwab')
-    expect(drawer).toHaveTextContent('Routing disabled')
+    expect(drawer).toHaveTextContent('Real money')
+    expect(drawer).not.toHaveTextContent(/Routing|OAuth|Beta/)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Feed and broker status' })).toBeNull()
     expect(brokerBtn).toHaveFocus()
@@ -141,9 +141,7 @@ describe('clarity & deduplication pass', () => {
     const dialog = screen.getByRole('dialog', { name: /Your own trade/ })
     expect(within(dialog).getByLabelText('From')).toHaveValue('10:00')
     expect(within(dialog).getByLabelText('To')).toHaveValue('11:00')
-    expect(within(dialog).getByRole('radio', { name: /Reminders only/ })).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /Route to Alpaca/ })).toBeDisabled()
-    expect(within(dialog).getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
+    expect(within(dialog).queryByRole('radio', { name: /Route to|Reminders only/ })).toBeNull() // the desk never routes orders
 
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '141.72' } })
     fireEvent.change(within(dialog).getByLabelText('Stop'), { target: { value: '139.00' } })

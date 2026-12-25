@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { brokerPill } from './brokerSync.js'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
-import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, price } from './format.js'
+import { dollars, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, price } from './format.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
@@ -43,11 +43,9 @@ export function stepBackText(risk, now) {
   return `Cooldown · watching resumes at ${ctTime(until)}`
 }
 
-const FEED_INLINE_DETAIL = {
-  DELAYED: '· 15s',
-  STALE: '· not watching',
-  NO_FEED: '· not watching',
-}
+const FEED_INLINE_DETAIL = {}
+const usdWhole = (n) => `$${Math.round(n).toLocaleString('en-US')}`
+const MARKET_LABEL = { LIVE: 'Live prices', DELAYED: 'Delayed prices', STALE: 'Prices stale', NO_FEED: 'No prices' }
 
 export function TopBar({
   today,
@@ -177,8 +175,8 @@ export function TopBar({
   const schwabConfigured = Boolean(schwab?.configured)
   const schwabAccount = schwab?.account ?? null
   const isMarketClosed = Boolean(today && !today.marketOpen && !error)
-  const statusShortLabel = error ? 'OFFLINE' : (isMarketClosed ? 'Closed' : FEED_LABEL[feed])
-  const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'Reminders'
+  const statusShortLabel = error ? 'Offline' : (isMarketClosed ? 'Market closed' : MARKET_LABEL[feed])
+  const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'No broker'
 
   return (
     <header className="topbar">
@@ -218,7 +216,7 @@ export function TopBar({
         {statusOpen && (
           <section id="topbar-status-drawer" className="topbar-popover broker-drawer status-drawer" aria-label="Feed and broker status">
             <div className="alert-drawer-head">
-              <strong>Live prices · {today?.marketOpen ? FEED_LABEL[feed] : 'Market closed'}</strong>
+              <strong>{today?.marketOpen ? MARKET_LABEL[feed] : 'Market closed'}</strong>
             </div>
             <p className="muted tiny alert-empty">
               {today?.marketOpen
@@ -231,7 +229,7 @@ export function TopBar({
                   <li key={s.symbol}>
                     <span className="sym">{s.symbol}</span>
                     <span className="px">{price(s.lastPrice)}</span>
-                    <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
+                    <span className={`state feed-${s.state}`}>{MARKET_LABEL[s.state]}{s.slot === 'polling' ? ' · every 15 s' : ''}</span>
                     <span className="age muted small">{ageText(s.ageMs)}</span>
                   </li>
                 ))}
@@ -239,59 +237,39 @@ export function TopBar({
             )}
             <div className="status-drawer-sep" role="separator" />
             <div className="alert-drawer-head">
-              <strong>Execution &amp; reminders</strong>
+              <strong>Broker</strong>
             </div>
+            <p className="muted tiny alert-empty">We never place orders. A connected broker only sends us your buys, sells and positions.</p>
             <ul className="broker-drawer-list">
               <li>
                 <div>
-                  <strong>Reminders</strong>
-                  <span className="muted tiny">Desk, push &amp; webhooks</span>
-                </div>
-                <div className="broker-drawer-right">
-                  <span className="badge pill-live">Active</span>
-                  <Link to="/settings/alerts" className="tiny" onClick={() => setStatusOpen(false)}>Alerts</Link>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>Alpaca</strong>
+                  <strong>Alpaca Paper</strong>
                   <span className="muted tiny">
                     {alpacaConnected
-                      ? today?.broker?.paperRiskIsolated
-                        ? 'Paper practice isolated from real-money limits · Routing disabled'
-                        : `${alpacaAccount?.equity != null ? `Account value $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
-                      : 'Paper practice confirmation ready · Routing disabled'}
+                      ? `Practice money${alpacaAccount?.equity != null ? ` · account value ${usdWhole(alpacaAccount.equity)}` : ''}`
+                      : 'Practice money. Not connected.'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
                   {alpacaConnected && onBrokerRefresh && (
                     <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
                   )}
-                  <span className="badge pill-muted">Beta</span>
                   <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{alpacaConnected ? 'Manage' : 'Connect'}</Link>
                 </div>
               </li>
               <li className={schwabConnected || schwabConfigured ? undefined : 'is-disabled'}>
                 <div>
                   <strong>Charles Schwab</strong>
-                  {schwabConnected && schwab?.accountLabel && (
-                    <span className="muted tiny"> · {schwab.accountLabel}</span>
-                  )}
                   <span className="muted tiny">
                     {schwabConnected
-                      ? `${schwabAccount?.equity != null ? `Account value $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
-                      : schwabConfigured
-                        ? 'Read-only broker confirmation ready · Routing disabled'
-                        : 'Commercial OAuth pending · Routing disabled'}
+                      ? `Real money${schwab?.accountLabel ? ` · ${schwab.accountLabel}` : ''}${schwabAccount?.equity != null ? ` · account value ${usdWhole(schwabAccount.equity)}` : ''}${schwab?.reconnectWarning ? ' · sign in again soon' : ''}`
+                      : schwabConfigured ? 'Real money. Not connected.' : 'Real money. Not available yet.'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
                   {schwabConnected && onBrokerRefresh && (
                     <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
                   )}
-                  <span className="badge pill-muted">
-                    {schwabConnected ? (schwab?.reconnectWarning ? 'Reconnect' : 'Beta') : schwabConfigured ? 'Beta' : 'Soon'}
-                  </span>
                   {(schwabConnected || schwabConfigured) && (
                     <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
                   )}

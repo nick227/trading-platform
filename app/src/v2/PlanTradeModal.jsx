@@ -1,7 +1,6 @@
 // 1-step "+ Schedule trade" modal: Date, Ticker, Entry / Stop / Target (with 1.5R/2R/3R presets),
 // Time window presets, live share & dollar-risk sizing, and honest Reminders / Alpaca / Schwab selector.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 import { ctMinutes, dollars, longDate, nextTradingDay, zoneLabel } from './format.js'
 import { sizeLong } from './sizing.js'
@@ -213,9 +212,6 @@ export function PlanTradeModal({
 
   const canSchedule = Boolean(targetSession && targetSession >= todayStr && win.start && win.end && (!sizing || sizing.ok))
   const resolvedSymbol = v.symbol === OTHER ? other.trim().toUpperCase() : (v.symbol || symbols[0] || '')
-  const alpacaConnected = Boolean(day?.broker?.alpaca?.connected ?? (day?.broker?.connected && day?.broker?.provider !== 'schwab'))
-  const schwabConnected = Boolean(day?.broker?.schwab?.connected)
-  const schwabConfigured = Boolean(day?.broker?.schwab?.configured)
   const modalTitle = isIdeaMode
     ? 'Add idea'
     : isSystemFork || isDraftEdit
@@ -365,49 +361,6 @@ export function PlanTradeModal({
             <span className="muted tiny plan-tz">{zoneLabel()} · {dollars(riskCents)}/trade</span>
           </div>
 
-          <fieldset className="exec-options" aria-label="When triggered">
-            <legend className="muted tiny">When triggered</legend>
-            <label className="exec-option on">
-              <input type="radio" name="exec-route" value="reminders" checked readOnly />
-              <span>
-                <strong>Reminders only</strong>
-                <small className="muted">Desk, push &amp; webhook alerts + copyable order ticket</small>
-              </span>
-              <span className="badge pill-live">Active</span>
-            </label>
-            <div className="exec-option disabled" aria-disabled="true">
-              <input type="radio" name="exec-route" value="alpaca" disabled aria-label="Route to Alpaca (disabled in beta)" />
-              <span>
-                <strong>Alpaca</strong>
-                <small className="muted">
-                  {alpacaConnected ? 'Fill sync connected · live order routing disabled in beta' : 'Live order routing disabled in beta'}
-                  {' · '}
-                  <Link to="/settings/connections" onClick={onClose}>{alpacaConnected ? 'Manage' : 'Connect paper sync'}</Link>
-                </small>
-              </span>
-              <span className="badge pill-muted">Beta</span>
-            </div>
-            <div className="exec-option disabled" aria-disabled="true">
-              <input type="radio" name="exec-route" value="schwab" disabled aria-label="Route to Schwab (disabled in beta)" />
-              <span>
-                <strong>Charles Schwab</strong>
-                <small className="muted">
-                  {schwabConnected
-                    ? 'Fill sync connected · live order routing disabled in beta'
-                    : schwabConfigured
-                      ? 'Read-only fill sync ready · live order routing disabled in beta'
-                      : 'Commercial OAuth pending · live order routing disabled in beta'}
-                  {(schwabConnected || schwabConfigured) && (
-                    <>
-                      {' · '}
-                      <Link to="/settings/connections" onClick={onClose}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
-                    </>
-                  )}
-                </small>
-              </span>
-              <span className="badge pill-muted">{schwabConnected || schwabConfigured ? 'Beta' : 'Soon'}</span>
-            </div>
-          </fieldset>
 
           {targetSession === todayStr && !isIdeaMode && initial?.mode !== 'idea' && (
             <label className="watch-toggle-row">

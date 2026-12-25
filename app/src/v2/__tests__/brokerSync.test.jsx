@@ -50,11 +50,11 @@ describe('missing-stop banner', () => {
 })
 
 describe('TopBar broker pill', () => {
-  it('reads freshness, unprotected positions, and errors', () => {
+  it('says paper vs real money first, then unprotected positions and errors', () => {
     const now = `${S}T15:00:00Z`
     expect(brokerPill(null)).toBeNull()
-    expect(brokerPill(broker, now).text).toBe('Alpaca · Paper practice · 10s ago')
-    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Alpaca · Paper practice · 1 without stop', tone: 'warn' })
+    expect(brokerPill(broker, now)).toMatchObject({ text: 'Paper account', title: 'Read only. Last synced 10s ago.' })
+    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Paper account · 1 without stop', tone: 'warn' })
     expect(brokerPill({ ...broker, syncStatus: 'error', lastError: 'HTTP 401' }, now)).toMatchObject({ tone: 'down' })
   })
 })

@@ -115,7 +115,7 @@ describe('v2 calendar shell', () => {
     const banner = await screen.findByRole('banner')
     expect(await screen.findByText('Mon, Dec 21')).toBeInTheDocument()
     expect(within(banner).getByRole('link', { name: 'Standard · $100 a trade' })).toBeInTheDocument()
-    expect(within(banner).getByText('NO FEED')).toBeInTheDocument()
+    expect(within(banner).getByText('No prices')).toBeInTheDocument()
     expect(within(banner).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
     expect(screen.queryByRole('button', { name: /sample/i })).toBeNull()
@@ -162,8 +162,8 @@ describe('v2 calendar shell', () => {
     mockApi({ day: { marketOpen: false } })
     render(<App />)
     const banner = await screen.findByRole('banner')
-    expect(await within(banner).findByRole('button', { name: 'Closed · Reminders' })).toBeInTheDocument()
-    expect(within(banner).queryByText('NO FEED')).toBeNull()
+    expect(await within(banner).findByRole('button', { name: 'Market closed · No broker' })).toBeInTheDocument()
+    expect(within(banner).queryByText('No prices')).toBeNull()
   })
 
   it('jumps to a picked day and says when the market is closed', async () => {
