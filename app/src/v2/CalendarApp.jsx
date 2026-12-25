@@ -39,7 +39,8 @@ import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
 /** Keyboard shortcuts never fire while the user is typing in a field. */
 
-const FEED_POLL_MS = 5_000
+const FEED_POLL_MS = 5_000 // while the market is open: live prices and alerts
+const IDLE_POLL_MS = 60_000 // closed market, weekends and holidays
 const DAY_POLL_MS = 30_000
 const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
 
@@ -49,7 +50,9 @@ export function CalendarApp() {
   const navigate = useNavigate()
   const [url, setUrl] = useUrlState()
   const view = url.view
-  const today = usePolling('/v2/day', {}, FEED_POLL_MS)
+  const [marketOpen, setMarketOpen] = useState(true)
+  const today = usePolling('/v2/day', {}, marketOpen ? FEED_POLL_MS : IDLE_POLL_MS)
+  useEffect(() => { if (today.data) setMarketOpen(Boolean(today.data.marketOpen)) }, [today.data])
   const settings = usePolling('/v2/settings', {}, 0)
   const prefs = settings.data?.preferences
   // Display only: every clock label reads the zone at render time; session math never does.

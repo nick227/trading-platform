@@ -213,7 +213,9 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
 }
 
 export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
-  const usage = usePolling('/v2/ai/usage', {}, 60_000)
+  const [aiOn, setAiOn] = useState(false)
+  const usage = usePolling('/v2/ai/usage', {}, aiOn ? 60_000 : 0) // AI off: one read, no polling
+  useEffect(() => { setAiOn(Boolean(usage.data?.enabled)) }, [usage.data?.enabled])
   const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(null)

@@ -2,7 +2,7 @@
 // active one), with upcoming earnings dates and a measured market backdrop beside it. Headlines are listed, not
 // judged. Each one can jump to Live for its ticker; a headline touching a scheduled ticker gets a quiet
 // "Triage with AI" chip that sends it to the docked rail (never expands it).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { usePolling } from './api.js'
 import { price, ctTime, formatWhen, zoneLabel, minutesLabel } from './format.js'
 import { Gloss } from './Gloss.jsx'
@@ -115,7 +115,9 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
   const sym = scope === 'all' ? 'ALL' : ticker
   const news = usePolling(sym ? '/v2/news' : null, { symbol: sym, hours }, 5 * 60_000)
   const backdrop = usePolling(day?.session ? '/v2/backdrop' : null, { session: day?.session }, 0)
-  const usage = usePolling('/v2/ai/usage', {}, 60_000)
+  const [aiPoll, setAiPoll] = useState(false)
+  const usage = usePolling('/v2/ai/usage', {}, aiPoll ? 60_000 : 0) // AI off: one read, no polling
+  useEffect(() => { setAiPoll(Boolean(usage.data?.enabled)) }, [usage.data?.enabled])
   const aiOn = Boolean(usage.data?.enabled)
   const scheduled = scheduledByTicker(day)
   const openTrades = (day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'in_trade')
