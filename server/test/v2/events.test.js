@@ -44,6 +44,16 @@ describe('Slice A block writes', () => {
     expect(db.alertFire.rows.map((a) => `${a.kind}/${a.feed}`)).toEqual(['armed/user', 'paused/user', 'skipped/user'])
   })
 
+  it('sizes with the amount the user chose for this trade, within $10–$50,000', async () => {
+    const db = memoryPrisma({ predictions: [NVDA] })
+    const base = await planFromIdea(memoryPrisma({ predictions: [NVDA] }), { userId: U, predictionId: 'p_nvda', now: BEFORE })
+    const r = await planFromIdea(db, { userId: U, predictionId: 'p_nvda', overrides: { riskCents: 25_000 }, now: BEFORE })
+    expect(r.current.sizingInputs.riskCents).toBe(25_000)
+    expect(r.current.sizedQty).toBeGreaterThan(base.current.sizedQty * 2)
+    await expect(planFromIdea(memoryPrisma({ predictions: [NVDA] }), { userId: U, predictionId: 'p_nvda', overrides: { riskCents: 5 }, now: BEFORE }))
+      .rejects.toMatchObject({ code: 'BAD_RISK' })
+  })
+
   it('starts watching even on a locked or busy day, but not after the window', async () => {
     const locked = memoryPrisma({ predictions: [NVDA], riskDays: [{ userId: U, session: '2026-12-21', lockedAt: new Date(), lockReason: 'daily_loss', tradesTaken: 1 }] })
     const a = await planned(locked)

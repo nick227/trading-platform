@@ -96,13 +96,13 @@ describe('L1 move the get-out while holding', () => {
     expect(positionOf(fills, 138.4, 136.9).r).toBeCloseTo(1, 5)
   })
 
-  it('widening needs confirmation and must fit the loss budget left', async () => {
+  it('widening needs confirmation, then is allowed even past the loss budget', async () => {
     const { db, ids: [nvda] } = await setup()
     await recordFill(db, { userId: U, eventId: nvda, side: 'buy', price: 138.4, now: at('14:41') })
     await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 136 })).rejects.toMatchObject({ code: 'CONFIRM_WIDEN', message: expect.stringContaining('$158.40') })
     const ok = await moveStop(db, { userId: U, eventId: nvda, stopPrice: 136, confirmWiden: true })
     expect(ok).toMatchObject({ widened: true, lossCents: 15840 })
     expect(ok.current.sizingInputs.note).toBe('widened_stop')
-    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 134, confirmWiden: true })).rejects.toMatchObject({ code: 'OVER_BUDGET' })
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 134, confirmWiden: true })).resolves.toMatchObject({ widened: true })
   })
 })

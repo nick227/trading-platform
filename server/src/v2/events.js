@@ -75,7 +75,14 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
     tradingSession(targetSession)
     if (targetSession < todaySession(now)) throw new EventError('That day is already over', 'PAST_SESSION')
   }
-  const { riskCents, closeOutMin } = await riskContext(prisma, userId, targetSession)
+  const ctx = await riskContext(prisma, userId, targetSession)
+  const { closeOutMin } = ctx
+  // The amount the user chose on the Trade screen (cockpit lift); otherwise their risk style's amount.
+  const ownRisk = ov?.riskCents
+  if (ownRisk != null && !(Number.isInteger(ownRisk) && ownRisk >= 1_000 && ownRisk <= 5_000_000)) {
+    throw new EventError('Risk must be between $10 and $50,000', 'BAD_RISK', 400)
+  }
+  const riskCents = ownRisk ?? ctx.riskCents
   let window
   if (!skip && hasWindowOv) {
     window = checkWindow(targetSession, ov.windowStartAt ?? p.windowStartAt, ov.windowEndAt ?? p.windowEndAt, now, closeOutMin)
@@ -137,7 +144,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
       userId, session: targetSession, symbol: p.symbol, kind: 'trade', predictionId: p.id,
       state: skip ? 'skipped' : 'planned', skipReason: skip, title, thesis,
       versions: { create: [{ version: 1, author: 'user', ...levels, windowStartAt: window.start, windowEndAt: window.end,
-        sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined }] },
+        sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : (ownRisk != null ? { riskCents } : undefined) }] },
     },
     include: { versions: true },
   })

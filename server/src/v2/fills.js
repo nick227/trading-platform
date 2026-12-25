@@ -3,9 +3,8 @@
 // Every change here writes its rows and then calls the ledger's settle() (ledger.js), which brings the block's
 // state, the session's RiskDayState and its metric facts in line with the fills.
 import { EventError } from './events.js'
-import { blockOpenRiskCents, canAddExposure } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
-import { settle, loadExposure } from './ledger.js'
+import { settle } from './ledger.js'
 import { groupBy } from './group.js'
 
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
@@ -129,16 +128,7 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
   const widening = was != null && stop < was
   if (widening) {
     if (!confirmWiden) throw new EventError(`Widening puts ${dollars(lossCents)} at stake. Confirm to continue`, 'CONFIRM_WIDEN', 409)
-    // The same question the execution paths ask: realized loss + every open trade's risk + reserved risk must stay
-    // within the daily limit. This trade's risk at its current get-out is already counted; the widen adds the rest.
-    const { events, budget } = await loadExposure(prisma, { userId, session: event.session })
-    const block = events.find((e) => e.id === eventId)
-    const atStakeNow = block ? blockOpenRiskCents(block) : 0
-    const added = block ? blockOpenRiskCents(block, { stopPrice: stop }) - atStakeNow : lossCents
-    if (!canAddExposure(budget, added).ok) {
-      const left = budget.exposureHeadroomCents + atStakeNow
-      throw new EventError(`That would put ${dollars(lossCents)} at stake, more than the ${dollars(left)} left in today’s loss budget`, 'OVER_BUDGET', 409)
-    }
+    // Since the cockpit lift the daily budget never blocks the user's own stop; the confirmation above is enough.
   }
   const riskStop = Number(current.sizingInputs?.riskStop ?? was ?? stop)
   const next = await prisma.calendarEventVersion.create({
