@@ -96,3 +96,33 @@ Trade screen steps (one primary button each):
 - **Turning AI on in production** (`V2_AI_ENABLED=true` on `tradeloom-api`) — spend decision.
 - **CSV holdings quantities** are shown in the import preview, but only the symbols are saved (there is no
   manual-holdings table; broker sync is the record of positions).
+- **Idea Lab cards** (price level, past days, long shot, sit-out cards from `/v2/ideas/tray`) are no longer shown:
+  they lived only in the retired Ideas tab. The server still builds them. Decide whether any belong in the
+  "Other setups today" list, with lineage, before showing them again.
+- **Dragging a suggestion to a different time.** Suggestions sit at their published window; to change the time,
+  add it and then drag your trade (planned trades stay draggable and resizable).
+- **Live view metrics strip** still shows 5 days, typical day, earnings and the Alpha Engine backdrop. Only the
+  loss-budget and "open heat" wording were removed in this lift.
+
+## 7. What shipped (branch `feat/v2-cockpit-lift`)
+
+| Commit | What |
+|---|---|
+| `0edbf1b2` | Server: nothing limits trading (`canEnter` always ok; automation keeps its own guard), core stocks always watched, symbol search (`GET /v2/symbols/search`), welcome / checklist / lock cards retired from Partner |
+| `b68ddb9c` | Onboarding: Risk style (6 styles), Your stocks (broker connect, CSV, search), one-button welcome |
+| `c80a0a97` | `suggestions.js` (picks, if/then steps, lineage), `riskCents` on `POST /v2/events`, stop widening needs only confirmation |
+| `2de67ccf` | Cockpit: no sample day, suggestions on the grid, one Today list, Trade screen, quiet Partner, week strip, Sell-by line |
+
+## 8. UAT checklist
+
+1. Sign up a new account → three steps (Time zone, Risk style, Your stocks) → Welcome → **Start now** (only button).
+2. On a weekend or holiday the desk opens on the next trading day: "The market is closed today. Showing Mon, Dec 28."
+3. The grid shows today's suggestions as dashed cards ("SPY · Above $740.48"); the right side lists the day in one
+   list. No "Sample", no "Start here", no tabs, no budget bar, no "$… left" pill.
+4. Click a suggestion → Trade screen: If / Then / Stop / Target / Sell by / Otherwise; change the amount and the share
+   count updates; **Why this trade** shows where the numbers come from, the track record in dollars and the source.
+5. **Add to schedule** → the card turns into your trade (Waiting to buy) with **I bought**, **Copy order**, **Remove**.
+6. During market hours: I bought → Holding (I sold, Move stop) → Closed → "Did you follow the plan?" → Save.
+7. **Suggest − N +** changes how many suggestions show; the rest are under "Other setups today".
+8. Partner: only common questions and real issues; expanding it turns the month into this week with "Show month".
+9. Top bar shows "Standard · $100 a trade" (your style), linking to Settings → Risk style.
