@@ -86,7 +86,7 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('shows active state badges sorted first and Start watching (btn go) + proximity for planned trades', () => {
+  it('shows active state badges sorted first and proximity for planned trades; no action buttons in the strip', () => {
     const ev = {
       id: 'e-nvda',
       symbol: 'NVDA',
@@ -104,13 +104,10 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     const strip = screen.getByRole('region', { name: 'Active trade plan' })
     expect(strip).toHaveTextContent('Buy above $141.00')
     expect(strip).toHaveTextContent('$0.50 away')
-    const btn = within(strip).getByRole('button', { name: 'Watch' })
-    expect(btn).toHaveClass('go')
-    fireEvent.click(btn)
-    expect(actions.setState).toHaveBeenCalledWith('e-nvda', 'watching')
+    expect(within(strip).queryByRole('button', { name: 'Watch' })).toBeNull() // actions live on the Trade screen
   })
 
-  it('shows Record buy + Pause for armed trades and unrealized P&L + Record exit for open trades', async () => {
+  it('the strip says Waiting to buy / Holding with live P&L, and one Open trade button leads to the Trade screen', async () => {
     const watchEv = {
       id: 'e-w',
       symbol: 'NVDA',
@@ -122,13 +119,11 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     const actions = { setState: vi.fn(async () => {}) }
     const { rerender } = render(<LiveView day={makeDay({ events: [watchEv] })} ticker="NVDA" onTicker={() => {}} selected={{ id: 'event:e-w', kind: 'watching', symbol: 'NVDA' }} actions={actions} onFocusTrade={onFocusTrade} />)
     let strip = screen.getByRole('region', { name: 'Active trade plan' })
-    expect(strip).toHaveTextContent('Watching')
+    expect(strip).toHaveTextContent('Waiting to buy')
     expect(strip).toHaveTextContent('At/above entry')
-    fireEvent.click(within(strip).getByRole('button', { name: 'I bought' }))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Open trade' }))
     expect(onFocusTrade).toHaveBeenCalledWith(watchEv)
-    fireEvent.click(within(strip).getByRole('button', { name: 'Pause' }))
-    await waitFor(() => expect(actions.setState).toHaveBeenCalledWith('e-w', 'planned'))
-    await waitFor(() => expect(within(strip).getByRole('button', { name: 'Pause' })).toBeEnabled())
+    expect(within(strip).queryByRole('button', { name: /I bought|Pause/ })).toBeNull()
 
     const openEv = {
       ...watchEv,
@@ -137,9 +132,9 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     }
     rerender(<LiveView day={makeDay({ events: [openEv] })} ticker="NVDA" onTicker={() => {}} selected={{ id: 'event:e-w', kind: 'in_trade', symbol: 'NVDA' }} actions={actions} onFocusTrade={onFocusTrade} />)
     strip = screen.getByRole('region', { name: 'Active trade plan' })
-    expect(strip).toHaveTextContent('In trade')
+    expect(strip).toHaveTextContent('Holding')
     expect(strip).toHaveTextContent('+$25')
-    fireEvent.click(within(strip).getByRole('button', { name: 'I sold' }))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Open trade' }))
     expect(onFocusTrade).toHaveBeenCalledWith(openEv)
   })
 
@@ -184,6 +179,6 @@ describe('CalendarApp Live smart default ticker', () => {
     render(<App />)
     const live = await screen.findByRole('region', { name: 'Live' })
     await waitFor(() => expect(within(live).getByRole('heading', { name: 'NVDA' })).toBeInTheDocument())
-    expect(await within(live).findByRole('region', { name: 'Active trade plan' })).toHaveTextContent('Watching')
+    expect(await within(live).findByRole('region', { name: 'Active trade plan' })).toHaveTextContent('Waiting to buy')
   })
 })

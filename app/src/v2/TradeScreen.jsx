@@ -45,7 +45,7 @@ export function stepOf(item) {
   return 'waiting'
 }
 
-const STEP_TITLE = { suggested: 'Suggested trade', waiting: 'Waiting to buy', holding: 'Holding', closed: 'Closed', passed: 'Not taken' }
+const STEP_TITLE = { suggested: 'Suggested trade', waiting: 'Scheduled', holding: 'Holding', closed: 'Closed', passed: 'Not taken' }
 
 function PlanList({ steps }) {
   return (
@@ -351,7 +351,7 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
       <header className="ts-head">
         {onClose && <button type="button" className="btn ghost small ts-back" onClick={onClose}>← Back</button>}
         <div className="ts-title">
-          <span className={`ts-step ts-step-${step}`}>{STEP_TITLE[step]}</span>
+          <span className={`ts-step ts-step-${step}`}>{step === 'waiting' && item.event?.state === 'watching' ? 'Waiting to buy' : STEP_TITLE[step]}</span>
           <h2><span className="tabular-nums">{symbol}</span> · {title}</h2>
           <span className="muted small">{day?.session ? longDate(day.session) : ''}</span>
         </div>

@@ -9,8 +9,11 @@ function eventStatus(e) {
   const pos = positionOf(e.fills ?? [])
   if (e.state === 'done') return { text: pos?.pnlCents != null ? `Closed · ${dollars(pos.pnlCents, { signed: true })}` : 'Closed', tone: pos?.pnlCents > 0 ? 'up' : pos?.pnlCents < 0 ? 'down' : 'muted', todo: !e.checkIn ? 'Check in' : null }
   if (e.state === 'in_trade') return { text: 'Holding', tone: 'live' }
-  if (e.state === 'watching') return { text: 'Waiting to buy', tone: 'live' }
-  return { text: 'Scheduled', tone: 'plain' }
+  // Before the buy, say what it is waiting for: "Scheduled · Above $683.50".
+  const cut = String(e.title ?? '').indexOf(' · ')
+  const cond = cut > 0 ? e.title.slice(cut + 3) : null
+  if (e.state === 'watching') return { text: cond ? `Waiting to buy · ${cond}` : 'Waiting to buy', tone: 'live' }
+  return { text: cond ? `Scheduled · ${cond}` : 'Scheduled', tone: 'plain' }
 }
 
 export function dayRows(day, picks = []) {

@@ -35,14 +35,6 @@ export function budgetText(risk) {
   return `${dollars(risk.lossBudgetLeftCents)} left · ${trades}`
 }
 
-/** "Cooldown · watching resumes at 9:02" after a losing exit, or null. */
-export function stepBackText(risk, now) {
-  if (!risk?.cooldownUntil || risk.locked) return null
-  const until = Date.parse(risk.cooldownUntil)
-  if (!(until > Date.parse(now ?? Date.now()))) return null
-  return `Cooldown · watching resumes at ${ctTime(until)}`
-}
-
 const FEED_INLINE_DETAIL = {}
 const usdWhole = (n) => `$${Math.round(n).toLocaleString('en-US')}`
 const MARKET_LABEL = { LIVE: 'Live prices', DELAYED: 'Delayed prices', STALE: 'Prices stale', NO_FEED: 'No prices' }

@@ -95,7 +95,7 @@ export const QA = Object.freeze([
     answer: 'Each morning Alpha Engine checks a few fixed setups on SPY, QQQ, NVDA and the stocks you added, and publishes the price that would start each trade and the time window to watch. Each suggestion shows where its numbers come from and how the setup has done before. Most have not shown a reliable edge yet, so keep the risk small.',
     actions: [{ id: 'ideas', label: 'Show today’s suggestions', type: 'client', handler: 'open_ideas' }] },
   { key: 'count', keywords: 'how many suggestions per day more fewer number trades', question: 'Can I see more or fewer suggestions?',
-    answer: 'Yes. Use the minus and plus buttons next to "Suggest" above the day’s list. Your choice is saved, and other setups for the day are listed under it too.',
+    answer: 'Yes. Use the minus and plus buttons next to "Suggest" above the day’s list. The number counts trades you already scheduled, so the desk only suggests the rest. Every other setup for the day is listed under "Other setups", and you can add any of them.',
     actions: [] },
   { key: 'orders', keywords: 'orders place trade broker buy sell automatic execute', question: 'Does the desk place trades for me?',
     answer: 'No. Copy order gives you a ready-made order to place at your broker yourself. Tap I bought and I sold to record it, or connect Alpaca Paper or Schwab and your fills come in on their own.',

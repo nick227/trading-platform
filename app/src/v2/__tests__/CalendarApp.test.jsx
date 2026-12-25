@@ -396,9 +396,9 @@ describe('L2 training wheels', () => {
     expect(await within(live).findByText('Nothing on your schedule for this stock today.')).toBeInTheDocument()
     expect(within(live).getByRole('button', { name: '+ Your own SPY trade' })).toBeInTheDocument()
     expect(within(live).getByRole('button', { name: 'Open Schedule →' })).toBeInTheDocument()
-    expect(within(live).getByText('At stake')).toBeInTheDocument()
+    expect(within(live).queryByText('At stake')).toBeNull() // nothing open, so nothing to say
     expect(within(live).queryByText(/Open heat|loss budget/)).toBeNull()
-    const q = within(live).getByRole('button', { name: 'About typicalDay' })
+    const q = within(live).getByRole('button', { name: 'About aeBackdrop' })
     fireEvent.click(q)
     expect(within(live).getByRole('tooltip')).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })

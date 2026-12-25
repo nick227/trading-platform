@@ -93,3 +93,18 @@ describe('lineage', () => {
     expect(steps.map((x) => x.text).join(' ')).not.toMatch(/\$\d/) // no price before the range is known
   })
 })
+
+describe('suggested count includes trades already scheduled', () => {
+  const mk = (id, symbol) => ({ id, symbol, setupId: 'pd_reclaim', windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z' })
+  const preds = [mk('a', 'SPY'), mk('b', 'QQQ'), mk('c', 'NVDA'), mk('d', 'SPY')]
+  it('fills only the room left, and moves the rest to more', () => {
+    const day = { now: '2026-12-28T14:00:00Z', plan: { predictions: preds }, events: [{ id: 'e1', kind: 'trade', state: 'planned', predictionId: 'a' }, { id: 'e2', kind: 'trade', state: 'planned', predictionId: null }] }
+    const { picks, more } = pickSuggestions(day, { count: 3 })
+    expect(picks.map((p) => p.id)).toEqual(['b'])
+    expect(more.map((p) => p.id)).toEqual(['c', 'd'])
+  })
+  it('skipped and cancelled trades do not count', () => {
+    const day = { now: '2026-12-28T14:00:00Z', plan: { predictions: preds }, events: [{ id: 'e1', kind: 'trade', state: 'skipped', predictionId: 'a' }] }
+    expect(pickSuggestions(day, { count: 3 }).picks).toHaveLength(3)
+  })
+})

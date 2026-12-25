@@ -11,9 +11,7 @@ import { activeTradeSymbols, planFor, sortLiveTickers } from './live.js'
 import { nextEarnings, openHeat } from './phase.js'
 import { Gloss } from './Gloss.jsx'
 import { Review } from './Review.jsx'
-import { stepBackText } from './TopBar.jsx'
-import { useAction } from './actionsUi.jsx'
-import { money, positionOf, MOVING_LEVEL } from '../../../server/src/v2/explain.js'
+import { money, positionOf } from '../../../server/src/v2/explain.js'
 
 const dayName = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short', month: 'short', day: 'numeric' })
 
@@ -124,22 +122,30 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
   const ae = aeBackdropView({ covered: aeCovered, aeContext, aeError, aeLoading })
   return (
     <dl className="context-strip" aria-label="Context">
-      <div title={five ? `Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars` : 'Needs daily history'}>
-        <dt>5 days <Gloss term="fiveDay" /></dt><dd>{five ? `${price(five.low)} – ${price(five.high)}` : '—'}</dd>
-      </div>
-      <div title={levels?.typicalSessions ? `Average high-to-low over the last ${levels.typicalSessions} sessions` : 'Needs daily history'}>
-        <dt>Typical day <Gloss term="typicalDay" /></dt><dd>{levels?.typicalRange != null ? `${price(levels.typicalRange)} high-to-low` : '—'}</dd>
-      </div>
-      <div title={earningsCovered ? 'Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given' : 'Earnings dates cover the core 10 only for now'}>
-        <dt>Earnings</dt>
-        <dd className={earn?.days != null && earn.days <= 3 ? 'warn' : ''}>
-          {!earningsCovered ? 'Not checked' : earn == null ? 'Couldn’t check' : earn.date == null ? 'None in the next 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
-        </dd>
-      </div>
-      <div title="What your open trades lose if every stop is hit">
-        <dt>At stake</dt>
-        <dd>{heat.trades ? `${dollars(heat.cents)} if every stop is hit` : 'No open trades'}</dd>
-      </div>
+      {five && (
+        <div title={`Highest high and lowest low of the 5 sessions before this one (${shortDate(five.sessions[0].d)} – ${shortDate(five.sessions.at(-1).d)}), SIP daily bars`}>
+          <dt>5 days <Gloss term="fiveDay" /></dt><dd>{`${price(five.low)} – ${price(five.high)}`}</dd>
+        </div>
+      )}
+      {levels?.typicalRange != null && (
+        <div title={levels?.typicalSessions ? `Average high-to-low over the last ${levels.typicalSessions} sessions` : undefined}>
+          <dt>Typical day <Gloss term="typicalDay" /></dt><dd>{`${price(levels.typicalRange)} high-to-low`}</dd>
+        </div>
+      )}
+      {earningsCovered && earn != null && (
+        <div title="Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given">
+          <dt>Earnings</dt>
+          <dd className={earn.days != null && earn.days <= 3 ? 'warn' : ''}>
+            {earn.date == null ? 'None in 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
+          </dd>
+        </div>
+      )}
+      {heat.trades > 0 && (
+        <div title="What your open trades lose if every stop is hit">
+          <dt>At stake</dt>
+          <dd>{`${dollars(heat.cents)} if every stop is hit`}</dd>
+        </div>
+      )}
       <div title={ae.title} data-testid="context-ae-backdrop">
         <dt>Next 5 days <Gloss term="aeBackdrop" /></dt>
         <dd>{ae.main}{ae.sub && <span className="sub muted">{ae.sub}</span>}</dd>
@@ -155,18 +161,15 @@ function followedEvent(day, selected) {
 
 const PLAN_PILL = {
   planned: { label: 'Scheduled', tone: 'plain' },
-  watching: { label: 'Watching', tone: 'warn' },
-  in_trade: { label: 'In trade', tone: 'live' },
+  watching: { label: 'Waiting to buy', tone: 'warn' },
+  in_trade: { label: 'Holding', tone: 'live' },
   done: { label: 'Closed', tone: 'plain' },
 }
 
-/** Compact above-the-chart trade plan & 1-click primary action strip for LiveView. */
-function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTrade }) {
-  const { busy, error, run } = useAction()
+/** Compact above-the-chart trade plan for LiveView; the Trade screen holds the actions. */
+function LivePlanStrip({ day, event, prediction, feed, live, onFocusTrade }) {
   const v = event?.current ?? null
-  const isPast = Boolean(day?.session && day?.today && day.session < day.today)
   const livePrice = live && feed?.state === 'LIVE' && feed?.lastPrice != null ? Number(feed.lastPrice) : null
-  const stepBack = stepBackText(day?.risk, day?.now)
 
   if (event && v) {
     const pill = PLAN_PILL[event.state] ?? { label: event.state, tone: 'plain' }
@@ -175,10 +178,6 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
     const goal = v.goalPrice != null ? Number(v.goalPrice) : null
     const winLabel = v.windowStartAt ? `${ctTime(v.windowStartAt)}${v.windowEndAt ? `–${ctTime(v.windowEndAt)}` : ''}` : null
     const pos = event.state === 'in_trade' ? positionOf(event.fills ?? [], entry, stop) : null
-    const p = event.predictionId ? day?.plan?.predictions?.find((x) => x.id === event.predictionId) : null
-    const moving = p ? MOVING_LEVEL.has(p.setupId) : false
-    const windowOpen = v.windowEndAt ? Date.parse(day?.now ?? 0) < Date.parse(v.windowEndAt) : true
-    const canArm = event.state === 'planned' && !isPast && windowOpen && !moving && !stepBack && Boolean(v.sizedQty)
     const proxText = livePrice != null && entry != null && ['planned', 'watching'].includes(event.state)
       ? (livePrice >= entry ? 'At/above entry' : `${price(entry - livePrice)} away`)
       : null
@@ -199,23 +198,12 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
             ? <strong className={unrealized >= 0 ? 'up' : 'down'}>{money(unrealized, { signed: true })}</strong>
             : v.sizedQty != null && <span className="muted">{v.sizedQty} sh</span>}
         </div>
-        <div className="live-plan-actions">
-          {canArm && actions?.setState && (
-            <button type="button" className="btn go small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'watching'))}>Watch</button>
-          )}
-          {event.state === 'watching' && (
-            <>
-              <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>I bought</button>
-              {actions?.setState && (
-                <button type="button" className="btn outline small" disabled={busy} onClick={() => run(() => actions.setState(event.id, 'planned'))}>Pause</button>
-              )}
-            </>
-          )}
-          {event.state === 'in_trade' && (
-            <button type="button" className="btn primary small" disabled={busy} onClick={() => onFocusTrade?.(event)}>I sold</button>
-          )}
-        </div>
-        {error && <p className="error small" role="alert">{error}</p>}
+        {/* One way in: the Trade screen holds every step (I bought, I sold, check-in). */}
+        {onFocusTrade && (
+          <div className="live-plan-actions">
+            <button type="button" className="btn outline small" onClick={() => onFocusTrade(event)}>Open trade</button>
+          </div>
+        )}
       </div>
     )
   }
@@ -235,7 +223,6 @@ function LivePlanStrip({ day, event, prediction, feed, live, actions, onFocusTra
           {stop != null && <span className="muted">Stop {price(stop)}</span>}
           {goal != null && <span className="muted">Target {price(goal)}</span>}
         </div>
-        {error && <p className="error small" role="alert">{error}</p>}
       </div>
     )
   }

@@ -30,7 +30,7 @@ function backtestAvgR(p) {
 /**
  * Which published setups to suggest. Setups the user already scheduled or skipped are left out. Setups we can
  * alert on come first, then one per stock, then the best past average; ties keep the publish order.
- * Returns { picks, more } where picks has at most `count` items.
+ * Returns { picks, more } where picks has at most `count` minus the trades already scheduled.
  */
 export function pickSuggestions(day, { count = 3, now = null } = {}) {
   const preds = day?.plan?.predictions ?? []
@@ -42,9 +42,13 @@ export function pickSuggestions(day, { count = 3, now = null } = {}) {
     || backtestAvgR(b.p) - backtestAvgR(a.p)
     || a.i - b.i
   )).map((x) => x.p)
+  // "n trades a day" counts trades already on the schedule: suggestions fill the rest, never more. The user can
+  // still add anything from the remaining setups; this only decides what is suggested.
+  const scheduled = (day?.events ?? []).filter((e) => e.kind === 'trade' && !['skipped', 'cancelled'].includes(e.state)).length
+  const room = Math.max(0, count - scheduled)
   const picks = []; const seen = new Set()
-  for (const p of ranked) { if (picks.length < count && !seen.has(p.symbol)) { picks.push(p); seen.add(p.symbol) } }
-  for (const p of ranked) { if (picks.length < count && !picks.includes(p)) picks.push(p) }
+  for (const p of ranked) { if (picks.length < room && !seen.has(p.symbol)) { picks.push(p); seen.add(p.symbol) } }
+  for (const p of ranked) { if (picks.length < room && !picks.includes(p)) picks.push(p) }
   return { picks, more: ranked.filter((p) => !picks.includes(p)) }
 }
 

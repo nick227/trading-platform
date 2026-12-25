@@ -7,9 +7,10 @@ describe('L7 expanded tickers in Live and Settings copy', () => {
   const day = { session: '2026-12-21', today: '2026-12-21', events: [], risk: {}, earnings: { items: [{ symbol: 'SPY', date: '2027-01-30' }] },
     feed: { symbols: [{ symbol: 'SPY', earningsChecked: true }, { symbol: 'COIN', earningsChecked: false }] } }
 
-  it('says earnings weren’t checked for a stock outside the core 10, instead of “couldn’t check”', () => {
+  it('leaves earnings out for a stock outside the core 10 instead of an empty or misleading value', () => {
     render(<ContextStrip day={day} ticker="COIN" levels={null} />)
-    expect(screen.getByText('Not checked')).toBeInTheDocument()
+    expect(screen.queryByText('Earnings')).toBeNull()
+    expect(screen.queryByText(/Couldn’t check|—/)).toBeNull()
   })
 
   it('words an added stock plainly at each stage', () => {
