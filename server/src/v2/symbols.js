@@ -90,17 +90,19 @@ const CORE_NAMES = Object.freeze({
   META: 'Meta Platforms', AMZN: 'Amazon.com, Inc.',
 })
 const ASSET_TTL_MS = 24 * 60 * 60_000
-let assetCache = { at: 0, rows: null, pending: null }
+const ASSET_RETRY_MS = 60_000 // after a failed asset-list fetch, search the desk's known symbols for a minute
+let assetCache = { at: 0, rows: null, pending: null, failedAt: 0 }
 /** Test seam. */
-export function resetAssetCache() { assetCache = { at: 0, rows: null, pending: null } }
+export function resetAssetCache() { assetCache = { at: 0, rows: null, pending: null, failedAt: 0 } }
 
 async function assetRows(listAssets, now) {
   if (assetCache.rows && now - assetCache.at < ASSET_TTL_MS) return assetCache.rows
   if (!listAssets) return null
+  if (!assetCache.pending && now - assetCache.failedAt < ASSET_RETRY_MS) return assetCache.rows
   if (!assetCache.pending) {
     assetCache.pending = listAssets()
-      .then((rows) => { assetCache = { at: Date.now(), rows, pending: null }; return rows })
-      .catch((err) => { assetCache.pending = null; throw err })
+      .then((rows) => { assetCache = { at: Date.now(), rows, pending: null, failedAt: 0 }; return rows })
+      .catch((err) => { assetCache.pending = null; assetCache.failedAt = now; throw err })
   }
   try { return await assetCache.pending } catch { return assetCache.rows }
 }

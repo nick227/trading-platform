@@ -28,4 +28,19 @@ describe('symbol search (autocomplete)', () => {
     const r = await searchSymbols(db, 'nvid')
     expect(r).toEqual([{ symbol: 'NVDA', name: 'NVIDIA Corporation', exchange: null, core: true }])
   })
+
+  it('a failing asset list is not refetched on every keystroke (one try a minute; desk tickers meanwhile)', async () => {
+    resetAssetCache()
+    const db = memoryPrisma()
+    let calls = 0
+    const listAssets = async () => { calls += 1; throw new Error('503') }
+    const t0 = Date.parse('2026-12-28T15:00:00Z')
+    expect((await searchSymbols(db, 'nvid', { listAssets, now: t0 })).map((x) => x.symbol)).toEqual(['NVDA'])
+    await searchSymbols(db, 'nvi', { listAssets, now: t0 + 1_000 })
+    await searchSymbols(db, 'nv', { listAssets, now: t0 + 30_000 })
+    expect(calls).toBe(1)
+    await searchSymbols(db, 'n', { listAssets, now: t0 + 61_000 })
+    expect(calls).toBe(2)
+    resetAssetCache()
+  })
 })
