@@ -75,7 +75,7 @@ describe('PortfolioView', () => {
     expect(screen.getByText('+$425.00')).toBeInTheDocument()
     expect(screen.getByText(/Connected to your Alpaca paper practice account\. Balances and positions were last updated 2 minutes ago\./)).toBeInTheDocument()
     expect(screen.getAllByText('Confirmed').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('Self-logged').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Recorded by you').length).toBeGreaterThanOrEqual(1)
     expect(within(screen.getByRole('table')).queryByText('Paper practice')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'AMD' }))
@@ -85,9 +85,9 @@ describe('PortfolioView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'NVDA' }))
     expect(onSelectPosition).toHaveBeenCalledWith(expect.objectContaining({ id: 'bp:2', symbol: 'NVDA', eventId: null }))
 
-    // Filtering to Self-logged hides brokerage-only Account value and Available cash cards
+    // Filtering to Recorded by you hides brokerage-only Account value and Available cash cards
     const verifyGroup = screen.getByRole('group', { name: 'Filter positions by verification' })
-    fireEvent.click(within(verifyGroup).getByRole('button', { name: 'Self-logged' }))
+    fireEvent.click(within(verifyGroup).getByRole('button', { name: 'Recorded by you' }))
     await waitFor(() => expect(screen.queryByText('Account value')).toBeNull())
     expect(screen.queryByText('Available cash')).toBeNull()
     expect(screen.getByText('−$70.00')).toBeInTheDocument()
@@ -112,7 +112,7 @@ describe('PortfolioView', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('You do not have any open positions right now.')).toBeInTheDocument()
+    expect(await screen.findByText('No open positions.')).toBeInTheDocument()
     expect(screen.queryByText('Account value')).toBeNull()
     expect(screen.queryByText('Available cash')).toBeNull()
     expect(screen.getByRole('link', { name: 'Go to Schedule' })).toHaveAttribute('href', '/schedule')
@@ -210,7 +210,7 @@ describe('PortfolioView', () => {
     expect(onSelectTrade).toHaveBeenCalledWith({ id: 't1', session: '2026-12-22', symbol: 'AAPL', kind: 'closed' })
   })
 
-  it('keeps account type switcher strictly to Real money/Paper practice/Not set (never Self-logged)', async () => {
+  it('keeps account type switcher strictly to Real money/Paper practice/No account (never Recorded by you)', async () => {
     mockRoutes({
       '/api/v2/portfolio': {
         brokerConnected: true,
@@ -243,8 +243,8 @@ describe('PortfolioView', () => {
       const envGroup = screen.getByRole('group', { name: 'Account type' })
       expect(within(envGroup).getByRole('button', { name: 'Real money' })).toHaveAttribute('aria-pressed', 'true')
       expect(within(envGroup).getByRole('button', { name: 'Paper practice' })).toBeInTheDocument()
-      expect(within(envGroup).getByRole('button', { name: 'Not set' })).toBeInTheDocument()
-      expect(within(envGroup).queryByRole('button', { name: 'Self-logged' })).toBeNull()
+      expect(within(envGroup).getByRole('button', { name: 'No account' })).toBeInTheDocument()
+      expect(within(envGroup).queryByRole('button', { name: 'Recorded by you' })).toBeNull()
     })
     expect(await screen.findByText('$50,000.00')).toBeInTheDocument()
     expect(screen.getByText('Alpaca Live ••1111')).toBeInTheDocument()

@@ -52,7 +52,7 @@ export function brokerPill(broker, now = new Date()) {
 }
 
 /**
- * Simple verification badge for tracked trades (Confirmed | Partially confirmed | Self-logged),
+ * Simple verification badge for tracked trades (Confirmed | Partially confirmed | Recorded by you),
  * or null for reminders with no tracked fills.
  */
 export function verificationBadge(eventOrItem) {

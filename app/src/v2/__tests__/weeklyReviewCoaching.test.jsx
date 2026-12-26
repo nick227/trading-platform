@@ -1,6 +1,5 @@
 import { describe, it, expect, vi, beforeEach } from 'vitest'
-import { render, screen, fireEvent, within, waitFor } from '@testing-library/react'
-import { MemoryRouter } from 'react-router-dom'
+import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { PartnerPanel } from '../PartnerPanel.jsx'
 
 const DAY = {
@@ -15,25 +14,6 @@ const DAY = {
   loggedTrades: 4,
   risk: { lossBudgetLeftCents: 25000, riskPerTradeCents: 10000, tradesLeft: 3, locked: false },
 }
-
-const weeklyPayload = (days = 7) => ({
-  data: {
-    windowDays: days,
-    totalTrades: days === 30 ? 12 : 4,
-    closedTrades: days === 30 ? 12 : 4,
-    realizedPnlCents: days === 30 ? 45000 : 10000,
-    avgHoldMinutes: 25,
-    adherence: { followed: 2, broke: 1, unrated: 0, unplanned: 1, pct: 67 },
-    avgEntrySlippageCents: 0,
-    disciplineScorecard: {
-      followed: { trades: 2, closed: 2, winRatePct: 100, pnlCents: 30000, avgR: 1.5 },
-      broke: { trades: 1, closed: 1, winRatePct: 0, pnlCents: -15000, avgR: -1.5 },
-      unplanned: { trades: 1, closed: 1, winRatePct: 0, pnlCents: -5000, avgR: null },
-      unrated: { trades: 0, closed: 0, winRatePct: null, pnlCents: 0, avgR: null },
-    },
-    byWindow: [{ id: 'mid_morning', label: 'Mid-morning (9:30–11:30)', trades: 4, pnlCents: 10000 }],
-  },
-})
 
 describe('Post-Trade Review & Coaching Loop UI', () => {
   beforeEach(() => {

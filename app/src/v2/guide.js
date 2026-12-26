@@ -14,5 +14,5 @@ export const GLOSS = Object.freeze({
   openPnl: 'Open profit and loss shows how much the open positions in this view are up or down based on the latest prices. It changes until the shares are sold.',
   realizedPnl: 'Completed profit and loss is the total money made or lost across trades where all shares have been closed.',
   winRate: 'Win rate is the percentage of completed trades that finished with a profit.',
-  verification: 'Confirmed trades were matched directly from your connected brokerage account. Partially confirmed trades include both brokerage-confirmed and self-logged activity. Self-logged trades were recorded manually by you.',
+  verification: 'Confirmed trades were matched from your connected broker. Partially confirmed trades mix broker-matched and recorded activity. Recorded by you means you entered the buy and sell yourself.',
 })

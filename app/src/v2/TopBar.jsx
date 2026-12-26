@@ -201,6 +201,7 @@ export function TopBar({
         >
           <span className="dot" aria-hidden="true" />
           <span className="feed-state">{statusShortLabel}</span>
+          {!error && isMarketClosed && <span className="feed-state-short" aria-hidden="true">Closed</span>}
           {!error && !isMarketClosed && feedDetail && <span className="feed-detail">{feedDetail}</span>}
           <span className="feed-sep" aria-hidden="true">·</span>
           <span className="broker-inline">{brokerShort}</span>

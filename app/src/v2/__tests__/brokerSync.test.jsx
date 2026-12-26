@@ -2,12 +2,11 @@
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
 import { BrokerBanner } from '../BrokerBanner.jsx'
-import { syncBadge, brokerPill, reassignTargets, SHORT_CAVEAT } from '../brokerSync.js'
+import { syncBadge, brokerPill } from '../brokerSync.js'
 import { buildBlocks } from '../blocks.js'
 
 const S = '2026-12-21'
 const f = (side, price, qty, hhmm, over = {}) => ({ id: `f-${side}-${hhmm}`, side, price, qty, filledAt: `${S}T${hhmm}:00Z`, source: 'broker', matchStatus: 'auto', ...over })
-const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 101 } }
 const broker = { connected: true, environment: 'alpaca_paper', syncStatus: 'ok', lastSyncedAt: `${S}T14:59:50Z`, positions: [] }
 const day = { session: S, today: S, now: `${S}T15:00:00Z`, risk: {}, broker, events: [] }
 const v = { windowStartAt: `${S}T14:35:00Z`, windowEndAt: `${S}T15:35:00Z`, entryPrice: 100, stopPrice: 99, goalPrice: 102, sizedQty: 100 }

@@ -538,6 +538,7 @@ Alert history drawer,
 inline feed badge,
 FillForm helper & responsive v2 */
 .topbar-popover-wrap { position: relative; }
+.feed-state-short { display: none; }
 .topbar-popover { position: absolute; right: 0; top: calc(100% + 6px); z-index: 40; min-width: 200px; background: var(--panel); border: 1px solid var(--line-control); border-radius: var(--radius); padding: 6px; display: grid; gap: 2px; }
 .account-menu .menu-item { display: flex; align-items: center; width: 100%; text-align: left; border: 0; background: transparent; color: var(--text); text-decoration: none; font-size: 13px; padding: 7px 10px; border-radius: var(--radius); cursor: pointer; }
 .account-menu .menu-item:hover,
@@ -1130,4 +1131,21 @@ which is too narrow to read first. */
   /* An open Trade screen is the one task: it goes first and takes its natural height. */
   .app.view-schedule.has-trade .center { order: -1; height: auto; flex: none; }
   .app.view-schedule.has-trade .center .trade-screen { flex: none; overflow: visible; }
+}
+
+/* Phone top bar: two rows (brand + status + Partner/Alerts/Account, then the views). The risk style lives in
+   Settings and on every trade, so it is not repeated here. */
+@media (max-width: 600px) {
+  .topbar { gap: 6px 2px; padding: 8px 8px; }
+  .topbar .brand { order: 0; font-size: 15px; margin-right: auto; }
+  .topbar .spacer, .topbar .budget-btn, .topbar .feed-sep, .topbar .broker-inline { display: none; }
+  .topbar .feed-CLOSED .feed-state { display: none; }
+  .topbar .feed-CLOSED .feed-state-short { display: inline; }
+  .topbar .topbar-popover-wrap, .topbar .ai-toggle-btn { order: 1; }
+  .topbar > :not(.brand):not(.segmented):not(.spacer) { order: 1; }
+  .topbar .segmented.views { order: 2; flex-basis: 100%; }
+  .topbar .segmented.views button { flex: 1; }
+  .topbar > .btn, .topbar .topbar-popover-wrap > .btn { padding: 4px 6px; font-size: 13px; }
+  .topbar .feed-pill { padding: 3px 7px; font-size: 12px; }
+  .settings-nav-link { white-space: nowrap; }
 }

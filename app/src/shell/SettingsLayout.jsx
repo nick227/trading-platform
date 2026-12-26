@@ -20,11 +20,12 @@ export function SettingsLayout({ children, wide = false }) {
   const today = usePolling('/v2/day', {}, 0)
 
   return (
-    <div className="app settings-app cd-shell" data-theme="dark">
+    // The top bar sits outside .cd-shell (the account pages' reset) so it renders exactly as it does on the desk.
+    <div className="app settings-app" data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <TopBar today={today.data} error={today.error} view={null} onView={(v) => navigate(`/${v}`)}
         onOpenAlerts={() => navigate('/schedule')} />
-      <main id="main-content" className="settings-main" tabIndex={-1}>
+      <main id="main-content" className="settings-main cd-shell" data-theme="dark" tabIndex={-1}>
         <div className={wide ? 'settings-grid settings-grid-wide' : 'settings-grid'}>
           <nav className="settings-nav" aria-label="Settings">
             <p className="settings-nav-title">Settings</p>
