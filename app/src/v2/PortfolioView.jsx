@@ -627,6 +627,18 @@ export function PortfolioView({
       ...(hasPartial ? [['partially_confirmed', 'Partially confirmed']] : []),
       ['self_logged', 'Recorded by you'],
     ]
+    // With no completed trades at all, filters have nothing to narrow: show one plain line instead.
+    const filtered = verifyFilter !== 'all' || datePreset !== 'all' || Boolean(symbolFilter)
+    if (items.length === 0 && !filtered && !(summary?.closedTrades > 0)) {
+      return (
+        <div className="portfolio-body">
+          <div className="card empty-table-card">
+            <p>No completed trades yet.</p>
+            <p className="muted small">A trade shows here after you sell all its shares.</p>
+          </div>
+        </div>
+      )
+    }
 
     return (
       <div className="portfolio-body">
@@ -730,8 +742,7 @@ export function PortfolioView({
 
         {items.length === 0 ? (
           <div className="card empty-table-card">
-            <p>No completed trades match your current filters.</p>
-            <p className="muted small">A trade appears here once all shares have been closed. Reminders you never traded stay separate on your schedule.</p>
+            <p>No completed trades match these filters.</p>
           </div>
         ) : (
           <div className="table-wrap">

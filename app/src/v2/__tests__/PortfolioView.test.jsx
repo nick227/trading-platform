@@ -250,6 +250,23 @@ describe('PortfolioView', () => {
     expect(screen.getByText('Alpaca Live ••1111')).toBeInTheDocument()
   })
 
+  it('with no completed trades at all, Trade History shows one line and no filters', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, statusText: '', json: async () => ({ data: {
+      availableEnvironments: ['unspecified'], symbols: [],
+      countsByVerification: { all: 0, confirmed: 0, partially_confirmed: 0, self_logged: 0 },
+      summary: { closedTrades: 0, wins: 0, losses: 0, realizedPnlCents: 0, winRatePct: null, mixedLiveAndPaper: false },
+      pagination: { page: 1, pageSize: 25, total: 0, totalPages: 0 }, items: [],
+    } }) }))
+    render(
+      <MemoryRouter initialEntries={['/portfolio?tab=history']}>
+        <PortfolioView />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('No completed trades yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Filter by verification' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Filter by date range' })).toBeNull()
+  })
+
   it('filters Trade History by date presets and custom date range with validation', async () => {
     const today = new Date().toISOString().slice(0, 10)
     const sevenDaysFrom = new Date(Date.parse(`${today}T12:00:00Z`) - 6 * 86_400_000).toISOString().slice(0, 10)
