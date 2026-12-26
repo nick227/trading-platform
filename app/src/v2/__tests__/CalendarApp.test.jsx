@@ -295,12 +295,12 @@ describe('L0 shell — Schedule · Live · News', () => {
     const nav = await screen.findByRole('navigation', { name: 'View' })
     expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Schedule', 'Portfolio', 'Explore'])
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
-    window.history.pushState({}, '', '/live'); window.dispatchEvent(new PopStateEvent('popstate'))
+    window.history.pushState({}, '', '/live'); window.dispatchEvent(new window.PopStateEvent('popstate'))
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
     fireEvent.click(screen.getByRole('button', { name: '← Schedule' }))
     await vi.waitFor(() => expect(window.location.pathname).toBe('/schedule'))
-    window.history.pushState({}, '', '/news'); window.dispatchEvent(new PopStateEvent('popstate'))
+    window.history.pushState({}, '', '/news'); window.dispatchEvent(new window.PopStateEvent('popstate'))
     expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: '← Schedule' })).toBeInTheDocument()
   })
@@ -646,7 +646,7 @@ describe('L5 Settings and display time zone', () => {
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
 
     // NewsView (reached by URL now) shows compact open-trade pill
-    window.history.pushState({}, '', '/news'); window.dispatchEvent(new PopStateEvent('popstate'))
+    window.history.pushState({}, '', '/news'); window.dispatchEvent(new window.PopStateEvent('popstate'))
     const news = await screen.findByRole('region', { name: 'News' })
     expect(within(news).getByRole('button', { name: 'Open: SPY · stop $598.00' })).toBeInTheDocument()
   })
