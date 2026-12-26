@@ -9,6 +9,8 @@ Sources:
 
 **Product hierarchy (owner decision, 12-26):** the schedule is the product, Alpha Engine is the intelligence, Partner is the assistant, and Portfolio is the record. Every decision below follows from it.
 
+**Architecture principle (owner, 12-26): one persistent workspace.** CadenceDesk is a single workspace with interchangeable centre views, not a set of pages. The top bar, the month calendar, the day summary, the right rail (same place and width, contextual content), Partner (one instance, floating launcher, conversation kept) and the selected day stay put on every view, Settings included. Each route supplies only its centre content and contextual detail; no page owns its surrounding layout. Rails collapse only when the user asks (for example to give Explore room). Implemented in one layout route (`App.jsx`) mounting `CalendarApp`, with Settings arriving through `<Outlet />`.
+
 **Owner corrections (12-26, second round), which override anything below that disagrees:**
 - Keep the **persistent month calendar** in the left rail.
 - The **hourly schedule stays the default** centre. An agenda is an optional alternative, mainly for phones.
