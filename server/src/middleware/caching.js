@@ -1,5 +1,6 @@
 // Fastify response caching (in-memory, bounded LRU + TTL)
 import { createHash } from 'crypto'
+import fp from 'fastify-plugin'
 import { BoundedCache } from '../utils/boundedCache.js'
 
 class MemoryCache {
@@ -279,8 +280,11 @@ export const rateLimitCacheWarmup = (key, limit = 1, windowMs = 60000) => {
   return true
 }
 
-export default async function cachingPlugin(app) {
+async function cachingPlugin(app) {
   app.addHook('preHandler', autoCache)
   app.addHook('onSend', cacheOnSend)
 }
 
+
+// fastify-plugin, for the same reason as compression.js: encapsulated, these hooks never ran.
+export default fp(cachingPlugin, { name: 'tl-caching' })

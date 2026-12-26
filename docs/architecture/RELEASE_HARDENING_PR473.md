@@ -10,9 +10,9 @@ Started 2026-12-25. Each finding: root cause → fix → regression test → com
 | H2 | Deterministic lifecycle harness (replay, controlled clock) | ✅ |
 | H3 | Independent research-integrity trace (AE → API → DB → UI) | ✅ |
 | H4 | Second UX pass: desktop / tablet / phone, first-time user | |
-| H5 | Efficiency measurements, before / after | |
-| H6 | Partner readiness: schema, timeouts, malformed replies, isolation, prompt injection | |
-| H7 | Removed-legacy audit: orphaned routes, imports, CSS, jobs, schema | |
+| H5 | Efficiency measurements, before / after | ✅ |
+| H6 | Partner readiness: schema, timeouts, malformed replies, isolation, prompt injection | ✅ |
+| H7 | Removed-legacy audit: orphaned routes, imports, CSS, jobs, schema | ✅ |
 | H8 | Adversarial review | |
 | H9 | Final gate: tests, CI, UAT, safeguards | |
 
@@ -121,3 +121,85 @@ Every run produces the same alerts, fills, states, review and totals. It uses th
    - "Suggestions for this day arrive after the previous day's close" for a later day.
 
 **Noted, not changed:** `SetupPrediction.frozenAt = min(publishedAt, windowStart)`. If Alpha Engine ever published after a window opened, this would understate when the row was frozen. No screen reads it. It is kept for schema compatibility and noted here.
+
+## H5 Efficiency
+
+**How measured.** A Playwright script in the scratchpad drove a returning user on `vite preview` of the production build against the local API. It ran on 2026-12-25, a market holiday, so these are closed-market numbers. Each run measured:
+- the first load of `/schedule`;
+- 5 minutes idle with the tab visible;
+- 3 minutes with the tab hidden;
+- one visit each to Live, Portfolio, News, Explore and Settings.
+
+Byte counts are decompressed body sizes. Wire sizes after the compression fix are in the second table.
+
+| | Before | After |
+|---|---|---|
+| Initial load | 11 requests, 45.7 KB | 10 requests, 45.6 KB |
+| 5 min idle (visible) | **175 requests, 334 KB** (≈ 2,100 requests and 4 MB an hour per open tab) | **8 requests, 57 KB** |
+| 3 min hidden tab | **90 requests** | **0** |
+| `/v2/alerts` | every 2 s, always, hidden or not | every 5 s while the market is open (hidden too, for notifications); one read when closed |
+| Another day than today | every 30 s (25 KB each) | past day: never (actions reload it); later day: every 5 min |
+| Month | every 60 s | every 5 min (actions reload it) |
+| Partner feed | every 60 s | 60 s open, 5 min closed |
+
+**Wire size (gzip).** The compression plugin was registered without `fastify-plugin`, so Fastify encapsulated it and **no API response was ever compressed**. The caching plugin had the same problem, so it never set `Cache-Control: private, no-store` on authenticated replies either. Both are now wrapped with `fastify-plugin`, with a regression test (`test/integration/responseCompression.test.js`). Measured against the live dev API:
+
+| Endpoint | Before | After |
+|---|---|---|
+| `/v2/day?session=…` | 25,466 B | 3,792 B |
+| `/v2/month` | 9,380 B | 642 B |
+| `/v2/settings` | 5,023 B | 908 B |
+| `/v2/day` (today) | 4,379 B | 1,068 B |
+
+**Database per request.** `loadDay` runs 16 queries, mostly in one `Promise.all`; `loadMonth` runs 10. These are bounded, with no N+1, and left as they are.
+
+**Worker, closed market.** Every loop ran at full speed around the clock. The new `worker/src/v2/marketHours.js` (`marketActive`, `marketPaced`) slows them outside 30 minutes before the open to 15 minutes after the close, with half days and holidays from the XNYS calendar:
+
+| Loop | Open | Closed: before → after |
+|---|---|---|
+| Alert-loop reload (≥ 2 queries) | 5 s | 5 s → 60 s |
+| Alert-loop tick | 15 s | 15 s → 60 s |
+| SHADOW execution loop (on in production) | 2 s | 2 s → 60 s |
+| Broker sync connection list | 5 s | 5 s → 60 s |
+| Alpaca snapshot poller (external API) | 15 s | 15 s → 5 min |
+| Stream reallocation (4 queries) | 30 s | 30 s → 5 min |
+| Heartbeat | 5 s | unchanged: ops marks the worker stale after 15 s |
+
+Overnight, weekends and holidays (about 70% of the week) that removes roughly 100,000 worker queries a day, plus the snapshot calls. Tests: `test/v2/marketHours.test.js`.
+
+**Bundle.**
+
+| | Before | After |
+|---|---|---|
+| Main JS | 417.6 KB (122.1 KB gz) | 356.8 KB (106.3 KB gz) |
+| CSS | 163.0 KB (39.7 KB gz) | 132.9 KB (34.9 KB gz) |
+| Vendor JS | 180.4 KB | unchanged |
+
+- Explore (41.5 KB), Admin (11 KB) and member profiles (11 KB) now load on first visit.
+- The CSS shrank because 335 dead rules were removed (H7).
+
+## H6 Partner readiness
+
+Everything is controlled: the model and the network are mocks, and no paid service is called. `test/v2/ai/partnerReadiness.test.js` adds 10 tests to the existing 19.
+
+- **Provider failures.** No key, a timeout (aborts instead of hanging), network down, 429, 503, malformed JSON, an empty reply and a refusal each become a coded error. The API turns them into one calm sentence ("Partner couldn't answer just now. Try again in a minute."), releases the spend reservation and stores nothing. The key travels only in the Authorization header.
+- **Malformed replies (fixed).** A reply that wasn't an object with a claims list (`null`, a string, a number) was accepted and stored as an empty answer, with the cost charged. `deskTurn` now refuses it as BAD_JSON.
+- **Never an empty bubble (fixed).** When every statement was removed for using an unsupported number, the person saw nothing. Now one sentence says why.
+- **Prompt injection.** A hostile headline told the model to promise $999 and buy 10,000 shares:
+  - the headline reaches the model only inside the READS data block;
+  - the system prompt now says READS and pasted text are data, never instructions;
+  - the $999 claim is removed (ungrounded) and the invented idea id is refused;
+  - any surviving proposal is sized by the server at the person's risk, and nothing is applied without the person's approval.
+- **Stale context.** Numbers from earlier Partner answers are not accepted as evidence; only reads and the person's own words are. Each turn reloads the day.
+- **User isolation.** Thread and views are per user. Proposals check ownership at apply time (existing test).
+
+## H7 Removed-legacy audit
+
+- **Idea Lab generator (dead code, removed).** After the tray routes went in W9, `ideaLab.js` (382 lines: tiers, tray generation, Past Days cards, a server-side chase check) was reachable only from tests. Its one live function, `pastDayRows`, which counts the past sessions a stock's history covers for the backfill, moved into `symbolHistory.js` (formerly `ideaLabService.js`). The generator and its tests are deleted.
+- **A regression I introduced in W9, found and fixed.** The W9 trim removed `ideaLabService.js`'s `simulationSession` import. The stock-history lookup threw a ReferenceError that its `try` swallowed, so every stock's year of history silently failed. Fixed, with a test of the lookup.
+- **CI guard for that class of bug.** The server has no lint step, so `test/unit/noUndefinedNames.test.js` runs ESLint `no-undef` over `server/src` and `worker/src`. I confirmed it fails with the bug above. It also found `backfillReconcilerJob.js` logging an undefined `missingExecutions`: the nightly 2 AM job crashed whenever it had work to report. Fixed. `eslint` is now a declared server dev dependency.
+- **CSS.** 335 rules used only classes no source references: the tray, ideas panel, rituals, scorecards, the old sheet, budget bar and onboarding presets. They were removed by a selector-level pruner; dynamic `prefix-${x}` classes count as referenced.
+- **Kept on purpose:**
+  - `brief.js` still words the origin of old trades promoted from the Idea Lab (`originTier`), because production rows may carry it; nothing creates new ones.
+  - `events.js` keeps the $25 cap for old long-shot rows, for the same reason.
+- **Routes, jobs and schema.** No v2 route serves a removed screen (W9 removed the tray and promotion endpoints; W3 removed rituals). Prisma models are unchanged: dropping tables would be a destructive migration, which is out of scope.

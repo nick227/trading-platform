@@ -5,6 +5,7 @@ import { MOVING_LEVEL_SETUPS } from '../../../server/src/v2/events.js'
 import { simulationSession } from '../../../server/src/execution/simulation/calendar.js'
 import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
 import { userMayUseSharedIex } from '../../../server/src/v2/sharedIex.js'
+import { marketPaced } from './marketHours.js'
 
 const CLOSE_OUT_DEFAULT_MIN = 5
 const CLOSE_OUT_WARNING_MS = 10 * 60_000
@@ -135,7 +136,8 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     onObservation,
     async start() {
       await enqueue(reload)
-      timers.push(setTimer(() => enqueue(reload), reloadMs), setTimer(tick, tickMs))
+      // Closed market: reload once a minute and tick once a minute instead of every 5 s / 15 s.
+      timers.push(setTimer(marketPaced(() => enqueue(reload), { now, idleEvery: 12 }), reloadMs), setTimer(marketPaced(tick, { now, idleEvery: 4 }), tickMs))
     },
     stop() { for (const t of timers) clearTimer(t) },
     health: () => ({ ...health }),

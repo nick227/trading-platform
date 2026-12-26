@@ -10,6 +10,7 @@ import { CADENCE, syncDue } from '../../../server/src/v2/brokers/cadence.js'
 import { syncBrokerConnection } from '../../../server/src/v2/brokers/sync.js'
 import { SYNC_CONNECTION_WHERE, SYNC_ELIGIBILITY_SELECT, syncEligibility } from '../../../server/src/v2/brokers/registry.js'
 import { simulationSessionDateAt } from '../../../server/src/execution/simulation/calendar.js'
+import { marketPaced } from './marketHours.js'
 
 export const isEnabled = (env = process.env) => String(env.V2_BROKER_SYNC_ENABLED ?? '').toLowerCase() === 'true'
 export const CREDENTIAL_BACKOFF_MS = 15 * 60_000
@@ -85,7 +86,8 @@ export function createBrokerSyncLoop({ prisma, log = console, now = () => new Da
   }
 
   return {
-    start() { if (!timer) { timer = setTimer(tick, tickMs); tick() } return this },
+    // Closed market: syncDue is cool anyway; list connections once a minute instead of every 5 s.
+    start() { if (!timer) { timer = setTimer(marketPaced(tick, { now, idleEvery: 12 }), tickMs); tick() } return this },
     stop() { if (timer) clearTimer(timer); timer = null },
     health: () => ({ ...health }),
     _tick: tick, // tests

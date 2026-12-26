@@ -48,14 +48,13 @@
   }
 
   .cd-welcome-actions .cd-btn-primary,
-  .cd-welcome-actions .cd-btn-secondary,
-  .cd-welcome-actions .cd-btn-go {
+.cd-welcome-actions .cd-btn-secondary,
+.cd-welcome-actions .cd-btn-go {
     width: 100%;
   }
 }
 
-.cd-shell .cd-welcome-steps,
-.cd-shell .cd-welcome-limits {
+.cd-shell .cd-welcome-steps {
   margin: 0;
   padding: 0;
   list-style: none;
@@ -99,26 +98,6 @@
   margin: 0;
   color: var(--text-muted);
   line-height: 1.55;
-}
-
-.cd-welcome-limits {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  color: var(--text-muted);
-  line-height: 1.55;
-}
-
-.cd-welcome-limits li {
-  position: relative;
-  padding-left: var(--space-4);
-}
-
-.cd-welcome-limits li::before {
-  content: '•';
-  position: absolute;
-  left: 0;
-  color: var(--text-primary);
 }
 
 .cd-welcome-steps b {

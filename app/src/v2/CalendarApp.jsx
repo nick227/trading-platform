@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { Link, useNavigate } from 'react-router-dom'
 import { usePolling, getV2, postV2, delV2, putV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
@@ -28,7 +28,8 @@ import { PortfolioDetail } from './PortfolioDetail.jsx'
 import { LiveView } from './LiveView.jsx'
 import { NewsView } from './NewsView.jsx'
 import { PortfolioView } from './PortfolioView.jsx'
-import { ExploreView } from './ExploreView.jsx'
+// Explore (research datasets, charts, imports) is its own screen: loaded when first opened, not with the desk.
+const ExploreView = lazy(() => import('./ExploreView.jsx').then((m) => ({ default: m.ExploreView })))
 import { useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { DayReview } from './DayReview.jsx'
@@ -41,7 +42,10 @@ import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
 const FEED_POLL_MS = 5_000 // while the market is open: live prices and alerts
 const IDLE_POLL_MS = 60_000 // closed market, weekends and holidays
-const DAY_POLL_MS = 30_000
+// Another day than today: a past day only changes through the person's own actions (which reload it); a later day
+// changes when its plan arrives, the evening before.
+const LATER_DAY_POLL_MS = 5 * 60_000
+const MONTH_POLL_MS = 5 * 60_000
 const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
 
 // The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
@@ -63,12 +67,12 @@ export function CalendarApp() {
   const picked = url.day && url.day !== todaySession ? url.day : null
   const session = picked ?? (todayClosed ? nextTradingDay(todaySession) : todaySession)
   const viewingToday = session != null && session === todaySession
-  const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, DAY_POLL_MS)
+  const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, session && todaySession && session > todaySession ? LATER_DAY_POLL_MS : 0)
   const dayData = viewingToday ? today.data : (session ? day.data : null)
   const activeDay = dayData
   const [month, setMonth] = useState(null)
   const shownMonth = month ?? session?.slice(0, 7) ?? null
-  const monthState = usePolling(shownMonth ? '/v2/month' : null, { month: shownMonth }, 60_000)
+  const monthState = usePolling(shownMonth ? '/v2/month' : null, { month: shownMonth }, MONTH_POLL_MS)
   const [zoom, setZoom] = useState('hour')
   // Schedule's grid filter ("All Stocks" or one) is separate from the active ticker, so clicking a card never hides
   // the rest of the day; picking one stock in the filter does make it the active ticker.
@@ -206,6 +210,7 @@ export function CalendarApp() {
   }, [view, portfolioSelection?.id, portfolioRevision])
   const soundEnabled = prefs?.soundEnabled ?? true
   const { toasts, dismiss, alertsError, history: alertHistory, unread: unreadAlerts, clearUnread } = useAlerts({
+    live: marketOpen,
     onAlert: () => { today.reload() },
     onClickAlert: (a) => openAlert(a, 'trade'),
     sound: soundEnabled,
@@ -815,10 +820,12 @@ export function CalendarApp() {
         )}
         {view === 'explore' && (
           <main id="main-content" className="center" tabIndex={-1}>
-            <ExploreView
-              selectedDatasetId={url.dataset ?? null}
-              onSelectDataset={(datasetId) => setUrl({ dataset: datasetId || null })}
-            />
+            <Suspense fallback={<p className="muted pad">Loading…</p>}>
+              <ExploreView
+                selectedDatasetId={url.dataset ?? null}
+                onSelectDataset={(datasetId) => setUrl({ dataset: datasetId || null })}
+              />
+            </Suspense>
           </main>
         )}
         {view === 'news' && (

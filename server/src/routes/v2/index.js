@@ -4,7 +4,7 @@ import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../.
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { upcomingMacro } from '../../v2/macro.js'
-import { defaultSymbolDeps } from '../../v2/ideaLabService.js'
+import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
 import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist } from '../../v2/settings.js'

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './v2/auth.jsx'
 import { ShellAuthProvider } from './shell/shellAuth.jsx'
@@ -19,11 +20,14 @@ import { SettingsAccountPage } from './pages/SettingsAccountPage.jsx'
 import { SettingsBillingPage } from './pages/SettingsBillingPage.jsx'
 import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
 import { SettingsAlertsPage } from './pages/SettingsAlertsPage.jsx'
-import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
 import { SettingsRiskPage } from './pages/SettingsRiskPage.jsx'
 import { SettingsDeskPage } from './pages/SettingsDeskPage.jsx'
-import { MemberProfilePage } from './pages/MemberProfilePage.jsx'
+
+// Rarely opened screens load on first visit instead of with every page.
+const AdminPage = lazy(() => import('./pages/AdminPage.jsx').then((m) => ({ default: m.AdminPage })))
+const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage.jsx').then((m) => ({ default: m.MemberProfilePage })))
+const loading = <p className="muted" style={{ padding: 24 }}>Loading…</p>
 import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function RootLoading() {
@@ -61,7 +65,7 @@ export function AppRoutes() {
         <Route key={path} path={path} element={<Navigate to="/" replace />} />
       ))}
       <Route path="/request-access" element={<Navigate to="/signup" replace />} />
-      <Route path="/profiles/:handle" element={<MemberProfilePage />} />
+      <Route path="/profiles/:handle" element={<Suspense fallback={loading}><MemberProfilePage /></Suspense>} />
 
       {/* Auth & onboarding */}
       <Route path="/signup" element={<SignupPage />} />
@@ -184,7 +188,7 @@ export function AppRoutes() {
         path="/admin"
         element={
           <RequireAdmin>
-            <AdminPage />
+            <Suspense fallback={loading}><AdminPage /></Suspense>
           </RequireAdmin>
         }
       />

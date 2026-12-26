@@ -216,7 +216,8 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
   const [aiOn, setAiOn] = useState(false)
   const usage = usePolling('/v2/ai/usage', {}, aiOn ? 60_000 : 0) // AI off: one read, no polling
   useEffect(() => { setAiOn(Boolean(usage.data?.enabled)) }, [usage.data?.enabled])
-  const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
+  // The feed is rebuilt by the person's actions (which reload it) and by the market; closed, it barely changes.
+  const th = usePolling(session ? '/v2/feed' : null, { session }, day?.marketOpen ? 60_000 : 5 * 60_000)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(null)
   const [error, setError] = useState(null)

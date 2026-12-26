@@ -3,7 +3,7 @@ import { BRAND } from '../config/brand.js'
 import { get } from '../api/client.js'
 import { playAlertSound, unlockDeskAudio } from './utils/deskAudio.js'
 
-const POLL_MS = 2_000
+const POLL_MS = 5_000 // while the market is open (alerts only fire then); the same cadence as the day's prices
 const INITIAL_LOOKBACK_MS = 60_000
 const MAX_HISTORY = 20
 const LOUD = new Set(['trigger', 'stop', 'goal'])
@@ -48,8 +48,11 @@ function notify(alert, onClickAlert) {
 /**
  * Polls /v2/alerts. Worker alerts (not the user's own start/pause/skip log) become toasts, a chime and a
  * browser notification. `onAlert` lets the app refresh the day when something fires.
+ *
+ * `live`: the market is open. Worker alerts only fire then, so a closed market reads once and stops. While open it
+ * keeps polling in a hidden tab too: that is when a browser notification matters most.
  */
-export function useAlerts({ enabled = true, onAlert, onClickAlert = null, sound = true, notifications = true } = {}) {
+export function useAlerts({ enabled = true, live = true, onAlert, onClickAlert = null, sound = true, notifications = true } = {}) {
   const [toasts, setToasts] = useState([])
   const [history, setHistory] = useState([])
   const [unread, setUnread] = useState(0)
@@ -75,7 +78,10 @@ export function useAlerts({ enabled = true, onAlert, onClickAlert = null, sound 
   useEffect(() => {
     if (!enabled) return undefined
     let stop = false
+    let inFlight = false
     const tick = async () => {
+      if (inFlight) return // a slow reply never stacks a second request behind it
+      inFlight = true
       try {
         const res = await get('/v2/alerts', since.current ? { since: since.current } : { since: new Date(Date.now() - INITIAL_LOOKBACK_MS).toISOString() })
         if (stop) return
@@ -105,12 +111,14 @@ export function useAlerts({ enabled = true, onAlert, onClickAlert = null, sound 
         }
       } catch (err) {
         if (!stop) setAlertsError(err?.message || 'Alerts offline')
+      } finally {
+        inFlight = false
       }
     }
     tick()
-    const t = setInterval(tick, POLL_MS)
-    return () => { stop = true; clearInterval(t) }
-  }, [enabled])
+    const t = live ? setInterval(tick, POLL_MS) : null
+    return () => { stop = true; if (t) clearInterval(t) }
+  }, [enabled, live])
 
   const dismiss = useCallback((id) => setToasts((t) => t.filter((a) => a.id !== id)), [])
   const clearUnread = useCallback(() => setUnread(0), [])

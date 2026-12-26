@@ -169,7 +169,7 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
       sentence: 'SPY crossed $600.10 again',
       ticket: 'BUY 100 SPY LIMIT $600.30',
     }]
-    await vi.advanceTimersByTimeAsync(2_100)
+    await vi.advanceTimersByTimeAsync(5_100) // one alert poll (5 s while the market is open)
     const secondToast = (await screen.findByText('SPY crossed $600.10 again')).closest('[data-toast-id]')
     fireEvent.click(within(secondToast).getByRole('button', { name: 'Skip this trade' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v2/events/e1/state' && c.body?.state === 'skipped')).toBe(true))
