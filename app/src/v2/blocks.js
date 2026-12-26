@@ -36,7 +36,7 @@ function eventBlock(day, e) {
     title = `${e.symbol} · ${money(pos.pnlCents, { signed: true })}`
   } else if (pos) {
     title = `${e.symbol} · In @ ${price(pos.buy)}`
-    badge = copy.pill.tone === 'down' || copy.pill.tone === 'warn' ? copy.pill.label : 'In trade'
+    badge = copy.pill.tone === 'down' || copy.pill.tone === 'warn' ? copy.pill.label : 'Holding'
   } else if (e.state === 'skipped') {
     title = `${e.symbol} · Skipped`
     badge = 'Skipped'
@@ -46,8 +46,8 @@ function eventBlock(day, e) {
     badge = 'Closed'
     tone = 'muted'
   } else if (e.state === 'watching') {
-    title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : 'Waiting to buy'}`
-    badge = 'Waiting to buy'
+    title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : 'Watching'}`
+    badge = 'Watching'
   } else {
     title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : e.title || 'Plan'}`
     badge = 'Scheduled'

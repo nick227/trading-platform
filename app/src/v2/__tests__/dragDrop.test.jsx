@@ -271,7 +271,7 @@ describe('CalendarApp drag-and-drop scheduling', () => {
     const startHandle = screen.getByRole('button', { name: 'Resize start time for NVDA' })
     const endHandle = screen.getByRole('button', { name: 'Resize end time for NVDA' })
     expect(screen.queryByRole('button', { name: 'Resize end time for SPY' })).toBeNull()
-    expect(screen.getByRole('button', { name: /SPY · Above \$600\.00/ })).toHaveAttribute('title', 'Waiting to buy')
+    expect(screen.getByRole('button', { name: /SPY · Above \$600\.00/ })).toHaveAttribute('title', 'Watching')
 
     // Keyboard ±15m resize
     fireEvent.keyDown(endHandle, { key: 'ArrowDown' })

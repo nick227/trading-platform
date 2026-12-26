@@ -163,7 +163,11 @@ so colour is never the only signal. */
 .block-track-skipped { border-left-color: var(--line); background: transparent; }
 .block .btext { display: grid; gap: 2px; flex: 1; min-width: 0; }
 .block strong { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.block small { color: var(--muted); font-size: 13px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; font-variant-numeric: tabular-nums; }
+.block .bhead { display: flex; align-items: baseline; gap: 8px; min-width: 0; flex-wrap: wrap; }
+.block .bstatus { font-size: 11.5px; font-weight: 600; color: var(--muted); }
+.block .bstatus.tone-idea { color: var(--ai); }
+.block .bstatus.tone-live { color: var(--amber); }
+.block small { color: var(--muted); font-size: 13px; line-height: 1.35; overflow: hidden; font-variant-numeric: tabular-nums; }
 .bdot { flex: none; width: 9px; height: 9px; margin-top: 4px; border-radius: 50%; border: 1.5px solid currentColor; }
 .bdot.filled { background: currentColor; }
 .badge { flex: none; font-size: 11px; padding: 2px 8px; border-radius: var(--radius); border: 1px solid currentColor; color: var(--emerald); background: var(--emerald-bg); }
@@ -217,10 +221,10 @@ so colour is never the only signal. */
   .app.view-portfolio.has-detail .columns,
   .app.view-explore .columns { grid-template-columns: 1fr; display: flex; flex-direction: column; justify-content: flex-start; padding: 12px; gap: 12px; max-width: 100%; min-width: 0; }
   .left { display: contents; }
-  .center { order: 1; height: 70vh; width: 100%; min-width: 0; }
+  .center { order: 1; height: 70vh; flex: none; width: 100%; min-width: 0; }
   .app.view-portfolio .center,
   .app.view-explore .center { height: auto; }
-  .right { order: 2; min-height: 0; width: 100%; min-width: 0; }
+  .right { order: 2; flex: none; min-height: 0; width: 100%; min-width: 0; }
   .panel { max-width: 100%; min-width: 0; }
   .metric-strip { grid-template-columns: repeat(auto-fit, minmax(120px, 1fr)); }
   .card dl.detail-kv > div { flex-wrap: wrap; gap: 2px 12px; }
@@ -349,16 +353,12 @@ origin { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
 .ai-preview small { color: var(--muted); white-space: normal; }
 /* Expanded (Partner focus): Partner takes the left rail wide; the month steps aside to a one-line strip,
 the day grid stays visible. */
-.app.ai-wide:not(.left-collapsed) .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr) 340px; }
-.app.ai-wide:not(.left-collapsed) .left .month { display: none; }
-.app.ai-wide:not(.left-collapsed) .panel.ai { height: auto; min-height: 0; }
 
 /* L0 — Schedule · Live · News shell */
 .segmented.views button { font-weight: 600; }
 .app.view-live .left,
 .app.view-news .left { grid-template-rows: minmax(0, 1fr); }
 .app.view-news .columns { grid-template-columns: 280px minmax(480px, 1fr); }
-.app.view-news.ai-wide:not(.left-collapsed) .columns { grid-template-columns: minmax(440px, 38%) minmax(420px, 1fr); }
 .app.left-collapsed .columns { grid-template-columns: minmax(480px, 1fr) 390px; }
 .app.view-news.left-collapsed .columns { grid-template-columns: 1fr; }
 .center { display: flex; flex-direction: column; min-width: 0; }
@@ -888,13 +888,6 @@ structured rows and the stop-order preview. */
 
 /* Partner focus toggle: the month strip and the rail divider. */
 .left { position: relative; }
-.rail-divider { position: absolute; top: 0; bottom: 0; right: -14px; width: 8px; padding: 0; border: 0; background: none; cursor: pointer; }
-.rail-divider::after { content: ''; position: absolute; top: 12px; bottom: 12px; left: 3px; width: 2px; border-radius: 2px; background: var(--line-soft); transition: background-color 120ms ease; }
-.rail-divider:hover::after,
-.rail-divider:focus-visible::after,
-.rail-divider.on::after { background: var(--line-control); }
-.rail-divider:focus-visible { outline: none; }
-.rail-divider:focus-visible::after { background: var(--accent-green); width: 3px; }
 
 /* Explore (MR 7A) — minimal two-zone workspace,
 flat-dark tokens only */
@@ -1013,7 +1006,9 @@ week strip */
 .day-note { border-bottom: 1px solid var(--line-soft); }
 
 .trade-screen { overflow-y: auto; }
-.ts-head { display: flex; align-items: flex-start; gap: 12px; padding: 14px 20px; border-bottom: 1px solid var(--line-soft); flex: none; }
+.ts-head { display: grid; gap: 8px; padding: 12px 20px 14px; border-bottom: 1px solid var(--line-soft); flex: none; }
+.ts-head-bar { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-left: -8px; }
+.ts-head-tools { display: inline-flex; gap: 4px; margin-left: auto; }
 .ts-title { display: grid; gap: 4px; flex: 1; min-width: 0; }
 .ts-title h2 { font-size: 20px; font-weight: 600; }
 .ts-step { justify-self: start; font-size: 11px; font-weight: 600; letter-spacing: .02em; padding: 2px 8px; border-radius: var(--radius); border: 1px solid currentColor; }
@@ -1042,11 +1037,17 @@ week strip */
 .ts-status { margin: 0; font-size: 14px; line-height: 1.5; color: var(--text); }
 .ts-note { color: var(--muted); }
 .ts-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
-.ts-why { border-top: 1px solid var(--line-soft); padding-top: 12px; }
-.ts-why summary { cursor: pointer; font-size: 13.5px; font-weight: 600; color: var(--text); }
-.ts-why dl { display: grid; gap: 12px; margin: 12px 0 0; }
-.ts-why dt { font-size: 12px; font-weight: 600; color: var(--muted); }
-.ts-why dd { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+.ts-evidence { border-top: 1px solid var(--line-soft); padding-top: 14px; display: grid; gap: 12px; }
+.ts-evidence-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; flex-wrap: wrap; }
+.ts-evidence-head h3 { margin: 0; font-size: 14px; font-weight: 600; }
+.ts-evidence dl { display: grid; gap: 12px; margin: 0; }
+.ts-evidence dt { font-size: 12px; font-weight: 600; color: var(--muted); }
+.ts-evidence dd { margin: 2px 0 0; font-size: 14px; line-height: 1.5; color: var(--text); }
+.rel-chip { font-size: 11.5px; font-weight: 600; padding: 2px 8px; border-radius: var(--radius); border: 1px solid currentColor; white-space: nowrap; }
+.rel-practice { color: var(--amber); }
+.rel-untested { color: var(--muted); }
+.rel-supported { color: var(--emerald); }
+.ts-ask { flex: none; }
 .ts-facts { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; margin: 0; }
 .ts-facts dt { font-size: 12px; color: var(--muted); }
 .ts-facts dd { margin: 2px 0 0; font-size: 16px; font-variant-numeric: tabular-nums; }
@@ -1069,17 +1070,27 @@ week strip */
 .day-row.selected { border-color: var(--line-control); background: var(--panel-2); }
 .day-row-time { font-size: 12.5px; color: var(--muted); }
 .day-row-sym { font-size: 14px; }
-.day-row-status { font-size: 13px; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--muted); }
+.day-row-status { font-size: 13px; min-width: 0; line-height: 1.4; color: var(--muted); }
 .day-row-tag { color: var(--ai); font-weight: 600; }
 .tone-live { color: var(--amber); }
 .tone-up { color: var(--emerald); }
 .tone-down { color: var(--coral); }
 .day-row-todo { font-size: 11px; color: var(--amber); border: 1px solid currentColor; border-radius: var(--radius); padding: 1px 6px; }
 .day-more { padding: 6px 16px 12px; border-top: 1px solid var(--line-soft); }
-
-.week-strip { padding: 10px 12px; gap: 8px; flex: none; }
-.week-strip-head { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
-.week-strip-days { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 4px; }
+.day-plan { overflow-y: auto; }
+.day-plan-title { display: grid; gap: 2px; }
+.day-plan-next { margin: 0; font-size: 13px; color: var(--amber); }
+.day-plan-intro { margin: 0; padding: 12px 16px; font-size: 14px; line-height: 1.5; color: var(--text); border-bottom: 1px solid var(--line-soft); }
+.day-plan-section { display: grid; gap: 8px; padding: 14px 16px; border-bottom: 1px solid var(--line-soft); justify-items: start; }
+.day-plan-section:last-child { border-bottom: 0; }
+.day-plan-section h3 { margin: 0; font-size: 12px; font-weight: 600; color: var(--muted); letter-spacing: .02em; }
+.day-plan-section p { margin: 0; font-size: 14px; line-height: 1.5; }
+.day-plan-section .day-rows { padding: 0; width: 100%; }
+.day-plan-section .day-row { padding: 7px 4px; }
+.day-plan-counts { font-variant-numeric: tabular-nums; }
+.plan-events { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; width: 100%; }
+.plan-events li { display: grid; grid-template-columns: 64px 1fr; gap: 8px; font-size: 14px; }
+.plan-events-when { color: var(--muted); font-size: 12.5px; padding-top: 1px; }
 .week-day { display: grid; justify-items: center; gap: 2px; padding: 6px 0; border: 1px solid transparent; border-radius: var(--radius); background: transparent; color: var(--muted); font: inherit; cursor: pointer; }
 .week-day:hover { background: var(--panel-2); color: var(--text); }
 .week-day.today .week-day-num { color: var(--text); font-weight: 700; }
@@ -1123,18 +1134,17 @@ week strip */
 .dr-trade-head .up { color: var(--emerald); } .dr-trade-head .down { color: var(--coral); }
 .dr-facts { gap: 2px; font-size: 13px; color: var(--muted); }
 
-/* Phones: the Today list (or the open Trade screen) comes before the hour grid,
+/* Phones: the Daily planning rail (with the day as a list) or the open trade comes before the hour grid,
 which is too narrow to read first. */
 @media (max-width: 640px) {
-  .app.view-schedule .right { order: 0; }
+  .app.view-schedule .right { order: -1; }
   .app.view-schedule .center { height: 60vh; }
-  /* An open Trade screen is the one task: it goes first and takes its natural height. */
-  .app.view-schedule.has-trade .center { order: -1; height: auto; flex: none; }
-  .app.view-schedule.has-trade .center .trade-screen { flex: none; overflow: visible; }
+  .app.view-schedule.has-trade .right .trade-screen { overflow: visible; }
 }
 
 /* Phone top bar: two rows (brand + status + Partner/Alerts/Account, then the views). The risk style lives in
-   Settings and on every trade, so it is not repeated here. */
+   Settings and on every trade,
+so it is not repeated here. */
 @media (max-width: 600px) {
   .topbar { gap: 6px 2px; padding: 8px 8px; }
   .topbar .brand { order: 0; font-size: 15px; margin-right: auto; }
@@ -1149,3 +1159,4 @@ which is too narrow to read first. */
   .topbar .feed-pill { padding: 3px 7px; font-size: 12px; }
   .settings-nav-link { white-space: nowrap; }
 }
+.day-plan > .day-rows { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }

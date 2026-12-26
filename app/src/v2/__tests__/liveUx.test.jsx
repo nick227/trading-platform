@@ -119,7 +119,7 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     const actions = { setState: vi.fn(async () => {}) }
     const { rerender } = render(<LiveView day={makeDay({ events: [watchEv] })} ticker="NVDA" onTicker={() => {}} selected={{ id: 'event:e-w', kind: 'watching', symbol: 'NVDA' }} actions={actions} onFocusTrade={onFocusTrade} />)
     let strip = screen.getByRole('region', { name: 'Active trade plan' })
-    expect(strip).toHaveTextContent('Waiting to buy')
+    expect(strip).toHaveTextContent('Watching')
     expect(strip).toHaveTextContent('At/above entry')
     fireEvent.click(within(strip).getByRole('button', { name: 'Open trade' }))
     expect(onFocusTrade).toHaveBeenCalledWith(watchEv)
@@ -179,6 +179,6 @@ describe('CalendarApp Live smart default ticker', () => {
     render(<App />)
     const live = await screen.findByRole('region', { name: 'Live' })
     await waitFor(() => expect(within(live).getByRole('heading', { name: 'NVDA' })).toBeInTheDocument())
-    expect(await within(live).findByRole('region', { name: 'Active trade plan' })).toHaveTextContent('Waiting to buy')
+    expect(await within(live).findByRole('region', { name: 'Active trade plan' })).toHaveTextContent('Watching')
   })
 })

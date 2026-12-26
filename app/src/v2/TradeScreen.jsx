@@ -1,6 +1,6 @@
 // The Trade screen (cockpit lift 2026-12-25): one trade, one task at a time.
 //   Suggested      → read the plan, set the amount, Add to schedule
-//   Waiting to buy → I bought
+//   Watching       → I bought
 //   Holding        → I sold (or move the stop)
 //   Closed         → did you follow the plan?
 // No charts, no rules text, no second panel. Everything else the old details panel did is gone on purpose.
@@ -59,16 +59,30 @@ function PlanList({ steps }) {
   )
 }
 
-function Why({ plan, day, riskCents }) {
+/** How strong the evidence behind a setup is, in two words. Never stronger than Alpha Engine says. */
+export function reliabilityOf(plan) {
+  const ev = plan?.evidence
+  if (!plan?.setupId) return null
+  if (ev?.verdict === 'validated' || ev?.backtest?.validated === true) return { key: 'supported', text: 'Tested · supported' }
+  if (ev?.verdict === 'no_proven_edge' || ev?.backtest?.validated === false) return { key: 'practice', text: 'Practice · no proven edge' }
+  return { key: 'untested', text: 'Untested' }
+}
+
+/** Alpha Engine's evidence, always visible (Morning Plan): the reliability label first, then where each number comes from. */
+function Evidence({ plan, day, riskCents }) {
   const lines = lineage(plan, day, { riskCents })
   if (!lines.length) return null
+  const rel = reliabilityOf(plan)
   return (
-    <details className="ts-why">
-      <summary>Why this trade</summary>
+    <section className="ts-evidence" aria-label="Alpha Engine evidence">
+      <header className="ts-evidence-head">
+        <h3>Alpha Engine evidence</h3>
+        {rel && <span className={`rel-chip rel-${rel.key}`}>{rel.text}</span>}
+      </header>
       <dl>
-        {lines.map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
+        {lines.filter((l) => l.key !== 'honest').map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
       </dl>
-    </details>
+    </section>
   )
 }
 
@@ -115,7 +129,7 @@ function Suggested({ prediction, day, onAdd, onPass }) {
         )}
         {isFuture && <p className="ts-note">Alerts start on {longDate(day.session)}.</p>}
       </section>
-      <Why plan={prediction} day={day} riskCents={valid ? riskCents : 10_000} />
+      <Evidence plan={prediction} day={day} riskCents={valid ? riskCents : 10_000} />
     </>
   )
 }
@@ -340,7 +354,7 @@ function Closed({ event, actions }) {
 /**
  * item: { kind: 'suggestion', prediction } | { kind: 'event', event }. compact = shown in a side column (Live view).
  */
-export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, compact = false, focus = null }) {
+export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, onAsk = null, compact = false, focus = null }) {
   const step = stepOf(item)
   const symbol = item?.prediction?.symbol ?? item?.event?.symbol ?? ''
   const setupId = item?.prediction?.setupId ?? (day?.plan?.predictions ?? []).find((p) => p.id === item?.event?.predictionId)?.setupId ?? null
@@ -349,13 +363,18 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
   return (
     <section className={`panel trade-screen${compact ? ' compact' : ''}`} aria-label={`${symbol} trade`}>
       <header className="ts-head">
-        {onClose && <button type="button" className="btn ghost small ts-back" onClick={onClose}>← Back</button>}
+        <div className="ts-head-bar">
+          {onClose && <button type="button" className="btn ghost small ts-back" onClick={onClose}>← Back</button>}
+          <span className="ts-head-tools">
+            {onOpenLive && symbol && <button type="button" className="btn ghost small" onClick={() => onOpenLive(symbol)}>Open chart</button>}
+            {onAsk && <button type="button" className="btn ghost small ts-ask" onClick={onAsk}>Ask Partner</button>}
+          </span>
+        </div>
         <div className="ts-title">
-          <span className={`ts-step ts-step-${step}`}>{step === 'waiting' && item.event?.state === 'watching' ? 'Waiting to buy' : STEP_TITLE[step]}</span>
+          <span className={`ts-step ts-step-${step}`}>{step === 'waiting' && item.event?.state === 'watching' ? 'Watching' : STEP_TITLE[step]}</span>
           <h2><span className="tabular-nums">{symbol}</span> · {title}</h2>
           <span className="muted small">{day?.session ? longDate(day.session) : ''}</span>
         </div>
-        {onOpenLive && symbol && <button type="button" className="btn outline small" onClick={() => onOpenLive(symbol)}>Open chart</button>}
       </header>
       <div className="ts-body">
         {step === 'suggested' && (
@@ -367,6 +386,10 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
         {step === 'holding' && <Holding event={item.event} day={day} actions={actions} focus={focus} />}
         {step === 'closed' && <Closed event={item.event} actions={actions} />}
         {step === 'passed' && <p className="ts-status">You passed on this trade{item.event.skipReason ? ` (${item.event.skipReason})` : ''}.</p>}
+        {step !== 'suggested' && item.event?.predictionId && (() => {
+          const plan = planOf(item.event, day)
+          return plan.setupId ? <Evidence plan={plan} day={day} riskCents={item.event.current?.riskCents ?? day?.risk?.riskPerTradeCents ?? 10_000} /> : null
+        })()}
       </div>
     </section>
   )

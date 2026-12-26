@@ -87,7 +87,7 @@ describe('Phase 1 Clarity Bundle', () => {
     vi.restoreAllMocks()
   })
 
-  it('lands on the real day: suggestions on the grid and in one Today list, no sample and no Start Here card', async () => {
+  it('lands on the real day: suggestions on the grid, the rail explains the day, no sample and no Start Here card', async () => {
     const IDEA = {
       id: 'p1', session: '2026-12-21', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T17:00:00.000Z',
@@ -101,77 +101,71 @@ describe('Phase 1 Clarity Bundle', () => {
     render(<App />)
     const grid = await screen.findByRole('region', { name: 'Trading day' })
     expect(await within(grid).findByRole('button', { name: /SPY · Above \$600\.00/ })).toBeInTheDocument()
-    const list = screen.getByRole('region', { name: 'Today' })
-    expect(within(list).getByRole('button', { name: /SPY.*Suggested · Above \$600\.00/ })).toBeInTheDocument()
+    // The right rail plans the day; it does not repeat the schedule.
+    const plan = screen.getByRole('region', { name: 'Daily planning' })
+    expect(within(plan).getByRole('region', { name: 'Why these' })).toHaveTextContent('None has a proven edge yet')
+    expect(within(plan).queryByRole('button', { name: /SPY.*Suggested/ })).toBeNull()
     expect(screen.queryByText(/sample/i)).toBeNull()
     expect(screen.queryByRole('region', { name: 'Start here' })).toBeNull()
     expect(screen.queryByRole('tab', { name: /Ideas/ })).toBeNull()
 
-    // One click opens the Trade screen: the plan as if/then steps, the amount, and one main button.
-    fireEvent.click(within(list).getByRole('button', { name: /SPY.*Suggested/ }))
+    // Clicking it on the schedule opens it in the right rail: the plan as if/then steps, the amount, one main button.
+    fireEvent.click(within(grid).getByRole('button', { name: /SPY · Above \$600\.00/ }))
     const trade = await screen.findByRole('region', { name: 'SPY trade' })
     expect(trade).toHaveTextContent('Suggested trade')
     expect(trade).toHaveTextContent('SPY trades above $600.00 (Friday’s high), between 9:30 AM and 11 AM CT.')
     expect(trade).toHaveTextContent('If neither happens, sell by 2:55 PM.')
     expect(trade).toHaveTextContent('100 shares')
     expect(within(trade).queryByRole('img')).toBeNull() // no chart
+    expect(within(trade).getByRole('region', { name: 'Alpha Engine evidence' })).toHaveTextContent('Practice · no proven edge')
+    expect(screen.getByRole('region', { name: 'Trading day' })).toBeInTheDocument() // the schedule stays in view
     fireEvent.change(within(trade).getByRole('textbox', { name: 'Risk in dollars' }), { target: { value: '50' } })
     expect(trade).toHaveTextContent('50 shares')
     fireEvent.click(within(trade).getByRole('button', { name: 'Add to schedule' }))
     await waitFor(() => expect(posted).toEqual([{ predictionId: 'p1', riskCents: 5000 }]))
   })
 
-  it('keeps the 3-column left rail open by default on desktop with clean MonthCalendar & Partner, and persists collapse', async () => {
+  it('keeps the month in the left rail, Partner in a slide-over, and remembers a collapsed calendar', async () => {
     mockApi()
     const { container, unmount } = render(<App />)
     const banner = await screen.findByRole('banner')
     const app = () => container.querySelector('.app')
 
-    // Expanded 3-column desktop default: left rail is visible with clean MonthCalendar + Ask AI.
+    // Desktop default: the month is in the left rail; Partner is not a column.
     expect(app()).not.toHaveClass('left-collapsed')
     const left = container.querySelector('aside.left')
     expect(left).toBeInTheDocument()
     expect(await within(left).findByText('December 2026')).toBeInTheDocument()
-    expect(within(left).queryByRole('group', { name: 'Calendar dots' })).toBeNull()
-    expect(within(left).queryByLabelText('Legend')).toBeNull()
-    const ai = within(left).getByRole('region', { name: 'Partner' })
-    expect(ai).not.toHaveTextContent(/never trades|AI is off|Today’s limits|Welcome|Getting started/)
-    expect(await within(ai).findByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
-    expect(within(banner).queryByRole('button', { name: 'Partner' })).toBeNull()
+    expect(within(left).queryByRole('region', { name: 'Partner' })).toBeNull()
     expect(screen.queryByRole('button', { name: 'Open month calendar' })).toBeNull()
 
-    // Collapse left rail -> persists in localStorage, surfaces date popover + TopBar Ask AI slide-over drawer.
-    fireEvent.click(within(left).getByRole('button', { name: 'Collapse sidebar' }))
+    // Partner slides over from the top bar and Esc closes it.
+    const drawerShell = container.querySelector('.ai-drawer-shell')
+    expect(drawerShell).not.toHaveClass('open')
+    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
+    expect(drawerShell).toHaveClass('open')
+    const ai = within(drawerShell).getByRole('region', { name: 'Partner' })
+    expect(ai).not.toHaveTextContent(/never trades|AI is off|Today’s limits|Welcome|Getting started/)
+    expect(await within(ai).findByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
+    fireEvent.keyDown(window, { key: 'Escape' })
+    expect(drawerShell).not.toHaveClass('open')
+
+    // Collapsing the calendar persists; the date header then opens the month.
+    fireEvent.click(within(left).getByRole('button', { name: 'Collapse calendar' }))
     expect(app()).toHaveClass('left-collapsed')
     expect(container.querySelector('aside.left')).toBeNull()
     expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('1')
-    expect(screen.getByRole('button', { name: 'Expand sidebar' })).toBeInTheDocument()
-
-    // MonthCalendar popover opens from date header when collapsed.
     fireEvent.click(screen.getByRole('button', { name: 'Open month calendar' }))
     expect(await screen.findByRole('dialog', { name: 'Month calendar' })).toBeInTheDocument()
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('dialog', { name: 'Month calendar' })).toBeNull()
 
-    // Slide-over Ask AI drawer toggles from TopBar button when collapsed.
-    const drawerShell = container.querySelector('.ai-drawer-shell')
-    expect(drawerShell).not.toHaveClass('open')
-    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
-    expect(drawerShell).toHaveClass('open')
-    fireEvent.keyDown(window, { key: 'Escape' })
-    expect(drawerShell).not.toHaveClass('open')
-
-    // Re-mounting reads persisted collapsed state; expanding restores the left rail.
     unmount()
     const remount = render(<App />)
     await screen.findByRole('banner')
     expect(remount.container.querySelector('.app')).toHaveClass('left-collapsed')
-    expect(remount.container.querySelector('aside.left')).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Expand sidebar' }))
-    expect(remount.container.querySelector('.app')).not.toHaveClass('left-collapsed')
+    fireEvent.click(screen.getByRole('button', { name: 'Show calendar' }))
     expect(remount.container.querySelector('aside.left')).toBeInTheDocument()
-    expect(within(screen.getByRole('banner')).queryByRole('button', { name: 'Partner' })).toBeNull()
     expect(window.localStorage.getItem('cadencedesk:leftRailCollapsed')).toBe('0')
   })
 
