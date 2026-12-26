@@ -97,7 +97,6 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
   const extra = dayRows({ events: [] }, more, { kind: 'setup' })
   const isPast = day?.session && day?.today && day.session < day.today
   const events = marketEvents(day)
-  const hasOwn = (day?.events ?? []).some((e) => e.kind === 'trade')
   const menu = [...new Set((day?.plan?.predictions ?? []).map((p) => p.symbol))]
 
   let empty = null
@@ -111,10 +110,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
       {summary && <DaySummary day={day} picks={picks} suggestionCount={suggestionCount} onSuggestionCount={onSuggestionCount} onReviewDay={onReviewDay} />}
       <div className="panel-head"><h2>Daily planning</h2></div>
 
-      {!hasOwn && !isPast && day?.calendar && (
-        <p className="day-plan-intro">We suggest trades for the day and watch the market for you. Pick one on the schedule to see its plan.</p>
-      )}
-
+      {/* What CadenceDesk does is said once, in today's brief (TodayBrief), not repeated here. */}
       {empty && <p className="panel-empty">{empty}</p>}
 
       {agenda && rows.length > 0 && (
