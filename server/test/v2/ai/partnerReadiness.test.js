@@ -112,3 +112,19 @@ describe('desk turn: malformed or hostile replies', () => {
     expect(other.stances).toEqual({})
   })
 })
+
+describe('Partner context: simulated is never presented as real (MP2)', async () => {
+  const { readDeskBrief } = await import('../../../src/v2/ai/reads.js')
+  it('a practice trade carries environment simulated and its simulated result; personal items are listed as items', () => {
+    const base = fixtureDay()
+    const ev = base.events?.[0] ?? null
+    const practice = { id: 'ep', kind: 'trade', symbol: 'SPY', state: 'done', predictionId: null, current: { mode: 'practice', entryPrice: '681.90', stopPrice: '681.69', goalPrice: '682.30', windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T20:55:00Z' },
+      practice: { status: 'closed', entryPrice: 681.96, exitPrice: 682.29, exitReason: 'goal', pnlCents: 1551 }, facets: { environment: 'simulated' }, fills: [] }
+    const reminder = { id: 'r1', kind: 'reminder', symbol: null, state: 'watching', title: 'Jobs number', current: { windowStartAt: '2026-12-21T14:25:00Z' } }
+    const brief = readDeskBrief({ ...base, events: [...(ev ? [ev] : []), practice, reminder] })
+    const row = brief.trades.find((t) => t.id === 'ep' || t.symbol === 'SPY' && t.environment === 'simulated')
+    expect(row).toMatchObject({ environment: 'simulated', simulated: { status: 'closed', exit_reason: 'goal' } })
+    expect(brief.items).toEqual([expect.objectContaining({ id: 'r1', type: 'reminder', note: 'Jobs number' })])
+    expect(SYSTEM_PROMPT).toMatch(/never count it as the user's real result/)
+  })
+})
