@@ -37,4 +37,12 @@ describe('worker alert polling costs', () => {
     rerender({ live: true })
     expect(calls.n).toBe(2)
   })
+
+  it('reads once at load when the optimistic "open" turns out closed (no second immediate read)', async () => {
+    vi.useFakeTimers()
+    const { rerender } = renderHook(({ live }) => useAlerts({ live, sound: false, notifications: false }), { initialProps: { live: true } })
+    rerender({ live: false })
+    await reply(0)
+    expect(calls.n).toBe(1)
+  })
 })
