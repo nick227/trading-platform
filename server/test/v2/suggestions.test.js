@@ -26,10 +26,13 @@ const day = (over = {}) => ({
 afterEach(() => setDisplayZone('America/Chicago'))
 
 describe('pickSuggestions', () => {
-  it('one per stock first, alertable setups before moving ones, best past average first', () => {
+  it('one per stock first, in time order; alertable setups before moving ones; past results never decide', () => {
     const { picks, more } = pickSuggestions(day(), { count: 3 })
-    expect(picks.map((p) => `${p.symbol}:${p.setupId}`)).toEqual(['SPY:orb', 'NVDA:pd_reclaim', 'QQQ:pd_reclaim'])
+    expect(picks.map((p) => `${p.symbol}:${p.setupId}`)).toEqual(['SPY:orb', 'QQQ:orb', 'NVDA:pd_reclaim'])
     expect(more.at(-1).setupId).toBe('vwap_reclaim') // a moving level is suggested last
+    // A much better past average does not move a setup ahead (no setup has a proven edge).
+    const boosted = day({ plan: { published: true, predictions: [orb('SPY', 0.01), pd('NVDA', 143.58, 142.17, 146.4, 5)] } })
+    expect(pickSuggestions(boosted, { count: 2 }).picks.map((p) => p.symbol)).toEqual(['SPY', 'NVDA'])
   })
 
   it('leaves out what the user scheduled or skipped and windows that already closed; honours the count', () => {
