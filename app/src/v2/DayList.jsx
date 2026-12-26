@@ -7,8 +7,12 @@ import { positionOf } from '../../../server/src/v2/explain.js'
 import { ctTime, dollars, longDate, price } from './format.js'
 import { noPlanText } from './phase.js'
 import { dayStatus, marketEvents } from './dayPlan.js'
+import { practiceStatus } from './practiceCopy.js'
 
 function eventStatus(e, day) {
+  const practicePred = e.predictionId ? day?.plan?.predictions?.find((p) => p.id === e.predictionId) : null
+  const practice = practiceStatus(e, e.current?.entryPrice != null ? `Above ${price(Number(e.current.entryPrice))}` : practicePred ? conditionLabel(practicePred) : null)
+  if (practice) return { text: practice.text, tone: practice.tone }
   const pos = positionOf(e.fills ?? [])
   if (e.state === 'done') return { text: pos?.pnlCents != null ? `Closed · ${dollars(pos.pnlCents, { signed: true })}` : 'Closed', tone: pos?.pnlCents > 0 ? 'up' : pos?.pnlCents < 0 ? 'down' : 'muted', todo: !e.checkIn ? 'Check in' : null }
   if (e.state === 'in_trade') return { text: 'Holding', tone: 'live' }
@@ -55,6 +59,7 @@ export function DaySummary({ day, picks = [], suggestionCount, onSuggestionCount
     counts.suggested && `${counts.suggested} suggested`,
     counts.scheduled && `${counts.scheduled} scheduled`,
     counts.watching && `${counts.watching} watching`,
+    counts.practicing && `${counts.practicing} practicing`,
     counts.holding && `${counts.holding} holding`,
     counts.done && `${counts.done} done`,
   ].filter(Boolean).join(' · ')

@@ -6,6 +6,7 @@ import { simulationSession } from '../../../server/src/execution/simulation/cale
 import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
 import { userMayUseSharedIex } from '../../../server/src/v2/sharedIex.js'
 import { marketPaced } from './marketHours.js'
+import { onPracticeEvent, closeAtSellBy } from '../../../server/src/v2/practice.js'
 
 const CLOSE_OUT_DEFAULT_MIN = 5
 const CLOSE_OUT_WARNING_MS = 10 * 60_000
@@ -26,6 +27,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
   const blocks = new Map()   // versionId -> block
   const states = new Map()   // versionId -> checker state
   const lastObsAt = new Map() // symbol -> ms of the last live observation
+  const lastLive = new Map()  // symbol -> { price, at } of the last live trade (practice sell-by exits)
   const closeOutSent = new Set() // versionIds reminded to sell at close-out
   const closeOutWarned = new Set() // versionIds warned 10 minutes before close-out (L9)
   const health = { watching: 0, fired: 0, errors: 0, lastReloadAt: null }
@@ -52,12 +54,19 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const iexAccess = userIds.length && prisma.user?.findMany
       ? new Map((await prisma.user.findMany({ where: { id: { in: userIds } }, select: { id: true, email: true, role: true, sharedIexFeed: true } })).map((u) => [u.id, userMayUseSharedIex(u)]))
       : null
+    // Practice blocks (mode 'practice'): the simulator's open trade makes them "held" for stop / goal / sell-by.
+    const practiceIds = events.filter((e) => e.versions[0]?.mode === 'practice').map((e) => e.versions[0].id)
+    const practiceOpen = practiceIds.length && prisma.practiceTrade?.findMany
+      ? new Set((await prisma.practiceTrade.findMany({ where: { versionId: { in: practiceIds }, status: 'open' }, select: { versionId: true } })).map((r) => r.versionId))
+      : new Set()
     const next = new Map()
     for (const e of events) {
       const v = e.versions[0]
       if (!v || v.entryPrice == null) continue
       if (MOVING_LEVEL_SETUPS.has(setups.get(e.predictionId))) continue // a fixed price would be stale
-      next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, held: e.state === 'in_trade', session: e.session,
+      const practice = v.mode === 'practice'
+      next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, userId: e.userId, practice, held: e.state === 'in_trade' || practiceOpen.has(v.id), session: e.session,
+        version: practice ? { sizedQty: v.sizedQty, sizingInputs: v.sizingInputs, stopPrice: v.stopPrice } : null,
         entry: n(v.entryPrice), stop: n(v.stopPrice), goal: n(v.goalPrice), holdThroughClose: v.holdThroughClose,
         triggerMode: v.triggerMode, windowStartAt: v.windowStartAt, windowEndAt: v.windowEndAt, startBufferAt: v.startBufferAt,
         closeOutMin: profiles.get(e.userId) ?? CLOSE_OUT_DEFAULT_MIN, iex: !iexAccess || iexAccess.get(e.userId) !== false })
@@ -84,10 +93,19 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     const { state, events } = step(block, states.get(block.versionId), obs)
     states.set(block.versionId, state)
     for (const ev of events) {
-      notify(await prisma.alertFire.create({ data: { eventId: block.id, versionId: block.versionId, kind: ev.kind, price: ev.price,
-        quoteAgeMs: obs.at ? Math.max(0, now().getTime() - new Date(obs.at).getTime()) : null, feed: 'iex', firedAt: ev.at } }))
+      // Practice blocks are run by the simulator, silently: their checker events are recorded with feed 'practice'
+      // (never pushed, never listed as alerts, never counted as real discipline) and handed to practice.js.
+      const row = await prisma.alertFire.create({ data: { eventId: block.id, versionId: block.versionId, kind: ev.kind, price: ev.price,
+        quoteAgeMs: obs.at ? Math.max(0, now().getTime() - new Date(obs.at).getTime()) : null, feed: block.practice ? 'practice' : 'iex', firedAt: ev.at } })
       health.fired += 1
-      log.info({ symbol: block.symbol, kind: ev.kind, price: ev.price }, 'v2_alert')
+      if (block.practice) {
+        const sim = await onPracticeEvent(prisma, block, ev)
+        if (ev.kind === 'trigger' && sim?.status === 'open') block.held = true
+        log.info({ symbol: block.symbol, kind: ev.kind, price: ev.price, practice: sim?.status ?? null }, 'v2_practice')
+      } else {
+        notify(row)
+        log.info({ symbol: block.symbol, kind: ev.kind, price: ev.price }, 'v2_alert')
+      }
     }
     // A finished checker (goal / stop / window closed) means the block is done for alert purposes.
     if (state.phase === 'done' && events.length) {
@@ -101,6 +119,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
     // A polled (DELAYED) price is never live: it can't fire a trigger on its own (L7).
     const live = !obs.delayed && ageMs <= LIVE_MAX_AGE_MS + (obs.kind === 'bar' ? 60_000 : 0)
     if (live) lastObsAt.set(obs.symbol, now().getTime())
+    if (live && obs.kind === 'trade' && obs.price != null) lastLive.set(obs.symbol, { price: Number(obs.price), at: obs.at })
     const mine = [...blocks.values()].filter((b) => b.iex && b.symbol === obs.symbol)
     if (!mine.length) return
     enqueue(async () => { for (const b of mine) await apply(b, { ...obs, live }) })
@@ -115,15 +134,23 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
         // Still holding at close-out (2:55 PM CT on a normal day): remind once, alerts-only.
         const closeOutAt = closeOutFor(b.session, b.closeOutMin)
         // Ten minutes before close-out: one quiet warning (L9). Skipped when close-out has already passed.
-        if (b.held && !b.holdThroughClose && closeOutAt && at < closeOutAt && closeOutAt.getTime() - at.getTime() <= CLOSE_OUT_WARNING_MS && !closeOutWarned.has(b.versionId)) {
+        if (!b.practice && b.held && !b.holdThroughClose && closeOutAt && at < closeOutAt && closeOutAt.getTime() - at.getTime() <= CLOSE_OUT_WARNING_MS && !closeOutWarned.has(b.versionId)) {
           closeOutWarned.add(b.versionId)
           notify(await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out_warning', feed: 'clock', firedAt: at } }))
           health.fired += 1
         }
         if (b.held && !b.holdThroughClose && closeOutAt && at >= closeOutAt && !closeOutSent.has(b.versionId)) {
           closeOutSent.add(b.versionId)
-          notify(await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out', feed: 'clock', firedAt: at } }))
+          const row = await prisma.alertFire.create({ data: { eventId: b.id, versionId: b.versionId, kind: 'close_out', feed: b.practice ? 'practice' : 'clock', firedAt: at } })
           health.fired += 1
+          if (b.practice) {
+            // Sell-by: the simulator sells at the last live price it saw and stops checking this block.
+            const last = lastLive.get(b.symbol) ?? null
+            await closeAtSellBy(prisma, b, { lastPrice: last?.price ?? null, lastAt: last?.at ?? null, at })
+            states.set(b.versionId, { ...(states.get(b.versionId) ?? {}), phase: 'done' })
+          } else {
+            notify(row)
+          }
         }
         const last = lastObsAt.get(b.symbol)
         const stale = last == null || at.getTime() - last > STALE_AFTER_MS

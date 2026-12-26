@@ -9,7 +9,7 @@ export async function listAlerts(prisma, { userId, since, limit = 50 }) {
   if (!events.length) return { alerts: [], now: new Date().toISOString() }
   const bySymbol = new Map(events.map((e) => [e.id, e.symbol]))
   const rows = await prisma.alertFire.findMany({
-    where: { eventId: { in: [...bySymbol.keys()] }, firedAt: { gt: sinceAt } }, orderBy: { firedAt: 'asc' }, take: limit,
+    where: { eventId: { in: [...bySymbol.keys()] }, firedAt: { gt: sinceAt }, feed: { not: 'practice' } }, orderBy: { firedAt: 'asc' }, take: limit,
   })
   const versionIds = [...new Set(rows.map((r) => r.versionId))]
   const versions = versionIds.length ? await prisma.calendarEventVersion.findMany({ where: { id: { in: versionIds } } }) : []

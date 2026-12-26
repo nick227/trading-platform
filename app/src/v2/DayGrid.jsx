@@ -443,8 +443,8 @@ export function DayGrid({
                   type="button"
                   draggable={isDraggable}
                   title={isDraggable ? 'Click to open · Drag to move · Drag edges to resize' : (isWatching ? 'Watching' : undefined)}
-                  aria-label={[b.title, b.sync?.text, ...(b.parts ?? []).map((p) => p.text), b.stamp?.text ?? b.badge].filter(Boolean).join(' · ')}
-                  className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
+                  aria-label={[b.practice ? 'Simulated' : null, b.title, b.sync?.text, ...(b.parts ?? []).map((p) => p.text), b.stamp?.text ?? b.badge].filter(Boolean).join(' · ')}
+                  className={`block block-${b.kind}${b.practice ? ' block-practice' : ''}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
                   style={{ top: y(b.start), height: cardPx(b),
                     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
                   onDragStart={isDraggable ? (ev) => {

@@ -1,4 +1,5 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
+import { practiceStatus } from './practiceCopy.js'
 import { ctMinutes, ctTime, GRID_START_MIN, GRID_END_MIN, layoutLanes, price } from './format.js'
 import { explainBlock, money, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
@@ -32,7 +33,14 @@ function eventBlock(day, e) {
   let title
   let badge = copy.pill.label
   let tone = copy.pill.tone
-  if (pos?.sell != null) {
+  const cond = entry != null ? `Above ${price(entry)}` : pred ? conditionLabel(pred) : null
+  const practice = practiceStatus(e, cond)
+  if (practice) {
+    // Simulated: the card wears the simulator's state, never a real holding or a real result.
+    title = `${e.symbol} · ${practice.text.replace(/^Practic(e|ing) · /, '')}`
+    badge = practice.badge
+    tone = practice.tone
+  } else if (pos?.sell != null) {
     title = `${e.symbol} · ${money(pos.pnlCents, { signed: true })}`
   } else if (pos) {
     title = `${e.symbol} · In @ ${price(pos.buy)}`
@@ -59,7 +67,8 @@ function eventBlock(day, e) {
     symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
     title, parts, subtitle: win?.text ?? '', badge, tone, event: e,
     // Closed with a sale: the block wears its result and check-in, so the day doubles as a process scorecard.
-    stamp: scheduleStamp(e),
+    stamp: practice ? null : scheduleStamp(e),
+    practice: Boolean(practice),
     sync,
   }
 }

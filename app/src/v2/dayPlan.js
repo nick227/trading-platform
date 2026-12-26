@@ -7,8 +7,10 @@ const dayName = (session) => new Date(`${session}T12:00:00Z`).toLocaleDateString
 /** Where the day stands: counts by status and the next moment that matters. Pure. */
 export function dayStatus(day, picks = []) {
   const trades = (day?.events ?? []).filter((e) => e.kind === 'trade' && !['skipped', 'cancelled'].includes(e.state))
-  const count = (s) => trades.filter((e) => e.state === s).length
-  const counts = { suggested: picks.length, scheduled: count('planned'), watching: count('watching'), holding: count('in_trade'), done: count('done') }
+  // Practice plans are counted on their own: "practicing" is simulated, never real watching or holding.
+  const sim = (e) => e.current?.mode === 'practice' || Boolean(e.practice)
+  const count = (s) => trades.filter((e) => e.state === s && !sim(e)).length
+  const counts = { suggested: picks.length, scheduled: count('planned'), watching: count('watching'), practicing: trades.filter((e) => sim(e) && e.state !== 'done').length, holding: count('in_trade'), done: count('done') }
   let next = null
   const cal = day?.calendar
   if (cal?.openAt && day?.now) {

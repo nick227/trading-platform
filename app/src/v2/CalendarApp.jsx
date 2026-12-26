@@ -302,6 +302,10 @@ export function CalendarApp() {
       await reloadAll()
       if (state === 'skipped') setSelected(null)
     },
+    async practice(eventId, on) {
+      await postV2(`/v2/events/${eventId}/practice`, { on })
+      await reloadAll()
+    },
     async fill(eventId, body) {
       await postV2(`/v2/events/${eventId}/fills`, body)
       await reloadAll()

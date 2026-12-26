@@ -24,7 +24,7 @@ describe('Daily planning status line', () => {
       { kind: 'trade', state: 'planned' }, { kind: 'trade', state: 'watching' }, { kind: 'trade', state: 'in_trade' },
       { kind: 'trade', state: 'done' }, { kind: 'trade', state: 'skipped' }, { kind: 'note', state: 'planned' },
     ]
-    expect(dayStatus(day({ events }), [pick('SPY', CAL.openAt)]).counts).toEqual({ suggested: 1, scheduled: 1, watching: 1, holding: 1, done: 1 })
+    expect(dayStatus(day({ events }), [pick('SPY', CAL.openAt)]).counts).toEqual({ suggested: 1, scheduled: 1, watching: 1, practicing: 0, holding: 1, done: 1 })
   })
 })
 

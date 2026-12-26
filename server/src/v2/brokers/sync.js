@@ -74,7 +74,9 @@ export async function importFill(prisma, { connection, fill, brokerShortSymbols 
   const ids = events.map((e) => e.id)
   const fills = ids.length ? await prisma.tradeFill.findMany({ where: { eventId: { in: ids } } }) : []
   const fillsByEvent = groupBy(fills, 'eventId')
-  const shaped = events.map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: fillsByEvent.get(e.id) ?? [] }))
+  // Practice blocks are simulated: a real broker fill never lands on one (it gets its own unplanned block instead).
+  const shaped = events.filter((e) => e.versions?.[0]?.mode !== 'practice')
+    .map((e) => ({ ...e, current: e.versions?.[0] ?? null, fills: fillsByEvent.get(e.id) ?? [] }))
   const m = matchFill(fill, shaped, { brokerShortSymbols })
   const eventId = m.eventId ?? (await createSyntheticEvent(prisma, { userId, session, fill, matchStatus: m.matchStatus })).id
   const side = fillSide(fill.side)

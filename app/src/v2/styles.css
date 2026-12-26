@@ -1183,3 +1183,11 @@ so it is not repeated here. */
 .partner-launcher:hover { border-color: var(--text); }
 .partner-launcher-badge { min-width: 20px; padding: 1px 6px; border-radius: 999px; background: var(--amber); color: #111; font-size: 12px; text-align: center; }
 .ai-drawer-shell { top: auto; height: min(640px, calc(100vh - 96px)); bottom: 20px; right: 20px; box-shadow: 0 12px 40px rgba(0, 0, 0, .45); border-radius: var(--radius); }
+
+/* Practice (MP2): simulated activity always carries this tag. */
+.ts-sim { display: inline-block; margin-right: 6px; padding: 1px 6px; border: 1px dashed var(--line-strong, #555); border-radius: 4px;
+  font-size: 11px; letter-spacing: .04em; text-transform: uppercase; color: var(--muted, #9aa); vertical-align: 1px; }
+.ts-step-practice { color: var(--live, #6fd3a6); }
+.block.block-practice { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.035) 6px 12px); }
+/* The floating Partner launcher sits over the bottom-right corner: keep the rail's last control clear of it. */
+.right .ts-body, .right .day-plan { padding-bottom: 64px; }
