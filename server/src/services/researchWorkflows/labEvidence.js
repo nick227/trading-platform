@@ -115,7 +115,7 @@ export async function dossierItem(engine, symbol, session, industries) {
   const m = q.metrics ?? {}
   const dv = q.derived ?? {}
   const t = d.uncertainty_and_behavior?.trailing ?? {}
-  const pr = d.uncertainty_and_behavior?.price_range?.horizons?.['21']
+  const pr = d.uncertainty_and_behavior?.price_range?.horizons?.['5'] // the 21-session band is withdrawn (too narrow)
   const pctile = d.industry_comparison?.company?.sector_percentiles ?? {}
   const history = quarterlyHistory(f)
   const ctx = await sectorContext(industries, symbol, f.sector)
@@ -128,7 +128,7 @@ export async function dossierItem(engine, symbol, session, industries) {
       `${typeof m.eps_diluted === 'number' ? `, diluted EPS $${m.eps_diluted.toFixed(2)} (${signed(dv.eps_yoy_pct)} y/y)` : ''}.`,
     Object.keys(pctile).length ? `Among ${f.sector} peers it ranks above ${Math.round(pctile.operating_margin ?? 0)}% on operating margin and ${Math.round(pctile.revenue_yoy_pct ?? 0)}% on revenue growth.` : null,
     t.last_close != null ? `Price ${money(t.last_close)} on ${t.as_of_session}: ${signed(t.return_21s)} over a month, ${signed(t.return_63s)} over a quarter, annualized volatility ${pct(t.realized_vol_21s_ann)}.` : null,
-    pr ? `Calibrated one-month 80% range ${money(pr.lower80)} to ${money(pr.upper80)}.` : null,
+    pr ? `5-session 80% range ${money(pr.lower80)} to ${money(pr.upper80)}.` : null,
     studies.length ? `Alpha Engine studies that apply: ${studies.join('; ')}.` : null,
     'Reported figures from SEC filings by filing date, and price ranges that describe uncertainty; none of it is a forecast.'
   ].filter(Boolean).join(' ')

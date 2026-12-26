@@ -1,3 +1,4 @@
+import { USER_FACING_RANGE_HORIZONS } from '../alphaEngine/rangeHorizons.js'
 /**
  * One research session for one platform personality.
  *
@@ -189,6 +190,7 @@ function refs(state, peers) {
  * with no matching range the check is dropped.
  */
 function engineRangeBounds(pack, symbol, sessions) {
+  if (!USER_FACING_RANGE_HORIZONS.includes(String(sessions))) return null // withdrawn bands never anchor a graded check
   const item = pack.items.find(i => i.kind === 'range_and_base_rates' && i.title.startsWith(`${symbol} ranges`))
   const h = item?.cite?.record?.priceRange?.horizons?.[String(sessions)]
   return h && Number(h.lower80) > 0 && Number(h.upper80) > Number(h.lower80) ? { lower: Number(h.lower80), upper: Number(h.upper80) } : null

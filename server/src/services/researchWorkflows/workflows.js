@@ -113,7 +113,7 @@ export const WORKFLOWS = Object.freeze({
       syntheses: ['Corporate Fundamentals']
     }),
     steps: [
-      'For each company in focus, write down in advance the entry level you would accept, anchored to the engine\'s 21-session 80% range (for example near its lower bound), and why.',
+      'For each company in focus, write down in advance the entry level you would accept, anchored to the engine\'s 5-session 80% range (for example near its lower bound), and why.',
       'Use the historical base rates to state how often similar situations moved meaningfully; do not claim direction the engine has not validated.',
       'Judge business quality from the company file: margins and growth, their trend over recent quarters, and where the company ranks among sector peers. Alpha Engine\'s fundamentals synthesis says what filing figures do and do not predict; respect it.',
       'Note new filings and open a question when one could change your view of the business; you have filing dates, types and the reported figures, not the filing text.'
@@ -134,7 +134,7 @@ export const WORKFLOWS = Object.freeze({
       syntheses: ['Uncertainty & Volatility']
     }),
     steps: [
-      'For high-beta names in focus, describe the trend (regime) and the size of normal moves (5- and 21-session ranges).',
+      'For high-beta names in focus, describe the trend (regime) and the size of normal moves (the 5-session range).',
       'Every growth thesis must state its exit before entry: the range bound or regime break that ends it.',
       'Before setting an exit, compare the normal move with what followed similar past setups for the same name (historical analogs) and with its longer holding-period ranges.',
       'Check the growth claim against the company file (is revenue growth real, and how does it rank among peers), and size exits with Alpha Engine\'s synthesis on how reliable price ranges are.',
