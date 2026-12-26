@@ -23,12 +23,18 @@
  */
 
 /**
- * Snapshot of the Alpha Engine inventory (family, class, status). The test compares it to alpha-engine when checked out
- * beside. Class fixes the time anchor: session_calculation and forward_evaluation → as_of_session,
+ * Snapshot of the Alpha Engine inventory (family, class, status). CI compares it to the recorded inventory
+ * (server/test/fixtures/alpha-engine/outputs.v1.json, scripts/contracts/record_alpha_engine.py); when alpha-engine is
+ * checked out beside, the recording is also compared to the live inventory. Class fixes the time anchor: session_calculation and forward_evaluation → as_of_session,
  * reference_dataset → vintage, study and synthesis → study_period.
  */
 export const AE_OUTPUTS = Object.freeze({
   daily_bars: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  intraday_bars: { family: 'calculation', class: 'session_calculation', status: 'production' },
+  daytrade_dayplan: { family: 'calculation', class: 'session_calculation', status: 'experimental' },
+  daytrade_setup_outcomes: { family: 'calculation', class: 'forward_evaluation', status: 'experimental' },
+  daytrade_earnings: { family: 'calculation', class: 'reference_dataset', status: 'production' },
+  daytrade_setup_replays: { family: 'calculation', class: 'session_calculation', status: 'internal' },
   live_bars: { family: 'calculation', class: 'session_calculation', status: 'production' },
   session_close: { family: 'calculation', class: 'session_calculation', status: 'production' },
   simulation_observation: { family: 'calculation', class: 'session_calculation', status: 'production' },
@@ -153,6 +159,21 @@ export const ENGINE_METHOD_OUTPUTS = Object.freeze({
   getHealth: m('operational'),
   getResearchTask: m('operational'),
   setResearchTaskEnabled: m('operational')
+})
+
+/**
+ * The v2 desk's own Alpha Engine reads (clients/engine.js exports outside engineClient). Each names the payload contract
+ * it accepts; the readers refuse any other version. Recorded payloads: server/test/fixtures/alpha-engine/*.v1.json.
+ *
+ * The day plan and its outcomes are `experimental` in Alpha Engine, and Alpha Engine's rule is that experimental
+ * outputs never feed application paths. The desk therefore uses them for **display** only: suggestions a person reads,
+ * alerts a person acts on, and SHADOW records that never reach a broker. Anything automatic (intent 'auto') must not
+ * act on them until Alpha Engine promotes daytrade_dayplan to production (alpha-engine docs/contracts/OUTPUTS.md §5).
+ */
+export const V2_ENGINE_FETCHES = Object.freeze({
+  fetchDayplan: { contract: 'alpha-engine-dayplan/v1', endpoint: '/api/daytrade/dayplan', outputs: ['daytrade_dayplan'], use: 'display' },
+  fetchSetupOutcomes: { contract: 'alpha-engine-setup-outcomes/v1', endpoint: '/api/daytrade/outcomes', outputs: ['daytrade_setup_outcomes'], use: 'display' },
+  fetchEarnings: { contract: 'alpha-engine-earnings/v1', endpoint: '/api/daytrade/earnings', outputs: ['daytrade_earnings'], use: 'display' },
 })
 
 /** True when an output may feed an application path (simulation, risk, valuation, active universe). */

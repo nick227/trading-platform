@@ -13,7 +13,10 @@ export const MOVING_LEVEL = new Set(['vwap_reclaim'])
 const num = (v) => (v == null || v === '' ? null : Number(v))
 const usd = (v) => `$${Number(v).toFixed(2)}`
 const clock = (at) => formatClock(at).replace(/:00(?= [AP]M)/, '')
-const whole = (cents) => `$${Math.round(Math.abs(cents) / 100).toLocaleString('en-US')}`
+// Whole dollars, except under $10 where rounding would hide the amount (a $10 risk × 0.02 R is $0.20, not $0).
+const whole = (cents) => (Math.abs(cents) < 1000
+  ? `$${(Math.abs(cents) / 100).toFixed(2)}`
+  : `$${Math.round(Math.abs(cents) / 100).toLocaleString('en-US')}`)
 const signedWhole = (cents) => `${cents < 0 ? '−' : '+'}${whole(cents)}`
 
 /** The levels a setup has right now: published numbers, or the 8:35 levels measured for a Morning Breakout. */
@@ -151,6 +154,9 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
     const goal = bt.goal_rate != null ? ` ${Math.round(Number(bt.goal_rate) * 100)}% reached the target.` : ''
     lines.push({ key: 'record', label: 'In past tests',
       text: `Tested on ${bt.stock_days ?? bt.n} past days, it would have triggered ${bt.n} times.${goal.replace('reached', 'would have reached')} On average a trade would have made ${signedWhole(avg)} on a ${whole(riskCents)} risk. This is history, not a forecast.` })
+  } else if (bt?.stock_days) {
+    // Tested, but no resolved trade: say that, not "no results".
+    lines.push({ key: 'record', label: 'In past tests', text: `Tested on ${bt.stock_days} past days, it would not have traded once. There is no track record to judge it by.` })
   } else {
     lines.push({ key: 'record', label: 'In past tests', text: 'No test results for this setup yet.' })
   }

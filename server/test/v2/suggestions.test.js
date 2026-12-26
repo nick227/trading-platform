@@ -78,7 +78,7 @@ describe('lineage', () => {
     const by = Object.fromEntries(lines.map((l) => [l.key, l.text]))
     expect(by.numbers).toMatch(/Yesterday’s high was \$740.47/)
     expect(by.numbers).toMatch(/a quarter of SPY’s typical daily range \(\$9.64 over 20 days\)/)
-    expect(by.record).toBe('Tested on 254 past days, it would have triggered 214 times. 22% would have reached the target. On average a trade would have made +$2 on a $100 risk. This is history, not a forecast.')
+    expect(by.record).toBe('Tested on 254 past days, it would have triggered 214 times. 22% would have reached the target. On average a trade would have made +$2.39 on a $100 risk. This is history, not a forecast.')
     expect(by.honest).toMatch(/not shown a reliable edge/)
     expect(by.source).toMatch(/^Alpha Engine day plan, published Mon, Dec 28, 7:55 AM CT\. Plan id dp1:2026-12-28:SPY:pd_reclaim:v1\.$/)
   })
@@ -106,5 +106,19 @@ describe('suggested count includes trades already scheduled', () => {
   it('skipped and cancelled trades do not count', () => {
     const day = { now: '2026-12-28T14:00:00Z', plan: { predictions: preds }, events: [{ id: 'e1', kind: 'trade', state: 'skipped', predictionId: 'a' }] }
     expect(pickSuggestions(day, { count: 3 }).picks).toHaveLength(3)
+  })
+})
+
+describe('past-tests wording when a setup never traded', () => {
+  it('says it was tested but never traded, instead of "no results"', () => {
+    const p = { id: 'x', symbol: 'SPY', setupId: 'pd_reclaim', windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z', evidence: { backtest: { n: 0, stock_days: 34 } } }
+    expect(lineage(p, {}).find((l) => l.key === 'record').text).toBe('Tested on 34 past days, it would not have traded once. There is no track record to judge it by.')
+  })
+})
+
+describe('track record precision at small risk', () => {
+  it('a micro risk shows cents instead of rounding to $0', () => {
+    const p = { id: 'x', symbol: 'SPY', setupId: 'pd_reclaim', windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z', evidence: { backtest: { n: 20, stock_days: 100, avg_r: 0.02 } } }
+    expect(lineage(p, {}, { riskCents: 1000 }).find((l) => l.key === 'record').text).toMatch(/\+\$0\.20 on a \$10 risk/)
   })
 })

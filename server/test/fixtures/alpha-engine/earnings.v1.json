@@ -1,0 +1,27 @@
+{
+  "as_of": "2026-12-21",
+  "contract": "alpha-engine-earnings/v1",
+  "fetched_at": "2026-12-18T23:30:00+00:00",
+  "items": [
+    {
+      "date": "2027-01-28",
+      "eps_estimated": 2.1,
+      "revenue_estimated": 1000000000.0,
+      "symbol": "AAPL",
+      "time_of_day": null
+    },
+    {
+      "date": "2027-02-24",
+      "eps_estimated": 1.2,
+      "revenue_estimated": 1000000000.0,
+      "symbol": "NVDA",
+      "time_of_day": null
+    }
+  ],
+  "note": "Date only; FMP does not say before the open or after the close. ETFs have no earnings.",
+  "source": "fmp:/stable/earnings-calendar",
+  "window": [
+    "2026-12-18",
+    "2027-03-21"
+  ]
+}

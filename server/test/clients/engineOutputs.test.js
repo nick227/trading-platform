@@ -37,7 +37,9 @@ describe('Alpha Engine method map (alpha-engine-outputs/v1, Trading Platform sid
     }
   })
 
-  it('matches the Alpha Engine inventory when alpha-engine is checked out beside', () => {
+  // CI compares the snapshot to the recording (alphaEngineContracts.test.js). This checks the recording itself against a
+  // local alpha-engine checkout, so drift shows up the moment Alpha Engine changes its inventory.
+  it('the recorded inventory is current when alpha-engine is checked out beside (else re-record)', () => {
     const candidates = [process.env.ALPHA_ENGINE_CHECKOUT, resolve(here, '../../../../alpha-engine')].filter(Boolean).map(d => resolve(d, 'app/contracts/outputs.py'))
     const file = candidates.find(existsSync)
     if (!file) return
@@ -47,9 +49,10 @@ describe('Alpha Engine method map (alpha-engine-outputs/v1, Trading Platform sid
       declared[id] = { family, class: cls, status }
     }
     const views = [...src.matchAll(/DerivedView\(\s*"([a-z0-9_]+)"/g)].map(x => x[1])
-    // Compare only when the checkout already has the inventory (alpha-engine P0 and later).
     if (!Object.keys(declared).length) return
-    expect(AE_OUTPUTS).toEqual(declared)
-    expect([...AE_VIEWS].sort()).toEqual(views.sort())
+    const recorded = JSON.parse(readFileSync(resolve(here, '../fixtures/alpha-engine/outputs.v1.json'), 'utf8'))
+    const hint = 'Alpha Engine changed its inventory: run scripts/contracts/record_alpha_engine.py and update AE_OUTPUTS'
+    expect(recorded.outputs, hint).toEqual(declared)
+    expect(recorded.views, hint).toEqual(views.sort())
   })
 })

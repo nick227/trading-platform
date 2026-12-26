@@ -2,9 +2,10 @@
 // (alpha-engine-setup-outcomes/v1) → SetupOutcome. Predictions are written once and never updated (blueprint §6);
 // unknown contract versions are refused. Opt-in: V2_DAYPLAN_INGEST_ENABLED=true (API process).
 import { createHash } from 'node:crypto'
+import { V2_ENGINE_FETCHES } from '../clients/engineOutputs.js'
 
-export const DAYPLAN_CONTRACT = 'alpha-engine-dayplan/v1'
-export const OUTCOMES_CONTRACT = 'alpha-engine-setup-outcomes/v1'
+export const DAYPLAN_CONTRACT = V2_ENGINE_FETCHES.fetchDayplan.contract
+export const OUTCOMES_CONTRACT = V2_ENGINE_FETCHES.fetchSetupOutcomes.contract
 const RESULT = { goal: 'goal', stopped: 'stopped', closed_out: 'closed_out', not_triggered: 'not_triggered', invalid: 'invalid' }
 
 const price = (leg) => (leg && leg.price != null ? Number(leg.price) : null)
@@ -51,7 +52,8 @@ export async function ingestOutcomes(prisma, { session, fetchOutcomes, now = new
   let written = 0
   for (const o of res.outcomes ?? []) {
     const data = {
-      triggeredAt: o.triggered_at ? new Date(o.triggered_at) : null, entryPrice: o.fill ?? o.entry ?? null, exitPrice: o.exit ?? null,
+      // A setup that never triggered has a planned entry but no fill: store no entry price for it.
+      triggeredAt: o.triggered_at ? new Date(o.triggered_at) : null, entryPrice: o.fill ?? (o.triggered_at ? o.entry ?? null : null), exitPrice: o.exit ?? null,
       rMultiple: o.r ?? null, result: RESULT[o.result] ?? o.result, scoredAt: o.scored_at ? new Date(o.scored_at) : now,
     }
     await prisma.setupOutcome.upsert({

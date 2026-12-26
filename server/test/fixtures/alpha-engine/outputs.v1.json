@@ -1,0 +1,273 @@
+{
+  "daytrade_menu": [
+    "SPY",
+    "QQQ",
+    "NVDA"
+  ],
+  "daytrade_universe": [
+    "SPY",
+    "QQQ",
+    "IWM",
+    "NVDA",
+    "AMD",
+    "AAPL",
+    "MSFT",
+    "TSLA",
+    "META",
+    "AMZN"
+  ],
+  "earnings_window_days": {
+    "ahead": 90,
+    "back": 3
+  },
+  "outputs": {
+    "base_rate_table": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "commissioned_experiments": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "consensus": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "contradictions": {
+      "class": "synthesis",
+      "family": "finding",
+      "status": "current"
+    },
+    "daily_bars": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "daytrade_dayplan": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "experimental"
+    },
+    "daytrade_earnings": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "daytrade_setup_outcomes": {
+      "class": "forward_evaluation",
+      "family": "calculation",
+      "status": "experimental"
+    },
+    "daytrade_setup_replays": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "internal"
+    },
+    "directional_hypotheses": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "discoveries": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "discovery_screens": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "experimental"
+    },
+    "expectation_grades": {
+      "class": "forward_evaluation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "features": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "internal"
+    },
+    "fundamental_studies": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "fundamentals": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "industry_benchmarks": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "intraday_bars": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "investigations": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "lab_experiments": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "legacy_candidate_queue": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "legacy_run_health": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "legacy_strategy_performance": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "live_bars": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "macro_analog_archive": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "macro_grading_series": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "macro_regime_studies": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "macro_series": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "market_regime": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "meta_ranker_experiments": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "ml_predictions": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "multi_horizon_studies": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
+    "price_range": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "price_range_etf_shadow": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "shadow"
+    },
+    "price_range_twopart_shadow": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "shadow"
+    },
+    "range_calibration_backtest": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "range_forward_coverage": {
+      "class": "forward_evaluation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "rankings": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "recommendations": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "legacy"
+    },
+    "research_publication": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "security_metadata": {
+      "class": "reference_dataset",
+      "family": "calculation",
+      "status": "production"
+    },
+    "session_close": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "simulation_observation": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "strategy_forward_evaluation": {
+      "class": "forward_evaluation",
+      "family": "calculation",
+      "status": "production"
+    },
+    "syntheses": {
+      "class": "synthesis",
+      "family": "finding",
+      "status": "current"
+    },
+    "technical_predictions": {
+      "class": "session_calculation",
+      "family": "calculation",
+      "status": "experimental"
+    }
+  },
+  "recorded_from": {
+    "commit": "588680c670d5",
+    "repo": "alpha-engine"
+  },
+  "views": [
+    "console_summary",
+    "knowledge_graph",
+    "market_research_context",
+    "prediction_views",
+    "price_views",
+    "research_build_status",
+    "research_console",
+    "research_knowledge",
+    "session_health",
+    "session_record",
+    "stock_directory",
+    "stock_dossier"
+  ]
+}
