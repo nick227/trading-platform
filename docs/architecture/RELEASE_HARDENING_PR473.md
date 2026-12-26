@@ -9,12 +9,12 @@ Started 2026-12-25. Each finding: root cause → fix → regression test → com
 | H1 | Alpha Engine compatibility: versioned contracts, CI-checkable without a sibling checkout | ✅ |
 | H2 | Deterministic lifecycle harness (replay, controlled clock) | ✅ |
 | H3 | Independent research-integrity trace (AE → API → DB → UI) | ✅ |
-| H4 | Second UX pass: desktop / tablet / phone, first-time user | |
+| H4 | Second UX pass: desktop / tablet / phone, first-time user | ✅ |
 | H5 | Efficiency measurements, before / after | ✅ |
 | H6 | Partner readiness: schema, timeouts, malformed replies, isolation, prompt injection | ✅ |
 | H7 | Removed-legacy audit: orphaned routes, imports, CSS, jobs, schema | ✅ |
-| H8 | Adversarial review | |
-| H9 | Final gate: tests, CI, UAT, safeguards | |
+| H8 | Adversarial review | ✅ |
+| H9 | Final gate: tests, CI, UAT, safeguards | ✅ |
 
 ## H1 Alpha Engine compatibility
 
@@ -203,3 +203,77 @@ Everything is controlled: the model and the network are mocks, and no paid servi
   - `brief.js` still words the origin of old trades promoted from the Idea Lab (`originTier`), because production rows may carry it; nothing creates new ones.
   - `events.js` keeps the $25 cap for old long-shot rows, for the same reason.
 - **Routes, jobs and schema.** No v2 route serves a removed screen (W9 removed the tray and promotion endpoints; W3 removed rituals). Prisma models are unchanged: dropping tables would be a destructive migration, which is out of scope.
+
+## H4 Second UX pass
+
+**How tested.** Playwright drove the screens at 1440 px (desktop), 820 px (tablet) and 390 px (phone), signed in two ways:
+- as a brand-new account through signup → onboarding → welcome → desk;
+- as a returning account with three trades scheduled for Mon Dec 28.
+
+**What each screen is for.** Each one answers a single question:
+
+| Screen | The question it answers |
+|---|---|
+| Schedule | What should I trade today, and when? (suggestions → your plan) |
+| Live | Where is this stock now, compared with my plan? (one stock at a time, during the session) |
+| Portfolio → Open positions | What do I hold right now? |
+| Portfolio → Trade History | How did my finished trades go? |
+| Explore | What does the research data say? (Alpha Engine's catalog, your own spreadsheets) |
+| News | What's been said about my stocks, and what's on the calendar? |
+| Settings | How the desk is set up for me |
+| Partner | Questions about the desk or a trade |
+
+No screen repeats another's job. The trade panel is the same component on Schedule and Live.
+
+**Fixed:**
+- **Settings top bar** rendered with a different font and spacing (the account-page reset reached it). The reset now applies only to the settings body, so the top bar is identical everywhere.
+- **Phone top bar** went from four rows to two. The pill reads "Closed". The risk style isn't repeated (Settings and every trade show it). Settings tabs no longer wrap mid-word.
+- **Onboarding and welcome** were light-themed, then the desk turned dark. Both now use the desk's dark theme. "Step 2 of 3" appeared three times; only the step bar remains. Done steps rendered larger than the current one.
+- **Portfolio:**
+  - The instruction sentence under the tabs is gone.
+  - The broker note is one line.
+  - The empty state reads "No open positions."
+  - "Self-logged" → **Recorded by you**; "Not set" → **No account**.
+- **Trade History with no trades** showed filters and "No completed trades match your current filters". It now says "No completed trades yet." and shows no filters.
+- **News** had an "All tickers | QQQ" toggle next to a QQQ drop-down. Now there's one drop-down: "All stocks" or one stock.
+- **Explore offline** said "Not enough observations to draw a chart yet." under the offline notice. Now: "Pick a data series once research is back."
+
+**Checked and kept:**
+- The suggestion list and the hour grid show the same three trades. The list is the reading order; the grid is the timing.
+- Expanding Partner shrinks the month to a clickable week strip with **Show month**.
+- On a phone, the list comes first and an opened trade fills the screen.
+- The page never scrolls sideways at 390 px.
+
+**Not changed:** the public wordmark ("cadencedesk.") on auth and onboarding pages differs from the desk's "CadenceDesk". It is the public site's brand style (the user approved the public site), so I left it.
+
+## H8 Adversarial review
+
+I reviewed the branch as a separate engineer, looking for problems the tests wouldn't catch:
+
+| Finding | Severity | Fix |
+|---|---|---|
+| Worker pacing calls the XNYS calendar, which **throws after 2028**. Every paced timer would throw on every tick, so the worker would crash. | High (time bomb) | `marketActive` falls back to full speed and warns once. Test added. |
+| A failure in the derived steps after a fill (settle, activity log) **reported failure for a fill that was saved**. A retry would then be refused as a repeat. | Medium | Derived steps are best-effort. The day view derives state from fills; the next settle catches up. Lifecycle test updated. |
+| While Alpaca's asset list was failing, **every keystroke in stock search refetched it**. | Medium (cost) | One retry a minute; the desk's known symbols are searched meanwhile. Test added. |
+| The `fastify-plugin` change makes the caching plugin apply to every route for the first time. Could it cache live data? | Checked | Signed-in requests get `private, no-store` and are never stored. Only anonymous `/tickers` and catalog reads are cached briefly in server memory, keyed by URL. Compressed streams are never stored. |
+| Could serialized writes deadlock or leak? | Checked | Each key's tail is removed when it settles. A failed call never blocks the next one. Covers one process only; production runs one API instance (noted in `serial.js`). |
+| Could the repeat-buy guard block a real partial buy? | Checked | It refuses only a buy with no share count once the planned shares are all bought. A partial buy with a share count still goes through. |
+| v2 routes: authentication and isolation | Checked | All are registered under `secured` + `requireVerified`, and every query takes `request.user.id`. The one new route, `/symbols/search`, returns public listings only. |
+| An undefined identifier in a rarely-run path | Fixed in H7 | A CI test (`noUndefinedNames`) now guards server and worker. |
+
+**Known limitations (not defects in this release):**
+- The reviewed trading calendar covers 2020–2028. Extending it is a data task, due before 2029.
+- `serial.js` covers one process. Scaling the API out needs a row lock (noted in the file).
+
+## H9 Final gate
+
+- **Server suite:** 2,026 passed, 12 skipped. Includes the lifecycle harness, Alpha Engine contracts, Partner readiness, compression and undefined-name tests.
+- **App suite:** 238 passed. Lint is within its cap.
+- **Production build:** passes. Main JS 356 KB (106 KB gz); CSS 134 KB (35 KB gz).
+- **Alpha Engine compatibility:** the recorded contracts pass in CI with no sibling checkout. Locally, the recording matches the Alpha Engine checkout at `588680c` (main).
+- **CI:** green on the pushed head (see the PR).
+- **Safeguards, unchanged:**
+  - No order placement, so no live execution; SHADOW mode is untouched.
+  - Partner AI stays off in production (`V2_AI_ENABLED`). All Partner tests use mocks.
+  - No production data was read or written in this phase.
+  - No credentials were committed.
