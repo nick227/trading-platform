@@ -6,9 +6,18 @@ import { simulationSession, simulationSessionDateAt } from '../../../server/src/
 export const PRE_OPEN_MS = 30 * 60_000
 export const POST_CLOSE_MS = 15 * 60_000
 
+let warnedOutsideCalendar = false
+
 /** True between 30 minutes before the open and 15 minutes after the close of today's session. */
 export function marketActive(now = new Date()) {
-  const cal = simulationSession(simulationSessionDateAt(now))
+  let cal
+  try {
+    cal = simulationSession(simulationSessionDateAt(now))
+  } catch (err) {
+    // Past the reviewed calendar (it throws): run at full speed, as before pacing existed, rather than crash the timer.
+    if (!warnedOutsideCalendar) { warnedOutsideCalendar = true; console.warn('worker_market_hours_outside_calendar', String(err?.message ?? err)) }
+    return true
+  }
   if (!cal?.openAt || !cal?.closeAt) return false
   const t = now.getTime()
   return t >= Date.parse(cal.openAt) - PRE_OPEN_MS && t < Date.parse(cal.closeAt) + POST_CLOSE_MS

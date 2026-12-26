@@ -22,4 +22,9 @@ describe('worker market pacing', () => {
     for (let i = 0; i < 10; i += 1) paced()
     expect(runs).toBe(12)
   })
+
+  it('past the reviewed calendar it runs at full speed instead of throwing inside the timer', () => {
+    expect(() => marketActive(new Date('2029-03-01T15:00:00Z'))).not.toThrow()
+    expect(marketActive(new Date('2029-03-01T15:00:00Z'))).toBe(true)
+  })
 })

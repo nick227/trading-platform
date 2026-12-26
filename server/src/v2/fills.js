@@ -91,14 +91,15 @@ async function recordFillNow(prisma, { userId, eventId, side, price, qty = null,
   const fill = await prisma.tradeFill.create({ data: { userId, eventId, session: event.session, side, price: p, qty: q, filledAt } })
   // The block's state follows its fills first, so nothing after this (the activity log, the day's totals) can leave a
   // bought trade looking like it is still waiting to buy.
-  const states = await settleBlocks(prisma, userId, [eventId])
-  try {
-    await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
-  } catch (err) {
-    console.warn?.({ eventId, err: String(err?.message ?? err) }, 'v2_fill_log_failed')
+  // The fill is saved; everything below is derived. If a step fails the request still succeeds (a retry would be
+  // refused as a repeat), the day view derives the state from fills anyway, and the next settle catches up.
+  const bestEffort = async (label, fn) => {
+    try { return await fn() } catch (err) { console.warn?.({ eventId, err: String(err?.message ?? err) }, label); return null }
   }
-  const { day } = await settleSession(prisma, { userId, session: event.session })
-  return { fill, state: states[eventId], day }
+  const states = await bestEffort('v2_fill_settle_failed', () => settleBlocks(prisma, userId, [eventId]))
+  await bestEffort('v2_fill_log_failed', () => prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } }))
+  const settled = await bestEffort('v2_fill_session_settle_failed', () => settleSession(prisma, { userId, session: event.session }))
+  return { fill, state: states?.[eventId] ?? null, day: settled?.day ?? null }
 }
 
 /** Removes the block's latest fill (a typo) and rebuilds the day. */

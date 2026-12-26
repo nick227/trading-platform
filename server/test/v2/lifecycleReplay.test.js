@@ -263,8 +263,10 @@ describe('replay: unfavourable and failure paths', () => {
     const w2 = await watching(db2, 'SPY', 'pd_reclaim')
     const update = db2.calendarEvent.update
     db2.calendarEvent.update = async () => { throw new Error('connection lost') }
-    await expect(recordFill(db2, { userId: U, eventId: w2.event.id, side: 'buy', price: 681.95, now: at('10:11') })).rejects.toThrow('connection lost')
+    // The request still succeeds (the buy happened; a retry would be refused as a repeat).
+    const partial = await recordFill(db2, { userId: U, eventId: w2.event.id, side: 'buy', price: 681.95, now: at('10:11') })
     db2.calendarEvent.update = update
+    expect(partial.fill).toBeTruthy()
     expect(db2.tradeFill.rows).toHaveLength(1) // the fill is kept: it happened
     expect(stateOf(db2, w2.event.id)).toBe('watching')
     const day = await loadDay(db2, { userId: U, session: SESSION, now: at('10:12'), loadEarnings: noEarnings, sharedIex: false })
