@@ -161,7 +161,7 @@ describe('PortfolioView', () => {
       availableEnvironments: ['paper', 'unspecified'],
       symbols: ['AAPL', 'TSLA'],
       countsByVerification: { all: 2, confirmed: 1, partially_confirmed: 0, self_logged: 1 },
-      summary: { closedTrades: 2, wins: 1, losses: 1, realizedPnlCents: 15500, winRatePct: 50, mixedLiveAndPaper: false },
+      summary: { closedTrades: 2, wins: 1, losses: 1, realizedPnlCents: 15500, winRatePct: 50, mixedLiveAndPaper: false, adherence: { rated: 2, followed: 1, followedPnlCents: 24000, brokePnlCents: -8500 } },
       pagination: { page: 1, pageSize: 25, total: 2, totalPages: 1 },
       items: [
         { id: 't1', session: '2026-12-22', symbol: 'AAPL', qty: 20, pnlCents: 24000, verification: 'confirmed', environment: 'paper' },
@@ -192,6 +192,7 @@ describe('PortfolioView', () => {
     expect(onClearSelection).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('+$155.00')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
+    expect(screen.getByLabelText('Followed the plan')).toHaveTextContent('Followed the plan in 1 of 2 checked-in trades. +$240.00 when followed. −$85.00 when not.')
     expect(screen.getByText('Showing 2 completed trades')).toBeInTheDocument()
     expect(screen.getByText('Showing completed trades from your paper practice account and any trades you recorded yourself.')).toBeInTheDocument()
     const table = screen.getByRole('table')
