@@ -401,9 +401,10 @@ export function CalendarApp() {
     await putV2('/v2/settings/risk', { maxTradesPerDay: n })
     await Promise.all([reloadAll(), settings.reload()])
   }
-  async function addSuggestion(p, { riskCents } = {}) {
-    const r = await postV2('/v2/events', { predictionId: p.id, ...(riskCents ? { riskCents } : {}) })
+  async function addSuggestion(p, { riskCents, practice = false } = {}) {
+    const r = await postV2('/v2/events', { predictionId: p.id, ...(riskCents ? { riskCents } : {}), ...(practice ? { practice: true } : {}) })
     await reloadAll()
+    if (practice) { if (r?.event?.id) setSelectedRaw({ id: `event:${r.event.id}`, kind: 'watching', at: Date.now() }); return }
     const watching = await tryAutoWatch(r?.event, r?.current, p.session ?? session)
     if (r?.event?.id) setSelectedRaw({ id: `event:${r.event.id}`, kind: watching ? 'watching' : 'planned', at: Date.now() })
     notifyScheduled(r?.event, r?.current, p.symbol, watching)

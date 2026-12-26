@@ -76,3 +76,16 @@ describe('practice in the day summary', async () => {
     expect(dayStatus({ ...day, events: [p, real] }).counts).toMatchObject({ watching: 1, practicing: 1, holding: 0 })
   })
 })
+
+describe('practice straight from a suggestion', () => {
+  it('Suggested offers Practice this next to Add to schedule, except for a moving price', async () => {
+    const onAdded = vi.fn(async () => {})
+    const suggestion = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', rules: { entry: 681.9, stop: 681.69, goal: 682.3 },
+      windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T20:55:00Z' }
+    const { rerender } = render(<TradeScreen item={{ kind: 'suggestion', prediction: suggestion }} day={day} actions={{}} onAdded={onAdded} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Practice this' }))
+    await waitFor(() => expect(onAdded).toHaveBeenCalledWith(suggestion, expect.objectContaining({ practice: true })))
+    rerender(<TradeScreen item={{ kind: 'suggestion', prediction: { ...suggestion, id: 'p2', setupId: 'vwap_reclaim', rules: {} } }} day={day} actions={{}} onAdded={onAdded} />)
+    expect(screen.queryByRole('button', { name: 'Practice this' })).toBeNull()
+  })
+})

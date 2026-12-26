@@ -68,7 +68,11 @@ export default async function v2Routes(fastify) {
         return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
       }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
-      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides: request.body ?? null }) }
+      // Practice this, straight from a suggestion (MP2): schedule it, then hand it to the simulator.
+      const { practice = false, ...overrides } = request.body ?? {}
+      const planned = await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides })
+      if (practice && !skip) return { data: await setPractice(prisma, { userId: userId(request), eventId: planned.event.id, on: true }) }
+      return { data: planned }
     } catch (err) { return fail(reply, err) }
   })
   // Edit levels / trigger / timing: a new version.

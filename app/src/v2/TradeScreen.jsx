@@ -114,6 +114,9 @@ function Suggested({ prediction, day, onAdd, onPass }) {
           <button type="button" className="btn primary" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents }))}>
             {busy ? 'Adding…' : 'Add to schedule'}
           </button>
+          {!MOVING_LEVEL.has(prediction.setupId) && (
+            <button type="button" className="btn outline" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents, practice: true }))}>Practice this</button>
+          )}
           {!passing && <button type="button" className="btn ghost" disabled={busy} onClick={() => setPassing(true)}>Not today</button>}
         </div>
         {passing && (
@@ -404,7 +407,7 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
       <div className="ts-body">
         {step === 'suggested' && (
           <Suggested prediction={item.prediction} day={day}
-            onAdd={async ({ riskCents }) => { await onAdded?.(item.prediction, { riskCents }) }}
+            onAdd={async ({ riskCents, practice }) => { await onAdded?.(item.prediction, { riskCents, practice }) }}
             onPass={async (reason) => { await actions.skipIdea(item.prediction.id, reason); onClose?.() }} />
         )}
         {step === 'waiting' && <Waiting event={item.event} day={day} actions={actions} focus={focus} />}
