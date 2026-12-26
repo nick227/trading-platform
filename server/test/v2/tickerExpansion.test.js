@@ -99,7 +99,7 @@ describe('L7 ticker expansion — symbols and backfill', () => {
     const s = await loadSettings(db, { userId: 'u1', now: NOW })
     expect(s.watchlist[10].capabilities).toMatchObject({ symbol: 'COIN', tier: 'expanded', morningIdeas: false, priceLevels: true, pastDaysStatus: 'partial', pastDaysSessions: 140, earningsChecked: false, radar: true })
     expect(s.watchlist[0].capabilities).toMatchObject({ tier: 'core', morningIdeas: true, pastDaysStatus: 'full', earningsChecked: true, radar: false })
-    expect(s.limits).toMatchObject({ maxWatchlistSymbols: 15, streamEligible: 10, newStocksPerDay: 5 })
+    expect(s.limits).toMatchObject({ maxWatchlistSymbols: 20, maxUserSymbols: 10, streamEligible: 10, newStocksPerDay: 5 })
   })
 
   it('an ad-hoc lookup gets daily context only, and saving it later upgrades it (and counts)', async () => {
