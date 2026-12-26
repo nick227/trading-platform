@@ -7,6 +7,7 @@ import { warmCache } from './clients/engine.js'
 import { startEngineReadMeter } from './clients/engineReadMeter.js'
 import { ensurePlatformFleet } from './services/platformFleetService.js'
 import { adoptPlatformPersonalities } from './services/community/platformPersonalities.js'
+import { authReadiness } from './services/auth/betaFlags.js'
 
 async function start() {
   const app = await createApp()
@@ -62,6 +63,9 @@ async function start() {
     const host = process.env.HOST || '0.0.0.0'
     await app.listen({ port, host })
     console.log(`Server listening on http://${host}:${port}`)
+    const auth = authReadiness()
+    // Settings only, never secrets: which account-security pieces are active and what is missing.
+    console[auth.signupBlocked ? 'error' : auth.problems.length ? 'warn' : 'log']('[auth_readiness]', JSON.stringify(auth))
     console.log(`API docs available at http://${host}:${port}/docs`)
 
     // Warm cache after server is ready

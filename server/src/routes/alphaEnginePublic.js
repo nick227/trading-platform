@@ -7,6 +7,7 @@ import { engineAvailability, latestRegimeSnapshot, regimeLag } from '../services
 import { tradingPlatformSecurityFlags } from '../services/securities/securityIdentity.js'
 import { evidenceUsage } from '../services/evidence/evidenceUsage.js'
 import { scheduleReport } from '../services/scheduling/scheduleReport.js'
+import { stripWithdrawnRanges } from '../services/alphaEngine/rangeHorizons.js'
 
 /**
  * Read-only Alpha Engine data for TradeLoom's /alpha-engine page.
@@ -63,6 +64,8 @@ function deprecated(route) {
 }
 
 export default async function alphaEnginePublicRoutes(app, opts = {}) {
+  // Withdrawn range horizons (the 21-session band) never leave these routes, whatever the engine sends.
+  app.addHook('preSerialization', async (_request, _reply, payload) => stripWithdrawnRanges(payload))
   const engine = opts.engine ?? engineClient
   const value = opts.valuePortfolio ?? valuePortfolio
   const remember = opts.cache ?? cache()

@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { emailIsVerified, openRegistrationEnabled, skipEmailVerification } from '../../src/services/auth/betaFlags.js'
+import { authReadiness, emailIsVerified, openRegistrationEnabled, skipEmailVerification } from '../../src/services/auth/betaFlags.js'
+import { signupAccount } from '../../src/services/auth/lifecycle.js'
 import { stripLiveIexFromChart, stripLiveIexFromDay, userMayUseSharedIex } from '../../src/v2/sharedIex.js'
 
 describe('beta flags', () => {
@@ -10,6 +11,26 @@ describe('beta flags', () => {
     expect(skipEmailVerification({ SKIP_EMAIL_VERIFICATION: 'false' })).toBe(false)
     expect(emailIsVerified({ emailVerifiedAt: null }, { SKIP_EMAIL_VERIFICATION: 'false' })).toBe(false)
     expect(emailIsVerified({ emailVerifiedAt: null }, {})).toBe(true)
+  })
+})
+
+describe('account-security readiness', () => {
+  const email = { RESEND_API_KEY: 'k', EMAIL_FROM: 'desk@example.test', APP_BASE_URL: 'https://app.example.test' }
+
+  it('reports what is missing without exposing values', () => {
+    const today = authReadiness({ NODE_ENV: 'production' })
+    expect(today).toMatchObject({ openRegistration: true, verificationRequired: false, emailConfigured: false, signupBlocked: false })
+    expect(today.problems.join(' ')).toMatch(/password reset .* cannot be delivered/)
+    expect(JSON.stringify(authReadiness({ NODE_ENV: 'production', ...email, SKIP_EMAIL_VERIFICATION: 'false' }))).not.toContain('k"')
+    expect(authReadiness({ NODE_ENV: 'production', ...email, SKIP_EMAIL_VERIFICATION: 'false' })).toMatchObject({ problems: [], signupBlocked: false })
+  })
+
+  it('blocks sign-up in production when verification is required but no email can be sent', async () => {
+    const env = { NODE_ENV: 'production', SKIP_EMAIL_VERIFICATION: 'false' }
+    expect(authReadiness(env).signupBlocked).toBe(true)
+    const body = { email: 'new@example.test', fullName: 'New', password: 'a-long-Passw0rd!', acceptedDisclosures: true }
+    await expect(signupAccount({}, body, { env })).rejects.toMatchObject({ code: 'SIGNUP_UNAVAILABLE', statusCode: 503 })
+    expect(authReadiness({ ...env, NODE_ENV: 'development' }).signupBlocked).toBe(false) // local dev prints links instead
   })
 })
 
