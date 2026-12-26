@@ -28,7 +28,7 @@ Date: 2026-12-26 (a Saturday; markets closed). This is the release note, verific
 | `20270115090000_v2_trading_hours` | `ALTER TABLE UserPreference ADD COLUMN tradingHours VARCHAR(12) NOT NULL DEFAULT 'all'` | Instant on MySQL 8 (a column with a constant default). Existing rows read `all`, the previous behaviour. |
 
 **Verified:**
-- CI job **Migration history** (new, `.github/workflows/migration-history.yml`) applies the complete history (81 migrations) to a fresh MySQL 8, as production does on start.
+- CI job **Migration history** (new, `.github/workflows/migration-history.yml`) applies the complete history (80 migrations) to a fresh MySQL 8, as production does on start.
 - It then checks that a second run applies nothing, and that the database matches `schema.prisma`.
 - One drift predates this release and is recorded in `server/prisma/known-drift.sql`: legacy V1 `BuyListVersion` empty-string defaults. Any other difference fails the job.
 
@@ -148,3 +148,16 @@ Worker pacing, compression and database-per-request figures are unchanged from #
 - Take/skip personalisation: waits for real selection history.
 - Today's position within Alpha Engine's 5-day range: waits for the research track's width and benchmark reporting.
 - The Alpha Engine research roadmap (AE1–AE6) in `AE_INVENTORY_AND_MORNING_PLAN.md`.
+
+## 9. Deployment record (2026-12-26)
+
+- #474 merged into `feat/v2-cockpit-lift` (`6160f23a`), then #473 merged into main as **`e5819ccd`** (tag `v2.0.0-cockpit-morning-plan`). Merged branches are deleted; the tags in §1 keep their history.
+- Verified Staging Promotion run 51924290724 passed every job: build, frontend and backend tests, main gate, fast-forward to staging, and Railway deployment of web, API and worker at that SHA.
+- The API log shows `20270114090000_v2_practice_trade` and `20270115090000_v2_trading_hours` applied ("All migrations have been successfully applied"); the next restart reported "No pending migrations to apply".
+- Post-deploy checks:
+  - Web pages (`/`, `/schedule`, `/login`, `/settings/desk`) return 200 and serve the new bundle.
+  - Signed-out V2 reads and writes return 401: `/api/v2/day`, `PUT /api/v2/items/:id`, `POST /api/v2/events/:id/practice`.
+  - The public status page reports the API operational and the worker heartbeat fresh.
+  - No API or worker errors after the new containers started; the only error lines were the old containers stopping during the switchover.
+- `V2_PRACTICE_ENABLED` is not set in production, so the simulator is off.
+- Still to do: a signed-in production check by the owner, and Monday's live-session check of alerts, reminders and (after enabling) practice.
