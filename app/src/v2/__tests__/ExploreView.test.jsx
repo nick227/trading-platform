@@ -158,7 +158,7 @@ describe('ExploreView (MR 7A)', () => {
     render(<Harness />)
 
     expect(screen.getByRole('heading', { name: 'Explore' })).toBeInTheDocument()
-    expect(screen.getByText(/compare two data series, or find relationships/i)).toBeInTheDocument()
+    expect(screen.getByText(/compare two series, or find relationships/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import data' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Energy sector ETF' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find relationships' })).toBeInTheDocument()

@@ -840,7 +840,7 @@ export function PortfolioView({
     <section className="panel portfolio-view" aria-label={subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}>
       <div className="panel-head portfolio-head">
         <div className="portfolio-head-left">
-          <h2 className="sr-only">{subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}</h2>
+          <h2>Portfolio</h2>
           <div className="seg small" role="tablist" aria-label="Portfolio sections">
             {SUB_TABS.map(([k, label]) => (
               <button

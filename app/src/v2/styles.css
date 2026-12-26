@@ -789,11 +789,11 @@ the getting-started checklist and canned questions (deskTemplates.js). */
 .desk-budget-locked { border-left-color: var(--coral); background: color-mix(in srgb, var(--coral) 12%, var(--panel-2)); }
 
 /* Portfolio & Trade History (MR 4 & MR 5) — flat-dark tokens only */
-.app.view-portfolio .columns { grid-template-columns: minmax(0, 1080px); justify-content: center; }
+.app.view-portfolio .columns { grid-template-columns: minmax(0, 1fr); }
 .app.view-portfolio.has-detail .columns { grid-template-columns: minmax(520px, 1fr) 400px; justify-content: stretch; }
 .portfolio-view { display: flex; flex-direction: column; min-height: 0; }
-.portfolio-head { flex-wrap: wrap; gap: 10px; align-items: flex-start; }
-.portfolio-head-left { display: flex; flex-direction: column; align-items: flex-start; gap: 6px; min-width: 0; }
+.portfolio-head { flex-wrap: wrap; gap: 10px; align-items: center; }
+.portfolio-head-left { display: flex; align-items: center; gap: 16px; min-width: 0; flex-wrap: wrap; }
 .portfolio-subcopy { margin: 0; line-height: 1.4; }
 .portfolio-head-actions { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .portfolio-body { display: flex; flex-direction: column; gap: 16px; padding: 16px; overflow-y: auto; flex: 1; min-height: 0; }
@@ -893,10 +893,10 @@ structured rows and the stop-order preview. */
 flat-dark tokens only */
 .app.view-explore .columns { grid-template-columns: minmax(0, 1fr); }
 .explore-wrap { display: flex; flex-direction: column; gap: 14px; min-height: 0; height: 100%; }
-.explore-intro { display: flex; flex-direction: column; gap: 2px; flex: none; padding: 0 2px; }
-.explore-intro h2 { font-size: 18px; font-weight: 600; color: var(--text); }
+.explore-intro { flex-direction: column; align-items: flex-start; gap: 2px; flex: none; }
+.explore-intro h2 { font-size: 17px; font-weight: 600; color: var(--text); }
 .explore-intro p { margin: 0; line-height: 1.4; }
-.explore-shell { display: grid; grid-template-columns: 270px minmax(0, 1fr); gap: 20px; min-height: 0; flex: 1; }
+.explore-shell { display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; min-height: 0; flex: 1; }
 .explore-rail { display: flex; flex-direction: column; min-height: 0; }
 .explore-rail-top { display: flex; align-items: center; gap: 8px; padding: 12px; border-bottom: 1px solid var(--line-soft); }
 .explore-search { flex: 1; min-width: 0; background: var(--panel-2); border: 1px solid var(--line-control); border-radius: var(--radius); padding: 6px 10px; font-size: 13px; color: var(--text); }
@@ -1101,21 +1101,25 @@ week strip */
 /* ── Settings inside the desk ─────────────────────────────── */
 .settings-app { height: 100vh; min-height: 0; }
 .settings-main { overflow-y: auto; min-height: 0; outline: none; }
-.settings-grid { max-width: 1080px; margin: 0 auto; padding: 32px 24px 80px; display: grid; grid-template-columns: 180px minmax(0, 680px); gap: 48px; align-items: start; }
-.settings-grid-wide { grid-template-columns: 180px minmax(0, 1fr); }
-.settings-nav { position: sticky; top: 0; display: grid; gap: 20px; }
-.settings-nav-title { margin: 0; font-size: 20px; font-weight: 700; letter-spacing: -0.01em; }
+.settings-grid { padding: 20px; display: grid; grid-template-columns: 280px minmax(0, 1fr); gap: 20px; align-items: start; }
+.settings-grid-wide { grid-template-columns: 280px minmax(0, 1fr); }
+.settings-nav { position: sticky; top: 0; display: grid; gap: 16px; padding: 14px 12px 16px; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); }
+.settings-nav-title { margin: 0 4px; font-size: 17px; font-weight: 600; }
 .settings-nav-group { display: grid; gap: 2px; }
-.settings-nav-heading { margin: 0 0 4px; font-size: 12px; color: var(--muted); }
+.settings-nav-heading { margin: 0 4px 4px; font-size: 12px; font-weight: 600; color: var(--muted); }
 .settings-nav-link { display: block; padding: 6px 10px; border-radius: var(--radius); color: var(--muted); text-decoration: none; font-size: 14px; }
 .settings-nav-link:hover { color: var(--text); background: var(--tint); }
 .settings-nav-link[aria-current="page"] { color: var(--text); background: var(--panel-2); font-weight: 600; }
-.settings-content { min-width: 0; }
+.settings-content { min-width: 0; background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius); padding: 20px 24px 28px; }
+.settings-content > * { max-width: 760px; }
+.settings-grid-wide .settings-content > * { max-width: none; }
+/* Same type scale as the desk's panels: the page title reads like a panel heading, not a hero. */
+.settings-content .cd-page-title { font-size: 20px; line-height: 1.3; letter-spacing: 0; }
 .settings-content .cd-input,
 .settings-content .cd-select,
-.settings-content textarea { background: var(--panel); color: var(--text); border-color: var(--line-control); }
+.settings-content textarea { background: var(--panel-2); color: var(--text); border-color: var(--line-control); }
 @media (max-width: 760px) {
-  .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 20px; padding: 20px 16px 64px; }
+  .settings-grid { grid-template-columns: minmax(0, 1fr); gap: 12px; padding: 12px 12px 48px; }
   .settings-nav { position: static; grid-auto-flow: column; overflow-x: auto; gap: 12px; }
   .settings-nav-title,
 .settings-nav-heading { display: none; }
@@ -1160,3 +1164,4 @@ so it is not repeated here. */
   .settings-nav-link { white-space: nowrap; }
 }
 .day-plan > .day-rows { padding: 6px 10px; border-bottom: 1px solid var(--line-soft); }
+.settings-content .cd-small { font-size: 14px; line-height: 1.5; }

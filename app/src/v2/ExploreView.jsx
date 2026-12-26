@@ -376,14 +376,12 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
 
   return (
     <div className="explore-wrap">
-      <header className="explore-intro">
-        <h2>Explore</h2>
-        <p className="muted small">
-          Inspect historical data, import your own spreadsheet, compare two data series, or find relationships across the catalog.
-        </p>
-      </header>
       <div className="explore-shell">
       <aside className="explore-rail panel" aria-label="Data series">
+        <header className="panel-head explore-intro">
+          <h2>Explore</h2>
+          <p className="muted small">Chart historical data, compare two series, or find relationships.</p>
+        </header>
         <div className="explore-rail-top">
           <input
             type="search"
