@@ -42,9 +42,26 @@ describe('todayBrief', () => {
 
 describe('<TodayBrief>', () => {
   it('a first-time user is told once what CadenceDesk does', () => {
+    window.localStorage.removeItem('cd.briefIntroSeen')
     const { rerender } = render(<TodayBrief day={{ ...base, plan: { published: false, predictions: [] } }} />)
     expect(screen.getByText(/CadenceDesk plans your trading day and watches the market for you/)).toBeInTheDocument()
     rerender(<TodayBrief day={{ ...base, events: [{ id: 'e1', kind: 'trade' }], plan: { published: false, predictions: [] } }} />)
     expect(screen.queryByText(/CadenceDesk plans your trading day/)).toBeNull()
+  })
+
+  it('the intro shows on the first visit only, not on every empty day', () => {
+    window.localStorage.removeItem('cd.briefIntroSeen')
+    const empty = { ...base, plan: { published: false, predictions: [] } }
+    const first = render(<TodayBrief day={empty} />)
+    expect(screen.getByText(/CadenceDesk plans your trading day/)).toBeInTheDocument()
+    first.unmount()
+    render(<TodayBrief day={{ ...empty, session: '2026-12-22' }} />)
+    expect(screen.queryByText(/CadenceDesk plans your trading day/)).toBeNull()
+  })
+
+  it('a past day is described in the past tense', () => {
+    const past = { ...base, session: '2026-12-24', today: '2026-12-28', calendar: { ...CAL, openAt: '2026-12-24T14:30:00Z', closeAt: '2026-12-24T18:00:00Z' }, plan: { published: false, predictions: [] } }
+    const texts = todayBrief(past).map((l) => l.text)
+    expect(texts).toEqual(['The market closed early, at 12:00 PM CT.', 'No scheduled releases or earnings for your stocks that day.', 'Alpha Engine didn’t publish setups for this day.'])
   })
 })

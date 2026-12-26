@@ -1,6 +1,6 @@
 // Personal schedule items that need no Alpha Engine, AI or broker: a price alert and a reminder (Morning Plan).
 // AddItemModal creates or edits one; ItemScreen is its page in the right rail (what it is, its status, Edit, Remove).
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { postV2, putV2, delV2 } from './api.js'
 import { longDate, zoneLabel, ctMinutes } from './format.js'
 import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
@@ -76,6 +76,16 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const isAlert = mode === 'alert'
+  // Focus goes into the dialog, and back to whatever opened it when it closes (not to the page's skip link).
+  const opener = useRef(typeof document !== 'undefined' ? document.activeElement : null)
+  const sheetRef = useRef(null)
+  useEffect(() => { sheetRef.current?.querySelector('form select, form input')?.focus() }, [])
+  useEffect(() => () => {
+    try {
+      const back = opener.current?.isConnected ? opener.current : document.querySelector('.new-idea[aria-haspopup="menu"]')
+      back?.focus?.()
+    } catch { /* gone */ }
+  }, [])
 
   async function submit(ev) {
     ev.preventDefault()
@@ -100,7 +110,7 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
 
   return (
     <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
-      <div className="modal-sheet item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
+      <div ref={sheetRef} className="modal-sheet item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
         <div className="modal-head">
           <h2 id="item-modal-title">{editing ? 'Edit ' : ''}{isAlert ? (editing ? 'price alert' : 'Price alert') : (editing ? 'reminder' : 'Reminder')} · {longDate(editing?.session ?? day.session)}</h2>
           <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}>×</button>

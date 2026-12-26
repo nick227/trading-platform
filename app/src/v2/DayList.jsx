@@ -8,6 +8,7 @@ import { ctTime, dollars, longDate, price } from './format.js'
 import { noPlanText } from './phase.js'
 import { dayStatus, marketEvents } from './dayPlan.js'
 import { practiceStatus } from './practiceCopy.js'
+import { itemText } from './itemCopy.js'
 
 const HOURS_NOTE = { morning: ', only those starting in the morning (your Daily plan)', first_hour: ', only those starting in the first hour (your Daily plan)' }
 
@@ -28,8 +29,12 @@ function eventStatus(e, day) {
 
 export function dayRows(day, picks = [], { kind = 'suggestion' } = {}) {
   const events = (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current && !['skipped', 'cancelled'].includes(e.state))
+  // Reminders and price alerts are schedule items too: listed with the trades, in time order.
+  const items = (day?.events ?? []).filter((e) => (e.kind === 'reminder' || e.kind === 'alert') && e.current && e.state !== 'cancelled')
   const rows = [
     ...events.map((e) => ({ id: `event:${e.id}`, kind: 'event', at: e.current.windowStartAt, symbol: e.symbol, event: e, ...eventStatus(e, day) })),
+    ...items.map((e) => { const t = itemText(e); return { id: `event:${e.id}`, kind: 'event', at: e.current.windowStartAt, symbol: e.symbol ?? '', event: e,
+      text: e.kind === 'alert' ? `${t.type} · ${t.title.replace(`${e.symbol} · `, '')} · ${t.status}` : `${t.type} · ${t.title} · ${t.status}`, tone: e.state === 'done' ? 'muted' : 'plain' } }),
     ...picks.map((p) => ({ id: `suggestion:${p.id}`, kind, at: p.windowStartAt, symbol: p.symbol, prediction: p, text: conditionLabel(p), tone: kind === 'suggestion' ? 'suggested' : 'plain' })),
   ]
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.kind === 'event' ? -1 : 1))
@@ -73,7 +78,7 @@ export function DaySummary({ day, picks = [], suggestionCount, onSuggestionCount
       </div>
       {!day ? <p className="day-plan-counts muted">Loading…</p> : !day.calendar ? <p className="day-plan-counts muted">The market is closed this day.</p> : (
         <>
-          <p className="day-plan-counts">{countText || 'Nothing scheduled yet.'}</p>
+          {(countText || !isPast) && <p className="day-plan-counts">{countText || 'Nothing scheduled yet.'}</p>}
           {onSuggestionCount && !isPast && (
             <div className="suggest-count" role="group" aria-label="Trades suggested per day">
               <span className="muted small">Suggest</span>

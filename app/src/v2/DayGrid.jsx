@@ -200,7 +200,7 @@ export function DayGrid({
   else if (day && !day.calendar) notice = `The market is closed on ${longDate(day.session)}.`
   else if (day && blocks.length === 0) {
     notice = day.session < day.today
-      ? `No trades on ${longDate(day.session)}.`
+      ? null // a past day with nothing on it: the rail says so once
       : `${day.plan?.published ? 'No open suggestions left today.' : noPlanText(day)} Click any hour to add your own trade.`
   }
 

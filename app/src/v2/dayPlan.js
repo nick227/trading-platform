@@ -24,7 +24,7 @@ export function dayStatus(day, picks = []) {
         ...picks.map((p) => ({ at: p.windowStartAt, symbol: p.symbol })),
       ].filter((x) => x.at && Date.parse(x.at) > t).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
       next = upcoming.length ? `Next: ${upcoming[0].symbol} window opens ${ctTime(upcoming[0].at)}` : `Market closes ${ctTime(cal.closeAt)}`
-    } else {
+    } else if (day.session === day.today) {
       next = 'Market closed for the day'
     }
   }
@@ -63,8 +63,10 @@ export function todayBrief(day, { closedToday = false } = {}) {
   const lines = []
   if (closedToday) lines.push({ key: 'closed', label: 'Market closed today', text: `Showing the next trading day, ${dayName(day.session)} ${shortDate(day.session)}.`, source: 'Exchange calendar' })
   const cal = day.calendar
+  const past = Boolean(day.today) && day.session < day.today
+  const when = day.session === day.today ? 'today' : 'that day'
   const hours = (Date.parse(cal.closeAt) - Date.parse(cal.openAt)) / 3_600_000
-  if (hours > 0 && hours < 6) lines.push({ key: 'session', label: 'Half day', text: `The market closes early, at ${ctTime(cal.closeAt)} ${zoneLabel()}.`, source: 'Exchange calendar' })
+  if (hours > 0 && hours < 6) lines.push({ key: 'session', label: 'Half day', text: `The market ${past ? 'closed' : 'closes'} early, at ${ctTime(cal.closeAt)} ${zoneLabel()}.`, source: 'Exchange calendar' })
 
   const releases = (day.macro?.items ?? []).filter((m) => !m.date || m.date === day.session)
   const reporting = (earningsList(day) ?? []).filter((i) => i.days === 0).map((i) => i.symbol)
@@ -75,7 +77,7 @@ export function todayBrief(day, { closedToday = false } = {}) {
   const sources = [...new Set(releases.map((m) => m.source).filter(Boolean)), ...(reporting.length ? ['earnings calendar'] : [])]
   lines.push(parts.length
     ? { key: 'events', label: 'Scheduled', text: `${parts.join(' · ')}${releases.some((m) => m.at) ? ` ${zoneLabel()}` : ''}.`, source: sources.join(', ') }
-    : { key: 'events', label: 'Scheduled', text: day.macro?.covered === false ? 'No release calendar for this day yet.' : 'No scheduled releases or earnings for your stocks today.', source: 'BLS · Fed · earnings calendar' })
+    : { key: 'events', label: 'Scheduled', text: day.macro?.covered === false ? 'No release calendar for this day yet.' : `No scheduled releases or earnings for your stocks ${when}.`, source: 'BLS · Fed · earnings calendar' })
 
   const preds = day.plan?.predictions ?? []
   if (day.plan?.published && preds.length) {
@@ -86,7 +88,9 @@ export function todayBrief(day, { closedToday = false } = {}) {
       text: `Alpha Engine published ${preds.length} conditional setup${preds.length === 1 ? '' : 's'} for ${listWords(symbols)}${frozen ? ` ${publishedWhen(frozen, day.session)}` : ''}. Each waits for its condition.`,
       source: 'Alpha Engine day plan' })
   } else {
-    lines.push({ key: 'plan', label: 'Not published', text: 'Alpha Engine hasn’t published setups for this day yet. Your own plans, alerts and reminders work as usual.', source: 'Alpha Engine day plan' })
+    lines.push({ key: 'plan', label: 'Not published', text: past
+      ? 'Alpha Engine didn’t publish setups for this day.'
+      : 'Alpha Engine hasn’t published setups for this day yet. Your own plans, alerts and reminders work as usual.', source: 'Alpha Engine day plan' })
   }
   return lines
 }

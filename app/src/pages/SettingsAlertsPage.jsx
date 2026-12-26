@@ -86,7 +86,7 @@ export function SettingsAlertsPage() {
     <SettingsLayout>
       <div className="cd-stack-8">
         <PageHeader title="Alerts" containerClassName="cd-stack-2"
-          description="When a trade on your schedule needs you: the buy condition is met, the stop or target is hit, or it is almost sell-by time." />
+          description="When something on your schedule needs you: a trade’s buy condition, its stop, target or sell-by time, a price alert or a reminder." />
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
         {(error || loadError) && (
