@@ -30,7 +30,9 @@ export function serially(key, fn) {
   return run
 }
 
-const isUniqueViolation = (err) => err?.code === 'P2002' || /Unique constraint|Duplicate entry/i.test(String(err?.message ?? ''))
+// Contention, not failure: the key is held (P2002), or MySQL resolved a race on the same key as a deadlock (P2034).
+const isContention = (err) => err?.code === 'P2002' || err?.code === 'P2034'
+  || /Unique constraint|Duplicate entry|write conflict or a deadlock/i.test(String(err?.message ?? ''))
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms))
 
 /** Holds the database lease for `key` while fn runs. Throws BusyError (409) when it can't get it within waitMs. */
@@ -43,9 +45,13 @@ export async function withLease(prisma, key, fn, { leaseMs = LEASE_MS, waitMs = 
       await prisma.deskLock.create({ data: { key, holder, expiresAt: new Date(now() + leaseMs) } })
       break
     } catch (err) {
-      if (!isUniqueViolation(err)) throw err
-      // Take over a lease whose holder died; the next insert attempt decides who wins.
-      await prisma.deskLock.deleteMany({ where: { key, expiresAt: { lt: new Date(now()) } } })
+      if (!isContention(err)) throw err
+      // Take over a lease whose holder died: read it, and delete that exact row (key + holder, a single-row lock;
+      // a range delete on expiresAt takes gap locks that deadlock with concurrent inserts). The next insert decides.
+      const held = await prisma.deskLock.findUnique({ where: { key } }).catch(() => null)
+      if (held && new Date(held.expiresAt).getTime() < now()) {
+        await prisma.deskLock.deleteMany({ where: { key, holder: held.holder } }).catch(() => {})
+      }
       if (now() >= deadline) {
         throw new BusyError('This item is still being saved by another request. Try again in a moment.', 'BUSY', 409)
       }

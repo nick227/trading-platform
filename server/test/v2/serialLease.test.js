@@ -14,6 +14,7 @@ function lockTable() {
       rows.set(data.key, { ...data })
       return data
     },
+    async findUnique({ where }) { return rows.get(where.key) ?? null },
     async deleteMany({ where }) {
       let n = 0
       for (const [k, r] of rows) if (match(r, where)) { rows.delete(k); n++ }
@@ -57,6 +58,17 @@ describe('database lease', () => {
     expect(err).toBeInstanceOf(BusyError)
     expect(err).toMatchObject({ code: 'BUSY', statusCode: 409 })
     expect(db.deskLock.rows.get('event:e2').holder).toBe('alive') // never deletes another holder's live lease
+  })
+
+  it('treats a MySQL deadlock on the key as contention and retries', async () => {
+    const db = { deskLock: lockTable() }
+    const create = db.deskLock.create
+    let first = true
+    db.deskLock.create = async (args) => {
+      if (first) { first = false; throw Object.assign(new Error('Transaction failed due to a write conflict or a deadlock'), { code: 'P2034' }) }
+      return create(args)
+    }
+    expect(await withLease(db, 'event:e1', async () => 'ran')).toBe('ran')
   })
 
   it('releases the lease when the write throws, and passes the error through', async () => {
