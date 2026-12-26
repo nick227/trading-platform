@@ -4,6 +4,7 @@ import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../.
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { setPractice } from '../../v2/practice.js'
+import { createReminder, createPriceAlert, cancelItem } from '../../v2/personalItems.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
 import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
@@ -147,6 +148,16 @@ export default async function v2Routes(fastify) {
     try { return { data: await cancelBlock(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
   })
   // { state: 'watching' | 'planned' | 'unscheduled' | 'skipped', reason? }
+  // Personal schedule items (no Alpha Engine, AI or broker needed): a reminder at a time, a price alert on a stock.
+  fastify.post('/reminders', async (request, reply) => {
+    try { return { data: await createReminder(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/price-alerts', async (request, reply) => {
+    try { return { data: await createPriceAlert(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.delete('/items/:id', async (request, reply) => {
+    try { return { data: await cancelItem(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
   // Practice this / Stop practicing (MP2): { on: boolean }. The simulator records simulated trades only.
   fastify.post('/events/:id/practice', async (request, reply) => {
     try {

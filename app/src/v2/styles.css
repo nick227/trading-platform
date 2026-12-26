@@ -1191,3 +1191,12 @@ so it is not repeated here. */
 .block.block-practice { background-image: repeating-linear-gradient(135deg, transparent 0 6px, rgba(255,255,255,.035) 6px 12px); }
 /* The floating Partner launcher sits over the bottom-right corner: keep the rail's last control clear of it. */
 .right .ts-body, .right .day-plan { padding-bottom: 64px; }
+.item-field { display: grid; gap: 3px; font-size: 12px; color: var(--muted); }
+.add-menu-wrap { position: relative; display: inline-block; }
+.add-menu { position: absolute; right: 0; top: calc(100% + 4px); z-index: 30; display: grid; min-width: 250px; padding: 4px;
+  background: var(--panel); border: 1px solid var(--line-control); border-radius: var(--radius); box-shadow: 0 8px 24px rgba(0,0,0,.35); }
+.add-menu button { display: grid; gap: 2px; text-align: left; padding: 8px 10px; border: 0; background: transparent; color: var(--text);
+  font: inherit; font-size: 13px; font-weight: 600; border-radius: var(--radius); cursor: pointer; }
+.add-menu button small { font-size: 11.5px; font-weight: 400; color: var(--muted); }
+.add-menu button:hover, .add-menu button:focus-visible { background: var(--panel-2); }
+.block.block-reminder, .block.block-price-alert { border-style: dotted; }

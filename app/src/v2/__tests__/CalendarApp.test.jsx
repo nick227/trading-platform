@@ -522,10 +522,11 @@ describe('L4 macro strip and Unscheduled tray', () => {
     expect(await screen.findByRole('dialog')).toBeInTheDocument()
   })
 
-  it('+ Your own trade saves for later or schedules directly onto the grid', async () => {
+  it('+ Add → Trade plan saves for later or schedules directly onto the grid', async () => {
     mockApi({ day: { macro: { covered: true, items: [] }, unscheduled: [] }, routes })
     render(<App />)
-    fireEvent.click(await screen.findByRole('button', { name: '+ Your own trade' }))
+    fireEvent.click(await screen.findByRole('button', { name: '+ Add' }))
+    fireEvent.click(screen.getByRole('menuitem', { name: /^Trade plan/ }))
     const dialog = screen.getByRole('dialog', { name: /Your own trade/ })
     fireEvent.change(within(dialog).getByLabelText('Ticker'), { target: { value: 'QQQ' } })
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '228.50' } })

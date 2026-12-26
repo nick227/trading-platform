@@ -34,6 +34,7 @@ import { useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { DayReview } from './DayReview.jsx'
 import { TradeScreen } from './TradeScreen.jsx'
+import { AddItemModal, ItemScreen } from './PersonalItems.jsx'
 import { DayList, DaySummary } from './DayList.jsx'
 import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
@@ -142,6 +143,8 @@ export function CalendarApp() {
     pulseTimerRef.current = setTimeout(() => setPulseEventId(null), 1600)
   }, [])
   useEffect(() => () => { if (pulseTimerRef.current) clearTimeout(pulseTimerRef.current) }, [])
+  const [addMenuOpen, setAddMenuOpen] = useState(false)
+  const [itemModal, setItemModal] = useState(null) // 'alert' | 'reminder'
   const openComposer = useCallback((opts = null) => {
     if (typeof opts === 'number') setComposer({ mode: 'schedule', startMin: opts })
     else if (opts && typeof opts === 'object') setComposer(opts)
@@ -388,6 +391,7 @@ export function CalendarApp() {
     }
     if (id.startsWith('event:')) {
       const e = (activeDay?.events ?? []).find((x) => `event:${x.id}` === id)
+      if (e && (e.kind === 'reminder' || e.kind === 'alert')) return { kind: 'item', event: e }
       return e && e.kind === 'trade' ? { kind: 'event', event: e } : null
     }
     return null
@@ -761,7 +765,16 @@ export function CalendarApp() {
                 banner={closedNote}
                 headAction={canPlan && (
                   <span className="head-actions">
-                    <button type="button" className="btn outline small new-idea" aria-expanded={composing} onClick={() => openComposer(null)}>+ Your own trade</button>
+                    <span className="add-menu-wrap" onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) setAddMenuOpen(false) }}>
+                      <button type="button" className="btn outline small new-idea" aria-haspopup="menu" aria-expanded={addMenuOpen} onClick={() => setAddMenuOpen((o) => !o)}>+ Add</button>
+                      {addMenuOpen && (
+                        <span className="add-menu" role="menu" onKeyDown={(ev) => { if (ev.key === 'Escape') setAddMenuOpen(false) }}>
+                          <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); openComposer(null) }}>Trade plan<small>Your own buy price, stop and target</small></button>
+                          <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setItemModal('alert') }}>Price alert<small>Tell me when a stock reaches a price</small></button>
+                          <button type="button" role="menuitem" onClick={() => { setAddMenuOpen(false); setItemModal('reminder') }}>Reminder<small>Remind me at a time</small></button>
+                        </span>
+                      )}
+                    </span>
                   </span>
                 )}
               />
@@ -830,13 +843,15 @@ export function CalendarApp() {
           // One right rail on every view: the same place and width, its content following the selection.
           const tradeHere = tradeItem && (view === 'schedule' || view === 'live')
           const portfolioHere = view === 'portfolio' && portfolioHasSelection
-          const label = tradeHere ? 'Selected trade' : portfolioHere ? 'Trade details' : 'Daily planning'
+          const label = tradeHere ? (tradeItem.kind === 'item' ? 'Selected item' : 'Selected trade') : portfolioHere ? 'Trade details' : 'Daily planning'
           return (
             <aside ref={portfolioHere ? portfolioAsideRef : undefined} className="right" aria-label={label}>
               {!isMobile && (
                 <button type="button" className="rail-toggle-btn rail-collapse-right" aria-label="Collapse side panel" title="Collapse side panel" onClick={() => toggleRightRail(true)}>»</button>
               )}
-              {tradeHere ? (
+              {tradeHere && tradeItem.kind === 'item' ? (
+                <ItemScreen key={selected?.id} event={tradeItem.event} day={activeDay} onClose={closeDetails} onChanged={reloadAll} />
+              ) : tradeHere ? (
                 <TradeScreen
                   key={`${selected?.id}:${selected?.at ?? ''}`}
                   onOpenLive={view === 'schedule' ? openLive : null}
@@ -918,6 +933,10 @@ export function CalendarApp() {
         </div>
       )}
       {paletteOpen && <CommandPalette session={session} onClose={() => setPaletteOpen(false)} onRun={runPaletteCommand} />}
+      {itemModal && dayData && (
+        <AddItemModal mode={itemModal} day={dayData} symbols={symbols} defaultSymbol={filter !== 'ALL' ? filter : ticker}
+          onClose={() => setItemModal(null)} onCreated={reloadAll} />
+      )}
       {composing && dayData?.calendar && (
         <PlanTradeModal
           key={`${session}:${composer?.kind ?? composer?.mode ?? 'default'}:${composer?.startMin ?? composer?.dropWindow?.startMin ?? ''}:${composer?.prediction?.id ?? composer?.card?.id ?? composer?.event?.id ?? ''}`}

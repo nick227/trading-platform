@@ -1,5 +1,6 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
 import { practiceStatus } from './practiceCopy.js'
+import { itemText } from './itemCopy.js'
 import { ctMinutes, ctTime, GRID_START_MIN, GRID_END_MIN, layoutLanes, price } from './format.js'
 import { explainBlock, money, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
@@ -12,6 +13,14 @@ const windowPart = (copy) => copy.parts.find((x) => x.key === 'window') ?? null
 function eventBlock(day, e) {
   const v = e.current
   if (!v) return null
+  // Reminders and price alerts (personal items): a short card at their time, with their own words.
+  if (e.kind === 'reminder' || e.kind === 'alert') {
+    if (e.state === 'cancelled') return null
+    const t = itemText(e)
+    const start = ctMinutes(v.windowStartAt)
+    return { id: `event:${e.id}`, kind: e.kind === 'alert' ? 'price-alert' : 'reminder', symbol: e.symbol ?? null, start, end: start + 15,
+      title: e.kind === 'alert' ? t.title.replace(' · ', ' · Alert ').replace('Alert Above', 'Alert above').replace('Alert Below', 'Alert below') : `Reminder · ${t.title}`, subtitle: t.status, badge: t.status, tone: e.state === 'done' ? 'muted' : 'plain', parts: [], event: e }
+  }
   // A Sit Out block from the Idea Lab: a quiet band the user chose to keep clear, not a trade (L6).
   if (e.kind === 'rule') {
     return { id: `event:${e.id}`, kind: 'sitout', symbol: null, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt), title: e.title ?? 'Sit out', subtitle: 'No new trades', event: e }
