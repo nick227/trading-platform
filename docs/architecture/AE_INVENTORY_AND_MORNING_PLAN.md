@@ -9,6 +9,18 @@ Sources:
 
 **Product hierarchy (owner decision, 12-26):** the schedule is the product, Alpha Engine is the intelligence, Partner is the assistant, and Portfolio is the record. Every decision below follows from it.
 
+**Owner corrections (12-26, second round), which override anything below that disagrees:**
+- Keep the **persistent month calendar** in the left rail.
+- The **hourly schedule stays the default** centre. An agenda is an optional alternative, mainly for phones.
+- Keep the contextual **right rail** for the selected item. With nothing selected it is **Daily planning**.
+- Partner becomes a slide-over. Live and News navigation go away once their useful parts live in the schedule.
+- Personal items work without Alpha Engine. Alpha Engine enriches the schedule; it is not a prerequisite.
+- Do not turn the cockpit into a research dashboard or a generic agenda app. No new dashboards, permanent controls or terminology.
+- **Alpha Engine qualifications:**
+  - Multi-day volatility findings are not validated intraday findings and must not be labelled as if they were.
+  - The 5-day range's 79% coverage means something only next to the band's width, its intended 80% coverage and a benchmark (for example a plain trailing-volatility band).
+  - The research track must establish both distinctions, but it does not block the scheduling work.
+
 ---
 
 ## Part A — Alpha Engine inventory
@@ -57,8 +69,8 @@ Sources:
 |---|---|---|
 | Event calendar | "CPI at 7:30 CT", "NVDA reports Thursday" | **Fact** |
 | Measured levels | "Thursday's high $683.49", "first 5-minute high (known 8:35)" | **Measured** |
-| Volatility context (a supported finding) | "VIX is above 25. Historically SPY's moves are larger on days like this (5-day study)." | **Tested · supported** (multi-day) |
-| Where price sits in its 5-day range | "SPY opens near the top of its expected 5-day range" | **Forecast · calibrated (79%)** |
+| Volatility context (a supported finding) | "VIX is above 25. Historically SPY's moves over the next 5 days are larger (5-day study)." | **Tested over days, not intraday** |
+| Where price sits in its 5-day range | "SPY opens near the top of its expected 5-day range" | **Forecast · 5-day** (no coverage % shown until width and a benchmark are reported beside it) |
 | Regime | "SPY is above its 200-day average" | **Descriptive** |
 | Daily Setups | "If SPY trades above $683.50…" | **Practice · no proven edge** |
 
@@ -155,6 +167,8 @@ The six comprehension questions map to fixed places on the page:
 
 ### B4. Layout: one shell for every page
 
+> **Superseded in part by the owner's corrections above.** As built in MP1: month calendar left (collapsible), hour grid centre (default), right rail = Daily planning or the selected item; the agenda appears only in the phone layout. The original proposal is kept below for the record.
+
 - **Top bar:** brand · Schedule · Portfolio · Explore · (Settings in the Account menu) · status pill · Ask.
   - **Live and News stop being destinations.** Their content moves into the schedule (below).
 - **Schedule page: two columns.**
@@ -197,10 +211,20 @@ Preferences are explicit choices. Take/skip history may reorder suggestions, wit
 
 | # | Slice | Done when |
 |---|---|---|
-| MP1 | **Shell and agenda:** the two-column schedule, agenda view, date control with month, Daily Planning rail (both states), Partner slide-over, consistent widths across pages | A new user can name what is scheduled, and when, in 10 seconds |
+| MP1 | **Shell and right rail** (revised): month left, hour grid centre, Daily planning rail and the selected item in the rail, Partner slide-over, the same shell on every page; phone agenda | A new user can name what is scheduled, and when, in 10 seconds |
 | MP2 | **Statuses and the practice simulator:** Suggested, Watching, Practicing, Completed, Expired; Watch and Practice actions; isolated simulated ledger; replay-harness tests | A suggestion can be practiced end to end on a recorded day with no manual input |
 | MP3 | **Today's brief and reliability labels:** events, levels, volatility context (after AE2), 5-day range position; labels everywhere; time-ordered list, no performance ranking | Every number has a label and a source |
 | MP4 | **Live and News folded in:** price and distance on items; headlines and events in the rail and agenda; then remove the Live and News tabs | No routine task needs another page |
 | MP5 | **Preferences:** the Trade size / Daily plan split; explicit preferences; take/skip ordering with reasons and reset | Settings never mixes money and activity |
 
 Alpha Engine Intelligence runs AE1–AE6 in parallel. MP3 uses AE2 when it lands and shows only what is already available until then.
+
+### B7. Progress
+
+Branch `feat/v2-morning-plan`, cut from tag `cockpit-baseline-pr473` (PR #473's last commit, the recoverable baseline).
+
+| Slice | Status |
+|---|---|
+| MP1 | **Done.** Suggestions in time order; backtest numbers no longer rank anything. Month left, hour grid centre, Daily planning rail: status line ("Market opens Mon 8:30 AM CT" / "Next: SPY window opens 9:00 AM"), counts, − N +, why these, market events, other setups, unscheduled trades. Selecting an item opens it in the rail and the grid stays in view. Alpha Engine evidence is always visible, with a reliability label. "Add to schedule" says what it does. Partner is a slide-over. Grid cards show their status. "Waiting to buy" is now "Watching". Settings, Portfolio and Explore use the desk shell. Phones show the day as a list in the rail. |
+| MP2 | Next: statuses and the isolated practice simulator. |
+| MP3–MP5 | Not started. |
