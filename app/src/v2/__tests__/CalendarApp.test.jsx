@@ -486,7 +486,11 @@ describe('L4 macro strip and Unscheduled tray', () => {
     mockApi({ day: { macro: MACRO, unscheduled: [] } })
     render(<App />)
     expect(await screen.findByRole('note', { name: 'Sit out · Fed rate decision · 1 PM CT' })).toBeInTheDocument()
-    expect(screen.getByText('Monthly options expiration')).toBeInTheDocument()
+    expect(within(screen.getByRole('region', { name: 'Trading day' })).getByText('Monthly options expiration')).toBeInTheDocument()
+    // Daily planning lists the day's releases too, with their time.
+    const events = within(screen.getByRole('region', { name: 'Daily planning' })).getByRole('region', { name: 'Market events' })
+    expect(events).toHaveTextContent('Monthly options expiration')
+    expect(events).toHaveTextContent('Fed rate decision')
     expect(screen.queryByRole('region', { name: 'Drafts' })).toBeNull() // hidden at zero
   })
 
