@@ -83,7 +83,7 @@ export function OnboardingPage() {
   async function submitStep2(e) {
     e.preventDefault()
     const style = riskStyleById(styleId)
-    if (!style) return setError('Pick a risk style.')
+    if (!style) return setError('Pick a trade size.')
     setBusy(true); setError(null)
     try {
       await saveV2Risk(riskStyleSettings(style))

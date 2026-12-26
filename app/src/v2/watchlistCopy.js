@@ -10,7 +10,7 @@ export function capabilityLine(c) {
   if (c.tier === 'core') return 'Suggested trades every morning'
   if (c.backfill === 'failed') return 'Price history didn’t load. Remove it and add it again to retry.'
   if (c.backfill === 'queued' || c.backfill === 'warming') return `Loading price history… ${c.pastDaysProgressPct ?? 0}%`
-  return 'Your own trades · chart in Live'
+  return 'Your own trades · chart'
 }
 
 export const isLoading = (c) => c && (c.backfill === 'queued' || c.backfill === 'warming')

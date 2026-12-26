@@ -17,7 +17,7 @@ describe('L7 expanded tickers in Live and Settings copy', () => {
     const base = { tier: 'expanded', liveFeedSlot: 'streaming', radar: false, pastDaysProgressPct: 40 }
     expect(capabilityLine({ tier: 'core' })).toBe('Suggested trades every morning')
     expect(capabilityLine({ ...base, backfill: 'warming' })).toBe('Loading price history… 40%')
-    expect(capabilityLine({ ...base, backfill: 'ready' })).toBe('Your own trades · chart in Live')
+    expect(capabilityLine({ ...base, backfill: 'ready' })).toBe('Your own trades · chart')
     expect(capabilityLine({ ...base, backfill: 'failed' })).toMatch(/didn’t load/)
     expect(capabilityLine(null)).toBe('Checking…')
   })

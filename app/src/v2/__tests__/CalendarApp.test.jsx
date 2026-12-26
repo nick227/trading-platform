@@ -356,7 +356,7 @@ describe('L0 shell — Schedule · Live · News', () => {
     render(<App />)
     const news = await screen.findByRole('region', { name: 'News' })
     expect(await within(news).findByText('QQQ hits a record')).toBeInTheDocument()
-    fireEvent.click(within(news).getByRole('button', { name: 'Open QQQ in Live' }))
+    fireEvent.click(within(news).getByRole('button', { name: 'Open QQQ chart' }))
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     expect(`${window.location.pathname}${window.location.search}`).toBe('/live?ticker=QQQ')
   })
@@ -459,7 +459,7 @@ describe('L3 News reader', () => {
     const news = await screen.findByRole('region', { name: 'News' })
     expect(await within(news).findByText('Chip stocks rally')).toBeInTheDocument()
     expect(urls).toContain('/api/v2/news?symbol=ALL&hours=48')
-    expect(within(news).getByRole('button', { name: 'Open NVDA in Live' })).toBeInTheDocument()
+    expect(within(news).getByRole('button', { name: 'Open NVDA chart' })).toBeInTheDocument()
     expect(within(news).queryByRole('button', { name: 'Triage with AI' })).toBeNull() // AI off
     const earn = within(news).getByRole('region', { name: 'Upcoming earnings' })
     expect(earn).toHaveTextContent('NVDA')
@@ -547,17 +547,34 @@ describe('L5 Settings and display time zone', () => {
   // Desk settings live on the one Settings home now (/settings/risk, /settings/desk); old ?view=settings links redirect.
   beforeEach(() => { calls.length = 0; window.history.replaceState(null, '', '/?view=settings') })
 
-  it('Risk style: picking a style fills the numbers, and saving applies them at once', async () => {
+  it('Trade size: picking a preset sets the amount only, and saving applies it at once', async () => {
     mockApi({ routes: {
       'GET /api/v2/settings': () => [{ data: settings() }],
       'PUT /api/v2/settings/risk': (b) => { calls.push(b); return [{ data: { riskProfile: { ...RISK, ...b }, pendingRiskChanges: null, appliedNow: Object.keys(b), queuedForNextSession: [] } }] } } })
     render(<App />)
-    const risk = await screen.findByRole('region', { name: 'Risk style' })
+    const risk = await screen.findByRole('region', { name: 'Trade size' })
     expect(risk).not.toHaveTextContent(/Cooldown|Losses in a row/)
     fireEvent.click(within(risk).getByRole('radio', { name: /Micro/ }))
     fireEvent.click(within(risk).getByRole('button', { name: 'Save' }))
-    await vi.waitFor(() => expect(calls[0]).toMatchObject({ riskPerTradeCents: 1_000, dailyLossLimitCents: 3_000, maxTradesPerDay: 2 }))
+    await vi.waitFor(() => expect(calls[0]).toMatchObject({ riskPerTradeCents: 1_000, dailyLossLimitCents: 3_000 }))
+    expect(calls[0]).not.toHaveProperty('maxTradesPerDay') // trades a day is a Daily plan choice (MP5)
+    expect(risk).not.toHaveTextContent(/trades suggested/)
     expect(await within(risk).findByText('Saved.')).toBeInTheDocument()
+  })
+
+  it('Daily plan: trades a day and hours you trade save as activity, never money', async () => {
+    mockApi({ routes: {
+      'GET /api/v2/settings': () => [{ data: settings() }],
+      'PUT /api/v2/settings/risk': (b) => { calls.push(['risk', b]); return [{ data: { riskProfile: { ...RISK, ...b } } }] },
+      'PUT /api/v2/settings/preferences': (b) => { calls.push(['prefs', b]); return [{ data: {} }] } } })
+    window.history.replaceState(null, '', '/settings/desk')
+    render(<App />)
+    const plan = await screen.findByRole('form', { name: 'Daily plan' })
+    fireEvent.change(within(plan).getByLabelText('Trades suggested per day'), { target: { value: '4' } })
+    fireEvent.click(within(plan).getByRole('radio', { name: 'The first hour' }))
+    fireEvent.click(within(plan).getByRole('button', { name: 'Save' }))
+    await vi.waitFor(() => expect(calls).toEqual([['risk', { maxTradesPerDay: 4 }], ['prefs', { tradingHours: 'first_hour' }]]))
+    expect(await within(plan).findByText('Saved.')).toBeInTheDocument()
   })
 
   it('switching to Eastern relabels the grid without moving the session', async () => {
@@ -641,8 +658,8 @@ describe('L5 Settings and display time zone', () => {
 
     // Desk settings live on the Settings home: the account menu links there (no in-desk overlay any more).
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Risk style' })).toHaveAttribute('href', '/settings/risk')
-    expect(within(banner).getByRole('menuitem', { name: 'Your stocks' })).toHaveAttribute('href', '/settings/desk')
+    expect(within(banner).getByRole('menuitem', { name: 'Trade size' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(banner).getByRole('menuitem', { name: 'Daily plan' })).toHaveAttribute('href', '/settings/desk')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
 
     // NewsView (reached by URL now) shows compact open-trade pill

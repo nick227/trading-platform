@@ -180,6 +180,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
         ...(e.predictionId == null ? { age: draftAge(e, { today: session, after: archiveAfter }) } : {}) })),
     archivedCount,
     macro: macroFor(session),
+    hours: prefs?.tradingHours ?? 'all', // MP5: which suggestions are offered (suggestions.js inTradingHours)
     risk,
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
     riskBudget: computeRiskBudget({

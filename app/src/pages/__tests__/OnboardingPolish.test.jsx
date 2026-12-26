@@ -126,7 +126,7 @@ describe('Onboarding (cockpit lift)', () => {
       'PUT /api/v2/settings/risk': () => [{ data: { riskProfile: {} } }],
     })
     renderAt('/onboarding?step=2')
-    expect(await screen.findByRole('heading', { name: 'Pick your risk style' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
     const cards = screen.getAllByRole('radio')
     expect(cards.map((c) => c.querySelector('strong').textContent)).toEqual(['Micro', 'Small', 'Standard', 'Active', 'Large', 'Very large'])
     expect(screen.getByRole('radio', { name: /Standard/ })).toHaveAttribute('aria-checked', 'true')

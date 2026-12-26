@@ -1,15 +1,16 @@
-// Trading settings: risk style, your stocks, time zone and desk alert toggles. Plain copy; dollars first.
+// Trading settings (MP5): Trade size (money) apart from Daily plan (activity: trades a day, hours, your stocks).
+// Also time zone and desk alert toggles. Plain copy; dollars first.
 import { useEffect, useState } from 'react'
 import { capabilityLine, isLoading } from '../../v2/watchlistCopy.js'
 import { SymbolSearch } from '../../v2/components/SymbolSearch.jsx'
 import { RiskStylePicker } from '../onboarding/StepRiskStyle.jsx'
 import { riskStyleById, riskStyleOf, riskStyleSettings } from '../../../../server/src/v2/riskStyles.js'
 import { putV2 } from '../../v2/api.js'
+import { TRADING_HOURS } from '../../../../server/src/v2/suggestions.js'
 
 const ZONE_NAMES = { 'America/New_York': 'Eastern (ET)', 'America/Chicago': 'Central (CT)', 'America/Denver': 'Mountain (MT)', 'America/Los_Angeles': 'Pacific (PT)' }
 const FIELDS = [
   { key: 'riskPerTradeCents', label: 'Risk per trade', money: true, hint: 'What one trade can lose if it hits its stop. You can change it on any trade.' },
-  { key: 'maxTradesPerDay', label: 'Trades suggested per day', unit: 'a day', hint: 'How many suggestions the Schedule shows. You can change it there too.' },
 ]
 const toInput = (k, v) => (FIELDS.find((f) => f.key === k)?.money ? String(v / 100) : String(v))
 const fromInput = (k, s) => (FIELDS.find((f) => f.key === k)?.money ? Math.round(Number(s) * 100) : Number(s))
@@ -30,9 +31,10 @@ export function RiskSection({ settings, onSaved }) {
   const [msg, setMsg] = useState(null)
   const { busy, error, run } = useSave()
   const styleId = riskStyleOf({ riskPerTradeCents: fromInput('riskPerTradeCents', form.riskPerTradeCents) })?.id ?? null
+  // A preset sets the amount only; how many trades a day is a Daily plan choice.
   const pickStyle = (id) => {
     const st = riskStyleById(id)
-    if (st) setForm(Object.fromEntries(FIELDS.map((f) => [f.key, toInput(f.key, riskStyleSettings(st)[f.key])])))
+    if (st) setForm({ riskPerTradeCents: toInput('riskPerTradeCents', st.riskPerTradeCents) })
   }
   const save = async (e) => {
     e.preventDefault()
@@ -49,7 +51,7 @@ export function RiskSection({ settings, onSaved }) {
     if (r) { setMsg('Saved.'); setForm(Object.fromEntries(FIELDS.map((f) => [f.key, toInput(f.key, r.riskProfile[f.key])]))); onSaved() }
   }
   return (
-    <section className="cd-stack-6" aria-label="Risk style">
+    <section className="cd-stack-6" aria-label="Trade size">
       <RiskStylePicker value={styleId} onChange={pickStyle} />
       <form className="cd-stack-4" onSubmit={save}>
         {FIELDS.map((f) => (
@@ -66,6 +68,51 @@ export function RiskSection({ settings, onSaved }) {
         <div><button type="submit" className="btn primary" disabled={busy}>Save</button></div>
       </form>
     </section>
+  )
+}
+
+const HOURS_LABEL = { all: 'The whole session', morning: 'Mornings', first_hour: 'The first hour' }
+const HOURS_HINT = { all: 'Suggestions from the open to the close.', morning: 'Suggestions that start in the first two and a half hours (8:30–11:00 AM CT on a normal day).', first_hour: 'Suggestions that start in the first hour (8:30–9:30 AM CT on a normal day).' }
+
+/** Daily plan (MP5): how many trades a day are suggested and in which hours. Activity, never money. */
+export function DailyPlanSection({ settings, onSaved }) {
+  const rp = settings.riskProfile
+  const [count, setCount] = useState(String(rp.maxTradesPerDay))
+  const [hours, setHours] = useState(settings.preferences?.tradingHours ?? 'all')
+  const [msg, setMsg] = useState(null)
+  const { busy, error, run } = useSave()
+  const save = async (e) => {
+    e.preventDefault()
+    setMsg(null)
+    const n = Number(count)
+    const ok = await run(async () => {
+      if (n !== rp.maxTradesPerDay) await putV2('/v2/settings/risk', { maxTradesPerDay: n })
+      if (hours !== (settings.preferences?.tradingHours ?? 'all')) await putV2('/v2/settings/preferences', { tradingHours: hours })
+      return true
+    })
+    if (ok) { setMsg('Saved.'); onSaved() }
+  }
+  return (
+    <form className="cd-stack-4" onSubmit={save} aria-label="Daily plan">
+      <label className="cd-field">
+        <span className="cd-field-label">Trades suggested per day</span>
+        <span className="cd-row"><input className="cd-input tabular-nums cd-input-narrow" inputMode="numeric" value={count} onChange={(e) => setCount(e.target.value)} aria-label="Trades suggested per day" />
+          <span className="cd-small cd-muted">a day</span></span>
+        <span className="cd-field-hint">How many suggestions the Schedule shows. You can still add any setup yourself.</span>
+      </label>
+      <fieldset className="cd-field cd-fieldset">
+        <legend className="cd-field-label">Hours you trade</legend>
+        <span className="cd-row cd-wrap" role="radiogroup" aria-label="Hours you trade">
+          {Object.keys(TRADING_HOURS).map((k) => (
+            <button key={k} type="button" role="radio" aria-checked={hours === k} className={`preset-chip${hours === k ? ' on' : ''}`} onClick={() => setHours(k)}>{HOURS_LABEL[k]}</button>
+          ))}
+        </span>
+        <span className="cd-field-hint">{HOURS_HINT[hours]} Other setups stay listed in Daily planning.</span>
+      </fieldset>
+      {error && <p className="cd-field-error" role="alert">{error}</p>}
+      {msg && <p className="cd-small" role="status">{msg}</p>}
+      <div><button type="submit" className="btn primary" disabled={busy}>Save</button></div>
+    </form>
   )
 }
 

@@ -214,7 +214,7 @@ describe('CadenceDesk app shell', () => {
     fireEvent.click(await screen.findByRole('button', { name: 'Central (CT)' }))
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    expect(await screen.findByRole('heading', { name: 'Pick your risk style' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
     expect(await screen.findByRole('heading', { name: 'Your stocks' })).toBeInTheDocument()
@@ -321,7 +321,7 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('Active')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Settings' })
     expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Trading', 'Account', 'Platform'])
-    expect(within(nav).getByRole('link', { name: 'Risk style' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(nav).getByRole('link', { name: 'Trade size' })).toHaveAttribute('href', '/settings/risk')
   })
 
   it('Settings opens inside the workspace: same top bar, month, right rail and Partner', async () => {
@@ -480,13 +480,13 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
     expect(within(zone).getByRole('option', { name: /Central \(CT\) · America\/Chicago/ })).toBeInTheDocument()
     expect(window.sessionStorage.getItem('cadencedesk.next')).toBe('/live?ticker=SPY')
     fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
-    expect(await screen.findByRole('heading', { name: 'Pick your risk style' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
   })
 
   it('the onboarding step is in the URL: /onboarding?step=2 reopens the risk step', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: null }], 'GET /api/v2/settings': () => [{ data: null }] })
     renderAt('/onboarding?step=2')
-    expect(await screen.findByRole('heading', { name: 'Pick your risk style' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
   })
 
   it('unverified users keep the deep link on the way to /verify-email', async () => {

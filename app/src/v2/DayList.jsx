@@ -9,6 +9,8 @@ import { noPlanText } from './phase.js'
 import { dayStatus, marketEvents } from './dayPlan.js'
 import { practiceStatus } from './practiceCopy.js'
 
+const HOURS_NOTE = { morning: ', only those starting in the morning (your Daily plan)', first_hour: ', only those starting in the first hour (your Daily plan)' }
+
 function eventStatus(e, day) {
   const practicePred = e.predictionId ? day?.plan?.predictions?.find((p) => p.id === e.predictionId) : null
   const practice = practiceStatus(e, e.current?.entryPrice != null ? `Above ${price(Number(e.current.entryPrice))}` : practicePred ? conditionLabel(practicePred) : null)
@@ -126,7 +128,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
           <h3>Why these</h3>
           <p>
             Alpha Engine publishes the same three setups each morning for {menu.join(', ') || 'the desk’s stocks'}.
-            We suggest them in time order, one per stock first. None has a proven edge yet, so treat them as practice.
+            We suggest them in time order, one per stock first{HOURS_NOTE[day?.hours] ?? ''}. None has a proven edge yet, so treat them as practice.
           </p>
         </section>
       )}

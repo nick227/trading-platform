@@ -380,7 +380,7 @@ export function CalendarApp() {
   const suggestionCount = activeDay?.risk?.maxTradesPerDay ?? 3
   const { picks: suggestions, more: moreSetups } = useMemo(() => (
     activeDay?.calendar && activeDay.session >= activeDay.today
-      ? pickSuggestions(activeDay, { count: suggestionCount, now: activeDay.now })
+      ? pickSuggestions(activeDay, { count: suggestionCount, now: activeDay.now, hours: activeDay.hours ?? 'all' })
       : { picks: [], more: [] }
   ), [activeDay, suggestionCount])
   // The Trade screen's subject: a suggestion or one of the user's trades.

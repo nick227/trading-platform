@@ -4,7 +4,7 @@ import { isAdminUser } from './authUtils.js'
 
 // The one Settings home, inside the desk: same top bar, same dark theme, same type and spacing.
 export const SETTINGS_GROUPS = Object.freeze([
-  { title: 'Trading', links: [{ to: '/settings/risk', label: 'Risk style' }, { to: '/settings/desk', label: 'Your stocks' }, { to: '/settings/alerts', label: 'Alerts' }] },
+  { title: 'Trading', links: [{ to: '/settings/risk', label: 'Trade size' }, { to: '/settings/desk', label: 'Daily plan' }, { to: '/settings/alerts', label: 'Alerts' }] },
   { title: 'Account', links: [{ to: '/settings/account', label: 'Account' }, { to: '/settings/connections', label: 'Broker' }, { to: '/settings/billing', label: 'Billing' }] },
   { title: 'Platform', adminOnly: true, links: [{ to: '/admin', label: 'Admin' }] },
 ])

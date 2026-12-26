@@ -52,7 +52,7 @@ describe('Case against (measured, deterministic)', () => {
   it('never reads hard limits; notes only when a trade goes past the suggested count', () => {
     expect(keys(day({ risk: { ...RISK, tradesLeft: 0, locked: true, lossBudgetLeftCents: 0 } }))).not.toEqual(expect.arrayContaining(['no_trades_left', 'budget_thin', 'last_trade']))
     const c = Object.fromEntries(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 } }), { prediction: PD }).map((x) => [x.key, x.text]))
-    expect(c.past_suggested_count).toBe('You have taken 3 trades today; your risk style suggests 3.')
+    expect(c.past_suggested_count).toBe('You have taken 3 trades today; your daily plan suggests 3.')
     const done = { id: 'e1', predictionId: PD.id, symbol: 'NVDA', state: 'done', kind: 'trade', current: { entryPrice: 141.72, stopPrice: 139.9, goalPrice: 145.36, windowStartAt: PD.windowStartAt, windowEndAt: PD.windowEndAt } }
     expect(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 }, events: [done] }), { event: done }).map((c) => c.key)).not.toContain('past_suggested_count')
   })
