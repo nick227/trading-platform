@@ -8,6 +8,7 @@ import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
 import { positionOf } from './position.js'
+import { stateAfterFills } from './blockState.js'
 import { LIFECYCLE, classifyTrade } from './tradeClassification.js'
 import { macroFor } from './macro.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
@@ -129,7 +130,9 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const shape = ({ versions, ...e }) => {
     const own = fillsByEvent.get(e.id) ?? []
     return {
-      ...e, current: versions[0] ?? null,
+      // Fills are the source of truth for a trade that has them: show the state they imply even if a write that
+      // should have stored it failed part-way.
+      ...e, state: own.length ? stateAfterFills(e, own) : e.state, current: versions[0] ?? null,
       alerts: (alertsByEvent.get(e.id) ?? []).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
       fills: own.map((f) => ({
         id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,

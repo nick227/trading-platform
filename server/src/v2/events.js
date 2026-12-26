@@ -7,6 +7,7 @@ import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } fr
 import { knownSymbol } from './symbols.js'
 import { loadRiskProfile } from './settings.js'
 import { DeskError } from './deskError.js'
+import { serializedBy } from './serial.js'
 
 export class EventError extends DeskError {
   constructor(message, code, statusCode = 400, reasons = null) { super(message, code, statusCode, { reasons: reasons ?? undefined }); this.reasons = reasons }
@@ -52,7 +53,7 @@ async function logState(prisma, event, versionId, kind) {
 }
 
 /** "+ Plan this trade" (or "Skip this idea") from a published idea. One block per idea per user. */
-export async function planFromIdea(prisma, { userId, predictionId, skip = null, overrides = null, now = new Date() }) {
+async function planFromIdeaNow(prisma, { userId, predictionId, skip = null, overrides = null, now = new Date() }) {
   const p = await prisma.setupPrediction.findUnique({ where: { id: predictionId } })
   if (!p) throw new EventError('Idea not found', 'NOT_FOUND', 404)
   if (skip && !SKIP_REASONS.has(skip)) throw new EventError('Pick a reason: news, chop, late or other', 'BAD_REASON')
@@ -147,7 +148,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
 }
 
 /** Edit levels/trigger/timing: a new version. A Watching block must be paused first. */
-export async function editBlock(prisma, { userId, eventId, changes, author = 'user', note = null }) {
+async function editBlockNow(prisma, { userId, eventId, changes, author = 'user', note = null }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (ACTIVE.includes(event.state)) throw new EventError('Pause watching before changing this block', 'ACTIVE_BLOCK', 409)
   if (['done', 'cancelled'].includes(event.state)) throw new EventError('This block is finished', 'FINISHED', 409)
@@ -214,7 +215,7 @@ function keepFlags(si) { return si ? { ...(si.practiceOnly ? { practiceOnly: tru
 function pick(o, keys) { const out = {}; for (const k of keys) if (k in o) out[k] = o[k]; return out }
 
 /** Start watching / pause / skip. Arming is allowed without live prices: the checker only fires on LIVE. */
-export async function setState(prisma, { userId, eventId, state, reason = null, now = new Date() }) {
+async function setStateNow(prisma, { userId, eventId, state, reason = null, now = new Date() }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (!current) throw new EventError('Block has no content yet', 'NO_VERSION', 409)
   const from = event.state
@@ -357,3 +358,6 @@ export async function cancelBlock(prisma, { userId, eventId }) {
   await logState(prisma, event, current?.id ?? null, 'cancelled')
   return { event: updated, current }
 }
+export const planFromIdea = serializedBy(({ userId, predictionId }) => `plan:${userId}:${predictionId}`, planFromIdeaNow)
+export const editBlock = serializedBy(({ eventId }) => `event:${eventId}`, editBlockNow)
+export const setState = serializedBy(({ eventId }) => `event:${eventId}`, setStateNow)

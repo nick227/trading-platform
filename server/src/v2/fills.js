@@ -4,8 +4,9 @@
 // state, the session's RiskDayState and its metric facts in line with the fills.
 import { EventError } from './events.js'
 import { positionOf, trackedFills } from './position.js'
-import { settle } from './ledger.js'
+import { settle, settleBlocks, settleSession } from './ledger.js'
 import { groupBy } from './group.js'
+import { serializedBy } from './serial.js'
 
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
@@ -49,7 +50,7 @@ async function ownedEvent(prisma, userId, eventId) {
  * Record a fill from the user's broker. A buy is recorded even when the day is locked or in its step-back:
  * the trade happened, and hiding it would make every limit wrong. The limits gate Start watching instead.
  */
-export async function recordFill(prisma, { userId, eventId, side, price, qty = null, at = null, now = new Date() }) {
+async function recordFillNow(prisma, { userId, eventId, side, price, qty = null, at = null, now = new Date() }) {
   const { event, current } = await ownedEvent(prisma, userId, eventId)
   if (event.kind !== 'trade' || !current) throw new EventError('Only a planned trade can have fills', 'NOT_A_TRADE', 409)
   if (!['buy', 'sell'].includes(side)) throw new EventError('Say whether you bought or sold', 'BAD_SIDE')
@@ -74,6 +75,8 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
       if (event.state !== 'in_trade') throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
     } else if (!['planned', 'watching', 'done'].includes(event.state)) throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
     q = qty == null ? (pos ? Math.max(0, (current.sizedQty ?? 0) - pos.qty) : current.sizedQty) : Number(qty)
+    // A repeated "I bought" (double click, retried request) for a buy already recorded in full.
+    if (pos && qty == null && q === 0) throw new EventError('This buy is already recorded', 'ALREADY_RECORDED', 409)
     if (pos && Number.isInteger(q) && pos.qty + q > (current.sizedQty ?? 0)) {
       const riskCents = Number(current.sizingInputs?.riskCents ?? 0)
       throw new EventError(`That would make ${pos.qty + q} shares — more than the plan’s ${current.sizedQty}${riskCents ? ` (${dollars(riskCents)} risk)` : ''}`, 'OVER_PLAN', 409)
@@ -86,13 +89,20 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
   }
   if (!Number.isInteger(q) || q <= 0) throw new EventError('Enter how many shares', 'BAD_QTY')
   const fill = await prisma.tradeFill.create({ data: { userId, eventId, session: event.session, side, price: p, qty: q, filledAt } })
-  await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
-  const { states, day } = await settle(prisma, { userId, session: event.session, eventIds: [eventId] })
+  // The block's state follows its fills first, so nothing after this (the activity log, the day's totals) can leave a
+  // bought trade looking like it is still waiting to buy.
+  const states = await settleBlocks(prisma, userId, [eventId])
+  try {
+    await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
+  } catch (err) {
+    console.warn?.({ eventId, err: String(err?.message ?? err) }, 'v2_fill_log_failed')
+  }
+  const { day } = await settleSession(prisma, { userId, session: event.session })
   return { fill, state: states[eventId], day }
 }
 
 /** Removes the block's latest fill (a typo) and rebuilds the day. */
-export async function undoLastFill(prisma, { userId, eventId }) {
+async function undoLastFillNow(prisma, { userId, eventId }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
   const fills = await prisma.tradeFill.findMany({ where: { eventId, supersededById: null }, orderBy: { filledAt: 'desc' } })
   const last = fills[0]
@@ -112,7 +122,7 @@ export async function undoLastFill(prisma, { userId, eventId }) {
  * pause) and can't put more at stake than the day's loss budget has left. R keeps the risk planned at the buy
  * (`sizingInputs.riskStop`), so a moved stop never rewrites how big the trade was meant to be.
  */
-export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
+async function moveStopNow(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
   const { event, current } = await ownedEvent(prisma, userId, eventId)
   if (event.state !== 'in_trade' || !current) throw new EventError('The stop can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
   const stop = Math.round(Number(stopPrice) * 100) / 100
@@ -151,7 +161,7 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
 export const NOTE_MAX = 140
 
 /** "Was the plan followed?" after the exit, with an optional one-line note. Answering again replaces it. */
-export async function checkIn(prisma, { userId, eventId, answer, note = null, now = new Date() }) {
+async function checkInNow(prisma, { userId, eventId, answer, note = null, now = new Date() }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
   if (!CHECK_INS.has(answer)) throw new EventError('Pick an answer', 'BAD_ANSWER')
   const text = note == null ? null : String(note).replace(/\s+/g, ' ').trim()
@@ -163,3 +173,7 @@ export async function checkIn(prisma, { userId, eventId, answer, note = null, no
   await settle(prisma, { userId, session: event.session, eventIds: [event.id] }) // adherence
   return updated
 }
+export const recordFill = serializedBy(({ eventId }) => `event:${eventId}`, recordFillNow)
+export const undoLastFill = serializedBy(({ eventId }) => `event:${eventId}`, undoLastFillNow)
+export const moveStop = serializedBy(({ eventId }) => `event:${eventId}`, moveStopNow)
+export const checkIn = serializedBy(({ eventId }) => `event:${eventId}`, checkInNow)

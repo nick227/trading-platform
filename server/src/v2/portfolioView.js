@@ -664,7 +664,7 @@ export async function loadTradeHistory(prisma, {
 }
 
 /**
- * Full trade detail payload for the existing DecisionSheet & Review panel.
+ * Full trade detail payload for the Trade screen and Trade history.
  * Supports CalendarEvent-backed trades as well as broker-imported fills with no CalendarEvent.
  */
 export async function loadTradeDetail(prisma, { userId, eventId }) {
