@@ -4,6 +4,7 @@ import { useState } from 'react'
 import { conditionLabel } from '../../../server/src/v2/suggestions.js'
 import { positionOf } from '../../../server/src/v2/explain.js'
 import { ctTime, dollars, longDate, price } from './format.js'
+import { noPlanText } from './phase.js'
 
 function eventStatus(e, day) {
   const pos = positionOf(e.fills ?? [])
@@ -51,7 +52,7 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
   if (!day) empty = 'Loading…'
   else if (!day.calendar) empty = 'The market is closed this day.'
   else if (!rows.length && isPast) empty = 'No trades this day.'
-  else if (!rows.length && !day.plan?.published) empty = 'Today’s suggestions appear before the market opens.'
+  else if (!rows.length && !day.plan?.published) empty = noPlanText(day)
   else if (!rows.length) empty = 'No open suggestions left today.'
   return (
     <section className="panel day-list" aria-label="Today">

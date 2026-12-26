@@ -8,7 +8,7 @@ Started 2026-12-25. Each finding: root cause → fix → regression test → com
 |---|---|---|
 | H1 | Alpha Engine compatibility: versioned contracts, CI-checkable without a sibling checkout | ✅ |
 | H2 | Deterministic lifecycle harness (replay, controlled clock) | ✅ |
-| H3 | Independent research-integrity trace (AE → API → DB → UI) | |
+| H3 | Independent research-integrity trace (AE → API → DB → UI) | ✅ |
 | H4 | Second UX pass: desktop / tablet / phone, first-time user | |
 | H5 | Efficiency measurements, before / after | |
 | H6 | Partner readiness: schema, timeouts, malformed replies, isolation, prompt injection | |
@@ -85,3 +85,39 @@ Every run produces the same alerts, fills, states, review and totals. It uses th
 3. **Flaky shell test.** Lazy-loaded routes sometimes took longer than the default 1 s of `findBy*` on a loaded runner. Async queries now wait up to 4 s.
 
 **Observation for H4.** A trade the person records themselves, with no broker connected, is classified `unspecified` / `self_logged`, which is correct: the desk cannot know which account it was. Portfolio's filter shows that environment as "Not set", which is unclear (see H4).
+
+## H3 Research integrity
+
+**Method.** I printed every sentence the desk generates for the real Monday 2026-12-28 plan (9 setups, copied read-only from production into the dev database) and checked each number against Alpha Engine's definition in `app/daytrade/{dayplan,evaluate,setups}.py`. No backend number was accepted on trust.
+
+**Verified correct:**
+
+| Shown | Source | Check |
+|---|---|---|
+| Buy price ("Above $740.48") | AE `rules.entry.price` = previous high + 1¢ | 740.47 + 0.01 ✔ |
+| Stop | AE `rules.stop.price` = entry − ¼ × typical range | 740.48 − 2.41; 9.6372 / 4 = 2.41 ✔ |
+| Target | AE `rules.goal.price` = entry + 2 × risk | 740.48 + 4.82 = 745.30 ✔ |
+| Window ("9 AM – 1:30 PM CT") | AE `window_start` / `window_end` (UTC) | 15:00Z / 19:30Z in December ✔ |
+| "Tested on 254 past days" | `backtest.stock_days` | ✔ |
+| "would have triggered 214 times" | `backtest.n` (resolved triggers) | ✔ |
+| "22% would have reached the target" | `backtest.goal_rate` (not `hit_rate`) | ✔ |
+| "+$2.39 on a $100 risk" | `backtest.avg_r` × the person's amount; AE's R already subtracts $0.02/share | ✔ |
+| "has not shown a reliable edge" | `verdict = no_proven_edge`; `backtest.validated` is always false | ✔ |
+| Morning Breakout prices | measured from the first 5 minutes of IEX bars, never published in advance | ✔ |
+| "Next 5 days" on Live | AE `price_range` (production), labelled "(forecast)" | ✔ forecast vs history kept apart |
+
+**No look-ahead.** Alpha Engine builds a plan only from sessions before it (`before=session`; `as_of_session < session`), and refuses to publish without the previous session's bars. TP freezes predictions at ingest and never rewrites them (tested in H1/H2).
+
+**Defects found and fixed:**
+1. **Wrong session name (medium).** "Yesterday's high" was shown for Monday's plan, whose level is Thursday 12-24's (a half day). It now uses the real previous trading session: "Thursday's high" after a weekend or holiday, "yesterday's" mid-week. The setup names became "Back Above Previous Day's High / Low".
+2. **Misleading precision (medium).** "Since going live: 2 trades, averaging +$199" presented a 2-trade average as a record. Below Alpha Engine's live threshold (`promotion_rule.min_n`, 30) it now reads "2 trades so far (averaging +$199 on a $100 risk). That is too few to judge; Alpha Engine waits for 30."
+3. **Costs not stated.** The track record now says "after trading costs", which is true because AE subtracts $0.02 a share.
+4. **Morning Breakout measured too early (high).** The opening range was accepted with 3 of its 5 bars. If the last minute's bar wasn't stored yet at 8:35, the high or low could be missed, and the entry and stop would be wrong for the whole session. Now the range waits for its last minute's bar, or a 2-minute grace for a minute with no IEX trade. The existing test that filled at 8:35:05 from three bars showed the old behaviour.
+5. **Morning Breakout sized at the wrong amount (high).** When the levels arrived, the trade was sized at the risk-style amount, ignoring the amount the person chose on the Trade screen. It now uses the chosen amount.
+6. **"None in 90 days" claimed without coverage (medium).** The earnings cell said "None in 90 days" whatever the age of the calendar. It now says "None before <last covered date>" (from AE's `window`), and hides the cell when the calendar is more than a week old.
+7. **Missing-plan message false after the open or for later days (medium).** "Today's suggestions appear before the market opens" was shown at 10 AM, and for future days. Now it reads:
+   - "Today's suggestions arrive before the open" before the open;
+   - "Today's suggestions didn't arrive" after it;
+   - "Suggestions for this day arrive after the previous day's close" for a later day.
+
+**Noted, not changed:** `SetupPrediction.frozenAt = min(publishedAt, windowStart)`. If Alpha Engine ever published after a window opened, this would understate when the row was frozen. No screen reads it. It is kept for schema compatibility and noted here.

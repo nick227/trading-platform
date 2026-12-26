@@ -87,7 +87,7 @@ async function planFromIdeaNow(prisma, { userId, predictionId, skip = null, over
   let rules = p.rules ?? {}
   if (p.setupId === 'orb' && rules.entry == null && now >= new Date(p.windowStartAt)) {
     const openAt = simulationSession(p.session)?.openAt
-    const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt }) : {}
+    const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt, now }) : {}
     if (lv.entry != null && lv.goal != null) rules = lv
   }
   const baseLevels = { entryPrice: n(rules.entry), stopPrice: n(rules.stop), goalPrice: n(rules.goal) }

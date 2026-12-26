@@ -8,11 +8,21 @@ import { loadRiskProfile } from './settings.js'
 const round2 = (v) => Math.round(v * 100) / 100
 export const OR_MINUTES = 5
 
-/** Pure: first-5-minute bars → { entry, stop, goal } or { reason }. */
-export function openingRangeLevels(bars, openAt) {
+// A thin minute can have no IEX trade, so the last minute's bar may never come. Past this grace the range is measured
+// from the bars there are (at least 3 of the 5).
+export const OR_GRACE_MS = 2 * 60_000
+
+/**
+ * Pure: first-5-minute bars → { entry, stop, goal } or { reason }. The range counts as finished only when its last
+ * minute's bar is stored, or the grace after it has passed: measuring early could miss the high or the low.
+ */
+export function openingRangeLevels(bars, openAt, { now = null } = {}) {
   const open = Date.parse(openAt)
-  const first = (bars ?? []).filter((b) => { const t = Date.parse(b.ts ?? b.t); return t >= open && t < open + OR_MINUTES * 60_000 })
-  if (first.length < 3) return { reason: 'OPENING_RANGE_INCOMPLETE' }
+  const end = open + OR_MINUTES * 60_000
+  const first = (bars ?? []).filter((b) => { const t = Date.parse(b.ts ?? b.t); return t >= open && t < end })
+  const lastMinute = first.some((b) => Date.parse(b.ts ?? b.t) >= end - 60_000)
+  const graceOver = now != null && new Date(now).getTime() >= end + OR_GRACE_MS
+  if (first.length < 3 || !(lastMinute || graceOver)) return { reason: 'OPENING_RANGE_INCOMPLETE' }
   const hi = Math.max(...first.map((b) => Number(b.high ?? b.h)))
   const lo = Math.min(...first.map((b) => Number(b.low ?? b.l)))
   const entry = round2(hi + 0.01)
@@ -22,12 +32,12 @@ export function openingRangeLevels(bars, openAt) {
   return { entry, stop, goal: round2(entry + 2 * risk), feed: 'iex', bars: first.length }
 }
 
-export async function resolveOrb(prisma, { symbol, session, openAt }) {
+export async function resolveOrb(prisma, { symbol, session, openAt, now = null }) {
   const bars = await prisma.intradayBar.findMany({
     where: { symbol, feed: 'iex', session, ts: { gte: new Date(openAt), lt: new Date(Date.parse(openAt) + OR_MINUTES * 60_000) } },
     orderBy: { ts: 'asc' },
   })
-  return openingRangeLevels(bars, openAt)
+  return openingRangeLevels(bars, openAt, { now })
 }
 
 /** Planned or watching Morning Breakout blocks still without levels get a system version once the range is set. */
@@ -41,10 +51,12 @@ export async function fillOrbBlocks(prisma, { now = new Date(), openAtFor }) {
     if (p?.setupId !== 'orb' || now < new Date(p.windowStartAt)) continue
     const openAt = openAtFor(e.session)
     if (!openAt) continue
-    const lv = await resolveOrb(prisma, { symbol: e.symbol, session: e.session, openAt })
+    const lv = await resolveOrb(prisma, { symbol: e.symbol, session: e.session, openAt, now })
     if (lv.entry == null || lv.goal == null) continue
-    const profile = await loadRiskProfile(prisma, e.userId, now)
-    const riskCents = await riskPerTradeFor(prisma, { userId: e.userId, session: e.session, profileRiskCents: profile.riskPerTradeCents })
+    // The amount the person chose on the Trade screen when they scheduled it; otherwise their risk style's.
+    const chosen = Number(v.sizingInputs?.riskCents)
+    const riskCents = chosen > 0 ? chosen : await riskPerTradeFor(prisma, { userId: e.userId, session: e.session,
+      profileRiskCents: (await loadRiskProfile(prisma, e.userId, now)).riskPerTradeCents })
     const sizing = sizeLong({ entry: lv.entry, stop: lv.stop, goal: lv.goal, riskCents })
     if (!sizing.ok) continue
     const next = await prisma.calendarEventVersion.create({ data: {

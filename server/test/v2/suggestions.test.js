@@ -46,7 +46,7 @@ describe('plan copy keeps the "if"', () => {
     const p = pd('SPY', 740.48, 738.07, 745.3, 0.02)
     const plan = planSteps(p, day(), { riskCents: 10_000 })
     expect(plan.steps.map((s) => s.label)).toEqual(['If', 'Then', 'Stop', 'Target', 'Sell by', 'Otherwise'])
-    expect(plan.steps[0].text).toBe('SPY trades above $740.48 (yesterday’s high), between 9 AM and 1:30 PM CT.')
+    expect(plan.steps[0].text).toBe('SPY trades above $740.48 (Thursday’s high), between 9 AM and 1:30 PM CT.')
     expect(plan.steps[4].text).toBe('If neither happens, sell by 2:55 PM.')
     expect(plan.size).toMatchObject({ qty: 41 })
     expect(conditionShort(p)).toBe('If it trades above $740.48')
@@ -76,9 +76,9 @@ describe('lineage', () => {
   it('explains the numbers, reports the record in dollars at the user’s risk, and is honest about the edge', () => {
     const lines = lineage(pd('SPY', 740.48, 738.07, 745.3, 0.0239), day(), { riskCents: 10_000 })
     const by = Object.fromEntries(lines.map((l) => [l.key, l.text]))
-    expect(by.numbers).toMatch(/Yesterday’s high was \$740.47/)
-    expect(by.numbers).toMatch(/a quarter of SPY’s typical daily range \(\$9.64 over 20 days\)/)
-    expect(by.record).toBe('Tested on 254 past days, it would have triggered 214 times. 22% would have reached the target. On average a trade would have made +$2.39 on a $100 risk. This is history, not a forecast.')
+    expect(by.numbers).toMatch(/Thursday’s high was \$740.47/)
+    expect(by.numbers).toMatch(/a quarter of SPY’s typical daily range \(\$9.64 over 20 trading days\)/)
+    expect(by.record).toBe('Tested on 254 past days, it would have triggered 214 times. 22% would have reached the target. On average a trade would have made +$2.39 on a $100 risk, after trading costs. This is history, not a forecast.')
     expect(by.honest).toMatch(/not shown a reliable edge/)
     expect(by.source).toMatch(/^Alpha Engine day plan, published Mon, Dec 28, 7:55 AM CT\. Plan id dp1:2026-12-28:SPY:pd_reclaim:v1\.$/)
   })
@@ -120,5 +120,19 @@ describe('track record precision at small risk', () => {
   it('a micro risk shows cents instead of rounding to $0', () => {
     const p = { id: 'x', symbol: 'SPY', setupId: 'pd_reclaim', windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z', evidence: { backtest: { n: 20, stock_days: 100, avg_r: 0.02 } } }
     expect(lineage(p, {}, { riskCents: 1000 }).find((l) => l.key === 'record').text).toMatch(/\+\$0\.20 on a \$10 risk/)
+  })
+})
+
+describe('since going live', () => {
+  it('a handful of live results is a count, not a track record', () => {
+    const p = { id: 'x', session: '2026-12-28', symbol: 'SPY', setupId: 'pd_reclaim', windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z',
+      evidence: { backtest: { n: 20, stock_days: 100, avg_r: 0.1 }, forward: { n: 2, avg_r: 1.99 }, promotion_rule: { min_n: 30 } } }
+    expect(lineage(p, {}).find((l) => l.key === 'live').text).toBe('2 trades so far (averaging +$199 on a $100 risk). That is too few to judge; Alpha Engine waits for 30.')
+  })
+  it('names the real prior session: Thursday before a Monday after Christmas, yesterday mid-week', () => {
+    const mon = { id: 'x', session: '2026-12-28', symbol: 'SPY', setupId: 'pd_reclaim', rules: { entry: 1, stop: 0.5 }, windowStartAt: '2026-12-28T15:00:00Z', windowEndAt: '2026-12-28T19:30:00Z' }
+    const wed = { ...mon, session: '2026-12-30', windowStartAt: '2026-12-30T15:00:00Z', windowEndAt: '2026-12-30T19:30:00Z' }
+    expect(planSteps(mon, {}).steps[0].text).toMatch(/\(Thursday’s high\)/)
+    expect(planSteps(wed, {}).steps[0].text).toMatch(/\(yesterday’s high\)/)
   })
 })

@@ -89,7 +89,7 @@ describe('Phase 1 Clarity Bundle', () => {
 
   it('lands on the real day: suggestions on the grid and in one Today list, no sample and no Start Here card', async () => {
     const IDEA = {
-      id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
+      id: 'p1', session: '2026-12-21', symbol: 'SPY', setupId: 'pd_reclaim', setupVersion: 'v1', source: 'backfill',
       windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T17:00:00.000Z',
       rules: { entry: 600, stop: 599, goal: 602 }, evidence: { verdict: 'no_proven_edge', backtest: { n: 214, avg_r: 0.0239, goal_rate: 0.22, stock_days: 254 } },
     }
@@ -111,7 +111,7 @@ describe('Phase 1 Clarity Bundle', () => {
     fireEvent.click(within(list).getByRole('button', { name: /SPY.*Suggested/ }))
     const trade = await screen.findByRole('region', { name: 'SPY trade' })
     expect(trade).toHaveTextContent('Suggested trade')
-    expect(trade).toHaveTextContent('SPY trades above $600.00 (yesterday’s high), between 9:30 AM and 11 AM CT.')
+    expect(trade).toHaveTextContent('SPY trades above $600.00 (Friday’s high), between 9:30 AM and 11 AM CT.')
     expect(trade).toHaveTextContent('If neither happens, sell by 2:55 PM.')
     expect(trade).toHaveTextContent('100 shares')
     expect(within(trade).queryByRole('img')).toBeNull() // no chart

@@ -27,8 +27,8 @@ describe('output inventory (alpha-engine-outputs/v1)', () => {
     expect([...UNIVERSE]).toEqual(inventory.daytrade_universe)
     for (const t of inventory.daytrade_menu) expect(UNIVERSE).toContain(t)
   })
-  it('the "None in 90 days" earnings wording matches Alpha Engine’s look-ahead window', () => {
-    expect(inventory.earnings_window_days.ahead).toBe(90)
+  it('records how far ahead Alpha Engine’s earnings calendar looks (the desk says "None before <last covered date>")', () => {
+    expect(inventory.earnings_window_days.ahead).toBeGreaterThan(0)
   })
 })
 
@@ -112,6 +112,7 @@ describe('alpha-engine-earnings/v1', () => {
     resetEarningsCache()
     const res = await universeEarnings({ fetchEarnings: async () => earnings, log: { warn() {} } })
     expect(res.fetchedAt).toBe(earnings.fetched_at)
+    expect(res.windowTo).toBe(earnings.window[1])
     expect(res.items.map((i) => i.symbol).sort()).toEqual(['AAPL', 'NVDA'])
     for (const i of res.items) expect(UNIVERSE).toContain(i.symbol)
     resetEarningsCache()

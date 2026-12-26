@@ -136,7 +136,7 @@ export function ContextStrip({ day, ticker, levels, aeContext = null, aeError = 
         <div title="Earnings dates from Alpha Engine (FMP calendar); time of day isn’t given">
           <dt>Earnings</dt>
           <dd className={earn.days != null && earn.days <= 3 ? 'warn' : ''}>
-            {earn.date == null ? 'None in 90 days' : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
+            {earn.date == null ? `None before ${shortDate(earn.through)}` : earn.days === 0 ? 'Today' : `${shortDate(earn.date)} · ${earn.days} day${earn.days === 1 ? '' : 's'}`}
           </dd>
         </div>
       )}

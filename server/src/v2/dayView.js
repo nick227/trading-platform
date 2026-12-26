@@ -64,7 +64,7 @@ const UNIVERSE_SET = new Set(UNIVERSE)
 async function resolveOrbLevels(prisma, { predictions, session, openAt, now }) {
   const due = predictions.filter((p) => p.setupId === 'orb' && p.rules?.entry == null && now >= new Date(p.windowStartAt))
   await Promise.all(due.map(async (p) => {
-    const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt })
+    const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt, now })
     if (lv.entry != null) p.resolved = lv
   }))
 }

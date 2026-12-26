@@ -38,7 +38,10 @@ describe('open heat and earnings', () => {
   })
   it('finds the next earnings date, or says it could not check', () => {
     expect(nextEarnings({ session: '2026-12-21', earnings: null }, 'NVDA')).toBeNull()
-    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [] } }, 'NVDA')).toEqual({ date: null })
+    // "None" only up to the last date the calendar covers, and never from a calendar more than a week old.
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [] } }, 'NVDA')).toBeNull()
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [], windowTo: '2027-03-21', fetchedAt: '2026-12-21T11:00:00Z' } }, 'NVDA')).toEqual({ date: null, through: '2027-03-21' })
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [], windowTo: '2027-03-21', fetchedAt: '2026-12-01T11:00:00Z' } }, 'NVDA')).toBeNull()
     expect(nextEarnings({ session: '2026-12-21', earnings: { items: [{ symbol: 'NVDA', date: '2026-12-24' }] } }, 'NVDA')).toEqual({ date: '2026-12-24', days: 3 })
   })
 })
@@ -88,4 +91,14 @@ describe('Report #5 safety & honest failures', () => {
     }
   })
 
+})
+
+describe('noPlanText', () => {
+  const cal = { openAt: '2026-12-28T14:30:00Z', closeAt: '2026-12-28T21:00:00Z' }
+  it('is true to when it is read', async () => {
+    const { noPlanText } = await import('../phase.js')
+    expect(noPlanText({ session: '2026-12-29', today: '2026-12-28', calendar: cal })).toBe('Suggestions for this day arrive after the previous day’s close.')
+    expect(noPlanText({ session: '2026-12-28', today: '2026-12-28', now: '2026-12-28T13:00:00Z', calendar: cal })).toBe('Today’s suggestions arrive before the open.')
+    expect(noPlanText({ session: '2026-12-28', today: '2026-12-28', now: '2026-12-28T16:00:00Z', calendar: cal })).toBe('Today’s suggestions didn’t arrive.')
+  })
 })

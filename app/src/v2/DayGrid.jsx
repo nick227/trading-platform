@@ -3,6 +3,7 @@ import { buildBlocks } from './blocks.js'
 import { previewTarget } from './askAi.js'
 import { DRAG_MIME, SNAP_MIN, clampDragWindow, clampResizeWindow, ctMinutesToSessionIso, formatDurationShort, yToCtMinutes } from './dragMath.js'
 import { zoneLabel, ctMinutes, longDate, minutesLabel, shiftDay, GRID_START_MIN, GRID_END_MIN, SESSION_START_MIN } from './format.js'
+import { noPlanText } from './phase.js'
 
 const SPAN = GRID_END_MIN - GRID_START_MIN
 const PPM = { hour: 1.8, min: 5 }
@@ -200,7 +201,7 @@ export function DayGrid({
   else if (day && blocks.length === 0) {
     notice = day.session < day.today
       ? `No trades on ${longDate(day.session)}.`
-      : day.plan?.published ? 'No open suggestions left today. Click any hour to add your own trade.' : 'Today’s suggestions appear before the market opens. Click any hour to add your own trade.'
+      : `${day.plan?.published ? 'No open suggestions left today.' : noPlanText(day)} Click any hour to add your own trade.`
   }
 
   return (

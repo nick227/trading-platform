@@ -4,8 +4,8 @@
 /** Setup (rule) names. Typographic apostrophes everywhere. */
 export const SETUP_NAMES = Object.freeze({
   orb: 'Morning Breakout',
-  pd_reclaim: 'Back Above Yesterday’s High',
-  pd_reclaim_low: 'Back Above Yesterday’s Low',
+  pd_reclaim: 'Back Above Previous Day’s High',
+  pd_reclaim_low: 'Back Above Previous Day’s Low',
   vwap_reclaim: 'Back Above Today’s Avg Price',
 })
 export const setupName = (id) => SETUP_NAMES[id] ?? 'Idea'

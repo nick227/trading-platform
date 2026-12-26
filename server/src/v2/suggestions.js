@@ -8,6 +8,8 @@
 import { setupName } from './copyTokens.js'
 import { formatClock, zoneShortLabel, displayZone } from './displayTime.js'
 import { sizeLong } from './risk.js'
+import { previousSession } from './chart.js'
+import { previousDayName } from './explain.js'
 
 export const MOVING_LEVEL = new Set(['vwap_reclaim'])
 const num = (v) => (v == null || v === '' ? null : Number(v))
@@ -107,7 +109,8 @@ export function planSteps(p, day, { riskCents = null } = {}) {
     steps.push({ label: 'Stop', text: 'Sell if it falls a cent under the first 5-minute low.' })
     steps.push({ label: 'Target', text: targetText(p) })
   } else {
-    const why = p.setupId === 'pd_reclaim' ? ' (yesterday’s high)' : p.setupId === 'orb' ? ' (the first 5-minute high)' : ''
+    // The level is the last session's high: on a Monday or after a holiday that is not "yesterday".
+    const why = p.setupId === 'pd_reclaim' ? ` (${priorDay(p)} high)` : p.setupId === 'orb' ? ' (the first 5-minute high)' : ''
     steps.push({ label: 'If', text: `${sym} trades above ${usd(lv.entry)}${why}, ${win}.` })
     steps.push({ label: 'Then', text: `Buy near ${usd(lv.entry)}.` })
     if (lv.stop != null) steps.push({ label: 'Stop', text: `Sell if it falls to ${usd(lv.stop)}.` })
@@ -125,6 +128,11 @@ export function planSteps(p, day, { riskCents = null } = {}) {
   return { title: `${sym} · ${setupName(p.setupId)}`, steps, size, alertable: !MOVING_LEVEL.has(p.setupId) }
 }
 
+/** "Thursday’s" / "yesterday’s": the session the plan's static levels come from, named as the person sees it. */
+function priorDay(p, opts) {
+  return previousDayName(p.session, p.session ? previousSession(p.session) : null, opts)
+}
+
 /**
  * Where the suggestion comes from, line by line: what the setup is, where each number comes from, how it has done
  * (in dollars at the user's risk), and the source. Never claims an edge the evidence doesn't show.
@@ -134,16 +142,16 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
   const st = p.staticLevels ?? {}
   const what = {
     orb: 'Buy when the price breaks above the high of the first 5 minutes of trading.',
-    pd_reclaim: 'Buy when the price climbs back above yesterday’s high.',
+    pd_reclaim: `Buy when the price climbs back above ${priorDay(p)} high.`,
     vwap_reclaim: 'Buy when the price climbs back above today’s average price after dipping under it.',
   }[p.setupId]
   if (what) lines.push({ key: 'setup', label: 'The idea', text: what })
   const where = []
-  if (p.setupId === 'pd_reclaim' && st.prevHigh != null) where.push(`Yesterday’s high was ${usd(st.prevHigh)}; the buy price is one cent above it.`)
+  if (p.setupId === 'pd_reclaim' && st.prevHigh != null) where.push(`${priorDay(p, { capital: true })} high was ${usd(st.prevHigh)}; the buy price is one cent above it.`)
   if (p.setupId === 'orb') where.push('The buy and stop prices are the high and low of the first 5 minutes, measured when they finish.')
   const dist = num(p.rules?.spec?.stop?.distance)
   if (dist != null && st.typicalRange != null) {
-    where.push(`The stop is ${usd(dist)} below the buy price: a quarter of ${p.symbol}’s typical daily range (${usd(st.typicalRange)} over ${st.typicalSessions ?? 20} days).`)
+    where.push(`The stop is ${usd(dist)} below the buy price: a quarter of ${p.symbol}’s typical daily range (${usd(st.typicalRange)} over ${st.typicalSessions ?? 20} trading days).`)
   }
   if (p.rules?.spec?.goal?.r) where.push(`The target is ${p.rules.spec.goal.r}× the risk above the buy price.`)
   if (where.length) lines.push({ key: 'numbers', label: 'Where the numbers come from', text: where.join(' ') })
@@ -153,7 +161,7 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
     const avg = Number(bt.avg_r) * riskCents
     const goal = bt.goal_rate != null ? ` ${Math.round(Number(bt.goal_rate) * 100)}% reached the target.` : ''
     lines.push({ key: 'record', label: 'In past tests',
-      text: `Tested on ${bt.stock_days ?? bt.n} past days, it would have triggered ${bt.n} times.${goal.replace('reached', 'would have reached')} On average a trade would have made ${signedWhole(avg)} on a ${whole(riskCents)} risk. This is history, not a forecast.` })
+      text: `Tested on ${bt.stock_days ?? bt.n} past days, it would have triggered ${bt.n} times.${goal.replace('reached', 'would have reached')} On average a trade would have made ${signedWhole(avg)} on a ${whole(riskCents)} risk, after trading costs. This is history, not a forecast.` })
   } else if (bt?.stock_days) {
     // Tested, but no resolved trade: say that, not "no results".
     lines.push({ key: 'record', label: 'In past tests', text: `Tested on ${bt.stock_days} past days, it would not have traded once. There is no track record to judge it by.` })
@@ -162,7 +170,12 @@ export function lineage(p, day, { riskCents = 10_000 } = {}) {
   }
   const fw = p.evidence?.forward
   if (fw?.n) {
-    lines.push({ key: 'live', label: 'Since going live', text: `${fw.n} trade${fw.n === 1 ? '' : 's'}, averaging ${signedWhole(Number(fw.avg_r) * riskCents)} on a ${whole(riskCents)} risk.` })
+    // Alpha Engine needs this many live results before it judges a setup; fewer is a count, not a track record.
+    const enough = Number(p.evidence?.promotion_rule?.min_n ?? 30)
+    const avgText = `averaging ${signedWhole(Number(fw.avg_r) * riskCents)} on a ${whole(riskCents)} risk`
+    lines.push({ key: 'live', label: 'Since going live', text: fw.n < enough
+      ? `${fw.n} trade${fw.n === 1 ? '' : 's'} so far (${avgText}). That is too few to judge; Alpha Engine waits for ${enough}.`
+      : `${fw.n} trades, ${avgText}.` })
   }
   const verdict = p.evidence?.verdict
   if (verdict === 'no_proven_edge' || (bt && bt.validated === false)) {

@@ -336,3 +336,31 @@ describe('replay: concurrent double scheduling', () => {
     expect(db.calendarEvent.rows).toHaveLength(1)
   })
 })
+
+describe('replay: Morning Breakout levels', () => {
+  const OPEN = at('09:30')
+  const bar = (min, h, l) => ({ symbol: 'NVDA', feed: 'iex', session: SESSION, ts: new Date(OPEN.getTime() + min * 60_000), open: l, high: h, low: l, close: h, volume: 100 })
+
+  it('waits for the whole opening range: a high in the last minute is never missed', async () => {
+    const { openingRangeLevels } = await import('../../src/v2/orbLevels.js')
+    const four = [bar(0, 140.2, 139.8), bar(1, 140.3, 139.9), bar(2, 140.1, 139.7), bar(3, 140.4, 140.0)]
+    expect(openingRangeLevels(four, OPEN, { now: at('09:35') })).toEqual({ reason: 'OPENING_RANGE_INCOMPLETE' })
+    const five = [...four, bar(4, 141.0, 140.3)]
+    expect(openingRangeLevels(five, OPEN, { now: at('09:35') })).toMatchObject({ entry: 141.01, stop: 139.69 })
+    // A minute with no IEX trade: after the grace, the bars there are decide.
+    expect(openingRangeLevels(four, OPEN, { now: at('09:37') })).toMatchObject({ entry: 140.41, stop: 139.69 })
+  })
+
+  it('sizes the trade with the amount the person chose, not their default', async () => {
+    const db = memoryPrisma()
+    await ingestDayplan(db, { session: SESSION, fetchPlan: async () => PLAN, now: PRE_OPEN })
+    for (const [i, h, l] of [[0, 140.2, 139.8], [1, 140.3, 139.9], [2, 140.1, 139.7], [3, 140.4, 140.0], [4, 141.0, 140.3]]) await db.intradayBar.create({ data: bar(i, h, l) })
+    const { event } = await watching(db, 'NVDA', 'orb', { riskCents: 25_000 })
+    const w = await alertLoop(db, at('09:35'))
+    await w.reload()
+    const v = db.calendarEventVersion.rows.filter((x) => x.eventId === event.id).sort((a, b) => b.version - a.version)[0]
+    expect(v).toMatchObject({ entryPrice: 141.01, stopPrice: 139.69, author: 'system' })
+    expect(v.sizingInputs.riskCents).toBe(25_000)
+    expect(v.sizedQty).toBe(Math.floor(25_000 / 100 / (141.01 - 139.69)))
+  })
+})

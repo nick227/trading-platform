@@ -57,9 +57,11 @@ describe('Morning Breakout levels at 8:35', () => {
   it('measures the first five minutes, refuses too-tight ranges and incomplete data', () => {
     const open = '2026-12-21T14:30:00Z'
     const bars = [bar('14:30', 141.5, 140.9), bar('14:31', 141.86, 141.2), bar('14:32', 141.7, 140.75), bar('14:35', 150, 100)]
-    expect(openingRangeLevels(bars, open)).toMatchObject({ entry: 141.87, stop: 140.74, goal: 144.13, feed: 'iex' })
-    expect(openingRangeLevels(bars.slice(0, 2), open)).toEqual({ reason: 'OPENING_RANGE_INCOMPLETE' })
-    expect(openingRangeLevels([bar('14:30', 100.02, 100), bar('14:31', 100.02, 100), bar('14:32', 100.02, 100)], open).reason).toBe('STOP_TOO_TIGHT')
+    const late = { now: '2026-12-21T14:37:00Z' } // past the grace: the bars there are decide
+    expect(openingRangeLevels(bars, open)).toEqual({ reason: 'OPENING_RANGE_INCOMPLETE' }) // 8:34's bar isn't in yet
+    expect(openingRangeLevels(bars, open, late)).toMatchObject({ entry: 141.87, stop: 140.74, goal: 144.13, feed: 'iex' })
+    expect(openingRangeLevels(bars.slice(0, 2), open, late)).toEqual({ reason: 'OPENING_RANGE_INCOMPLETE' })
+    expect(openingRangeLevels([bar('14:30', 100.02, 100), bar('14:31', 100.02, 100), bar('14:32', 100.02, 100)], open, late).reason).toBe('STOP_TOO_TIGHT')
   })
 
   it('a block armed before 8:35 gets its levels from the live range, then can fire', async () => {
@@ -70,7 +72,8 @@ describe('Morning Breakout levels at 8:35', () => {
     await setState(db, { userId: 'u1', eventId: event.id, state: 'watching', now: new Date('2026-12-21T14:00:00Z') })
     const openAtFor = () => '2026-12-21T14:30:00Z'
     expect(await fillOrbBlocks(db, { now: new Date('2026-12-21T14:34:00Z'), openAtFor })).toEqual([])
-    expect(await fillOrbBlocks(db, { now: new Date('2026-12-21T14:35:05Z'), openAtFor })).toEqual([event.id])
+    expect(await fillOrbBlocks(db, { now: new Date('2026-12-21T14:35:05Z'), openAtFor })).toEqual([]) // last minute missing
+    expect(await fillOrbBlocks(db, { now: new Date('2026-12-21T14:37:05Z'), openAtFor })).toEqual([event.id])
     const v = db.calendarEventVersion.rows.at(-1)
     expect(v).toMatchObject({ version: 2, author: 'system', entryPrice: 141.87, stopPrice: 140.74, goalPrice: 144.13, sizedQty: 88 })
     expect(db.calendarEvent.rows[0]).toMatchObject({ state: 'watching', currentVersionId: v.id })
