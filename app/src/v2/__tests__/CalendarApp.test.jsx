@@ -1,6 +1,6 @@
 import { setDisplayZone } from '../../../../server/src/v2/displayTime.js'
 import { describe, it, expect, vi, beforeEach, afterEach } from 'vitest'
-import { render, screen, within, fireEvent } from '@testing-library/react'
+import { render, screen, within, fireEvent, waitFor } from '@testing-library/react'
 import { resetSessionCache } from '../../api/profileClient.js'
 import App from '../../App.jsx'
 import * as deskAudio from '../utils/deskAudio.js'
@@ -228,6 +228,29 @@ describe('v2 calendar shell', () => {
     await vi.advanceTimersByTimeAsync(2_100)
     expect(await screen.findByText('SPY hit $600.05 — your buy price')).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'I bought' }).length).toBeGreaterThan(1)
+  })
+
+  it('a Morning Breakout added before its levels exist still starts watching (the server decides), so its alert can come', async () => {
+    const IDEA = { id: 'p9', symbol: 'NVDA', setupId: 'orb', setupVersion: 'v1', source: 'backfill',
+      windowStartAt: '2026-12-21T14:35:00Z', windowEndAt: '2026-12-21T16:00:00Z', publishedAt: '2026-12-21T13:55:00Z', frozenAt: '2026-12-21T13:55:00Z',
+      rules: {}, evidence: { n: 14, validated: false } }
+    const version = { id: 'v9', version: 1, author: 'user', mode: 'watching', triggerMode: 'cross', entryPrice: null, stopPrice: null, goalPrice: null,
+      windowStartAt: IDEA.windowStartAt, windowEndAt: IDEA.windowEndAt, sizedQty: null }
+    let event = null
+    const calls = mockApi({
+      routes: {
+        'GET /api/v2/day': () => [{ data: dayPayload('2026-12-21', { now: '2026-12-21T13:00:00.000Z', marketOpen: false, plan: { published: true, predictions: [IDEA] }, events: event ? [event] : [] }) }],
+        'POST /api/v2/events': (body) => { event = { id: 'e9', kind: 'trade', symbol: 'NVDA', state: 'planned', predictionId: body.predictionId, current: version, fills: [] }; return [{ data: { event, current: version } }] },
+        'POST /api/v2/events/e9/state': (body) => { event = { ...event, state: body.state }; return [{ data: { event, current: version } }] },
+        'GET /api/v2/alerts': () => [{ data: { alerts: [], now: '2026-12-21T13:00:00.000Z' } }],
+      },
+    })
+    render(<App />)
+    const grid = await screen.findByRole('region', { name: 'Trading day' })
+    fireEvent.click(await within(grid).findByRole('button', { name: /NVDA/ }))
+    const trade = await screen.findByRole('region', { name: 'NVDA trade' })
+    fireEvent.click(within(trade).getByRole('button', { name: 'Add to schedule' }))
+    await waitFor(() => expect(calls).toContain('POST /api/v2/events/e9/state'))
   })
 
   it('records the buy and the sale on the Trade screen, then asks if the plan was followed', async () => {

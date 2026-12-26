@@ -405,7 +405,7 @@ export function CalendarApp() {
     const r = await postV2('/v2/events', { predictionId: p.id, ...(riskCents ? { riskCents } : {}), ...(practice ? { practice: true } : {}) })
     await reloadAll()
     if (practice) { if (r?.event?.id) setSelectedRaw({ id: `event:${r.event.id}`, kind: 'watching', at: Date.now() }); return }
-    const watching = await tryAutoWatch(r?.event, r?.current, p.session ?? session)
+    const watching = await tryAutoWatch(r?.event, r?.current)
     if (r?.event?.id) setSelectedRaw({ id: `event:${r.event.id}`, kind: watching ? 'watching' : 'planned', at: Date.now() })
     notifyScheduled(r?.event, r?.current, p.symbol, watching)
   }
@@ -509,10 +509,12 @@ export function CalendarApp() {
     }
   }
 
-  async function tryAutoWatch(event, current, targetSession) {
+  // "Add to schedule" promises to watch and alert. That holds for a later day (planning Monday from the weekend)
+  // and for a Morning Breakout before its levels exist: the server decides (it refuses moving prices, a closed
+  // window or a plan without prices), and the alert loop only fires inside the window, on live prices.
+  async function tryAutoWatch(event, current) {
     if (!event?.id || event.kind !== 'trade') return false
-    if (!targetSession || targetSession !== todaySession) return false
-    if (!current?.sizedQty || !current?.windowEndAt) return false
+    if (!current?.windowEndAt) return false
     if (Date.parse(dayData?.now ?? Date.now()) >= Date.parse(current.windowEndAt)) return false
     try {
       await postV2(`/v2/events/${event.id}/state`, { state: 'watching' })
@@ -584,7 +586,7 @@ export function CalendarApp() {
         r = await actions.schedule(payload.event.id, { windowStartAt, windowEndAt })
       }
       if (r?.event?.id) {
-        const watching = await tryAutoWatch(r.event, r.current, r.event.session ?? session)
+        const watching = await tryAutoWatch(r.event, r.current)
         notifyScheduled(r.event, r.current, payload.symbol, watching)
       }
     } catch (err) {
@@ -983,7 +985,7 @@ export function CalendarApp() {
             if (body.session && body.session !== session) pickDay(body.session)
             if (r?.event?.id) {
               const watching = meta?.watchOnSchedule !== false
-                ? await tryAutoWatch(r.event, r.current, body.session ?? session)
+                ? await tryAutoWatch(r.event, r.current)
                 : false
               setSelected({ id: `event:${r.event.id}`, kind: watching ? 'watching' : 'planned', at: Date.now() })
               notifyScheduled(r.event, r.current, body.symbol, watching)

@@ -66,6 +66,14 @@ describe('adding', () => {
   })
 })
 
+describe('starting price', () => {
+  it('with no live price (weekend), the alert starts at the previous close from the day plan', () => {
+    const weekend = { ...day, feed: { symbols: [{ symbol: 'SPY', lastPrice: null }] }, plan: { predictions: [{ symbol: 'SPY', staticLevels: { prevClose: 740.11 } }] } }
+    render(<AddItemModal mode="alert" day={weekend} symbols={['SPY']} onClose={() => {}} />)
+    expect(screen.getByLabelText('Price')).toHaveValue(740.11)
+  })
+})
+
 describe('editing', () => {
   it('Edit opens the form filled in, and Save sends the change to the same item', async () => {
     const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: {} }), { status: 200, headers: { 'content-type': 'application/json' } }))
