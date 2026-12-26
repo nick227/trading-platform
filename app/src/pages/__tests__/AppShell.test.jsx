@@ -194,7 +194,7 @@ describe('CadenceDesk app shell', () => {
     expect(await screen.findByRole('heading', { name: 'Choose your display time zone' })).toBeInTheDocument()
   })
 
-  it('completes 3-step onboarding sending explicit cooldownMinutes: 10', async () => {
+  it('completes 3-step onboarding: time zone, risk style, your stocks', async () => {
     const calls = mockFetch({
       'GET /api/auth/me': () => [{
         id: 'u3',
@@ -212,31 +212,26 @@ describe('CadenceDesk app shell', () => {
 
     renderAt('/onboarding')
     fireEvent.click(await screen.findByRole('button', { name: 'Central (CT)' }))
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to risk caps' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
-    expect(screen.getByText(/Configured session rules: \$100 planned risk per trade, \$250 daily loss limit, up to 3 trades per day, stop after 2 consecutive losses, 10-minute post-loss cooldown/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Save rules' }))
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
 
-    expect(await screen.findByRole('heading', { name: 'Confirm your watchlist' })).toBeInTheDocument()
-    expect(screen.getAllByText('Morning ideas included').length).toBe(10)
-    fireEvent.change(screen.getByLabelText('Add symbol'), { target: { value: 'COIN' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Add' }))
-    expect(screen.getByText('Custom plans only — no morning ideas')).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Your stocks' })).toBeInTheDocument()
+    expect(screen.queryByText('Morning ideas included')).not.toBeInTheDocument()
 
     const riskCall = calls.find((c) => c.key === 'PUT /api/v2/settings/risk')
-    expect(riskCall?.body?.cooldownMinutes).toBe(10)
-    expect(riskCall?.body?.riskPerTradeCents).toBe(10000)
+    expect(riskCall?.body).toEqual({ riskPerTradeCents: 10000, dailyLossLimitCents: 30000, maxTradesPerDay: 3 })
 
-    fireEvent.click(screen.getByRole('button', { name: 'Finish setup' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Skip for now' }))
     expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
-    expect(screen.getByRole('heading', { name: 'Pick your trades' })).toBeInTheDocument()
+    expect(screen.getByRole('heading', { name: 'See today’s suggested trades' })).toBeInTheDocument()
 
-    fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Start now' }))
     expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    expect(within(banner).getByRole('menuitem', { name: 'How it works' })).toHaveAttribute('href', '/welcome')
   })
 
   it('does not redirect dismissed users back to /welcome and keeps /welcome reachable directly', async () => {
@@ -253,7 +248,7 @@ describe('CadenceDesk app shell', () => {
     const { unmount } = renderAt('/schedule')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    expect(within(banner).getByRole('menuitem', { name: 'Manual' })).toHaveAttribute('href', '/welcome')
+    expect(within(banner).getByRole('menuitem', { name: 'How it works' })).toHaveAttribute('href', '/welcome')
     unmount()
 
     renderAt('/welcome')
@@ -325,8 +320,22 @@ describe('CadenceDesk app shell', () => {
     expect(screen.getByText('worker-1')).toBeInTheDocument()
     expect(screen.getByText('Active')).toBeInTheDocument()
     const nav = screen.getByRole('navigation', { name: 'Settings' })
-    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Desk & Trading', 'Account & Access', 'Platform'])
-    expect(within(nav).getByRole('link', { name: 'Risk limits' })).toHaveAttribute('href', '/settings/risk')
+    expect(within(nav).getAllByRole('group').map((g) => g.getAttribute('aria-label'))).toEqual(['Trading', 'Account', 'Platform'])
+    expect(within(nav).getByRole('link', { name: 'Trade size' })).toHaveAttribute('href', '/settings/risk')
+  })
+
+  it('Settings opens inside the workspace: same top bar, month, right rail and Partner', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    mockFetch({
+      'GET /api/auth/me': () => [{ id: 'u1', email: 'a@example.test', role: 'user', emailVerifiedAt: '2026-12-20T00:00:00Z', onboardingCompletedAt: '2026-12-20T00:00:00Z' }],
+    })
+    renderAt('/settings/risk')
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getAllByRole('banner')).toHaveLength(1) // the top bar only: a page title is not a second banner
+    expect(screen.getByRole('navigation', { name: 'View' })).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Calendar' })).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Daily planning' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Open Partner/ })).toBeInTheDocument()
   })
 
   it('signs out cleanly from desk TopBar after login override and routes to /login', async () => {
@@ -405,15 +414,15 @@ describe('CadenceDesk app shell', () => {
     renderAt('/live?view=live&ticker=QQQ')
     const banner = await screen.findByRole('banner')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
-    const manual = await screen.findByRole('menuitem', { name: 'Manual' })
+    const manual = await screen.findByRole('menuitem', { name: 'How it works' })
     fireEvent.click(manual)
     expect(await screen.findByRole('heading', { name: `Welcome to ${BRAND.name}` })).toBeInTheDocument()
-    fireEvent.click(screen.getAllByRole('button', { name: 'Open the desk' })[0])
+    fireEvent.click(screen.getByRole('button', { name: 'Start now' }))
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     window.history.replaceState(null, '', '/')
   })
 
-  it('shows Open desk on public pages when signed in and Live/News links in SettingsLayout', async () => {
+  it('shows Open desk on public pages when signed in and the desk top bar in SettingsLayout', async () => {
     mockFetch({
       'GET /api/auth/me': () => [{
         id: 'u10',
@@ -440,27 +449,13 @@ describe('CadenceDesk app shell', () => {
       'GET /api/billing/summary': () => [{ data: { plan: 'BETA', aiUsage: { spentCents: 0, budgetCents: 2500 } } }],
     })
     renderAt('/settings/billing')
-    expect(await screen.findByRole('link', { name: 'Live' })).toHaveAttribute('href', '/live')
-    expect(screen.getByRole('link', { name: 'News' })).toHaveAttribute('href', '/news')
+    // Settings sit inside the desk: the same top bar with the desk views.
+    const views = await screen.findByRole('navigation', { name: 'View' })
+    expect(within(views).getByRole('button', { name: 'Schedule' })).toBeInTheDocument()
+    expect(within(views).getByRole('button', { name: 'Portfolio' })).toBeInTheDocument()
+    expect(within(views).queryByRole('button', { name: 'Live' })).toBeNull() // reached from a trade now (MP4)
   })
 
-  it('does not attach role="status" to StepRiskCaps summary note', async () => {
-    mockFetch({
-      'GET /api/auth/me': () => [{
-        id: 'u8',
-        email: 'ob@example.test',
-        role: 'user',
-        emailVerifiedAt: '2026-12-20T00:00:00Z',
-        onboardingCompletedAt: null,
-      }],
-      'GET /api/v2/settings': () => [{ data: null }],
-      'PUT /api/v2/settings/preferences': () => [{ data: { ok: true } }],
-    })
-    renderAt('/onboarding')
-    fireEvent.click(await screen.findByRole('button', { name: 'Continue to risk caps' }))
-    const note = await screen.findByText(/Configured session rules:/)
-    expect(note.closest('[role="status"]')).toBeNull()
-  })
 })
 
 describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account', () => {
@@ -484,14 +479,14 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
     const zone = screen.getByRole('combobox', { name: 'Time zone' })
     expect(within(zone).getByRole('option', { name: /Central \(CT\) · America\/Chicago/ })).toBeInTheDocument()
     expect(window.sessionStorage.getItem('cadencedesk.next')).toBe('/live?ticker=SPY')
-    fireEvent.click(screen.getByRole('button', { name: 'Continue to risk caps' }))
-    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
   })
 
   it('the onboarding step is in the URL: /onboarding?step=2 reopens the risk step', async () => {
     mockFetch({ 'GET /api/auth/me': () => [{ ...VERIFIED, onboardingCompletedAt: null }], 'GET /api/v2/settings': () => [{ data: null }] })
     renderAt('/onboarding?step=2')
-    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
   })
 
   it('unverified users keep the deep link on the way to /verify-email', async () => {
@@ -520,7 +515,7 @@ describe('#16 canonical routes, ?next=, onboarding steps, welcome on the account
       'POST /api/auth/welcome/dismiss': () => [{ ok: true, user: { ...VERIFIED, onboardingCompletedAt: '2026-12-22T12:00:00Z', welcomeDismissedAt: '2026-12-22T13:00:00Z' } }],
     })
     renderAt('/welcome?next=%2Fnews%3Fticker%3DQQQ')
-    fireEvent.click((await screen.findAllByRole('button', { name: 'Open the desk' }))[0])
+    fireEvent.click(await screen.findByRole('button', { name: 'Start now' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/welcome/dismiss')).toBe(true))
     expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
   })

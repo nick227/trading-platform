@@ -2,7 +2,7 @@ import { describe, it, expect, vi } from 'vitest'
 import { memoryPrisma } from './support/memoryPrisma.js'
 import { validateSymbol, requestBackfill, backfillDone, capabilitiesFor, tokenBucket, withRetry, adHocSymbol, knownSymbol } from '../../src/v2/symbols.js'
 import { updateWatchlist, loadSettings } from '../../src/v2/settings.js'
-import { generateTray, pastDayMatches } from '../../src/v2/ideaLab.js'
+import { simulationSession } from '../../src/execution/simulation/calendar.js'
 import { classifyFeed, UNIVERSE } from '../../src/v2/feedState.js'
 import { allocate } from '../../../worker/src/v2/streamAllocator.js'
 import { createSnapshotPoller } from '../../../worker/src/v2/snapshotPoller.js'
@@ -84,7 +84,7 @@ describe('L7 ticker expansion — symbols and backfill', () => {
   it('8. a 6th new uncached stock in one Eastern day is refused (BACKFILL_DAILY_LIMIT, 429)', async () => {
     const db = memoryPrisma(); const d = deps()
     await updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'RIVN'], now: NOW, deps: d })
-    await expect(updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'RIVN', 'ARM'], now: NOW, deps: d }))
+    await expect(updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'COIN', 'PLTR', 'HOOD', 'SOFI', 'ARM'], now: NOW, deps: d }))
       .rejects.toMatchObject({ code: 'BACKFILL_DAILY_LIMIT', statusCode: 429 })
     // Cached ones never count, and the next Eastern day resets it.
     await updateWatchlist(db, { userId: 'u1', symbols: ['SPY', 'ARM'], now: new Date('2026-12-22T15:00:00Z'), deps: d })
@@ -120,28 +120,25 @@ describe('L7 ticker expansion — symbols and backfill', () => {
   })
 })
 
-describe('L7 Past Days with less than a year stored', () => {
-  const row = (i, gapZ) => ({ d: `d${String(i).padStart(3, '0')}`, gapZ, orZ: 0.2, pos: 0.5, regime: 'risk_on', outcome: 0.01 })
-  const today = { gapZ: 0, orZ: 0.2, pos: 0.5, regime: 'risk_on' }
-  const hist = (n) => Array.from({ length: n }, (_, i) => row(i, i % 3 === 0 ? 0 : 4))
-
-  it('4. at 45 stored sessions there is no Past Days card', () => {
-    expect(pastDayMatches(hist(45), today).matches).toEqual([])
+describe('L7 stock history', () => {
+  it('4. at 45 stored sessions the history is reported unavailable', () => {
     expect(capabilitiesForSessions(45)).toBe('unavailable')
   })
 
-  it('5. at 140 sessions a card needs ≥ 12 matches and says “partial year, not a forecast”', () => {
-    const open = Date.parse('2026-12-21T14:30:00Z')
-    const bars = Array.from({ length: 20 }, (_, m) => ({ t: new Date(open + m * 60_000).toISOString(), o: 100, h: 100.3, l: 99.9, c: 100 }))
-    const daily = Array.from({ length: 30 }, () => ({ d: 'x', o: 100, h: 101, l: 99, c: 100 }))
-    const ctx = (rows) => ({ session: '2026-12-21', now: new Date(open + 30 * 60_000), today: true, openAt: new Date(open).toISOString(), closeAt: new Date(open + 390 * 60_000).toISOString(),
-      previousSession: '2026-12-18', closeOutMin: 5, riskCents: 10_000, predictions: [], promoted: new Set(), promotedPredictions: new Set(), spyRegimeToday: 'risk_on',
-      symbols: [{ symbol: 'COIN', prevHigh: 200, prevLow: 50, prevClose: 100, typical: 2, bars, live: null, history: { daily, rows } }] })
-    const near = (n, k) => Array.from({ length: n }, (_, i) => ({ ...row(i, i < k ? 0.15 : 6), orZ: 0.2, pos: 0.5 }))
-    const pd = generateTray(ctx(near(140, 13))).cards.find((c) => c.tier === 'past_days')
-    expect(pd.evidence.summary).toBe('13 similar past days out of 140 stored — partial year, not a forecast.')
-    expect(pd.evidence).toMatchObject({ partial: true, storedSessions: 140, matchCount: 13 })
-    expect(generateTray(ctx(near(140, 11))).cards.some((c) => c.tier === 'past_days')).toBe(false)
+  it('5. counts the past sessions a year of bars can be measured on (the lookup the backfill reports)', async () => {
+    const { barsHistory, historySessions } = await import('../../src/v2/symbolHistory.js')
+    const days = []
+    for (let t = Date.parse('2026-01-02T12:00:00Z'); days.length < 60; t += 86_400_000) {
+      const d = new Date(t).toISOString().slice(0, 10)
+      if (simulationSession(d)) days.push(d)
+    }
+    const fetchBars = async ({ timeframe }) => (timeframe === '1Day'
+      ? days.map((d, i) => ({ t: `${d}T05:00:00Z`, o: 100 + i, h: 101 + i, l: 99 + i, c: 100.5 + i }))
+      : days.flatMap((d) => { const open = simulationSession(d).openAt; return [0, 15].map((m) => ({ t: new Date(Date.parse(open) + m * 60_000).toISOString(), o: 1, h: 2, l: 0.5, c: 1.5 })) }))
+    const h = await barsHistory({ symbol: 'TEST', session: '2026-06-01', fetchBars })
+    expect(h).not.toBeNull()
+    expect(h.daily).toHaveLength(60)
+    expect(historySessions(h)).toBe(60 - 21)
   })
 })
 import { pastDaysStatus } from '../../src/v2/symbols.js'

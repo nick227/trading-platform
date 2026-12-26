@@ -1,12 +1,13 @@
 // Calendar block writes (Slice A). Every content change is a new immutable CalendarEventVersion;
 // state changes (watching, paused, skipped) are logged as AlertFire rows (kind armed/paused/skipped, feed 'user').
 import { riskPerTradeFor } from './riskOverride.js'
-import { sizeLong, canEnter } from './risk.js'
+import { sizeLong } from './risk.js'
 import { resolveOrb } from './orbLevels.js'
 import { simulationSession, isSimulationTradingDay, simulationSessionDateAt } from '../execution/simulation/calendar.js'
 import { knownSymbol } from './symbols.js'
 import { loadRiskProfile } from './settings.js'
 import { DeskError } from './deskError.js'
+import { serializedBy } from './serial.js'
 
 export class EventError extends DeskError {
   constructor(message, code, statusCode = 400, reasons = null) { super(message, code, statusCode, { reasons: reasons ?? undefined }); this.reasons = reasons }
@@ -25,14 +26,6 @@ const todaySession = (now) => simulationSessionDateAt(now)
 // watching them would fire at a stale level; refused until a moving trigger exists (needs the full-market VWAP).
 export const MOVING_LEVEL_SETUPS = new Set(['vwap_reclaim'])
 const n = (v) => (v == null || v === '' ? null : Number(v))
-const ctClock = (d) => new Date(d).toLocaleTimeString('en-US', { timeZone: 'America/Chicago', hour: 'numeric', minute: '2-digit' })
-const LIMIT_TEXT = {
-  max_concurrent: () => 'Already watching the maximum number of trades',
-  cooldown: (r) => `Step back after a loss — new watching opens at ${ctClock(r.until)} CT`,
-  daily_loss: () => 'Done for today — you reached your daily loss limit',
-  consecutive_losses: () => 'Done for today — two losses in a row',
-  max_trades: () => 'Done for today — that was your last trade',
-}
 
 async function riskContext(prisma, userId, session) {
   const [profile, day] = await Promise.all([
@@ -60,7 +53,7 @@ async function logState(prisma, event, versionId, kind) {
 }
 
 /** "+ Plan this trade" (or "Skip this idea") from a published idea. One block per idea per user. */
-export async function planFromIdea(prisma, { userId, predictionId, skip = null, overrides = null, now = new Date() }) {
+async function planFromIdeaNow(prisma, { userId, predictionId, skip = null, overrides = null, now = new Date() }) {
   const p = await prisma.setupPrediction.findUnique({ where: { id: predictionId } })
   if (!p) throw new EventError('Idea not found', 'NOT_FOUND', 404)
   if (skip && !SKIP_REASONS.has(skip)) throw new EventError('Pick a reason: news, chop, late or other', 'BAD_REASON')
@@ -75,7 +68,14 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
     tradingSession(targetSession)
     if (targetSession < todaySession(now)) throw new EventError('That day is already over', 'PAST_SESSION')
   }
-  const { riskCents, closeOutMin } = await riskContext(prisma, userId, targetSession)
+  const ctx = await riskContext(prisma, userId, targetSession)
+  const { closeOutMin } = ctx
+  // The amount the user chose on the Trade screen (cockpit lift); otherwise their risk style's amount.
+  const ownRisk = ov?.riskCents
+  if (ownRisk != null && !(Number.isInteger(ownRisk) && ownRisk >= 1_000 && ownRisk <= 5_000_000)) {
+    throw new EventError('Risk must be between $10 and $50,000', 'BAD_RISK', 400)
+  }
+  const riskCents = ownRisk ?? ctx.riskCents
   let window
   if (!skip && hasWindowOv) {
     window = checkWindow(targetSession, ov.windowStartAt ?? p.windowStartAt, ov.windowEndAt ?? p.windowEndAt, now, closeOutMin)
@@ -87,7 +87,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
   let rules = p.rules ?? {}
   if (p.setupId === 'orb' && rules.entry == null && now >= new Date(p.windowStartAt)) {
     const openAt = simulationSession(p.session)?.openAt
-    const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt }) : {}
+    const lv = openAt ? await resolveOrb(prisma, { symbol: p.symbol, session: p.session, openAt, now }) : {}
     if (lv.entry != null && lv.goal != null) rules = lv
   }
   const baseLevels = { entryPrice: n(rules.entry), stopPrice: n(rules.stop), goalPrice: n(rules.goal) }
@@ -137,7 +137,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
       userId, session: targetSession, symbol: p.symbol, kind: 'trade', predictionId: p.id,
       state: skip ? 'skipped' : 'planned', skipReason: skip, title, thesis,
       versions: { create: [{ version: 1, author: 'user', ...levels, windowStartAt: window.start, windowEndAt: window.end,
-        sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : undefined }] },
+        sizedQty: qty, sizingInputs: sizing ? { riskCents, reasons: sizing.reasons } : (ownRisk != null ? { riskCents } : undefined) }] },
     },
     include: { versions: true },
   })
@@ -148,7 +148,7 @@ export async function planFromIdea(prisma, { userId, predictionId, skip = null, 
 }
 
 /** Edit levels/trigger/timing: a new version. A Watching block must be paused first. */
-export async function editBlock(prisma, { userId, eventId, changes, author = 'user', note = null }) {
+async function editBlockNow(prisma, { userId, eventId, changes, author = 'user', note = null }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (ACTIVE.includes(event.state)) throw new EventError('Pause watching before changing this block', 'ACTIVE_BLOCK', 409)
   if (['done', 'cancelled'].includes(event.state)) throw new EventError('This block is finished', 'FINISHED', 409)
@@ -215,7 +215,7 @@ function keepFlags(si) { return si ? { ...(si.practiceOnly ? { practiceOnly: tru
 function pick(o, keys) { const out = {}; for (const k of keys) if (k in o) out[k] = o[k]; return out }
 
 /** Start watching / pause / skip. Arming is allowed without live prices: the checker only fires on LIVE. */
-export async function setState(prisma, { userId, eventId, state, reason = null, now = new Date() }) {
+async function setStateNow(prisma, { userId, eventId, state, reason = null, now = new Date() }) {
   const { event, current } = await loadOwned(prisma, userId, eventId)
   if (!current) throw new EventError('Block has no content yet', 'NO_VERSION', 409)
   const from = event.state
@@ -229,10 +229,7 @@ export async function setState(prisma, { userId, eventId, state, reason = null, 
     if (MOVING_LEVEL_SETUPS.has(setupId)) {
       throw new EventError('Today’s average price moves all day, so watching for it isn’t available yet — keep this plan and check it by hand', 'MOVING_LEVEL', 409)
     }
-    const { profile, day } = await riskContext(prisma, userId, event.session)
-    const activeCount = await prisma.calendarEvent.count({ where: { userId, session: event.session, state: { in: ACTIVE } } })
-    const ok = canEnter({ day, profile, activeCount, now })
-    if (!ok.ok) throw new EventError(LIMIT_TEXT[ok.reason]?.(ok) ?? 'Done for today — no new trades', ok.reason.toUpperCase(), 409)
+    // No daily limits on the user's own planning: watching never blocks (automation keeps its own guard).
   } else if (state === 'planned') {
     if (from !== 'watching') throw new EventError('Only a watching block can be paused', 'BAD_TRANSITION', 409)
   } else if (state === 'unscheduled') {
@@ -361,3 +358,6 @@ export async function cancelBlock(prisma, { userId, eventId }) {
   await logState(prisma, event, current?.id ?? null, 'cancelled')
   return { event: updated, current }
 }
+export const planFromIdea = serializedBy(({ userId, predictionId }) => `plan:${userId}:${predictionId}`, planFromIdeaNow)
+export const editBlock = serializedBy(({ eventId }) => `event:${eventId}`, editBlockNow)
+export const setState = serializedBy(({ eventId }) => `event:${eventId}`, setStateNow)

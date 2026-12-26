@@ -8,7 +8,6 @@ import {
   updateAlertWebhook,
   deleteAlertWebhook,
   sendAlertTest,
-  saveAlertPreferences,
 } from '../api/shellClient.js'
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
@@ -18,11 +17,11 @@ import { usePolling } from '../v2/api.js'
 import { DeskAlertToggles } from './settings/DeskSettingsSections.jsx'
 
 const KIND_LABELS = {
-  trigger: 'Buy price hit',
-  stop: 'Get-out price hit',
-  goal: 'Goal price hit',
-  close_out_warning: '10 min before close-out',
-  close_out: 'Close-out time',
+  trigger: 'Buy condition met',
+  stop: 'Stop price hit',
+  goal: 'Target price hit',
+  close_out_warning: '10 min before sell-by',
+  close_out: 'Sell-by time',
   stale_feed: 'Prices delayed',
 }
 
@@ -86,17 +85,8 @@ export function SettingsAlertsPage() {
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader
-          eyebrow="Settings"
-          title="Alerts"
-          description={`Get buy-price, get-out, goal and close-out alerts when ${BRAND.name} isn't open: on this device, Discord or Telegram.`}
-          containerClassName="cd-stack-2"
-        />
-
-        <div className="cd-note cd-stack-2">
-          <p>Alerts cover plans you are watching and trades you have open. No extra trade ideas are sent.</p>
-          <p>Webhook links and bot tokens are encrypted. Only their last four characters are ever shown.</p>
-        </div>
+        <PageHeader title="Alerts" containerClassName="cd-stack-2"
+          description="When something on your schedule needs you: a trade’s buy condition, its stop, target or sell-by time, a price alert or a reminder." />
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
         {(error || loadError) && (
@@ -115,15 +105,14 @@ export function SettingsAlertsPage() {
           </div>
         )}
 
+        {/* Push only appears once it is set up on the server; until then Discord and Telegram cover it. */}
+        {data?.pushConfigured && (
         <section className="cd-section cd-stack-4" aria-labelledby="push-heading">
           <h2 id="push-heading" className="cd-section-title">Push on this device</h2>
           {support.iosNeedsHomeScreen && (
             <FeedbackNote tone="amber">
               On iPhone, push alerts require adding {BRAND.name} to your Home Screen (Share → Add to Home Screen). For immediate alerts, connect Discord or Telegram below.
             </FeedbackNote>
-          )}
-          {!loading && data && !data.pushConfigured && (
-            <p className="cd-small cd-muted">Push is not switched on for this environment yet. Discord and Telegram work now.</p>
           )}
           {support.supported && data?.pushConfigured && (
             <div className="cd-row-wrap">
@@ -149,19 +138,7 @@ export function SettingsAlertsPage() {
             </ul>
           )}
         </section>
-
-        <section className="cd-section cd-stack-3" aria-labelledby="cooldown-heading">
-          <h2 id="cooldown-heading" className="cd-section-title">After a step-back</h2>
-          <label className="cd-checkbox-row">
-            <input type="checkbox" checked={Boolean(data?.cooldownEnded)} disabled={busy === 'cooldown'}
-              onChange={(e) => {
-                const on = e.target.checked
-                run('cooldown', () => saveAlertPreferences({ cooldownEnded: on }), on ? 'You’ll get an alert when a step-back ends.' : 'Step-back alerts are off.')
-              }} />
-            <span>Tell me when a step-back after a loss ends</span>
-          </label>
-          <p className="cd-small cd-muted">Off by default. Sent to this device and every active Discord or Telegram channel. No alert if the day is locked.</p>
-        </section>
+        )}
 
         <section className="cd-section cd-stack-4" aria-labelledby="webhooks-heading">
           <h2 id="webhooks-heading" className="cd-section-title">Discord and Telegram</h2>
@@ -210,7 +187,7 @@ export function SettingsAlertsPage() {
               <label className="cd-field">
                 <span className="cd-field-label">Webhook URL</span>
                 <input type="url" className="cd-input" required autoComplete="off" placeholder="https://discord.com/api/webhooks/…" value={form.url} onChange={(e) => setForm({ ...form, url: e.target.value })} />
-                <span className="cd-field-hint">Discord → Server Settings → Integrations → Webhooks → Copy Webhook URL.</span>
+                <span className="cd-field-hint">Discord → Server Settings → Integrations → Webhooks → Copy Webhook URL. Stored encrypted.</span>
               </label>
             ) : (
               <>

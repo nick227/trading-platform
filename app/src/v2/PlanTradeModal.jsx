@@ -1,7 +1,6 @@
 // 1-step "+ Schedule trade" modal: Date, Ticker, Entry / Stop / Target (with 1.5R/2R/3R presets),
 // Time window presets, live share & dollar-risk sizing, and honest Reminders / Alpaca / Schwab selector.
 import { useEffect, useMemo, useRef, useState } from 'react'
-import { Link } from 'react-router-dom'
 import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 import { ctMinutes, dollars, longDate, nextTradingDay, zoneLabel } from './format.js'
 import { sizeLong } from './sizing.js'
@@ -86,18 +85,6 @@ function initialValuesFrom(initial, symbols, defaultSymbol) {
       goalPrice: lv.goal != null ? String(Number(lv.goal)) : '',
     }
   }
-  if (initial?.kind === 'card' && initial.card) {
-    const c = initial.card
-    const lv = c.levels ?? {}
-    return {
-      symbol: c.symbol || fallbackSym,
-      title: c.tier === 'tested' ? '' : String(c.headline ?? '').replace(`${c.symbol} · `, '').slice(0, 80),
-      thesis: (c.whyLines ?? []).map((w) => w.text).join(' ').slice(0, 500),
-      entryPrice: lv.entryPrice != null ? String(Number(lv.entryPrice)) : '',
-      stopPrice: lv.stopPrice != null ? String(Number(lv.stopPrice)) : '',
-      goalPrice: lv.goalPrice != null ? String(Number(lv.goalPrice)) : '',
-    }
-  }
   if ((initial?.kind === 'draft' || initial?.kind === 'duplicate') && initial.event) {
     const e = initial.event
     const v = e.current ?? {}
@@ -132,7 +119,7 @@ export function PlanTradeModal({
 }) {
   const kind = initial?.kind ?? null
   const isIdeaMode = initial?.mode === 'idea' && !kind
-  const isSystemFork = kind === 'prediction' || kind === 'card'
+  const isSystemFork = kind === 'prediction'
   const isDraftEdit = kind === 'draft'
   const isDuplicate = kind === 'duplicate'
   const todayStr = day?.today ?? day?.session ?? ''
@@ -141,7 +128,6 @@ export function PlanTradeModal({
   const initialSession = (() => {
     if (isDuplicate && initial.targetSession) return initial.targetSession
     if (kind === 'prediction' && initial.prediction?.session) return initial.prediction.session
-    if (kind === 'card' && initial.card?.session) return initial.card.session
     if (initialStartMin == null && !isDraftEdit && !isIdeaMode && day?.session === todayStr && day && !day.marketOpen && tomorrowStr) {
       return tomorrowStr
     }
@@ -154,9 +140,6 @@ export function PlanTradeModal({
     }
     if (kind === 'prediction' && initial.prediction?.windowStartAt && initial.prediction?.windowEndAt) {
       return { start: isoToClockInput(initial.prediction.windowStartAt), end: isoToClockInput(initial.prediction.windowEndAt) }
-    }
-    if (kind === 'card' && initial.card?.suggestedWindow?.startAt && initial.card?.suggestedWindow?.endAt) {
-      return { start: isoToClockInput(initial.card.suggestedWindow.startAt), end: isoToClockInput(initial.card.suggestedWindow.endAt) }
     }
     if ((isDraftEdit || isDuplicate) && initial.event?.current?.windowStartAt && initial.event?.current?.windowEndAt) {
       return { start: isoToClockInput(initial.event.current.windowStartAt), end: isoToClockInput(initial.event.current.windowEndAt) }
@@ -188,9 +171,7 @@ export function PlanTradeModal({
     else firstInputRef.current?.focus?.()
   }, [initial?.focusLevels])
 
-  const riskCents = initial?.kind === 'card' && initial.card?.practiceOnly
-    ? Math.min(initial.card.riskCapCents ?? 2500, day?.risk?.riskPerTradeCents ?? 10_000)
-    : (day?.risk?.riskPerTradeCents ?? 10_000)
+  const riskCents = day?.risk?.riskPerTradeCents ?? 10_000
   const entry = v.entryPrice === '' ? null : Number(v.entryPrice)
   const stop = v.stopPrice === '' ? null : Number(v.stopPrice)
   const goal = v.goalPrice === '' ? null : Number(v.goalPrice)
@@ -213,17 +194,14 @@ export function PlanTradeModal({
 
   const canSchedule = Boolean(targetSession && targetSession >= todayStr && win.start && win.end && (!sizing || sizing.ok))
   const resolvedSymbol = v.symbol === OTHER ? other.trim().toUpperCase() : (v.symbol || symbols[0] || '')
-  const alpacaConnected = Boolean(day?.broker?.alpaca?.connected ?? (day?.broker?.connected && day?.broker?.provider !== 'schwab'))
-  const schwabConnected = Boolean(day?.broker?.schwab?.connected)
-  const schwabConfigured = Boolean(day?.broker?.schwab?.configured)
   const modalTitle = isIdeaMode
     ? 'Add idea'
     : isSystemFork || isDraftEdit
       ? `${initial?.mode === 'idea' ? 'Edit idea' : 'Edit & schedule'} · ${resolvedSymbol || 'Trade'}`
       : isDuplicate
         ? `Duplicate to ${longDate(targetSession)} · ${resolvedSymbol || 'Trade'}`
-        : `Schedule trade${targetSession ? ` · ${longDate(targetSession)}` : ''}`
-  const saveIdeaLabel = isSystemFork ? 'Save as my idea' : 'Save to Ideas'
+        : `Your own trade${targetSession ? ` · ${longDate(targetSession)}` : ''}`
+  const saveIdeaLabel = isSystemFork ? 'Save as my idea' : 'Save for later'
 
   async function submitSchedule(e) {
     e.preventDefault()
@@ -365,49 +343,6 @@ export function PlanTradeModal({
             <span className="muted tiny plan-tz">{zoneLabel()} · {dollars(riskCents)}/trade</span>
           </div>
 
-          <fieldset className="exec-options" aria-label="When triggered">
-            <legend className="muted tiny">When triggered</legend>
-            <label className="exec-option on">
-              <input type="radio" name="exec-route" value="reminders" checked readOnly />
-              <span>
-                <strong>Reminders only</strong>
-                <small className="muted">Desk, push &amp; webhook alerts + copyable order ticket</small>
-              </span>
-              <span className="badge pill-live">Active</span>
-            </label>
-            <div className="exec-option disabled" aria-disabled="true">
-              <input type="radio" name="exec-route" value="alpaca" disabled aria-label="Route to Alpaca (disabled in beta)" />
-              <span>
-                <strong>Alpaca</strong>
-                <small className="muted">
-                  {alpacaConnected ? 'Fill sync connected · live order routing disabled in beta' : 'Live order routing disabled in beta'}
-                  {' · '}
-                  <Link to="/settings/connections" onClick={onClose}>{alpacaConnected ? 'Manage' : 'Connect paper sync'}</Link>
-                </small>
-              </span>
-              <span className="badge pill-muted">Beta</span>
-            </div>
-            <div className="exec-option disabled" aria-disabled="true">
-              <input type="radio" name="exec-route" value="schwab" disabled aria-label="Route to Schwab (disabled in beta)" />
-              <span>
-                <strong>Charles Schwab</strong>
-                <small className="muted">
-                  {schwabConnected
-                    ? 'Fill sync connected · live order routing disabled in beta'
-                    : schwabConfigured
-                      ? 'Read-only fill sync ready · live order routing disabled in beta'
-                      : 'Commercial OAuth pending · live order routing disabled in beta'}
-                  {(schwabConnected || schwabConfigured) && (
-                    <>
-                      {' · '}
-                      <Link to="/settings/connections" onClick={onClose}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
-                    </>
-                  )}
-                </small>
-              </span>
-              <span className="badge pill-muted">{schwabConnected || schwabConfigured ? 'Beta' : 'Soon'}</span>
-            </div>
-          </fieldset>
 
           {targetSession === todayStr && !isIdeaMode && initial?.mode !== 'idea' && (
             <label className="watch-toggle-row">

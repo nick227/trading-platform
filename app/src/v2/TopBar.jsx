@@ -2,12 +2,13 @@ import { useEffect, useRef, useState } from 'react'
 import { brokerPill } from './brokerSync.js'
 import { Link, useLocation, useNavigate } from 'react-router-dom'
 import { BRAND } from '../config/brand.js'
-import { dollars, FEED_LABEL, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, price } from './format.js'
+import { dollars, FEED_SENTENCE, minutesLabel, zoneLabel, ctTime, price } from './format.js'
 import { useShellAuth } from '../shell/shellAuthContext.js'
 import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
+import { riskStyleOf } from '../../../server/src/v2/riskStyles.js'
 import { CopyButton } from './alerts.jsx'
-import { VIEWS } from './urlState.js'
+import { NAV_VIEWS } from './urlState.js'
 import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
 
 function ageText(ms) {
@@ -15,6 +16,13 @@ function ageText(ms) {
   if (ms < 60_000) return `${Math.round(ms / 1000)}s ago`
   if (ms < 3_600_000) return `${Math.round(ms / 60_000)} min ago`
   return `${Math.round(ms / 3_600_000)} h ago`
+}
+
+/** The top bar's quiet risk line: "Standard · $100 a trade". Nothing here limits trading. */
+export function riskStyleLabel(risk) {
+  if (!risk) return 'Trade size'
+  const style = riskStyleOf(risk)
+  return `${style ? style.label : 'Custom'} · ${dollars(risk.riskPerTradeCents)} a trade`
 }
 
 export function budgetText(risk) {
@@ -27,19 +35,9 @@ export function budgetText(risk) {
   return `${dollars(risk.lossBudgetLeftCents)} left · ${trades}`
 }
 
-/** "Cooldown · watching resumes at 9:02" after a losing exit, or null. */
-export function stepBackText(risk, now) {
-  if (!risk?.cooldownUntil || risk.locked) return null
-  const until = Date.parse(risk.cooldownUntil)
-  if (!(until > Date.parse(now ?? Date.now()))) return null
-  return `Cooldown · watching resumes at ${ctTime(until)}`
-}
-
-const FEED_INLINE_DETAIL = {
-  DELAYED: '· 15s',
-  STALE: '· not watching',
-  NO_FEED: '· not watching',
-}
+const FEED_INLINE_DETAIL = {}
+const usdWhole = (n) => `$${Math.round(n).toLocaleString('en-US')}`
+const MARKET_LABEL = { LIVE: 'Live prices', DELAYED: 'Delayed prices', STALE: 'Prices stale', NO_FEED: 'No prices' }
 
 export function TopBar({
   today,
@@ -94,7 +92,7 @@ export function TopBar({
   }
 
   const risk = today?.risk
-  const feed = today?.feed.overall ?? 'NO_FEED'
+  const feed = today?.feed?.overall ?? 'NO_FEED'
   const closeOut = closeOutText(today?.closeOutTimer)
   const manualFrom = `${location.pathname || '/'}${location.search || ''}`
   const feedDetail = error ? '· not watching' : FEED_INLINE_DETAIL[feed] ?? null
@@ -161,13 +159,6 @@ export function TopBar({
     setStatusOpen((o) => !o)
   }
 
-  function handleToggleRisk() {
-    setMenuOpen(false)
-    setAlertsOpen(false)
-    setStatusOpen(false)
-    setRiskOpen((o) => !o)
-  }
-
   const bPill = brokerPill(today?.broker, today?.now ?? new Date())
   const alpacaConnected = Boolean(today?.broker?.alpaca?.connected ?? (today?.broker?.connected && today?.broker?.provider !== 'schwab'))
   const alpacaAccount = alpacaConnected ? (today?.broker?.alpaca?.account ?? today?.broker?.account ?? null) : null
@@ -176,14 +167,14 @@ export function TopBar({
   const schwabConfigured = Boolean(schwab?.configured)
   const schwabAccount = schwab?.account ?? null
   const isMarketClosed = Boolean(today && !today.marketOpen && !error)
-  const statusShortLabel = error ? 'OFFLINE' : (isMarketClosed ? 'Closed' : FEED_LABEL[feed])
-  const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'Reminders'
+  const statusShortLabel = error ? 'Offline' : (isMarketClosed ? 'Market closed' : MARKET_LABEL[feed])
+  const brokerShort = bPill?.text ? bPill.text.replace(/^Broker:\s*/i, '') : 'No broker'
 
   return (
     <header className="topbar">
       <h1 className="brand">{BRAND.name}</h1>
       <nav className="segmented views" aria-label="View">
-        {VIEWS.map(([k, label]) => (
+        {NAV_VIEWS.map(([k, label]) => (
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
       </nav>
@@ -191,35 +182,9 @@ export function TopBar({
         <button type="button" className="btn ghost small rail-toggle-btn" aria-label="Expand sidebar" title="Show sidebar" onClick={onExpandRail}>Sidebar</button>
       )}
       <div className="spacer" />
-      <div className="topbar-popover-wrap" ref={riskWrapRef}>
-        <button
-          ref={riskBtnRef}
-          type="button"
-          className={`budget budget-btn${risk?.locked ? ' locked' : ''}${riskOpen ? ' on' : ''}`}
-          aria-expanded={riskOpen}
-          aria-controls="topbar-risk-popover"
-          title="View sizing rules and daily limits"
-          onClick={handleToggleRisk}
-        >
-          {budgetText(risk)}
-        </button>
-        {riskOpen && (
-          <section id="topbar-risk-popover" className="topbar-popover risk-popover" aria-label="Risk limits">
-            <div className="alert-drawer-head">
-              <strong>Sizing &amp; daily limits</strong>
-            </div>
-            <dl className="risk-popover-grid tabular-nums">
-              <div><dt>Risk / trade</dt><dd>{risk ? dollars(risk.riskPerTradeCents) : '—'}</dd></div>
-              <div><dt>Daily loss limit</dt><dd>{risk ? dollars(risk.dailyLossLimitCents) : '—'}</dd></div>
-              <div><dt>Max trades</dt><dd>{risk ? `${risk.maxTradesPerDay} / day` : '—'}</dd></div>
-              <div><dt>Close-out</dt><dd>{risk ? `${risk.closeOutMinutesBeforeClose ?? 5} min before bell` : '—'}</dd></div>
-            </dl>
-            <p className="muted tiny alert-empty">Share count is sized automatically from your risk per trade and stop distance.</p>
-            <Link to="/settings/risk" className="btn outline small" onClick={() => setRiskOpen(false)}>Edit risk limits →</Link>
-          </section>
-        )}
-      </div>
-      {stepBackText(risk, today?.now) && <div className="step-back" role="status">{stepBackText(risk, today?.now)}</div>}
+      <Link to="/settings/risk" className="budget budget-btn" title="Your trade size">
+        {riskStyleLabel(risk)}
+      </Link>
       {closeOut && (
         <div className={`closeout-pill closeout-${today.closeOutTimer.level}`}>{closeOut}</div>
       )}
@@ -236,6 +201,7 @@ export function TopBar({
         >
           <span className="dot" aria-hidden="true" />
           <span className="feed-state">{statusShortLabel}</span>
+          {!error && isMarketClosed && <span className="feed-state-short" aria-hidden="true">Closed</span>}
           {!error && !isMarketClosed && feedDetail && <span className="feed-detail">{feedDetail}</span>}
           <span className="feed-sep" aria-hidden="true">·</span>
           <span className="broker-inline">{brokerShort}</span>
@@ -243,7 +209,7 @@ export function TopBar({
         {statusOpen && (
           <section id="topbar-status-drawer" className="topbar-popover broker-drawer status-drawer" aria-label="Feed and broker status">
             <div className="alert-drawer-head">
-              <strong>Live prices · {today?.marketOpen ? FEED_LABEL[feed] : 'Market closed'}</strong>
+              <strong>{today?.marketOpen ? MARKET_LABEL[feed] : 'Market closed'}</strong>
             </div>
             <p className="muted tiny alert-empty">
               {today?.marketOpen
@@ -256,7 +222,7 @@ export function TopBar({
                   <li key={s.symbol}>
                     <span className="sym">{s.symbol}</span>
                     <span className="px">{price(s.lastPrice)}</span>
-                    <span className={`state feed-${s.state}`}>{FEED_LABEL[s.state]}{s.slot === 'polling' ? ' · 15 s' : ''}</span>
+                    <span className={`state feed-${s.state}`}>{MARKET_LABEL[s.state]}{s.slot === 'polling' ? ' · every 15 s' : ''}</span>
                     <span className="age muted small">{ageText(s.ageMs)}</span>
                   </li>
                 ))}
@@ -264,59 +230,39 @@ export function TopBar({
             )}
             <div className="status-drawer-sep" role="separator" />
             <div className="alert-drawer-head">
-              <strong>Execution &amp; reminders</strong>
+              <strong>Broker</strong>
             </div>
+            <p className="muted tiny alert-empty">We never place orders. A connected broker only sends us your buys, sells and positions.</p>
             <ul className="broker-drawer-list">
               <li>
                 <div>
-                  <strong>Reminders</strong>
-                  <span className="muted tiny">Desk, push &amp; webhooks</span>
-                </div>
-                <div className="broker-drawer-right">
-                  <span className="badge pill-live">Active</span>
-                  <Link to="/settings/alerts" className="tiny" onClick={() => setStatusOpen(false)}>Alerts</Link>
-                </div>
-              </li>
-              <li>
-                <div>
-                  <strong>Alpaca</strong>
+                  <strong>Alpaca Paper</strong>
                   <span className="muted tiny">
                     {alpacaConnected
-                      ? today?.broker?.paperRiskIsolated
-                        ? 'Paper practice isolated from real-money limits · Routing disabled'
-                        : `${alpacaAccount?.equity != null ? `Account value $${Math.round(alpacaAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
-                      : 'Paper practice confirmation ready · Routing disabled'}
+                      ? `Practice money${alpacaAccount?.equity != null ? ` · account value ${usdWhole(alpacaAccount.equity)}` : ''}`
+                      : 'Practice money. Not connected.'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
                   {alpacaConnected && onBrokerRefresh && (
                     <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
                   )}
-                  <span className="badge pill-muted">Beta</span>
                   <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{alpacaConnected ? 'Manage' : 'Connect'}</Link>
                 </div>
               </li>
               <li className={schwabConnected || schwabConfigured ? undefined : 'is-disabled'}>
                 <div>
                   <strong>Charles Schwab</strong>
-                  {schwabConnected && schwab?.accountLabel && (
-                    <span className="muted tiny"> · {schwab.accountLabel}</span>
-                  )}
                   <span className="muted tiny">
                     {schwabConnected
-                      ? `${schwabAccount?.equity != null ? `Account value $${Math.round(schwabAccount.equity).toLocaleString('en-US')}` : 'Broker confirmation connected'} · Routing disabled`
-                      : schwabConfigured
-                        ? 'Read-only broker confirmation ready · Routing disabled'
-                        : 'Commercial OAuth pending · Routing disabled'}
+                      ? `Real money${schwab?.accountLabel ? ` · ${schwab.accountLabel}` : ''}${schwabAccount?.equity != null ? ` · account value ${usdWhole(schwabAccount.equity)}` : ''}${schwab?.reconnectWarning ? ' · sign in again soon' : ''}`
+                      : schwabConfigured ? 'Real money. Not connected.' : 'Real money. Not available yet.'}
                   </span>
                 </div>
                 <div className="broker-drawer-right">
                   {schwabConnected && onBrokerRefresh && (
                     <button type="button" className="btn ghost small" onClick={() => onBrokerRefresh()}>Refresh</button>
                   )}
-                  <span className="badge pill-muted">
-                    {schwabConnected ? (schwab?.reconnectWarning ? 'Reconnect' : 'Beta') : schwabConfigured ? 'Beta' : 'Soon'}
-                  </span>
                   {(schwabConnected || schwabConfigured) && (
                     <Link to="/settings/connections" className="tiny" onClick={() => setStatusOpen(false)}>{schwabConnected ? 'Manage' : 'Connect'}</Link>
                   )}
@@ -418,18 +364,18 @@ export function TopBar({
         </button>
         {menuOpen && (
           <div className="topbar-popover account-menu" role="menu" aria-label="Account menu">
-            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Risk limits</Link>
-            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Desk settings</Link>
+            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Trade size</Link>
+            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Daily plan</Link>
             <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
             <div className="menu-sep" role="separator" />
             <Link to="/settings/account" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Account</Link>
-            <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Connections</Link>
+            <Link to="/settings/connections" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Broker</Link>
             <Link to="/settings/billing" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Billing</Link>
             {isAdminUser(user) && (
               <Link to="/admin" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Admin</Link>
             )}
             <div className="menu-sep" role="separator" />
-            <Link to="/welcome" state={{ from: manualFrom }} role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Manual</Link>
+            <Link to="/welcome" state={{ from: manualFrom }} role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>How it works</Link>
             <button type="button" role="menuitem" className="menu-item menu-danger" onClick={handleLogout}>Sign out</button>
           </div>
         )}

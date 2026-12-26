@@ -11,35 +11,12 @@ import {
 import { usePageTitle, useShellQuery } from '../shell/useShellHelpers.js'
 import { PageHeader, StatusBadge, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
-import { SyncFeedHealthCard } from './settings/SyncFeedHealthCard.jsx'
-import './settings/SyncFeedHealthCard.css'
 
 const SCHWAB_PROVIDER = {
   id: 'schwab',
   name: 'Charles Schwab',
-  note: 'Read-only fill, position, and stop-order sync via OAuth. Refresh tokens expire every 7 days and require a quick reconnect.',
+  note: 'Real-money account. Read only: we import your buys, sells and positions. Schwab asks you to sign in again every 7 days.',
 }
-
-const COMING_LATER_PROVIDERS = [
-  {
-    id: 'tradier',
-    name: 'Tradier Partner OAuth',
-    note: 'Isolated real-time US equity quotes. Requires an active, funded Tradier account.',
-    allowSync: false,
-  },
-  {
-    id: 'alpaca',
-    name: 'Alpaca OAuth',
-    note: 'Isolated live quotes. Alpaca allows one active data stream per account.',
-    allowSync: false,
-  },
-  {
-    id: 'snaptrade',
-    name: 'SnapTrade (20+ retail brokers)',
-    note: 'Read-only order and fill sync across additional retail brokers.',
-    allowSync: true,
-  },
-]
 
 const ENV_LABEL = { alpaca_paper: 'Paper', alpaca_live: 'Live (read-only, allowlisted)' }
 const SYNC_STATE = {
@@ -78,11 +55,10 @@ function AlpacaKeySync({ connections, environments, busyId, onSync, onRevoke, on
     <div className="cd-connection-row cd-stack-3" data-testid="alpaca-key-sync">
       <div className="cd-stack-2">
         <div className="cd-row">
-          <strong>Alpaca (API keys)</strong>
+          <strong>Alpaca Paper</strong>
           <StatusBadge state={conns.length ? 'Connected' : 'Not connected'} tone={conns.length ? 'green' : 'muted'} />
         </div>
-        <p className="cd-small cd-muted">Imports your fills, open positions and stop orders every 15–60 seconds while the market is open, plus one sweep before the open and one after the close. Paper accounts only for now.</p>
-        <p className="cd-small cd-muted">Alpaca keys can also place orders. CadenceDesk only ever reads with them, and stores them encrypted.</p>
+        <p className="cd-small cd-muted">Paper account: practice money, no real orders. We import your buys, sells and positions about once a minute while the market is open. Your keys are stored encrypted and only used to read.</p>
       </div>
       {conns.map((c) => {
         const [label, tone] = SYNC_STATE[c.sync?.status] ?? SYNC_STATE.idle
@@ -342,7 +318,7 @@ export function SettingsConnectionsPage() {
           </div>
           <p className="cd-small cd-muted">{provider.note}</p>
           {!loading && !conn && provider.id === 'schwab' && !enabled && (
-            <p className="cd-small cd-muted">Commercial OAuth credentials pending in this environment.</p>
+            <p className="cd-small cd-muted">Schwab sign-in isn’t available yet.</p>
           )}
           {conn?.accountLabel && !needsAccount && (
             <p className="cd-small">Active account: <strong>{conn.accountLabel}</strong></p>
@@ -385,7 +361,7 @@ export function SettingsConnectionsPage() {
                 Revoke and disconnect
               </button>
             </>
-          ) : (
+          ) : (provider.id !== 'schwab' || enabled) && (
             <button type="button" className="cd-btn cd-btn-secondary cd-btn-sm" disabled={busyId === provider.id} onClick={() => onConnect(provider.id)}>
               Connect
             </button>
@@ -398,17 +374,8 @@ export function SettingsConnectionsPage() {
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader
-          eyebrow="Settings"
-          title="Connections"
-          description="Optional per-user brokerage connections for read-only fill sync and stop monitoring."
-          containerClassName="cd-stack-2"
-        />
-
-        <div className="cd-note cd-stack-2">
-          <p>Read-only access in version 1. CadenceDesk places, modifies and cancels no orders.</p>
-          <p>We never see or store your broker password. OAuth tokens are encrypted at rest and isolated to your account.</p>
-        </div>
+        <PageHeader title="Broker" containerClassName="cd-stack-2"
+          description="Connect a broker so your buys and sells appear on the desk without typing them in. We never place, change or cancel orders." />
 
         <FeedbackNote tone="green" role="status">{message}</FeedbackNote>
         {(error || loadError) && (
@@ -420,21 +387,11 @@ export function SettingsConnectionsPage() {
           </div>
         )}
 
-        <SyncFeedHealthCard health={data?.health} loading={loading} />
-
-        <section className="cd-section cd-stack-2" aria-labelledby="sync-heading">
-          <h2 id="sync-heading" className="cd-section-title">Broker connections (read-only fill sync)</h2>
-          {renderProvider(SCHWAB_PROVIDER, true)}
+        <section className="cd-stack-2" aria-label="Brokers">
           {!loading && data && <AlpacaKeySync connections={connections} environments={keyEnvironments} busyId={busyId} onSync={onSync} onRevoke={onRevoke}
             onConnected={(res) => (res?.connections ? setData(res) : reload())} setError={setError} setMessage={setMessage} />}
+          {renderProvider(SCHWAB_PROVIDER, true)}
         </section>
-
-        <details className="cd-section cd-stack-2">
-          <summary className="cd-section-title">Coming later — live quotes &amp; additional brokers</summary>
-          <div className="cd-stack-2">
-            {COMING_LATER_PROVIDERS.map((p) => renderProvider(p, p.allowSync))}
-          </div>
-        </details>
       </div>
     </SettingsLayout>
   )

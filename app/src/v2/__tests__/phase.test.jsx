@@ -2,7 +2,6 @@ import { describe, it, expect, vi, afterEach } from 'vitest'
 import { render, screen, fireEvent, act } from '@testing-library/react'
 import { phaseOf, nextStep, chaseCheck, openHeat, nextEarnings } from '../phase.js'
 import { liveChartModel, niceTicks, spreadPills } from '../liveChart.js'
-import { TradeSection, WIDEN_PAUSE_S } from '../TradeSection.jsx'
 
 afterEach(() => { vi.useRealTimers(); vi.restoreAllMocks() })
 
@@ -39,7 +38,10 @@ describe('open heat and earnings', () => {
   })
   it('finds the next earnings date, or says it could not check', () => {
     expect(nextEarnings({ session: '2026-12-21', earnings: null }, 'NVDA')).toBeNull()
-    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [] } }, 'NVDA')).toEqual({ date: null })
+    // "None" only up to the last date the calendar covers, and never from a calendar more than a week old.
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [] } }, 'NVDA')).toBeNull()
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [], windowTo: '2027-03-21', fetchedAt: '2026-12-21T11:00:00Z' } }, 'NVDA')).toEqual({ date: null, through: '2027-03-21' })
+    expect(nextEarnings({ session: '2026-12-21', earnings: { items: [], windowTo: '2027-03-21', fetchedAt: '2026-12-01T11:00:00Z' } }, 'NVDA')).toBeNull()
     expect(nextEarnings({ session: '2026-12-21', earnings: { items: [{ symbol: 'NVDA', date: '2026-12-24' }] } }, 'NVDA')).toEqual({ date: '2026-12-24', days: 3 })
   })
 })
@@ -69,172 +71,9 @@ describe('live chart model', () => {
   })
 })
 
-describe('trade guardrails', () => {
-  const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 100.4 } }
-  const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {} }
-
-  it('shows the chase line next to Copy order', () => {
-    render(<TradeSection event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }} input={input} day={day} actions={{}} />)
-    expect(screen.getByRole('note')).toHaveTextContent('Price is $0.40 past your planned entry. Entering here cuts reward-to-risk from 2.0R to 1.1R.')
-  })
-
-  it('a practice-only Long Shot hides the broker order, but can still record a practice buy', () => {
-    render(<TradeSection event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 25, sizingInputs: { practiceOnly: true, riskCents: 2500 } } }} input={input} day={day} actions={{}} />)
-    expect(screen.queryByRole('button', { name: 'Copy order' })).toBeNull()
-    expect(screen.getByText(/Practice only — Long Shot ideas stay off your broker\./)).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Log buy fill' })).toBeInTheDocument()
-  })
-
-  it('moves to break-even at once, but pauses 10 seconds before widening', async () => {
-    vi.useFakeTimers()
-    const moveStop = vi.fn(async () => {})
-    const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
-    render(<TradeSection event={event} input={input} day={day} actions={{ moveStop }} />)
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Break-even $100.00' })) })
-    expect(moveStop).toHaveBeenLastCalledWith('e1', { stopPrice: 100 })
-    fireEvent.change(screen.getByLabelText('Move stop to'), { target: { value: '98.50' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
-    const dialog = screen.getByRole('alertdialog')
-    expect(dialog).toHaveTextContent('puts $150 at stake (now $100)')
-    const confirm = screen.getByRole('button', { name: 'Widen to $98.50' })
-    expect(confirm).toBeDisabled()
-    for (let i = 0; i < WIDEN_PAUSE_S; i += 1) await act(async () => { vi.advanceTimersByTime(1000) })
-    expect(confirm).toBeEnabled()
-    await act(async () => { fireEvent.click(confirm) })
-    expect(moveStop).toHaveBeenLastCalledWith('e1', { stopPrice: 98.5, confirmWiden: true })
-  })
-
-  it('shows a daily lock / cooldown warning banner above Copy order', () => {
-    const { rerender } = render(
-      <TradeSection
-        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
-        input={input}
-        day={{ ...day, risk: { locked: true, lockReason: 'daily_loss' } }}
-        actions={{}}
-      />
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent('Done for today — loss budget used')
-    expect(screen.getByRole('button', { name: 'Copy order' })).toHaveClass('ghost')
-
-    rerender(
-      <TradeSection
-        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
-        input={input}
-        day={{ ...day, now: '2026-12-21T15:00:00Z', risk: { locked: false, cooldownUntil: '2026-12-21T15:05:00Z' } }}
-        actions={{}}
-      />
-    )
-    expect(screen.getByRole('alert')).toHaveTextContent('Cooldown · watching resumes at 9:05')
-  })
-
-  it('says locked in instead of $0 at stake when lowering a winning stop', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
-    render(<TradeSection event={event} input={{ ...input, stop: 104 }} day={day} actions={{ moveStop: vi.fn() }} />)
-    fireEvent.change(screen.getByLabelText('Move stop to'), { target: { value: '101' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
-    expect(screen.getByRole('alertdialog')).toHaveTextContent('keeps $100 locked in (now $400 locked in)')
-  })
-
-  it('refreshes FillForm when plan version changes and supports Use live quick-fill', () => {
-    const { rerender } = render(
-      <TradeSection
-        event={{ id: 'e1', kind: 'trade', state: 'planned', fills: [], current: { id: 'v1', sizedQty: 100 } }}
-        input={input}
-        day={day}
-        actions={{}}
-      />
-    )
-    expect(screen.getByLabelText('Entry price')).toHaveValue('100.00')
-    expect(screen.getByLabelText('Shares')).toHaveValue('100')
-
-    rerender(
-      <TradeSection
-        event={{ id: 'e1', kind: 'trade', state: 'planned', fills: [], current: { id: 'v2', sizedQty: 50 } }}
-        input={{ ...input, entry: 101.25, live: { state: 'LIVE', price: 101.5 } }}
-        day={day}
-        actions={{}}
-      />
-    )
-    expect(screen.getByLabelText('Entry price')).toHaveValue('101.25')
-    expect(screen.getByLabelText('Shares')).toHaveValue('50')
-    fireEvent.click(screen.getByRole('button', { name: 'Use live $101.50' }))
-    expect(screen.getByLabelText('Entry price')).toHaveValue('101.50')
-  })
-
-  it('MoveStop alertdialog focuses Keep, closes on Escape, and restores focus to input', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
-    render(<TradeSection event={event} input={input} day={day} actions={{ moveStop: vi.fn() }} />)
-    const stopInput = screen.getByLabelText('Move stop to')
-    fireEvent.change(stopInput, { target: { value: '98.50' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Move' }))
-    const keepBtn = screen.getByRole('button', { name: 'Keep $99.00' })
-    expect(keepBtn).toHaveFocus()
-    fireEvent.keyDown(screen.getByRole('alertdialog'), { key: 'Escape' })
-    expect(screen.queryByRole('alertdialog')).toBeNull()
-    expect(screen.getByLabelText('Move stop to')).toHaveFocus()
-  })
-})
-
-describe('held risk bar', () => {
-  it('shows what is locked in once the get-out is at or above the buy', async () => {
-    const { RiskRewardBar } = await import('../DecisionSheet.jsx')
-    const { container } = render(<RiskRewardBar entry={612} stop={612.5} goal={618} riskCents={10000} held={{ buy: 612.1, qty: 33 }} />)
-    expect(container.textContent).toContain('+$13.20 locked in at $612.50')
-    expect(container.textContent).toContain('Bought at $612.10 · 33 shares')
-  })
-
-  it('shows R-multiple on planned RiskRewardBar', async () => {
-    const { RiskRewardBar } = await import('../DecisionSheet.jsx')
-    const { container } = render(<RiskRewardBar entry={100} stop={99} goal={102} riskCents={10000} />)
-    expect(container.textContent).toContain('Buy at $100.00 · 100 shares · 2.0R')
-  })
-})
-
 describe('Report #5 safety & honest failures', () => {
   const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 100.4 } }
   const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {} }
-
-  it('renders promoted non-note cautions above Copy order', () => {
-    const cautions = [
-      { key: 'earnings', source: 'earnings', level: 'high', text: 'Earnings tomorrow' },
-      { key: 'tight_stop', source: 'bars', level: 'watch', text: 'Stop is tight' },
-    ]
-    render(
-      <TradeSection
-        event={{ id: 'e1', kind: 'trade', state: 'watching', fills: [], current: { sizedQty: 100 } }}
-        input={input}
-        day={day}
-        actions={{}}
-        cautions={cautions}
-      />
-    )
-    const banner = screen.getByRole('list', { name: 'Cautions before ordering' })
-    expect(banner).toHaveTextContent('Earnings tomorrow')
-    expect(banner).toHaveTextContent('Stop is tight')
-    const copyBtn = screen.getByRole('button', { name: 'Copy order' })
-    expect(banner.compareDocumentPosition(copyBtn) & window.Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-  })
-
-  it('renames Undo last entry to Undo buy/sale fill with inline two-step confirm', async () => {
-    const undoFill = vi.fn(async () => {})
-    const buyEvent = { id: 'e1', kind: 'trade', state: 'in_trade', fills: [{ side: 'buy', price: 100, qty: 100, filledAt: '2026-12-21T14:50:00Z' }], current: { sizedQty: 100 } }
-    const { rerender } = render(<TradeSection event={buyEvent} input={input} day={day} actions={{ undoFill }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo buy fill' }))
-    expect(screen.getByRole('group', { name: 'Confirm undo buy fill' })).toHaveTextContent('Remove last buy fill (100 at $100.00)?')
-    fireEvent.click(screen.getByRole('button', { name: 'Keep' }))
-    expect(undoFill).not.toHaveBeenCalled()
-
-    const sellEvent = {
-      ...buyEvent,
-      state: 'done',
-      fills: [...buyEvent.fills, { side: 'sell', price: 102, qty: 100, filledAt: '2026-12-21T15:00:00Z' }],
-    }
-    rerender(<TradeSection event={sellEvent} input={input} day={day} actions={{ undoFill }} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Undo sale fill' }))
-    expect(screen.getByRole('group', { name: 'Confirm undo sale fill' })).toHaveTextContent('Remove last sale fill (100 at $102.00)?')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Remove fill' })) })
-    expect(undoFill).toHaveBeenCalledWith('e1')
-  })
 
   it('CopyButton shows honest failure message when clipboard write fails', async () => {
     const { CopyButton } = await import('../alerts.jsx')
@@ -252,49 +91,14 @@ describe('Report #5 safety & honest failures', () => {
     }
   })
 
-  it('DecisionSheet confirms Pause watching near trigger and explains disabled Save changes', async () => {
-    const { DecisionSheet } = await import('../DecisionSheet.jsx')
-    const setState = vi.fn(async () => {})
-    const nearDay = {
-      ...day,
-      marketOpen: true,
-      feed: { symbols: [{ symbol: 'NVDA', state: 'LIVE', lastPrice: 99.8 }] },
-    }
-    const watchingEvent = {
-      id: 'e1',
-      symbol: 'NVDA',
-      kind: 'trade',
-      state: 'watching',
-      windowStartAt: '2026-12-21T14:35:00Z',
-      windowEndAt: '2026-12-21T16:30:00Z',
-      fills: [],
-      current: {
-        id: 'v1',
-        entryPrice: '100.00',
-        stopPrice: '99.00',
-        goalPrice: '102.00',
-        windowStartAt: '2026-12-21T14:35:00Z',
-        windowEndAt: '2026-12-21T16:30:00Z',
-        sizedQty: 100,
-        author: 'user',
-        version: 1,
-      },
-    }
-    const { unmount } = render(<DecisionSheet day={nearDay} event={watchingEvent} actions={{ setState }} showChart={false} showReview={false} />)
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    expect(screen.getByRole('group', { name: 'Confirm pause watching' })).toHaveTextContent('NVDA is near your entry ($99.80). Pause watching?')
-    fireEvent.click(screen.getByRole('button', { name: 'Keep watching' }))
-    expect(setState).not.toHaveBeenCalled()
-    fireEvent.click(screen.getByRole('button', { name: 'Pause' }))
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Pause' })) })
-    expect(setState).toHaveBeenCalledWith('e1', 'planned')
-    unmount()
+})
 
-    const plannedEvent = { ...watchingEvent, state: 'planned' }
-    render(<DecisionSheet day={nearDay} event={plannedEvent} actions={{ edit: vi.fn() }} showChart={false} showReview={false} />)
-    fireEvent.change(screen.getByLabelText('Stop'), { target: { value: '105' } })
-    const saveBtn = screen.getByRole('button', { name: 'Save changes' })
-    expect(saveBtn).toBeDisabled()
-    expect(screen.getByText('Stop must be below entry')).toBeInTheDocument()
+describe('noPlanText', () => {
+  const cal = { openAt: '2026-12-28T14:30:00Z', closeAt: '2026-12-28T21:00:00Z' }
+  it('is true to when it is read', async () => {
+    const { noPlanText } = await import('../phase.js')
+    expect(noPlanText({ session: '2026-12-29', today: '2026-12-28', calendar: cal })).toBe('Suggestions for this day arrive after the previous day’s close.')
+    expect(noPlanText({ session: '2026-12-28', today: '2026-12-28', now: '2026-12-28T13:00:00Z', calendar: cal })).toBe('Today’s suggestions arrive before the open.')
+    expect(noPlanText({ session: '2026-12-28', today: '2026-12-28', now: '2026-12-28T16:00:00Z', calendar: cal })).toBe('Today’s suggestions didn’t arrive.')
   })
 })

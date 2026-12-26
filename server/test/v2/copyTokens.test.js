@@ -7,7 +7,7 @@ describe('copyTokens', () => {
   it('is the only setup-name table (explain re-exports it) and uses typographic apostrophes', () => {
     expect(FROM_EXPLAIN).toBe(SETUP_NAMES)
     for (const name of Object.values(SETUP_NAMES)) expect(name).not.toContain("'")
-    expect(setupName('pd_reclaim')).toBe('Back Above Yesterday’s High')
+    expect(setupName('pd_reclaim')).toBe('Back Above Previous Day’s High')
     expect(setupName('nope')).toBe('Idea')
   })
   it('labels every source the brief and the why-rows emit; unknown keys never leak', () => {

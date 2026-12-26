@@ -3,10 +3,10 @@
 // Every change here writes its rows and then calls the ledger's settle() (ledger.js), which brings the block's
 // state, the session's RiskDayState and its metric facts in line with the fills.
 import { EventError } from './events.js'
-import { blockOpenRiskCents, canAddExposure } from './risk.js'
 import { positionOf, trackedFills } from './position.js'
-import { settle, loadExposure } from './ledger.js'
+import { settle, settleBlocks, settleSession } from './ledger.js'
 import { groupBy } from './group.js'
+import { serializedBy } from './serial.js'
 
 export const CHECK_INS = new Set(['followed', 'late', 'moved_stop', 'other'])
 const MAX_PRICE_DRIFT = 0.25 // a price more than 25% from the plan's buy price is almost certainly a typo
@@ -43,6 +43,8 @@ const brokerSide = (fills, side) => fills.some((f) => f.source === 'broker' && !
 async function ownedEvent(prisma, userId, eventId) {
   const e = await prisma.calendarEvent.findUnique({ where: { id: eventId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
   if (!e || e.userId !== userId) throw new EventError('Block not found', 'NOT_FOUND', 404)
+  // A practice block's trades are simulated (practice.js); a real fill would mix two records of one plan.
+  if (e.versions[0]?.mode === 'practice') throw new EventError('This is a practice plan: the simulator records its trades. Stop practicing it before recording a real one.', 'PRACTICE_BLOCK', 409)
   return { event: e, current: e.versions[0] ?? null }
 }
 
@@ -50,7 +52,7 @@ async function ownedEvent(prisma, userId, eventId) {
  * Record a fill from the user's broker. A buy is recorded even when the day is locked or in its step-back:
  * the trade happened, and hiding it would make every limit wrong. The limits gate Start watching instead.
  */
-export async function recordFill(prisma, { userId, eventId, side, price, qty = null, at = null, now = new Date() }) {
+async function recordFillNow(prisma, { userId, eventId, side, price, qty = null, at = null, now = new Date() }) {
   const { event, current } = await ownedEvent(prisma, userId, eventId)
   if (event.kind !== 'trade' || !current) throw new EventError('Only a planned trade can have fills', 'NOT_A_TRADE', 409)
   if (!['buy', 'sell'].includes(side)) throw new EventError('Say whether you bought or sold', 'BAD_SIDE')
@@ -75,6 +77,8 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
       if (event.state !== 'in_trade') throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
     } else if (!['planned', 'watching', 'done'].includes(event.state)) throw new EventError('This block can’t take a buy now', 'BAD_TRANSITION', 409)
     q = qty == null ? (pos ? Math.max(0, (current.sizedQty ?? 0) - pos.qty) : current.sizedQty) : Number(qty)
+    // A repeated "I bought" (double click, retried request) for a buy already recorded in full.
+    if (pos && qty == null && q === 0) throw new EventError('This buy is already recorded', 'ALREADY_RECORDED', 409)
     if (pos && Number.isInteger(q) && pos.qty + q > (current.sizedQty ?? 0)) {
       const riskCents = Number(current.sizingInputs?.riskCents ?? 0)
       throw new EventError(`That would make ${pos.qty + q} shares — more than the plan’s ${current.sizedQty}${riskCents ? ` (${dollars(riskCents)} risk)` : ''}`, 'OVER_PLAN', 409)
@@ -87,13 +91,21 @@ export async function recordFill(prisma, { userId, eventId, side, price, qty = n
   }
   if (!Number.isInteger(q) || q <= 0) throw new EventError('Enter how many shares', 'BAD_QTY')
   const fill = await prisma.tradeFill.create({ data: { userId, eventId, session: event.session, side, price: p, qty: q, filledAt } })
-  await prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } })
-  const { states, day } = await settle(prisma, { userId, session: event.session, eventIds: [eventId] })
-  return { fill, state: states[eventId], day }
+  // The block's state follows its fills first, so nothing after this (the activity log, the day's totals) can leave a
+  // bought trade looking like it is still waiting to buy.
+  // The fill is saved; everything below is derived. If a step fails the request still succeeds (a retry would be
+  // refused as a repeat), the day view derives the state from fills anyway, and the next settle catches up.
+  const bestEffort = async (label, fn) => {
+    try { return await fn() } catch (err) { console.warn?.({ eventId, err: String(err?.message ?? err) }, label); return null }
+  }
+  const states = await bestEffort('v2_fill_settle_failed', () => settleBlocks(prisma, userId, [eventId]))
+  await bestEffort('v2_fill_log_failed', () => prisma.alertFire.create({ data: { eventId, versionId: current.id, kind: side === 'buy' ? 'filled_buy' : 'filled_sell', price: p, feed: 'user', firedAt: filledAt } }))
+  const settled = await bestEffort('v2_fill_session_settle_failed', () => settleSession(prisma, { userId, session: event.session }))
+  return { fill, state: states?.[eventId] ?? null, day: settled?.day ?? null }
 }
 
 /** Removes the block's latest fill (a typo) and rebuilds the day. */
-export async function undoLastFill(prisma, { userId, eventId }) {
+async function undoLastFillNow(prisma, { userId, eventId }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
   const fills = await prisma.tradeFill.findMany({ where: { eventId, supersededById: null }, orderBy: { filledAt: 'desc' } })
   const last = fills[0]
@@ -113,32 +125,23 @@ export async function undoLastFill(prisma, { userId, eventId }) {
  * pause) and can't put more at stake than the day's loss budget has left. R keeps the risk planned at the buy
  * (`sizingInputs.riskStop`), so a moved stop never rewrites how big the trade was meant to be.
  */
-export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
+async function moveStopNow(prisma, { userId, eventId, stopPrice, confirmWiden = false }) {
   const { event, current } = await ownedEvent(prisma, userId, eventId)
-  if (event.state !== 'in_trade' || !current) throw new EventError('The get-out can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
+  if (event.state !== 'in_trade' || !current) throw new EventError('The stop can only be moved while you hold the trade', 'NOT_IN_TRADE', 409)
   const stop = Math.round(Number(stopPrice) * 100) / 100
-  if (!Number.isFinite(stop) || stop <= 0) throw new EventError('Enter a get-out price', 'BAD_STOP')
+  if (!Number.isFinite(stop) || stop <= 0) throw new EventError('Enter a stop price', 'BAD_STOP')
   const goal = current.goalPrice == null ? null : Number(current.goalPrice)
-  if (goal != null && stop >= goal) throw new EventError('The get-out has to stay below the goal', 'BAD_STOP')
+  if (goal != null && stop >= goal) throw new EventError('The stop has to stay below the target', 'BAD_STOP')
   // An unplanned broker trade starts with no get-out: the first one set is its planned risk.
   const was = current.stopPrice == null ? null : Number(current.stopPrice)
-  if (stop === was) throw new EventError('That’s already your get-out', 'NO_CHANGE')
+  if (stop === was) throw new EventError('That’s already your stop', 'NO_CHANGE')
   const { open } = tradesFromFills(await prisma.tradeFill.findMany({ where: { eventId, supersededById: null } }))
   if (!open.length) throw new EventError('Record the buy first', 'NOT_IN', 409)
   const lossCents = Math.max(0, cents((open[0].buy - stop) * open[0].qty))
   const widening = was != null && stop < was
   if (widening) {
     if (!confirmWiden) throw new EventError(`Widening puts ${dollars(lossCents)} at stake. Confirm to continue`, 'CONFIRM_WIDEN', 409)
-    // The same question the execution paths ask: realized loss + every open trade's risk + reserved risk must stay
-    // within the daily limit. This trade's risk at its current get-out is already counted; the widen adds the rest.
-    const { events, budget } = await loadExposure(prisma, { userId, session: event.session })
-    const block = events.find((e) => e.id === eventId)
-    const atStakeNow = block ? blockOpenRiskCents(block) : 0
-    const added = block ? blockOpenRiskCents(block, { stopPrice: stop }) - atStakeNow : lossCents
-    if (!canAddExposure(budget, added).ok) {
-      const left = budget.exposureHeadroomCents + atStakeNow
-      throw new EventError(`That would put ${dollars(lossCents)} at stake, more than the ${dollars(left)} left in today’s loss budget`, 'OVER_BUDGET', 409)
-    }
+    // Since the cockpit lift the daily budget never blocks the user's own stop; the confirmation above is enough.
   }
   const riskStop = Number(current.sizingInputs?.riskStop ?? was ?? stop)
   const next = await prisma.calendarEventVersion.create({
@@ -161,7 +164,7 @@ export async function moveStop(prisma, { userId, eventId, stopPrice, confirmWide
 export const NOTE_MAX = 140
 
 /** "Was the plan followed?" after the exit, with an optional one-line note. Answering again replaces it. */
-export async function checkIn(prisma, { userId, eventId, answer, note = null, now = new Date() }) {
+async function checkInNow(prisma, { userId, eventId, answer, note = null, now = new Date() }) {
   const { event } = await ownedEvent(prisma, userId, eventId)
   if (!CHECK_INS.has(answer)) throw new EventError('Pick an answer', 'BAD_ANSWER')
   const text = note == null ? null : String(note).replace(/\s+/g, ' ').trim()
@@ -173,3 +176,7 @@ export async function checkIn(prisma, { userId, eventId, answer, note = null, no
   await settle(prisma, { userId, session: event.session, eventIds: [event.id] }) // adherence
   return updated
 }
+export const recordFill = serializedBy(({ eventId }) => `event:${eventId}`, recordFillNow)
+export const undoLastFill = serializedBy(({ eventId }) => `event:${eventId}`, undoLastFillNow)
+export const moveStop = serializedBy(({ eventId }) => `event:${eventId}`, moveStopNow)
+export const checkIn = serializedBy(({ eventId }) => `event:${eventId}`, checkInNow)

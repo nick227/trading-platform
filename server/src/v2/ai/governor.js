@@ -15,7 +15,7 @@ export function deskGovernor({ prisma, env = process.env, now = () => new Date()
   const period = () => now().toISOString().slice(0, 7)
 
   function assertEnabled() {
-    if (env.V2_AI_ENABLED !== 'true') throw Object.assign(new Error('Ask AI is off'), { code: 'AI_OFF', statusCode: 403 })
+    if (env.V2_AI_ENABLED !== 'true') throw Object.assign(new Error('Partner AI is off.'), { code: 'AI_OFF', statusCode: 403 })
     if (!rates()) throw Object.assign(new Error(`No price is configured for ${model}`), { code: 'NO_PRICE', statusCode: 503 })
   }
 
@@ -37,10 +37,10 @@ export function deskGovernor({ prisma, env = process.env, now = () => new Date()
     await prisma.$transaction(async (tx) => {
       await tx.aiUsageCall.create({ data: { id, botId: BOT_ID, userId, cycleId: jobKey, period: p, jobKey, model, status: 'reserved', reservedCents: reserveCents } })
       if (!(await bump(tx, bucketId(p), p, budgetCents))) {
-        throw Object.assign(new Error('This month’s Ask AI budget is used up'), { code: 'BUDGET', statusCode: 429 })
+        throw Object.assign(new Error('Partner AI has reached this month’s limit.'), { code: 'BUDGET', statusCode: 429 })
       }
       if (!(await bump(tx, userBucketId(p, userId), p, userBudgetCents))) {
-        throw Object.assign(new Error('Your Ask AI budget for this month is used up'), { code: 'USER_BUDGET', statusCode: 429 })
+        throw Object.assign(new Error('You have used this month’s Partner AI questions.'), { code: 'USER_BUDGET', statusCode: 429 })
       }
     })
     return { id, period: p, userId, reservedCents: reserveCents }

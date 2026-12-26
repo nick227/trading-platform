@@ -94,11 +94,11 @@ const formatSyncAge = (iso, nowIso) => {
   return `${d} ${d === 1 ? 'day' : 'days'} ago`
 }
 
-// Account type labels — strictly distinct from verification (Self-logged is NOT an account type).
+// Account type labels — strictly distinct from verification (Recorded by you is NOT an account type).
 const ENV_TAB_LABEL = {
   live: 'Real money',
   paper: 'Paper practice',
-  unspecified: 'Not set',
+  unspecified: 'No account',
 }
 
 const PROVIDER_LABEL = {
@@ -128,7 +128,7 @@ function practiceHistoryNote(verifyFilter) {
     return 'Showing completed trades you recorded yourself.'
   }
   if (verifyFilter === 'partially_confirmed') {
-    return 'Showing completed trades with both brokerage-confirmed and self-logged activity.'
+    return 'Showing completed trades that mix broker-matched and recorded activity.'
   }
   return 'Showing completed trades from your paper practice account and any trades you recorded yourself.'
 }
@@ -446,7 +446,7 @@ export function PortfolioView({
       ['all', 'All'],
       ['confirmed', 'Confirmed'],
       ...(hasPartialPositions ? [['partially_confirmed', 'Partially confirmed']] : []),
-      ['self_logged', 'Self-logged'],
+      ['self_logged', 'Recorded by you'],
     ]
 
     return (
@@ -480,8 +480,7 @@ export function PortfolioView({
 
         {!brokerConnected && (
           <p className="muted small portfolio-hint">
-            You have not connected a brokerage account yet, so this page only shows positions you recorded yourself.{' '}
-            <Link to="/settings/connections">Connect a brokerage account</Link> to update balances and confirm completed trades automatically.
+            Showing the trades you recorded. <Link to="/settings/connections">Connect a broker</Link> to fill this in automatically.
           </p>
         )}
 
@@ -534,8 +533,8 @@ export function PortfolioView({
 
           {positions.length === 0 ? (
             <div className="card empty-table-card">
-              <p>You do not have any open positions right now.</p>
-              <p className="muted small">Scheduled reminders stay on your calendar and only appear here after you record a purchase or your brokerage confirms one.</p>
+              <p>No open positions.</p>
+              <p className="muted small">A trade shows here after you record a buy.</p>
               <Link to="/schedule" className="btn outline small empty-table-action">Go to Schedule</Link>
             </div>
           ) : (
@@ -626,8 +625,20 @@ export function PortfolioView({
       ['all', 'All'],
       ['confirmed', 'Confirmed'],
       ...(hasPartial ? [['partially_confirmed', 'Partially confirmed']] : []),
-      ['self_logged', 'Self-logged'],
+      ['self_logged', 'Recorded by you'],
     ]
+    // With no completed trades at all, filters have nothing to narrow: show one plain line instead.
+    const filtered = verifyFilter !== 'all' || datePreset !== 'all' || Boolean(symbolFilter)
+    if (items.length === 0 && !filtered && !(summary?.closedTrades > 0)) {
+      return (
+        <div className="portfolio-body">
+          <div className="card empty-table-card">
+            <p>No completed trades yet.</p>
+            <p className="muted small">A trade shows here after you sell all its shares.</p>
+          </div>
+        </div>
+      )
+    }
 
     return (
       <div className="portfolio-body">
@@ -649,6 +660,14 @@ export function PortfolioView({
             </strong>
           </div>
         </div>
+
+        {summary?.adherence?.rated > 0 && (
+          <p className="history-adherence small" aria-label="Followed the plan">
+            <strong>Followed the plan in {summary.adherence.followed} of {summary.adherence.rated} checked-in trades.</strong>
+            {!mixed && summary.adherence.followedPnlCents != null && <> {formatExactSignedCents(summary.adherence.followedPnlCents)} when followed.</>}
+            {!mixed && summary.adherence.brokePnlCents != null && <> {formatExactSignedCents(summary.adherence.brokePnlCents)} when not.</>}
+          </p>
+        )}
 
         {mixed && (
           <p className="muted small portfolio-hint">
@@ -731,8 +750,7 @@ export function PortfolioView({
 
         {items.length === 0 ? (
           <div className="card empty-table-card">
-            <p>No completed trades match your current filters.</p>
-            <p className="muted small">A trade appears here once all shares have been closed. Reminders you never traded stay separate on your schedule.</p>
+            <p>No completed trades match these filters.</p>
           </div>
         ) : (
           <div className="table-wrap">
@@ -830,7 +848,7 @@ export function PortfolioView({
     <section className="panel portfolio-view" aria-label={subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}>
       <div className="panel-head portfolio-head">
         <div className="portfolio-head-left">
-          <h2 className="sr-only">{subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}</h2>
+          <h2>Portfolio</h2>
           <div className="seg small" role="tablist" aria-label="Portfolio sections">
             {SUB_TABS.map(([k, label]) => (
               <button
@@ -845,11 +863,6 @@ export function PortfolioView({
               </button>
             ))}
           </div>
-          <p className="muted small portfolio-subcopy">
-            {subTab === 'portfolio'
-              ? 'View your current open positions and connected brokerage balances. Select any row to inspect details.'
-              : 'Review completed trades where all shares have been closed. Select any row to inspect the full review.'}
-          </p>
         </div>
         <EnvSwitcher
           availableEnvironments={activeAvailableEnvs}

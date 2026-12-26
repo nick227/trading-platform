@@ -1,5 +1,5 @@
 // The desk's event messages for the Partner feed: missing stop, loss lock, Schwab sign-in, end of day. (Today's
-// money and trades left are the pinned budget card, rendered by the app from the day it polls: deskTemplates.budgetCardMessage.)
+// (The pinned budget card was removed in the cockpit lift: nothing limits the number of trades.)
 // No new trigger: each one comes from state the desk already keeps, the same state the alerts and banners use.
 //   stop_guard        BrokerPosition.alertedAt — set by the guard step (brokers/guard.js) that writes the push alert
 //   loss_lock         RiskDayState.lockedAt / lockReason — written by the ledger
@@ -53,9 +53,7 @@ export function deskEvents(state) {
     out.push({ dedupeKey: `stop_guard:${session}:${p.brokerConnectionId}:${p.symbol}`, templateKey: 'stop_guard', session, createdAt: new Date(p.alertedAt),
       params: { connectionId: p.brokerConnectionId, symbol: p.symbol } })
   }
-  if (day?.lockedAt) {
-    out.push({ dedupeKey: `loss_lock:${session}`, templateKey: 'loss_lock', session, createdAt: new Date(day.lockedAt), params: {} })
-  }
+  // No loss-lock card since the cockpit lift: the desk never locks the user's own trading.
   if (isToday) {
     for (const c of schwab) {
       if (!schwabState(c, now).due) continue

@@ -88,10 +88,10 @@ describe('Track 1: actionable entry alert toasts', () => {
       ticket: 'BUY 100 SPY LIMIT $600.30',
     })
     expect(triggerToast.actions).toEqual([
-      { label: 'Log fill', kind: 'log_fill', symbol: 'SPY', eventId: 'e1', primary: true },
+      { label: 'I bought', kind: 'log_fill', symbol: 'SPY', eventId: 'e1', primary: true },
       { label: 'Skip this trade', kind: 'skip_trade', symbol: 'SPY', eventId: 'e1', primary: false },
     ])
-    expect(triggerToast.hint).toBe('Place the order at your broker, then select Log fill.')
+    expect(triggerToast.hint).toBe('Place the order at your broker, then select I bought.')
     expect(triggerToast.ticket).toBe('BUY 100 SPY LIMIT $600.30')
 
     const stopToast = adaptWorkerAlert({ id: 'a2', kind: 'stop', symbol: 'SPY', eventId: 'e1', sentence: 'Stop hit' })
@@ -118,7 +118,7 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
     vi.restoreAllMocks()
   })
 
-  it('routes Log fill from a trigger toast to /live with Your trade focused, and Skip posts skipped state', async () => {
+  it('routes I bought from a trigger toast to /live with the Trade screen’s buy form open, and Skip posts skipped state', async () => {
     const watchingEv = {
       id: 'e1',
       symbol: 'SPY',
@@ -147,16 +147,16 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
     })
     render(<App />)
     await screen.findByText('SPY hit $600.05 — your buy price')
-    expect(screen.getByText('Place the order at your broker, then select Log fill.')).toBeInTheDocument()
+    expect(screen.getByText('Place the order at your broker, then select I bought.')).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Copy order' })).toBeInTheDocument()
 
-    // Click Log fill -> jumps to /live?ticker=SPY and opens the trade fill form.
-    fireEvent.click(screen.getByRole('button', { name: 'Log fill' }))
+    // I bought -> jumps to /live?ticker=SPY and opens the Trade screen on its buy form.
+    fireEvent.click(screen.getByRole('button', { name: 'I bought' }))
     await waitFor(() => expect(window.location.pathname).toBe('/live'))
     expect(window.location.search).toContain('ticker=SPY')
-    const trade = await screen.findByRole('region', { name: 'Your trade' })
-    expect(within(trade).getByRole('textbox', { name: 'Entry price' })).toBeInTheDocument()
-    expect(within(trade).getByRole('button', { name: 'Log buy fill' })).toBeInTheDocument()
+    const trade = await screen.findByRole('region', { name: 'SPY trade' })
+    expect(within(trade).getByRole('textbox', { name: 'Buy price' })).toBeInTheDocument()
+    expect(within(trade).getByRole('button', { name: 'Save buy' })).toBeInTheDocument()
 
     // Trigger a second alert and click Skip -> posts state='skipped' and dismisses toast.
     alerts = [{
@@ -169,54 +169,11 @@ describe('Track 1: CalendarApp alert actions & full-loop Sample Day', () => {
       sentence: 'SPY crossed $600.10 again',
       ticket: 'BUY 100 SPY LIMIT $600.30',
     }]
-    await vi.advanceTimersByTimeAsync(2_100)
+    await vi.advanceTimersByTimeAsync(5_100) // one alert poll (5 s while the market is open)
     const secondToast = (await screen.findByText('SPY crossed $600.10 again')).closest('[data-toast-id]')
     fireEvent.click(within(secondToast).getByRole('button', { name: 'Skip this trade' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/v2/events/e1/state' && c.body?.state === 'skipped')).toBe(true))
     expect(screen.queryByText('SPY crossed $600.10 again')).toBeNull()
   })
 
-  it('runs a full interactive Sample Day loop (Alert → Live synthetic chart → Log fill → Close → Review) with zero mutations', async () => {
-    const calls = mockApi()
-    render(<App />)
-    const startHere = await screen.findByRole('region', { name: 'Start here' })
-    fireEvent.click(within(startHere).getByRole('button', { name: 'Try a sample day' }))
-
-    // Simulated NVDA entry alert toast fires on entry to Sample Day.
-    expect(await screen.findByText('NVDA hit $141.75 — your planned entry')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Copy order' })).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Skip this trade' })).toBeInTheDocument()
-
-    // Click Log fill -> switches to /live?ticker=NVDA with synthetic candles and ZERO chart/backdrop API calls.
-    fireEvent.click(screen.getByRole('button', { name: 'Log fill' }))
-    const live = await screen.findByRole('region', { name: 'Live' })
-    expect(within(live).getByRole('heading', { name: 'NVDA' })).toBeInTheDocument()
-    expect(await within(live).findByRole('img', { name: /NVDA price chart/ })).toBeInTheDocument()
-    expect(calls.some((c) => c.path === '/api/v2/chart')).toBe(false)
-    expect(calls.some((c) => c.path === '/api/v2/market-context')).toBe(false)
-
-    // Log buy fill on NVDA in-memory -> becomes In trade with zero POSTs.
-    const nvdaTrade = await screen.findByRole('region', { name: 'Your trade' })
-    fireEvent.click(within(nvdaTrade).getByRole('button', { name: 'Log buy fill' }))
-    expect(await screen.findByText(/Holding 36 shares at \$141\.72/)).toBeInTheDocument()
-
-    // Switch to SPY (In trade), log exit fill -> becomes Closed, save Review check-in.
-    fireEvent.click(within(live).getByRole('tab', { name: /SPY/ }))
-    const spyTrade = await screen.findByRole('region', { name: 'Your trade' })
-    fireEvent.click(within(spyTrade).getByRole('button', { name: 'Log exit fill' }))
-    const review = await within(live).findByRole('region', { name: 'Review' })
-    fireEvent.click(within(review).getByRole('button', { name: 'Entered late' }))
-    fireEvent.click(within(review).getByRole('button', { name: 'Save' }))
-    expect(await within(review).findByText(/Check-in:/)).toHaveTextContent('Entered late')
-
-    // Zero backend mutations happened during the entire Sample Day loop.
-    expect(calls.some((c) => c.key.startsWith('POST /api/v2/events'))).toBe(false)
-
-    // Simulate alert button replays the toast, and Exit sample cleans it up.
-    fireEvent.click(screen.getByRole('button', { name: 'Simulate alert' }))
-    expect(await screen.findByText('NVDA hit $141.75 — your planned entry')).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Exit sample' }))
-    expect(screen.queryByText('NVDA hit $141.75 — your planned entry')).toBeNull()
-    expect(screen.queryByText('Sample data')).toBeNull()
-  })
 })

@@ -1,3 +1,4 @@
+import { lazy, Suspense } from 'react'
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from 'react-router-dom'
 import { AuthProvider } from './v2/auth.jsx'
 import { ShellAuthProvider } from './shell/shellAuth.jsx'
@@ -19,11 +20,14 @@ import { SettingsAccountPage } from './pages/SettingsAccountPage.jsx'
 import { SettingsBillingPage } from './pages/SettingsBillingPage.jsx'
 import { SettingsConnectionsPage } from './pages/SettingsConnectionsPage.jsx'
 import { SettingsAlertsPage } from './pages/SettingsAlertsPage.jsx'
-import { AdminPage } from './pages/AdminPage.jsx'
 import { DeskRoute } from './pages/DeskRoute.jsx'
 import { SettingsRiskPage } from './pages/SettingsRiskPage.jsx'
 import { SettingsDeskPage } from './pages/SettingsDeskPage.jsx'
-import { MemberProfilePage } from './pages/MemberProfilePage.jsx'
+
+// Rarely opened screens load on first visit instead of with every page.
+const AdminPage = lazy(() => import('./pages/AdminPage.jsx').then((m) => ({ default: m.AdminPage })))
+const MemberProfilePage = lazy(() => import('./pages/MemberProfilePage.jsx').then((m) => ({ default: m.MemberProfilePage })))
+const loading = <p className="muted" style={{ padding: 24 }}>Loading…</p>
 import { NotFoundPage } from './pages/NotFoundPage.jsx'
 
 function RootLoading() {
@@ -61,7 +65,7 @@ export function AppRoutes() {
         <Route key={path} path={path} element={<Navigate to="/" replace />} />
       ))}
       <Route path="/request-access" element={<Navigate to="/signup" replace />} />
-      <Route path="/profiles/:handle" element={<MemberProfilePage />} />
+      <Route path="/profiles/:handle" element={<Suspense fallback={loading}><MemberProfilePage /></Suspense>} />
 
       {/* Auth & onboarding */}
       <Route path="/signup" element={<SignupPage />} />
@@ -86,108 +90,21 @@ export function AppRoutes() {
         }
       />
 
-      {/* Core v2 desk routes */}
-      <Route
-        path="/schedule"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/live"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/portfolio"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/explore"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/news"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-
-      {/* Settings */}
-      <Route path="/settings" element={<Navigate to="/settings/risk" replace />} />
-      <Route
-        path="/settings/risk"
-        element={
-          <RequireVerified>
-            <SettingsRiskPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/desk"
-        element={
-          <RequireVerified>
-            <SettingsDeskPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/account"
-        element={
-          <RequireVerified>
-            <SettingsAccountPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/billing"
-        element={
-          <RequireVerified>
-            <SettingsBillingPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/connections"
-        element={
-          <RequireVerified>
-            <SettingsConnectionsPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/alerts"
-        element={
-          <RequireVerified>
-            <SettingsAlertsPage />
-          </RequireVerified>
-        }
-      />
-
-      {/* Admin */}
-      <Route
-        path="/admin"
-        element={
-          <RequireAdmin>
-            <AdminPage />
-          </RequireAdmin>
-        }
-      />
+      {/* One workspace (Morning Plan): the top bar, month, day summary, right rail and Partner stay mounted; each
+          child route only names what fills the centre. Desk views need onboarding; Settings only a verified email. */}
+      <Route element={<RequireVerified><DeskRoute /></RequireVerified>}>
+        {['/schedule', '/live', '/portfolio', '/explore', '/news'].map((path) => (
+          <Route key={path} path={path} element={<RequireOnboarded>{null}</RequireOnboarded>} />
+        ))}
+        <Route path="/settings" element={<Navigate to="/settings/risk" replace />} />
+        <Route path="/settings/risk" element={<SettingsRiskPage />} />
+        <Route path="/settings/desk" element={<SettingsDeskPage />} />
+        <Route path="/settings/account" element={<SettingsAccountPage />} />
+        <Route path="/settings/billing" element={<SettingsBillingPage />} />
+        <Route path="/settings/connections" element={<SettingsConnectionsPage />} />
+        <Route path="/settings/alerts" element={<SettingsAlertsPage />} />
+        <Route path="/admin" element={<RequireAdmin><Suspense fallback={loading}><AdminPage /></Suspense></RequireAdmin>} />
+      </Route>
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

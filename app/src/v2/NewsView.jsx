@@ -2,7 +2,7 @@
 // active one), with upcoming earnings dates and a measured market backdrop beside it. Headlines are listed, not
 // judged. Each one can jump to Live for its ticker; a headline touching a scheduled ticker gets a quiet
 // "Triage with AI" chip that sends it to the docked rail (never expands it).
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { usePolling } from './api.js'
 import { price, ctTime, formatWhen, zoneLabel, minutesLabel } from './format.js'
 import { Gloss } from './Gloss.jsx'
@@ -81,7 +81,7 @@ function Releases({ backdrop }) {
               ))}
             </ul>
           )}
-      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual ${minutesLabel(780)} ${zoneLabel()} statement. Options expiration is the third Friday.</p>
+      <p className="muted tiny">From the BLS and Federal Reserve calendars{macro?.coveredUntil ? `, published through ${macro.coveredUntil.slice(0, 4)}` : ''}. Fed times are the usual {minutesLabel(780)} {zoneLabel()} statement. Options expiration is the third Friday.</p>
     </section>
   )
 }
@@ -115,7 +115,9 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
   const sym = scope === 'all' ? 'ALL' : ticker
   const news = usePolling(sym ? '/v2/news' : null, { symbol: sym, hours }, 5 * 60_000)
   const backdrop = usePolling(day?.session ? '/v2/backdrop' : null, { session: day?.session }, 0)
-  const usage = usePolling('/v2/ai/usage', {}, 60_000)
+  const [aiPoll, setAiPoll] = useState(false)
+  const usage = usePolling('/v2/ai/usage', {}, aiPoll ? 60_000 : 0) // AI off: one read, no polling
+  useEffect(() => { setAiPoll(Boolean(usage.data?.enabled)) }, [usage.data?.enabled])
   const aiOn = Boolean(usage.data?.enabled)
   const scheduled = scheduledByTicker(day)
   const openTrades = (day?.session === day?.today ? day?.events ?? [] : []).filter((e) => e.state === 'in_trade')
@@ -123,22 +125,22 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
   return (
     <section className="panel news" aria-label="News">
       <div className="news-toolbar">
-        <div className="seg small" role="group" aria-label="Which headlines">
-          <button type="button" aria-pressed={scope === 'all'} className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All tickers</button>
-          <button type="button" aria-pressed={scope === 'one'} className={scope === 'one' ? 'on' : ''} onClick={() => setScope('one')} disabled={!ticker}>{ticker ?? 'Ticker'}</button>
-        </div>
-        {symbols.length > 0 && onTicker && (
-          <label className="select">
-            <span className="sr-only">Stock</span>
-            <select value={ticker ?? ''} onChange={(e) => { onTicker(e.target.value); setScope('one') }} aria-label="Stock">
-              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-        )}
+        {/* One control: all stocks, or one stock. */}
+        <label className="select">
+          <span className="sr-only">Stock</span>
+          <select
+            value={scope === 'one' && ticker ? ticker : ''}
+            onChange={(e) => { if (e.target.value) { onTicker?.(e.target.value); setScope('one') } else setScope('all') }}
+            aria-label="Stock"
+          >
+            <option value="">All stocks</option>
+            {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
         <div className="seg small" role="group" aria-label="How far back">
           {[24, 48].map((h) => <button key={h} type="button" aria-pressed={hours === h} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{h}h</button>)}
         </div>
-        <span className="muted small">From Alpaca’s news feed. Listed, not judged.</span>
+        <span className="muted small">From Alpaca’s news feed.</span>
         {openTrades.map((e) => (
           <button key={e.id} type="button" className="btn outline small open-trade-pill" onClick={() => onOpenLive(e.symbol)}>
             Open: {e.symbol}{e.current?.stopPrice != null ? ` · stop $${Number(e.current.stopPrice).toFixed(2)}` : ''}
@@ -171,7 +173,7 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
                         {n.summary && <p className="muted small">{n.summary}</p>}
                         <div className="news-actions">
                           {tags.slice(0, 3).map((s) => (
-                            <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} in Live</button>
+                            <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} chart</button>
                           ))}
                           {hit && aiOn && (
                             <button type="button" className="ai-chip" onClick={() => onTriage({ symbol: hit, eventId: scheduled.get(hit).eventId, headline: n.headline })}>Triage with AI</button>

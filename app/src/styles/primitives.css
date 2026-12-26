@@ -355,3 +355,39 @@
   padding: var(--space-3) 0;
   border-bottom: var(--border-1) solid var(--border-hairline);
 }
+
+/* Symbol search (cockpit lift): autocomplete used by onboarding and the desk. */
+.symbol-search { position: relative; width: 100%; }
+.symbol-search-list {
+  position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px);
+  margin: 0; padding: 4px 0; list-style: none; max-height: 320px; overflow-y: auto;
+  background: var(--bg-surface); border: var(--border-1) solid var(--border-strong); border-radius: var(--radius-md);
+}
+.symbol-search-list li { display: flex; gap: 12px; align-items: baseline; padding: 8px 12px; cursor: pointer; color: var(--text-primary); }
+.symbol-search-list li.on { background: var(--bg-subtle); }
+.symbol-search-list li strong { min-width: 56px; }
+.symbol-search-name { color: var(--text-muted); font-size: 0.875rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.symbol-search-list li.symbol-search-empty { cursor: default; color: var(--text-muted); font-size: 0.875rem; }
+
+/* Risk style cards (onboarding + settings). */
+.risk-style-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; }
+@media (max-width: 560px) { .risk-style-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.risk-style-card {
+  display: flex; flex-direction: column; gap: 6px; text-align: left; padding: 16px; cursor: pointer;
+  background: var(--bg-surface); color: var(--text-primary);
+  border: var(--border-1) solid var(--border-hairline); border-radius: var(--radius-md);
+}
+.risk-style-card:hover { border-color: var(--border-strong); }
+.risk-style-card[aria-checked='true'] { border-color: var(--accent-green); box-shadow: inset 0 0 0 1px var(--accent-green); }
+.risk-style-card strong { font-size: 1rem; }
+.risk-style-card .risk-style-amount { font-size: 1.25rem; font-weight: 600; font-variant-numeric: tabular-nums; }
+.risk-style-card .risk-style-line { color: var(--text-muted); font-size: 0.8125rem; }
+
+/* Your stocks (onboarding). */
+.stock-list { display: flex; flex-direction: column; border-top: var(--border-1) solid var(--border-hairline); }
+.stock-list-row { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 10px 0; border-bottom: var(--border-1) solid var(--border-hairline); }
+.stock-list-row .stock-list-name { color: var(--text-muted); font-size: 0.875rem; flex: 1; }
+.onboard-card { padding: 16px; border: var(--border-1) solid var(--border-hairline); border-radius: var(--radius-md); background: var(--bg-surface); }
+
+.cd-fieldset { border: 0; margin: 0; padding: 0; min-width: 0; }
+.cd-wrap { flex-wrap: wrap; }

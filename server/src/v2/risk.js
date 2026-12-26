@@ -2,6 +2,7 @@
 // the worker and the web app (preview only). Long-only in v1.
 import { positionOf, openRiskCents } from './position.js'
 
+// maxTradesPerDay now means "trades suggested per day" (riskStyles.js); nothing enforces it.
 export const RISK_DEFAULTS = Object.freeze({
   startingCashCents: 2_500_000, riskPerTradeCents: 10_000, dailyLossLimitCents: 25_000, maxTradesPerDay: 3,
   maxConsecutiveLosses: 2, maxConcurrentPositions: 3, slippageBps: 2, autoFlattenAtCt: '14:55',
@@ -49,13 +50,12 @@ export function sizeLong({ entry, stop, goal = null, riskCents, buyingPowerCents
     notionalCents: Math.round(qty * e * 100), reasons }
 }
 
-/** May a new trade start watching? Planning is always allowed; watching respects the day's lock. */
-export function canEnter({ day, profile, activeCount = 0, now = new Date() }) {
-  const p = effectiveRiskProfile(profile)
-  if (day?.lockedAt) return { ok: false, reason: day.lockReason ?? 'locked' }
-  if (day?.cooldownUntil && new Date(now) < new Date(day.cooldownUntil)) return { ok: false, reason: 'cooldown', until: new Date(day.cooldownUntil) }
-  if ((day?.tradesTaken ?? 0) >= p.maxTradesPerDay) return { ok: false, reason: 'max_trades' }
-  if (activeCount >= p.maxConcurrentPositions) return { ok: false, reason: 'max_concurrent' }
+/**
+ * May a new trade start watching? Always, since the cockpit lift (2026-12-25): the daily budget, trade count, losses in
+ * a row and step-back time guide sizing and suggestions but never block the user's own trades. Kept as the one place
+ * to add a block again (an automated agent's own rules, for example).
+ */
+export function canEnter() {
   return { ok: true, reason: null }
 }
 
@@ -134,7 +134,7 @@ export function canAddExposure(budget, addCents) {
 const usd = (c) => `$${Math.round(c / 100).toLocaleString('en-US')}`
 
 /**
- * The two pre-placement warnings, projected for an action that adds risk. Neither blocks; canEnter() still does.
+ * The two pre-placement warnings, projected for an action that adds risk. Neither blocks.
  * addPlannedCents: placing / editing a planned block. addWatchingCents: Start watching (moves planned → watching).
  */
 export function budgetWarnings(b, { addPlannedCents = 0, addWatchingCents = 0, movingFromPlanned = false, plannedWindows = null } = {}) {

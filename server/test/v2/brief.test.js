@@ -44,24 +44,24 @@ describe('Case against (measured, deterministic)', () => {
     const by = Object.fromEntries(c.map((x) => [x.key, x.text]))
     expect(by.goal_stretch).toBe('The goal needs a $4.80 rise after buying — 66% of NVDA’s typical day ($7.28 high-to-low over 20 sessions).')
     expect(by.extended_entry).toBe('The buy price is $3.70 above Friday’s close — 51% of a typical day already used.')
-    expect(by.tight_stop).toBe('The get-out is only $0.80 below the buy — 11% of a typical day, so ordinary wiggles can reach it.')
+    expect(by.tight_stop).toBe('The stop is only $0.80 below the buy — 11% of a typical day, so ordinary wiggles can reach it.')
     expect(by.gap).toMatch(/^NVDA opened \$4\.20 above Friday’s close \(58% of a typical day\)/)
     expect(CAUTION_RULES.goalStretch).toBe(0.6)
   })
 
-  it('reads your limits, and only for trades not yet taken', () => {
-    expect(keys(day({ risk: { ...RISK, tradesLeft: 1 } }))).toContain('last_trade')
-    expect(keys(day({ risk: { ...RISK, lossBudgetLeftCents: 5_000 } }))[0]).toBe('budget_thin')
-    expect(keys(day({ risk: { ...RISK, tradesLeft: 0 } }))[0]).toBe('no_trades_left')
+  it('never reads hard limits; notes only when a trade goes past the suggested count', () => {
+    expect(keys(day({ risk: { ...RISK, tradesLeft: 0, locked: true, lossBudgetLeftCents: 0 } }))).not.toEqual(expect.arrayContaining(['no_trades_left', 'budget_thin', 'last_trade']))
+    const c = Object.fromEntries(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 } }), { prediction: PD }).map((x) => [x.key, x.text]))
+    expect(c.past_suggested_count).toBe('You have taken 3 trades today; your daily plan suggests 3.')
     const done = { id: 'e1', predictionId: PD.id, symbol: 'NVDA', state: 'done', kind: 'trade', current: { entryPrice: 141.72, stopPrice: 139.9, goalPrice: 145.36, windowStartAt: PD.windowStartAt, windowEndAt: PD.windowEndAt } }
-    expect(caseAgainst(day({ risk: { ...RISK, tradesLeft: 0 }, events: [done] }), { event: done }).map((c) => c.key)).not.toContain('no_trades_left')
+    expect(caseAgainst(day({ risk: { ...RISK, tradesTaken: 3, maxTradesPerDay: 3 }, events: [done] }), { event: done }).map((c) => c.key)).not.toContain('past_suggested_count')
   })
 
   it('reads your own record on this setup and your stop habit', () => {
     const t = (pnlCents, checkIn = 'followed', setupId = 'pd_reclaim') => ({ setupId, pnlCents, checkIn })
     const journal = [t(-9_800), t(-10_100, 'moved_stop'), t(19_000), t(-9_900, 'moved_stop')]
     const c = Object.fromEntries(caseAgainst(day({ journal }), { prediction: PD }).map((x) => [x.key, x.text]))
-    expect(c.journal_losses).toBe('You lost on 3 of your last 4 Back Above Yesterday’s High trades (−$108 in total).')
+    expect(c.journal_losses).toBe('You lost on 3 of your last 4 Back Above Previous Day’s High trades (−$108 in total).')
     expect(c.moved_stops).toBe('You moved your stop on 2 of your last 4 trades — decide now where you’ll get out.')
     expect(keys(day({ journal: journal.slice(0, 2) }))).not.toContain('journal_losses')
   })
@@ -71,7 +71,7 @@ describe('origin and rule', () => {
   it('names where the idea comes from and the exact rule', () => {
     const o = originOf(day(), { prediction: PD })
     expect(o.kind).toBe('alpha_engine')
-    expect(o.text).toBe('Alpha Engine’s practice menu — the same Back Above Yesterday’s High rule on SPY, QQQ and NVDA every day, fixed in advance, published Mon 4:35 AM CT. Not picked because it worked recently.')
+    expect(o.text).toBe('Alpha Engine’s practice menu — the same Back Above Previous Day’s High rule on SPY, QQQ and NVDA every day, fixed in advance, published Mon 4:35 AM CT. Not picked because it worked recently.')
     expect(ruleText(PD)[0]).toBe('Buy if the price trades 1¢ above the previous day’s high ($141.72 + 1¢) between 9 AM and 1:30 PM CT.')
     expect(originOf(day(), { event: { id: 'e', predictionId: null, current: {} } }).kind).toBe('user')
   })

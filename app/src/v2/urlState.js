@@ -6,6 +6,9 @@ import { useLocation, useNavigate } from 'react-router-dom'
 
 export const VIEWS = Object.freeze([['schedule', 'Schedule'], ['live', 'Live'], ['portfolio', 'Portfolio'], ['explore', 'Explore'], ['news', 'News']])
 export const DESK_VIEWS = Object.freeze(VIEWS.map(([id]) => id))
+// The top bar (MP4): Live and News are no longer destinations. Their views stay reachable from a trade
+// (Open chart, All news) with a way back, so no capability is lost.
+export const NAV_VIEWS = Object.freeze(VIEWS.filter(([id]) => !['live', 'news'].includes(id)))
 
 const VALID_FOCUS = new Set(['trade', 'review', 'why', 'money', 'window', 'status'])
 
@@ -19,7 +22,9 @@ export function readUrl(pathname = '/', search = '') {
   const q = new URLSearchParams(search)
   const asked = q.get('view')
   const base = viewOfPath(pathname)
-  const view = DESK_VIEWS.includes(asked) && (!base || base === 'schedule') ? asked : (base ?? 'schedule')
+  // Settings and Admin are centre views of the same workspace, not separate pages.
+  const view = /^\/(settings|admin)(\/|$)/.test(pathname) ? 'settings'
+    : DESK_VIEWS.includes(asked) && (!base || base === 'schedule') ? asked : (base ?? 'schedule')
   const t = (q.get('ticker') ?? '').toUpperCase()
   const d = q.get('day') ?? ''
   const f = (q.get('focus') ?? '').toLowerCase()

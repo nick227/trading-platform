@@ -2,7 +2,6 @@
 // price pills for the plan (Goal · Buy · Get out), yesterday's high/low, the opening range and the last price.
 import { useEffect, useRef, useState } from 'react'
 import { liveChartModel, PAD } from './liveChart.js'
-import { smoothPath } from './expectedPath.js'
 import { minutesLabel, ctMinutes, price, zoneLabel } from './format.js'
 
 function useSize(ref) {
@@ -33,10 +32,10 @@ function Pill({ p, width, padRight }) {
   )
 }
 
-export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, showPath = false, lastPrice = null, fills = [], loading = false, error = null }) {
+export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, lastPrice = null, fills = [], loading = false, error = null }) {
   const wrap = useRef(null)
   const { width, height } = useSize(wrap)
-  const m = liveChartModel({ chart, plan, width, height, minutes, nowMs, showPath, lastPrice, fills })
+  const m = liveChartModel({ chart, plan, width, height, minutes, nowMs, lastPrice, fills })
   const empty = !m || m.empty
   const describe = chart ? `${chart.symbol} price chart${plan ? `, with Target ${price(plan.goal)}, Entry ${price(plan.entry)}, Stop ${price(plan.stop)}` : ''}` : 'Price chart'
   return (
@@ -73,12 +72,6 @@ export function LiveChart({ chart, plan = null, minutes = null, nowMs = null, sh
           {m.pills.filter((p) => p.kind === 'last').map((p) => (
             <line key="l-last" className="last-line" x1={PAD.left} x2={m.width - m.padRight} y1={p.y} y2={p.y} />
           ))}
-          {m.path && (
-            <g className="expected-path">
-              <path d={smoothPath(m.path.main.map((p) => [m.x(p.t), m.y(p.p)]))} className="main" />
-              <path d={smoothPath(m.path.fail.map((p) => [m.x(p.t), m.y(p.p)]))} className="fail" />
-            </g>
-          )}
           {m.fills.map((f) => (
             <g key={`${f.side}${f.t}`} className={`fill-mark fill-${f.side}`}>
               <title>{f.side === 'buy' ? 'You bought' : 'You sold'} at {price(f.price)}</title>

@@ -158,7 +158,7 @@ describe('ExploreView (MR 7A)', () => {
     render(<Harness />)
 
     expect(screen.getByRole('heading', { name: 'Explore' })).toBeInTheDocument()
-    expect(screen.getByText(/compare two data series, or find relationships/i)).toBeInTheDocument()
+    expect(screen.getByText(/compare two series, or find relationships/i)).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Import data' })).toBeInTheDocument()
     expect(await screen.findByRole('heading', { name: 'Energy sector ETF' })).toBeInTheDocument()
     expect(screen.getByRole('button', { name: 'Find relationships' })).toBeInTheDocument()
@@ -338,14 +338,14 @@ describe('ExploreView (MR 7A)', () => {
     mockResearchFetch({
       'GET /api/research/datasets': () => [{
         error: 'Research service unavailable',
-        service: { mode: 'proxy', worker: 'offline', message: 'The local Research API is unreachable.' },
+        service: { mode: 'proxy', worker: 'offline', message: 'Research is offline right now.' },
       }, 503],
       'GET /api/research/examples': () => [EXAMPLES_RESPONSE],
       'GET /api/research/examples/wti_xle_v2': () => [{ id: 'wti_xle_v2', title: 'WTI crude oil and the energy sector ETF', result: WTI_XLE_SUPPORTED }],
     })
     render(<Harness />)
 
-    expect(await screen.findByRole('status')).toHaveTextContent('The local Research API is unreachable.')
+    expect(await screen.findByRole('status')).toHaveTextContent('Research is offline right now.')
     fireEvent.click(await screen.findByRole('button', { name: 'Do crude oil prices and energy stocks move together?' }))
     expect(await screen.findByRole('heading', { name: 'WTI crude oil price and Energy sector ETF' })).toBeInTheDocument()
     expect(screen.getByText('Historically supported')).toBeInTheDocument()

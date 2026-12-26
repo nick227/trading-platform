@@ -34,7 +34,7 @@ export const LIFECYCLE_LABEL = Object.freeze({
 })
 
 export const VERIFICATION_LABEL = Object.freeze({
-  [VERIFICATION.SELF_LOGGED]: 'Self-logged',
+  [VERIFICATION.SELF_LOGGED]: 'Recorded by you',
   [VERIFICATION.PARTIALLY_CONFIRMED]: 'Partially confirmed',
   [VERIFICATION.CONFIRMED]: 'Confirmed',
 })

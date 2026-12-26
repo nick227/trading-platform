@@ -1,18 +1,17 @@
 // Partner — the desk's message feed. Docked in the left rail by default; ⤢ widens it (Ctrl/Cmd+Shift+A, Esc docks).
-// Most of it costs no AI call: the welcome, the getting-started checklist (ticked off from account facts) and canned
-// answers come from server/src/v2/deskTemplates.js, and their buttons are declarative (client handler, page, or an AI
-// prompt that only runs on a click). It works with AI off. Ask AI replies are typed cards: the message (each statement tagged with its source), view changes, a Before → After
-// proposal (Preview on grid · Apply · Ignore) and a news/catalyst impact card. Nothing here changes a trade by
-// itself: Apply goes through the server's guardrails and saves a version marked AI-proposed, user-approved.
+// Most of it costs no AI call: issue cards (missing stop, Schwab sign-in, end of day) and the common questions are
+// written in server/src/v2/deskTemplates.js, and their buttons are declarative. With AI off it never says so: the AI
+// buttons are simply absent. Partner AI replies are typed cards: statements tagged with their source, a view change,
+// a Before → After proposal (Preview · Apply · Ignore) and a news impact card. Nothing here changes a trade by itself:
+// Apply goes through the server's checks and saves a version marked AI-proposed, user-approved.
 import { sourceLabel } from '../../../server/src/v2/copyTokens.js'
 import { useEffect, useRef, useState } from 'react'
 import { BRAND } from '../config/brand.js'
 import { usePolling, postV2 } from './api.js'
 import { PROMPTS, QA, allowedActions, matchQuestions } from '../../../server/src/v2/deskTemplates.js'
 import { CopyButton } from './alerts.jsx'
-import { setupName, dollars, ctTime, minutesLabel, hhmmToMinutes, zoneLabel } from './format.js'
+import { setupName, ctTime, zoneLabel } from './format.js'
 import { starterPrompts, selectedIdeaId } from './askAi.js'
-import { liveBudgetCard } from './budgetCard.js'
 
 const STANCE = { take: 'Matches your rules', wait: 'Check caution', skip: 'Conflicts with your rules' }
 const LEVEL = { noise: 'Noise', watch: 'Watch', high_risk: 'High risk' }
@@ -189,21 +188,6 @@ function SystemMessage({ m, enabled, busy, onAction, onPrompt, onDismiss }) {
   )
 }
 
-/** Pinned at the top of the feed: re-rendered from each day refresh, so it changes in place and never piles up. */
-function BudgetCard({ day }) {
-  const card = liveBudgetCard(day)
-  if (!card) return null
-  const status = card.phase === 'pre'
-    ? `Market opens at ${ctTime(day.calendar.openAt)} ${zoneLabel()}`
-    : 'Market open'
-  return (
-    <section className={`ai-card desk-budget desk-budget-${card.tone}`} aria-label="Today’s limits" aria-live="polite">
-      <div className="ai-card-head"><strong>{card.title}</strong><span className="muted tiny">{status}</span></div>
-      <p className="small desk-body">{card.body}</p>
-    </section>
-  )
-}
-
 function labelFor(day, id) {
   const p = day?.plan?.predictions?.find((x) => x.id === id)
   if (p) return `${p.symbol} · ${setupName(p.setupId)}`
@@ -229,8 +213,11 @@ function Turn({ t, day, onPreview, preview, onReload, onChanged, enabled }) {
 }
 
 export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = () => {}, selected = null, activeTicker = null, day = null, session = null, expanded = false, onToggleExpand = () => {}, collapsed = false, onToggleCollapse = null, preview = null, onPreview = () => {}, onChanged = () => {}, request = null }) {
-  const usage = usePolling('/v2/ai/usage', {}, 60_000)
-  const th = usePolling(session ? '/v2/feed' : null, { session }, 60_000)
+  const [aiOn, setAiOn] = useState(false)
+  const usage = usePolling('/v2/ai/usage', {}, aiOn ? 60_000 : 0) // AI off: one read, no polling
+  useEffect(() => { setAiOn(Boolean(usage.data?.enabled)) }, [usage.data?.enabled])
+  // The feed is rebuilt by the person's actions (which reload it) and by the market; closed, it barely changes.
+  const th = usePolling(session ? '/v2/feed' : null, { session }, day?.marketOpen ? 60_000 : 5 * 60_000)
   const [text, setText] = useState('')
   const [sending, setSending] = useState(null)
   const [error, setError] = useState(null)
@@ -259,8 +246,9 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
   const lastSignal = useRef(signal)
   useEffect(() => {
     if (signal === lastSignal.current) return
+    const first = lastSignal.current === '' // '' = the day hadn't loaded yet: its first value is not a change
     lastSignal.current = signal
-    th.reload()
+    if (!first) th.reload()
   }, [signal]) // eslint-disable-line react-hooks/exhaustive-deps
   // The top bar shows a dot on the Partner button while it is closed and something here needs attention.
   useEffect(() => { onAttention(openItems.length) }, [openItems.length]) // eslint-disable-line react-hooks/exhaustive-deps
@@ -287,7 +275,7 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
     setError(null)
     try {
       await onAction(a)
-      if (a.handler === 'acknowledge_mental_stop' || a.handler === 'keep_risk_limits') await th.reload()
+      if (a.handler === 'acknowledge_mental_stop') await th.reload()
     } catch (e) { setError(e?.message ?? 'Something went wrong — try again') }
   }
   const prompt = (key) => { const p = PROMPTS[key]; if (p) send({ message: p.message, action: p.action, days: p.days }) }
@@ -321,20 +309,6 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
   }, [request, enabled]) // eslint-disable-line react-hooks/exhaustive-deps
 
   const starter = (t) => (t.startsWith('Check ') && t.endsWith(' news') ? send({ message: t, action: 'news' }) : send({ message: t }))
-  const risk = day?.risk
-  const closeOutLabel = (() => {
-    if (day?.closeOutTimer?.closeOutAt) return `${ctTime(day.closeOutTimer.closeOutAt)} ${zoneLabel()}`
-    if (day?.calendar?.closeAt && risk?.closeOutMinutesBeforeClose != null) {
-      const at = new Date(Date.parse(day.calendar.closeAt) - risk.closeOutMinutesBeforeClose * 60_000)
-      return `${ctTime(at)} ${zoneLabel()}`
-    }
-    const mins = hhmmToMinutes(risk?.autoFlattenAtCt)
-    return mins != null ? `${minutesLabel(mins)} ${zoneLabel()}` : null
-  })()
-  const limitsSummary = [
-    risk?.riskPerTradeCents != null ? `${dollars(risk.riskPerTradeCents)} a trade` : null,
-    closeOutLabel ? `close-out ${closeOutLabel}` : null,
-  ].filter(Boolean).join(' · ')
   // A quiet one-tap chip for each block that is Watching. Never expands the panel or pops anything up.
   // After a close: one optional chip for a two-sentence debrief of the latest closed trade (until it's asked).
   const lastClosed = (day?.session === day?.today ? day?.events ?? [] : [])
@@ -348,7 +322,6 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
       <section className="panel ai ai-collapsed" aria-label="Partner">
         <button type="button" className="ai-collapsed-bar" aria-expanded={false} onClick={() => onToggleCollapse?.(false)}>
           <strong>Partner</strong>
-          <span className="muted tiny">Suggests edits · never trades</span>
           <span className="ai-collapsed-caret" aria-hidden="true">▴</span>
         </button>
       </section>
@@ -368,7 +341,6 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
             </button>
           </div>
         </div>
-        <span className="muted small guardrail">Suggests edits · never trades</span>
         {openItems.length > 0 && (
           <button type="button" className="desk-attention" onClick={() => { if (!expanded) onToggleExpand(); listRef.current?.scrollTo?.({ top: 0, behavior: 'smooth' }) }}>
             <span className="ai-toggle-dot" aria-hidden="true" />
@@ -376,17 +348,14 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
           </button>
         )}
       </div>
-      {expanded && (
+      {expanded && (ideaId || (enabled && usage.data?.model)) && (
         <div className="ai-context" aria-label="Context">
-          <span><b>{ideaId ? labelFor(day, ideaId) : 'No idea selected'}</b></span>
-          {risk && <span>Budget left ${((risk.lossBudgetLeftCents ?? 0) / 100).toFixed(0)} · {risk.tradesLeft} trade{risk.tradesLeft === 1 ? '' : 's'} left{risk.locked ? ' · locked' : ''}</span>}
-          {limitsSummary && <span>{limitsSummary}</span>}
+          {ideaId && <span><b>{labelFor(day, ideaId)}</b></span>}
           {/* The model name only matters while AI is on. */}
           {enabled && usage.data?.model && <span className="muted">{usage.data.model}</span>}
         </div>
       )}
       <div className="ai-body" ref={listRef}>
-        <BudgetCard day={day} />
         {items.length > 0 && (
           <>
             {openItems.length > 0 && (
@@ -413,7 +382,7 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
               <button key={t} type="button" className="starter" disabled={Boolean(sending)} onClick={() => starter(t)}>{t}</button>
             ))}
           </div>
-        ) : (!usage.loading && <p className="muted small">AI is off right now. Setup steps and common questions still work.</p>)}
+        ) : null}
         {questions.length > 0 && (
           <div className="desk-questions" aria-label="Common questions">
             <p className="muted tiny desk-questions-label">Common questions</p>
@@ -459,10 +428,10 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
         // AI is off: answer from the closest written question instead of a dead end.
         const match = matchQuestions(msg, 1)[0]
         if (match) { setText(''); ask(match.key); return }
-        setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'AI is off right now, so I can’t answer free-text questions. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
+        setLocal((l) => [...l, { type: 'system', id: `local:off:${Date.now()}`, templateKey: 'qa.off', question: msg, body: 'I don’t have an answer for that yet. Try one of the common questions below.', actions: [], session, at: new Date().toISOString() }])
         setText('')
       }}>
-        <input placeholder={enabled ? 'Ask or paste news…' : 'Type a question, or pick one above.'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
+        <input placeholder={enabled ? 'Ask or paste news…' : 'Ask a question'} value={text} onChange={(e) => setText(e.target.value)} disabled={Boolean(sending)} aria-label="Ask or paste news" />
         <button type="submit" className="btn ghost" disabled={Boolean(sending) || !text.trim()} aria-label="Send">
           <svg width="16" height="16" viewBox="0 0 16 16" fill="none" stroke="currentColor" strokeWidth="1.5" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
             <path d="M2.5 8h10.5M9 4l4 4-4 4" />

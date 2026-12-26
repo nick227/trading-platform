@@ -94,6 +94,7 @@ export function memoryPrisma({ predictions = [], riskDays = [], profiles = [], b
     riskDayState: table(riskDays, 'rds', { key: ['userId', 'session'] }),
     // Column defaults as the database applies them (Slice 1 broker columns are NULL on manual fills).
     tradeFill: table([], 'fill', { defaults: { source: 'manual', supersededById: null, brokerConnectionId: null, externalFillId: null, externalOrderId: null, matchStatus: null } }),
+    practiceTrade: table([], 'practice'),
     brokerConnection: table([], 'bcn', { defaults: { provider: 'alpaca', environment: 'alpaca_paper', authMode: 'api_key', status: 'active', syncStatus: 'idle',
       lastSyncedAt: null, lastCursor: null, lastError: null, syncLeaseUntil: null, accountSnapshot: null, revokedAt: null, disconnectedAt: null } }),
     brokerPosition: table([], 'bpos', { defaults: { coveredQty: 0, hadStop: false, unprotectedSince: null, alertedAt: null, remindedAt: null, mentalStopAt: null, eventId: null, stopPrice: null } }),

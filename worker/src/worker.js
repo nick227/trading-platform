@@ -25,6 +25,7 @@ import { createSnapshotPoller } from './v2/snapshotPoller.js'
 import { createBrokerSyncLoop, isEnabled as v2BrokerSyncEnabled } from './v2/brokerSyncLoop.js'
 import { createExecutionLoop, isShadowEnabled as v2ExecutionShadowEnabled } from './v2/executionLoop.js'
 import { allocate, loadDemand, slotSnapshot } from './v2/streamAllocator.js'
+import { marketPaced } from './v2/marketHours.js'
 import { alpacaSnapshotFetcher } from '../../server/src/v2/symbols.js'
 import { sweepStaleDrafts, lastCompletedSession } from '../../server/src/v2/drafts.js'
 
@@ -257,7 +258,7 @@ function startV2LiveFeed({ legacyStream }) {
     } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_stream_allocation_failed') }
   }
   reallocate()
-  v2AllocTimer = setInterval(reallocate, 30_000)
+  v2AllocTimer = setInterval(marketPaced(reallocate, { idleEvery: 10 }), 30_000) // closed market: every 5 minutes
   healthState.v2LiveFeed = 'started'
   log.info('v2_live_feed_started')
 }

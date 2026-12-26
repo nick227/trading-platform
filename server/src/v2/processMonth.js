@@ -36,7 +36,7 @@ export async function processMonth(prisma, { userId, first, last, today, now = n
   const ids = events.map((e) => e.id)
   const [fills, alerts, riskDays] = await Promise.all([
     ids.length ? prisma.tradeFill.findMany({ where: { eventId: { in: ids }, supersededById: null }, orderBy: { filledAt: 'asc' } }) : [],
-    ids.length ? prisma.alertFire.findMany({ where: { eventId: { in: ids }, kind: { in: ['trigger', 'stop_widened', 'mental_stop'] } } }) : [],
+    ids.length ? prisma.alertFire.findMany({ where: { eventId: { in: ids }, feed: { not: 'practice' }, kind: { in: ['trigger', 'stop_widened', 'mental_stop'] } } }) : [],
     prisma.riskDayState.findMany({ where: { userId, session: { gte: first, lte: last } } }),
   ])
   // Index once: every lookup below is by session or event id.

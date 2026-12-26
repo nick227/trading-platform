@@ -2,7 +2,7 @@ import { describe, it, expect } from 'vitest'
 import { loadFeed } from '../../src/v2/deskFeed.js'
 import { allowedRows, allowedPreview } from '../../src/v2/deskTemplates.js'
 import {
-  allowedActions, QA, TEMPLATES, CHECKLIST, budgetCardMessage, stopGuardMessage, lossLockMessage, schwabReconnectMessage, endOfDayMessage,
+  allowedActions, QA, TEMPLATES, CHECKLIST, stopGuardMessage, lossLockMessage, schwabReconnectMessage, endOfDayMessage,
 } from '../../src/v2/deskTemplates.js'
 import { memoryPrisma } from './support/memoryPrisma.js'
 
@@ -19,48 +19,10 @@ function db0({ day = null, profile = null } = {}) {
   return db
 }
 
-describe('pinned budget card (replaces the one-off market-open message)', () => {
-  it('reads the money and trades left and open positions in plain sentences, before and during the session only', () => {
-    const base = { lossBudgetLeftCents: 21000, riskPerTradeCents: 10000, tradesTaken: 1, maxTradesPerDay: 3, openPositions: 1, locked: false }
-    expect(budgetCardMessage({ ...base, phase: 'pre' })).toEqual({ title: 'Today’s limits', tone: 'normal',
-      body: 'You can lose up to $210.00 more today before the desk locks trading. You have taken 1 of 3 trades today and you have 1 open position.' })
-    expect(budgetCardMessage({ ...base, phase: 'open', openPositions: 0 }).body).toMatch(/and you have no open positions\.$/)
-    expect(budgetCardMessage({ ...base, phase: 'closed' })).toBeNull()
-    expect(budgetCardMessage({ ...base, phase: null })).toBeNull()
-  })
-
-  it('turns to near when less than one trade’s loss or one trade is left, and to locked when trading is locked', () => {
-    const base = { phase: 'open', lossBudgetLeftCents: 21000, riskPerTradeCents: 10000, tradesTaken: 1, maxTradesPerDay: 3, openPositions: 0, locked: false }
-    const thin = budgetCardMessage({ ...base, lossBudgetLeftCents: 6000 })
-    expect(thin.tone).toBe('near')
-    expect(thin.body).toMatch(/^You can lose up to \$60\.00 more today before the desk locks trading, which is less than one full trade’s planned loss\./)
-    expect(budgetCardMessage({ ...base, tradesTaken: 2 }).tone).toBe('near')
-    const full = budgetCardMessage({ ...base, tradesTaken: 3, openPositions: 2 })
-    expect(full.body).toMatch(/You have taken 3 of 3 trades today, which is your limit, and you have 2 open positions\.$/)
-    const locked = budgetCardMessage({ ...base, locked: true, lossBudgetLeftCents: 0, tradesTaken: 2 })
-    expect(locked).toMatchObject({ tone: 'locked' })
-    expect(locked.body).toBe('Trading is locked for the rest of today, so no new trade can start watching. You have taken 2 of 3 trades today and you have no open positions.')
-  })
-
-  it('the feed no longer writes a market-open row, and an old one stays hidden', async () => {
-    const db = db0()
-    db.deskMessage.rows.push({ id: 'old', userId: U, kind: 'event', templateKey: 'market_open', dedupeKey: `market_open:${S}`, session: S, body: '', actions: [], params: {}, dismissedAt: null, createdAt: at('13:00') })
-    const feed = await loadFeed(db, { userId: U, session: S, now: at('15:00') })
-    expect(one(feed, 'market_open')).toBeUndefined()
-    expect(db.deskMessage.rows.filter((r) => r.templateKey === 'market_open')).toHaveLength(1)
-  })
-})
-
 describe('daily loss lock', () => {
-  it('explains what tripped it, links to the day’s trades, sorts at the lock time, and shrinks if the lock is lifted', async () => {
+  it('shows no lock card: the desk never locks the user’s own trading (cockpit lift)', async () => {
     const db = db0({ day: { realizedPnlCents: -26240, tradesTaken: 2, consecutiveLosses: 2, lockedAt: at('16:10'), lockReason: 'daily_loss' } })
-    const card = one(await loadFeed(db, { userId: U, session: S, now: at('16:20') }), 'loss_lock')
-    expect(card.title).toBe('Trading is locked')
-    expect(card.body).toBe('You reached your daily loss limit of $250.00: your closed trades lost $262.40 today. No new trade can start watching for the rest of today, but you can still plan and review.')
-    expect(card.at).toEqual(at('16:10'))
-    expect(card.actions.map((a) => [a.label, a.handler ?? a.to])).toEqual([['See the day’s trades', 'open_evening_review'], ['Review risk limits', '/settings/risk']])
-    db.riskDayState.rows[0].lockedAt = null
-    expect(one(await loadFeed(db, { userId: U, session: S, now: at('16:30') }), 'loss_lock')).toMatchObject({ resolved: true })
+    expect(one(await loadFeed(db, { userId: U, session: S, now: at('16:20') }), 'loss_lock')).toBeUndefined()
   })
 
   it('names losing trades in a row and a manual stop plainly', () => {
@@ -94,7 +56,7 @@ describe('Schwab sign-in', () => {
 })
 
 describe('end of day', () => {
-  it('summarises trades, closed-trade result and the lock after the close; nothing on a day without trades', async () => {
+  it('summarises trades and the closed-trade result after the close; nothing on a day without trades', async () => {
     const db = db0({ day: { realizedPnlCents: 4520, tradesTaken: 2 } })
     expect(one(await loadFeed(db, { userId: U, session: S, now: at('20:00') }), 'eod_summary')).toBeUndefined()
     const card = one(await loadFeed(db, { userId: U, session: S, now: at('21:15') }), 'eod_summary')
@@ -102,11 +64,10 @@ describe('end of day', () => {
     expect(card.body).toBe('The market is closed. Here is how today went.')
     expect(card.rows).toEqual([
       { label: 'Closed trades', value: 'Made $45.20' },
-      { label: 'Trades taken', value: '2 of 3' },
-      { label: 'Daily limit', value: 'Not reached' },
+      { label: 'Trades taken', value: '2' },
     ])
     expect(card.at).toEqual(at('21:00'))
-    expect(card.actions.map((a) => a.label)).toEqual(['Open the day’s review', 'Review my week'])
+    expect(card.actions.map((a) => a.label)).toEqual(['Review the day'])
     const past = one(await loadFeed(db, { userId: U, session: S, now: at('15:00', '2026-12-22') }), 'eod_summary')
     expect(past).toMatchObject({ id: card.id, title: 'Day summary' })
     expect(past.body).toBe('The market is closed. Here is how that day went.')
@@ -114,12 +75,10 @@ describe('end of day', () => {
     expect(one(await loadFeed(quiet, { userId: U, session: S, now: at('21:15') }), 'eod_summary')).toBeUndefined()
   })
 
-  it('reads a loss and a lock plainly', () => {
+  it('reads a loss plainly and never mentions a limit, even on a day the old ledger locked', () => {
     expect(endOfDayMessage({ tradesTaken: 1, maxTradesPerDay: 3, realizedPnlCents: -10000, locked: true, lockReason: 'daily_loss', isToday: true }).rows)
-      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1 of 3' }, { label: 'Daily limit', value: 'Reached, trading locked' }])
-    expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, locked: true, lockReason: 'consecutive_losses', isToday: true }).rows.map((r) => r.value))
-      .toEqual(['Broke even', '2', 'Locked after losses in a row'])
-    expect(endOfDayMessage({ tradesTaken: 3, maxTradesPerDay: 3, realizedPnlCents: 500, locked: true, lockReason: 'max_trades', isToday: true }).rows[2].value).toBe('Trade limit reached')
+      .toEqual([{ label: 'Closed trades', value: 'Lost $100.00' }, { label: 'Trades taken', value: '1' }])
+    expect(endOfDayMessage({ tradesTaken: 2, realizedPnlCents: 0, isToday: true }).rows.map((r) => r.value)).toEqual(['Broke even', '2'])
   })
 })
 
@@ -164,9 +123,6 @@ describe('buttons and copy rules', () => {
       ...Object.values(TEMPLATES).flatMap((t) => [t.body, t.doneBody]).filter(Boolean),
       ...QA.map((q) => q.answer),
       ...CHECKLIST.flatMap((c) => [c.label, c.done]),
-      budgetCardMessage({ phase: 'open', lossBudgetLeftCents: 25000, riskPerTradeCents: 10000, tradesTaken: 0, maxTradesPerDay: 3, openPositions: 0, locked: false }).body,
-      budgetCardMessage({ phase: 'pre', lossBudgetLeftCents: 5000, riskPerTradeCents: 10000, tradesTaken: 3, maxTradesPerDay: 3, openPositions: 2, locked: false }).body,
-      budgetCardMessage({ phase: 'open', lossBudgetLeftCents: 0, riskPerTradeCents: 10000, tradesTaken: 2, maxTradesPerDay: 3, openPositions: 1, locked: true }).body,
       stopGuardMessage({ symbol: 'NVDA', ticket: null, position: { id: 'p', qty: 10, protection: 'none', coveredQty: 0, mentalStopAt: null } }).body,
       lossLockMessage({ locked: true, lockReason: 'daily_loss', realizedPnlCents: -25000, dailyLossLimitCents: 25000, isToday: true }).body,
       schwabReconnectMessage({ current: true, expired: false }).body,

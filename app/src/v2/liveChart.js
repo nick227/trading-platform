@@ -1,6 +1,6 @@
 // Live chart model (L1): pure geometry for the full-width chart, so scaling, the right-axis price pills and the
 // off-screen markers can be tested without a browser. Prices are IEX today (live) and SIP history.
-import { aggregate, expectedPath } from './expectedPath.js'
+import { aggregate } from './candles.js'
 
 export const PAD = Object.freeze({ left: 8, right: 132, top: 14, bottom: 26 })
 const PILL_H = 18
@@ -40,7 +40,7 @@ export function spreadPills(pills, top, bottom) {
  * Geometry for one session. Reference levels far from today's action don't squash the candles: they become
  * pills pinned to the top or bottom edge with an arrow. Plan lines always fit.
  */
-export function liveChartModel({ chart, plan = null, width, height, minutes = null, nowMs = null, showPath = false, lastPrice = null, fills = [] }) {
+export function liveChartModel({ chart, plan = null, width, height, minutes = null, nowMs = null, lastPrice = null, fills = [] }) {
   const cal = chart?.calendar
   if (!chart || !cal || !(width > 200) || !(height > 120)) return null
   const open = Date.parse(cal.openAt)
@@ -58,13 +58,9 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
   const refValues = { previousHigh: lv.previousHigh, previousLow: lv.previousLow, orHigh: lv.openingRange?.high, orLow: lv.openingRange?.low }
   const planValues = Object.fromEntries(PLAN_LEVELS.map(([k]) => [k, plan?.[k] != null ? Number(plan[k]) : null]))
 
-  const startAt = lastBar ? Date.parse(lastBar.t) + 60_000 : Math.max(nowMs ?? 0, open)
-  const startPrice = lastBar ? lastBar.c : lv.previousClose ?? null
-  const path = plan && showPath ? expectedPath({ ...plan, startAt, startPrice: startPrice ?? undefined }) : null
 
   const core = candles.flatMap((c) => [c.h, c.l])
   for (const v of Object.values(planValues)) if (v != null) core.push(v)
-  if (path) core.push(...path.main.map((p) => p.p), ...path.fail.map((p) => p.p))
   if (lastPrice != null) core.push(lastPrice)
   for (const f of fills ?? []) core.push(Number(f.price))
   if (!core.length) for (const v of Object.values(refValues)) if (v != null) core.push(v)
@@ -112,7 +108,6 @@ export function liveChartModel({ chart, plan = null, width, height, minutes = nu
     times,
     window: winStart != null && winEnd != null ? { x0: x(Math.max(winStart, open)), x1: x(Math.min(winEnd, tEnd)) } : null,
     pills: spreadPills(pills, PAD.top, PAD.top + plotH),
-    path,
     // Your reported buy and sale, where they happened.
     fills: (fills ?? []).map((f) => ({ side: f.side, price: Number(f.price), t: Date.parse(f.filledAt) }))
       .filter((f) => f.t >= open && f.t <= tEnd).map((f) => ({ ...f, x: x(f.t), y: y(f.price) })),

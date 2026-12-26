@@ -12,7 +12,7 @@ export const STATE_LABEL = Object.freeze({
   missed_trigger: 'Trigger missed', inactive: 'No blocks planned', future_planned: 'Scheduled',
 })
 export const REASON = Object.freeze({
-  widened: 'Widened stop', below_stop: 'Exited below get-out', cooldown: 'Entered in cooldown', locked: 'Entered while locked',
+  widened: 'Widened stop', below_stop: 'Sold below the stop', cooldown: 'Entered in cooldown', locked: 'Entered while locked',
   unplanned: 'Unplanned entry', oversized: 'Oversized', chased: 'Chased entry', window: 'Outside window',
   close_out: 'Held past close-out', check_in: 'Missing check-in', mental_stop: 'Mental stop, no broker stop',
 })

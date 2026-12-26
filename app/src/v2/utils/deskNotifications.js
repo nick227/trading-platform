@@ -377,10 +377,10 @@ export function adaptWorkerAlert(alert, dayData = null) {
   if (kind === 'trigger' && sym) {
     autoDismissMs = 12000
     actions = [
-      { label: 'Log fill', kind: 'log_fill', symbol: sym, eventId: alert.eventId ?? null, primary: true },
+      { label: 'I bought', kind: 'log_fill', symbol: sym, eventId: alert.eventId ?? null, primary: true },
       ...(alert.eventId ? [{ label: 'Skip this trade', kind: 'skip_trade', symbol: sym, eventId: alert.eventId, primary: false }] : []),
     ]
-    hint = alert.ticket ? 'Place the order at your broker, then select Log fill.' : null
+    hint = alert.ticket ? 'Place the order at your broker, then select I bought.' : null
   } else if (sym) {
     actions = [{ label: `Open ${sym}`, kind: 'open_symbol', symbol: sym, eventId: alert.eventId ?? null, primary: true }]
   }

@@ -91,7 +91,7 @@ export async function runBackfillReconciler() {
     // Step 5: Verify results
     console.log('\n📋 Backfill Summary:');
     console.log('===================');
-    console.log(`Total executions processed: ${missingExecutions.length}`);
+    console.log(`Total executions processed: ${missingTotal}`);
     console.log(`✅ Successfully reprocessed: ${successCount}`);
     console.log(`⚠️  Skipped (missing userId): ${skipCount}`);
     console.log(`❌ Errors: ${errorCount}`);

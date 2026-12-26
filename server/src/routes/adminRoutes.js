@@ -50,7 +50,7 @@ import { createInvite, inviteFromWaitlist, inviteView, revokeInvite } from '../s
 import { sendEmail, templates } from '../services/auth/email.js'
 import { AuthError } from '../services/auth/tokens.js'
 import { retryBackfill } from '../v2/symbols.js'
-import { defaultSymbolDeps } from '../v2/ideaLabService.js'
+import { defaultSymbolDeps } from '../v2/symbolHistory.js'
 
 export default async function adminRoutes(app) {
   app.get('/market-data/health', { preHandler: [requireAdmin] }, async () => ({ success: true, data: await getMarketDataHealth() }))

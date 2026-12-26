@@ -77,20 +77,10 @@ async function twoOpenTrades({ reservedCents = 0, amd = true } = {}) {
   return { db, nvda: ids[0], amd: ids[1] }
 }
 
-describe('moveStop: widening must fit realized loss + open-trade risk + reserved risk', () => {
-  it('refuses a widen that fits realized loss alone but not with the other open trade', async () => {
-    const { db, nvda } = await twoOpenTrades()
-    // $224.40 at stake on NVDA fits the $250 limit by realized loss alone; AMD's $100 open risk leaves only $150.
-    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 135, confirmWiden: true }))
-      .rejects.toMatchObject({ code: 'OVER_BUDGET', message: expect.stringContaining('$150.00 left') })
-  })
-
-  it('counts reserved execution risk too', async () => {
-    const free = await twoOpenTrades({ amd: false })
-    await expect(moveStop(free.db, { userId: U, eventId: free.nvda, stopPrice: 135, confirmWiden: true })).resolves.toMatchObject({ widened: true, lossCents: 22_440 })
-    const reserved = await twoOpenTrades({ amd: false, reservedCents: 5_000 })
-    await expect(moveStop(reserved.db, { userId: U, eventId: reserved.nvda, stopPrice: 135, confirmWiden: true }))
-      .rejects.toMatchObject({ code: 'OVER_BUDGET', message: expect.stringContaining('$200.00 left') })
+describe('moveStop: widening only needs confirmation (the daily budget never blocks it)', () => {
+  it('a confirmed widen goes through even past the daily budget, with other trades open or risk reserved', async () => {
+    const { db, nvda } = await twoOpenTrades({ reservedCents: 5_000 })
+    await expect(moveStop(db, { userId: U, eventId: nvda, stopPrice: 135, confirmWiden: true })).resolves.toMatchObject({ widened: true, lossCents: 22_440 })
   })
 
   it('loadExposure builds the same budget from the database', async () => {

@@ -36,7 +36,6 @@
 .cd-stack-4 { display: flex; flex-direction: column; gap: var(--space-4); }
 .cd-stack-6 { display: flex; flex-direction: column; gap: var(--space-6); }
 .cd-stack-8 { display: flex; flex-direction: column; gap: var(--space-8); }
-.cd-stack-12 { display: flex; flex-direction: column; gap: var(--space-12); }
 
 .cd-row {
   display: flex;
@@ -65,32 +64,10 @@
   gap: var(--space-3);
 }
 
-.cd-split-two {
-  display: grid;
-  grid-template-columns: 1fr 1fr;
-}
-
-.cd-split-two > :first-child {
-  padding-right: var(--space-8);
-  border-right: var(--border-1) solid var(--border-hairline);
-}
-
-.cd-split-two > :last-child {
-  padding-left: var(--space-8);
-}
-
 .cd-section {
   padding-top: var(--space-8);
   padding-bottom: var(--space-8);
   border-top: var(--border-1) solid var(--border-hairline);
-}
-
-.cd-divider {
-  width: 100%;
-  height: var(--border-1);
-  border: 0;
-  margin: 0;
-  background-color: var(--border-hairline);
 }
 
 .cd-page-pad {
@@ -102,22 +79,6 @@
   .cd-container-1120 {
     padding-left: var(--space-6);
     padding-right: var(--space-6);
-  }
-
-  .cd-split-two {
-    grid-template-columns: 1fr;
-    gap: var(--space-8);
-  }
-
-  .cd-split-two > :first-child {
-    padding-right: 0;
-    padding-bottom: var(--space-8);
-    border-right: 0;
-    border-bottom: var(--border-1) solid var(--border-hairline);
-  }
-
-  .cd-split-two > :last-child {
-    padding-left: 0;
   }
 
   .cd-page-pad {

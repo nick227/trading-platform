@@ -86,7 +86,7 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
   })
   afterEach(() => vi.restoreAllMocks())
 
-  it('shows active state badges sorted first and Start watching (btn go) + proximity for planned trades', () => {
+  it('shows active state badges sorted first and proximity for planned trades; no action buttons in the strip', () => {
     const ev = {
       id: 'e-nvda',
       symbol: 'NVDA',
@@ -102,15 +102,12 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     expect(tabs[0]).toHaveTextContent('Scheduled')
 
     const strip = screen.getByRole('region', { name: 'Active trade plan' })
-    expect(strip).toHaveTextContent('Entry $141.00')
+    expect(strip).toHaveTextContent('Buy above $141.00')
     expect(strip).toHaveTextContent('$0.50 away')
-    const btn = within(strip).getByRole('button', { name: 'Watch' })
-    expect(btn).toHaveClass('go')
-    fireEvent.click(btn)
-    expect(actions.setState).toHaveBeenCalledWith('e-nvda', 'watching')
+    expect(within(strip).queryByRole('button', { name: 'Watch' })).toBeNull() // actions live on the Trade screen
   })
 
-  it('shows Record buy + Pause for armed trades and unrealized P&L + Record exit for open trades', async () => {
+  it('the strip says Waiting to buy / Holding with live P&L, and one Open trade button leads to the Trade screen', async () => {
     const watchEv = {
       id: 'e-w',
       symbol: 'NVDA',
@@ -124,11 +121,9 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     let strip = screen.getByRole('region', { name: 'Active trade plan' })
     expect(strip).toHaveTextContent('Watching')
     expect(strip).toHaveTextContent('At/above entry')
-    fireEvent.click(within(strip).getByRole('button', { name: 'Log fill' }))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Open trade' }))
     expect(onFocusTrade).toHaveBeenCalledWith(watchEv)
-    fireEvent.click(within(strip).getByRole('button', { name: 'Pause' }))
-    await waitFor(() => expect(actions.setState).toHaveBeenCalledWith('e-w', 'planned'))
-    await waitFor(() => expect(within(strip).getByRole('button', { name: 'Pause' })).toBeEnabled())
+    expect(within(strip).queryByRole('button', { name: /I bought|Pause/ })).toBeNull()
 
     const openEv = {
       ...watchEv,
@@ -137,9 +132,9 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     }
     rerender(<LiveView day={makeDay({ events: [openEv] })} ticker="NVDA" onTicker={() => {}} selected={{ id: 'event:e-w', kind: 'in_trade', symbol: 'NVDA' }} actions={actions} onFocusTrade={onFocusTrade} />)
     strip = screen.getByRole('region', { name: 'Active trade plan' })
-    expect(strip).toHaveTextContent('In trade')
+    expect(strip).toHaveTextContent('Holding')
     expect(strip).toHaveTextContent('+$25')
-    fireEvent.click(within(strip).getByRole('button', { name: 'Log fill' }))
+    fireEvent.click(within(strip).getByRole('button', { name: 'Open trade' }))
     expect(onFocusTrade).toHaveBeenCalledWith(openEv)
   })
 
@@ -149,10 +144,10 @@ describe('LiveView plan strip, sorted tabs, and direct actions', () => {
     const onGoSchedule = vi.fn()
     const day = makeDay({ events: [{ id: 'e1', symbol: 'NVDA', kind: 'trade', state: 'watching', current: {} }] })
     render(<LiveView day={day} ticker="SPY" onTicker={onTicker} selected={null} actions={{}} onScheduleTicker={onScheduleTicker} onGoSchedule={onGoSchedule} />)
-    expect(screen.getByText('No trade scheduled for SPY yet.')).toBeInTheDocument()
+    expect(screen.getByText('Nothing on your schedule for SPY yet.')).toBeInTheDocument()
     fireEvent.click(screen.getByRole('button', { name: 'NVDA · Watching' }))
     expect(onTicker).toHaveBeenCalledWith('NVDA')
-    fireEvent.click(screen.getByRole('button', { name: '+ Schedule SPY' }))
+    fireEvent.click(screen.getByRole('button', { name: '+ Your own SPY trade' }))
     expect(onScheduleTicker).toHaveBeenCalledWith('SPY')
     fireEvent.click(screen.getByRole('button', { name: 'Open Schedule →' }))
     expect(onGoSchedule).toHaveBeenCalledTimes(1)

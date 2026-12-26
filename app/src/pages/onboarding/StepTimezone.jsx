@@ -15,7 +15,6 @@ export function StepTimezone({
   return (
     <form className="cd-stack-6" onSubmit={onSubmit}>
       <PageHeader
-        eyebrow="Step 1 of 3 · Time zone"
         title="Choose your display time zone"
         description="Market open, close, early-close half-days, and daily resets always follow Eastern Time (America/New_York). This setting changes display times only."
         containerClassName="cd-stack-2"
@@ -72,7 +71,7 @@ export function StepTimezone({
 
       <div className="cd-row-end">
         <button type="submit" className="cd-btn cd-btn-primary" disabled={busy}>
-          {busy ? 'Saving…' : 'Continue to risk caps'}
+          {busy ? 'Saving…' : 'Continue'}
         </button>
       </div>
     </form>

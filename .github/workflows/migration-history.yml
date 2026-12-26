@@ -1,0 +1,55 @@
+name: Migration history
+
+# Production applies migrations with `prisma migrate deploy` when the API starts (server/package.json "start").
+# Other jobs build their test schema with `db push`, which never runs the migration files. This job does what
+# production does on a fresh MySQL 8: apply every migration in order, then fail if the result differs from
+# schema.prisma at all (a migration missing, or one that doesn't match the model).
+on:
+  pull_request:
+    paths: ['server/prisma/**', '.github/workflows/migration-history.yml']
+  push:
+    branches: [main]
+    paths: ['server/prisma/**']
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  migrate-deploy:
+    name: Apply all migrations and check for drift
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      DATABASE_URL: mysql://root:ci_root@127.0.0.1:3306/tradeloom_migrations
+    services:
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: ci_root
+          MYSQL_DATABASE: tradeloom_migrations
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h 127.0.0.1 -uroot -pci_root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=12
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Apply the full migration history (as production does on start)
+        run: npx prisma migrate deploy --schema=server/prisma/schema.prisma
+      - name: Applying the history again changes nothing
+        run: npx prisma migrate deploy --schema=server/prisma/schema.prisma | tee /tmp/second.txt && grep -q "No pending migrations" /tmp/second.txt
+      - name: The migrated database matches schema.prisma (apart from known, recorded drift)
+        # server/prisma/known-drift.sql records drift that predates the check (legacy V1 BuyListVersion defaults).
+        # Any other difference, or a change to that one, fails the job.
+        run: |
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel server/prisma/schema.prisma --script > /tmp/drift.sql
+          cat /tmp/drift.sql
+          diff <(grep -v '^\s*$' server/prisma/known-drift.sql) <(grep -v '^\s*$' /tmp/drift.sql)

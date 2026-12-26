@@ -5,6 +5,7 @@ import { briefFor, caseAgainst } from '../brief.js'
 import { sizeLong } from '../risk.js'
 import { clock } from '../explain.js'
 import { reviewOf } from '../review.js'
+import { sellByAt } from '../suggestions.js'
 
 const r2 = (v) => (v == null || !Number.isFinite(Number(v)) ? null : Math.round(Number(v) * 100) / 100)
 const pct = (v) => (v == null || !Number.isFinite(v) ? null : Math.round(v * 1000) / 10)
@@ -27,6 +28,7 @@ function typicalOf(day, b) {
 
 export function readDeskBrief(day) {
   const r = day?.risk ?? {}
+  const sellBy = sellByAt(day)
   const planned = new Set((day?.events ?? []).map((e) => e.predictionId).filter(Boolean))
   const row = (b, state) => ({
     id: b.id, symbol: b.symbol, setup: SETUP[b.setupId] ?? 'My plan', state,
@@ -38,14 +40,25 @@ export function readDeskBrief(day) {
   return {
     session: day?.session, now_ct: day?.now ? clock(day.now) : null, market_open: Boolean(day?.marketOpen),
     feed: day?.feed?.overall ?? null,
+    // No daily limits: the risk style only suggests an amount per trade and a number of trades; the user decides.
     budget: {
-      risk_per_trade: dollars(r.riskPerTradeCents), daily_loss_limit: dollars(r.dailyLossLimitCents),
-      loss_budget_left: dollars(r.lossBudgetLeftCents), realized_today: dollars(r.realizedPnlCents),
-      trades_taken: r.tradesTaken ?? 0, trades_left: r.tradesLeft ?? null, max_trades: r.maxTradesPerDay ?? null,
-      locked: Boolean(r.locked), lock_reason: r.lockReason ?? null, close_out_ct: '2:55 PM',
+      risk_per_trade: dollars(r.riskPerTradeCents), suggested_trades_per_day: r.maxTradesPerDay ?? null,
+      realized_today: dollars(r.realizedPnlCents), trades_taken: r.tradesTaken ?? 0,
+      close_out_ct: sellBy ? clock(sellBy) : null,
     },
     ideas: (day?.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map((p) => row(briefFor(day, { prediction: p }), 'idea')),
-    trades: (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current).map((e) => row(briefFor(day, { event: e }), e.state)),
+    // Each trade says whether it is simulated (practice) or real, so Partner never calls a simulated result real.
+    trades: (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current).map((e) => ({
+      ...row(briefFor(day, { event: e }), e.state),
+      environment: e.facets?.environment ?? (e.current?.mode === 'practice' ? 'simulated' : 'none'),
+      ...(e.practice ? { simulated: { status: e.practice.status, entry: r2(e.practice.entryPrice), exit: r2(e.practice.exitPrice), exit_reason: e.practice.exitReason, result: e.practice.pnlCents == null ? null : dollars(e.practice.pnlCents) } } : {}),
+    })),
+    // Personal items: reminders and price alerts (no plan, no trade).
+    items: (day?.events ?? []).filter((e) => (e.kind === 'reminder' || e.kind === 'alert') && e.state !== 'cancelled').map((e) => ({
+      id: e.id, type: e.kind === 'alert' ? 'price_alert' : 'reminder', symbol: e.symbol ?? null, note: e.title ?? null, state: e.state,
+      at_ct: e.current?.windowStartAt ? clock(e.current.windowStartAt) : null,
+      ...(e.kind === 'alert' ? { price: r2(e.current?.entryPrice), direction: e.current?.side ?? 'above' } : {}),
+    })),
   }
 }
 

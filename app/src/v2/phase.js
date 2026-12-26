@@ -68,11 +68,29 @@ export function openHeat(day) {
 }
 
 /** The next earnings date for a symbol on or after the session, from the day's earnings list (null = couldn't check). */
+const EARNINGS_STALE_MS = 7 * 86_400_000
+
+/**
+ * The next earnings date for `symbol` on or after the day, `{ date: null, through }` when the calendar has none up to
+ * the last date it covers, or null when there is no calendar or it is more than a week old (it can't be trusted to say
+ * "none").
+ */
 export function nextEarnings(day, symbol) {
   const list = day?.earnings
   if (!list) return null
+  if (list.fetchedAt && Date.parse(`${day.session}T12:00:00Z`) - Date.parse(list.fetchedAt) > EARNINGS_STALE_MS) return null
   const items = (list.items ?? []).filter((i) => i.symbol === symbol && i.date >= (day.session ?? '')).sort((a, b) => (a.date < b.date ? -1 : 1))
-  if (!items.length) return { date: null }
+  if (!items.length) return list.windowTo && list.windowTo >= (day.session ?? '') ? { date: null, through: list.windowTo } : null
   const days = Math.round((Date.parse(`${items[0].date}T12:00:00Z`) - Date.parse(`${day.session}T12:00:00Z`)) / 86_400_000)
   return { date: items[0].date, days }
+}
+
+/**
+ * What to say when a trading day has no published plan, true to when it is being read: a later day's plan arrives
+ * after the previous close; today's should already be here before the open; after the open it did not arrive.
+ */
+export function noPlanText(day) {
+  if (day?.session && day?.today && day.session > day.today) return 'Suggestions for this day arrive after the previous day’s close.'
+  const open = day?.calendar?.openAt && day?.now && Date.parse(day.now) >= Date.parse(day.calendar.openAt)
+  return open ? 'Today’s suggestions didn’t arrive.' : 'Today’s suggestions arrive before the open.'
 }

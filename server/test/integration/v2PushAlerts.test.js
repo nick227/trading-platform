@@ -261,7 +261,7 @@ describe('/api/v2/alerts channel routes', () => {
   it('#6 channels list masks secrets; nothing secret in any response or log', async () => {
     const created = await call('POST', '/api/v2/alerts/webhooks', 'usr_a', { provider: 'discord', url: DISCORD_URL, label: 'Desk' })
     expect(created.statusCode).toBe(200)
-    expect(created.json().data).toMatchObject({ provider: 'discord', label: 'Desk', mask: '…ghij', eventKinds: ['trigger', 'stop', 'goal', 'close_out_warning', 'close_out'] })
+    expect(created.json().data).toMatchObject({ provider: 'discord', label: 'Desk', mask: '…ghij', eventKinds: ['trigger', 'stop', 'goal', 'close_out_warning', 'close_out', 'reminder', 'price_alert'] })
     const tg = await call('POST', '/api/v2/alerts/webhooks', 'usr_a', { provider: 'telegram', botToken: TG_TOKEN, chatId: '42' })
     expect(tg.statusCode).toBe(200)
     expect((await call('POST', '/api/v2/alerts/push-subscriptions', 'usr_a', PUSH)).statusCode).toBe(200)
@@ -336,6 +336,17 @@ describe('cooldown_ended (opt-in step-back over)', () => {
     expect(await h.db.alertFire.findMany({})).toEqual([])
     expect(webPush.sendNotification).not.toHaveBeenCalled()
     expect(fetchSpy).not.toHaveBeenCalled()
+  })
+
+  it('the sweep never writes step-back alerts (manual trading has no cooldown), even when opted in', async () => {
+    await addPush()
+    await stepBack()
+    await optIn()
+    const { d, webPush } = dispatcher()
+    await d.sweep()
+    await d.drain()
+    expect(await h.db.alertFire.findMany({})).toEqual([])
+    expect(webPush.sendNotification).not.toHaveBeenCalled()
   })
 
   it('opted in: one alert per step-back to push and every active webhook, written and sent once', async () => {

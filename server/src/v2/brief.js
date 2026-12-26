@@ -135,7 +135,7 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
       add('extended_entry', 'watch', `The buy price is ${price(entry - prevClose)} above ${prevName} close — ${pct((entry - prevClose) / typical)} of a typical day already used.`, 'measured')
     }
     if (entry != null && stop != null && entry > stop && (entry - stop) / typical < CAUTION_RULES.tightStop) {
-      add('tight_stop', 'watch', `The get-out is only ${price(entry - stop)} below the buy — ${pct((entry - stop) / typical)} of a typical day, so ordinary wiggles can reach it.`, 'measured')
+      add('tight_stop', 'watch', `The stop is only ${price(entry - stop)} below the buy — ${pct((entry - stop) / typical)} of a typical day, so ordinary wiggles can reach it.`, 'measured')
     }
     const open = n(day?.opens?.[symbol])
     if (open != null && prevClose != null && Math.abs(open - prevClose) / typical > CAUTION_RULES.gap) {
@@ -144,15 +144,11 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
     }
   }
 
-  // Your limits today (only for something not yet taken).
+  // No daily limits. When a new trade would go past the number the risk style suggests, say so once, calmly.
   const r = day?.risk
   const open = !event || ['planned', 'watching'].includes(event.state)
-  if (r && open) {
-    if (r.locked || r.tradesLeft === 0) add('no_trades_left', 'high', 'No trades left today — this one can only be watched.', 'budget')
-    else {
-      if (r.lossBudgetLeftCents < r.riskPerTradeCents) add('budget_thin', 'high', `Only ${money(r.lossBudgetLeftCents)} of today’s loss budget is left — less than one trade’s risk (${money(r.riskPerTradeCents)}).`, 'budget')
-      if (r.tradesLeft === 1) add('last_trade', 'watch', 'This would be your last trade today.', 'budget')
-    }
+  if (r && open && r.maxTradesPerDay && (r.tradesTaken ?? 0) >= r.maxTradesPerDay) {
+    add('past_suggested_count', 'watch', `You have taken ${r.tradesTaken} trades today; your daily plan suggests ${r.maxTradesPerDay}.`, 'budget')
   }
 
   // Your own record on this setup.

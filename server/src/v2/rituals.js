@@ -9,7 +9,6 @@ import { tradeDigest } from './review.js'
 import { sessionBars } from './chart.js'
 import { eveningReconciliation } from './eveningReconciliation.js'
 import { loadLockEvents } from './lockEvents.js'
-import { aeContextFor, buildRegimeTag } from './marketContext.js'
 import { DeskError } from './deskError.js'
 
 export class RitualError extends DeskError {
@@ -112,7 +111,7 @@ export async function saveMorning(prisma, { userId, session, body = {}, now = ne
 }
 
 /** What the Close-Out Ritual shows: open items, the day's process dot and money facts, and the drafts' ages. */
-export async function eveningView(prisma, { userId, session, now = new Date(), loadAeContext = null }) {
+export async function eveningView(prisma, { userId, session, now = new Date() }) {
   check(session)
   const [profile, ritual, events, prefs] = await Promise.all([
     loadRiskProfile(prisma, userId, now), loadRitual(prisma, { userId, session }),
@@ -123,13 +122,6 @@ export async function eveningView(prisma, { userId, session, now = new Date(), l
   const day = (await processMonth(prisma, { userId, first: session, last: session, today: session, now, profile }))[session] ?? null
   const state = await prisma.riskDayState.findUnique({ where: { userId_session: { userId, session } } })
   const trades = await sessionTrades(prisma, { userId, session })
-  const tradedSymbols = [...new Set(trades.map((t) => t.symbol))]
-  const backdropSymbol = tradedSymbols.length === 1 ? tradedSymbols[0] : 'SPY'
-  const ae = await (loadAeContext ?? aeContextFor)(backdropSymbol, { session, now }).catch(() => null)
-  const regimeBackdrop = {
-    symbol: backdropSymbol,
-    ...(ae?.regimeTag ?? buildRegimeTag({ status: 'unavailable' })),
-  }
   const after = prefs?.draftArchiveAfterSessions ?? ARCHIVE_DEFAULT
   const today = session
   return {
@@ -141,7 +133,6 @@ export async function eveningView(prisma, { userId, session, now = new Date(), l
       tiltTaxCents: day.tiltTaxCents ?? 0, unpaidRiskCents: day.unpaidRiskCents ?? 0 } : null,
     realizedPnlCents: state?.realizedPnlCents ?? 0, tradesTaken: state?.tradesTaken ?? 0,
     trades,
-    regimeBackdrop,
     drafts: events.filter((e) => e.state === 'unscheduled' && e.predictionId == null).map((e) => ({
       id: e.id, symbol: e.symbol, title: e.title ?? null, ...draftAge(e, { today, after }),
     })),

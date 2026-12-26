@@ -66,6 +66,76 @@ export function alpacaSnapshotFetcher(env = process.env, fetchImpl = globalThis.
   }
 }
 
+// ── Search (cockpit lift) ───────────────────────────────────────────────────────────────────────────────────
+/** Every active, tradable US stock and ETF on a listed exchange, from Alpaca's asset list. */
+export function alpacaAssetListFetcher(env = process.env, fetchImpl = globalThis.fetch) {
+  const headers = creds(env)
+  if (!headers) return null
+  const base = env.ALPACA_MARKET_DATA_PAPER === 'false' ? 'https://api.alpaca.markets' : 'https://paper-api.alpaca.markets'
+  return async () => {
+    const res = await fetchImpl(`${base}/v2/assets?status=active&asset_class=us_equity`, { headers, signal: AbortSignal.timeout(20_000) })
+    if (!res.ok) throw Object.assign(new Error(`alpaca assets ${res.status}`), { status: res.status })
+    const rows = await res.json()
+    // Stocks and ETFs only: warrants, rights and units are listed too, but they aren't what a day trader means.
+    return rows.filter((a) => a.tradable !== false && ALLOWED_EXCHANGES.includes(a.exchange) && SYMBOL_RE.test(a.symbol)
+      && !/\b(warrants?|rights?|units?)\b/i.test(a.name ?? ''))
+      .map((a) => ({ symbol: a.symbol, name: a.name ?? '', exchange: a.exchange }))
+  }
+}
+
+// Names for the core desk tickers, so search reads well even with no Alpaca keys.
+const CORE_NAMES = Object.freeze({
+  SPY: 'SPDR S&P 500 ETF', QQQ: 'Invesco QQQ Trust', IWM: 'iShares Russell 2000 ETF', NVDA: 'NVIDIA Corporation',
+  AMD: 'Advanced Micro Devices', AAPL: 'Apple Inc.', MSFT: 'Microsoft Corporation', TSLA: 'Tesla, Inc.',
+  META: 'Meta Platforms', AMZN: 'Amazon.com, Inc.',
+})
+const ASSET_TTL_MS = 24 * 60 * 60_000
+const ASSET_RETRY_MS = 60_000 // after a failed asset-list fetch, search the desk's known symbols for a minute
+let assetCache = { at: 0, rows: null, pending: null, failedAt: 0 }
+/** Test seam. */
+export function resetAssetCache() { assetCache = { at: 0, rows: null, pending: null, failedAt: 0 } }
+
+async function assetRows(listAssets, now) {
+  if (assetCache.rows && now - assetCache.at < ASSET_TTL_MS) return assetCache.rows
+  if (!listAssets) return null
+  if (!assetCache.pending && now - assetCache.failedAt < ASSET_RETRY_MS) return assetCache.rows
+  if (!assetCache.pending) {
+    assetCache.pending = listAssets()
+      .then((rows) => { assetCache = { at: Date.now(), rows, pending: null, failedAt: 0 }; return rows })
+      .catch((err) => { assetCache.pending = null; assetCache.failedAt = now; throw err })
+  }
+  try { return await assetCache.pending } catch { return assetCache.rows }
+}
+
+function rank(row, q) {
+  const sym = row.symbol; const name = (row.name ?? '').toUpperCase()
+  const tie = (isCore(sym) ? -0.5 : 0) + name.length / 1000 // core desk tickers first, then shorter (plainer) names
+  if (sym === q) return 0
+  if (sym.startsWith(q)) return 1 + sym.length / 10 + tie
+  if (name.startsWith(q)) return 3 + tie
+  if (name.split(/[\s.,-]+/).some((w) => w.startsWith(q))) return 4 + tie
+  return null
+}
+
+/**
+ * Up to `limit` listed US stocks / ETFs matching what was typed (ticker first, then company name). Works without
+ * Alpaca keys from the symbols the desk already knows.
+ */
+export async function searchSymbols(prisma, raw, { listAssets = null, limit = 8, now = Date.now() } = {}) {
+  const q = normalize(raw).replace(/[^A-Z0-9. &-]/g, '')
+  if (!q) return []
+  let rows = await assetRows(listAssets, now)
+  if (!rows) {
+    const known = await prisma.symbolBackfillStatus.findMany({ where: { tier: { not: 'ad_hoc' } }, select: { symbol: true, exchange: true } })
+    rows = [...CORE.map((symbol) => ({ symbol, name: CORE_NAMES[symbol] ?? '', exchange: null })),
+      ...known.filter((k) => !isCore(k.symbol)).map((k) => ({ symbol: k.symbol, name: '', exchange: k.exchange }))]
+  }
+  return rows.map((r) => ({ r, score: rank(r, q) })).filter((x) => x.score != null)
+    .sort((a, b) => a.score - b.score || a.r.symbol.localeCompare(b.r.symbol))
+    .slice(0, limit)
+    .map(({ r }) => ({ symbol: r.symbol, name: r.name || CORE_NAMES[r.symbol] || '', exchange: r.exchange, core: isCore(r.symbol) }))
+}
+
 // ── Shared rate limit ───────────────────────────────────────────────────────────────────────────────────────
 /** A token bucket: `perMinute` requests a minute, refilled continuously, shared by every caller. */
 export function tokenBucket({ perMinute = 120, now = () => Date.now(), sleep = (ms) => new Promise((r) => setTimeout(r, ms)) } = {}) {

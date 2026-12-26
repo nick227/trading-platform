@@ -4,9 +4,7 @@ import { MemoryRouter } from 'react-router-dom'
 import { TopBar } from '../TopBar.jsx'
 import { MonthCalendar } from '../MonthCalendar.jsx'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
-import { DetailsPanel } from '../DetailsPanel.jsx'
 import { DayGrid } from '../DayGrid.jsx'
-import { TradeSection } from '../TradeSection.jsx'
 import { PartnerPanel } from '../PartnerPanel.jsx'
 import { nextTradingDay } from '../format.js'
 import { SettingsAccountPage } from '../../pages/SettingsAccountPage.jsx'
@@ -57,11 +55,11 @@ describe('clarity & deduplication pass', () => {
       </MemoryRouter>,
     )
     const banner = screen.getByRole('banner')
-    expect(within(banner).getByText('$250 left · 3 trades')).toBeInTheDocument()
+    expect(within(banner).getByRole('link', { name: 'Standard · $100 a trade' })).toBeInTheDocument()
     expect(within(banner).queryByRole('group', { name: 'Zoom' })).toBeNull()
     expect(within(banner).queryByLabelText('Stock')).toBeNull()
 
-    const feedBtn = within(banner).getByRole('button', { name: /LIVE/ })
+    const feedBtn = within(banner).getByRole('button', { name: /Live prices/ })
     fireEvent.click(feedBtn)
     const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(within(drawer).getByText('NVDA')).toBeInTheDocument()
@@ -96,76 +94,24 @@ describe('clarity & deduplication pass', () => {
     expect(screen.getByLabelText('Legend')).not.toHaveTextContent('Waited')
   })
 
-  it('Right rail renders tight queue cards with [Watch]/[Review], omits redundant Planned badge, Budget card, and Live prices', () => {
-    const planned = {
-      id: 'e1',
-      kind: 'trade',
-      symbol: 'NVDA',
-      state: 'planned',
-      fills: [],
-      alerts: [],
-      current: {
-        entryPrice: '141.72',
-        stopPrice: '139.00',
-        goalPrice: '144.45',
-        sizedQty: 36,
-        windowStartAt: '2026-12-22T15:30:00.000Z',
-        windowEndAt: '2026-12-22T17:00:00.000Z',
-        sizingInputs: { riskCents: 10000 },
-      },
-    }
-    const setState = vi.fn(async () => {})
-    render(
-      <DetailsPanel selected={null} day={{ ...DAY, events: [planned] }} today={DAY} onClose={() => {}} onSelect={() => {}} actions={{ setState }} />,
-    )
-    const details = screen.getByRole('region', { name: 'Details' })
-    expect(within(details).getByText('NVDA · 36 sh @ $141.72')).toBeInTheDocument()
-    expect(within(details).getByText('Stop $139.00 · Target $144.45 · Risk $97.92 → +$98.28')).toBeInTheDocument()
-    expect(within(details).queryByText('Planned')).toBeNull()
-    expect(within(details).queryByRole('heading', { name: 'Budget' })).toBeNull()
-    expect(within(details).queryByText(/Live prices/)).toBeNull()
-    expect(within(details).queryByRole('button', { name: 'Day results' })).toBeNull()
-
-    fireEvent.click(within(details).getByRole('button', { name: 'Watch' }))
-    expect(setState).toHaveBeenCalledWith('e1', 'watching')
-    expect(within(details).getByRole('button', { name: 'Review' })).toBeInTheDocument()
-  })
-
-  it('TopBar shows always-visible Broker: Reminders pill and beta broker popover', () => {
+  it('TopBar status pill says No broker and the drawer separates practice from real money', () => {
     render(
       <MemoryRouter>
         <TopBar today={DAY} view="schedule" onView={() => {}} />
       </MemoryRouter>,
     )
     const banner = screen.getByRole('banner')
-    const brokerBtn = within(banner).getByRole('button', { name: /LIVE.*Reminders/ })
+    const brokerBtn = within(banner).getByRole('button', { name: /Live prices.*No broker/ })
     fireEvent.click(brokerBtn)
     const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
-    expect(drawer).toHaveTextContent('Reminders')
-    expect(drawer).toHaveTextContent('Active')
-    expect(drawer).toHaveTextContent('Alpaca')
+    expect(drawer).toHaveTextContent('Alpaca Paper')
+    expect(drawer).toHaveTextContent('Practice money')
     expect(drawer).toHaveTextContent('Charles Schwab')
-    expect(drawer).toHaveTextContent('Routing disabled')
+    expect(drawer).toHaveTextContent('Real money')
+    expect(drawer).not.toHaveTextContent(/Routing|OAuth|Beta/)
     fireEvent.keyDown(window, { key: 'Escape' })
     expect(screen.queryByRole('region', { name: 'Feed and broker status' })).toBeNull()
     expect(brokerBtn).toHaveFocus()
-  })
-
-  it('TradeSection shows disabled broker routing button and quick exit presets', () => {
-    const heldEvent = {
-      id: 'e1',
-      kind: 'trade',
-      state: 'in_trade',
-      fills: [{ side: 'buy', price: 141.72, qty: 36, filledAt: '2026-12-22T15:05:00Z' }],
-      current: { id: 'v1', sizedQty: 36 },
-    }
-    const input = { symbol: 'NVDA', kind: 'trade', entry: 141.72, stop: 139.0, goal: 144.45, riskCents: 10000, live: { state: 'LIVE', price: 142.5 } }
-    render(<TradeSection event={heldEvent} input={input} day={DAY} actions={{}} />)
-    expect(screen.getByRole('button', { name: 'Close at broker · Soon' })).toBeDisabled()
-    fireEvent.click(screen.getByRole('button', { name: 'Target $144.45' }))
-    expect(screen.getByLabelText('Exit price')).toHaveValue('144.45')
-    fireEvent.click(screen.getByRole('button', { name: 'Stop $139.00' }))
-    expect(screen.getByLabelText('Exit price')).toHaveValue('139.00')
   })
 
   it('PartnerPanel renders compact collapsed bar and calls onToggleCollapse', () => {
@@ -173,40 +119,6 @@ describe('clarity & deduplication pass', () => {
     render(<PartnerPanel collapsed onToggleCollapse={onToggleCollapse} session="2026-12-22" />)
     fireEvent.click(screen.getByRole('button', { name: /Partner/ }))
     expect(onToggleCollapse).toHaveBeenCalledWith(false)
-  })
-
-  it('DetailsPanel agenda tabs fetch upcoming & past trades and jump to their session', async () => {
-    globalThis.fetch = vi.fn(async () => ({
-      ok: true,
-      status: 200,
-      json: async () => ({
-        data: {
-          today: '2026-12-22',
-          upcoming: [{ id: 'u1', session: '2026-12-23', symbol: 'AAPL', sizedQty: 50, entryPrice: 230, stopPrice: 228, goalPrice: 234, windowStartAt: '2026-12-23T14:35:00Z', windowEndAt: '2026-12-23T15:30:00Z' }],
-          past: [{ id: 'p1', session: '2026-12-18', symbol: 'SPY', state: 'done', checkIn: 'followed', position: { buy: 600, sell: 602, pnlCents: 20000, r: 2 } }],
-        },
-      }),
-    }))
-    const onPickSession = vi.fn()
-    render(<DetailsPanel selected={null} day={DAY} today={DAY} onClose={() => {}} onSelect={() => {}} actions={{}} onPickSession={onPickSession} />)
-    fireEvent.click(screen.getByRole('tab', { name: 'Upcoming' }))
-    const upRow = await screen.findByRole('button', { name: /AAPL · 50 sh @ \$230\.00/ })
-    fireEvent.click(upRow)
-    expect(onPickSession).toHaveBeenCalledWith('2026-12-23', 'u1')
-
-    fireEvent.click(screen.getByRole('tab', { name: 'Past' }))
-    const pastRow = await screen.findByRole('button', { name: /SPY.*Bought \$600\.00 → Sold \$602\.00/ })
-    expect(pastRow).toHaveTextContent('+$200 (+2.0R)')
-    expect(pastRow).toHaveTextContent('Followed')
-  })
-
-  it('Day results link appears on past days and post-close with logged trades', () => {
-    const pastDay = { ...DAY, session: '2026-12-21', today: '2026-12-22' }
-    const onSelect = vi.fn()
-    render(<DetailsPanel selected={null} day={pastDay} today={DAY} onClose={() => {}} onSelect={onSelect} actions={{}} />)
-    const btn = screen.getByRole('button', { name: 'Day results' })
-    fireEvent.click(btn)
-    expect(onSelect).toHaveBeenCalledWith({ id: 'report:results', kind: 'report' })
   })
 
   it('PlanTradeModal computes live sizing and schedules directly or saves draft', async () => {
@@ -226,12 +138,10 @@ describe('clarity & deduplication pass', () => {
         />
       </MemoryRouter>,
     )
-    const dialog = screen.getByRole('dialog', { name: /Schedule trade/ })
+    const dialog = screen.getByRole('dialog', { name: /Your own trade/ })
     expect(within(dialog).getByLabelText('From')).toHaveValue('10:00')
     expect(within(dialog).getByLabelText('To')).toHaveValue('11:00')
-    expect(within(dialog).getByRole('radio', { name: /Reminders only/ })).toBeChecked()
-    expect(within(dialog).getByRole('radio', { name: /Route to Alpaca/ })).toBeDisabled()
-    expect(within(dialog).getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
+    expect(within(dialog).queryByRole('radio', { name: /Route to|Reminders only/ })).toBeNull() // the desk never routes orders
 
     fireEvent.change(within(dialog).getByLabelText('Entry'), { target: { value: '141.72' } })
     fireEvent.change(within(dialog).getByLabelText('Stop'), { target: { value: '139.00' } })
@@ -320,18 +230,20 @@ describe('clarity & deduplication pass', () => {
         pulseEventId="e9"
       />,
     )
-    fireEvent.click(screen.getByRole('button', { name: 'Schedule trade at 10 AM' }))
+    fireEvent.click(screen.getByRole('button', { name: 'Add your own trade at 10 AM' }))
     expect(onPickHour).toHaveBeenCalledWith(600)
     expect(container.querySelector('.block-ghost')).toHaveTextContent('Preview · SPY')
     expect(container.querySelector('.block-pulse')).toBeInTheDocument()
   })
 
-  it('nextTradingDay advances Friday to Monday', () => {
+  it('nextTradingDay skips weekends and market holidays', () => {
     expect(nextTradingDay('2026-12-25')).toBe('2026-12-28')
     expect(nextTradingDay('2026-12-22')).toBe('2026-12-23')
+    expect(nextTradingDay('2026-12-31')).toBe('2027-01-04') // New Year's Day is a market holiday
+    expect(nextTradingDay('2027-01-15')).toBe('2027-01-19') // Martin Luther King Jr. Day
   })
 
-  it('SettingsAccountPage shows Ask AI monthly usage', async () => {
+  it('SettingsAccountPage does not repeat Ask AI usage (Billing has it)', async () => {
     globalThis.fetch = vi.fn(async (input) => {
       const url = new URL(String(input), 'http://localhost')
       const json = (body) => ({ ok: true, status: 200, json: async () => body })
@@ -346,6 +258,8 @@ describe('clarity & deduplication pass', () => {
         <SettingsAccountPage />
       </MemoryRouter>,
     )
-    expect(await screen.findByText(/\$0\.05 \/ \$25 this month/)).toBeInTheDocument()
+    // AI usage lives on Billing only; Account holds profile, time zone and sign-in.
+    expect(await screen.findByRole('heading', { name: 'Account' })).toBeInTheDocument()
+    expect(screen.queryByText(/this month/)).toBeNull()
   })
 })

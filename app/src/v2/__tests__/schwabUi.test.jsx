@@ -6,8 +6,6 @@ import { brokerPill, formatSchwabAccountShort, syncBadge } from '../brokerSync.j
 import { BrokerBanner } from '../BrokerBanner.jsx'
 import { stopOrderTicket } from '../../../../server/src/v2/brokers/guard.js'
 import { PlanTradeModal } from '../PlanTradeModal.jsx'
-import { DetailsPanel } from '../DetailsPanel.jsx'
-import { TradeSection } from '../TradeSection.jsx'
 import { SettingsConnectionsPage } from '../../pages/SettingsConnectionsPage.jsx'
 
 const mockListConnections = vi.fn()
@@ -51,7 +49,7 @@ describe('Schwab UI', () => {
       lastSyncedAt: '2026-12-22T14:59:30.000Z',
       positions: [],
     }, new Date('2026-12-22T15:00:00.000Z'))
-    expect(pill.text).toBe('Schwab · 30s ago')
+    expect(pill.text).toBe('Real money · Schwab')
     expect(formatSchwabAccountShort('Margin · ••••1234')).toBe('Margin ••••1234')
     expect(brokerPill({
       connected: true,
@@ -60,7 +58,7 @@ describe('Schwab UI', () => {
       syncStatus: 'ok',
       lastSyncedAt: '2026-12-22T14:59:30.000Z',
       positions: [],
-    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Schwab · Margin ••••1234 · 30s ago')
+    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Real money · Schwab Margin ••••1234')
     expect(brokerPill({
       connected: true,
       provider: 'schwab',
@@ -68,53 +66,10 @@ describe('Schwab UI', () => {
       syncStatus: 'ok',
       lastSyncedAt: '2026-12-22T14:59:30.000Z',
       positions: [],
-    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Schwab · Roth IRA ••••5678 · 30s ago')
+    }, new Date('2026-12-22T15:00:00.000Z')).text).toBe('Real money · Schwab Roth IRA ••••5678')
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'schwab' }] }).text).toBe('Confirmed · Schwab')
     expect(syncBadge({ fills: [{ source: 'broker', brokerProvider: 'alpaca' }] }).text).toBe('Confirmed · Alpaca')
     expect(syncBadge({ fills: [{ source: 'broker' }] }).text).toBe('Confirmed · Alpaca')
-  })
-
-  it('PlanTradeModal checks provider === alpaca and DetailsPanel removes false disclaimer when connected', () => {
-    const schwabDay = {
-      ...BASE_DAY,
-      today: '2026-12-22',
-      session: '2026-12-22',
-      watchlist: ['NVDA'],
-      calendar: { openAt: '2026-12-22T14:30:00.000Z', closeAt: '2026-12-22T21:00:00.000Z' },
-      events: [],
-      plan: { predictions: [] },
-      broker: {
-        connected: true,
-        provider: 'schwab',
-        positions: [],
-        alpaca: { connected: false },
-        schwab: { connected: true, configured: true },
-      },
-    }
-    const { unmount } = render(
-      <MemoryRouter>
-        <PlanTradeModal day={schwabDay} session="2026-12-22" onSchedule={vi.fn()} onSaveDraft={vi.fn()} onClose={vi.fn()} />
-      </MemoryRouter>,
-    )
-    expect(screen.getByRole('radio', { name: /Route to Schwab/ })).toBeDisabled()
-    expect(screen.getByText(/Connect paper sync/)).toBeInTheDocument()
-    expect(screen.getByText(/Fill sync connected/)).toBeInTheDocument()
-    unmount()
-
-    render(
-      <MemoryRouter>
-        <DetailsPanel
-          selected={{ id: 'report:day', kind: 'report' }}
-          day={schwabDay}
-          today={schwabDay}
-          onSelect={() => {}}
-          onClose={() => {}}
-          actions={{}}
-        />
-      </MemoryRouter>,
-    )
-    expect(screen.queryByText(/does not connect to your brokerage account/i)).toBeNull()
-    expect(screen.getByText(/confirmed brokerage activity/i)).toBeInTheDocument()
   })
 
   it('TopBar shows pending, ready, and connected Schwab states with Routing disabled', () => {
@@ -125,11 +80,11 @@ describe('Schwab UI', () => {
       </MemoryRouter>,
     )
 
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Closed.*Reminders/ }))
+    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Market closed.*No broker/ }))
     let drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(drawer).toHaveTextContent('Charles Schwab')
-    expect(drawer).toHaveTextContent('Commercial OAuth pending · Routing disabled')
-    expect(drawer).toHaveTextContent('Soon')
+    expect(drawer).toHaveTextContent('Real money. Not available yet.')
+    expect(drawer).toHaveTextContent('We never place orders')
 
     rerender(
       <MemoryRouter>
@@ -138,7 +93,7 @@ describe('Schwab UI', () => {
     )
     drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     const schwabReadyRow = within(drawer).getByText('Charles Schwab').closest('li')
-    expect(schwabReadyRow).toHaveTextContent('Read-only broker confirmation ready · Routing disabled')
+    expect(schwabReadyRow).toHaveTextContent('Real money. Not connected.')
     expect(within(schwabReadyRow).getByRole('link', { name: 'Connect' })).toHaveAttribute('href', '/settings/connections')
 
     rerender(
@@ -162,13 +117,13 @@ describe('Schwab UI', () => {
         />
       </MemoryRouter>,
     )
-    expect(within(screen.getByRole('banner')).getByRole('button', { name: /Schwab · Margin ••••1234/ })).toBeInTheDocument()
+    expect(within(screen.getByRole('banner')).getByRole('button', { name: /Real money · Schwab Margin ••••1234/ })).toBeInTheDocument()
     drawer = screen.getByRole('region', { name: 'Feed and broker status' })
     expect(within(drawer).getByText('Charles Schwab').closest('li')).toHaveTextContent('Margin · ••••1234')
-    expect(drawer).toHaveTextContent('Account value $52,300 · Routing disabled')
-    expect(drawer).toHaveTextContent('Reconnect')
+    expect(drawer).toHaveTextContent('account value $52,300')
+    expect(drawer).toHaveTextContent('sign in again soon')
     expect(within(drawer).getByRole('link', { name: 'Manage' })).toHaveAttribute('href', '/settings/connections')
-    expect(drawer).toHaveTextContent('Paper practice confirmation ready · Routing disabled')
+    expect(drawer).toHaveTextContent('Practice money. Not connected.')
     fireEvent.click(within(drawer).getByRole('button', { name: 'Refresh' }))
     expect(onBrokerRefresh).toHaveBeenCalledTimes(1)
   })
@@ -211,7 +166,7 @@ describe('Schwab UI', () => {
     expect(await screen.findByText('Schwab sign-in session did not match. Please try connecting again.')).toBeInTheDocument()
   })
 
-  it('SettingsConnectionsPage puts Schwab & Alpaca first, tucks Coming later, and supports multi-account picker', async () => {
+  it('SettingsConnectionsPage shows only Alpaca Paper and Schwab, and supports the multi-account picker', async () => {
     mockListConnections.mockResolvedValue({
       connections: [
         {
@@ -269,57 +224,8 @@ describe('Schwab UI', () => {
     expect(mockSelectConnectionAccount).toHaveBeenCalledWith('bcn_multi', 'HASH_ROTH')
     expect(await screen.findByText('Schwab syncing Roth IRA · ••••7778.')).toBeInTheDocument()
 
-    // Coming later disclosure starts collapsed
-    const disclosure = screen.getByText(/Coming later/i).closest('details')
-    expect(disclosure).not.toHaveAttribute('open')
-    expect(within(disclosure).getByText('Tradier Partner OAuth')).toBeInTheDocument()
-    expect(within(disclosure).getByText('SnapTrade (20+ retail brokers)')).toBeInTheDocument()
-  })
-
-  it('shows Paper isolation copy in TopBar and TradeSection when Schwab Live is active', () => {
-    const dualDay = {
-      ...BASE_DAY,
-      today: '2026-12-22',
-      session: '2026-12-22',
-      broker: {
-        connected: true,
-        provider: 'schwab',
-        paperRiskIsolated: true,
-        positions: [],
-        alpaca: { connected: true, account: { equity: 25000 } },
-        schwab: { connected: true, configured: true, account: { equity: 72000 } },
-      },
-    }
-    const { unmount } = render(
-      <MemoryRouter>
-        <TopBar today={dualDay} view="schedule" onView={() => {}} />
-      </MemoryRouter>,
-    )
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /Closed.*Schwab/ }))
-    const drawer = screen.getByRole('region', { name: 'Feed and broker status' })
-    expect(drawer).toHaveTextContent('Paper practice isolated from real-money limits · Routing disabled')
-    unmount()
-
-    render(
-      <MemoryRouter>
-        <TradeSection
-          event={{
-            id: 'e_paper',
-            symbol: 'SPY',
-            kind: 'trade',
-            state: 'done',
-            current: { id: 'v1', version: 1, entryPrice: 500, stopPrice: 495, goalPrice: 510, sizedQty: 20 },
-            fills: [
-              { id: 'f1', side: 'buy', price: 500, qty: 20, filledAt: '2026-12-22T14:40:00Z', source: 'broker', brokerProvider: 'alpaca', paperIsolated: true },
-            ],
-          }}
-          input={{ symbol: 'SPY', entry: 500, stop: 495, goal: 510, qty: 20 }}
-          day={dualDay}
-          actions={{}}
-        />
-      </MemoryRouter>,
-    )
-    expect(screen.getByText('Paper test fill — excluded from your live daily loss limit and trade count.')).toBeInTheDocument()
+    // No "Coming later" brokers: only what can be connected today.
+    expect(screen.queryByText(/Coming later|Tradier|SnapTrade/i)).toBeNull()
   })
 
   it('BrokerBanner renders 1-click Copy stop order ticket for thinkorswim/Schwab and handles partial & short positions', () => {

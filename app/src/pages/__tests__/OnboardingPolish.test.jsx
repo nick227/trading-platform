@@ -6,7 +6,7 @@ import { AuthProvider } from '../../v2/auth.jsx'
 import { ShellAuthProvider } from '../../shell/shellAuth.jsx'
 import { WELCOME_DISMISSED_KEY } from '../../shell/welcomeState.js'
 import { AppRoutes } from '../../App.jsx'
-import { formatSizingExample, matchRiskPreset } from '../onboarding/onboardingUtils.js'
+import { parseHoldingsCsv } from '../onboarding/onboardingUtils.js'
 
 const ONBOARDING_USER = {
   id: 'u-onboard',
@@ -107,153 +107,79 @@ afterEach(async () => {
 })
 
 describe('onboardingUtils helpers', () => {
-  it('matches risk presets and returns null for custom configurations', () => {
-    expect(matchRiskPreset({
-      riskPerTrade: '100',
-      dailyLossLimit: '250',
-      maxTradesPerDay: '3',
-      maxConsecutiveLosses: '2',
-      cooldownMinutes: '10',
-      closeOutMinutes: '5',
-    })).toBe('standard')
-    expect(matchRiskPreset({
-      riskPerTrade: '50',
-      dailyLossLimit: '150',
-      maxTradesPerDay: '2',
-      maxConsecutiveLosses: '2',
-      cooldownMinutes: '15',
-      closeOutMinutes: '5',
-    })).toBe('conservative')
-    expect(matchRiskPreset({
-      riskPerTrade: '200',
-      dailyLossLimit: '500',
-      maxTradesPerDay: '5',
-      maxConsecutiveLosses: '3',
-      cooldownMinutes: '10',
-      closeOutMinutes: '5',
-    })).toBe('active')
-    expect(matchRiskPreset({
-      riskPerTrade: '75',
-      dailyLossLimit: '250',
-      maxTradesPerDay: '3',
-      maxConsecutiveLosses: '2',
-      cooldownMinutes: '10',
-      closeOutMinutes: '5',
-    })).toBeNull()
-  })
-
-  it('formats live share-sizing examples and hides invalid values', () => {
-    expect(formatSizingExample('100')).toBe('Example sizing: $100 risk with a $2.00 stop → 50 shares · $1.00 stop → 100 shares')
-    expect(formatSizingExample('50')).toBe('Example sizing: $50 risk with a $2.00 stop → 25 shares · $1.00 stop → 50 shares')
-    expect(formatSizingExample('9')).toBeNull()
-    expect(formatSizingExample('')).toBeNull()
-    expect(formatSizingExample('abc')).toBeNull()
+  it('reads holdings from a broker CSV export, whatever the header row is called', () => {
+    const csv = 'Account summary,,\n\nSymbol,Description,Quantity,Average Cost\nAAPL,Apple,"1,200",$185.20\nmsft,Microsoft,10,400\nAccount Total,,,\nAAPL,dup,1,1\n'
+    expect(parseHoldingsCsv(csv)).toEqual([
+      { symbol: 'AAPL', qty: 1200, avg: 185.2 },
+      { symbol: 'MSFT', qty: 10, avg: 400 },
+    ])
+    expect(parseHoldingsCsv('Ticker\nSPY\n')).toEqual([{ symbol: 'SPY', qty: null, avg: null }])
+    expect(parseHoldingsCsv('no,header\n1,2')).toEqual([])
   })
 })
 
-describe('Onboarding polish', () => {
-  it('supports risk presets, live sizing preview, and clears active preset on manual edit', async () => {
-    mockFetch({
+describe('Onboarding (cockpit lift)', () => {
+  it('step 2 is Risk style: six cards, one click, and saving sends that style’s numbers', async () => {
+    const calls = mockFetch({
       'GET /api/auth/me': () => [ONBOARDING_USER],
       'GET /api/v2/settings': () => [{ data: null }],
+      'PUT /api/v2/settings/risk': () => [{ data: { riskProfile: {} } }],
     })
     renderAt('/onboarding?step=2')
-    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
-
-    const group = screen.getByRole('group', { name: 'Risk presets' })
-    const conservativeBtn = within(group).getByRole('button', { name: /Conservative/ })
-    const standardBtn = within(group).getByRole('button', { name: /Standard/ })
-    const activeBtn = within(group).getByRole('button', { name: /Active/ })
-
-    expect(standardBtn).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByText('Example sizing: $100 risk with a $2.00 stop → 50 shares · $1.00 stop → 100 shares')).toBeInTheDocument()
-
-    fireEvent.click(conservativeBtn)
-    expect(conservativeBtn).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByLabelText('Risk per trade ($)')).toHaveValue(50)
-    expect(screen.getByLabelText('Daily loss limit ($)')).toHaveValue(150)
-    expect(screen.getByLabelText('Max trades per day')).toHaveValue(2)
-    expect(screen.getByLabelText('Cooldown after a loss (min)')).toHaveValue(15)
-    expect(screen.getByText('Example sizing: $50 risk with a $2.00 stop → 25 shares · $1.00 stop → 50 shares')).toBeInTheDocument()
-
-    fireEvent.click(activeBtn)
-    expect(activeBtn).toHaveAttribute('aria-pressed', 'true')
-    expect(screen.getByLabelText('Risk per trade ($)')).toHaveValue(200)
-    expect(screen.getByLabelText('Daily loss limit ($)')).toHaveValue(500)
-    expect(screen.getByLabelText('Max trades per day')).toHaveValue(5)
-
-    fireEvent.change(screen.getByLabelText('Risk per trade ($)'), { target: { value: '125' } })
-    expect(conservativeBtn).toHaveAttribute('aria-pressed', 'false')
-    expect(standardBtn).toHaveAttribute('aria-pressed', 'false')
-    expect(activeBtn).toHaveAttribute('aria-pressed', 'false')
+    expect(await screen.findByRole('heading', { name: 'Pick your trade size' })).toBeInTheDocument()
+    const cards = screen.getAllByRole('radio')
+    expect(cards.map((c) => c.querySelector('strong').textContent)).toEqual(['Micro', 'Small', 'Standard', 'Active', 'Large', 'Very large'])
+    expect(screen.getByRole('radio', { name: /Standard/ })).toHaveAttribute('aria-checked', 'true')
+    expect(screen.queryByText(/Cooldown/i)).not.toBeInTheDocument()
+    expect(screen.queryByText(/consecutive losses/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('radio', { name: /Large/ }))
+    fireEvent.click(screen.getByRole('button', { name: 'Continue' }))
+    await waitFor(() => expect(calls.some((c) => c.key === 'PUT /api/v2/settings/risk')).toBe(true))
+    expect(calls.find((c) => c.key === 'PUT /api/v2/settings/risk').body).toEqual({ riskPerTradeCents: 100_000, dailyLossLimitCents: 300_000, maxTradesPerDay: 4 })
   })
 
-  it('lets users jump back to a completed step via the step roadmap', async () => {
-    mockFetch({
+  it('step 3 is Your stocks: no core list to remove, no Reset core, autocomplete only adds real tickers', async () => {
+    const calls = mockFetch({
       'GET /api/auth/me': () => [ONBOARDING_USER],
       'GET /api/v2/settings': () => [{ data: null }],
-    })
-    renderAt('/onboarding?step=2')
-    expect(await screen.findByRole('heading', { name: 'Set your session rules' })).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: '1. Time zone & alerts' }))
-    expect(await screen.findByRole('heading', { name: 'Choose your display time zone' })).toBeInTheDocument()
-  })
-
-  it('offers quick-add chips, Reset core 10, and optional broker sync guidance on Step 3', async () => {
-    mockFetch({
-      'GET /api/auth/me': () => [ONBOARDING_USER],
-      'GET /api/v2/settings': () => [{ data: null }],
+      'GET /api/connections': () => [{ data: { connections: [], providers: [{ id: 'schwab', enabled: false }] } }],
+      'GET /api/v2/symbols/search': ({ url }) => [{ data: url.searchParams.get('q') === 'coin' ? [{ symbol: 'COIN', name: 'Coinbase Global', exchange: 'NASDAQ', core: false }] : [] }],
+      'PUT /api/v2/settings/watchlist': () => [{ data: [] }],
+      'POST /api/auth/onboarding/complete': () => [{ ok: true, onboardingCompletedAt: '2026-12-25T12:00:00Z', user: { ...ONBOARDING_USER, onboardingCompletedAt: '2026-12-25T12:00:00Z' } }],
     })
     renderAt('/onboarding?step=3')
-    expect(await screen.findByRole('heading', { name: 'Confirm your watchlist' })).toBeInTheDocument()
-    expect(screen.getByText('Alerts work right away · broker sync is optional')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: 'Reset core 10' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: '+ COIN' }))
-    expect(screen.getByText('Custom plans only — no morning ideas')).toBeInTheDocument()
-    expect(screen.queryByRole('button', { name: '+ COIN' })).toBeNull()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Remove SPY' }))
-    expect(screen.getByText(/Watchlist \(10 \/ 15\)/)).toBeInTheDocument()
-    fireEvent.click(screen.getByRole('button', { name: 'Reset core 10' }))
-    expect(screen.getAllByText('Morning ideas included').length).toBe(10)
-    expect(screen.queryByRole('button', { name: 'Reset core 10' })).toBeNull()
+    expect(await screen.findByRole('heading', { name: 'Your stocks' })).toBeInTheDocument()
+    expect(screen.queryByText(/Reset core/)).not.toBeInTheDocument()
+    expect(screen.queryByRole('button', { name: /Remove SPY/ })).not.toBeInTheDocument()
+    expect(await screen.findByRole('button', { name: 'Connect Alpaca Paper' })).toBeInTheDocument()
+    const box = screen.getByRole('combobox', { name: 'Add a stock' })
+    fireEvent.change(box, { target: { value: 'zzzz' } })
+    expect(await screen.findByText(/No listed US stock or ETF matches/)).toBeInTheDocument()
+    fireEvent.change(box, { target: { value: 'coin' } })
+    fireEvent.mouseDown(await screen.findByRole('option', { name: /COIN/ }))
+    expect(await screen.findByRole('button', { name: 'Remove COIN' })).toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Finish' }))
+    await waitFor(() => expect(calls.some((c) => c.key === 'PUT /api/v2/settings/watchlist')).toBe(true))
+    expect(calls.find((c) => c.key === 'PUT /api/v2/settings/watchlist').body).toEqual({ symbols: ['COIN'] })
   })
 
-  it('updates WelcomePage copy and routes Connect broker cleanly', async () => {
-    const calls = mockFetch({
-      'GET /api/auth/me': () => [READY_USER],
-      'POST /api/auth/welcome/dismiss': () => [{ ok: true, user: { ...READY_USER, welcomeDismissedAt: '2026-12-22T13:00:00Z' } }],
-      'GET /api/connections': () => [{ data: { connections: [] } }],
-    })
-    renderAt('/welcome')
-    expect(await screen.findByText((_c, node) => node?.tagName === 'P' && /start\s*Watching\s*automatically/i.test(node.textContent ?? ''))).toBeInTheDocument()
-    expect(screen.getByText('Log fill')).toBeInTheDocument()
-    expect(screen.getByText('Alpaca Paper')).toBeInTheDocument()
-    expect(screen.getByText('Charles Schwab')).toBeInTheDocument()
-
-    fireEvent.click(screen.getByRole('button', { name: 'Connect broker' }))
-    await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/welcome/dismiss')).toBe(true))
-    expect(await screen.findByTestId('location-probe')).toHaveTextContent('/settings/connections')
-    expect(window.localStorage.getItem(WELCOME_DISMISSED_KEY)).toBe('1')
-  })
-
-  it('launches Sample Day mode directly from WelcomePage and strips ?sample=1', async () => {
+  it('the welcome screen has one button, Start now', async () => {
     const calls = mockFetch({
       'GET /api/auth/me': () => [READY_USER],
       'POST /api/auth/welcome/dismiss': () => [{ ok: true, user: { ...READY_USER, welcomeDismissedAt: '2026-12-22T13:00:00Z' } }],
       'GET /api/v2/day': () => [{ data: dayPayload('2026-12-22') }],
       'GET /api/v2/month': () => [{ data: { month: '2026-12', today: '2026-12-22', days: [] } }],
       'GET /api/v2/alerts': () => [{ data: { alerts: [], now: '2026-12-22T15:15:00.000Z' } }],
-      'GET /api/v2/ai/usage': () => [{ data: { enabled: false, model: 'gpt-5.4-mini', budgetCents: 2500, spentCents: 0 } }],
+      'GET /api/v2/ai/usage': () => [{ data: { enabled: false, budgetCents: 2500, spentCents: 0 } }],
       'GET /api/v2/settings': () => [{ data: { preferences: { displayTimezone: 'America/Chicago', soundEnabled: false, browserNotifications: false } } }],
     })
     renderAt('/welcome')
-    fireEvent.click(await screen.findByRole('button', { name: 'Try a sample day' }))
+    expect(await screen.findByRole('heading', { name: /Welcome to/ })).toBeInTheDocument()
+    const main = screen.getByRole('main')
+    expect(within(main).getAllByRole('button').map((b) => b.textContent)).toEqual(['Start now'])
+    expect(screen.queryByText(/sample/i)).not.toBeInTheDocument()
+    fireEvent.click(screen.getByRole('button', { name: 'Start now' }))
     await waitFor(() => expect(calls.some((c) => c.key === 'POST /api/auth/welcome/dismiss')).toBe(true))
-    expect(await screen.findByText(/Sample data/)).toBeInTheDocument()
-    await waitFor(() => expect(screen.getByTestId('location-probe')).toHaveTextContent('/schedule'))
-    expect(screen.getByTestId('location-probe').textContent).not.toContain('sample=1')
+    await waitFor(() => expect(screen.getByTestId('location-probe').textContent).toBe('/schedule'))
   })
 })

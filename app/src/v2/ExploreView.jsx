@@ -372,23 +372,21 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
     return parts
   }, [activeDataset, detail, preview.totalCount])
 
-  const offlineBanner = service?.worker === 'offline' ? (service.message || 'Research worker is offline. Available examples remain readable.') : null
+  const offlineBanner = service?.worker === 'offline' ? (service.message || 'Research is offline right now. Finished studies are still readable.') : null
 
   return (
     <div className="explore-wrap">
-      <header className="explore-intro">
-        <h2>Explore</h2>
-        <p className="muted small">
-          Inspect historical data, import your own spreadsheet, compare two data series, or find relationships across the catalog.
-        </p>
-      </header>
       <div className="explore-shell">
       <aside className="explore-rail panel" aria-label="Data series">
+        <header className="panel-head explore-intro">
+          <h2>Explore</h2>
+          <p className="muted small">Chart historical data, compare two series, or find relationships.</p>
+        </header>
         <div className="explore-rail-top">
           <input
             type="search"
             className="explore-search"
-            placeholder="Search data series"
+            placeholder="Search"
             aria-label="Search data series"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
@@ -403,7 +401,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
             <p className="explore-rail-empty muted small">Loading data series…</p>
           )}
           {!datasetsLoading && datasetsError && (
-            <p className="explore-rail-empty muted small">{datasetsError}</p>
+            <p className="explore-rail-empty muted small">{offlineBanner ? 'No data series while research is offline.' : datasetsError}</p>
           )}
           {!datasetsLoading && !datasetsError && filteredDatasets.length === 0 && (
             <p className="explore-rail-empty muted small">No matching data series.</p>
@@ -526,14 +524,18 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                 <p className="error small" role="alert">{jobError}</p>
               )}
 
+              {offlineBanner && !activeDataset ? (
+                <p className="muted small">Pick a data series once research is back.</p>
+              ) : (
               <ExploreChart
                 points={preview.points}
                 label={activeDataset ? datasetDisplayName(activeDataset) : 'Historical data'}
                 totalCount={detail?.n ?? preview.totalCount}
                 isPartialPreview={preview.isPartialPreview}
                 loading={datasetsLoading || previewLoading}
-                error={!datasetsLoading ? (preview.error || datasetsError) : null}
+                error={!datasetsLoading && !offlineBanner ? (preview.error || datasetsError) : null}
               />
+              )}
             </div>
           </>
         )}

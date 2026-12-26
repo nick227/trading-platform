@@ -30,86 +30,51 @@ export const ZONE_SHORT = Object.freeze({
 })
 
 export const CORE_SET = new Set(BRAND.coreUniverse)
-export const MAX_WATCHLIST = 15
+/** How many of their own stocks a user can add on top of the core desk list (15 watch slots − core). */
+export const MAX_OWN_STOCKS = 15 - BRAND.coreUniverse.length
 
 export const ONBOARDING_STEPS = Object.freeze([
   { step: 1, label: 'Time zone & alerts' },
-  { step: 2, label: 'Risk caps' },
-  { step: 3, label: 'Watchlist' },
+  { step: 2, label: 'Trade size' },
+  { step: 3, label: 'Your stocks' },
 ])
 
-export const RISK_PRESETS = Object.freeze([
-  {
-    id: 'conservative',
-    label: 'Conservative',
-    summary: '$50 / trade · $150 / day · 2 trades',
-    riskPerTrade: '50',
-    dailyLossLimit: '150',
-    maxTradesPerDay: '2',
-    maxConsecutiveLosses: '2',
-    cooldownMinutes: '15',
-    closeOutMinutes: '5',
-  },
-  {
-    id: 'standard',
-    label: 'Standard',
-    summary: '$100 / trade · $250 / day · 3 trades',
-    riskPerTrade: '100',
-    dailyLossLimit: '250',
-    maxTradesPerDay: '3',
-    maxConsecutiveLosses: '2',
-    cooldownMinutes: '10',
-    closeOutMinutes: '5',
-  },
-  {
-    id: 'active',
-    label: 'Active',
-    summary: '$200 / trade · $500 / day · 5 trades',
-    riskPerTrade: '200',
-    dailyLossLimit: '500',
-    maxTradesPerDay: '5',
-    maxConsecutiveLosses: '3',
-    cooldownMinutes: '10',
-    closeOutMinutes: '5',
-  },
-])
+const SYMBOL_HEADERS = ['symbol', 'ticker', 'instrument', 'security']
+const QTY_HEADERS = ['quantity', 'qty', 'shares', 'position']
+const COST_HEADERS = ['average cost', 'avg cost', 'cost basis per share', 'price paid', 'average price', 'avg price', 'cost']
 
-export const POPULAR_ADDITIONS = Object.freeze([
-  'COIN',
-  'PLTR',
-  'AVGO',
-  'NFLX',
-  'MSTR',
-  'JPM',
-  'SMCI',
-  'ARM',
-])
-
-export function matchRiskPreset({
-  riskPerTrade,
-  dailyLossLimit,
-  maxTradesPerDay,
-  maxConsecutiveLosses,
-  cooldownMinutes,
-  closeOutMinutes,
-}) {
-  const found = RISK_PRESETS.find((preset) => (
-    String(riskPerTrade) === preset.riskPerTrade
-    && String(dailyLossLimit) === preset.dailyLossLimit
-    && String(maxTradesPerDay) === preset.maxTradesPerDay
-    && String(maxConsecutiveLosses) === preset.maxConsecutiveLosses
-    && String(cooldownMinutes) === preset.cooldownMinutes
-    && String(closeOutMinutes) === preset.closeOutMinutes
-  ))
-  return found ? found.id : null
+function splitCsvLine(line) {
+  const out = []; let cur = ''; let quoted = false
+  for (let i = 0; i < line.length; i += 1) {
+    const ch = line[i]
+    if (ch === '"') { if (quoted && line[i + 1] === '"') { cur += '"'; i += 1 } else quoted = !quoted }
+    else if (ch === ',' && !quoted) { out.push(cur); cur = '' }
+    else cur += ch
+  }
+  out.push(cur)
+  return out.map((c) => c.trim())
 }
+const toNum = (v) => { const n = Number(String(v ?? '').replace(/[$,\s]/g, '')); return Number.isFinite(n) ? n : null }
 
-export function formatSizingExample(riskPerTrade) {
-  const risk = Number(riskPerTrade)
-  if (!Number.isFinite(risk) || risk < 10) return null
-  const sharesAt2 = Math.floor(risk / 2)
-  const sharesAt1 = Math.floor(risk / 1)
-  return `Example sizing: $${Math.round(risk)} risk with a $2.00 stop → ${sharesAt2} shares · $1.00 stop → ${sharesAt1} shares`
+/**
+ * Holdings from a broker CSV export: finds the header row with a Symbol (or Ticker) column, then reads quantity and
+ * average cost when present. Returns [{ symbol, qty, avg }], one per symbol.
+ */
+export function parseHoldingsCsv(text) {
+  const lines = String(text ?? '').split(/\r?\n/).filter((l) => l.trim())
+  const headerAt = lines.findIndex((l) => splitCsvLine(l).some((c) => SYMBOL_HEADERS.includes(c.toLowerCase())))
+  if (headerAt < 0) return []
+  const head = splitCsvLine(lines[headerAt]).map((c) => c.toLowerCase())
+  const col = (names) => head.findIndex((h) => names.includes(h))
+  const si = col(SYMBOL_HEADERS); const qi = col(QTY_HEADERS); const ci = col(COST_HEADERS)
+  const by = new Map()
+  for (const line of lines.slice(headerAt + 1)) {
+    const cells = splitCsvLine(line)
+    const symbol = String(cells[si] ?? '').trim().toUpperCase()
+    if (!/^[A-Z]{1,5}(\.[A-Z]{1,2})?$/.test(symbol)) continue
+    if (!by.has(symbol)) by.set(symbol, { symbol, qty: qi >= 0 ? toNum(cells[qi]) : null, avg: ci >= 0 ? toNum(cells[ci]) : null })
+  }
+  return [...by.values()]
 }
 
 export function detectedZone() {

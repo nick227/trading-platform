@@ -9,6 +9,7 @@
 // or simulationConfig.
 import { executionMode } from '../../../server/src/v2/execution/ExecutionAdapter.js'
 import { runShadowIntent, releaseShadowReservations } from '../../../server/src/v2/execution/shadow.js'
+import { marketPaced } from './marketHours.js'
 
 export const TICK_MS = 2_000
 export const RELEASE_EVERY_MS = 15_000
@@ -53,7 +54,8 @@ export function createExecutionLoop({ prisma, log = console, env = process.env, 
   }
 
   return {
-    start() { if (!timer) { timer = setTimer(tick, tickMs); tick() } return this },
+    // Triggers only fire in market hours: closed, look once a minute instead of every 2 s.
+    start() { if (!timer) { timer = setTimer(marketPaced(tick, { now, idleEvery: 30 }), tickMs); tick() } return this },
     stop() { if (timer) clearTimer(timer); timer = null },
     health: () => ({ ...health }),
     _tick: tick,

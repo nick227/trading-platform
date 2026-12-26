@@ -41,17 +41,18 @@ export function formatSchwabAccountShort(accountLabel) {
 export function brokerPill(broker, now = new Date()) {
   if (!broker?.connected) return null
   const schwabAcct = broker.provider === 'schwab' ? formatSchwabAccountShort(broker.accountLabel ?? broker.schwab?.accountLabel) : null
+  // Paper vs real money comes first: it is the one thing the trader must never confuse.
   const label = broker.provider === 'schwab'
-    ? (schwabAcct ? `Schwab · ${schwabAcct}` : 'Schwab')
-    : broker.environment === 'alpaca_live' ? `Alpaca · ${ENVIRONMENT_LABEL[ENVIRONMENT.LIVE]}` : `Alpaca · ${ENVIRONMENT_LABEL[ENVIRONMENT.PAPER]}`
+    ? `Real money · Schwab${schwabAcct ? ` ${schwabAcct}` : ''}`
+    : broker.environment === 'alpaca_live' ? 'Real money · Alpaca' : 'Paper account'
   const unprotected = (broker.positions ?? []).filter((p) => p.bannerDue && !p.mentalStopAt).length
   if (broker.syncStatus === 'error') return { text: `${label} · sync error`, tone: 'down', title: `Last error: ${broker.lastError ?? 'unknown'}. Click to retry.` }
   if (unprotected) return { text: `${label} · ${unprotected} without stop`, tone: 'warn', title: 'A broker position has no full stop order. Click to refresh.' }
-  return { text: `${label} · ${ago(broker.lastSyncedAt, now)}`, tone: 'plain', title: 'Read-only fill sync. Click to refresh now.' }
+  return { text: label, tone: 'plain', title: `Read only. Last synced ${ago(broker.lastSyncedAt, now)}.` }
 }
 
 /**
- * Simple verification badge for tracked trades (Confirmed | Partially confirmed | Self-logged),
+ * Simple verification badge for tracked trades (Confirmed | Partially confirmed | Recorded by you),
  * or null for reminders with no tracked fills.
  */
 export function verificationBadge(eventOrItem) {

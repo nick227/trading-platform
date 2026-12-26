@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest'
 import { ctMinutes, minutesLabel, dollars, layoutLanes, shiftMonth, shiftDay } from '../format.js'
-import { buildBlocks, flattenRule } from '../blocks.js'
+import { buildBlocks, sellByLine } from '../blocks.js'
 import { sizeLong, evidenceSentence } from '../sizing.js'
 import { budgetText } from '../TopBar.jsx'
 import { dayDot, processDot, dayLabel } from '../monthDots.js'
@@ -44,15 +44,18 @@ const DAY = {
 }
 
 describe('blocks', () => {
-  it('renders committed trades only and excludes unscheduled system ideas', () => {
-    const { blocks, rule } = buildBlocks(DAY)
+  it('renders the user’s trades, and today’s suggestions only when passed in', () => {
+    const { blocks, sellBy } = buildBlocks(DAY)
     const by = Object.fromEntries(blocks.map((b) => [b.id, b]))
     expect(by['idea:p1']).toBeUndefined()
     expect(by['idea:p2']).toBeUndefined()
     expect(by['event:e1']).toMatchObject({ kind: 'watching', badge: 'Watching',
-      title: 'AMD · Buy @ $164.20', subtitle: '10 – 11 AM' })
+      title: 'AMD · Above $164.20', subtitle: '10 – 11 AM' })
     expect(by['event:e1'].parts.map((p) => p.key)).toEqual(['window'])
-    expect(rule).toMatchObject({ title: '2:55 PM · Close-out time', subtitle: 'Sell anything you bought for today’s ideas — we don’t hold overnight', start: 14 * 60 + 55 })
+    expect(sellBy).toEqual({ min: 14 * 60 + 55, label: 'Sell by 2:55 PM' })
+    const withSuggestion = buildBlocks(DAY, { suggestions: [{ id: 'p9', symbol: 'SPY', setupId: 'pd_reclaim', rules: { entry: 740.48 },
+      windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T19:30:00Z' }] })
+    expect(withSuggestion.blocks.find((b) => b.id === 'suggestion:p9')).toMatchObject({ kind: 'suggested', badge: 'Suggested', title: 'SPY · Above $740.48' })
   })
   it('shows a planned trade once without duplicating its prediction and lays cards out by visual height', () => {
     const planned = { ...DAY, events: [{ ...DAY.events[0], predictionId: 'p1' }] }
@@ -61,17 +64,16 @@ describe('blocks', () => {
     expect(blocks.every((b) => b.lanes === 1)).toBe(true)
   })
 
-  it('filters committed trades by stock and keeps the close-out rule', () => {
+  it('filters trades by stock and keeps the sell-by line', () => {
     expect(buildBlocks(DAY, { symbol: 'NVDA' }).blocks).toEqual([])
-    const { blocks, rule } = buildBlocks(DAY, { symbol: 'AMD' })
+    const { blocks, sellBy } = buildBlocks(DAY, { symbol: 'AMD' })
     expect(blocks.map((b) => b.symbol)).toEqual(['AMD'])
-    expect(rule).not.toBeNull()
+    expect(sellBy).not.toBeNull()
   })
-  it('moves the close-all rule before a half-day close and drops it on closed days', () => {
+  it('moves the sell-by line before a half-day close and drops it on closed days', () => {
     const half = { ...DAY, calendar: { openAt: '2026-11-27T14:30:00.000Z', closeAt: '2026-11-27T18:00:00.000Z', earlyClose: true } }
-    expect(flattenRule(half).title).toBe('11:55 AM · Close-out time')
-    expect(flattenRule({ ...DAY, calendar: null })).toBeNull()
-    expect(flattenRule({ ...DAY, risk: { autoFlattenAtCt: null } })).toBeNull()
+    expect(sellByLine(half).label).toBe('Sell by 11:55 AM')
+    expect(sellByLine({ ...DAY, calendar: null })).toBeNull()
   })
   it('distinguishes watching from in_trade block kinds for amber vs emerald styling', () => {
     const day = {

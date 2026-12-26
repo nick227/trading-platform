@@ -155,8 +155,8 @@ describe('DayGrid drag-and-drop', () => {
         onRescheduleBlock={onRescheduleBlock}
       />,
     )
-    const nvdaBtn = screen.getByRole('button', { name: /NVDA · Buy @ \$140\.00/ })
-    const spyBtn = screen.getByRole('button', { name: /SPY · Buy @ \$600\.00/ })
+    const nvdaBtn = screen.getByRole('button', { name: /NVDA · Above \$140\.00/ })
+    const spyBtn = screen.getByRole('button', { name: /SPY · Above \$600\.00/ })
     expect(nvdaBtn).toHaveAttribute('draggable', 'true')
     expect(spyBtn).toHaveAttribute('draggable', 'false')
 
@@ -180,7 +180,7 @@ describe('DayGrid drag-and-drop', () => {
         onRescheduleBlock={onRescheduleBlock}
       />,
     )
-    const slot11 = screen.getByRole('button', { name: 'Schedule trade at 11 AM' })
+    const slot11 = screen.getByRole('button', { name: 'Add your own trade at 11 AM' })
     fireEvent.dragOver(slot11)
     expect(screen.getByText('Drop · NVDA')).toBeInTheDocument()
     fireEvent.drop(slot11)
@@ -206,62 +206,6 @@ describe('CalendarApp drag-and-drop scheduling', () => {
     vi.restoreAllMocks()
   })
 
-  it('drags a morning setup onto 10 AM, calls POST /v2/events with dropped window, and shows Undo toast', async () => {
-    const IDEA = {
-      id: 'p1',
-      symbol: 'SPY',
-      setupId: 'pd_reclaim',
-      setupVersion: 'v1',
-      source: 'backfill',
-      windowStartAt: '2026-12-21T15:20:00.000Z',
-      windowEndAt: '2026-12-21T16:20:00.000Z',
-      rules: { entry: 600, stop: 599, goal: 602 },
-    }
-    const postBodies = []
-    let event = null
-    mockApi({
-      routes: {
-        'GET /api/v2/day': () => [{ data: dayPayload('2026-12-21', { plan: { published: true, predictions: [IDEA] }, events: event ? [event] : [] }) }],
-        'POST /api/v2/events': (b) => {
-          postBodies.push(b)
-          const v = { id: 'v1', version: 1, author: 'user', entryPrice: '600', stopPrice: '599', goalPrice: '602', sizedQty: 100, windowStartAt: b.windowStartAt, windowEndAt: b.windowEndAt }
-          event = { id: 'e1', kind: 'trade', symbol: 'SPY', state: 'planned', predictionId: 'p1', current: v }
-          return [{ data: { event, current: v } }]
-        },
-      },
-    })
-    render(<App />)
-    const details = await screen.findByRole('region', { name: 'Details' })
-    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
-    const card = within(details).getByText('Entry $600.00 · Stop $599.00 · Target $602.00').closest('li')
-    expect(card).toHaveAttribute('draggable', 'true')
-    fireEvent.dragStart(card)
-    const slot10 = screen.getByRole('button', { name: 'Schedule trade at 10 AM' })
-    fireEvent.drop(slot10)
-    await waitFor(() => expect(postBodies).toEqual([{
-      predictionId: 'p1',
-      session: '2026-12-21',
-      windowStartAt: '2026-12-21T16:00:00.000Z',
-      windowEndAt: '2026-12-21T17:00:00.000Z',
-    }]))
-    expect(await screen.findByText('WATCHING · SPY')).toBeInTheDocument()
-    expect(screen.getByRole('button', { name: 'Undo' })).toBeInTheDocument()
-  })
-
-  it('drags an incomplete personal idea onto 10 AM and opens composer pre-filled with 10:00–11:00', async () => {
-    const draft = { id: 'd1', session: '2026-12-21', symbol: 'NVDA', kind: 'trade', state: 'unscheduled', title: 'Watch pullback', thesis: null, current: { entryPrice: null, stopPrice: null, goalPrice: null } }
-    mockApi({ day: { unscheduled: [draft] } })
-    render(<App />)
-    const details = await screen.findByRole('region', { name: 'Details' })
-    fireEvent.click(await within(details).findByRole('tab', { name: /Ideas \(1\)/ }))
-    const card = within(details).getByText('Levels not set yet').closest('li')
-    fireEvent.dragStart(card)
-    fireEvent.drop(screen.getByRole('button', { name: 'Schedule trade at 10 AM' }))
-    const dialog = await screen.findByRole('dialog', { name: /Edit & schedule · NVDA/ })
-    expect(within(dialog).getByLabelText('From')).toHaveValue('10:00')
-    expect(within(dialog).getByLabelText('To')).toHaveValue('11:00')
-  })
-
   it('drags a planned block onto 11 AM, reschedules it, and Undo restores the original window', async () => {
     let ver = { id: 'v1', version: 1, author: 'user', entryPrice: '140', stopPrice: '138', goalPrice: '144', sizedQty: 50, windowStartAt: '2026-12-21T15:30:00.000Z', windowEndAt: '2026-12-21T16:30:00.000Z' }
     const edits = []
@@ -276,9 +220,9 @@ describe('CalendarApp drag-and-drop scheduling', () => {
       },
     })
     render(<App />)
-    const block = await screen.findByRole('button', { name: /NVDA · Buy @ \$140\.00/ })
+    const block = await screen.findByRole('button', { name: /NVDA · Above \$140\.00/ })
     fireEvent.dragStart(block)
-    fireEvent.drop(screen.getByRole('button', { name: 'Schedule trade at 11 AM' }))
+    fireEvent.drop(screen.getByRole('button', { name: 'Add your own trade at 11 AM' }))
     await waitFor(() => expect(edits[0]).toEqual({
       windowStartAt: '2026-12-21T17:00:00.000Z',
       windowEndAt: '2026-12-21T18:00:00.000Z',
@@ -327,7 +271,7 @@ describe('CalendarApp drag-and-drop scheduling', () => {
     const startHandle = screen.getByRole('button', { name: 'Resize start time for NVDA' })
     const endHandle = screen.getByRole('button', { name: 'Resize end time for NVDA' })
     expect(screen.queryByRole('button', { name: 'Resize end time for SPY' })).toBeNull()
-    expect(screen.getByRole('button', { name: /SPY · Buy @ \$600\.00/ })).toHaveAttribute('title', 'Watching — pause in Inspector to move or resize')
+    expect(screen.getByRole('button', { name: /SPY · Above \$600\.00/ })).toHaveAttribute('title', 'Watching')
 
     // Keyboard ±15m resize
     fireEvent.keyDown(endHandle, { key: 'ArrowDown' })

@@ -1,14 +1,12 @@
 // Slice 1 read-only broker sync on the desk: badges, the missing-stop banner, the short caveat, reassign, the pill.
 import { describe, it, expect, vi } from 'vitest'
 import { render, screen, fireEvent, waitFor } from '@testing-library/react'
-import { TradeSection } from '../TradeSection.jsx'
 import { BrokerBanner } from '../BrokerBanner.jsx'
-import { syncBadge, brokerPill, reassignTargets, SHORT_CAVEAT } from '../brokerSync.js'
+import { syncBadge, brokerPill } from '../brokerSync.js'
 import { buildBlocks } from '../blocks.js'
 
 const S = '2026-12-21'
 const f = (side, price, qty, hhmm, over = {}) => ({ id: `f-${side}-${hhmm}`, side, price, qty, filledAt: `${S}T${hhmm}:00Z`, source: 'broker', matchStatus: 'auto', ...over })
-const input = { symbol: 'NVDA', kind: 'trade', entry: 100, stop: 99, goal: 102, riskCents: 10000, live: { state: 'LIVE', price: 101 } }
 const broker = { connected: true, environment: 'alpaca_paper', syncStatus: 'ok', lastSyncedAt: `${S}T14:59:50Z`, positions: [] }
 const day = { session: S, today: S, now: `${S}T15:00:00Z`, risk: {}, broker, events: [] }
 const v = { windowStartAt: `${S}T14:35:00Z`, windowEndAt: `${S}T15:35:00Z`, entryPrice: 100, stopPrice: 99, goalPrice: 102, sizedQty: 100 }
@@ -33,35 +31,6 @@ describe('sync badges', () => {
   })
 })
 
-describe('trade card with a broker connected', () => {
-  it('shows the badge, folds hand entry away, and hides undo for broker fills', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'in_trade', current: v, fills: [f('buy', 100, 100, '14:40')] }
-    render(<TradeSection event={event} input={input} day={day} actions={{ fill: vi.fn(), undoFill: vi.fn() }} />)
-    expect(screen.getByText('Confirmed · Alpaca')).toBeTruthy()
-    expect(screen.getByText('Record a fill by hand (another broker)')).toBeTruthy()
-    expect(screen.queryByText(/Undo buy fill/)).toBeNull()
-  })
-
-  it('a short reads "not tracked" and says the loss lock can’t see it', () => {
-    const event = { id: 'e1', kind: 'trade', state: 'done', origin: 'unplanned_broker', shortUntracked: true, current: { ...v, stopPrice: null }, fills: [f('sell', 100, 10, '14:40', { matchStatus: 'short_untracked' })] }
-    render(<TradeSection event={event} input={{ ...input, stop: null }} day={day} actions={{}} />)
-    expect(screen.getByText(SHORT_CAVEAT)).toBeTruthy()
-    expect(SHORT_CAVEAT).toMatch(/daily loss lock can’t see/)
-  })
-
-  it('"Check this match" moves the broker fill to another block', async () => {
-    const reassignFill = vi.fn(async () => {})
-    const other = { id: 'e2', kind: 'trade', symbol: 'NVDA', state: 'watching', title: 'NVDA breakout', current: { ...v, windowStartAt: `${S}T15:00:00Z` }, fills: [] }
-    const event = { id: 'e1', kind: 'trade', symbol: 'NVDA', state: 'in_trade', current: v, fills: [f('buy', 100, 100, '14:40', { id: 'fill_9', matchStatus: 'ambiguous' })] }
-    render(<TradeSection event={event} input={input} day={{ ...day, events: [event, other] }} actions={{ fill: vi.fn(), undoFill: vi.fn(), reassignFill }} />)
-    expect(screen.getByText('Check this match')).toBeTruthy()
-    fireEvent.change(screen.getByLabelText('Move broker fill to'), { target: { value: 'e2' } })
-    fireEvent.click(screen.getByRole('button', { name: 'Move fill' }))
-    await waitFor(() => expect(reassignFill).toHaveBeenCalledWith('fill_9', 'e2'))
-    expect(reassignTargets({ events: [event, other, { ...other, id: 'e3', symbol: 'AMD' }] }, event).map((x) => x.id)).toEqual(['e2'])
-  })
-})
-
 describe('missing-stop banner', () => {
   it('shows after the grace period with "I use a mental stop", which calls the action', async () => {
     const mentalStop = vi.fn(async () => {})
@@ -80,11 +49,11 @@ describe('missing-stop banner', () => {
 })
 
 describe('TopBar broker pill', () => {
-  it('reads freshness, unprotected positions, and errors', () => {
+  it('says paper vs real money first, then unprotected positions and errors', () => {
     const now = `${S}T15:00:00Z`
     expect(brokerPill(null)).toBeNull()
-    expect(brokerPill(broker, now).text).toBe('Alpaca · Paper practice · 10s ago')
-    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Alpaca · Paper practice · 1 without stop', tone: 'warn' })
+    expect(brokerPill(broker, now)).toMatchObject({ text: 'Paper account', title: 'Read only. Last synced 10s ago.' })
+    expect(brokerPill({ ...broker, positions: [{ bannerDue: true }] }, now)).toMatchObject({ text: 'Paper account · 1 without stop', tone: 'warn' })
     expect(brokerPill({ ...broker, syncStatus: 'error', lastError: 'HTTP 401' }, now)).toMatchObject({ tone: 'down' })
   })
 })

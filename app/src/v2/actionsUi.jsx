@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useRef, useState } from 'react'
 
 export const SKIP_REASONS = [['news', 'News'], ['chop', 'Choppy'], ['late', 'Too late'], ['other', 'Other']]
 
@@ -6,9 +6,13 @@ export const SKIP_REASONS = [['news', 'News'], ['chop', 'Choppy'], ['late', 'Too
 export function useAction() {
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  // A ref, not state: a fast double click lands before React re-renders the disabled button.
+  const inFlight = useRef(false)
   const run = async (fn) => {
+    if (inFlight.current) return
+    inFlight.current = true
     setBusy(true); setError(null)
-    try { await fn() } catch (err) { setError(err.message) } finally { setBusy(false) }
+    try { await fn() } catch (err) { setError(err.message) } finally { inFlight.current = false; setBusy(false) }
   }
   return { busy, error, run }
 }

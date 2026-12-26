@@ -60,7 +60,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
     })
   } catch (err) {
     await deps.governor.release(reservation, err?.code ?? 'failed')
-    throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Ask AI isn’t configured' : 'Ask AI couldn’t answer just now — try again'), { statusCode: 502, cause: err })
+    throw Object.assign(new Error(err?.code === 'NO_KEY' ? 'Partner AI isn’t set up yet.' : 'Partner couldn’t answer just now. Try again in a minute.'), { statusCode: 502, cause: err })
   }
   const costCents = await deps.governor.settle(reservation, { usage: turn.usage })
   const saved = await prisma.aiDeskTurn.create({ data: {
@@ -71,7 +71,7 @@ export async function runDeskTurn(prisma, { userId, session, message = '', actio
     await prisma.aiStance.create({ data: { userId, session, ideaId: u.idea_id, symbol: u.symbol, stance: u.stance, previous: u.from ?? null,
       reasons: u.reasons, condition: u.condition ?? null, cause: u.cause ?? null, turnId: saved.id } })
   }
-  return { turn: { id: saved.id, action, selectedId, message: text, reply: turn.reply, at: saved.createdAt }, stances: await currentStances(prisma, { userId, session }), usage: await deps.governor.usage() }
+  return { turn: { id: saved.id, action, selectedId, message: text, reply: turn.reply, at: saved.createdAt }, stances: await currentStances(prisma, { userId, session }) }
 }
 
 let barsFetcher

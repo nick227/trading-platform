@@ -1,0 +1,861 @@
+{
+  "as_of_session": "2026-12-18",
+  "code_sha": "fixture",
+  "contract": "alpha-engine-dayplan/v1",
+  "freshness": {
+    "expected_session": "2026-12-21",
+    "is_current": true,
+    "lag_sessions": 0
+  },
+  "generated_at": "2026-12-18T23:30:00+00:00",
+  "policy": {
+    "kind": "fixed_practice_menu",
+    "selected_by_past_results": false,
+    "setups": [
+      "orb",
+      "pd_reclaim",
+      "vwap_reclaim"
+    ],
+    "tickers": [
+      "SPY",
+      "QQQ",
+      "NVDA"
+    ]
+  },
+  "rules": {
+    "close_out_minutes_before_close": 5,
+    "friction_per_share": 0.02,
+    "replay": [
+      "trigger needs a price below the entry first; gap-through fills at the bar's open, stop/goal stay planned",
+      "trigger bar: stop checked, goal not",
+      "bar touching stop and goal counts as stopped",
+      "$0.02/share round-trip friction subtracted",
+      "still open at close \u2212 5 min: sold at that bar's open"
+    ],
+    "reward_r": 2.0,
+    "stop_typical_fraction": 0.25
+  },
+  "session": "2026-12-21",
+  "session_clock": {
+    "close": "2026-12-21T21:00:00+00:00",
+    "open": "2026-12-21T14:30:00+00:00"
+  },
+  "tickers": [
+    {
+      "setups": [
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "backtest_all_tickers": {
+              "avg_r": -0.4611,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0294,
+              "hit_rate_lower95": 0.0081,
+              "independent_sessions": 34,
+              "n": 68,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -31.35,
+              "trigger_rate": 0.6667,
+              "validated": false,
+              "worst_streak": 36
+            },
+            "forward": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Morning Breakout",
+          "prediction_id": "dp1:2026-12-21:SPY:orb:v1",
+          "rules": {
+            "entry": {
+              "minutes": 5,
+              "plus": 0.01,
+              "rule": "opening_range_high"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "minus": 0.01,
+              "rule": "opening_range_low"
+            }
+          },
+          "setup_id": "orb",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T15:30:00+00:00",
+          "window_start": "2026-12-21T14:35:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0967,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 16,
+              "n": 16,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -17.55,
+              "trigger_rate": 0.1569,
+              "validated": false,
+              "worst_streak": 16
+            },
+            "forward": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Yesterday's High",
+          "prediction_id": "dp1:2026-12-21:SPY:pd_reclaim:v1",
+          "rules": {
+            "entry": {
+              "plus": 0.01,
+              "price": 681.9,
+              "rule": "previous_high"
+            },
+            "goal": {
+              "price": 682.32,
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "price": 681.69,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "pd_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -1.0952,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 24,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -26.29,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 24
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0955,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 72,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -78.88,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 72
+            },
+            "forward": {
+              "avg_r": -1.1,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -1.1,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Today's Avg Price",
+          "prediction_id": "dp1:2026-12-21:SPY:vwap_reclaim:v1",
+          "rules": {
+            "entry": {
+              "rule": "vwap_reclaim_close"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "vwap_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        }
+      ],
+      "static_levels": {
+        "prev_close": 681.64,
+        "prev_high": 681.89,
+        "prev_low": 680.79,
+        "typical_range": 0.84,
+        "typical_sessions": 20
+      },
+      "ticker": "SPY"
+    },
+    {
+      "setups": [
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -0.4611,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0294,
+              "hit_rate_lower95": 0.0052,
+              "independent_sessions": 34,
+              "n": 34,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -15.68,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 18
+            },
+            "backtest_all_tickers": {
+              "avg_r": -0.4611,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0294,
+              "hit_rate_lower95": 0.0081,
+              "independent_sessions": 34,
+              "n": 68,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -31.35,
+              "trigger_rate": 0.6667,
+              "validated": false,
+              "worst_streak": 36
+            },
+            "forward": {
+              "avg_r": -0.0484,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -0.05,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Morning Breakout",
+          "prediction_id": "dp1:2026-12-21:QQQ:orb:v1",
+          "rules": {
+            "entry": {
+              "minutes": 5,
+              "plus": 0.01,
+              "rule": "opening_range_high"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "minus": 0.01,
+              "rule": "opening_range_low"
+            }
+          },
+          "setup_id": "orb",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T15:30:00+00:00",
+          "window_start": "2026-12-21T14:35:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0967,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 16,
+              "n": 16,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -17.55,
+              "trigger_rate": 0.1569,
+              "validated": false,
+              "worst_streak": 16
+            },
+            "forward": {
+              "avg_r": null,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": null,
+              "hit_rate": null,
+              "hit_rate_lower95": null,
+              "independent_sessions": 0,
+              "n": 0,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": 0,
+              "trigger_rate": 0.0,
+              "validated": false,
+              "worst_streak": 0
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Yesterday's High",
+          "prediction_id": "dp1:2026-12-21:QQQ:pd_reclaim:v1",
+          "rules": {
+            "entry": {
+              "plus": 0.01,
+              "price": 601.9,
+              "rule": "previous_high"
+            },
+            "goal": {
+              "price": 602.32,
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "price": 601.69,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "pd_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -1.0952,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 24,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -26.29,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 24
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0955,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 72,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -78.88,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 72
+            },
+            "forward": {
+              "avg_r": -1.1,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -1.1,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Today's Avg Price",
+          "prediction_id": "dp1:2026-12-21:QQQ:vwap_reclaim:v1",
+          "rules": {
+            "entry": {
+              "rule": "vwap_reclaim_close"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "vwap_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        }
+      ],
+      "static_levels": {
+        "prev_close": 601.64,
+        "prev_high": 601.89,
+        "prev_low": 600.79,
+        "typical_range": 0.84,
+        "typical_sessions": 20
+      },
+      "ticker": "QQQ"
+    },
+    {
+      "setups": [
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -0.4611,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0294,
+              "hit_rate_lower95": 0.0052,
+              "independent_sessions": 34,
+              "n": 34,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -15.68,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 18
+            },
+            "backtest_all_tickers": {
+              "avg_r": -0.4611,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0294,
+              "hit_rate_lower95": 0.0081,
+              "independent_sessions": 34,
+              "n": 68,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -31.35,
+              "trigger_rate": 0.6667,
+              "validated": false,
+              "worst_streak": 36
+            },
+            "forward": {
+              "avg_r": -0.0484,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -0.05,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Morning Breakout",
+          "prediction_id": "dp1:2026-12-21:NVDA:orb:v1",
+          "rules": {
+            "entry": {
+              "minutes": 5,
+              "plus": 0.01,
+              "rule": "opening_range_high"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "minus": 0.01,
+              "rule": "opening_range_low"
+            }
+          },
+          "setup_id": "orb",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T15:30:00+00:00",
+          "window_start": "2026-12-21T14:35:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -1.0967,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 16,
+              "n": 16,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -17.55,
+              "trigger_rate": 0.4706,
+              "validated": false,
+              "worst_streak": 16
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0967,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 16,
+              "n": 16,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -17.55,
+              "trigger_rate": 0.1569,
+              "validated": false,
+              "worst_streak": 16
+            },
+            "forward": {
+              "avg_r": -1.1,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -1.1,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Yesterday's High",
+          "prediction_id": "dp1:2026-12-21:NVDA:pd_reclaim:v1",
+          "rules": {
+            "entry": {
+              "plus": 0.01,
+              "price": 141.9,
+              "rule": "previous_high"
+            },
+            "goal": {
+              "price": 142.32,
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "price": 141.69,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "pd_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        },
+        {
+          "evidence": {
+            "backtest": {
+              "avg_r": -1.096,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 24,
+              "sessions_seen": 34,
+              "stock_days": 34,
+              "total_r": -26.3,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 24
+            },
+            "backtest_all_tickers": {
+              "avg_r": -1.0955,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "backtest",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 24,
+              "n": 72,
+              "sessions_seen": 34,
+              "stock_days": 102,
+              "total_r": -78.88,
+              "trigger_rate": 0.7059,
+              "validated": false,
+              "worst_streak": 72
+            },
+            "forward": {
+              "avg_r": -1.1,
+              "baseline": 0.3333,
+              "baseline_kind": "breakeven_for_2R_goal",
+              "evidence_kind": "forward",
+              "friction_per_share": 0.02,
+              "goal_rate": 0.0,
+              "hit_rate": 0.0,
+              "hit_rate_lower95": 0.0,
+              "independent_sessions": 1,
+              "n": 1,
+              "sessions_seen": 1,
+              "stock_days": 1,
+              "total_r": -1.1,
+              "trigger_rate": 1.0,
+              "validated": false,
+              "worst_streak": 1
+            },
+            "promotion_rule": {
+              "min_independent_sessions": 15,
+              "min_n": 30,
+              "rule": "Wilson 95% lower bound of the win rate above breakeven"
+            },
+            "verdict": "no_proven_edge"
+          },
+          "name": "Back Above Today's Avg Price",
+          "prediction_id": "dp1:2026-12-21:NVDA:vwap_reclaim:v1",
+          "rules": {
+            "entry": {
+              "rule": "vwap_reclaim_close"
+            },
+            "goal": {
+              "r": 2.0,
+              "rule": "reward_multiple"
+            },
+            "stop": {
+              "distance": 0.21,
+              "rule": "below_entry",
+              "typical_fraction": 0.25
+            }
+          },
+          "setup_id": "vwap_reclaim",
+          "side": "long",
+          "version": "v1",
+          "window_end": "2026-12-21T19:30:00+00:00",
+          "window_start": "2026-12-21T15:00:00+00:00"
+        }
+      ],
+      "static_levels": {
+        "prev_close": 141.64000000000001,
+        "prev_high": 141.89000000000001,
+        "prev_low": 140.79000000000002,
+        "typical_range": 0.84,
+        "typical_sessions": 20
+      },
+      "ticker": "NVDA"
+    }
+  ]
+}

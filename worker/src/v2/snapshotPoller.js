@@ -3,6 +3,8 @@
 // The latest finished minute bar is stored too, so a polled symbol's Live chart keeps filling in.
 // Polled prices reach the alert loop marked delayed: they never fire a trigger on their own.
 
+import { marketPaced } from './marketHours.js'
+
 export const POLL_MS = 15_000
 const sessionOf = (d) => new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York' }).format(d)
 
@@ -55,7 +57,8 @@ export function createSnapshotPoller({ prisma, fetchSnapshot, log = console, now
         await prisma.marketFeedState.updateMany({ where: { symbol: { in: drop }, feed: 'poll' }, data: { streamConnected: false, disconnectedAt: now() } }).catch(() => {})
       }
     },
-    start() { if (!timer) timer = setTimer(() => { pollOnce() }, intervalMs) },
+    // Closed market: prices don't move; poll Alpaca every 5 minutes instead of every 15 s.
+    start() { if (!timer) timer = setTimer(marketPaced(() => { pollOnce() }, { now, idleEvery: 20 }), intervalMs) },
     stop() { if (timer) clearTimer(timer); timer = null },
     health: () => ({ ...health, list: [...symbols] }),
     _poll: pollOnce, // tests

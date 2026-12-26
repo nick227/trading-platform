@@ -3,9 +3,11 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../../v2/dayView.js'
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
+import { setPractice, practiceEnabled } from '../../v2/practice.js'
+import { createReminder, createPriceAlert, cancelItem, updateItem } from '../../v2/personalItems.js'
 import { upcomingMacro } from '../../v2/macro.js'
-import { loadTray, promoteCard, defaultSymbolDeps } from '../../v2/ideaLabService.js'
-import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize } from '../../v2/symbols.js'
+import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
+import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
 import { loadWatchlist } from '../../v2/settings.js'
 import { loadSettings, updateRisk, updatePreferences, updateWatchlist } from '../../v2/settings.js'
 import { listAlerts } from '../../v2/alertFeed.js'
@@ -66,7 +68,13 @@ export default async function v2Routes(fastify) {
         return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
       }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
-      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides: request.body ?? null }) }
+      // Practice this, straight from a suggestion (MP2): schedule it, then hand it to the simulator.
+      const { practice = false, ...overrides } = request.body ?? {}
+      // Refuse before scheduling anything, so a refused Practice doesn't leave a half-made plan behind.
+      if (practice && !skip && !practiceEnabled()) throw new EventError('Practice isn’t available yet', 'PRACTICE_OFF', 403)
+      const planned = await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides })
+      if (practice && !skip) return { data: await setPractice(prisma, { userId: userId(request), eventId: planned.event.id, on: true }) }
+      return { data: planned }
     } catch (err) { return fail(reply, err) }
   })
   // Edit levels / trigger / timing: a new version.
@@ -146,6 +154,25 @@ export default async function v2Routes(fastify) {
     try { return { data: await cancelBlock(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
   })
   // { state: 'watching' | 'planned' | 'unscheduled' | 'skipped', reason? }
+  // Personal schedule items (no Alpha Engine, AI or broker needed): a reminder at a time, a price alert on a stock.
+  fastify.post('/reminders', async (request, reply) => {
+    try { return { data: await createReminder(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/price-alerts', async (request, reply) => {
+    try { return { data: await createPriceAlert(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/items/:id', async (request, reply) => {
+    try { return { data: await updateItem(prisma, { userId: userId(request), eventId: request.params.id, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.delete('/items/:id', async (request, reply) => {
+    try { return { data: await cancelItem(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+  // Practice this / Stop practicing (MP2): { on: boolean }. The simulator records simulated trades only.
+  fastify.post('/events/:id/practice', async (request, reply) => {
+    try {
+      return { data: await setPractice(prisma, { userId: userId(request), eventId: request.params.id, on: request.body?.on !== false }) }
+    } catch (err) { return fail(reply, err) }
+  })
   fastify.post('/events/:id/state', async (request, reply) => {
     try {
       const { state, reason = null } = request.body ?? {}
@@ -265,14 +292,6 @@ export default async function v2Routes(fastify) {
     } catch (err) { return fail(reply, err) }
   })
 
-  // Idea Lab (L6): generated tray cards for a session, and promotion onto the grid (re-derived server-side).
-  fastify.get('/ideas/tray', async (request, reply) => {
-    try { return { data: await loadTray(prisma, { userId: userId(request), session: parseSession(request.query?.session), fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
-  })
-  fastify.post('/ideas/tray/:cardId/promote', async (request, reply) => {
-    try { return { data: await promoteCard(prisma, { userId: userId(request), cardId: request.params.cardId, body: request.body ?? {}, fetchBars, sharedIex: sharedIex(request) }) } } catch (err) { return fail(reply, err) }
-  })
-
   // Settings (L5): risk limits (stricter now, looser next session while a session is active), display, watchlist.
   fastify.get('/settings', async (request, reply) => {
     try { return { data: await loadSettings(prisma, { userId: userId(request), deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
@@ -285,6 +304,11 @@ export default async function v2Routes(fastify) {
   })
   fastify.put('/settings/watchlist', async (request, reply) => {
     try { return { data: await updateWatchlist(prisma, { userId: userId(request), symbols: request.body?.symbols, deps: symbolDeps }) } } catch (err) { return fail(reply, err) }
+  })
+
+  // Autocomplete for adding stocks: ?q=app → [{ symbol, name, exchange, core }]. Only listed US stocks and ETFs.
+  fastify.get('/symbols/search', async (request, reply) => {
+    try { return { data: await searchSymbols(prisma, request.query?.q, { listAssets: symbolDeps.listAssets }) } } catch (err) { return fail(reply, err) }
   })
 
   // L7: look a ticker up (validates; a new one gets daily context only) and say what the desk can do for it.
@@ -327,7 +351,8 @@ export default async function v2Routes(fastify) {
   const aiFail = (reply, err) => (err?.statusCode && err.statusCode < 600
     ? reply.code(err.statusCode).send({ error: { code: err.code ?? 'AI_ERROR', message: err.message } })
     : fail(reply, err))
-  fastify.get('/ai/usage', async () => ({ data: { enabled: process.env.V2_AI_ENABLED === 'true', model: governor.model, ...(await governor.usage()) } }))
+  // Only what the desk needs: whether Partner AI is on and which model. App-wide spend is not every user's business.
+  fastify.get('/ai/usage', async () => ({ data: { enabled: process.env.V2_AI_ENABLED === 'true', model: governor.model } }))
   fastify.get('/ai/thread', async (request, reply) => {
     try {
       return { data: await thread(prisma, { userId: userId(request), session: parseSession(request.query?.session) }) }

@@ -3,7 +3,7 @@
 import { PALETTE_COMMANDS, QA, allowedActions, matchQuestions } from '../../../server/src/v2/deskTemplates.js'
 
 const EVENT_CARDS = new Set(['stop_guard', 'loss_lock', 'schwab_reconnect', 'eod_summary'])
-const GROUP_ORDER = ['Needs attention', 'Do', 'Go to', 'Questions', 'Ask AI']
+const GROUP_ORDER = ['Needs attention', 'Do', 'Go to', 'Questions', 'Ask Partner']
 
 /** Every command: open feed cards' buttons first, then the fixed list, then the questions. */
 export function allCommands({ feedItems = [] } = {}) {
@@ -48,7 +48,7 @@ export function paletteRows({ commands, query = '', aiEnabled = false }) {
   if (!typed.length) rows.sort((a, b) => GROUP_ORDER.indexOf(a.group) - GROUP_ORDER.indexOf(b.group))
   if (!aiEnabled) rows = rows.filter((c) => !isAi(c))
   if (typed.length && aiEnabled) {
-    rows.push({ id: 'ask', group: 'Ask AI', label: `Ask Partner: “${query.trim()}”`, description: 'Sends your question to the AI in Partner.', ask: query.trim() })
+    rows.push({ id: 'ask', group: 'Ask Partner', label: `Ask Partner: “${query.trim()}”`, description: 'Sends your question to the AI in Partner.', ask: query.trim() })
   }
   return rows
 }

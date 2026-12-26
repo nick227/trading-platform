@@ -75,7 +75,7 @@ describe('PortfolioView', () => {
     expect(screen.getByText('+$425.00')).toBeInTheDocument()
     expect(screen.getByText(/Connected to your Alpaca paper practice account\. Balances and positions were last updated 2 minutes ago\./)).toBeInTheDocument()
     expect(screen.getAllByText('Confirmed').length).toBeGreaterThanOrEqual(2)
-    expect(screen.getAllByText('Self-logged').length).toBeGreaterThanOrEqual(1)
+    expect(screen.getAllByText('Recorded by you').length).toBeGreaterThanOrEqual(1)
     expect(within(screen.getByRole('table')).queryByText('Paper practice')).toBeNull()
 
     fireEvent.click(screen.getByRole('button', { name: 'AMD' }))
@@ -85,9 +85,9 @@ describe('PortfolioView', () => {
     fireEvent.click(screen.getByRole('button', { name: 'NVDA' }))
     expect(onSelectPosition).toHaveBeenCalledWith(expect.objectContaining({ id: 'bp:2', symbol: 'NVDA', eventId: null }))
 
-    // Filtering to Self-logged hides brokerage-only Account value and Available cash cards
+    // Filtering to Recorded by you hides brokerage-only Account value and Available cash cards
     const verifyGroup = screen.getByRole('group', { name: 'Filter positions by verification' })
-    fireEvent.click(within(verifyGroup).getByRole('button', { name: 'Self-logged' }))
+    fireEvent.click(within(verifyGroup).getByRole('button', { name: 'Recorded by you' }))
     await waitFor(() => expect(screen.queryByText('Account value')).toBeNull())
     expect(screen.queryByText('Available cash')).toBeNull()
     expect(screen.getByText('−$70.00')).toBeInTheDocument()
@@ -112,7 +112,7 @@ describe('PortfolioView', () => {
       </MemoryRouter>,
     )
 
-    expect(await screen.findByText('You do not have any open positions right now.')).toBeInTheDocument()
+    expect(await screen.findByText('No open positions.')).toBeInTheDocument()
     expect(screen.queryByText('Account value')).toBeNull()
     expect(screen.queryByText('Available cash')).toBeNull()
     expect(screen.getByRole('link', { name: 'Go to Schedule' })).toHaveAttribute('href', '/schedule')
@@ -161,7 +161,7 @@ describe('PortfolioView', () => {
       availableEnvironments: ['paper', 'unspecified'],
       symbols: ['AAPL', 'TSLA'],
       countsByVerification: { all: 2, confirmed: 1, partially_confirmed: 0, self_logged: 1 },
-      summary: { closedTrades: 2, wins: 1, losses: 1, realizedPnlCents: 15500, winRatePct: 50, mixedLiveAndPaper: false },
+      summary: { closedTrades: 2, wins: 1, losses: 1, realizedPnlCents: 15500, winRatePct: 50, mixedLiveAndPaper: false, adherence: { rated: 2, followed: 1, followedPnlCents: 24000, brokePnlCents: -8500 } },
       pagination: { page: 1, pageSize: 25, total: 2, totalPages: 1 },
       items: [
         { id: 't1', session: '2026-12-22', symbol: 'AAPL', qty: 20, pnlCents: 24000, verification: 'confirmed', environment: 'paper' },
@@ -192,6 +192,7 @@ describe('PortfolioView', () => {
     expect(onClearSelection).toHaveBeenCalledTimes(1)
     expect(await screen.findByText('+$155.00')).toBeInTheDocument()
     expect(screen.getByText('50%')).toBeInTheDocument()
+    expect(screen.getByLabelText('Followed the plan')).toHaveTextContent('Followed the plan in 1 of 2 checked-in trades. +$240.00 when followed. −$85.00 when not.')
     expect(screen.getByText('Showing 2 completed trades')).toBeInTheDocument()
     expect(screen.getByText('Showing completed trades from your paper practice account and any trades you recorded yourself.')).toBeInTheDocument()
     const table = screen.getByRole('table')
@@ -210,7 +211,7 @@ describe('PortfolioView', () => {
     expect(onSelectTrade).toHaveBeenCalledWith({ id: 't1', session: '2026-12-22', symbol: 'AAPL', kind: 'closed' })
   })
 
-  it('keeps account type switcher strictly to Real money/Paper practice/Not set (never Self-logged)', async () => {
+  it('keeps account type switcher strictly to Real money/Paper practice/No account (never Recorded by you)', async () => {
     mockRoutes({
       '/api/v2/portfolio': {
         brokerConnected: true,
@@ -243,11 +244,28 @@ describe('PortfolioView', () => {
       const envGroup = screen.getByRole('group', { name: 'Account type' })
       expect(within(envGroup).getByRole('button', { name: 'Real money' })).toHaveAttribute('aria-pressed', 'true')
       expect(within(envGroup).getByRole('button', { name: 'Paper practice' })).toBeInTheDocument()
-      expect(within(envGroup).getByRole('button', { name: 'Not set' })).toBeInTheDocument()
-      expect(within(envGroup).queryByRole('button', { name: 'Self-logged' })).toBeNull()
+      expect(within(envGroup).getByRole('button', { name: 'No account' })).toBeInTheDocument()
+      expect(within(envGroup).queryByRole('button', { name: 'Recorded by you' })).toBeNull()
     })
     expect(await screen.findByText('$50,000.00')).toBeInTheDocument()
     expect(screen.getByText('Alpaca Live ••1111')).toBeInTheDocument()
+  })
+
+  it('with no completed trades at all, Trade History shows one line and no filters', async () => {
+    globalThis.fetch = vi.fn(async () => ({ ok: true, status: 200, statusText: '', json: async () => ({ data: {
+      availableEnvironments: ['unspecified'], symbols: [],
+      countsByVerification: { all: 0, confirmed: 0, partially_confirmed: 0, self_logged: 0 },
+      summary: { closedTrades: 0, wins: 0, losses: 0, realizedPnlCents: 0, winRatePct: null, mixedLiveAndPaper: false },
+      pagination: { page: 1, pageSize: 25, total: 0, totalPages: 0 }, items: [],
+    } }) }))
+    render(
+      <MemoryRouter initialEntries={['/portfolio?tab=history']}>
+        <PortfolioView />
+      </MemoryRouter>,
+    )
+    expect(await screen.findByText('No completed trades yet.')).toBeInTheDocument()
+    expect(screen.queryByRole('group', { name: 'Filter by verification' })).toBeNull()
+    expect(screen.queryByRole('combobox', { name: 'Filter by date range' })).toBeNull()
   })
 
   it('filters Trade History by date presets and custom date range with validation', async () => {

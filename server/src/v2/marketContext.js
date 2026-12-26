@@ -2,6 +2,7 @@
 // failure: a lookup that fails returns null ("couldn't check"), never an empty list ("nothing found").
 import { UNIVERSE } from './feedState.js'
 import { previousSession } from './chart.js'
+import { V2_ENGINE_FETCHES } from '../clients/engineOutputs.js'
 
 const HOUR = 3_600_000
 
@@ -39,8 +40,9 @@ export async function universeEarnings({ now = new Date(), fetchEarnings = null,
   if (!fetcher) return null
   try {
     const res = await fetcher(UNIVERSE)
-    if (res?.contract !== 'alpha-engine-earnings/v1') throw new Error(`Unsupported earnings contract: ${res?.contract ?? 'none'}`)
-    const value = { fetchedAt: res.fetched_at, source: res.source, items: res.items.map((i) => ({ symbol: i.symbol, date: i.date })) }
+    if (res?.contract !== V2_ENGINE_FETCHES.fetchEarnings.contract) throw new Error(`Unsupported earnings contract: ${res?.contract ?? 'none'}`)
+    // windowTo: the last date the calendar covers. "No earnings" is only true up to there.
+    const value = { fetchedAt: res.fetched_at, source: res.source, windowTo: res.window?.[1] ?? null, items: res.items.map((i) => ({ symbol: i.symbol, date: i.date })) }
     earningsCache = { at: now.getTime(), value }
     return value
   } catch (err) {

@@ -2,20 +2,24 @@ import { usePolling } from '../v2/api.js'
 import { usePageTitle } from '../shell/useShellHelpers.js'
 import { PageHeader, FeedbackNote } from '../shell/ShellPrimitives.jsx'
 import { SettingsLayout } from '../shell/SettingsLayout.jsx'
-import { DisplaySection, WatchlistSection } from './settings/DeskSettingsSections.jsx'
+import { WatchlistSection, DailyPlanSection } from './settings/DeskSettingsSections.jsx'
 
 export function SettingsDeskPage() {
-  usePageTitle('Desk')
+  usePageTitle('Daily plan')
   const settings = usePolling('/v2/settings', {}, 0)
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader eyebrow="Desk & Trading" title="Desk" containerClassName="cd-stack-2"
-          description="How the desk shows times and the calendar, and which tickers it follows." />
+        <PageHeader title="Daily plan" containerClassName="cd-stack-2"
+          description="What your day looks like: how many trades to suggest, when you trade, and your stocks." />
         {settings.data ? (
           <>
-            <DisplaySection settings={settings.data} onSaved={settings.reload} />
-            <WatchlistSection settings={settings.data} onSaved={settings.reload} />
+            <DailyPlanSection settings={settings.data} onSaved={settings.reload} />
+            <div className="cd-stack-3">
+              <h2 className="cd-section-title">Your stocks</h2>
+              <p className="cd-small cd-muted">Stocks you want on the desk for your own trades. Suggested trades always cover SPY, QQQ and NVDA.</p>
+              <WatchlistSection settings={settings.data} onSaved={settings.reload} />
+            </div>
           </>
         ) : settings.error ? (
           <div className="cd-stack-3">

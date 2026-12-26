@@ -8,8 +8,11 @@ import { previousSession } from './chart.js'
 import { universeEarnings } from './marketContext.js'
 import { tradesFromFills } from './fills.js'
 import { positionOf } from './position.js'
+import { stateAfterFills } from './blockState.js'
 import { LIFECYCLE, classifyTrade } from './tradeClassification.js'
 import { macroFor } from './macro.js'
+import { practiceByEvent, practiceView, practiceEnabled } from './practice.js'
+import { facetsOf } from './scheduleItem.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
 import { processMonth } from './processMonth.js'
@@ -63,7 +66,7 @@ const UNIVERSE_SET = new Set(UNIVERSE)
 async function resolveOrbLevels(prisma, { predictions, session, openAt, now }) {
   const due = predictions.filter((p) => p.setupId === 'orb' && p.rules?.entry == null && now >= new Date(p.windowStartAt))
   await Promise.all(due.map(async (p) => {
-    const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt })
+    const lv = await resolveOrb(prisma, { symbol: p.symbol, session, openAt, now })
     if (lv.entry != null) p.resolved = lv
   }))
 }
@@ -96,7 +99,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     prisma.brokerConnection?.findMany ? prisma.brokerConnection.findMany({ where: { userId }, select: BROKER_CONNECTION_SELECT }) : null,
   ])
   const eventIds = events.map((e) => e.id)
-  const [fired, fills, broker] = await Promise.all([
+  const [fired, fills, broker, , practiceRows] = await Promise.all([
     eventIds.length
       ? prisma.alertFire.findMany({ where: { eventId: { in: eventIds }, feed: { not: 'user' } },
         select: { eventId: true, kind: true, price: true, firedAt: true }, orderBy: { firedAt: 'asc' } })
@@ -108,6 +111,8 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     loadBroker(prisma, { userId, now, events, connections }),
     // Morning Breakout ideas: show the 8:35 levels measured from live bars (the published idea stays frozen).
     cal ? resolveOrbLevels(prisma, { predictions, session, openAt: cal.openAt, now }) : null,
+    // Practice (MP2): the simulator's records, separate from fills by construction.
+    practiceByEvent(prisma, eventIds),
   ])
   const providerByConnId = new Map((connections ?? []).map((c) => [c.id, c.provider]))
   const isolation = paperIsolationFromConnections(connections ?? [])
@@ -129,7 +134,9 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
   const shape = ({ versions, ...e }) => {
     const own = fillsByEvent.get(e.id) ?? []
     return {
-      ...e, current: versions[0] ?? null,
+      // Fills are the source of truth for a trade that has them: show the state they imply even if a write that
+      // should have stored it failed part-way.
+      ...e, state: own.length ? stateAfterFills(e, own) : e.state, current: versions[0] ?? null,
       alerts: (alertsByEvent.get(e.id) ?? []).map((a) => ({ kind: a.kind, price: a.price == null ? null : Number(a.price), firedAt: a.firedAt })),
       fills: own.map((f) => ({
         id: f.id, side: f.side, price: Number(f.price), qty: Number(f.qty), filledAt: f.filledAt,
@@ -142,7 +149,12 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
       brokerPosition: positionByEvent.get(e.id) ?? null,
     }
   }
-  const shaped = events.filter((e) => e.state !== 'unscheduled').map(shape)
+  // Type, source, status and environment, side by side (scheduleItem.js), plus the simulator's record if any.
+  const withFacets = (row) => {
+    const practice = practiceView(practiceRows?.get(row.id) ?? null)
+    return { ...row, practice, facets: facetsOf(row, { fills: row.fills, practice }) }
+  }
+  const shaped = events.filter((e) => e.state !== 'unscheduled').map(shape).map(withFacets)
   const archiveAfter = prefs?.draftArchiveAfterSessions ?? ARCHIVE_DEFAULT
   const risk = riskBudget(profile, day)
   if (ritual?.riskOverrideCents != null && ritual.riskOverrideCents < risk.riskPerTradeCents) {
@@ -168,6 +180,8 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
         ...(e.predictionId == null ? { age: draftAge(e, { today: session, after: archiveAfter }) } : {}) })),
     archivedCount,
     macro: macroFor(session),
+    hours: prefs?.tradingHours ?? 'all', // MP5: which suggestions are offered (suggestions.js inTradingHours)
+    practiceEnabled: practiceEnabled(), // the simulator ships off until a live-session check passes
     risk,
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
     riskBudget: computeRiskBudget({

@@ -1,5 +1,6 @@
 // Fastify response compression + lightweight instrumentation
 import compress from '@fastify/compress'
+import fp from 'fastify-plugin'
 import { deflate, gzip } from 'zlib'
 import { promisify } from 'util'
 
@@ -31,7 +32,7 @@ export const resetCompressionStats = () => {
   compressionStats.compressedResponses = 0
 }
 
-export default async function compressionPlugin(app) {
+async function compressionPlugin(app) {
   await app.register(compress, {
     global: true,
     threshold: 1024,
@@ -66,3 +67,7 @@ export default async function compressionPlugin(app) {
   })
 }
 
+
+// fastify-plugin: without it Fastify encapsulates this plugin and its hooks apply to no route (responses went out
+// uncompressed until 2026-12-25).
+export default fp(compressionPlugin, { name: 'tl-compression' })
