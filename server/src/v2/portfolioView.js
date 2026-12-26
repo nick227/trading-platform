@@ -173,6 +173,22 @@ function summarizeClosedTrades(rows) {
     winRatePct: rows.length > 0 ? Math.round((wins / rows.length) * 1000) / 10 : null,
     avgR: rs.length > 0 ? r2(rs.reduce((a, b) => a + b, 0) / rs.length) : null,
     totalR: rs.length > 0 ? r2(rs.reduce((a, b) => a + b, 0)) : null,
+    // Discipline vs outcome (restores the weekly review's scorecard): trades checked in as "followed the plan"
+    // against every other check-in, with the profit or loss of each group. Unrated trades count in neither.
+    adherence: adherenceOf(rows),
+  }
+}
+
+function adherenceOf(rows) {
+  const rated = rows.filter((t) => t.checkIn)
+  const followed = rated.filter((t) => t.checkIn === 'followed')
+  const broke = rated.filter((t) => t.checkIn !== 'followed')
+  const sum = (xs) => xs.reduce((a, t) => a + (t.pnlCents ?? 0), 0)
+  return {
+    rated: rated.length,
+    followed: followed.length,
+    followedPnlCents: followed.length ? sum(followed) : null,
+    brokePnlCents: broke.length ? sum(broke) : null,
   }
 }
 
@@ -631,7 +647,7 @@ export async function loadTradeHistory(prisma, {
   const summary = {
     ...baseSummary,
     mixedLiveAndPaper,
-    ...(mixedLiveAndPaper ? { realizedPnlCents: null, winRatePct: null, avgR: null, totalR: null } : {}),
+    ...(mixedLiveAndPaper ? { realizedPnlCents: null, winRatePct: null, avgR: null, totalR: null, adherence: { ...baseSummary.adherence, followedPnlCents: null, brokePnlCents: null } } : {}),
   }
 
   const total = filtered.length

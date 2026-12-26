@@ -10,7 +10,7 @@ import { encrypt, decrypt } from '../utils/encryption.js'
 import { DeskError } from './deskError.js'
 
 /** Alert kinds that go to channels at all. window_open / window_close stay in the desk only. */
-export const DISPATCH_KINDS = Object.freeze(['trigger', 'stop', 'goal', 'close_out_warning', 'close_out', 'stale_feed'])
+export const DISPATCH_KINDS = Object.freeze(['trigger', 'stop', 'goal', 'close_out_warning', 'close_out', 'stale_feed', 'reminder', 'price_alert'])
 /** Webhook default: everything but stale_feed (spec §2.5: push ON / webhook OFF). */
 export const WEBHOOK_DEFAULT_KINDS = Object.freeze(DISPATCH_KINDS.filter((k) => k !== 'stale_feed'))
 export const PUSH_KINDS = DISPATCH_KINDS

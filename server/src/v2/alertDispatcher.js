@@ -86,9 +86,9 @@ const permanentWebhookFailure = (provider, status) =>
 const timeCT = (d) => new Date(d).toLocaleTimeString('en-US', { hour: 'numeric', minute: '2-digit', timeZone: 'America/Chicago' }) + ' CT'
 
 /** { title, body, url, tag } for one alert. Same sentences and order ticket as the desk's bell. */
-export function alertMessage(fire, { symbol, session, version, appUrl, guard = null }) {
+export function alertMessage(fire, { symbol, session, version, appUrl, guard = null, title: itemTitle = null }) {
   const price = fire.price == null ? null : Number(fire.price)
-  const levels = { symbol, price, entry: version?.entryPrice, stop: version?.stopPrice, goal: version?.goalPrice }
+  const levels = { symbol, price, entry: version?.entryPrice, stop: version?.stopPrice, goal: version?.goalPrice, title: itemTitle, direction: version?.side }
   let title = alertSentence(fire.kind, levels)
   const lines = []
   if (fire.kind === 'trigger') {
@@ -117,11 +117,16 @@ export function alertMessage(fire, { symbol, session, version, appUrl, guard = n
       ? stopGuardText({ symbol, qty: guard.qty, short, protection: guard.protection, coveredQty: Number(guard.coveredQty ?? 0),
         stopPrice: guard.stopPrice == null ? null : Number(guard.stopPrice), planStop: short || version?.stopPrice == null ? null : Number(version.stopPrice) })
       : 'The desk only reads your account, so add the stop at your broker or confirm that you are watching the price yourself.')
+  } else if (fire.kind === 'price_alert') {
+    if (price != null) lines.push(`Last trade $${price.toFixed(2)} at ${timeCT(fire.firedAt)}.`)
+    if (itemTitle) lines.push(itemTitle)
+  } else if (fire.kind === 'reminder') {
+    if (symbol) lines.push(symbol)
   } else if (fire.kind === 'cooldown_ended') {
     lines.push(`Your pause after the ${symbol} loss ended at ${timeCT(fire.firedAt)}. Check your plan before the next trade.`)
   }
   const q = new URLSearchParams({ ticker: symbol ?? '', ...(session ? { day: session } : {}) })
-  const url = fire.kind === 'cooldown_ended' ? `${appUrl}/schedule${session ? `?day=${session}` : ''}` : `${appUrl}/live?${q}`
+  const url = ['cooldown_ended', 'reminder', 'price_alert'].includes(fire.kind) ? `${appUrl}/schedule${session ? `?day=${session}` : ''}` : `${appUrl}/live?${q}`
   return { title, body: lines.join('\n'), url, tag: fire.kind === 'cooldown_ended' ? `cooldown:${session}` : fire.eventId, kind: fire.kind }
 }
 
@@ -225,7 +230,7 @@ export function createAlertDispatcher({
     return finish(id, result, 'failed')
   }
 
-  const fireEvent = (fire) => prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true } })
+  const fireEvent = (fire) => prisma.calendarEvent.findUnique({ where: { id: fire.eventId }, select: { id: true, userId: true, symbol: true, session: true, title: true } })
 
   /** Sends one message to the chosen push devices and webhooks, then logs the dispatch. */
   async function deliver(fire, subs, hooks, message) {
@@ -252,7 +257,7 @@ export function createAlertDispatcher({
     ])
     const wanted = hooks.filter((h) => Array.isArray(h.eventKinds) && h.eventKinds.includes(fire.kind))
     if (!subs.length && !wanted.length) return
-    const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl })
+    const message = alertMessage(fire, { symbol: event.symbol, session: event.session, version, appUrl, title: event.title })
     await deliver(fire, subs, wanted, message)
   }
 
@@ -325,7 +330,7 @@ export function createAlertDispatcher({
     const since = new Date(now().getTime() - SWEEP_LOOKBACK_MS)
     // No step-back alerts from the sweep: manual trading has no cooldown any more (cockpit lift). checkCooldowns stays
     // for a future automation mode, where per-agent rules may bring cooldowns back.
-    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND, ...GUARD_KINDS] } }, orderBy: { firedAt: 'asc' }, take: 500 })
+    const fires = await prisma.alertFire.findMany({ where: { firedAt: { gte: since }, feed: { not: 'practice' }, kind: { in: [...DISPATCH_KINDS, COOLDOWN_KIND, ...GUARD_KINDS] } }, orderBy: { firedAt: 'asc' }, take: 500 })
     let queued = 0
     for (const f of fires) if (!seen.has(f.id)) { enqueue(f); queued += 1 }
     return queued

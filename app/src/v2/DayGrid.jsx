@@ -200,7 +200,7 @@ export function DayGrid({
   else if (day && !day.calendar) notice = `The market is closed on ${longDate(day.session)}.`
   else if (day && blocks.length === 0) {
     notice = day.session < day.today
-      ? `No trades on ${longDate(day.session)}.`
+      ? null // a past day with nothing on it: the rail says so once
       : `${day.plan?.published ? 'No open suggestions left today.' : noPlanText(day)} Click any hour to add your own trade.`
   }
 
@@ -442,9 +442,9 @@ export function DayGrid({
                   key={b.id}
                   type="button"
                   draggable={isDraggable}
-                  title={isDraggable ? 'Click to open · Drag to move · Drag edges to resize' : (isWatching ? 'Waiting to buy' : undefined)}
-                  aria-label={[b.title, b.sync?.text, ...(b.parts ?? []).map((p) => p.text), b.stamp?.text ?? b.badge].filter(Boolean).join(' · ')}
-                  className={`block block-${b.kind}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
+                  title={isDraggable ? 'Click to open · Drag to move · Drag edges to resize' : (isWatching ? 'Watching' : undefined)}
+                  aria-label={[b.practice ? 'Simulated' : null, b.title, b.sync?.text, ...(b.parts ?? []).map((p) => p.text), b.stamp?.text ?? b.badge].filter(Boolean).join(' · ')}
+                  className={`block block-${b.kind}${b.practice ? ' block-practice' : ''}${compact ? ' compact' : ''}${selectedId === b.id ? ' selected' : ''}${pulseEventId && b.id === `event:${pulseEventId}` ? ' block-pulse' : ''}${dragItem?.id === b.id ? ' is-dragging' : ''}`}
                   style={{ top: y(b.start), height: cardPx(b),
                     left: `calc(${(b.lane / b.lanes) * 100}% + 2px)`, width: `calc(${100 / b.lanes}% - 4px)` }}
                   onDragStart={isDraggable ? (ev) => {
@@ -468,7 +468,10 @@ export function DayGrid({
                       const rest = cut > 0 ? b.title.slice(cut + 3) : null
                       return (
                         <>
-                          <strong data-focus="why" title={b.title}>{head}</strong>
+                          <span className="bhead">
+                            <strong data-focus="why" title={b.title}>{head}</strong>
+                            {!b.stamp && b.badge && <span className={`bstatus tone-${b.tone ?? 'plain'}`}>{b.badge}</span>}
+                          </span>
                           {b.sync && <span className={`sync-badge sync-${b.sync.key}`} data-focus="trade">{b.sync.text}</span>}
                           {(rest || b.parts?.length > 0) && (
                             <small>
@@ -482,9 +485,7 @@ export function DayGrid({
                       )
                     })()}
                   </span>
-                  {b.stamp
-                    ? <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>
-                    : b.badge && b.lanes <= 2 && <span className={`badge pill-${b.tone ?? 'plain'}`}>{b.badge}</span>}
+                  {b.stamp && <span className={`stamp stamp-${b.stamp.tone}${b.stamp.needsCheckIn ? ' needs' : ''}`} data-focus="review">{b.stamp.text}</span>}
                 </button>
               )
             })}

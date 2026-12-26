@@ -173,7 +173,7 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
                         {n.summary && <p className="muted small">{n.summary}</p>}
                         <div className="news-actions">
                           {tags.slice(0, 3).map((s) => (
-                            <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} in Live</button>
+                            <button key={s} type="button" className="btn ghost small" onClick={() => onOpenLive(s)}>Open {s} chart</button>
                           ))}
                           {hit && aiOn && (
                             <button type="button" className="ai-chip" onClick={() => onTriage({ symbol: hit, eventId: scheduled.get(hit).eventId, headline: n.headline })}>Triage with AI</button>

@@ -47,7 +47,18 @@ export function readDeskBrief(day) {
       close_out_ct: sellBy ? clock(sellBy) : null,
     },
     ideas: (day?.plan?.predictions ?? []).filter((p) => !planned.has(p.id)).map((p) => row(briefFor(day, { prediction: p }), 'idea')),
-    trades: (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current).map((e) => row(briefFor(day, { event: e }), e.state)),
+    // Each trade says whether it is simulated (practice) or real, so Partner never calls a simulated result real.
+    trades: (day?.events ?? []).filter((e) => e.kind === 'trade' && e.current).map((e) => ({
+      ...row(briefFor(day, { event: e }), e.state),
+      environment: e.facets?.environment ?? (e.current?.mode === 'practice' ? 'simulated' : 'none'),
+      ...(e.practice ? { simulated: { status: e.practice.status, entry: r2(e.practice.entryPrice), exit: r2(e.practice.exitPrice), exit_reason: e.practice.exitReason, result: e.practice.pnlCents == null ? null : dollars(e.practice.pnlCents) } } : {}),
+    })),
+    // Personal items: reminders and price alerts (no plan, no trade).
+    items: (day?.events ?? []).filter((e) => (e.kind === 'reminder' || e.kind === 'alert') && e.state !== 'cancelled').map((e) => ({
+      id: e.id, type: e.kind === 'alert' ? 'price_alert' : 'reminder', symbol: e.symbol ?? null, note: e.title ?? null, state: e.state,
+      at_ct: e.current?.windowStartAt ? clock(e.current.windowStartAt) : null,
+      ...(e.kind === 'alert' ? { price: r2(e.current?.entryPrice), direction: e.current?.side ?? 'above' } : {}),
+    })),
   }
 }
 

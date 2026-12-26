@@ -27,24 +27,34 @@ export function levelsOf(p) {
   return { entry: num(r.entry), stop: num(r.stop), goal: num(r.goal) }
 }
 
-function backtestAvgR(p) {
-  const v = Number(p?.evidence?.backtest?.avg_r)
-  return Number.isFinite(v) ? v : -Infinity
-}
-
 /**
  * Which published setups to suggest. Setups the user already scheduled or skipped are left out. Setups we can
  * alert on come first, then one per stock, then the best past average; ties keep the publish order.
  * Returns { picks, more } where picks has at most `count` minus the trades already scheduled.
  */
-export function pickSuggestions(day, { count = 3, now = null } = {}) {
+/** Minutes after the open each 'hours you trade' choice covers (MP5). Half days shorten with the open, not the clock. */
+export const TRADING_HOURS = Object.freeze({ all: null, morning: 150, first_hour: 60 })
+
+/** Is this setup's window inside the user's trading hours? Pure. */
+export function inTradingHours(p, day, hours = 'all') {
+  const mins = TRADING_HOURS[hours] ?? null
+  if (mins == null || !day?.calendar?.openAt) return true
+  return Date.parse(p.windowStartAt) < Date.parse(day.calendar.openAt) + mins * 60_000
+}
+
+export function pickSuggestions(day, { count = 3, now = null, hours = day?.hours ?? 'all' } = {}) {
   const preds = day?.plan?.predictions ?? []
   const taken = new Set((day?.events ?? []).map((e) => e.predictionId).filter(Boolean))
   const t = Date.parse(now ?? day?.now ?? Date.now())
-  const open = preds.filter((p) => !taken.has(p.id) && Date.parse(p.windowEndAt) > t)
+  const live = preds.filter((p) => !taken.has(p.id) && Date.parse(p.windowEndAt) > t)
+  // Outside the user's hours: never suggested, still listed under the other setups.
+  const open = live.filter((p) => inTradingHours(p, day, hours))
+  const outside = live.filter((p) => !open.includes(p))
+  // Time order. No setup has a proven edge, so past test results never decide what is suggested (owner decision
+  // 2026-12-26). Setups we can alert on (a fixed price) come before ones whose level moves during the day.
   const ranked = open.map((p, i) => ({ p, i })).sort((a, b) => (
     Number(MOVING_LEVEL.has(a.p.setupId)) - Number(MOVING_LEVEL.has(b.p.setupId))
-    || backtestAvgR(b.p) - backtestAvgR(a.p)
+    || Date.parse(a.p.windowStartAt) - Date.parse(b.p.windowStartAt)
     || a.i - b.i
   )).map((x) => x.p)
   // "n trades a day" counts trades already on the schedule: suggestions fill the rest, never more. The user can
@@ -54,7 +64,7 @@ export function pickSuggestions(day, { count = 3, now = null } = {}) {
   const picks = []; const seen = new Set()
   for (const p of ranked) { if (picks.length < room && !seen.has(p.symbol)) { picks.push(p); seen.add(p.symbol) } }
   for (const p of ranked) { if (picks.length < room && !picks.includes(p)) picks.push(p) }
-  return { picks, more: ranked.filter((p) => !picks.includes(p)) }
+  return { picks, more: [...ranked.filter((p) => !picks.includes(p)), ...outside] }
 }
 
 /** The close-out time: the bell less the user's close-out minutes. */

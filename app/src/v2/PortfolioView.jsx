@@ -661,6 +661,14 @@ export function PortfolioView({
           </div>
         </div>
 
+        {summary?.adherence?.rated > 0 && (
+          <p className="history-adherence small" aria-label="Followed the plan">
+            <strong>Followed the plan in {summary.adherence.followed} of {summary.adherence.rated} checked-in trades.</strong>
+            {!mixed && summary.adherence.followedPnlCents != null && <> {formatExactSignedCents(summary.adherence.followedPnlCents)} when followed.</>}
+            {!mixed && summary.adherence.brokePnlCents != null && <> {formatExactSignedCents(summary.adherence.brokePnlCents)} when not.</>}
+          </p>
+        )}
+
         {mixed && (
           <p className="muted small portfolio-hint">
             Real-money and paper practice accounts are never combined. Choose Real money or Paper practice above to view your totals.
@@ -840,7 +848,7 @@ export function PortfolioView({
     <section className="panel portfolio-view" aria-label={subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}>
       <div className="panel-head portfolio-head">
         <div className="portfolio-head-left">
-          <h2 className="sr-only">{subTab === 'portfolio' ? 'Portfolio' : 'Trade History'}</h2>
+          <h2>Portfolio</h2>
           <div className="seg small" role="tablist" aria-label="Portfolio sections">
             {SUB_TABS.map(([k, label]) => (
               <button

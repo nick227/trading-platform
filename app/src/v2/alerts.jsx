@@ -58,6 +58,7 @@ export function useAlerts({ enabled = true, live = true, onAlert, onClickAlert =
   const [unread, setUnread] = useState(0)
   const [alertsError, setAlertsError] = useState(null)
   const since = useRef(null)
+  const tickRef = useRef(null)
   const onAlertRef = useRef(onAlert)
   onAlertRef.current = onAlert
   const onClickAlertRef = useRef(onClickAlert)
@@ -115,9 +116,21 @@ export function useAlerts({ enabled = true, live = true, onAlert, onClickAlert =
         inFlight = false
       }
     }
+    // One read when the poller starts. The interval lives in its own effect, so `live` flipping (the day's first
+    // load turns the optimistic "market open" into the real value) never causes a second immediate read.
+    tickRef.current = tick
     tick()
-    const t = live ? setInterval(tick, POLL_MS) : null
-    return () => { stop = true; if (t) clearInterval(t) }
+    return () => { stop = true; tickRef.current = null }
+  }, [enabled])
+
+  const wasLive = useRef(live)
+  useEffect(() => {
+    const opened = live && !wasLive.current // the market just opened: read now rather than in POLL_MS
+    wasLive.current = live
+    if (!enabled || !live) return undefined
+    if (opened) tickRef.current?.()
+    const t = setInterval(() => tickRef.current?.(), POLL_MS)
+    return () => clearInterval(t)
   }, [enabled, live])
 
   const dismiss = useCallback((id) => setToasts((t) => t.filter((a) => a.id !== id)), [])

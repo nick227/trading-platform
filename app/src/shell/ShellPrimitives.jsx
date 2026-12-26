@@ -14,11 +14,11 @@ function inferDotTone(state) {
 
 export function PageHeader({ eyebrow, title, description, containerClassName = 'cd-container-640' }) {
   return (
-    <header className={`${containerClassName} cd-stack-3`}>
+    <div className={`${containerClassName} cd-stack-3`}>
       {eyebrow && <p className="cd-label-mono">{eyebrow}</p>}
       <h1 className="cd-page-title">{title}</h1>
       {description && <p className="cd-muted cd-small">{description}</p>}
-    </header>
+    </div>
   )
 }
 

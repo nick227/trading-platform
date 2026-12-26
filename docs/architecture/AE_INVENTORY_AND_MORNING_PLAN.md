@@ -9,6 +9,20 @@ Sources:
 
 **Product hierarchy (owner decision, 12-26):** the schedule is the product, Alpha Engine is the intelligence, Partner is the assistant, and Portfolio is the record. Every decision below follows from it.
 
+**Architecture principle (owner, 12-26): one persistent workspace.** CadenceDesk is a single workspace with interchangeable centre views, not a set of pages. The top bar, the month calendar, the day summary, the right rail (same place and width, contextual content), Partner (one instance, floating launcher, conversation kept) and the selected day stay put on every view, Settings included. Each route supplies only its centre content and contextual detail; no page owns its surrounding layout. Rails collapse only when the user asks (for example to give Explore room). Implemented in one layout route (`App.jsx`) mounting `CalendarApp`, with Settings arriving through `<Outlet />`.
+
+**Owner corrections (12-26, second round), which override anything below that disagrees:**
+- Keep the **persistent month calendar** in the left rail.
+- The **hourly schedule stays the default** centre. An agenda is an optional alternative, mainly for phones.
+- Keep the contextual **right rail** for the selected item. With nothing selected it is **Daily planning**.
+- Partner becomes a slide-over. Live and News navigation go away once their useful parts live in the schedule.
+- Personal items work without Alpha Engine. Alpha Engine enriches the schedule; it is not a prerequisite.
+- Do not turn the cockpit into a research dashboard or a generic agenda app. No new dashboards, permanent controls or terminology.
+- **Alpha Engine qualifications:**
+  - Multi-day volatility findings are not validated intraday findings and must not be labelled as if they were.
+  - The 5-day range's 79% coverage means something only next to the band's width, its intended 80% coverage and a benchmark (for example a plain trailing-volatility band).
+  - The research track must establish both distinctions, but it does not block the scheduling work.
+
 ---
 
 ## Part A — Alpha Engine inventory
@@ -57,8 +71,8 @@ Sources:
 |---|---|---|
 | Event calendar | "CPI at 7:30 CT", "NVDA reports Thursday" | **Fact** |
 | Measured levels | "Thursday's high $683.49", "first 5-minute high (known 8:35)" | **Measured** |
-| Volatility context (a supported finding) | "VIX is above 25. Historically SPY's moves are larger on days like this (5-day study)." | **Tested · supported** (multi-day) |
-| Where price sits in its 5-day range | "SPY opens near the top of its expected 5-day range" | **Forecast · calibrated (79%)** |
+| Volatility context (a supported finding) | "VIX is above 25. Historically SPY's moves over the next 5 days are larger (5-day study)." | **Tested over days, not intraday** |
+| Where price sits in its 5-day range | "SPY opens near the top of its expected 5-day range" | **Forecast · 5-day** (no coverage % shown until width and a benchmark are reported beside it) |
 | Regime | "SPY is above its 200-day average" | **Descriptive** |
 | Daily Setups | "If SPY trades above $683.50…" | **Practice · no proven edge** |
 
@@ -155,6 +169,8 @@ The six comprehension questions map to fixed places on the page:
 
 ### B4. Layout: one shell for every page
 
+> **Superseded in part by the owner's corrections above.** As built in MP1: month calendar left (collapsible), hour grid centre (default), right rail = Daily planning or the selected item; the agenda appears only in the phone layout. The original proposal is kept below for the record.
+
 - **Top bar:** brand · Schedule · Portfolio · Explore · (Settings in the Account menu) · status pill · Ask.
   - **Live and News stop being destinations.** Their content moves into the schedule (below).
 - **Schedule page: two columns.**
@@ -197,10 +213,44 @@ Preferences are explicit choices. Take/skip history may reorder suggestions, wit
 
 | # | Slice | Done when |
 |---|---|---|
-| MP1 | **Shell and agenda:** the two-column schedule, agenda view, date control with month, Daily Planning rail (both states), Partner slide-over, consistent widths across pages | A new user can name what is scheduled, and when, in 10 seconds |
+| MP1 | **Shell and right rail** (revised): month left, hour grid centre, Daily planning rail and the selected item in the rail, Partner slide-over, the same shell on every page; phone agenda | A new user can name what is scheduled, and when, in 10 seconds |
 | MP2 | **Statuses and the practice simulator:** Suggested, Watching, Practicing, Completed, Expired; Watch and Practice actions; isolated simulated ledger; replay-harness tests | A suggestion can be practiced end to end on a recorded day with no manual input |
 | MP3 | **Today's brief and reliability labels:** events, levels, volatility context (after AE2), 5-day range position; labels everywhere; time-ordered list, no performance ranking | Every number has a label and a source |
 | MP4 | **Live and News folded in:** price and distance on items; headlines and events in the rail and agenda; then remove the Live and News tabs | No routine task needs another page |
 | MP5 | **Preferences:** the Trade size / Daily plan split; explicit preferences; take/skip ordering with reasons and reset | Settings never mixes money and activity |
 
 Alpha Engine Intelligence runs AE1–AE6 in parallel. MP3 uses AE2 when it lands and shows only what is already available until then.
+
+### B7. Progress
+
+Branch `feat/v2-morning-plan`, cut from tag `cockpit-baseline-pr473` (PR #473's last commit, the recoverable baseline).
+
+| Slice | Status |
+|---|---|
+| MP1 | **Done.** Suggestions in time order; backtest numbers no longer rank anything. Month left, hour grid centre, Daily planning rail: status line ("Market opens Mon 8:30 AM CT" / "Next: SPY window opens 9:00 AM"), counts, − N +, why these, market events, other setups, unscheduled trades. Selecting an item opens it in the rail and the grid stays in view. Alpha Engine evidence is always visible, with a reliability label. "Add to schedule" says what it does. Partner is a slide-over. Grid cards show their status. "Waiting to buy" is now "Watching". Settings, Portfolio and Explore use the desk shell. Phones show the day as a list in the rail. |
+| Workspace | **Done.** One persistent workspace (architecture principle above). Only the centre changes on navigation: top bar, month, day summary, right rail and Partner stay mounted on every view, Settings included. The selected day survives navigation. Rails collapse only when asked. Partner is one shell-level instance with a floating launcher and an attention badge; its conversation survives navigation. Writes to Settings refresh the mounted readers once. |
+| MP2 | **Done.** Isolated practice simulator (`server/src/v2/practice.js`, table `PracticeTrade`, never `TradeFill`). **Practice this** from a suggestion or a scheduled plan; **Stop practicing** until the simulated buy. Statuses on cards and in the rail: Suggested, Scheduled, Watching, Practicing, Holding, Practice done, Expired. Facets (type, source, status, environment) kept separate in `scheduleItem.js` and sent with every block. Personal items: **reminders** and **price alerts** run by the alert loop and pushed like any alert (§B8). Eleven replay tests on the recorded Alpha Engine day, plus guards and isolation tests. |
+| MP3 | **Done for what can be sourced today.** Today's brief above the grid: market closed today, half day, scheduled releases and earnings (with sources), and the plan's provenance (published when, for which stocks, reliability label). It shows the date when the plan was published on an earlier day. No forecasts. The 5-day range position waits for AE2 and the width and benchmark rule. |
+| MP4 | **Done.** The top bar is Schedule · Portfolio · Explore. A selected trade's rail shows its three latest headlines and links to all news. Open chart and All news still reach the chart and headline views, each with ← Schedule. Nothing was deleted. |
+| MP5 | **Done.** **Trade size** (amounts only) is separate from **Daily plan** (trades a day, hours you trade, your stocks). Hours you trade is an explicit preference: it narrows what is suggested, and the rest stays listed. One term everywhere: onboarding, Settings, top bar, Partner, palette. |
+| Partner | Its context marks every trade's environment and the simulator's record, and lists reminders and price alerts. Its instructions say a simulated result is never money or evidence. Tested with fixtures; production AI stays off. |
+
+**Decisions taken while building (reversible):**
+- **Simulator friction** follows Alpha Engine's backtest: $0.02 a share round trip, so 1¢ each side. The target fills at the target less 1¢, never at a better observed price. A stop fills at the observed trade that hit it (the gap price when it gapped) less 1¢. Sell-by uses the last live price and records its age; with no live price it records no result. §B2's earlier draft said 2¢ each side, but one friction figure, the same as the evidence, is easier to defend.
+- **Take/skip reordering** is not built. There is no selection history to learn from yet, and the rule is that nothing learned may make evidence look stronger. Revisit once real take/skip history exists; it must show its reason and offer **Reset**.
+- **Practice is not offered** for setups whose price moves during the day (back above the average price), because a fixed simulated fill would be fiction.
+
+### B8. Scheduling audit (message 7): one model, separate facets
+
+Before adding abstractions we audited what the schedule already had. Everything is a `CalendarEvent` with immutable `CalendarEventVersion`s. Four facets that used to be implied by one `state` field are now derived separately (`server/src/v2/scheduleItem.js`) and sent with every block:
+
+| Facet | Values | From |
+|---|---|---|
+| Type | trade · price_alert · reminder · sit_out · note | `kind` |
+| Source | suggested · personal · broker | `predictionId`, `origin` |
+| Status | draft · scheduled · watching · open · completed · expired · skipped · cancelled · archived | `state`, fills, the practice record |
+| Environment | none · manual · broker · simulated | version `mode`, fills, practice record |
+
+- **Reminders** (`kind: reminder`): fire once at a time, pre-market included. **Price alerts** (`kind: alert`, version `side` = above/below, `entryPrice` = level): fire once on the first live trade across the level, until the close; otherwise they end quietly. Both follow watching → done (or cancelled) and are pushed by the same dispatcher.
+- **Simulated activity** lives only in `PracticeTrade`. Real records (TradeFill readers: risk, portfolio, metrics, profiles, broker sync, reviews) cannot see it. Practice checker events are stored with `feed: 'practice'`, never pushed, listed or counted. A manual fill on a practice plan is refused, and broker fills never match one.
+- **Market events** stay read-only. They show in today's brief and in Daily planning, and macro sit-out bands remain on the grid.

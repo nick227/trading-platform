@@ -8,7 +8,7 @@ import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
 import { riskStyleOf } from '../../../server/src/v2/riskStyles.js'
 import { CopyButton } from './alerts.jsx'
-import { VIEWS } from './urlState.js'
+import { NAV_VIEWS } from './urlState.js'
 import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
 
 function ageText(ms) {
@@ -20,7 +20,7 @@ function ageText(ms) {
 
 /** The top bar's quiet risk line: "Standard · $100 a trade". Nothing here limits trading. */
 export function riskStyleLabel(risk) {
-  if (!risk) return 'Risk style'
+  if (!risk) return 'Trade size'
   const style = riskStyleOf(risk)
   return `${style ? style.label : 'Custom'} · ${dollars(risk.riskPerTradeCents)} a trade`
 }
@@ -174,7 +174,7 @@ export function TopBar({
     <header className="topbar">
       <h1 className="brand">{BRAND.name}</h1>
       <nav className="segmented views" aria-label="View">
-        {VIEWS.map(([k, label]) => (
+        {NAV_VIEWS.map(([k, label]) => (
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
       </nav>
@@ -182,7 +182,7 @@ export function TopBar({
         <button type="button" className="btn ghost small rail-toggle-btn" aria-label="Expand sidebar" title="Show sidebar" onClick={onExpandRail}>Sidebar</button>
       )}
       <div className="spacer" />
-      <Link to="/settings/risk" className="budget budget-btn" title="Your risk style">
+      <Link to="/settings/risk" className="budget budget-btn" title="Your trade size">
         {riskStyleLabel(risk)}
       </Link>
       {closeOut && (
@@ -364,8 +364,8 @@ export function TopBar({
         </button>
         {menuOpen && (
           <div className="topbar-popover account-menu" role="menu" aria-label="Account menu">
-            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Risk style</Link>
-            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Your stocks</Link>
+            <Link to="/settings/risk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Trade size</Link>
+            <Link to="/settings/desk" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Daily plan</Link>
             <Link to="/settings/alerts" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Alerts</Link>
             <div className="menu-sep" role="separator" />
             <Link to="/settings/account" role="menuitem" className="menu-item" onClick={() => setMenuOpen(false)}>Account</Link>

@@ -71,7 +71,7 @@ export const TEMPLATES = Object.freeze({
 export const CHECKLIST = Object.freeze([
   { key: 'risk', fact: 'riskSet', label: 'Set your risk limits', done: 'Risk limits saved',
     actions: [
-      { id: 'risk', label: 'Pick a risk style', type: 'route', to: '/settings/risk' },
+      { id: 'risk', label: 'Pick a trade size', type: 'route', to: '/settings/risk' },
     ] },
   { key: 'alpaca', fact: 'alpacaPaper', label: 'Connect Alpaca Paper', done: 'Alpaca Paper connected',
     action: { id: 'alpaca', label: 'Connect', type: 'route', to: '/settings/connections' } },
@@ -89,8 +89,8 @@ export function checklistSteps(facts = {}) {
 /** Canned questions: instant, written answers. Free text goes to AI (when it is on). */
 export const QA = Object.freeze([
   { key: 'sizing', keywords: 'position size shares how many risk per trade sizing style', question: 'How is my position size worked out?',
-    answer: 'The desk divides the amount you choose to risk on the trade by the distance between the buy price and the stop price, then rounds down to whole shares. If the stop is hit, you lose about that amount. Your risk style sets the starting amount, and you can change it on each trade before you add it.',
-    actions: [{ id: 'risk', label: 'Open risk style', type: 'route', to: '/settings/risk' }] },
+    answer: 'The desk divides the amount you choose to risk on the trade by the distance between the buy price and the stop price, then rounds down to whole shares. If the stop is hit, you lose about that amount. Your trade size sets the starting amount, and you can change it on each trade before you add it.',
+    actions: [{ id: 'risk', label: 'Open trade size', type: 'route', to: '/settings/risk' }] },
   { key: 'ideas', keywords: 'ideas suggestions suggested setups rules where come from', question: 'Where do suggested trades come from?',
     answer: 'Each morning Alpha Engine checks a few fixed setups on SPY, QQQ, NVDA and the stocks you added, and publishes the price that would start each trade and the time window to watch. Each suggestion shows where its numbers come from and how the setup has done before. Most have not shown a reliable edge yet, so keep the risk small.',
     actions: [{ id: 'ideas', label: 'Show today’s suggestions', type: 'client', handler: 'open_ideas' }] },
@@ -139,8 +139,8 @@ export const PALETTE_COMMANDS = Object.freeze([
     action: { id: 'go_live', label: 'Go to Live', type: 'route', to: '/live' } },
   { id: 'go_news', group: 'Go to', label: 'Go to News', description: 'Read today’s headlines for the stocks on your desk.', keywords: 'news headlines',
     action: { id: 'go_news', label: 'Go to News', type: 'route', to: '/news' } },
-  { id: 'risk_settings', group: 'Go to', label: 'Open risk style', description: 'Change how much you usually risk on one trade.', keywords: 'risk style settings per trade amount',
-    action: { id: 'risk_settings', label: 'Open risk style', type: 'route', to: '/settings/risk' } },
+  { id: 'risk_settings', group: 'Go to', label: 'Open trade size', description: 'Change how much you usually risk on one trade.', keywords: 'trade size risk style settings per trade amount',
+    action: { id: 'risk_settings', label: 'Open trade size', type: 'route', to: '/settings/risk' } },
   { id: 'connections', group: 'Go to', label: 'Open broker connections', description: 'Connect Alpaca Paper or Charles Schwab, or sign in to Schwab again.', keywords: 'broker connect alpaca schwab reconnect sync',
     action: { id: 'connections', label: 'Open broker connections', type: 'route', to: '/settings/connections' } },
   { id: 'alert_settings', group: 'Go to', label: 'Open alert settings', description: 'Choose which alerts reach your phone or your chat apps.', keywords: 'alerts notifications push phone discord telegram',

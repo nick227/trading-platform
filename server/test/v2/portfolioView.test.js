@@ -204,6 +204,18 @@ describe('loadPortfolio', () => {
 })
 
 describe('loadTradeHistory & loadTradeDetail', () => {
+  it('reports plan adherence (followed vs not) with the profit or loss of each group; unrated trades count in neither', async () => {
+    const db = memoryPrisma()
+    const a = await seedEvent(db, { symbol: 'AAPL', state: 'done', checkIn: 'followed' })
+    await seedFill(db, a.id, 'buy', 100, 10, '14:40'); await seedFill(db, a.id, 'sell', 102, 10, '15:00')
+    const b = await seedEvent(db, { symbol: 'MSFT', state: 'done', checkIn: 'moved_stop' })
+    await seedFill(db, b.id, 'buy', 100, 10, '14:40'); await seedFill(db, b.id, 'sell', 97, 10, '15:00')
+    const c = await seedEvent(db, { symbol: 'AMD', state: 'done' })
+    await seedFill(db, c.id, 'buy', 100, 10, '14:40'); await seedFill(db, c.id, 'sell', 101, 10, '15:00')
+    const h = await loadTradeHistory(db, { userId: U1 })
+    expect(h.summary.adherence).toEqual({ rated: 2, followed: 1, followedPnlCents: 2000, brokePnlCents: -3000 })
+  })
+
   it('computes summary metrics over the complete filtered dataset independently of pagination and includes orphan closed trades', async () => {
     const db = memoryPrisma()
     await db.brokerConnection.create({

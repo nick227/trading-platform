@@ -1965,6 +1965,7 @@ model UserPreference {
   defaultCalendarDots  String   @default("process") @db.VarChar(8) // process | pnl
   draftArchiveAfterSessions Int @default(3) // L9: archive untouched drafts after 3..5 trading sessions
   alertCooldownEnded   Boolean  @default(false) // push / webhook "step-back over" alert; opt-in
+  tradingHours         String   @default("all") @db.VarChar(12) // MP5 Daily plan: all | morning | first_hour (which suggestions are offered)
   updatedAt            DateTime @updatedAt @db.DateTime(3)
 }
 
@@ -2208,6 +2209,33 @@ model TradeFill {
   @@index([userId, session])
   @@index([eventId])
   @@index([supersededById])
+}
+
+/// Morning Plan MP2: one simulated (practice) trade per calendar block version. Isolated by design: simulated
+/// entries and exits never become TradeFill rows, so no real ledger (risk, portfolio, metrics, profiles, broker
+/// sync) can read them. Prices are the observed live trade at the event plus the stated friction.
+model PracticeTrade {
+  id          String    @id @default(cuid()) @db.VarChar(191)
+  userId      String    @db.VarChar(191)
+  eventId     String    @db.VarChar(191)
+  versionId   String    @db.VarChar(191)
+  session     String    @db.VarChar(10)
+  symbol      String    @db.VarChar(16)
+  status      String    @db.VarChar(12) // open | closed | expired
+  qty         Int?
+  entryAt     DateTime? @db.DateTime(3)
+  entryPrice  Decimal?  @db.Decimal(14, 4)
+  exitAt      DateTime? @db.DateTime(3)
+  exitPrice   Decimal?  @db.Decimal(14, 4)
+  exitReason  String?   @db.VarChar(16) // stop | goal | sell_by | window_closed (never triggered)
+  pnlCents    Int?
+  assumptions Json      // { frictionPerShare, feed, entryRef, exitRef, exitQuoteAgeMs? }
+  createdAt   DateTime  @default(now()) @db.DateTime(3)
+  updatedAt   DateTime  @updatedAt @db.DateTime(3)
+
+  @@unique([versionId])
+  @@index([userId, session])
+  @@index([eventId])
 }
 
 /// Slice 1: the broker's open position per symbol at the last sync, and the missing-stop guard's state.

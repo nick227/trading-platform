@@ -1,15 +1,19 @@
 // The Trade screen (cockpit lift 2026-12-25): one trade, one task at a time.
 //   Suggested      → read the plan, set the amount, Add to schedule
-//   Waiting to buy → I bought
+//   Watching       → I bought, or Practice this (the simulator runs it)
+//   Practicing     → the simulator's record; Stop practicing until it buys
 //   Holding        → I sold (or move the stop)
 //   Closed         → did you follow the plan?
 // No charts, no rules text, no second panel. Everything else the old details panel did is gone on purpose.
 import { useMemo, useState } from 'react'
-import { planSteps, lineage } from '../../../server/src/v2/suggestions.js'
+import { planSteps, lineage, MOVING_LEVEL } from '../../../server/src/v2/suggestions.js'
 import { orderTicket, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 import { dollars, longDate, price, setupName, ctTime, zoneLabel } from './format.js'
 import { useAction } from './actionsUi.jsx'
+import { addedText, reliabilityOf } from './tradeCopy.js'
+import { isPractice, practiceStatus, practiceSentence, practiceAssumptions } from './practiceCopy.js'
+import { StockHeadlines } from './Headlines.jsx'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
 const CHECK_INS = [['followed', 'Yes, I followed it'], ['late', 'I got in late'], ['moved_stop', 'I moved my stop'], ['other', 'Something else']]
@@ -40,12 +44,13 @@ export function stepOf(item) {
   const e = item?.event
   if (!e) return null
   if (e.state === 'skipped' || e.state === 'cancelled') return 'passed'
+  if (isPractice(e)) return 'practice'
   if (e.state === 'done') return 'closed'
   if (e.state === 'in_trade') return 'holding'
   return 'waiting'
 }
 
-const STEP_TITLE = { suggested: 'Suggested trade', waiting: 'Scheduled', holding: 'Holding', closed: 'Closed', passed: 'Not taken' }
+const STEP_TITLE = { suggested: 'Suggested trade', waiting: 'Scheduled', holding: 'Holding', closed: 'Closed', passed: 'Not taken', practice: 'Practicing' }
 
 function PlanList({ steps }) {
   return (
@@ -59,16 +64,22 @@ function PlanList({ steps }) {
   )
 }
 
-function Why({ plan, day, riskCents }) {
+/** How strong the evidence behind a setup is, in two words. Never stronger than Alpha Engine says. */
+/** Alpha Engine's evidence, always visible (Morning Plan): the reliability label first, then where each number comes from. */
+function Evidence({ plan, day, riskCents }) {
   const lines = lineage(plan, day, { riskCents })
   if (!lines.length) return null
+  const rel = reliabilityOf(plan)
   return (
-    <details className="ts-why">
-      <summary>Why this trade</summary>
+    <section className="ts-evidence" aria-label="Alpha Engine evidence">
+      <header className="ts-evidence-head">
+        <h3>Alpha Engine evidence</h3>
+        {rel && <span className={`rel-chip rel-${rel.key}`}>{rel.text}</span>}
+      </header>
       <dl>
-        {lines.map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
+        {lines.filter((l) => l.key !== 'honest').map((l) => <div key={l.key}><dt>{l.label}</dt><dd>{l.text}</dd></div>)}
       </dl>
-    </details>
+    </section>
   )
 }
 
@@ -96,13 +107,16 @@ function Suggested({ prediction, day, onAdd, onPass }) {
             ? `${plan.size.qty} shares, about ${dollars(plan.size.costCents)} to buy. If the stop is hit you lose about ${dollars(plan.size.riskCents)}${plan.size.rewardCents != null ? `; at the target you make about ${dollars(plan.size.rewardCents)}` : ''}.`
             : 'The share count is worked out when the buy price is known.'}
         </p>
-        {!plan.alertable && <p className="ts-note">This price moves during the day, so we can’t alert you. Check it on the Live chart.</p>}
+        <p className="ts-note ts-what">{addedText(prediction, day, plan.alertable, isFuture)}</p>
         {!valid && <p className="error small" role="alert">Enter an amount from $10 to $50,000.</p>}
         {error && <p className="error small" role="alert">{error}</p>}
         <div className="ts-actions">
           <button type="button" className="btn primary" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents }))}>
             {busy ? 'Adding…' : 'Add to schedule'}
           </button>
+          {day?.practiceEnabled && !MOVING_LEVEL.has(prediction.setupId) && (
+            <button type="button" className="btn outline" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents, practice: true }))}>Practice this</button>
+          )}
           {!passing && <button type="button" className="btn ghost" disabled={busy} onClick={() => setPassing(true)}>Not today</button>}
         </div>
         {passing && (
@@ -113,9 +127,8 @@ function Suggested({ prediction, day, onAdd, onPass }) {
             ))}
           </div>
         )}
-        {isFuture && <p className="ts-note">Alerts start on {longDate(day.session)}.</p>}
       </section>
-      <Why plan={prediction} day={day} riskCents={valid ? riskCents : 10_000} />
+      <Evidence plan={prediction} day={day} riskCents={valid ? riskCents : 10_000} />
     </>
   )
 }
@@ -162,6 +175,9 @@ function Waiting({ event, day, actions, focus }) {
   const ticket = useMemo(() => {
     try { return orderTicket(engineInput(day, { event })) } catch { return null }
   }, [day, event])
+  const setupId = (day?.plan?.predictions ?? []).find((p) => p.id === event.predictionId)?.setupId ?? null
+  const windowOpen = !v.windowEndAt || new Date(v.windowEndAt) > new Date()
+  const canPractice = Boolean(day?.practiceEnabled) && typeof actions.practice === 'function' && windowOpen && !MOVING_LEVEL.has(setupId) && (entry != null || setupId === 'orb') && !(event.fills ?? []).length
   const status = event.state === 'watching'
     ? (live != null && entry != null
       ? (live >= entry ? `${event.symbol} is at ${price(live)}, at or above the buy price.` : `${event.symbol} is at ${price(live)}, ${dollars(Math.round((entry - live) * 100))} below the buy price.`)
@@ -179,6 +195,9 @@ function Waiting({ event, day, actions, focus }) {
         <section className="ts-task">
           <div className="ts-actions">
             {!(day?.session > day?.today) && <button type="button" className="btn primary" onClick={() => setBuying(true)}>I bought</button>}
+            {canPractice && (
+              <button type="button" className="btn outline" disabled={busy} onClick={() => run(() => actions.practice(event.id, true))}>Practice this</button>
+            )}
             {ticket && (
               <button type="button" className="btn outline" onClick={() => { navigator.clipboard?.writeText(ticket.text).catch(() => {}); setCopied(true) }}>
                 {copied ? 'Order copied' : 'Copy order'}
@@ -193,6 +212,29 @@ function Waiting({ event, day, actions, focus }) {
               <button type="button" className="btn ghost small" onClick={() => setRemoving(false)}>Keep</button>
             </div>
           )}
+          {error && <p className="error small" role="alert">{error}</p>}
+        </section>
+      )}
+    </>
+  )
+}
+
+/** A practice plan: what the simulator has recorded, and (until it buys) a way to stop practicing. */
+function Practice({ event, day, actions }) {
+  const { busy, error, run } = useAction()
+  const plan = planSteps(planOf(event, day), day)
+  const st = practiceStatus(event)
+  const started = Boolean(event.practice)
+  return (
+    <>
+      <p className="ts-status"><span className="ts-sim">Simulated</span> {practiceSentence(event)}</p>
+      {!st?.done && <PlanList steps={plan.steps} />}
+      <p className="ts-note">{practiceAssumptions(event)}</p>
+      {!started && (
+        <section className="ts-task">
+          <div className="ts-actions">
+            <button type="button" className="btn outline" disabled={busy} onClick={() => run(() => actions.practice(event.id, false))}>Stop practicing</button>
+          </div>
           {error && <p className="error small" role="alert">{error}</p>}
         </section>
       )}
@@ -340,7 +382,7 @@ function Closed({ event, actions }) {
 /**
  * item: { kind: 'suggestion', prediction } | { kind: 'event', event }. compact = shown in a side column (Live view).
  */
-export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, compact = false, focus = null }) {
+export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, onOpenNews = null, onAsk = null, compact = false, focus = null }) {
   const step = stepOf(item)
   const symbol = item?.prediction?.symbol ?? item?.event?.symbol ?? ''
   const setupId = item?.prediction?.setupId ?? (day?.plan?.predictions ?? []).find((p) => p.id === item?.event?.predictionId)?.setupId ?? null
@@ -349,24 +391,35 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
   return (
     <section className={`panel trade-screen${compact ? ' compact' : ''}`} aria-label={`${symbol} trade`}>
       <header className="ts-head">
-        {onClose && <button type="button" className="btn ghost small ts-back" onClick={onClose}>← Back</button>}
+        <div className="ts-head-bar">
+          {onClose && <button type="button" className="btn ghost small ts-back" onClick={onClose}>← Back</button>}
+          <span className="ts-head-tools">
+            {onOpenLive && symbol && <button type="button" className="btn ghost small" onClick={() => onOpenLive(symbol)}>Open chart</button>}
+            {onAsk && <button type="button" className="btn ghost small ts-ask" onClick={onAsk}>Ask Partner</button>}
+          </span>
+        </div>
         <div className="ts-title">
-          <span className={`ts-step ts-step-${step}`}>{step === 'waiting' && item.event?.state === 'watching' ? 'Waiting to buy' : STEP_TITLE[step]}</span>
+          <span className={`ts-step ts-step-${step}`}>{step === 'waiting' && item.event?.state === 'watching' ? 'Watching' : step === 'practice' ? (practiceStatus(item.event)?.badge ?? 'Practicing') : STEP_TITLE[step]}</span>
           <h2><span className="tabular-nums">{symbol}</span> · {title}</h2>
           <span className="muted small">{day?.session ? longDate(day.session) : ''}</span>
         </div>
-        {onOpenLive && symbol && <button type="button" className="btn outline small" onClick={() => onOpenLive(symbol)}>Open chart</button>}
       </header>
       <div className="ts-body">
         {step === 'suggested' && (
           <Suggested prediction={item.prediction} day={day}
-            onAdd={async ({ riskCents }) => { await onAdded?.(item.prediction, { riskCents }) }}
+            onAdd={async ({ riskCents, practice }) => { await onAdded?.(item.prediction, { riskCents, practice }) }}
             onPass={async (reason) => { await actions.skipIdea(item.prediction.id, reason); onClose?.() }} />
         )}
         {step === 'waiting' && <Waiting event={item.event} day={day} actions={actions} focus={focus} />}
+        {step === 'practice' && <Practice event={item.event} day={day} actions={actions} />}
         {step === 'holding' && <Holding event={item.event} day={day} actions={actions} focus={focus} />}
         {step === 'closed' && <Closed event={item.event} actions={actions} />}
         {step === 'passed' && <p className="ts-status">You passed on this trade{item.event.skipReason ? ` (${item.event.skipReason})` : ''}.</p>}
+        {step !== 'suggested' && item.event?.predictionId && (() => {
+          const plan = planOf(item.event, day)
+          return plan.setupId ? <Evidence plan={plan} day={day} riskCents={item.event.current?.riskCents ?? day?.risk?.riskPerTradeCents ?? 10_000} /> : null
+        })()}
+        {step !== 'passed' && symbol && <StockHeadlines symbol={symbol} session={day?.session} onAll={onOpenNews} />}
       </div>
     </section>
   )

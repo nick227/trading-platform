@@ -5,13 +5,13 @@ import { SettingsLayout } from '../shell/SettingsLayout.jsx'
 import { RiskSection } from './settings/DeskSettingsSections.jsx'
 
 export function SettingsRiskPage() {
-  usePageTitle('Risk style')
+  usePageTitle('Trade size')
   const settings = usePolling('/v2/settings', {}, 0)
   return (
     <SettingsLayout>
       <div className="cd-stack-8">
-        <PageHeader title="Risk style" containerClassName="cd-stack-2"
-          description="Sets the suggested amount for each trade. You choose the final amount on every trade." />
+        <PageHeader title="Trade size" containerClassName="cd-stack-2"
+          description="How much one trade can lose if it hits its stop. We size suggestions from it; you choose the final amount on every trade." />
         {settings.data
           ? <RiskSection settings={settings.data} onSaved={settings.reload} />
           : settings.error ? (

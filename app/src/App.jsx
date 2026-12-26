@@ -90,108 +90,21 @@ export function AppRoutes() {
         }
       />
 
-      {/* Core v2 desk routes */}
-      <Route
-        path="/schedule"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/live"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/portfolio"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/explore"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-      <Route
-        path="/news"
-        element={
-          <RequireOnboarded>
-            <DeskRoute />
-          </RequireOnboarded>
-        }
-      />
-
-      {/* Settings */}
-      <Route path="/settings" element={<Navigate to="/settings/risk" replace />} />
-      <Route
-        path="/settings/risk"
-        element={
-          <RequireVerified>
-            <SettingsRiskPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/desk"
-        element={
-          <RequireVerified>
-            <SettingsDeskPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/account"
-        element={
-          <RequireVerified>
-            <SettingsAccountPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/billing"
-        element={
-          <RequireVerified>
-            <SettingsBillingPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/connections"
-        element={
-          <RequireVerified>
-            <SettingsConnectionsPage />
-          </RequireVerified>
-        }
-      />
-      <Route
-        path="/settings/alerts"
-        element={
-          <RequireVerified>
-            <SettingsAlertsPage />
-          </RequireVerified>
-        }
-      />
-
-      {/* Admin */}
-      <Route
-        path="/admin"
-        element={
-          <RequireAdmin>
-            <Suspense fallback={loading}><AdminPage /></Suspense>
-          </RequireAdmin>
-        }
-      />
+      {/* One workspace (Morning Plan): the top bar, month, day summary, right rail and Partner stay mounted; each
+          child route only names what fills the centre. Desk views need onboarding; Settings only a verified email. */}
+      <Route element={<RequireVerified><DeskRoute /></RequireVerified>}>
+        {['/schedule', '/live', '/portfolio', '/explore', '/news'].map((path) => (
+          <Route key={path} path={path} element={<RequireOnboarded>{null}</RequireOnboarded>} />
+        ))}
+        <Route path="/settings" element={<Navigate to="/settings/risk" replace />} />
+        <Route path="/settings/risk" element={<SettingsRiskPage />} />
+        <Route path="/settings/desk" element={<SettingsDeskPage />} />
+        <Route path="/settings/account" element={<SettingsAccountPage />} />
+        <Route path="/settings/billing" element={<SettingsBillingPage />} />
+        <Route path="/settings/connections" element={<SettingsConnectionsPage />} />
+        <Route path="/settings/alerts" element={<SettingsAlertsPage />} />
+        <Route path="/admin" element={<RequireAdmin><Suspense fallback={loading}><AdminPage /></Suspense></RequireAdmin>} />
+      </Route>
 
       <Route path="*" element={<NotFoundPage />} />
     </Routes>

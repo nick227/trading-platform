@@ -3,10 +3,10 @@ import { RISK_STYLES } from '../../../../server/src/v2/riskStyles.js'
 
 const whole = (cents) => `$${Math.round(cents / 100).toLocaleString('en-US')}`
 
-/** The six risk style cards. Used by onboarding and Settings. */
+/** The six trade size cards: amounts only (MP5: money is kept apart from activity). Used by onboarding and Settings. */
 export function RiskStylePicker({ value, onChange }) {
   return (
-    <div className="risk-style-grid" role="radiogroup" aria-label="Risk style">
+    <div className="risk-style-grid" role="radiogroup" aria-label="Trade size">
       {RISK_STYLES.map((s) => (
         <button
           key={s.id}
@@ -19,7 +19,6 @@ export function RiskStylePicker({ value, onChange }) {
           <strong>{s.label}</strong>
           <span className="risk-style-amount">{whole(s.riskPerTradeCents)}</span>
           <span className="risk-style-line">risk per trade</span>
-          <span className="risk-style-line">{s.maxTradesPerDay} trades suggested a day</span>
         </button>
       ))}
     </div>
@@ -30,8 +29,8 @@ export function StepRiskStyle({ styleId, setStyleId, busy, error, onBack, onSubm
   return (
     <form className="cd-stack-6" onSubmit={onSubmit}>
       <PageHeader
-        title="Pick your risk style"
-        description="This is how much you are willing to lose on one trade if it goes wrong. We size our suggestions from it. You can change the amount on any trade before you take it."
+        title="Pick your trade size"
+        description="How much you are willing to lose on one trade if it goes wrong. We size suggestions from it. You can change the amount on any trade before you take it."
         containerClassName="cd-stack-2"
       />
       <RiskStylePicker value={styleId} onChange={setStyleId} />

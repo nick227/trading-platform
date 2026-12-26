@@ -77,7 +77,7 @@ export function WelcomePage() {
             ))}
           </ol>
 
-          <p className="cd-small cd-muted">Your risk style sets the amount we suggest for each trade. You can change it on any trade, or in Settings.</p>
+          <p className="cd-small cd-muted">Your trade size sets the amount we suggest for each trade. You can change it on any trade, or in Settings.</p>
 
           <footer className="cd-section cd-welcome-actions">
             <div className="cd-welcome-btn-row">

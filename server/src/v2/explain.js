@@ -319,8 +319,11 @@ export function explainCloseOut({ at, autoClose = false }) {
 }
 
 /** Alert text (toasts and notifications). */
-export function alertSentence(kind, { symbol, price: px, entry, stop, goal }) {
+export function alertSentence(kind, { symbol, price: px, entry, stop, goal, title = null, direction = 'above' }) {
   switch (kind) {
+    case 'reminder': return title ? `Reminder: ${title}` : 'Reminder'
+    case 'price_alert': return `${symbol} is ${direction === 'below' ? 'at or below' : 'at or above'} ${price(entry)}`
+    case 'alert_expired': return `${symbol} didn’t ${direction === 'below' ? 'fall to' : 'reach'} ${price(entry)} today`
     case 'trigger': return `${symbol} hit ${price(px ?? entry)} — your entry price`
     case 'stop': return `${symbol} dropped to ${price(px ?? stop)} — your stop`
     case 'goal': return `${symbol} reached your target ${price(px ?? goal)}`

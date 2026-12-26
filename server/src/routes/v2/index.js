@@ -3,6 +3,8 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../../v2/dayView.js'
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
+import { setPractice, practiceEnabled } from '../../v2/practice.js'
+import { createReminder, createPriceAlert, cancelItem, updateItem } from '../../v2/personalItems.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
 import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
@@ -66,7 +68,13 @@ export default async function v2Routes(fastify) {
         return { data: await createCustom(prisma, { userId: userId(request), body: request.body }) }
       }
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
-      return { data: await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides: request.body ?? null }) }
+      // Practice this, straight from a suggestion (MP2): schedule it, then hand it to the simulator.
+      const { practice = false, ...overrides } = request.body ?? {}
+      // Refuse before scheduling anything, so a refused Practice doesn't leave a half-made plan behind.
+      if (practice && !skip && !practiceEnabled()) throw new EventError('Practice isn’t available yet', 'PRACTICE_OFF', 403)
+      const planned = await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides })
+      if (practice && !skip) return { data: await setPractice(prisma, { userId: userId(request), eventId: planned.event.id, on: true }) }
+      return { data: planned }
     } catch (err) { return fail(reply, err) }
   })
   // Edit levels / trigger / timing: a new version.
@@ -146,6 +154,25 @@ export default async function v2Routes(fastify) {
     try { return { data: await cancelBlock(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
   })
   // { state: 'watching' | 'planned' | 'unscheduled' | 'skipped', reason? }
+  // Personal schedule items (no Alpha Engine, AI or broker needed): a reminder at a time, a price alert on a stock.
+  fastify.post('/reminders', async (request, reply) => {
+    try { return { data: await createReminder(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.post('/price-alerts', async (request, reply) => {
+    try { return { data: await createPriceAlert(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/items/:id', async (request, reply) => {
+    try { return { data: await updateItem(prisma, { userId: userId(request), eventId: request.params.id, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.delete('/items/:id', async (request, reply) => {
+    try { return { data: await cancelItem(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
+  })
+  // Practice this / Stop practicing (MP2): { on: boolean }. The simulator records simulated trades only.
+  fastify.post('/events/:id/practice', async (request, reply) => {
+    try {
+      return { data: await setPractice(prisma, { userId: userId(request), eventId: request.params.id, on: request.body?.on !== false }) }
+    } catch (err) { return fail(reply, err) }
+  })
   fastify.post('/events/:id/state', async (request, reply) => {
     try {
       const { state, reason = null } = request.body ?? {}

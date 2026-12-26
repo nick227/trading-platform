@@ -246,8 +246,9 @@ export function PartnerPanel({ signal = '', onAttention = () => {}, onAction = (
   const lastSignal = useRef(signal)
   useEffect(() => {
     if (signal === lastSignal.current) return
+    const first = lastSignal.current === '' // '' = the day hadn't loaded yet: its first value is not a change
     lastSignal.current = signal
-    th.reload()
+    if (!first) th.reload()
   }, [signal]) // eslint-disable-line react-hooks/exhaustive-deps
   // The top bar shows a dot on the Partner button while it is closed and something here needs attention.
   useEffect(() => { onAttention(openItems.length) }, [openItems.length]) // eslint-disable-line react-hooks/exhaustive-deps

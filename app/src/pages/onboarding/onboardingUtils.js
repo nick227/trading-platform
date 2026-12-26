@@ -35,7 +35,7 @@ export const MAX_OWN_STOCKS = 15 - BRAND.coreUniverse.length
 
 export const ONBOARDING_STEPS = Object.freeze([
   { step: 1, label: 'Time zone & alerts' },
-  { step: 2, label: 'Risk style' },
+  { step: 2, label: 'Trade size' },
   { step: 3, label: 'Your stocks' },
 ])
 

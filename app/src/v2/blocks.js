@@ -1,4 +1,6 @@
 // Turns a day's read model into positioned calendar blocks (pure; tested).
+import { practiceStatus } from './practiceCopy.js'
+import { itemText } from './itemCopy.js'
 import { ctMinutes, ctTime, GRID_START_MIN, GRID_END_MIN, layoutLanes, price } from './format.js'
 import { explainBlock, money, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
@@ -11,6 +13,14 @@ const windowPart = (copy) => copy.parts.find((x) => x.key === 'window') ?? null
 function eventBlock(day, e) {
   const v = e.current
   if (!v) return null
+  // Reminders and price alerts (personal items): a short card at their time, with their own words.
+  if (e.kind === 'reminder' || e.kind === 'alert') {
+    if (e.state === 'cancelled') return null
+    const t = itemText(e)
+    const start = ctMinutes(v.windowStartAt)
+    return { id: `event:${e.id}`, kind: e.kind === 'alert' ? 'price-alert' : 'reminder', symbol: e.symbol ?? null, start, end: start + 15,
+      title: e.kind === 'alert' ? t.title.replace(' · ', ' · Alert ').replace('Alert Above', 'Alert above').replace('Alert Below', 'Alert below') : `Reminder · ${t.title}`, subtitle: t.status, badge: t.status, tone: e.state === 'done' ? 'muted' : 'plain', parts: [], event: e }
+  }
   // A Sit Out block from the Idea Lab: a quiet band the user chose to keep clear, not a trade (L6).
   if (e.kind === 'rule') {
     return { id: `event:${e.id}`, kind: 'sitout', symbol: null, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt), title: e.title ?? 'Sit out', subtitle: 'No new trades', event: e }
@@ -32,11 +42,18 @@ function eventBlock(day, e) {
   let title
   let badge = copy.pill.label
   let tone = copy.pill.tone
-  if (pos?.sell != null) {
+  const cond = entry != null ? `Above ${price(entry)}` : pred ? conditionLabel(pred) : null
+  const practice = practiceStatus(e, cond)
+  if (practice) {
+    // Simulated: the card wears the simulator's state, never a real holding or a real result.
+    title = `${e.symbol} · ${practice.text.replace(/^Practic(e|ing) · /, '')}`
+    badge = practice.badge
+    tone = practice.tone
+  } else if (pos?.sell != null) {
     title = `${e.symbol} · ${money(pos.pnlCents, { signed: true })}`
   } else if (pos) {
     title = `${e.symbol} · In @ ${price(pos.buy)}`
-    badge = copy.pill.tone === 'down' || copy.pill.tone === 'warn' ? copy.pill.label : 'In trade'
+    badge = copy.pill.tone === 'down' || copy.pill.tone === 'warn' ? copy.pill.label : 'Holding'
   } else if (e.state === 'skipped') {
     title = `${e.symbol} · Skipped`
     badge = 'Skipped'
@@ -46,8 +63,8 @@ function eventBlock(day, e) {
     badge = 'Closed'
     tone = 'muted'
   } else if (e.state === 'watching') {
-    title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : 'Waiting to buy'}`
-    badge = 'Waiting to buy'
+    title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : 'Watching'}`
+    badge = 'Watching'
   } else {
     title = entry != null ? `${e.symbol} · Above ${price(entry)}` : `${e.symbol} · ${pred ? conditionLabel(pred) : e.title || 'Plan'}`
     badge = 'Scheduled'
@@ -59,7 +76,8 @@ function eventBlock(day, e) {
     symbol: e.symbol, start: ctMinutes(v.windowStartAt), end: ctMinutes(v.windowEndAt),
     title, parts, subtitle: win?.text ?? '', badge, tone, event: e,
     // Closed with a sale: the block wears its result and check-in, so the day doubles as a process scorecard.
-    stamp: scheduleStamp(e),
+    stamp: practice ? null : scheduleStamp(e),
+    practice: Boolean(practice),
     sync,
   }
 }

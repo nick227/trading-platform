@@ -148,7 +148,7 @@ export function caseAgainst(day, { prediction = null, event = null, levels = nul
   const r = day?.risk
   const open = !event || ['planned', 'watching'].includes(event.state)
   if (r && open && r.maxTradesPerDay && (r.tradesTaken ?? 0) >= r.maxTradesPerDay) {
-    add('past_suggested_count', 'watch', `You have taken ${r.tradesTaken} trades today; your risk style suggests ${r.maxTradesPerDay}.`, 'budget')
+    add('past_suggested_count', 'watch', `You have taken ${r.tradesTaken} trades today; your daily plan suggests ${r.maxTradesPerDay}.`, 'budget')
   }
 
   // Your own record on this setup.

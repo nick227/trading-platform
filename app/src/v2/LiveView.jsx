@@ -161,7 +161,7 @@ function followedEvent(day, selected) {
 
 const PLAN_PILL = {
   planned: { label: 'Scheduled', tone: 'plain' },
-  watching: { label: 'Waiting to buy', tone: 'warn' },
+  watching: { label: 'Watching', tone: 'warn' },
   in_trade: { label: 'Holding', tone: 'live' },
   done: { label: 'Closed', tone: 'plain' },
 }

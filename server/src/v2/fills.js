@@ -43,6 +43,8 @@ const brokerSide = (fills, side) => fills.some((f) => f.source === 'broker' && !
 async function ownedEvent(prisma, userId, eventId) {
   const e = await prisma.calendarEvent.findUnique({ where: { id: eventId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
   if (!e || e.userId !== userId) throw new EventError('Block not found', 'NOT_FOUND', 404)
+  // A practice block's trades are simulated (practice.js); a real fill would mix two records of one plan.
+  if (e.versions[0]?.mode === 'practice') throw new EventError('This is a practice plan: the simulator records its trades. Stop practicing it before recording a real one.', 'PRACTICE_BLOCK', 409)
   return { event: e, current: e.versions[0] ?? null }
 }
 
