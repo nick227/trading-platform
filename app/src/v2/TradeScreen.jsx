@@ -13,6 +13,7 @@ import { dollars, longDate, price, setupName, ctTime, zoneLabel } from './format
 import { useAction } from './actionsUi.jsx'
 import { addedText, reliabilityOf } from './tradeCopy.js'
 import { isPractice, practiceStatus, practiceSentence, practiceAssumptions } from './practiceCopy.js'
+import { StockHeadlines } from './Headlines.jsx'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
 const CHECK_INS = [['followed', 'Yes, I followed it'], ['late', 'I got in late'], ['moved_stop', 'I moved my stop'], ['other', 'Something else']]
@@ -378,7 +379,7 @@ function Closed({ event, actions }) {
 /**
  * item: { kind: 'suggestion', prediction } | { kind: 'event', event }. compact = shown in a side column (Live view).
  */
-export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, onAsk = null, compact = false, focus = null }) {
+export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpenLive = null, onOpenNews = null, onAsk = null, compact = false, focus = null }) {
   const step = stepOf(item)
   const symbol = item?.prediction?.symbol ?? item?.event?.symbol ?? ''
   const setupId = item?.prediction?.setupId ?? (day?.plan?.predictions ?? []).find((p) => p.id === item?.event?.predictionId)?.setupId ?? null
@@ -415,6 +416,7 @@ export function TradeScreen({ item, day, actions, onClose, onAdded = null, onOpe
           const plan = planOf(item.event, day)
           return plan.setupId ? <Evidence plan={plan} day={day} riskCents={item.event.current?.riskCents ?? day?.risk?.riskPerTradeCents ?? 10_000} /> : null
         })()}
+        {step !== 'passed' && symbol && <StockHeadlines symbol={symbol} session={day?.session} onAll={onOpenNews} />}
       </div>
     </section>
   )

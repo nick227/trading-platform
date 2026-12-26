@@ -451,8 +451,9 @@ describe('CadenceDesk app shell', () => {
     renderAt('/settings/billing')
     // Settings sit inside the desk: the same top bar with the desk views.
     const views = await screen.findByRole('navigation', { name: 'View' })
-    expect(within(views).getByRole('button', { name: 'Live' })).toBeInTheDocument()
-    expect(within(views).getByRole('button', { name: 'News' })).toBeInTheDocument()
+    expect(within(views).getByRole('button', { name: 'Schedule' })).toBeInTheDocument()
+    expect(within(views).getByRole('button', { name: 'Portfolio' })).toBeInTheDocument()
+    expect(within(views).queryByRole('button', { name: 'Live' })).toBeNull() // reached from a trade now (MP4)
   })
 
 })

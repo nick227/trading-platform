@@ -8,7 +8,7 @@ import { isAdminUser } from '../shell/authUtils.js'
 import { closeOutText } from './budgetCopy.js'
 import { riskStyleOf } from '../../../server/src/v2/riskStyles.js'
 import { CopyButton } from './alerts.jsx'
-import { VIEWS } from './urlState.js'
+import { NAV_VIEWS } from './urlState.js'
 import { isSoundMuted, playAlertSound, subscribeSoundMuted, toggleSoundMuted, unlockDeskAudio } from './utils/deskAudio.js'
 
 function ageText(ms) {
@@ -174,7 +174,7 @@ export function TopBar({
     <header className="topbar">
       <h1 className="brand">{BRAND.name}</h1>
       <nav className="segmented views" aria-label="View">
-        {VIEWS.map(([k, label]) => (
+        {NAV_VIEWS.map(([k, label]) => (
           <button key={k} type="button" className={view === k ? 'on' : ''} aria-current={view === k ? 'page' : undefined} onClick={() => onView(k)}>{label}</button>
         ))}
       </nav>

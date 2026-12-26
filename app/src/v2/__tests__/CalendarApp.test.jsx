@@ -289,19 +289,20 @@ describe('L0 shell — Schedule · Live · News', () => {
     rules: { entry: 601, stop: 599, goal: 605 }, evidence: { n: 14, validated: false } }] } }
   const NEWS = { 'GET /api/v2/news': () => [{ data: { items: [{ id: 'n1', headline: 'QQQ hits a record', summary: null, source: 'benzinga', url: null, publishedAt: '2026-12-21T14:00:00Z', symbols: ['QQQ'] }] } }] }
 
-  it('switches views from the top bar, keeps the view in the URL and Ask AI docked', async () => {
+  it('the top bar names three places; Live and News stay reachable by URL, each with a way back', async () => {
     mockApi()
     render(<App />)
     const nav = await screen.findByRole('navigation', { name: 'View' })
+    expect(within(nav).getAllByRole('button').map((b) => b.textContent)).toEqual(['Schedule', 'Portfolio', 'Explore'])
     expect(within(nav).getByRole('button', { name: 'Schedule' })).toHaveAttribute('aria-current', 'page')
-    fireEvent.click(within(nav).getByRole('button', { name: 'Live' }))
-    await vi.waitFor(() => expect(window.location.pathname).toBe('/live'))
-    expect(window.location.search).not.toContain('view=')
+    window.history.pushState({}, '', '/live'); window.dispatchEvent(new PopStateEvent('popstate'))
     expect(await screen.findByRole('region', { name: 'Live' })).toBeInTheDocument()
     expect(screen.queryByRole('group', { name: 'Zoom' })).toBeNull()
-    fireEvent.click(within(nav).getByRole('button', { name: 'News' }))
+    fireEvent.click(screen.getByRole('button', { name: '← Schedule' }))
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/schedule'))
+    window.history.pushState({}, '', '/news'); window.dispatchEvent(new PopStateEvent('popstate'))
     expect(await screen.findByRole('region', { name: 'News' })).toBeInTheDocument()
-    expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
+    expect(screen.getByRole('button', { name: '← Schedule' })).toBeInTheDocument()
   })
 
   it('one workspace: switching views changes only the centre; the rails, the day and Partner stay mounted', async () => {
@@ -312,7 +313,7 @@ describe('L0 shell — Schedule · Live · News', () => {
     const partner = within(container.querySelector('.ai-drawer-shell')).getByRole('region', { name: 'Partner' })
     const left = container.querySelector('aside.left')
     const summary = screen.getByRole('region', { name: 'Your day' })
-    for (const v of ['Live', 'Portfolio', 'Explore', 'News', 'Schedule']) {
+    for (const v of ['Portfolio', 'Explore', 'Schedule']) {
       fireEvent.click(within(nav).getByRole('button', { name: v }))
       await vi.waitFor(() => expect(window.location.pathname).toBe(`/${v.toLowerCase()}`))
       expect(container.querySelector('aside.left')).toBe(left) // the same element: never re-mounted
@@ -371,8 +372,8 @@ describe('L0 shell — Schedule · Live · News', () => {
   it('Back returns to the previous view', async () => {
     mockApi()
     render(<App />)
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Live' }))
-    await screen.findByRole('region', { name: 'Live' })
+    fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'Portfolio' }))
+    await vi.waitFor(() => expect(window.location.pathname).toBe('/portfolio'))
     window.history.back()
     expect(await screen.findByRole('group', { name: 'Zoom' })).toBeInTheDocument()
   })
@@ -644,8 +645,8 @@ describe('L5 Settings and display time zone', () => {
     expect(within(banner).getByRole('menuitem', { name: 'Your stocks' })).toHaveAttribute('href', '/settings/desk')
     fireEvent.click(within(banner).getByRole('button', { name: /Account/ }))
 
-    // NewsView shows compact open-trade pill
-    fireEvent.click(within(await screen.findByRole('navigation', { name: 'View' })).getByRole('button', { name: 'News' }))
+    // NewsView (reached by URL now) shows compact open-trade pill
+    window.history.pushState({}, '', '/news'); window.dispatchEvent(new PopStateEvent('popstate'))
     const news = await screen.findByRole('region', { name: 'News' })
     expect(within(news).getByRole('button', { name: 'Open: SPY · stop $598.00' })).toBeInTheDocument()
   })

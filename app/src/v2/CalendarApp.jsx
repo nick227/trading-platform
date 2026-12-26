@@ -785,6 +785,7 @@ export function CalendarApp() {
         })()}
         {view === 'live' && (
           <main id="main-content" className="center" tabIndex={-1}>
+            <div className="center-back"><button type="button" className="btn ghost small" onClick={() => setView('schedule')}>← Schedule</button><span className="muted small">Chart</span></div>
             <LiveView
               day={activeDay}
               ticker={ticker}
@@ -831,6 +832,7 @@ export function CalendarApp() {
         )}
         {view === 'news' && (
           <main id="main-content" className="center" tabIndex={-1}>
+            <div className="center-back"><button type="button" className="btn ghost small" onClick={() => setView('schedule')}>← Schedule</button><span className="muted small">Headlines</span></div>
             <NewsView day={activeDay} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
               onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
@@ -856,6 +858,7 @@ export function CalendarApp() {
                 <TradeScreen
                   key={`${selected?.id}:${selected?.at ?? ''}`}
                   onOpenLive={view === 'schedule' ? openLive : null}
+                  onOpenNews={(s) => { setTicker(s); setView('news') }}
                   focus={selected?.focus ?? null}
                   item={tradeItem}
                   day={activeDay}

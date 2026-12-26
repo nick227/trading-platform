@@ -1214,3 +1214,14 @@ so it is not repeated here. */
 @media (max-width: 760px) {
   .today-brief li { grid-template-columns: minmax(0, 1fr); gap: 1px; }
 }
+
+/* MP4: Live and News are reached from a trade; a slim way back to the schedule. */
+.center-back { display: flex; align-items: center; gap: 10px; padding: 0 0 8px; }
+.app.view-live .center, .app.view-news .center { display: flex; flex-direction: column; }
+.app.view-live .center > .panel, .app.view-news .center > .panel { flex: 1; min-height: 0; }
+.ts-headlines { display: grid; gap: 6px; }
+.ts-headlines ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ts-headlines li { display: grid; gap: 1px; font-size: 13px; line-height: 1.35; }
+.ts-headlines a { color: var(--text); text-decoration: none; }
+.ts-headlines a:hover { text-decoration: underline; }
+.ts-section-title { margin: 0; font-size: 11px; font-weight: 600; letter-spacing: .04em; text-transform: uppercase; color: var(--muted); }
