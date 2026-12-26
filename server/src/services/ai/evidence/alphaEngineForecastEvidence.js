@@ -1,5 +1,6 @@
 import { createHash } from 'node:crypto'
 import { engineClient } from '../../../clients/engine.js'
+import { USER_FACING_RANGE_HORIZONS, stripWithdrawnRanges } from '../../alphaEngine/rangeHorizons.js'
 
 export const ALPHA_ENGINE_FORECAST_SOURCE = 'alpha_engine_forecasts'
 const CONTRACT = 'alpha-engine-forecast-evidence/v1'
@@ -53,12 +54,13 @@ export async function fetchAlphaEngineForecastEvidence({
           row.outcome != null || row.experimental_direction != null) {
         throw new Error('Invalid, future or outcome-contaminated forecast evidence')
       }
+      if (!USER_FACING_RANGE_HORIZONS.includes(String(row.horizon_sessions))) continue // withdrawn band (21-session): research only
       const content = {
         symbol, featureSession: row.feature_session, horizonSessions: row.horizon_sessions,
         method: row.method,
         forecast: Object.fromEntries(['close', 'lower80', 'lower50', 'median', 'upper50', 'upper80',
           'sigma_daily', 'width80_pct', 'width50_pct'].map(k => [k, row[k]])),
-        calibration: response.calibration,
+        calibration: stripWithdrawnRanges(response.calibration),
         interpretation: response.method?.not_forecast,
         limitations: response.research_context.limitations,
         cutoff, units: { prices: 'USD', width80_pct: 'fraction', width50_pct: 'fraction' },
