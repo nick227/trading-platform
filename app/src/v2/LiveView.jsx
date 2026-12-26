@@ -86,8 +86,9 @@ function TickerTabs({ day, ticker, onTicker }) {
 const shortDate = (d) => new Date(`${d}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', month: 'short', day: 'numeric' })
 
 /**
- * Alpha Engine's next-5-days view in plain words. The range is a forecast (and says how often such ranges held in
- * past tests); the up-share is history (how often the price rose over 5 days in similar past cases). Never mixed.
+ * Alpha Engine's next-5-days view in plain words. The range is a forecast; the up-share is history (how often the price
+ * rose over 5 days in similar past cases). Never mixed. No coverage percentage: a coverage figure means little without
+ * the band's width and a benchmark beside it, and the forward record is still too short (AE inventory A4).
  */
 export function aeBackdropView({ covered, aeContext, aeError, aeLoading }) {
   if (!covered) return { main: 'Not covered', sub: null, title: 'Alpha Engine covers SPY, QQQ, NVDA and the other core stocks only' }
@@ -97,7 +98,6 @@ export function aeBackdropView({ covered, aeContext, aeError, aeLoading }) {
   const br = aeContext?.baseRate
   if (!pr && !br) return { main: 'No data', sub: null, title: 'Alpha Engine has no 5-day view for this day' }
   const asOf = aeContext.asOfSession ? ` As of ${shortDate(aeContext.asOfSession)}.` : ''
-  const held = pr?.coverage80Pct != null ? ` In past tests, the price ended inside ranges like this ${pr.coverage80Pct}% of the time.` : ''
   const main = pr?.lower80 != null && pr?.upper80 != null ? `${price(pr.lower80)} – ${price(pr.upper80)} (forecast)` : null
   const sub = br?.pctUp != null && br?.episodes
     ? `Past: rose in ${br.pctUp}% of ${br.episodes} similar weeks`
@@ -105,7 +105,7 @@ export function aeBackdropView({ covered, aeContext, aeError, aeLoading }) {
   return {
     main: main ?? sub ?? 'No data',
     sub: main ? sub : null,
-    title: `Forecast range for the close 5 trading days ahead.${held}${asOf}`,
+    title: `Forecast range for the close 5 trading days ahead. It isn’t a prediction of direction.${asOf}`,
   }
 }
 
