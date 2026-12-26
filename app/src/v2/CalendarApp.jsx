@@ -854,7 +854,7 @@ export function CalendarApp() {
                 <button type="button" className="rail-toggle-btn rail-collapse-right" aria-label="Collapse side panel" title="Collapse side panel" onClick={() => toggleRightRail(true)}>»</button>
               )}
               {tradeHere && tradeItem.kind === 'item' ? (
-                <ItemScreen key={selected?.id} event={tradeItem.event} day={activeDay} onClose={closeDetails} onChanged={reloadAll} />
+                <ItemScreen key={selected?.id} event={tradeItem.event} day={activeDay} symbols={symbols} onClose={closeDetails} onChanged={reloadAll} />
               ) : tradeHere ? (
                 <TradeScreen
                   key={`${selected?.id}:${selected?.at ?? ''}`}

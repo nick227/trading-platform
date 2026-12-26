@@ -1,12 +1,14 @@
 // Personal schedule items that need no Alpha Engine, AI or broker: a price alert and a reminder (Morning Plan).
-// AddItemModal creates one; ItemScreen is its page in the right rail (what it is, its status, Remove).
+// AddItemModal creates or edits one; ItemScreen is its page in the right rail (what it is, its status, Edit, Remove).
 import { useState } from 'react'
-import { postV2, delV2 } from './api.js'
-import { longDate, zoneLabel } from './format.js'
+import { postV2, putV2, delV2 } from './api.js'
+import { longDate, zoneLabel, ctMinutes } from './format.js'
+import { zoneShiftMin } from '../../../server/src/v2/displayTime.js'
 import { itemText } from './itemCopy.js'
 import { sessionTimeToIso } from './PlanTradeModal.jsx'
 
-export function ItemScreen({ event, day, onClose, onChanged }) {
+export function ItemScreen({ event, day, symbols = [], onClose, onChanged }) {
+  const [editing, setEditing] = useState(false)
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const t = itemText(event)
@@ -30,11 +32,18 @@ export function ItemScreen({ event, day, onClose, onChanged }) {
         {event.kind === 'alert' && event.title && <p className="ts-note">{event.title}</p>}
         {event.state === 'watching' && (
           <section className="ts-task">
-            <div className="ts-actions"><button type="button" className="btn ghost" disabled={busy} onClick={remove}>Remove</button></div>
+            <div className="ts-actions">
+              <button type="button" className="btn" disabled={busy} onClick={() => setEditing(true)}>Edit</button>
+              <button type="button" className="btn ghost" disabled={busy} onClick={remove}>Remove</button>
+            </div>
             {error && <p className="error small" role="alert">{error}</p>}
           </section>
         )}
       </div>
+      {editing && day && (
+        <AddItemModal mode={event.kind === 'alert' ? 'alert' : 'reminder'} day={day} symbols={symbols} editing={event}
+          onClose={() => setEditing(false)} onCreated={onChanged} />
+      )}
     </section>
   )
 }
@@ -46,15 +55,24 @@ const nextFive = (day) => {
   return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
 }
 
-/** "+ Add" → a price alert or a reminder on the shown day. A trade plan uses the existing trade composer. */
-export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, initialTime = null, onClose, onCreated }) {
+/** An instant as "HH:MM" in the display zone (the reminder form's time field). */
+function displayHhmm(at) {
+  const m = ctMinutes(at) + zoneShiftMin(at)
+  return `${String(Math.floor(m / 60) % 24).padStart(2, '0')}:${String(m % 60).padStart(2, '0')}`
+}
+
+/** "+ Add" → a price alert or a reminder on the shown day; `editing` = change an existing one before it fires. */
+export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, initialTime = null, editing = null, onClose, onCreated }) {
   const feedPrice = (s) => (day?.feed?.symbols ?? []).find((x) => x.symbol === s)?.lastPrice ?? null
-  const first = defaultSymbol && symbols.includes(defaultSymbol) ? defaultSymbol : symbols[0] ?? ''
+  const choices = editing?.symbol && !symbols.includes(editing.symbol) ? [editing.symbol, ...symbols] : symbols
+  const first = editing?.symbol ?? (defaultSymbol && symbols.includes(defaultSymbol) ? defaultSymbol : symbols[0] ?? '')
   const [symbol, setSymbol] = useState(first)
-  const [direction, setDirection] = useState('above')
-  const [level, setLevel] = useState(() => (feedPrice(first) != null ? Number(feedPrice(first)).toFixed(2) : ''))
-  const [time, setTime] = useState(initialTime ?? (day?.session > day?.today ? '08:25' : nextFive(day)))
-  const [note, setNote] = useState('')
+  const [direction, setDirection] = useState(editing?.current?.side === 'below' ? 'below' : 'above')
+  const [level, setLevel] = useState(() => (editing?.current?.entryPrice != null ? Number(editing.current.entryPrice).toFixed(2)
+    : feedPrice(first) != null ? Number(feedPrice(first)).toFixed(2) : ''))
+  const [time, setTime] = useState(() => (editing?.current?.windowStartAt ? displayHhmm(editing.current.windowStartAt)
+    : initialTime ?? (day?.session > day?.today ? '08:25' : nextFive(day))))
+  const [note, setNote] = useState(editing?.title ?? '')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
   const isAlert = mode === 'alert'
@@ -63,12 +81,15 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
     ev.preventDefault()
     setBusy(true); setError(null)
     try {
+      const session = editing?.session ?? day.session
       if (isAlert) {
-        await postV2('/v2/price-alerts', { symbol, price: Number(level), direction, session: day.session, title: note || null })
+        const body = { symbol, price: Number(level), direction, session, title: note || null }
+        await (editing ? putV2(`/v2/items/${editing.id}`, body) : postV2('/v2/price-alerts', body))
       } else {
-        const at = sessionTimeToIso(day.session, time, day)
+        const at = sessionTimeToIso(session, time, day)
         if (!at) throw new Error('Pick a time.')
-        await postV2('/v2/reminders', { at, title: note })
+        const body = { at, title: note, symbol: editing?.symbol ?? undefined }
+        await (editing ? putV2(`/v2/items/${editing.id}`, body) : postV2('/v2/reminders', body))
       }
       await onCreated?.()
       onClose()
@@ -81,7 +102,7 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
     <div className="modal-backdrop" role="presentation" onClick={(e) => { if (e.target === e.currentTarget) onClose() }}>
       <div className="modal-sheet item-modal" role="dialog" aria-modal="true" aria-labelledby="item-modal-title">
         <div className="modal-head">
-          <h2 id="item-modal-title">{isAlert ? 'Price alert' : 'Reminder'} · {longDate(day.session)}</h2>
+          <h2 id="item-modal-title">{editing ? 'Edit ' : ''}{isAlert ? (editing ? 'price alert' : 'Price alert') : (editing ? 'reminder' : 'Reminder')} · {longDate(editing?.session ?? day.session)}</h2>
           <button type="button" className="btn ghost small" aria-label="Close" onClick={onClose}>×</button>
         </div>
         <form className="plan-modal-form" onSubmit={submit}>
@@ -89,7 +110,7 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
             <>
               <label>Stock
                 <select value={symbol} onChange={(e) => { setSymbol(e.target.value); const p = feedPrice(e.target.value); if (p != null) setLevel(Number(p).toFixed(2)) }}>
-                  {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+                  {choices.map((s) => <option key={s} value={s}>{s}</option>)}
                 </select>
               </label>
               <div className="item-field"><span>When it trades</span>
@@ -118,7 +139,7 @@ export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, in
           )}
           {error && <p className="form-error" role="alert">{error}</p>}
           <div className="plan-modal-actions">
-            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : isAlert ? 'Set alert' : 'Set reminder'}</button>
+            <button type="submit" className="btn primary" disabled={busy}>{busy ? 'Saving…' : editing ? 'Save' : isAlert ? 'Set alert' : 'Set reminder'}</button>
             <button type="button" className="btn ghost" onClick={onClose}>Cancel</button>
           </div>
         </form>

@@ -43,8 +43,8 @@ async function createItem(prisma, { userId, session, symbol, kind, title, thesis
   return { event: { ...event, currentVersionId: v.id }, current: v }
 }
 
-/** A reminder: { at (ISO), title, symbol? }. The session is the trading day of `at` (ET). */
-export async function createReminder(prisma, { userId, body = {}, now = new Date() }) {
+/** A reminder's fields from { at (ISO), title, symbol? }. The session is the trading day of `at` (ET). */
+async function reminderFields(prisma, body, now) {
   const at = new Date(body.at)
   if (!Number.isFinite(at.getTime())) throw new EventError('Pick a time', 'TIME_REQUIRED')
   if (at <= now) throw new EventError('Pick a time later than now', 'PAST_TIME')
@@ -57,13 +57,16 @@ export async function createReminder(prisma, { userId, body = {}, now = new Date
     symbol = String(body.symbol).trim().toUpperCase()
     if (!(await knownSymbol(prisma, symbol))) throw new EventError(`${symbol} isn’t a stock the desk knows`, 'BAD_SYMBOL')
   }
-  return createItem(prisma, { userId, session, symbol, kind: 'reminder', title, version: {
-    windowStartAt: at, windowEndAt: new Date(at.getTime() + REMINDER_CARD_MIN * 60_000),
-  } })
+  return { session, symbol, title, version: { windowStartAt: at, windowEndAt: new Date(at.getTime() + REMINDER_CARD_MIN * 60_000) } }
 }
 
-/** A price alert: { symbol, price, direction: 'above' | 'below', session? }. Active from now (or the open) to the close. */
-export async function createPriceAlert(prisma, { userId, body = {}, now = new Date() }) {
+/** A reminder: { at (ISO), title, symbol? }. */
+export async function createReminder(prisma, { userId, body = {}, now = new Date() }) {
+  return createItem(prisma, { userId, kind: 'reminder', ...(await reminderFields(prisma, body, now)) })
+}
+
+/** A price alert's fields from { symbol, price, direction: 'above' | 'below', session?, title? }. Active from now (or the open) to the close. */
+async function alertFields(prisma, body, now) {
   const symbol = String(body.symbol ?? '').trim().toUpperCase()
   if (!(await knownSymbol(prisma, symbol))) throw new EventError(`${symbol || 'That'} isn’t a stock the desk knows`, 'BAD_SYMBOL')
   const level = Number(body.price)
@@ -75,17 +78,38 @@ export async function createPriceAlert(prisma, { userId, body = {}, now = new Da
   const close = new Date(cal.closeAt)
   if (close <= now) throw new EventError('That day’s session is over', 'PAST_SESSION')
   const open = new Date(cal.openAt)
-  return createItem(prisma, { userId, session, symbol, kind: 'alert', title: cleanText(body.title, TITLE_MAX, 'The note'), version: {
+  return { session, symbol, title: cleanText(body.title, TITLE_MAX, 'The note'), version: {
     side: direction, entryPrice: Math.round(level * 10_000) / 10_000,
     windowStartAt: now > open ? now : open, windowEndAt: close,
+  } }
+}
+
+/** A price alert: { symbol, price, direction, session?, title? }. */
+export async function createPriceAlert(prisma, { userId, body = {}, now = new Date() }) {
+  return createItem(prisma, { userId, kind: 'alert', ...(await alertFields(prisma, body, now)) })
+}
+
+async function ownedItem(prisma, userId, eventId) {
+  const e = await prisma.calendarEvent.findUnique({ where: { id: eventId }, include: { versions: { orderBy: { version: 'desc' }, take: 1 } } })
+  if (!e || e.userId !== userId) throw new EventError('Not found', 'NOT_FOUND', 404)
+  if (!['reminder', 'alert'].includes(e.kind)) throw new EventError('Only a reminder or price alert can be changed here', 'BAD_KIND', 409)
+  if (e.state !== 'watching') throw new EventError('It has already gone off', 'ALREADY_DONE', 409)
+  return e
+}
+
+/** Change a reminder or price alert before it fires. Same rules as creating one; the edit is a new version. */
+export async function updateItem(prisma, { userId, eventId, body = {}, now = new Date() }) {
+  const e = await ownedItem(prisma, userId, eventId)
+  const f = e.kind === 'alert' ? await alertFields(prisma, body, now) : await reminderFields(prisma, body, now)
+  const v = await prisma.calendarEventVersion.create({ data: { eventId, version: (e.versions[0]?.version ?? 0) + 1, author: 'user', ...f.version } })
+  const event = await prisma.calendarEvent.update({ where: { id: eventId }, data: {
+    currentVersionId: v.id, session: f.session, symbol: f.symbol, title: f.title, lastTouchedSession: f.session,
   } })
+  return { event, current: v }
 }
 
 /** Remove a reminder or price alert before it fires. */
 export async function cancelItem(prisma, { userId, eventId }) {
-  const e = await prisma.calendarEvent.findUnique({ where: { id: eventId } })
-  if (!e || e.userId !== userId) throw new EventError('Not found', 'NOT_FOUND', 404)
-  if (!['reminder', 'alert'].includes(e.kind)) throw new EventError('Only a reminder or price alert can be removed here', 'BAD_KIND', 409)
-  if (e.state !== 'watching') throw new EventError('It has already gone off', 'ALREADY_DONE', 409)
+  await ownedItem(prisma, userId, eventId)
   return prisma.calendarEvent.update({ where: { id: eventId }, data: { state: 'cancelled' } })
 }

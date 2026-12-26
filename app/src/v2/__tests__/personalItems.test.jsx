@@ -1,6 +1,6 @@
 // Reminders and price alerts in the cockpit: plain words, their own card, a page in the right rail with Remove.
 import { describe, it, expect, vi, afterEach } from 'vitest'
-import { render, screen, fireEvent, waitFor } from '@testing-library/react'
+import { render, screen, fireEvent, waitFor, within } from '@testing-library/react'
 import { itemText } from '../itemCopy.js'
 import { ItemScreen, AddItemModal } from '../PersonalItems.jsx'
 import { buildBlocks } from '../blocks.js'
@@ -63,5 +63,24 @@ describe('adding', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(url).toMatch(/\/v2\/price-alerts$/)
     expect(JSON.parse(init.body)).toMatchObject({ symbol: 'NVDA', price: 140, direction: 'below', session: '2026-12-21' })
+  })
+})
+
+describe('editing', () => {
+  it('Edit opens the form filled in, and Save sends the change to the same item', async () => {
+    const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(new Response(JSON.stringify({ data: {} }), { status: 200, headers: { 'content-type': 'application/json' } }))
+    const onChanged = vi.fn()
+    render(<ItemScreen event={alert()} day={day} symbols={['NVDA', 'SPY']} onChanged={onChanged} />)
+    fireEvent.click(screen.getByRole('button', { name: 'Edit' }))
+    const dialog = screen.getByRole('dialog')
+    expect(within(dialog).getByLabelText('Price')).toHaveValue(145)
+    fireEvent.change(within(dialog).getByLabelText('Price'), { target: { value: '146.5' } })
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Save' }))
+    await waitFor(() => expect(onChanged).toHaveBeenCalled())
+    const [url, init] = fetchMock.mock.calls[0]
+    expect(url).toMatch(/\/v2\/items\/a1$/)
+    expect(init.method).toBe('PUT')
+    expect(JSON.parse(init.body)).toMatchObject({ symbol: 'NVDA', price: 146.5, direction: 'above' })
+    expect(screen.queryByRole('dialog')).toBeNull()
   })
 })

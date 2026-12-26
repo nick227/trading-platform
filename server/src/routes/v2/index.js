@@ -4,7 +4,7 @@ import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../.
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
 import { setPractice } from '../../v2/practice.js'
-import { createReminder, createPriceAlert, cancelItem } from '../../v2/personalItems.js'
+import { createReminder, createPriceAlert, cancelItem, updateItem } from '../../v2/personalItems.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
 import { adHocSymbol, capabilitiesFor, knownSymbol, markViewed, normalize, searchSymbols } from '../../v2/symbols.js'
@@ -158,6 +158,9 @@ export default async function v2Routes(fastify) {
   })
   fastify.post('/price-alerts', async (request, reply) => {
     try { return { data: await createPriceAlert(prisma, { userId: userId(request), body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
+  })
+  fastify.put('/items/:id', async (request, reply) => {
+    try { return { data: await updateItem(prisma, { userId: userId(request), eventId: request.params.id, body: request.body ?? {} }) } } catch (err) { return fail(reply, err) }
   })
   fastify.delete('/items/:id', async (request, reply) => {
     try { return { data: await cancelItem(prisma, { userId: userId(request), eventId: request.params.id }) } } catch (err) { return fail(reply, err) }
