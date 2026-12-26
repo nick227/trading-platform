@@ -125,7 +125,7 @@ describe('Phase 1 Clarity Bundle', () => {
     await waitFor(() => expect(posted).toEqual([{ predictionId: 'p1', riskCents: 5000 }]))
   })
 
-  it('keeps the month in the left rail, Partner in a slide-over, and remembers a collapsed calendar', async () => {
+  it('keeps the month in the left rail, Partner behind its launcher, and remembers a collapsed calendar', async () => {
     mockApi()
     const { container, unmount } = render(<App />)
     const banner = await screen.findByRole('banner')
@@ -142,7 +142,7 @@ describe('Phase 1 Clarity Bundle', () => {
     // Partner slides over from the top bar and Esc closes it.
     const drawerShell = container.querySelector('.ai-drawer-shell')
     expect(drawerShell).not.toHaveClass('open')
-    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
+    fireEvent.click(screen.getByRole('button', { name: /Open Partner/ }))
     expect(drawerShell).toHaveClass('open')
     const ai = within(drawerShell).getByRole('region', { name: 'Partner' })
     expect(ai).not.toHaveTextContent(/never trades|AI is off|Today’s limits|Welcome|Getting started/)

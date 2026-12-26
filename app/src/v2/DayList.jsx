@@ -4,9 +4,9 @@
 // On a phone the hour grid is cramped, so the rail also carries the day as a list (`agenda`).
 import { conditionLabel } from '../../../server/src/v2/suggestions.js'
 import { positionOf } from '../../../server/src/v2/explain.js'
-import { ctTime, dollars, longDate, price, zoneLabel } from './format.js'
+import { ctTime, dollars, longDate, price } from './format.js'
 import { noPlanText } from './phase.js'
-import { earningsList } from './news.js'
+import { dayStatus, marketEvents } from './dayPlan.js'
 
 function eventStatus(e, day) {
   const pos = positionOf(e.fills ?? [])
@@ -29,44 +29,6 @@ export function dayRows(day, picks = [], { kind = 'suggestion' } = {}) {
   return rows.sort((a, b) => Date.parse(a.at) - Date.parse(b.at) || (a.kind === 'event' ? -1 : 1))
 }
 
-const dayName = (session) => new Date(`${session}T12:00:00Z`).toLocaleDateString('en-US', { timeZone: 'UTC', weekday: 'short' })
-
-/** Where the day stands: counts by status and the next moment that matters. Pure. */
-export function dayStatus(day, picks = []) {
-  const trades = (day?.events ?? []).filter((e) => e.kind === 'trade' && !['skipped', 'cancelled'].includes(e.state))
-  const count = (s) => trades.filter((e) => e.state === s).length
-  const counts = { suggested: picks.length, scheduled: count('planned'), watching: count('watching'), holding: count('in_trade'), done: count('done') }
-  let next = null
-  const cal = day?.calendar
-  if (cal?.openAt && day?.now) {
-    const t = Date.parse(day.now)
-    const later = day.session > day.today
-    if (later || t < Date.parse(cal.openAt)) {
-      next = `Market opens ${later ? `${dayName(day.session)} ` : ''}${ctTime(cal.openAt)} ${zoneLabel()}`
-    } else if (t < Date.parse(cal.closeAt)) {
-      const upcoming = [
-        ...trades.filter((e) => ['planned', 'watching'].includes(e.state)).map((e) => ({ at: e.current?.windowStartAt, symbol: e.symbol })),
-        ...picks.map((p) => ({ at: p.windowStartAt, symbol: p.symbol })),
-      ].filter((x) => x.at && Date.parse(x.at) > t).sort((a, b) => Date.parse(a.at) - Date.parse(b.at))
-      next = upcoming.length ? `Next: ${upcoming[0].symbol} window opens ${ctTime(upcoming[0].at)}` : `Market closes ${ctTime(cal.closeAt)}`
-    } else {
-      next = 'Market closed for the day'
-    }
-  }
-  return { counts, next }
-}
-
-/** Today's market events: scheduled releases on this day (from the day itself) and earnings for the desk's stocks
- * within a few days. */
-export function marketEvents(day) {
-  if (!day?.session) return []
-  const releases = (day.macro?.items ?? []).filter((m) => !m.date || m.date === day.session)
-    .map((m) => ({ key: `m:${m.id}`, when: m.at ? ctTime(m.at) : 'Today', text: m.label }))
-  const earnings = (earningsList(day) ?? []).filter((i) => i.days >= 0 && i.days <= 5)
-    .map((i) => ({ key: `e:${i.symbol}:${i.date}`, when: i.days === 0 ? 'Today' : dayName(i.date), text: `${i.symbol} reports earnings` }))
-  return [...releases, ...earnings]
-}
-
 function Row({ r, selected, onSelect }) {
   return (
     <li>
@@ -80,16 +42,15 @@ function Row({ r, selected, onSelect }) {
   )
 }
 
-export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null, onReviewDay = null, agenda = false }) {
-  const rows = dayRows(day, picks)
-  const extra = dayRows({ events: [] }, more, { kind: 'setup' })
+/**
+ * The day at a glance, under the month on every view: where the day stands, what is on it, and how many trades to
+ * suggest. On a phone (no left rail) it heads the Daily planning rail instead.
+ */
+export function DaySummary({ day, picks = [], suggestionCount, onSuggestionCount = null, onReviewDay = null }) {
+  const { counts, next } = dayStatus(day, picks)
   const isPast = day?.session && day?.today && day.session < day.today
   const afterClose = day?.session === day?.today && day?.calendar?.closeAt && day?.now && Date.parse(day.now) >= Date.parse(day.calendar.closeAt)
   const traded = (day?.events ?? []).some((e) => e.kind === 'trade' && (e.fills?.length ?? 0) > 0)
-  const { counts, next } = dayStatus(day, picks)
-  const events = marketEvents(day)
-  const hasOwn = (day?.events ?? []).some((e) => e.kind === 'trade')
-  const menu = [...new Set((day?.plan?.predictions ?? []).map((p) => p.symbol))]
   const countText = [
     counts.suggested && `${counts.suggested} suggested`,
     counts.scheduled && `${counts.scheduled} scheduled`,
@@ -97,31 +58,16 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
     counts.holding && `${counts.holding} holding`,
     counts.done && `${counts.done} done`,
   ].filter(Boolean).join(' · ')
-
-  let empty = null
-  if (!day) empty = 'Loading…'
-  else if (!day.calendar) empty = 'The market is closed this day.'
-  else if (!rows.length && isPast) empty = 'No trades this day.'
-  else if (!rows.length && !day.plan?.published) empty = noPlanText(day)
-
   return (
-    <section className="panel day-list day-plan" aria-label="Daily planning">
-      <div className="panel-head">
-        <div className="day-plan-title">
-          <h2>{day?.session && day.session !== day.today ? longDate(day.session) : 'Today'}</h2>
-          {next && <p className="day-plan-next" role="status">{next}</p>}
-        </div>
+    <section className="panel day-summary" aria-label="Your day">
+      <div className="day-summary-head">
+        <h2>{day?.session && day.session !== day.today ? longDate(day.session) : 'Today'}</h2>
+        {next && <p className="day-plan-next" role="status">{next}</p>}
       </div>
-
-      {!hasOwn && !isPast && day?.calendar && (
-        <p className="day-plan-intro">We suggest trades for the day and watch the market for you. Pick one on the schedule to see its plan.</p>
-      )}
-
-      {empty ? <p className="panel-empty">{empty}</p> : (
-        <section className="day-plan-section" aria-label="Your day">
-          <h3>Your day</h3>
+      {!day ? <p className="day-plan-counts muted">Loading…</p> : !day.calendar ? <p className="day-plan-counts muted">The market is closed this day.</p> : (
+        <>
           <p className="day-plan-counts">{countText || 'Nothing scheduled yet.'}</p>
-          {onSuggestionCount && !isPast && day?.calendar && (
+          {onSuggestionCount && !isPast && (
             <div className="suggest-count" role="group" aria-label="Trades suggested per day">
               <span className="muted small">Suggest</span>
               <button type="button" className="btn ghost small" aria-label="Fewer suggestions" disabled={suggestionCount <= 1} onClick={() => onSuggestionCount(suggestionCount - 1)}>−</button>
@@ -133,8 +79,36 @@ export function DayList({ day, picks = [], more = [], suggestionCount, onSuggest
           {onReviewDay && traded && (isPast || afterClose) && (
             <button type="button" className="btn outline small" onClick={onReviewDay}>Review the day</button>
           )}
-        </section>
+        </>
       )}
+    </section>
+  )
+}
+
+export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null, onReviewDay = null, agenda = false, summary = false }) {
+  const rows = dayRows(day, picks)
+  const extra = dayRows({ events: [] }, more, { kind: 'setup' })
+  const isPast = day?.session && day?.today && day.session < day.today
+  const events = marketEvents(day)
+  const hasOwn = (day?.events ?? []).some((e) => e.kind === 'trade')
+  const menu = [...new Set((day?.plan?.predictions ?? []).map((p) => p.symbol))]
+
+  let empty = null
+  if (!day) empty = 'Loading…'
+  else if (!day.calendar) empty = 'The market is closed this day.'
+  else if (!rows.length && isPast) empty = 'No trades this day.'
+  else if (!rows.length && !day.plan?.published) empty = noPlanText(day)
+
+  return (
+    <section className="panel day-list day-plan" aria-label="Daily planning">
+      {summary && <DaySummary day={day} picks={picks} suggestionCount={suggestionCount} onSuggestionCount={onSuggestionCount} onReviewDay={onReviewDay} />}
+      <div className="panel-head"><h2>Daily planning</h2></div>
+
+      {!hasOwn && !isPast && day?.calendar && (
+        <p className="day-plan-intro">We suggest trades for the day and watch the market for you. Pick one on the schedule to see its plan.</p>
+      )}
+
+      {empty && <p className="panel-empty">{empty}</p>}
 
       {agenda && rows.length > 0 && (
         <ul className="day-rows" aria-label="The day in order">

@@ -10,6 +10,7 @@ import { orderTicket, positionOf } from '../../../server/src/v2/explain.js'
 import { engineInput } from './gamePlan.js'
 import { dollars, longDate, price, setupName, ctTime, zoneLabel } from './format.js'
 import { useAction } from './actionsUi.jsx'
+import { addedText, reliabilityOf } from './tradeCopy.js'
 
 const num = (v) => (v == null || v === '' ? null : Number(v))
 const CHECK_INS = [['followed', 'Yes, I followed it'], ['late', 'I got in late'], ['moved_stop', 'I moved my stop'], ['other', 'Something else']]
@@ -60,14 +61,6 @@ function PlanList({ steps }) {
 }
 
 /** How strong the evidence behind a setup is, in two words. Never stronger than Alpha Engine says. */
-export function reliabilityOf(plan) {
-  const ev = plan?.evidence
-  if (!plan?.setupId) return null
-  if (ev?.verdict === 'validated' || ev?.validated === true || ev?.backtest?.validated === true) return { key: 'supported', text: 'Tested · supported' }
-  if (ev?.verdict === 'no_proven_edge' || ev?.validated === false || ev?.backtest?.validated === false) return { key: 'practice', text: 'Practice · no proven edge' }
-  return { key: 'untested', text: 'Untested' }
-}
-
 /** Alpha Engine's evidence, always visible (Morning Plan): the reliability label first, then where each number comes from. */
 function Evidence({ plan, day, riskCents }) {
   const lines = lineage(plan, day, { riskCents })
@@ -84,13 +77,6 @@ function Evidence({ plan, day, riskCents }) {
       </dl>
     </section>
   )
-}
-
-/** What Add to schedule does, in one sentence: when we start watching and that nothing is bought for you. */
-export function addedText(prediction, day, alertable, isFuture) {
-  if (!alertable) return 'Adding it puts it on your schedule. This price moves during the day, so we can’t alert you; check it on the chart.'
-  const when = `${isFuture ? `on ${longDate(day.session)}, ` : ''}from ${ctTime(prediction.windowStartAt)}`
-  return `Adding it puts it on your schedule. We watch ${prediction.symbol} ${when} and alert you when the condition is met. Nothing is bought for you.`
 }
 
 function Suggested({ prediction, day, onAdd, onPass }) {

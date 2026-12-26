@@ -324,6 +324,20 @@ describe('CadenceDesk app shell', () => {
     expect(within(nav).getByRole('link', { name: 'Risk style' })).toHaveAttribute('href', '/settings/risk')
   })
 
+  it('Settings opens inside the workspace: same top bar, month, right rail and Partner', async () => {
+    window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
+    mockFetch({
+      'GET /api/auth/me': () => [{ id: 'u1', email: 'a@example.test', role: 'user', emailVerifiedAt: '2026-12-20T00:00:00Z', onboardingCompletedAt: '2026-12-20T00:00:00Z' }],
+    })
+    renderAt('/settings/risk')
+    expect(await screen.findByRole('navigation', { name: 'Settings' })).toBeInTheDocument()
+    expect(screen.getAllByRole('banner')).toHaveLength(1) // the top bar only: a page title is not a second banner
+    expect(screen.getByRole('navigation', { name: 'View' })).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Calendar' })).toBeInTheDocument()
+    expect(screen.getByRole('complementary', { name: 'Daily planning' })).toBeInTheDocument()
+    expect(screen.getByRole('button', { name: /Open Partner/ })).toBeInTheDocument()
+  })
+
   it('signs out cleanly from desk TopBar after login override and routes to /login', async () => {
     window.localStorage.setItem(WELCOME_DISMISSED_KEY, '1')
     const calls = mockFetch({

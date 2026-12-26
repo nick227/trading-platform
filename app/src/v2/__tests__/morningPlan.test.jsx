@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
-import { dayStatus, marketEvents } from '../DayList.jsx'
-import { addedText, reliabilityOf } from '../TradeScreen.jsx'
+import { dayStatus, marketEvents } from '../dayPlan.js'
+import { addedText, reliabilityOf } from '../tradeCopy.js'
 
 const CAL = { openAt: '2026-12-28T14:30:00.000Z', closeAt: '2026-12-28T21:00:00.000Z' }
 const day = (over = {}) => ({ session: '2026-12-28', today: '2026-12-28', calendar: CAL, events: [], ...over })

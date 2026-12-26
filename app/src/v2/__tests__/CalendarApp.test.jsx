@@ -73,13 +73,13 @@ describe('v2 calendar shell', () => {
     expect(chime).toHaveBeenCalledTimes(1)
   })
 
-  it('Partner slides over from the top bar; the month calendar stays in place, and Esc closes it', async () => {
+  it('Partner floats over every view from its launcher; the columns never move, and Esc closes it', async () => {
     mockApi()
     const { container } = render(<App />)
     const banner = await screen.findByRole('banner')
     const drawer = container.querySelector('.ai-drawer-shell')
     expect(drawer).not.toHaveClass('open')
-    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
+    fireEvent.click(screen.getByRole('button', { name: /Open Partner/ }))
     expect(drawer).toHaveClass('open')
     expect(within(screen.getByRole('complementary', { name: 'Calendar' })).getByText('December 2026')).toBeInTheDocument()
     expect(screen.queryByRole('region', { name: 'This week' })).toBeNull()
@@ -102,7 +102,7 @@ describe('v2 calendar shell', () => {
     expect(screen.queryByRole('dialog', { name: 'Command palette' })).toBeNull()
   })
 
-  it('renders the shell: month, hour grid, Daily planning rail, and a quiet Partner behind the top bar', async () => {
+  it('renders the workspace: month and day summary, hour grid, Daily planning rail, and a quiet Partner launcher', async () => {
     mockApi()
     render(<App />)
     const banner = await screen.findByRole('banner')
@@ -122,7 +122,7 @@ describe('v2 calendar shell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'P&L' }))
     expect(screen.getByLabelText('Legend')).toHaveTextContent('Ideas only')
     // AI off: no AI starters and no notice about it; the common questions still work.
-    fireEvent.click(within(banner).getByRole('button', { name: 'Partner' }))
+    fireEvent.click(screen.getByRole('button', { name: /Open Partner/ }))
     expect(screen.getByPlaceholderText('Ask a question')).toBeEnabled()
     expect(screen.queryByRole('button', { name: 'Review today’s plan' })).toBeNull()
     expect(screen.getByRole('button', { name: 'How is my position size worked out?' })).toBeInTheDocument()
@@ -304,6 +304,24 @@ describe('L0 shell — Schedule · Live · News', () => {
     expect(screen.queryByRole('region', { name: 'Details' })).toBeNull()
   })
 
+  it('one workspace: switching views changes only the centre; the rails, the day and Partner stay mounted', async () => {
+    mockApi()
+    const { container } = render(<App />)
+    const nav = await screen.findByRole('navigation', { name: 'View' })
+    fireEvent.click(screen.getByRole('button', { name: /Open Partner/ }))
+    const partner = within(container.querySelector('.ai-drawer-shell')).getByRole('region', { name: 'Partner' })
+    const left = container.querySelector('aside.left')
+    const summary = screen.getByRole('region', { name: 'Your day' })
+    for (const v of ['Live', 'Portfolio', 'Explore', 'News', 'Schedule']) {
+      fireEvent.click(within(nav).getByRole('button', { name: v }))
+      await vi.waitFor(() => expect(window.location.pathname).toBe(`/${v.toLowerCase()}`))
+      expect(container.querySelector('aside.left')).toBe(left) // the same element: never re-mounted
+      expect(screen.getByRole('region', { name: 'Your day' })).toBe(summary)
+      expect(container.querySelector('aside.right')).toBeInTheDocument()
+      expect(within(container.querySelector('.ai-drawer-shell')).getByRole('region', { name: 'Partner' })).toBe(partner)
+    }
+  })
+
   it('opens on the view and ticker named in the URL', async () => {
     window.history.replaceState(null, '', '/?view=live&ticker=QQQ')
     const calls = mockApi()
@@ -407,7 +425,7 @@ describe('L2 training wheels', () => {
     } })
     render(<App />)
     expect(await screen.findByText('+1.2R · Followed')).toBeInTheDocument()
-    fireEvent.click(within(screen.getByRole('banner')).getByRole('button', { name: /^Partner/ }))
+    fireEvent.click(screen.getByRole('button', { name: /Open Partner/ }))
     fireEvent.click(await screen.findByRole('button', { name: 'Debrief my SPY trade' }))
     await vi.waitFor(() => expect(turns).toHaveLength(1))
     expect(turns[0]).toMatchObject({ selectedId: 'e1', action: 'chat', message: expect.stringContaining('two sentences') })

@@ -1,9 +1,6 @@
-import { NavLink, useNavigate } from 'react-router-dom'
+import { NavLink } from 'react-router-dom'
 import { useShellAuth } from './shellAuthContext.js'
 import { isAdminUser } from './authUtils.js'
-import { useDocumentShellTheme } from './useShellHelpers.js'
-import { TopBar } from '../v2/TopBar.jsx'
-import { usePolling } from '../v2/api.js'
 
 // The one Settings home, inside the desk: same top bar, same dark theme, same type and spacing.
 export const SETTINGS_GROUPS = Object.freeze([
@@ -12,35 +9,27 @@ export const SETTINGS_GROUPS = Object.freeze([
   { title: 'Platform', adminOnly: true, links: [{ to: '/admin', label: 'Admin' }] },
 ])
 
+/**
+ * Settings' centre content inside the workspace (Morning Plan): its own section list and the page, in one panel.
+ * The top bar, the month, the right rail and Partner come from the workspace around it, so a Settings page never
+ * owns its surrounding layout.
+ */
 export function SettingsLayout({ children, wide = false }) {
   const { user } = useShellAuth()
-  const navigate = useNavigate()
-  useDocumentShellTheme('dark')
-  // One read for the top bar (risk style, market status). No polling: settings pages are not live.
-  const today = usePolling('/v2/day', {}, 0)
-
   return (
-    // The top bar sits outside .cd-shell (the account pages' reset) so it renders exactly as it does on the desk.
-    <div className="app settings-app" data-theme="dark">
-      <a href="#main-content" className="cd-skip-link">Skip to content</a>
-      <TopBar today={today.data} error={today.error} view={null} onView={(v) => navigate(`/${v}`)}
-        onOpenAlerts={() => navigate('/schedule')} />
-      <main id="main-content" className="settings-main cd-shell" data-theme="dark" tabIndex={-1}>
-        <div className={wide ? 'settings-grid settings-grid-wide' : 'settings-grid'}>
-          <nav className="settings-nav" aria-label="Settings">
-            <p className="settings-nav-title">Settings</p>
-            {SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdminUser(user)).map((g) => (
-              <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
-                <p className="settings-nav-heading">{g.title}</p>
-                {g.links.map((l) => (
-                  <NavLink key={l.to} to={l.to} className="settings-nav-link">{l.label}</NavLink>
-                ))}
-              </div>
+    <section className={`panel settings-panel${wide ? ' settings-panel-wide' : ''}`}>
+      <nav className="settings-nav" aria-label="Settings">
+        <h2 className="settings-nav-title">Settings</h2>
+        {SETTINGS_GROUPS.filter((g) => !g.adminOnly || isAdminUser(user)).map((g) => (
+          <div key={g.title} className="settings-nav-group" role="group" aria-label={g.title}>
+            <p className="settings-nav-heading">{g.title}</p>
+            {g.links.map((l) => (
+              <NavLink key={l.to} to={l.to} className="settings-nav-link">{l.label}</NavLink>
             ))}
-          </nav>
-          <div className="settings-content">{children}</div>
-        </div>
-      </main>
-    </div>
+          </div>
+        ))}
+      </nav>
+      <div className="settings-content cd-shell" data-theme="dark">{children}</div>
+    </section>
   )
 }

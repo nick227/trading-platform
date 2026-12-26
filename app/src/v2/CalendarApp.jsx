@@ -1,5 +1,5 @@
 import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react'
-import { Link, useNavigate } from 'react-router-dom'
+import { Link, Outlet, useNavigate } from 'react-router-dom'
 import { usePolling, getV2, postV2, delV2, putV2 } from './api.js'
 import { PlanTradeModal } from './PlanTradeModal.jsx'
 import { ctTime, longDate, nextTradingDay } from './format.js'
@@ -34,7 +34,7 @@ import { useUrlState } from './urlState.js'
 import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { DayReview } from './DayReview.jsx'
 import { TradeScreen } from './TradeScreen.jsx'
-import { DayList } from './DayList.jsx'
+import { DayList, DaySummary } from './DayList.jsx'
 import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
 /** Keyboard shortcuts never fire while the user is typing in a field. */
@@ -46,6 +46,7 @@ const IDLE_POLL_MS = 60_000 // closed market, weekends and holidays
 const LATER_DAY_POLL_MS = 5 * 60_000
 const MONTH_POLL_MS = 5 * 60_000
 const LEFT_RAIL_STORAGE_KEY = 'cadencedesk:leftRailCollapsed'
+const RIGHT_RAIL_STORAGE_KEY = 'cadencedesk:rightRailCollapsed'
 
 // The desk shell: Schedule · Live · News share one day, one selection, one active ticker (all in the URL) and one
 // Partner panel that stays docked — and mounted — whichever view is showing.
@@ -63,7 +64,11 @@ export function CalendarApp() {
   const todaySession = today.data?.today ?? null
   // On a weekend or holiday the desk opens on the next trading day, with one line saying so.
   const todayClosed = Boolean(today.data && !today.data.calendar)
-  const picked = url.day && url.day !== todaySession ? url.day : null
+  // The selected day survives a trip through Settings (its links carry no ?day): remember the desk's last one.
+  const [stickyDay, setStickyDay] = useState(url.day)
+  useEffect(() => { if (view !== 'settings') setStickyDay(url.day) }, [view, url.day])
+  const shownDay = view === 'settings' ? stickyDay : url.day
+  const picked = shownDay && shownDay !== todaySession ? shownDay : null
   const session = picked ?? (todayClosed ? nextTradingDay(todaySession) : todaySession)
   const viewingToday = session != null && session === todaySession
   const day = usePolling(session && !viewingToday ? '/v2/day' : null, { session }, session && todaySession && session > todaySession ? LATER_DAY_POLL_MS : 0)
@@ -94,13 +99,23 @@ export function CalendarApp() {
   }, [])
   // Partner is always a slide-over (Morning Plan, 2026-12-26): the left rail is the month, the right rail is the day.
   const useSlideOverAi = true
-  const showLeft = view === 'schedule' && !leftRailCollapsed && !isMobile
+  // One workspace (Morning Plan): the month and the day's summary on the left, the contextual rail on the right, on
+  // every view. Each rail collapses only when the user asks, and the choice is remembered.
+  const showLeft = !leftRailCollapsed && !isMobile
+  const [rightRailCollapsed, setRightRailCollapsed] = useState(() => {
+    try { return window.localStorage?.getItem(RIGHT_RAIL_STORAGE_KEY) === '1' } catch { return false }
+  })
+  // Phones stack the columns: the rail follows the centre only where it holds the day or a selection.
+  const showRight = isMobile ? ['schedule', 'live', 'portfolio'].includes(view) : !rightRailCollapsed
+  const toggleRightRail = useCallback((nextCollapsed) => {
+    setRightRailCollapsed(nextCollapsed)
+    try { window.localStorage?.setItem(RIGHT_RAIL_STORAGE_KEY, nextCollapsed ? '1' : '0') } catch { /* ignore */ }
+  }, [])
   const [aiExpanded, setAiExpanded] = useState(false)
   const [aiOpen, setAiOpen] = useState(false)
   const toggleLeftRail = useCallback((nextCollapsed) => {
     setLeftRailCollapsed(nextCollapsed)
     try { window.localStorage?.setItem(LEFT_RAIL_STORAGE_KEY, nextCollapsed ? '1' : '0') } catch { /* ignore */ }
-    if (!nextCollapsed) setAiOpen(false)
   }, [])
   const [preview, setPreview] = useState(null)
   // A message another view hands to Ask AI (News "Triage in Ask AI"). The panel sends it; it never expands.
@@ -395,7 +410,7 @@ export function CalendarApp() {
     if (sym) setUrl({ ticker: sym })
   }
   function setView(v) {
-    setUrl({ view: v }, { push: true })
+    setUrl({ view: v, day: shownDay ?? null }, { push: true })
   }
   function openAlert(a, focus = 'trade') {
     const ev = activeDay?.events?.find((e) => e.id === a?.eventId)
@@ -430,7 +445,8 @@ export function CalendarApp() {
   const closeRitual = useCallback(() => setRitual(null), [])
 
   function pickDay(date) {
-    setUrl({ day: date === todaySession ? null : date })
+    // From Settings, picking a day opens it on the schedule; every other view keeps its centre and follows the day.
+    setUrl({ day: date === todaySession ? null : date, ...(view === 'settings' ? { view: 'schedule' } : {}) }, { push: view === 'settings' })
     setSelectedRaw(null)
     setMonth(date.slice(0, 7))
   }
@@ -635,7 +651,7 @@ export function CalendarApp() {
   }
 
   return (
-    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${showLeft ? '' : ' left-collapsed'}${view === 'schedule' && tradeItem ? ' has-trade' : ''}`} data-theme="dark">
+    <div className={`app view-${view}${view === 'portfolio' && portfolioHasSelection ? ' has-detail' : ''}${aiExpanded ? ' ai-wide' : ''}${showLeft ? '' : ' left-collapsed'}${showRight ? '' : ' right-collapsed'}${view === 'schedule' && tradeItem ? ' has-trade' : ''}`} data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <div className="topbar-wrap">
         <TopBar
@@ -649,10 +665,10 @@ export function CalendarApp() {
           onOpenAlerts={clearUnread}
           onSelectAlert={openAlert}
           onBrokerRefresh={() => actions.brokerRefresh().catch(() => {})}
-          aiOpen={useSlideOverAi ? aiOpen : false}
-          onToggleAi={useSlideOverAi ? () => setAiOpen((o) => !o) : null}
+          aiOpen={false}
+          onToggleAi={null}
           aiAttention={partnerAttention}
-          onExpandRail={leftRailCollapsed && !isMobile && view !== 'schedule' && view !== 'portfolio' && view !== 'explore' ? () => toggleLeftRail(false) : null}
+          onExpandRail={null}
         />
         {view === 'schedule' && today.data?.broker?.schwab?.needsAccountSelection && (
           <div className="schwab-reconnect-banner" role="status">
@@ -666,7 +682,7 @@ export function CalendarApp() {
         <LiveActivityPill items={liveActivities} onSelect={handleLiveActivitySelect} />
       </div>
       <div className="columns">
-        {showLeft && (
+        {!isMobile && (showLeft ? (
           <aside className="left" aria-label="Calendar">
             <MonthCalendar
               month={shownMonth}
@@ -680,8 +696,19 @@ export function CalendarApp() {
                 <button type="button" className="rail-toggle-btn" aria-label="Collapse calendar" title="Collapse calendar" onClick={() => toggleLeftRail(true)}>«</button>
               )}
             />
+            <DaySummary
+              day={activeDay}
+              picks={suggestions}
+              suggestionCount={suggestionCount}
+              onSuggestionCount={(n) => { setSuggestionCount(n).catch(() => {}) }}
+              onReviewDay={() => { setSelectedRaw(null); setView('schedule'); setRitual('evening') }}
+            />
           </aside>
-        )}
+        ) : (
+          <div className="rail-edge rail-edge-left">
+            <button type="button" className="rail-toggle-btn" aria-label="Show calendar" title="Show calendar" onClick={() => toggleLeftRail(false)}>»</button>
+          </div>
+        ))}
         {view === 'schedule' && (() => {
           const monthCalendarPopover = (
             <MonthCalendar
@@ -726,9 +753,6 @@ export function CalendarApp() {
                 onDropIdea={handleDropIdea}
                 onRescheduleBlock={handleRescheduleBlock}
                 suggestions={suggestions}
-                leftAction={leftRailCollapsed && !isMobile ? (
-                  <button type="button" className="nav-arrow rail-toggle-btn" aria-label="Show calendar" title="Show calendar" onClick={() => toggleLeftRail(false)}>»</button>
-                ) : null}
                 calendarPopover={showLeft ? null : monthCalendarPopover}
                 banner={closedNote}
                 headAction={canPlan && (
@@ -788,65 +812,86 @@ export function CalendarApp() {
           </main>
         )}
         {view === 'news' && (
-          <main id="main-content" className="center wide" tabIndex={-1}>
+          <main id="main-content" className="center" tabIndex={-1}>
             <NewsView day={activeDay} ticker={ticker} symbols={symbols} onTicker={setTicker} onOpenLive={openLive}
               onTriage={({ symbol, eventId, headline }) => { if (useSlideOverAi) setAiOpen(true); setAiRequest({ id: Date.now(), message: `Triage this headline for ${symbol}: “${headline}”`, action: 'news', selectedId: eventId }) }} />
           </main>
         )}
-        {view === 'schedule' && tradeItem && (
-          <aside className="right" aria-label="Selected trade">
-            <TradeScreen
-              key={`${selected?.id}:${selected?.at ?? ''}`}
-              onOpenLive={openLive}
-              focus={selected?.focus ?? null}
-              item={tradeItem}
-              day={activeDay}
-              actions={actions}
-              compact
-              onClose={closeDetails}
-              onAdded={addSuggestion}
-              onAsk={() => { setAiOpen(true); setAiRequest({ id: Date.now(), message: `Tell me about this ${tradeItem.prediction?.symbol ?? tradeItem.event?.symbol} trade.`, action: 'chat', selectedId: selected?.id }) }}
-            />
-          </aside>
-        )}
-        {((view === 'schedule' && !tradeItem) || (view === 'live' && !tradeItem)) && (
-          <aside className="right" aria-label="Daily planning">
-            <DayList
-              day={activeDay}
-              agenda={isMobile}
-              onReviewDay={() => { setSelectedRaw(null); setRitual('evening') }}
-              picks={suggestions}
-              more={moreSetups}
-              suggestionCount={suggestionCount}
-              onSuggestionCount={(n) => { setSuggestionCount(n).catch(() => {}) }}
-              selectedId={selected?.id ?? null}
-              onOpenDraft={(e) => openComposer({ kind: 'draft', event: e, focusLevels: true })}
-              onSelect={(r) => setSelected(r.prediction
-                ? { id: r.id, kind: 'suggestion', symbol: r.symbol, prediction: r.prediction, at: Date.now() }
-                : { id: r.id, kind: r.event.state, symbol: r.symbol, at: Date.now() })}
-            />
-          </aside>
-        )}
-        {view === 'live' && tradeItem && (
-          <aside className="right" aria-label="Trade">
-            <TradeScreen key={`${selected?.id}:${selected?.at ?? ''}`} item={tradeItem} day={activeDay} actions={actions} compact focus={selected?.focus ?? null} onClose={() => setSelectedRaw(null)} onAdded={addSuggestion} />
-          </aside>
-        )}
-        {view === 'portfolio' && portfolioHasSelection && (
-          <aside ref={portfolioAsideRef} className="right" aria-label="Trade details">
-            <PortfolioDetail
-              position={selectedBrokerPosition}
-              detail={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.data : null}
-              loading={tradeDetailState.id === portfolioSelection?.id && tradeDetailState.loading}
-              error={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.error : null}
-              day={activeDay}
-              actions={actions}
-              onClose={closeDetails}
-              onOpenLive={openLive}
-            />
-          </aside>
+        {view === 'settings' ? (
+          <main id="main-content" className="center" tabIndex={-1}>
+            <Outlet />
+          </main>
+        ) : <Outlet /> /* the desk routes' guards; they render nothing once onboarded */}
+        {showRight ? (() => {
+          // One right rail on every view: the same place and width, its content following the selection.
+          const tradeHere = tradeItem && (view === 'schedule' || view === 'live')
+          const portfolioHere = view === 'portfolio' && portfolioHasSelection
+          const label = tradeHere ? 'Selected trade' : portfolioHere ? 'Trade details' : 'Daily planning'
+          return (
+            <aside ref={portfolioHere ? portfolioAsideRef : undefined} className="right" aria-label={label}>
+              {!isMobile && (
+                <button type="button" className="rail-toggle-btn rail-collapse-right" aria-label="Collapse side panel" title="Collapse side panel" onClick={() => toggleRightRail(true)}>»</button>
+              )}
+              {tradeHere ? (
+                <TradeScreen
+                  key={`${selected?.id}:${selected?.at ?? ''}`}
+                  onOpenLive={view === 'schedule' ? openLive : null}
+                  focus={selected?.focus ?? null}
+                  item={tradeItem}
+                  day={activeDay}
+                  actions={actions}
+                  compact
+                  onClose={closeDetails}
+                  onAdded={addSuggestion}
+                  onAsk={() => { setAiOpen(true); setAiRequest({ id: Date.now(), message: `Tell me about this ${tradeItem.prediction?.symbol ?? tradeItem.event?.symbol} trade.`, action: 'chat', selectedId: selected?.id }) }}
+                />
+              ) : portfolioHere ? (
+                <PortfolioDetail
+                  position={selectedBrokerPosition}
+                  detail={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.data : null}
+                  loading={tradeDetailState.id === portfolioSelection?.id && tradeDetailState.loading}
+                  error={tradeDetailState.id === portfolioSelection?.id ? tradeDetailState.error : null}
+                  day={activeDay}
+                  actions={actions}
+                  onClose={closeDetails}
+                  onOpenLive={openLive}
+                />
+              ) : (
+                <DayList
+                  day={activeDay}
+                  agenda={isMobile && view === 'schedule'}
+                  summary={isMobile}
+                  onReviewDay={() => { setSelectedRaw(null); setView('schedule'); setRitual('evening') }}
+                  picks={suggestions}
+                  more={moreSetups}
+                  suggestionCount={suggestionCount}
+                  onSuggestionCount={(n) => { setSuggestionCount(n).catch(() => {}) }}
+                  selectedId={selected?.id ?? null}
+                  onOpenDraft={(e) => openComposer({ kind: 'draft', event: e, focusLevels: true })}
+                  onSelect={(r) => {
+                    if (view !== 'schedule' && view !== 'live') setView('schedule')
+                    setSelected(r.prediction
+                      ? { id: r.id, kind: 'suggestion', symbol: r.symbol, prediction: r.prediction, at: Date.now() }
+                      : { id: r.id, kind: r.event.state, symbol: r.symbol, at: Date.now() })
+                  }}
+                />
+              )}
+            </aside>
+          )
+        })() : !isMobile && (
+          <div className="rail-edge rail-edge-right">
+            <button type="button" className="rail-toggle-btn" aria-label="Show side panel" title="Show side panel" onClick={() => toggleRightRail(false)}>«</button>
+          </div>
         )}
       </div>
+      {/* Partner floats over the workspace on every view: one instance, so the conversation survives navigation. */}
+      {!aiOpen && (
+        <button type="button" className="partner-launcher" aria-label={partnerAttention ? `Open Partner, ${partnerAttention} to look at` : 'Open Partner'}
+          aria-expanded={false} onClick={() => setAiOpen(true)}>
+          <span aria-hidden="true">Partner</span>
+          {partnerAttention > 0 && <span className="partner-launcher-badge tabular-nums" aria-hidden="true">{partnerAttention}</span>}
+        </button>
+      )}
       {useSlideOverAi && (
         <div className={`ai-drawer-shell${aiOpen ? ' open' : ''}${aiExpanded ? ' wide' : ''}`} aria-hidden={!aiOpen && !aiExpanded}>
           <PartnerPanel

@@ -19,7 +19,9 @@ export function readUrl(pathname = '/', search = '') {
   const q = new URLSearchParams(search)
   const asked = q.get('view')
   const base = viewOfPath(pathname)
-  const view = DESK_VIEWS.includes(asked) && (!base || base === 'schedule') ? asked : (base ?? 'schedule')
+  // Settings and Admin are centre views of the same workspace, not separate pages.
+  const view = /^\/(settings|admin)(\/|$)/.test(pathname) ? 'settings'
+    : DESK_VIEWS.includes(asked) && (!base || base === 'schedule') ? asked : (base ?? 'schedule')
   const t = (q.get('ticker') ?? '').toUpperCase()
   const d = q.get('day') ?? ''
   const f = (q.get('focus') ?? '').toLowerCase()
