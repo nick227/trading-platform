@@ -46,8 +46,10 @@ jobs:
         run: npx prisma migrate deploy --schema=server/prisma/schema.prisma
       - name: Applying the history again changes nothing
         run: npx prisma migrate deploy --schema=server/prisma/schema.prisma | tee /tmp/second.txt && grep -q "No pending migrations" /tmp/second.txt
-      - name: The migrated database matches schema.prisma exactly
+      - name: The migrated database matches schema.prisma (apart from known, recorded drift)
+        # server/prisma/known-drift.sql records drift that predates the check (legacy V1 BuyListVersion defaults).
+        # Any other difference, or a change to that one, fails the job.
         run: |
-          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel server/prisma/schema.prisma --script > /tmp/drift.sql || true
+          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel server/prisma/schema.prisma --script > /tmp/drift.sql
           cat /tmp/drift.sql
-          npx prisma migrate diff --from-url "$DATABASE_URL" --to-schema-datamodel server/prisma/schema.prisma --exit-code
+          diff <(grep -v '^\s*$' server/prisma/known-drift.sql) <(grep -v '^\s*$' /tmp/drift.sql)
