@@ -11,7 +11,7 @@ import { AuthError, checkPassword, looksLikeEmail, normalizeEmail, randomToken, 
 import { redeemInvite } from './invites.js'
 import { revokeAllSessions } from './sessions.js'
 import { sendEmail, templates } from './email.js'
-import { emailIsVerified, openRegistrationEnabled, skipEmailVerification } from './betaFlags.js'
+import { emailIsVerified, openRegistrationEnabled, skipEmailVerification, authReadiness } from './betaFlags.js'
 import { userMayUseSharedIex } from '../../v2/sharedIex.js'
 
 const MIN = 60_000
@@ -129,6 +129,10 @@ export async function signupAccount(db, body = {}, { now = new Date(), env = pro
   }
   if (!inviteCode && !openRegistrationEnabled(env)) {
     throw new AuthError('Sign-up is paused. Use an invite code or try again later.', 'REGISTRATION_CLOSED', 403)
+  }
+  if (authReadiness(env).signupBlocked) {
+    // Verification is required but no email can be sent: a new account could never be verified.
+    throw new AuthError('Sign-up is temporarily unavailable. Please try again later.', 'SIGNUP_UNAVAILABLE', 503)
   }
   const displayTimezone = validZone(body.displayTimezone) ? body.displayTimezone : 'America/Chicago'
   const passwordHash = await bcrypt.hash(password, BCRYPT_COST)

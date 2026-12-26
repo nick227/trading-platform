@@ -2702,3 +2702,14 @@ model ResearchWorkerState {
   id         String   @id @db.VarChar(32)
   lastSeenAt DateTime @db.DateTime(3)
 }
+
+/// Short-lived write leases (see src/v2/serial.js). One row per key while a write for that trade or suggestion
+/// is running, so identical requests on any API instance run one after another. Expired rows are taken over.
+model DeskLock {
+  key       String   @id @db.VarChar(191)
+  holder    String   @db.VarChar(64)
+  expiresAt DateTime @db.DateTime(3)
+  createdAt DateTime @default(now()) @db.DateTime(3)
+
+  @@index([expiresAt])
+}
