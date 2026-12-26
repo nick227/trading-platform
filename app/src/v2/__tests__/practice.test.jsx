@@ -6,7 +6,7 @@ import { TradeScreen } from '../TradeScreen.jsx'
 import { practiceStatus, practiceSentence } from '../practiceCopy.js'
 import { buildBlocks } from '../blocks.js'
 
-const day = { session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {}, plan: { predictions: [
+const day = { practiceEnabled: true, session: '2026-12-21', today: '2026-12-21', now: '2026-12-21T15:00:00Z', risk: {}, plan: { predictions: [
   { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', rules: { entry: 681.9 } },
   { id: 'p2', symbol: 'SPY', setupId: 'vwap_reclaim', rules: {} },
 ] } }
@@ -87,5 +87,15 @@ describe('practice straight from a suggestion', () => {
     await waitFor(() => expect(onAdded).toHaveBeenCalledWith(suggestion, expect.objectContaining({ practice: true })))
     rerender(<TradeScreen item={{ kind: 'suggestion', prediction: { ...suggestion, id: 'p2', setupId: 'vwap_reclaim', rules: {} } }} day={day} actions={{}} onAdded={onAdded} />)
     expect(screen.queryByRole('button', { name: 'Practice this' })).toBeNull()
+  })
+})
+
+describe('simulator switched off (production until the live-session check)', () => {
+  it('no Practice this button anywhere while the day says practice is off', () => {
+    const off = { ...day, practiceEnabled: false }
+    const p = { id: 'p1', symbol: 'SPY', setupId: 'pd_reclaim', rules: { entry: 681.9, stop: 681.69, goal: 682.3 }, windowStartAt: '2026-12-21T15:00:00Z', windowEndAt: '2026-12-21T20:55:00Z' }
+    render(<TradeScreen item={{ kind: 'suggestion', prediction: p }} day={off} actions={{}} onAdded={() => {}} />)
+    expect(screen.queryByRole('button', { name: 'Practice this' })).toBeNull()
+    expect(screen.getByRole('button', { name: 'Add to schedule' })).toBeInTheDocument()
   })
 })

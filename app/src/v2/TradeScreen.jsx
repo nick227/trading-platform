@@ -114,7 +114,7 @@ function Suggested({ prediction, day, onAdd, onPass }) {
           <button type="button" className="btn primary" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents }))}>
             {busy ? 'Adding…' : 'Add to schedule'}
           </button>
-          {!MOVING_LEVEL.has(prediction.setupId) && (
+          {day?.practiceEnabled && !MOVING_LEVEL.has(prediction.setupId) && (
             <button type="button" className="btn outline" disabled={busy || !valid} onClick={() => run(() => onAdd({ riskCents, practice: true }))}>Practice this</button>
           )}
           {!passing && <button type="button" className="btn ghost" disabled={busy} onClick={() => setPassing(true)}>Not today</button>}
@@ -177,7 +177,7 @@ function Waiting({ event, day, actions, focus }) {
   }, [day, event])
   const setupId = (day?.plan?.predictions ?? []).find((p) => p.id === event.predictionId)?.setupId ?? null
   const windowOpen = !v.windowEndAt || new Date(v.windowEndAt) > new Date()
-  const canPractice = typeof actions.practice === 'function' && windowOpen && !MOVING_LEVEL.has(setupId) && (entry != null || setupId === 'orb') && !(event.fills ?? []).length
+  const canPractice = Boolean(day?.practiceEnabled) && typeof actions.practice === 'function' && windowOpen && !MOVING_LEVEL.has(setupId) && (entry != null || setupId === 'orb') && !(event.fills ?? []).length
   const status = event.state === 'watching'
     ? (live != null && entry != null
       ? (live >= entry ? `${event.symbol} is at ${price(live)}, at or above the buy price.` : `${event.symbol} is at ${price(live)}, ${dollars(Math.round((entry - live) * 100))} below the buy price.`)

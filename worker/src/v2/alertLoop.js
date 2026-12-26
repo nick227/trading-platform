@@ -6,7 +6,7 @@ import { simulationSession } from '../../../server/src/execution/simulation/cale
 import { fillOrbBlocks } from '../../../server/src/v2/orbLevels.js'
 import { userMayUseSharedIex } from '../../../server/src/v2/sharedIex.js'
 import { marketPaced } from './marketHours.js'
-import { onPracticeEvent, closeAtSellBy } from '../../../server/src/v2/practice.js'
+import { onPracticeEvent, closeAtSellBy, practiceEnabled } from '../../../server/src/v2/practice.js'
 import { crossed } from '../../../server/src/v2/personalItems.js'
 
 const CLOSE_OUT_DEFAULT_MIN = 5
@@ -23,6 +23,7 @@ const n = (v) => (v == null ? null : Number(v))
 
 export function createAlertLoop({ prisma, log = console, now = () => new Date(), reloadMs = 5_000, tickMs = 15_000,
   setTimer = setInterval, clearTimer = clearInterval, onFire = null }) {
+  const practiceOn = practiceEnabled()
   // Hands each new AlertFire row to the push / webhook dispatcher. Fire-and-forget: never awaited, never throws.
   const notify = (row) => { try { onFire?.(row) } catch (err) { log.error({ err: String(err?.message ?? err) }, 'v2_alert_notify_failed') } }
   const blocks = new Map()   // versionId -> block
@@ -68,6 +69,7 @@ export function createAlertLoop({ prisma, log = console, now = () => new Date(),
       if (!v || v.entryPrice == null) continue
       if (MOVING_LEVEL_SETUPS.has(setups.get(e.predictionId))) continue // a fixed price would be stale
       const practice = v.mode === 'practice'
+      if (practice && !practiceOn) continue // simulator switched off: a practice plan is neither simulated nor alerted
       next.set(v.id, { id: e.id, versionId: v.id, symbol: e.symbol, userId: e.userId, practice, held: e.state === 'in_trade' || practiceOpen.has(v.id), session: e.session,
         version: practice ? { sizedQty: v.sizedQty, sizingInputs: v.sizingInputs, stopPrice: v.stopPrice } : null,
         entry: n(v.entryPrice), stop: n(v.stopPrice), goal: n(v.goalPrice), holdThroughClose: v.holdThroughClose,

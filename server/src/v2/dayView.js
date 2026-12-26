@@ -11,7 +11,7 @@ import { positionOf } from './position.js'
 import { stateAfterFills } from './blockState.js'
 import { LIFECYCLE, classifyTrade } from './tradeClassification.js'
 import { macroFor } from './macro.js'
-import { practiceByEvent, practiceView } from './practice.js'
+import { practiceByEvent, practiceView, practiceEnabled } from './practice.js'
 import { facetsOf } from './scheduleItem.js'
 import { loadRiskProfile, loadWatchlist } from './settings.js'
 import { capabilities } from './symbols.js'
@@ -181,6 +181,7 @@ export async function loadDay(prisma, { userId, session, now = new Date(), loadE
     archivedCount,
     macro: macroFor(session),
     hours: prefs?.tradingHours ?? 'all', // MP5: which suggestions are offered (suggestions.js inTradingHours)
+    practiceEnabled: practiceEnabled(), // the simulator ships off until a live-session check passes
     risk,
     // L9: the budget bar's four buckets, the close-out countdown and the day's ritual state.
     riskBudget: computeRiskBudget({

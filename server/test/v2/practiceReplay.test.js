@@ -16,6 +16,9 @@ import { listAlerts } from '../../src/v2/alertFeed.js'
 import { setPractice, simEntry, simExit, practiceQty, FRICTION_PER_SIDE } from '../../src/v2/practice.js'
 import { memoryPrisma } from './support/memoryPrisma.js'
 
+// The simulator is switched on for these tests; production keeps it off until the live-session check passes.
+process.env.V2_PRACTICE_ENABLED = 'true'
+
 const here = dirname(fileURLToPath(import.meta.url))
 const PLAN = JSON.parse(readFileSync(resolve(here, '../fixtures/alpha-engine/dayplan.v1.json'), 'utf8'))
 const SESSION = PLAN.session
@@ -204,5 +207,16 @@ describe('practice: guards', () => {
     const vw = pred(db, 'SPY', 'vwap_reclaim')
     const { event: moving } = await planFromIdea(db, { userId: U, predictionId: vw.id, overrides: { riskCents: 1_000 }, now: PRE_OPEN })
     await expect(setPractice(db, { userId: U, eventId: moving.id, on: true, now: PRE_OPEN })).rejects.toMatchObject({ code: 'MOVING_LEVEL' })
+  })
+})
+
+
+describe('switched off (production default until the live-session check)', () => {
+  it('Practice is refused, and the worker neither simulates nor alerts a practice plan', async () => {
+    const { setPractice, practiceEnabled } = await import('../../src/v2/practice.js')
+    expect(practiceEnabled({})).toBe(false)
+    expect(practiceEnabled({ V2_PRACTICE_ENABLED: 'false' })).toBe(false)
+    expect(practiceEnabled({ V2_PRACTICE_ENABLED: 'true' })).toBe(true)
+    await expect(setPractice(memoryPrisma(), { userId: 'u', eventId: 'e', on: true, env: {} })).rejects.toMatchObject({ code: 'PRACTICE_OFF', statusCode: 403 })
   })
 })

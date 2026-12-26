@@ -3,7 +3,7 @@ import prisma from '../../loaders/prisma.js'
 import { loadDay, loadMonth, loadAgenda, parseSession, todaySession } from '../../v2/dayView.js'
 import { loadPortfolio, loadTradeHistory, loadTradeDetail } from '../../v2/portfolioView.js'
 import { planFromIdea, editBlock, setState, createCustom, scheduleBlock, cancelBlock, EventError } from '../../v2/events.js'
-import { setPractice } from '../../v2/practice.js'
+import { setPractice, practiceEnabled } from '../../v2/practice.js'
 import { createReminder, createPriceAlert, cancelItem, updateItem } from '../../v2/personalItems.js'
 import { upcomingMacro } from '../../v2/macro.js'
 import { defaultSymbolDeps } from '../../v2/symbolHistory.js'
@@ -70,6 +70,8 @@ export default async function v2Routes(fastify) {
       if (!predictionId) throw new EventError('predictionId is required', 'BAD_REQUEST')
       // Practice this, straight from a suggestion (MP2): schedule it, then hand it to the simulator.
       const { practice = false, ...overrides } = request.body ?? {}
+      // Refuse before scheduling anything, so a refused Practice doesn't leave a half-made plan behind.
+      if (practice && !skip && !practiceEnabled()) throw new EventError('Practice isn’t available yet', 'PRACTICE_OFF', 403)
       const planned = await planFromIdea(prisma, { userId: userId(request), predictionId, skip, overrides })
       if (practice && !skip) return { data: await setPractice(prisma, { userId: userId(request), eventId: planned.event.id, on: true }) }
       return { data: planned }

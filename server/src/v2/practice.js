@@ -12,6 +12,15 @@
 import { EventError, MOVING_LEVEL_SETUPS } from './events.js'
 import { serializedBy } from './serial.js'
 
+/**
+ * The simulator is off unless V2_PRACTICE_ENABLED=true (fails closed). It ships switched off in production until
+ * it has been checked against a live market session; while off the API refuses Practice, the worker never runs
+ * the simulator and the app hides the button.
+ */
+export function practiceEnabled(env = process.env) {
+  return env.V2_PRACTICE_ENABLED === 'true'
+}
+
 export const FRICTION_PER_SIDE = 0.01
 const r4 = (v) => Math.round(v * 10_000) / 10_000
 const n = (v) => (v == null || v === '' ? null : Number(v))
@@ -114,7 +123,8 @@ async function loadOwnedTrade(prisma, userId, eventId) {
  * Practice this: the block's next version is mode 'practice' and it starts watching. Refused once anything real or
  * simulated has happened, for a moving-level setup, or after the window. Undo (`on: false`) only before the entry.
  */
-async function setPracticeNow(prisma, { userId, eventId, on = true, now = new Date() }) {
+async function setPracticeNow(prisma, { userId, eventId, on = true, now = new Date(), env = process.env }) {
+  if (on && !practiceEnabled(env)) throw new EventError('Practice isn’t available yet', 'PRACTICE_OFF', 403)
   const { event, current } = await loadOwnedTrade(prisma, userId, eventId)
   if (!current) throw new EventError('Block has no content yet', 'NO_VERSION', 409)
   const already = current.mode === 'practice'
