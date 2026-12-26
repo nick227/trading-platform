@@ -1200,3 +1200,17 @@ so it is not repeated here. */
 .add-menu button small { font-size: 11.5px; font-weight: 400; color: var(--muted); }
 .add-menu button:hover, .add-menu button:focus-visible { background: var(--panel-2); }
 .block.block-reminder, .block.block-price-alert { border-style: dotted; }
+
+/* Today's brief (MP3): three quiet lines above the grid; label, sentence, source. */
+.today-brief { padding: 10px 16px 12px; border-bottom: 1px solid var(--line); display: grid; gap: 6px; }
+.today-brief-intro { margin: 0; font-size: 14px; color: var(--text); }
+.today-brief ul { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.today-brief li { display: grid; grid-template-columns: 180px minmax(0, 1fr); gap: 12px; align-items: start; font-size: 13px; }
+.brief-meta { display: grid; gap: 1px; }
+.brief-label { font-size: 11px; font-weight: 600; letter-spacing: .02em; color: var(--muted); }
+.brief-label.brief-plan { color: var(--warn, #d9a441); }
+.brief-text { color: var(--text); }
+.brief-source { font-size: 10.5px; color: var(--muted); opacity: .8; }
+@media (max-width: 760px) {
+  .today-brief li { grid-template-columns: minmax(0, 1fr); gap: 1px; }
+}

@@ -35,6 +35,7 @@ import { activeTradeSymbols, focusBlockFor, symbolOf } from './live.js'
 import { DayReview } from './DayReview.jsx'
 import { TradeScreen } from './TradeScreen.jsx'
 import { AddItemModal, ItemScreen } from './PersonalItems.jsx'
+import { TodayBrief } from './TodayBrief.jsx'
 import { DayList, DaySummary } from './DayList.jsx'
 import { pickSuggestions } from '../../../server/src/v2/suggestions.js'
 
@@ -762,7 +763,7 @@ export function CalendarApp() {
                 onRescheduleBlock={handleRescheduleBlock}
                 suggestions={suggestions}
                 calendarPopover={showLeft ? null : monthCalendarPopover}
-                banner={closedNote}
+                banner={activeDay ? <TodayBrief day={activeDay} closedToday={Boolean(closedNote)} /> : closedNote}
                 headAction={canPlan && (
                   <span className="head-actions">
                     <span className="add-menu-wrap" onBlur={(ev) => { if (!ev.currentTarget.contains(ev.relatedTarget)) setAddMenuOpen(false) }}>
