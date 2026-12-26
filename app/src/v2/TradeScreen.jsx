@@ -63,8 +63,8 @@ function PlanList({ steps }) {
 export function reliabilityOf(plan) {
   const ev = plan?.evidence
   if (!plan?.setupId) return null
-  if (ev?.verdict === 'validated' || ev?.backtest?.validated === true) return { key: 'supported', text: 'Tested · supported' }
-  if (ev?.verdict === 'no_proven_edge' || ev?.backtest?.validated === false) return { key: 'practice', text: 'Practice · no proven edge' }
+  if (ev?.verdict === 'validated' || ev?.validated === true || ev?.backtest?.validated === true) return { key: 'supported', text: 'Tested · supported' }
+  if (ev?.verdict === 'no_proven_edge' || ev?.validated === false || ev?.backtest?.validated === false) return { key: 'practice', text: 'Practice · no proven edge' }
   return { key: 'untested', text: 'Untested' }
 }
 
@@ -84,6 +84,13 @@ function Evidence({ plan, day, riskCents }) {
       </dl>
     </section>
   )
+}
+
+/** What Add to schedule does, in one sentence: when we start watching and that nothing is bought for you. */
+export function addedText(prediction, day, alertable, isFuture) {
+  if (!alertable) return 'Adding it puts it on your schedule. This price moves during the day, so we can’t alert you; check it on the chart.'
+  const when = `${isFuture ? `on ${longDate(day.session)}, ` : ''}from ${ctTime(prediction.windowStartAt)}`
+  return `Adding it puts it on your schedule. We watch ${prediction.symbol} ${when} and alert you when the condition is met. Nothing is bought for you.`
 }
 
 function Suggested({ prediction, day, onAdd, onPass }) {
@@ -110,7 +117,7 @@ function Suggested({ prediction, day, onAdd, onPass }) {
             ? `${plan.size.qty} shares, about ${dollars(plan.size.costCents)} to buy. If the stop is hit you lose about ${dollars(plan.size.riskCents)}${plan.size.rewardCents != null ? `; at the target you make about ${dollars(plan.size.rewardCents)}` : ''}.`
             : 'The share count is worked out when the buy price is known.'}
         </p>
-        {!plan.alertable && <p className="ts-note">This price moves during the day, so we can’t alert you. Check it on the Live chart.</p>}
+        <p className="ts-note ts-what">{addedText(prediction, day, plan.alertable, isFuture)}</p>
         {!valid && <p className="error small" role="alert">Enter an amount from $10 to $50,000.</p>}
         {error && <p className="error small" role="alert">{error}</p>}
         <div className="ts-actions">
@@ -127,7 +134,6 @@ function Suggested({ prediction, day, onAdd, onPass }) {
             ))}
           </div>
         )}
-        {isFuture && <p className="ts-note">Alerts start on {longDate(day.session)}.</p>}
       </section>
       <Evidence plan={prediction} day={day} riskCents={valid ? riskCents : 10_000} />
     </>

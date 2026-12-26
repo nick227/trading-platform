@@ -6,7 +6,6 @@ import { conditionLabel } from '../../../server/src/v2/suggestions.js'
 import { positionOf } from '../../../server/src/v2/explain.js'
 import { ctTime, dollars, longDate, price, zoneLabel } from './format.js'
 import { noPlanText } from './phase.js'
-import { usePolling } from './api.js'
 import { earningsList } from './news.js'
 
 function eventStatus(e, day) {
@@ -57,10 +56,11 @@ export function dayStatus(day, picks = []) {
   return { counts, next }
 }
 
-/** Today's market events: scheduled releases on this day and earnings for the desk's stocks within a few days. */
-export function marketEvents(day, macroItems = []) {
+/** Today's market events: scheduled releases on this day (from the day itself) and earnings for the desk's stocks
+ * within a few days. */
+export function marketEvents(day) {
   if (!day?.session) return []
-  const releases = (macroItems ?? []).filter((m) => m.date === day.session)
+  const releases = (day.macro?.items ?? []).filter((m) => !m.date || m.date === day.session)
     .map((m) => ({ key: `m:${m.id}`, when: m.at ? ctTime(m.at) : 'Today', text: m.label }))
   const earnings = (earningsList(day) ?? []).filter((i) => i.days >= 0 && i.days <= 5)
     .map((i) => ({ key: `e:${i.symbol}:${i.date}`, when: i.days === 0 ? 'Today' : dayName(i.date), text: `${i.symbol} reports earnings` }))
@@ -81,14 +81,13 @@ function Row({ r, selected, onSelect }) {
 }
 
 export function DayList({ day, picks = [], more = [], suggestionCount, onSuggestionCount = null, selectedId, onSelect, onOpenDraft = null, onReviewDay = null, agenda = false }) {
-  const backdrop = usePolling(day?.session ? '/v2/backdrop' : null, { session: day?.session }, 0)
   const rows = dayRows(day, picks)
   const extra = dayRows({ events: [] }, more, { kind: 'setup' })
   const isPast = day?.session && day?.today && day.session < day.today
   const afterClose = day?.session === day?.today && day?.calendar?.closeAt && day?.now && Date.parse(day.now) >= Date.parse(day.calendar.closeAt)
   const traded = (day?.events ?? []).some((e) => e.kind === 'trade' && (e.fills?.length ?? 0) > 0)
   const { counts, next } = dayStatus(day, picks)
-  const events = marketEvents(day, backdrop.data?.macro?.items)
+  const events = marketEvents(day)
   const hasOwn = (day?.events ?? []).some((e) => e.kind === 'trade')
   const menu = [...new Set((day?.plan?.predictions ?? []).map((p) => p.symbol))]
   const countText = [
