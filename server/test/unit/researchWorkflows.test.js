@@ -96,7 +96,8 @@ describe('evidence pack', () => {
     const regime = pack.items.find(i => i.kind === 'regime')
     expect(regime.text).toMatch(/regime risk_on.*VIX 21\.7/)
     const range = pack.items.find(i => i.kind === 'range_and_base_rates')
-    expect(range.text).toMatch(/21-session 80% range \$313\.06–\$387\.42/)
+    expect(range.text).toMatch(/5-session 80% range \$\d/)
+    expect(range.text).not.toMatch(/21-session/) // the 21-session band is withdrawn (too narrow)
     expect(pack.errors).toEqual([])
   })
 })
@@ -460,17 +461,15 @@ describe('autonomous investigation', () => {
 })
 
 describe('check bounds', () => {
-  it('fills missing bounds from the cited Alpha Engine range for that symbol and horizon, never by guessing', async () => {
+  it('never anchors a graded check to the withdrawn 21-session band, and never guesses bounds', async () => {
     const out = await runResearchSession({ handle: 'victor', session: SESSION, engine: fakeEngine(), governor: fakeGovernor(), prismaClient: db,
       provider: new MockLLMProvider({ handler: async ({ systemPrompt }) => /Plan this session/.test(systemPrompt) ? { model: 'mock', usage: {}, structured: {} } : ({ model: 'mock', usage: {}, structured: { outlooks: [
         { horizon: 'monthly', stance: 'Range-bound month.', expectations: [{ statement: 'SPY closes the month inside its 21-session 80% range', check: { symbol: 'SPY', lower: '<bound>', upper: '<bound>' } }] },
         { horizon: 'quarterly', stance: 'Range-bound quarter.', expectations: [{ statement: 'SPY ends the quarter within 10% of today', check: { symbol: 'SPY' } }] },
         { horizon: 'annual', stance: 'Range-bound year.', expectations: [{ statement: 'SPY closes the next 21 sessions inside its 80% range', check: {} }] }] } }) }) })
-    expect(out.applied.find(a => a.horizon === 'monthly')).toMatchObject({ checks: 1 })
+    expect(out.applied.find(a => a.horizon === 'monthly')).toMatchObject({ checks: 0 })
     expect(out.applied.find(a => a.horizon === 'quarterly')).toMatchObject({ checks: 0 })
-    const [w] = await db.researchLedgerEntry.findMany({ where: { ownerId: 'victor', kind: 'watch_item' } })
-    const rev = await db.researchLedgerRevision.findFirst({ where: { entryId: w.id, revision: 1 } })
-    expect(rev.body.check).toMatchObject({ symbol: 'SPY', horizonSessions: 21, lower: CONTEXT.priceRange.horizons['21'].lower80, upper: CONTEXT.priceRange.horizons['21'].upper80 })
+    expect(await db.researchLedgerEntry.count({ where: { ownerId: 'victor', kind: 'watch_item' } })).toBe(0)
   })
 })
 

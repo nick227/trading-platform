@@ -1,3 +1,4 @@
+import { USER_FACING_RANGE_HORIZONS } from '../alphaEngine/rangeHorizons.js'
 /**
  * Builds a workflow's evidence pack from the consolidated Alpha Engine gateway (plus SEC filing
  * metadata and peer theses where a workflow asks for them). Each item gets a short ref (E1, E2,
@@ -19,14 +20,14 @@ const usd = x => (typeof x === 'number' ? `$${x.toFixed(2)}` : 'n/a')
 
 function rangeText(pr) {
   const h = pr?.horizons ?? {}
-  return ['5', '21'].filter(k => h[k]).map(k =>
+  return USER_FACING_RANGE_HORIZONS.filter(k => h[k]).map(k =>
     `${k}-session 80% range ${usd(h[k].lower80)}–${usd(h[k].upper80)} (50%: ${usd(h[k].lower50)}–${usd(h[k].upper50)})`).join('; ')
 }
 
 /** The cited ranges as a chart series: today's close and the 50% and 80% bounds per horizon. */
 function rangeChart(symbol, session, pr) {
   const h = pr?.horizons ?? {}
-  const horizons = Object.fromEntries(['5', '21'].filter(k => h[k]).map(k => [k, {
+  const horizons = Object.fromEntries(USER_FACING_RANGE_HORIZONS.filter(k => h[k]).map(k => [k, {
     lower80: h[k].lower80 ?? null, upper80: h[k].upper80 ?? null, lower50: h[k].lower50 ?? null, upper50: h[k].upper50 ?? null }]))
   return typeof pr?.close === 'number' && Object.keys(horizons).length ? { type: 'range', symbol, session, close: pr.close, horizons } : null
 }
