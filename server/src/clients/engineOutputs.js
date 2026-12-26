@@ -60,6 +60,7 @@ export const AE_OUTPUTS = Object.freeze({
   directional_hypotheses: { family: 'finding', class: 'study', status: 'current' },
   discoveries: { family: 'finding', class: 'study', status: 'current' },
   investigations: { family: 'finding', class: 'study', status: 'current' },
+  intraday_studies: { family: 'finding', class: 'study', status: 'current' }, // research-only (Phase 0); no consumer
   macro_regime_studies: { family: 'finding', class: 'study', status: 'current' },
   multi_horizon_studies: { family: 'finding', class: 'study', status: 'current' },
   lab_experiments: { family: 'finding', class: 'study', status: 'current' },

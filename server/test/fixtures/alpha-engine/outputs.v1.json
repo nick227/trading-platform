@@ -111,6 +111,11 @@
       "family": "calculation",
       "status": "production"
     },
+    "intraday_studies": {
+      "class": "study",
+      "family": "finding",
+      "status": "current"
+    },
     "investigations": {
       "class": "study",
       "family": "finding",
@@ -253,7 +258,7 @@
     }
   },
   "recorded_from": {
-    "commit": "588680c670d5",
+    "commit": "597587e7fd6d",
     "repo": "alpha-engine"
   },
   "views": [
