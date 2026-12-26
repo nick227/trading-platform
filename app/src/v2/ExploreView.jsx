@@ -526,6 +526,9 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                 <p className="error small" role="alert">{jobError}</p>
               )}
 
+              {offlineBanner && !activeDataset ? (
+                <p className="muted small">Pick a data series once research is back.</p>
+              ) : (
               <ExploreChart
                 points={preview.points}
                 label={activeDataset ? datasetDisplayName(activeDataset) : 'Historical data'}
@@ -534,6 +537,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
                 loading={datasetsLoading || previewLoading}
                 error={!datasetsLoading && !offlineBanner ? (preview.error || datasetsError) : null}
               />
+              )}
             </div>
           </>
         )}

@@ -459,7 +459,7 @@ describe('L3 News reader', () => {
     const bd = await within(news).findByRole('region', { name: 'Market backdrop' })
     await vi.waitFor(() => expect(bd).toHaveTextContent('+1.0%')) // SPY 606 vs 600
     expect(bd).toHaveTextContent('+1.7%') // 600 vs 590 over 5 days
-    fireEvent.click(within(news).getByRole('button', { name: 'SPY' }))
+    fireEvent.change(within(news).getByRole('combobox', { name: 'Stock' }), { target: { value: 'SPY' } })
     fireEvent.click(within(news).getByRole('button', { name: '24h' }))
     await vi.waitFor(() => expect(urls).toContain('/api/v2/news?symbol=SPY&hours=24'))
   })

@@ -125,22 +125,22 @@ export function NewsView({ day, ticker, symbols = [], onTicker = null, onOpenLiv
   return (
     <section className="panel news" aria-label="News">
       <div className="news-toolbar">
-        <div className="seg small" role="group" aria-label="Which headlines">
-          <button type="button" aria-pressed={scope === 'all'} className={scope === 'all' ? 'on' : ''} onClick={() => setScope('all')}>All tickers</button>
-          <button type="button" aria-pressed={scope === 'one'} className={scope === 'one' ? 'on' : ''} onClick={() => setScope('one')} disabled={!ticker}>{ticker ?? 'Ticker'}</button>
-        </div>
-        {symbols.length > 0 && onTicker && (
-          <label className="select">
-            <span className="sr-only">Stock</span>
-            <select value={ticker ?? ''} onChange={(e) => { onTicker(e.target.value); setScope('one') }} aria-label="Stock">
-              {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
-          </label>
-        )}
+        {/* One control: all stocks, or one stock. */}
+        <label className="select">
+          <span className="sr-only">Stock</span>
+          <select
+            value={scope === 'one' && ticker ? ticker : ''}
+            onChange={(e) => { if (e.target.value) { onTicker?.(e.target.value); setScope('one') } else setScope('all') }}
+            aria-label="Stock"
+          >
+            <option value="">All stocks</option>
+            {symbols.map((s) => <option key={s} value={s}>{s}</option>)}
+          </select>
+        </label>
         <div className="seg small" role="group" aria-label="How far back">
           {[24, 48].map((h) => <button key={h} type="button" aria-pressed={hours === h} className={hours === h ? 'on' : ''} onClick={() => setHours(h)}>{h}h</button>)}
         </div>
-        <span className="muted small">From Alpaca’s news feed. Listed, not judged.</span>
+        <span className="muted small">From Alpaca’s news feed.</span>
         {openTrades.map((e) => (
           <button key={e.id} type="button" className="btn outline small open-trade-pill" onClick={() => onOpenLive(e.symbol)}>
             Open: {e.symbol}{e.current?.stopPrice != null ? ` · stop $${Number(e.current.stopPrice).toFixed(2)}` : ''}
