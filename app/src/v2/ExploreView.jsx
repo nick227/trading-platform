@@ -386,7 +386,7 @@ export function ExploreView({ selectedDatasetId = null, onSelectDataset = () => 
           <input
             type="search"
             className="explore-search"
-            placeholder="Search data series"
+            placeholder="Search"
             aria-label="Search data series"
             value={query}
             onChange={(e) => setQuery(e.target.value)}
