@@ -63,7 +63,9 @@ function displayHhmm(at) {
 
 /** "+ Add" → a price alert or a reminder on the shown day; `editing` = change an existing one before it fires. */
 export function AddItemModal({ mode, day, symbols = [], defaultSymbol = null, initialTime = null, editing = null, onClose, onCreated }) {
-  const feedPrice = (s) => (day?.feed?.symbols ?? []).find((x) => x.symbol === s)?.lastPrice ?? null
+  // A starting price: the last live trade, or (weekends, before the open) the previous close from the day plan.
+  const feedPrice = (s) => (day?.feed?.symbols ?? []).find((x) => x.symbol === s)?.lastPrice
+    ?? (day?.plan?.predictions ?? []).find((p) => p.symbol === s && p.staticLevels?.prevClose != null)?.staticLevels.prevClose ?? null
   const choices = editing?.symbol && !symbols.includes(editing.symbol) ? [editing.symbol, ...symbols] : symbols
   const first = editing?.symbol ?? (defaultSymbol && symbols.includes(defaultSymbol) ? defaultSymbol : symbols[0] ?? '')
   const [symbol, setSymbol] = useState(first)
