@@ -28,7 +28,7 @@ const STEPS = [
 export function WelcomePage() {
   const navigate = useNavigate()
   const location = useLocation()
-  useDocumentShellTheme('light')
+  useDocumentShellTheme('dark')
   usePageTitle('Manual')
 
   const [params] = useSearchParams()
@@ -51,7 +51,7 @@ export function WelcomePage() {
   }
 
   return (
-    <div className="cd-shell" data-theme="light">
+    <div className="cd-shell" data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">

@@ -145,7 +145,6 @@ export function StepStocks({ stocks, setStocks, maxOwn, busy, error, setError, o
   return (
     <form className="cd-stack-6" onSubmit={onSubmit}>
       <PageHeader
-        eyebrow="Step 3 of 3"
         title="Your stocks"
         description="We already watch the market's most active stocks and ETFs for you. Add the stocks you care about, or bring in what you hold. You can skip this."
         containerClassName="cd-stack-2"

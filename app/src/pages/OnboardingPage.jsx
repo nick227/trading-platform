@@ -21,7 +21,7 @@ import { DEFAULT_RISK_STYLE, riskStyleById, riskStyleOf, riskStyleSettings } fro
 export function OnboardingPage() {
   const navigate = useNavigate()
   const { user, setShellUser, logout } = useShellAuth()
-  useDocumentShellTheme('light')
+  useDocumentShellTheme('dark')
   usePageTitle('Setup')
 
   // The step lives in the URL (?step=1..3), so Back/Forward and a reload keep your place; ?next= rides along.
@@ -116,13 +116,12 @@ export function OnboardingPage() {
   }
 
   return (
-    <div className="cd-shell" data-theme="light">
+    <div className="cd-shell" data-theme="dark">
       <a href="#main-content" className="cd-skip-link">Skip to content</a>
       <header className="cd-topnav">
         <div className="cd-container-1120 cd-topnav-inner">
           <BrandWordmark />
           <div className="cd-row">
-            <span className="cd-label-mono tabular-nums">Step {step} of 3</span>
             <button
               type="button"
               className="cd-btn cd-btn-ghost cd-btn-sm"

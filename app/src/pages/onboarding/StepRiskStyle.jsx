@@ -30,7 +30,6 @@ export function StepRiskStyle({ styleId, setStyleId, busy, error, onBack, onSubm
   return (
     <form className="cd-stack-6" onSubmit={onSubmit}>
       <PageHeader
-        eyebrow="Step 2 of 3"
         title="Pick your risk style"
         description="This is how much you are willing to lose on one trade if it goes wrong. We size our suggestions from it. You can change the amount on any trade before you take it."
         containerClassName="cd-stack-2"
