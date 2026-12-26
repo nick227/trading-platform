@@ -31,7 +31,13 @@ const LABEL = {
   closeOutMinutesBeforeClose: 'Close-out minutes before the bell', slippageBps: 'Slippage allowance',
 }
 export const CURATED_ZONES = Object.freeze(['America/New_York', 'America/Chicago', 'America/Denver', 'America/Los_Angeles'])
-export const MAX_WATCHLIST = 15
+// A user's own stocks beyond the core desk. Server-side setting; the app reads it from /v2/settings limits.
+export function userSymbolLimit(env = process.env) {
+  const n = Number.parseInt(env.V2_MAX_USER_SYMBOLS ?? '', 10)
+  return Number.isInteger(n) && n >= 0 && n <= 50 ? n : 10
+}
+export const MAX_USER_SYMBOLS = userSymbolLimit()
+export const MAX_WATCHLIST = UNIVERSE.length + MAX_USER_SYMBOLS
 export const STREAM_ELIGIBLE = 10 // the first 10 can hold a live-stream slot; 11–15 are radar, polled when opened in Live
 export const WATCHLIST_WRITES = { max: 10, windowMs: 10 * 60_000 }
 const PREF_DEFAULTS = { displayTimezone: 'America/Chicago', soundEnabled: true, browserNotifications: true, defaultCalendarDots: 'process', draftArchiveAfterSessions: 3, tradingHours: 'all' }
@@ -160,7 +166,7 @@ function rateLimit(userId, now) {
 }
 
 /**
- * PUT /settings/watchlist { symbols }. 1–15 tickers, in order: the core 10 plus any listed US stock or ETF.
+ * PUT /settings/watchlist { symbols }. The core 10 plus up to MAX_USER_SYMBOLS listed US stocks or ETFs, in order.
  * Every symbol is checked before anything is saved; a stock nobody has added yet counts toward 5 a day and
  * starts its shared backfill (L7).
  */
@@ -168,7 +174,7 @@ export async function updateWatchlist(prisma, { userId, symbols, now = new Date(
   if (!Array.isArray(symbols)) throw new SettingsError('Send a list of tickers', 'BAD_VALUE')
   // The desk's core assets are always watched; a list only adds the user's own stocks after them.
   const list = [...new Set([...UNIVERSE, ...symbols.map((s) => normalize(s)).filter(Boolean)])]
-  if (list.length > MAX_WATCHLIST) throw new SettingsError(`You can add up to ${MAX_WATCHLIST - UNIVERSE.length} of your own stocks`, 'TOO_MANY')
+  if (list.length > MAX_WATCHLIST) throw new SettingsError(`You can add up to ${MAX_USER_SYMBOLS} of your own stocks`, 'TOO_MANY')
   rateLimit(userId, now)
   const checked = []
   for (const s of list) {
@@ -208,6 +214,6 @@ export async function loadSettings(prisma, { userId, now = new Date(), deps = nu
   return {
     ...riskView(risk), preferences: prefView(pref), watchlist: watchlistView(watch, await capabilitiesFor(prisma, watch, { now, deps })),
     sessionActive: await sessionActive(prisma, userId, now),
-    limits: { maxWatchlistSymbols: MAX_WATCHLIST, streamEligible: STREAM_ELIGIBLE, newStocksPerDay: DAILY_NEW_BACKFILLS, coreUniverse: [...UNIVERSE], riskBounds: RISK_BOUNDS, curatedZones: CURATED_ZONES },
+    limits: { maxWatchlistSymbols: MAX_WATCHLIST, maxUserSymbols: MAX_USER_SYMBOLS, streamEligible: STREAM_ELIGIBLE, newStocksPerDay: DAILY_NEW_BACKFILLS, coreUniverse: [...UNIVERSE], riskBounds: RISK_BOUNDS, curatedZones: CURATED_ZONES },
   }
 }

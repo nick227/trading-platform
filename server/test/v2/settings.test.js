@@ -1,6 +1,6 @@
 import { UNIVERSE } from '../../src/v2/feedState.js'
 import { describe, it, expect } from 'vitest'
-import { loadSettings, updateRisk, updatePreferences, updateWatchlist, loadRiskProfile, nextTradingSession } from '../../src/v2/settings.js'
+import { loadSettings, updateRisk, updatePreferences, updateWatchlist, loadRiskProfile, nextTradingSession, MAX_USER_SYMBOLS } from '../../src/v2/settings.js'
 import { createCustom } from '../../src/v2/events.js'
 import { recordFill } from '../../src/v2/fills.js'
 import { loadDay } from '../../src/v2/dayView.js'
@@ -88,7 +88,7 @@ describe('L5 preferences and watchlist', () => {
     expect(w.every((x) => x.hasMorningIdeas)).toBe(true)
     await expect(updateWatchlist(db, { userId: U, symbols: ['NOT-A-TICKER'] })).rejects.toMatchObject({ code: 'BAD_SYMBOL' })
     expect((await updateWatchlist(db, { userId: U, symbols: [] })).map((x) => x.symbol)).toEqual([...UNIVERSE])
-    await expect(updateWatchlist(db, { userId: U, symbols: Array.from({ length: 6 }, (_, i) => `S${String.fromCharCode(65 + i)}`) })).rejects.toMatchObject({ code: 'TOO_MANY' })
+    await expect(updateWatchlist(db, { userId: U, symbols: Array.from({ length: MAX_USER_SYMBOLS + 1 }, (_, i) => `S${String.fromCharCode(65 + i)}`) })).rejects.toMatchObject({ code: 'TOO_MANY' })
   })
 
   it('the day always shows the core tickers and their ideas', async () => {

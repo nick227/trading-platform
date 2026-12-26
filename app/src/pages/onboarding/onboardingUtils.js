@@ -31,7 +31,8 @@ export const ZONE_SHORT = Object.freeze({
 
 export const CORE_SET = new Set(BRAND.coreUniverse)
 /** How many of their own stocks a user can add on top of the core desk list (15 watch slots − core). */
-export const MAX_OWN_STOCKS = 15 - BRAND.coreUniverse.length
+// Fallback only: the server's limit (/v2/settings limits.maxUserSymbols, V2_MAX_USER_SYMBOLS) wins once loaded.
+export const MAX_OWN_STOCKS = 10
 
 export const ONBOARDING_STEPS = Object.freeze([
   { step: 1, label: 'Time zone & alerts' },

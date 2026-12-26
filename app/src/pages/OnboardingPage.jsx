@@ -37,6 +37,7 @@ export function OnboardingPage() {
   }
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState(null)
+  const [maxOwn, setMaxOwn] = useState(MAX_OWN_STOCKS)
 
   const [displayTimezone, setDisplayTimezone] = useState(() => (isZone(detectedZone()) ? detectedZone() : 'America/Chicago'))
   const [soundEnabled, setSoundEnabled] = useState(true)
@@ -59,6 +60,7 @@ export function OnboardingPage() {
         if (typeof p?.browserNotifications === 'boolean') setBrowserNotifications(p.browserNotifications)
         const style = riskStyleOf(r)
         if (style) setStyleId(style.id)
+        if (Number.isInteger(res.limits?.maxUserSymbols)) setMaxOwn(res.limits.maxUserSymbols)
         if (Array.isArray(res.watchlist)) {
           setStocks(res.watchlist.filter((item) => !CORE_SET.has(item.symbol ?? item)).map((item) => ({ symbol: item.symbol ?? item, name: '' })))
         }
@@ -181,7 +183,7 @@ export function OnboardingPage() {
           )}
           {step === 3 && (
             <StepStocks
-              stocks={stocks} setStocks={setStocks} maxOwn={MAX_OWN_STOCKS}
+              stocks={stocks} setStocks={setStocks} maxOwn={maxOwn}
               busy={busy} error={error} setError={setError}
               onBack={() => { setError(null); setStep(2) }} onSubmit={submitStep3}
             />

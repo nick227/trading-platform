@@ -1,7 +1,8 @@
 import { randomUUID } from 'node:crypto'
 import prisma from '../loaders/prisma.js'
 import { engineClient } from '../clients/engine.js'
-import { resolveActiveUniverse } from '../services/activeSecurityUniverse.js'
+import { intradayResearchSymbols, resolveActiveUniverse } from '../services/activeSecurityUniverse.js'
+import { UNIVERSE as DESK_CORE } from '../v2/feedState.js'
 
 const INTERVAL = 5 * 60_000
 const LEASE = 10 * 60_000
@@ -47,7 +48,7 @@ export async function runMarketDataJob({ db = prisma, engine = engineClient, now
       for (const row of changed) await tx.marketDataCoverage.upsert({ where: { ticker: row.ticker }, create: row, update: row })
       await tx.marketDataCoverage.updateMany({ where: { active: true, ticker: { notIn: universe.map(r => r.ticker) } }, data: { active: false } })
     }, { timeout: 30000 })
-    try { await engine.syncMarketDataCoverage(universe.map(r => r.ticker)) }
+    try { await engine.syncMarketDataCoverage(universe.map(r => r.ticker), { intradaySymbols: await intradayResearchSymbols(db, { core: DESK_CORE }) }) }
     catch (error) { jobError = `coverage: ${error.message}` }
     const due = await db.marketDataCoverage.findMany({ where: { active: true, OR: [{ nextAttemptAt: null }, { nextAttemptAt: { lte: now } }] }, orderBy: { ticker: 'asc' } })
     for (let i = 0; i < due.length; i += 100) {
