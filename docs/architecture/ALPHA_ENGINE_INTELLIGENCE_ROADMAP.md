@@ -17,7 +17,7 @@ gaps and the validation standard A6. Alpha Engine's own contract is `alpha-engin
 | Data | Where | Coverage | Cadence | Note |
 |---|---|---|---|---|
 | Daily bars | AE (Railway volume) | 1.42M rows locally, back to 1962 for some series; refreshed by tier (active, broad, macro) | Nightly `market_data` stage | Basis of ranges, base rates and regime |
-| One-minute SIP bars | AE `intraday_bars` | 10 tickers, from 2025-11, 08:00–17:00 CT | Nightly | **Not stored on the research machine.** The 12-21 setup study's local copy was lost (§1.5) |
+| One-minute SIP bars | AE `intraday_bars` (production); research warehouse `~/alpha-research/warehouse/intraday` (Phase 0) | Production: 10 tickers from 2025-11 plus users' added stocks (capped). Research: 10 tickers from 2016-01, 08:00–17:00 ET, so about 90 minutes of pre-market | Nightly (production); on demand (research) | Alpaca Basic (free): SIP history except the latest 15 minutes. Real-time SIP and snapshots are paid. The 12-21 bars were reconstructed (§1.5) |
 | Earnings dates (FMP) | AE `daytrade_earnings` | 10 tickers | Daily | Time of day often missing |
 | Macro series (FRED/ALFRED, vintaged) | AE | 12 series with release lags | Nightly | Point-in-time |
 | Fundamentals (SEC XBRL) | AE, built by research | 120 companies | Manual rebuild | Point-in-time by filing date |
@@ -147,6 +147,21 @@ line, a suggestion's label, or an event row; **no new screens**), its measure of
 **Schedule surface:** none. This phase makes everything after it trustworthy.
 
 **Gate:** the 12-21 study reproduces, and the evaluator's tests cover costs, the benchmark and the bootstrap.
+
+**Status (2026-12-26).** Details are in alpha-engine `docs/research/INTRADAY_FOUNDATION.md`.
+
+| Deliverable | State |
+|---|---|
+| Durable minute data | Done: research warehouse, SIP 2016 →, incremental via the existing job. ≈ 222 bytes a bar in SQLite. $0 |
+| Dataset versions and quality | Done: content-addressed Parquet snapshots with checksums and provenance. Quality check per ticker-session; it found IWM's daily bars disagreeing with SIP |
+| Evaluator | Done: existing setup rules and costs, matched random-entry benchmark, session bootstrap, Holm, verdict rule fixed in advance |
+| Registry | Done: pre-registered specs, holdout rule, every run kept (failed and refused included) |
+| 12-21 study | **Reproduced** on reconstructed bars: every reported figure matches. Two unrecorded sub-analyses are declared not reproducible. orb and pd_reclaim did worse than random entry |
+| New experiment | 2016–2025 spec pre-registered; it runs when the archive download finishes |
+| User stocks | Done: up to 10 per user (`V2_MAX_USER_SYMBOLS`), one shared list to AE capped at 50 (`V2_RESEARCH_COVERAGE_MAX`, `ALPHA_INTRADAY_COVERAGE_MAX`). trading-platform#480 and alpha-engine#150 are merged; the AE side is not deployed (AE `staging` is 37+ commits behind `main`) |
+| 21-session range | Withdrawn from users (trading-platform#478); kept internally |
+| News classification | Proposal with measured volume and a $5/month cap (alpha-engine `docs/research/NEWS_CLASSIFICATION_PROPOSAL.md`). Needs approval |
+| AE memory profile (2 GB) | Not started |
 
 ### Phase 1: Calibrated daily context, about 3–4 weeks of build plus forward accumulation
 
